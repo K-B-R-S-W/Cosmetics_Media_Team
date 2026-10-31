@@ -1,0 +1,47 @@
+export function formatSec(s) {
+  if (s === null || s === undefined || isNaN(s)) return null;
+  const mins = Math.floor(s / 60);
+  const secs = Math.floor(s % 60);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function formatFindingTimestamp(start, end, fallback = null) {
+  if (start !== null && start !== undefined && !isNaN(start)) {
+    const startFmt = formatSec(start);
+    const effectiveEnd = (end !== null && end !== undefined && !isNaN(end)) ? end : start;
+    const endFmt = formatSec(effectiveEnd);
+    if (startFmt !== null) {
+      return (endFmt !== null && endFmt !== startFmt) ? `${startFmt} - ${endFmt}` : startFmt;
+    }
+  }
+  return fallback;
+}
+
+export function mapAudioLoudness(audio) {
+  if (!audio || typeof audio !== "object") return null;
+  return audio.integrated_lufs ?? null;
+}
+
+export function extractReportWarnings(fullReportJson) {
+  const warnings = fullReportJson?.artifacts?.warnings;
+  return Array.isArray(warnings) ? warnings : [];
+}
+
+export function mapFindingRow(f, i) {
+  const start = f.timestamp_start ?? f.timestamp_start_sec;
+  const end = f.timestamp_end ?? f.timestamp_end_sec;
+  const rawTs = f.timestamp;
+  const formattedTs = (start !== undefined && start !== null)
+    ? formatFindingTimestamp(start, end)
+    : (rawTs || null);
+
+  return {
+    id: f.id || `f-${i + 1}`,
+    title: f.title || "Quality Finding",
+    severity: (f.severity || "RECOMMENDED").toUpperCase(),
+    category: f.category || "visual",
+    timestamp: formattedTs,
+    description: f.description || "",
+    recommendation: f.recommendation || "",
+  };
+}

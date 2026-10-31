@@ -1,0 +1,37 @@
+# Core AI & Runtime
+python-dotenv>=1.0.0
+# Temporary Release A compatibility pin. Release B replaces this with google-genai.
+google-generativeai==0.8.6
+groq>=0.11.0
+pydantic>=2.0.0
+requests>=2.31.0
+
+# Computer Vision & Deterministic Preprocessing
+opencv-python>=4.8.0
+numpy>=1.24.0
+pillow>=10.0.0
+scenedetect[opencv]>=0.6.2
+
+# Audio, Music & Signal Analysis
+scipy>=1.11.0
+librosa>=0.10.0
+pydub>=0.25.1
+
+# Database & Cloud Infrastructure
+supabase>=2.4.0
+psycopg2-binary>=2.9.0
+
+# Competitor Intelligence & Scraping
+apify-client>=1.7.0
+instaloader>=4.10.0
+google-api-python-client>=2.100.0
+schedule>=1.2.0
+
+# Reporting & Export Utilities
+fpdf2>=2.7.0
+openpyxl>=3.1.0
+
+# Testing & Quality Assurance
+pytest>=8.0.0
+pytest-cov>=4.1.0
+ruff==0.16.8

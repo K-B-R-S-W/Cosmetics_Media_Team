@@ -1,0 +1,16 @@
+/.env
+/ALL.zip
+/hybrid_camera_and_events.py
+/hybrid_qc_results.csv
+/Issues now
+/Test
+node_modules
+.next
+.env
+.env.local
+*.log
+.DS_Store
+android/
+ios/
+*.zip
+/spec.md

@@ -1,0 +1,767 @@
+"""
+worker/orchestrator.py — End-to-End Pipeline Orchestrator
+Master Spec v1 (§1, §3, §7, §11, §15)
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from agents.audio import review_audio
+from agents.base import call_gemini_embedding
+from agents.brand import review_brand
+from agents.classifier import classify
+from agents.event_extractor import EventExtractor
+from agents.judge import evaluate_qc_report
+from agents.narrative_features import extract_narrative_features
+from agents.prediction import generate_prediction_narrative
+from agents.rules_lookup import load_rules
+from intelligence.presenter import PresenterRegistry
+from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
+from music.detector import extract_full_audio
+from music.orchestrator import MusicOrchestrator
+from prediction.calibration import fetch_calibration_factor
+from prediction.retrieval import fetch_comparable_pools, normalize_platform
+from prediction.scorer import PerformancePredictor, percentile
+from prediction.timing import get_timing_fit
+from preprocessor.audio_loudness import analyze_loudness
+from preprocessor.extract_frames import extract_keyframes
+from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
+from worker.cost_router import CostRouter
+from worker.job_claim import JobCancelled
+from worker.stage_runner import StageRunner
+
+logger = logging.getLogger("worker.orchestrator")
+
+
+def _safe_asdict(obj: Any) -> Any:
+    if hasattr(obj, "__dataclass_fields__"):
+        return asdict(obj)
+    return obj
+
+
+@dataclass
+class JobContext:
+    job_id: str
+    video_id: str
+    video_path: str
+    target_platforms: list[str]
+    db_client: Any | None = None
+    cost_router: CostRouter | None = None
+    claim_manager: Any | None = None
+
+    def report_progress(self, stage: str, pct: int) -> None:
+        if self.claim_manager and self.job_id:
+            updated = self.claim_manager.update_progress(
+                self.job_id, stage, pct, db_client=self.db_client
+            )
+            if updated is False:
+                raise JobCancelled(f"Job {self.job_id} was cancelled")
+
+
+class AnalysisOrchestrator:
+    def __init__(self, cost_router: CostRouter | None = None):
+        self.cost_router = cost_router or CostRouter()
+
+    def process_job(self, ctx: JobContext) -> dict[str, Any]:
+        logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
+        job_artifacts: dict[str, Any] = {"warnings": []}
+
+        ctx.report_progress("preprocessing", 15)
+        prep_res = StageRunner.run_stage(
+            "preprocessing",
+            self._run_preprocessing,
+            ctx
+        )
+        if not prep_res.success:
+            return {"status": "failed", "stage": "preprocessing", "error": prep_res.error_message}
+        job_artifacts["preprocessor"] = prep_res.output
+
+        ctx.report_progress("speech_music", 30)
+        audio_res = StageRunner.run_stage(
+            "speech_music",
+            self._run_speech_and_music,
+            ctx,
+            job_artifacts
+        )
+        if not audio_res.success:
+            return {"status": "failed", "stage": "speech_music", "error": audio_res.error_message}
+        job_artifacts["audio"] = audio_res.output
+
+        ctx.report_progress("classification", 45)
+        class_res = StageRunner.run_stage(
+            "classification",
+            self._run_classification,
+            ctx,
+            job_artifacts
+        )
+        if not class_res.success:
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "classifier",
+                "stage": "classification",
+                "warning_type": "stage_failure",
+                "message": "Classification stage execution failed.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            job_artifacts["classification"] = {
+                "content_type": "product",
+                "confidence": 0.0,
+                "reasoning": "Classification stage failed — using default",
+                "needs_manual_review": True
+            }
+        else:
+            job_artifacts["classification"] = class_res.output
+
+        ctx.report_progress("vision_events", 65)
+        vision_res = StageRunner.run_stage(
+            "vision_events",
+            self._run_multimodal_vision,
+            ctx,
+            job_artifacts
+        )
+        if not vision_res.success:
+            return {"status": "failed", "stage": "vision_events", "error": vision_res.error_message}
+        job_artifacts["events"] = vision_res.output
+
+        ctx.report_progress("qc_judge", 75)
+        judge_res = StageRunner.run_stage(
+            "qc_judge",
+            self._run_qc_judge,
+            ctx,
+            job_artifacts
+        )
+        if not judge_res.success:
+            return {"status": "failed", "stage": "qc_judge", "error": judge_res.error_message}
+        job_artifacts["findings"] = judge_res.output
+
+        findings = job_artifacts["findings"].get("items", [])
+        must_fix_count = sum(1 for f in findings if f.get("severity") == "MUST_FIX")
+        prediction_unlocked = (must_fix_count == 0)
+
+        ctx.report_progress("intelligence", 85)
+        intel_res = StageRunner.run_stage(
+            "intelligence",
+            self._run_intelligence_layer,
+            ctx,
+            job_artifacts
+        )
+        job_artifacts["intelligence"] = intel_res.output if intel_res.success else {}
+
+        if prediction_unlocked:
+            ctx.report_progress("prediction", 90)
+            pred_res = StageRunner.run_stage(
+                "prediction",
+                self._run_prediction_engine,
+                ctx,
+                job_artifacts
+            )
+            job_artifacts["prediction"] = pred_res.output if pred_res.success else None
+            job_artifacts["prediction_status"] = "UNLOCKED"
+        else:
+            logger.info("Job %s: Prediction LOCKED due to %d MUST FIX findings", ctx.job_id, must_fix_count)
+            job_artifacts["prediction"] = None
+            job_artifacts["prediction_status"] = "LOCKED_MUST_FIX"
+
+        ctx.report_progress("reporting", 95)
+        report_res = StageRunner.run_stage(
+            "reporting",
+            self._run_final_report,
+            ctx,
+            job_artifacts
+        )
+        job_artifacts["report"] = report_res.output
+
+        logger.info("Job %s completed successfully", ctx.job_id)
+        return {"status": "completed", "artifacts": job_artifacts}
+
+    def _run_preprocessing(self, ctx: JobContext) -> dict[str, Any]:
+        keyframes = []
+        try:
+            keyframes = extract_keyframes(ctx.video_path)
+        except Exception as e:
+            logger.warning("Keyframe extraction skipped or failed: %s", e)
+
+        camera_intervals, focus_intervals = [], []
+        try:
+            camera_intervals, focus_intervals = analyze_camera_and_focus_opencv(ctx.video_path)
+        except Exception as e:
+            logger.warning("OpenCV motion analysis skipped or failed: %s", e)
+
+        return {
+            "status": "ok",
+            "keyframes": keyframes,
+            "camera_intervals": [_safe_asdict(c) for c in camera_intervals],
+            "focus_intervals": [_safe_asdict(f) for f in focus_intervals],
+            "frames_extracted": len(keyframes) > 0,
+        }
+
+    def _run_speech_and_music(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        video_p = Path(ctx.video_path)
+        audio_path = str(video_p.parent / f"{video_p.stem}_full_audio.wav")
+        try:
+            if not Path(audio_path).exists():
+                extract_full_audio(ctx.video_path, audio_path)
+        except Exception as e:
+            logger.warning("Audio extraction failed: %s", e)
+
+        music_res = None
+        try:
+            orchestrator = MusicOrchestrator()
+            music_res = orchestrator.process_video_music(ctx.video_path)
+        except Exception as e:
+            logger.warning("Music pipeline skipped or failed: %s", e)
+
+        transcript_data = {"text": "", "segments": []}
+        try:
+            from preprocessor.transcribe import transcribe
+            if Path(audio_path).exists():
+                transcript_data = transcribe(audio_path)
+        except Exception as e:
+            logger.warning("Transcription skipped or failed: %s", e)
+
+        loudness_data = {}
+        try:
+            loudness_data = analyze_loudness(ctx.video_path)
+        except Exception as e:
+            logger.warning("Audio loudness analysis skipped or failed: %s", e)
+
+        return {
+            "status": "ok",
+            "music": _safe_asdict(music_res) if music_res else {},
+            "transcript": transcript_data.get("text", ""),
+            "segments": transcript_data.get("segments", []),
+            "loudness": loudness_data,
+            "voice_rms_dbfs": loudness_data.get("voice_rms_dbfs"),
+            "music_rms_dbfs": loudness_data.get("music_rms_dbfs"),
+            "voice_music_ratio_ok": loudness_data.get("voice_music_ratio_ok", True),
+            "music_status": getattr(music_res, "status", "no_music_detected") if music_res else "no_music_detected"
+        }
+
+    def _run_classification(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+        transcript = artifacts.get("audio", {}).get("transcript", "")
+
+        try:
+            result = classify(keyframes, transcript)
+            logger.info("Job %s classified as '%s' (confidence: %.2f)", ctx.job_id, result.get("content_type"), result.get("confidence", 0.0))
+            return result
+        except Exception as e:
+            logger.warning("Classification failed, defaulting to 'product': %s", e)
+            artifacts.setdefault("warnings", []).append({
+                "agent": "classifier",
+                "stage": "classification",
+                "warning_type": "agent_failure",
+                "message": "Classification failed, defaulted to product.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            return {
+                "content_type": "product",
+                "confidence": 0.0,
+                "reasoning": "Classification unavailable — defaulted to product",
+                "needs_manual_review": True,
+            }
+
+    def _run_multimodal_vision(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+        findings: list[dict[str, Any]] = []
+        parsed_events: dict[str, Any] = {"events": [], "detected_effects": []}
+
+        try:
+            if keyframes:
+                from agents.visual import review_visual
+                content_type = artifacts.get("classification", {}).get("content_type", "product")
+                res = review_visual(keyframes, content_type=content_type)
+                findings = res.get("findings", [])
+                parsed_events = EventExtractor.parse_visual_response(res)
+        except Exception as e:
+            logger.warning("Multimodal vision analysis skipped or failed: %s", e)
+            artifacts.setdefault("warnings", []).append({
+                "agent": "visual",
+                "stage": "vision_events",
+                "warning_type": "agent_failure",
+                "message": "Multimodal vision analysis skipped or failed.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
+        return {
+            "status": "ok",
+            "findings": findings,
+            "events": parsed_events.get("events", []),
+            "detected_effects": parsed_events.get("detected_effects", [])
+        }
+
+    def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        raw_findings = list(artifacts.get("events", {}).get("findings", []))
+        audio_art = artifacts.get("audio", {})
+        music_data = audio_art.get("music", {})
+        if isinstance(music_data, dict) and music_data.get("is_commercial_claim_risk"):
+            raw_findings.append({
+                "title": "Unlicensed Commercial Music Claim Risk",
+                "severity": "MUST_FIX",
+                "category": "music",
+                "description": "Music identified has active copyright claim restrictions for commercial ads.",
+                "recommendation": "Replace track with pre-cleared commercial sound library."
+            })
+
+        transcript_dict = {
+            "text": audio_art.get("transcript", ""),
+            "segments": audio_art.get("segments", [])
+        }
+        loudness_dict = audio_art.get("loudness") or {
+            "voice_rms_dbfs": audio_art.get("voice_rms_dbfs", 0.0),
+            "music_rms_dbfs": audio_art.get("music_rms_dbfs", 0.0),
+            "voice_music_ratio_ok": audio_art.get("voice_music_ratio_ok", True)
+        }
+        content_type = artifacts.get("classification", {}).get("content_type", "product")
+        try:
+            audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
+            for finding in audio_res.get("findings", []):
+                finding.setdefault("category", "audio")
+                raw_findings.append(finding)
+        except Exception as e:
+            logger.warning("Audio QC review skipped or failed: %s", e)
+            artifacts.setdefault("warnings", []).append({
+                "agent": "audio",
+                "stage": "qc_judge",
+                "warning_type": "agent_failure",
+                "message": "Audio QC review skipped or failed.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
+        keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+        transcript_text = audio_art.get("transcript", "")
+        rules = None
+        try:
+            rules = load_rules()
+        except Exception as e:
+            logger.warning("Rules loading failed: %s", e)
+            artifacts.setdefault("warnings", []).append({
+                "agent": "brand",
+                "stage": "qc_judge",
+                "warning_type": "rules_load_failure",
+                "message": "Rules loading failed.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
+        if rules is not None:
+            try:
+                brand_res = review_brand(keyframes, transcript_text, rules)
+                for finding in brand_res.get("findings", []):
+                    finding["category"] = "brand"
+                    raw_findings.append(finding)
+            except Exception as e:
+                logger.warning("Brand compliance review skipped or failed: %s", e)
+                artifacts.setdefault("warnings", []).append({
+                    "agent": "brand",
+                    "stage": "qc_judge",
+                    "warning_type": "agent_failure",
+                    "message": "Brand compliance review skipped or failed.",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+
+        platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
+        video_meta = {"id": ctx.video_id, "filename": Path(ctx.video_path).name}
+
+        qc_report = evaluate_qc_report(
+            video=video_meta,
+            platform=platform,
+            raw_findings=raw_findings,
+            classification=artifacts.get("classification", {})
+        )
+        qc_report["items"] = qc_report.get("findings", [])
+        return qc_report
+
+    def _run_intelligence_layer(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        sha256 = ""
+        try:
+            if Path(ctx.video_path).exists():
+                sha256 = SimilarityEngine.compute_sha256(ctx.video_path)
+        except Exception as e:
+            logger.warning("Hash computation skipped or failed: %s", e)
+
+        keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+        transcript_text = artifacts.get("audio", {}).get("transcript", "")
+        class_res = artifacts.get("classification", {})
+
+        presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
+        narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text)
+
+        content_type = class_res.get("content_type", "product")
+        product_cat = class_res.get("product_category", "general")
+        creative_fmt = class_res.get("creative_format", "ugc_review")
+
+        candidate_features = {
+            "content_type": content_type,
+            "product_category": product_cat,
+            "creative_format": creative_fmt,
+            "hook_pattern": narrative.get("hook_pattern", "other"),
+            "hook_summary": narrative.get("hook_summary", ""),
+            "cta_type": narrative.get("cta_type", "none"),
+            "cta_text": narrative.get("cta_text", ""),
+            "topic": product_cat,
+            "presenter_cluster_id": presenter_sig.cluster_id,
+        }
+
+        candidate_embedding = None
+        try:
+            semantic_text = f"{class_res.get('reasoning', '')} {transcript_text} {narrative.get('hook_summary', '')}".strip()
+            if semantic_text:
+                candidate_embedding = call_gemini_embedding(semantic_text, output_dimensionality=768)
+        except Exception as e:
+            logger.warning("Embedding generation failed: %s", e)
+
+        historical_posts = []
+        historical_embeddings = {}
+        try:
+            from db.client import get_db
+            db = get_db()
+            cf_res = db.table("content_features").select("post_id, post_type, features, novelty_score, presenter_cluster_id, created_at").order("created_at", desc=True).limit(50).execute()
+            for r in (cf_res.data or []):
+                historical_posts.append({
+                    "id": str(r.get("post_id")),
+                    "post_id": str(r.get("post_id")),
+                    "post_type": r.get("post_type", "analyzed_video"),
+                    "features": r.get("features", {}),
+                    "presenter_cluster_id": r.get("presenter_cluster_id"),
+                })
+
+            emb_res = db.table("content_embeddings").select("post_id, embedding").order("created_at", desc=True).limit(50).execute()
+            for er in (emb_res.data or []):
+                pid = str(er.get("post_id"))
+                emb_val = er.get("embedding")
+                if emb_val:
+                    if isinstance(emb_val, str):
+                        try:
+                            import json
+                            emb_val = json.loads(emb_val)
+                        except Exception:
+                            pass
+                    if isinstance(emb_val, list):
+                        historical_embeddings[pid] = [float(x) for x in emb_val]
+        except Exception as e:
+            logger.warning("Failed to query historical intelligence from Supabase: %s", e)
+
+        novelty_result = SimilarityEngine.evaluate_novelty(
+            candidate_features=candidate_features,
+            candidate_embedding=candidate_embedding,
+            historical_posts=historical_posts,
+            historical_embeddings=historical_embeddings,
+            sha256_hash=sha256,
+            candidate_post_id=ctx.video_id,
+        )
+
+        presenter_cluster_uuid = None
+        if presenter_sig and presenter_sig.cluster_id:
+            try:
+                uuid.UUID(str(presenter_sig.cluster_id))
+                presenter_cluster_uuid = str(presenter_sig.cluster_id)
+            except (ValueError, TypeError):
+                presenter_cluster_uuid = None
+
+        try:
+            from db.client import get_db
+            db = get_db()
+            feature_row = {
+                "post_id": str(ctx.video_id),
+                "post_type": "analyzed_video",
+                "content_sha256": sha256 or None,
+                "presenter_cluster_id": presenter_cluster_uuid,
+                "features": candidate_features,
+                "novelty_score": novelty_result.novelty_score,
+                "repetition_risk": novelty_result.repetition_risk,
+            }
+            existing_features = db.table("content_features").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").limit(1).execute().data or []
+            if existing_features:
+                db.table("content_features").update(feature_row).eq("id", existing_features[0]["id"]).execute()
+            else:
+                db.table("content_features").insert(feature_row).execute()
+
+            if candidate_embedding:
+                embedding_row = {
+                    "post_id": str(ctx.video_id),
+                    "post_type": "analyzed_video",
+                    "embedding_type": "semantic_text",
+                    "embedding": candidate_embedding,
+                }
+                existing_embedding = db.table("content_embeddings").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").eq("embedding_type", "semantic_text").limit(1).execute().data or []
+                if existing_embedding:
+                    db.table("content_embeddings").update(embedding_row).eq("id", existing_embedding[0]["id"]).execute()
+                else:
+                    db.table("content_embeddings").insert(embedding_row).execute()
+        except Exception as e:
+            logger.warning("Failed to persist content intelligence to Supabase: %s", e)
+
+        return {
+            "sha256": sha256,
+            "novelty_score": novelty_result.novelty_score,
+            "repetition_risk": novelty_result.repetition_risk,
+            "novelty_result": novelty_result,
+            "presenter_signature": presenter_sig,
+            "presenter_cluster": presenter_sig.cluster_id,
+            "is_new_presenter": presenter_sig.is_new_presenter,
+            "confidence_spread_multiplier": presenter_sig.confidence_spread_multiplier,
+            "narrative_features": narrative,
+            "features": candidate_features,
+        }
+
+    def _run_prediction_engine(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        classification = artifacts.get("classification", {})
+        content_type = classification.get("content_type", "product")
+        product_category = classification.get("product_category", "general")
+
+        intel = artifacts.get("intelligence", {})
+        novelty_result = intel.get("novelty_result")
+        presenter_sig = intel.get("presenter_signature")
+
+        if not novelty_result:
+            novelty_result = NoveltyScoreResult(novelty_score=85.0, repetition_risk="LOW")
+        if not presenter_sig:
+            keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+            presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
+
+        platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
+        norm_plat = normalize_platform(platform)
+
+        timing_score = 1.0
+        timing_note = ""
+        try:
+            t_fit = get_timing_fit(platform=norm_plat, content_type=content_type)
+            pct = t_fit.get("percentile_vs_other_buckets")
+            if pct is not None:
+                timing_score = 0.9 + (float(pct) / 100.0) * 0.2
+            timing_note = t_fit.get("note", "")
+        except Exception as e:
+            logger.warning("Timing fit calculation failed: %s", e)
+
+        db = None
+        try:
+            from db.client import get_db
+            db = get_db()
+        except Exception as e:
+            logger.warning("Database client lookup failed: %s", e)
+
+        calibration_factor = 1.0
+        try:
+            calibration_factor = fetch_calibration_factor(
+                platform=norm_plat,
+                content_type=content_type,
+                product_category=product_category,
+                db=db,
+            )
+        except Exception as e:
+            logger.warning("Calibration factor lookup failed, using 1.0: %s", e)
+
+        pools = fetch_comparable_pools(
+            platform=norm_plat,
+            content_type=content_type,
+            product_category=product_category,
+            db=db,
+        )
+
+        forecast = PerformancePredictor.predict_performance(
+            platform=platform,
+            own_post_views=pools.own_post_views,
+            competitor_post_views=pools.competitor_post_views,
+            novelty_result=novelty_result,
+            presenter_signature=presenter_sig,
+            timing_score=timing_score,
+            calibration_factor=calibration_factor,
+            qc_passed=True,
+        )
+
+        key_pos = list(forecast.key_positive_signals)
+        key_neg = list(forecast.key_negative_signals)
+        judge_findings = artifacts.get("findings", {}).get("items", [])
+
+        own_median = percentile(pools.own_post_views, 50)
+        own_summary = {
+            "summary": f"Based on {len(pools.own_post_views)} own posts ({pools.own_match_tier}), median {own_median:,} views" if pools.own_match_tier != "fallback_pool" else "Baseline own view model",
+            "sufficient": pools.own_match_tier != "fallback_pool",
+            "match_tier": pools.own_match_tier,
+            "predicted_views_p25": forecast.p25_views,
+            "predicted_views_p75": forecast.p75_views,
+            "pool_size": len(pools.own_post_views),
+        }
+
+        comp_median = percentile(pools.competitor_post_views, 50)
+        competitor_summary = {
+            "summary": f"Based on {len(pools.competitor_post_views)} competitor posts ({pools.competitor_match_tier}), median {comp_median:,} views" if pools.competitor_match_tier != "fallback_pool" else "Baseline competitor view model",
+            "sufficient": pools.competitor_match_tier != "fallback_pool",
+            "match_tier": pools.competitor_match_tier,
+            "predicted_views_p25": percentile(pools.competitor_post_views, 25),
+            "predicted_views_p75": percentile(pools.competitor_post_views, 75),
+            "top_post_views": max(pools.competitor_post_views) if pools.competitor_post_views else 0,
+            "pool_size": len(pools.competitor_post_views),
+        }
+        timing_fit_dict = {"note": timing_note}
+
+        try:
+            narrative = generate_prediction_narrative(
+                content_type=content_type,
+                platform=platform,
+                own_summary=own_summary,
+                competitor_summary=competitor_summary,
+                timing_fit=timing_fit_dict,
+                judge_findings=judge_findings,
+            )
+        except Exception as e:
+            logger.warning("Prediction narrative generation failed, using scorer fallback: %s", e)
+            narrative = forecast.narrative_summary
+
+        if timing_note and timing_note not in narrative:
+            narrative = f"{narrative} Timing fit: {timing_note}"
+
+        pred_run_id = str(uuid.uuid4())
+        try:
+            if db is not None:
+                db.table("prediction_runs").insert({
+                    "id": pred_run_id,
+                    "video_id": str(ctx.video_id),
+                    "job_id": str(ctx.job_id) if ctx.job_id else None,
+                    "platform": platform,
+                    "run_type": "automated_post_qc",
+                    "status": "completed",
+                    "p25_views": forecast.p25_views,
+                    "p50_views": forecast.p50_views,
+                    "p75_views": forecast.p75_views,
+                    "calibration_factor": float(forecast.calibration_factor),
+                    "content_type": content_type,
+                    "product_category": product_category,
+                    "timing_score": float(timing_score),
+                    "confidence_score": forecast.confidence_score,
+                    "confidence_range_width": forecast.confidence_range_width,
+                    "benchmark_own": forecast.benchmark_own,
+                    "benchmark_competitor": forecast.benchmark_competitor,
+                    "presenter_spread_multiplier": float(presenter_sig.confidence_spread_multiplier),
+                    "is_new_presenter": bool(presenter_sig.is_new_presenter),
+                    "explanation_text": narrative,
+                    "novelty_penalty_applied": bool(forecast.novelty_penalty_pct > 0.0),
+                    "presenter_adjustment_applied": bool(presenter_sig.confidence_spread_multiplier != 1.0 or presenter_sig.is_new_presenter),
+                }).execute()
+
+                novelty_weight = -0.22 if forecast.novelty_risk == "HIGH" else (-0.10 if forecast.novelty_risk == "MODERATE" else 0.0)
+                timing_weight = round(float(timing_score) - 1.0, 4)
+                presenter_weight = round(1.0 - float(presenter_sig.confidence_spread_multiplier), 4)
+
+                db.table("prediction_features").insert([
+                    {
+                        "id": str(uuid.uuid4()),
+                        "prediction_run_id": pred_run_id,
+                        "feature_name": "novelty_penalty",
+                        "feature_value": float(forecast.novelty_penalty_pct),
+                        "weight": novelty_weight,
+                        "impact_description": f"Repetition risk: {forecast.novelty_risk}",
+                    },
+                    {
+                        "id": str(uuid.uuid4()),
+                        "prediction_run_id": pred_run_id,
+                        "feature_name": "timing_score",
+                        "feature_value": float(timing_score),
+                        "weight": timing_weight,
+                        "impact_description": timing_note or "Standard timing alignment",
+                    },
+                    {
+                        "id": str(uuid.uuid4()),
+                        "prediction_run_id": pred_run_id,
+                        "feature_name": "presenter_spread_multiplier",
+                        "feature_value": float(presenter_sig.confidence_spread_multiplier),
+                        "weight": presenter_weight,
+                        "impact_description": f"Presenter {presenter_sig.cluster_id or 'none'}",
+                    },
+                ]).execute()
+
+                tier_scores = {
+                    "product_category+content_type": 0.95,
+                    "content_type": 0.75,
+                    "platform_only": 0.50,
+                }
+
+                combined_candidates = []
+                for p in pools.matched_own_posts:
+                    if p.get("id"):
+                        combined_candidates.append({
+                            "id": str(p["id"]),
+                            "post_type": "own",
+                            "posted_at": p.get("posted_at") or "",
+                            "tier": pools.own_match_tier,
+                        })
+                for p in pools.matched_comp_posts:
+                    if p.get("id"):
+                        combined_candidates.append({
+                            "id": str(p["id"]),
+                            "post_type": "competitor",
+                            "posted_at": p.get("posted_at") or "",
+                            "tier": pools.competitor_match_tier,
+                        })
+
+                combined_candidates.sort(key=lambda x: str(x.get("posted_at") or ""), reverse=True)
+                top_15 = combined_candidates[:15]
+
+                if top_15:
+                    weight_per_item = round(1.0 / len(top_15), 4)
+                    comparables_to_insert = []
+                    for cand in top_15:
+                        sim_score = tier_scores.get(cand["tier"], 0.50)
+                        comparables_to_insert.append({
+                            "id": str(uuid.uuid4()),
+                            "prediction_run_id": pred_run_id,
+                            "comparable_post_id": cand["id"],
+                            "post_type": cand["post_type"],
+                            "similarity_score": sim_score,
+                            "contribution_weight": weight_per_item,
+                        })
+
+                    db.table("prediction_comparables").insert(comparables_to_insert).execute()
+
+        except Exception as e:
+            logger.warning("Failed to persist prediction run to Supabase: %s", e)
+
+        return {
+            "prediction_run_id": pred_run_id,
+            "platform": forecast.platform,
+            "p25": forecast.p25_views,
+            "p50": forecast.p50_views,
+            "p75": forecast.p75_views,
+            "confidence": forecast.confidence_score,
+            "confidence_range_width": forecast.confidence_range_width,
+            "benchmark_own": forecast.benchmark_own,
+            "benchmark_competitor": forecast.benchmark_competitor,
+            "presenter_spread_multiplier": float(presenter_sig.confidence_spread_multiplier),
+            "is_new_presenter": bool(presenter_sig.is_new_presenter),
+            "novelty_risk": forecast.novelty_risk,
+            "novelty_penalty_pct": forecast.novelty_penalty_pct,
+            "presenter_cluster_id": forecast.presenter_cluster_id,
+            "timing_score": timing_score,
+            "calibration_factor": forecast.calibration_factor,
+            "timing_note": timing_note,
+            "narrative_summary": narrative,
+            "key_positive_signals": key_pos,
+            "key_negative_signals": key_neg,
+            "content_type": content_type,
+            "product_category": product_category,
+            "own_match_tier": pools.own_match_tier,
+            "competitor_match_tier": pools.competitor_match_tier,
+        }
+
+    def _run_final_report(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        qc = artifacts.get("findings", {})
+        pred = artifacts.get("prediction")
+        verdict = qc.get("verdict", "READY")
+        status = artifacts.get("prediction_status", "UNLOCKED")
+
+        return {
+            "job_id": ctx.job_id,
+            "video_id": ctx.video_id,
+            "verdict": verdict,
+            "prediction_status": status,
+            "prediction": pred,
+            "classification": artifacts.get("classification", {}),
+            "must_fix_count": qc.get("must_fix_count", 0),
+            "recommended_count": qc.get("recommended_count", 0),
+            "findings_count": len(qc.get("items", [])),
+            "summary": f"Analysis complete. Verdict: {verdict}. Prediction: {status}."
+        }

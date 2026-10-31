@@ -1,0 +1,913 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { 
+  UploadCloud, AlertOctagon, AlertTriangle, Lightbulb, 
+  CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
+  Check, XCircle, Volume2, Sparkles, AlertCircle, Eye, Link2, Square
+} from "lucide-react";
+import WhatIfSimulator from "../components/WhatIfSimulator";
+import PostLinkingPanel from "../components/PostLinkingPanel";
+import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
+import { getBrowserSupabase } from "@/lib/supabaseBrowser";
+import { mapStageNameToIndex } from "@/lib/analyzerStages";
+
+export default function AnalyzerPage() {
+  const [selectedPlatforms, setSelectedPlatforms] = useState([]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [stageIndex, setStageIndex] = useState(-1);
+  const [activeTab, setActiveTab] = useState("tiktok");
+  const [reportData, setReportData] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [errorMessage, setErrorMessage] = useState(null);
+  const [noticeMessage, setNoticeMessage] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [showPreprodSimulator, setShowPreprodSimulator] = useState(false);
+  const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
+
+  const [progressPct, setProgressPct] = useState(0);
+  const [activeJobId, setActiveJobId] = useState(null);
+  const [canceling, setCanceling] = useState(false);
+  const pollIntervalRef = useRef(null);
+
+  const platforms = [
+    { id: "tiktok", label: "TikTok" },
+    { id: "instagram", label: "Instagram" },
+    { id: "facebook", label: "Facebook" },
+    { id: "youtube", label: "YouTube Shorts" },
+  ];
+
+  const stages = [
+    "Upload", "Preprocessing", "Transcription", "Vision Analysis", 
+    "QC Judging", "Competitive Context", "Prediction", "Final Report"
+  ];
+
+  const clearActiveJob = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setActiveJobId(null);
+    try {
+      localStorage.removeItem("qc_active_job");
+    } catch (_) {}
+  };
+
+  const pollJobStatus = (jobId, targetPlatforms = []) => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+    }
+
+    setActiveJobId(jobId);
+    setAnalyzing(true);
+
+    const checkStatus = async () => {
+      try {
+        const res = await fetch(`/api/analyze/${jobId}/status?ts=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (res.status === 404) {
+            clearActiveJob();
+            setAnalyzing(false);
+            setErrorMessage("Active analysis job not found on server.");
+            return;
+          }
+        }
+
+        const data = await res.json();
+        if (data.status === "cancelled") {
+          clearActiveJob();
+          setAnalyzing(false);
+          setStageIndex(-1);
+          setProgressPct(0);
+          setErrorMessage(null);
+          setNoticeMessage("Analysis stopped. No report was saved for this job.");
+          return;
+        }
+        if (data.error && data.status !== "running" && data.status !== "queued") {
+          clearActiveJob();
+          setAnalyzing(false);
+          setErrorMessage(data.error || "Analysis job failed");
+          setStageIndex(-1);
+          return;
+        }
+
+        if (data.progressPct !== undefined && data.progressPct !== null) {
+          setProgressPct(data.progressPct);
+        }
+
+        if (data.currentStage) {
+          setStageIndex(mapStageNameToIndex(data.currentStage));
+        }
+
+        if (data.status === "completed") {
+          clearActiveJob();
+          setStageIndex(stages.length - 1);
+          setProgressPct(100);
+
+          const reportRes = await fetch(`/api/analyze/${jobId}/report`);
+          const reportJson = await reportRes.json();
+          if (!reportRes.ok || reportJson.error) {
+            throw new Error(reportJson.error || "Failed to retrieve analysis report");
+          }
+
+          setReportData(reportJson);
+          const platformsToCheck = (targetPlatforms && targetPlatforms.length > 0)
+            ? targetPlatforms
+            : (data.targetPlatforms || ["tiktok"]);
+
+          if (platformsToCheck.length > 0 && !platformsToCheck.includes(activeTab)) {
+            setActiveTab(platformsToCheck[0]);
+          }
+          setAnalyzing(false);
+        } else if (data.status === "failed") {
+          clearActiveJob();
+          setAnalyzing(false);
+          setErrorMessage(data.error || "Video analysis pipeline encountered a failure.");
+          setStageIndex(-1);
+        }
+      } catch (err) {
+        setErrorMessage(err.message || "Network error while checking job progress");
+      }
+    };
+
+    checkStatus();
+    pollIntervalRef.current = setInterval(checkStatus, 2000);
+  };
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("qc_active_job");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.jobId) {
+          pollJobStatus(parsed.jobId, parsed.platforms || []);
+        }
+      }
+    } catch (_) {}
+
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, []);
+
+  const togglePlatform = (id) => {
+    setSelectedPlatforms(prev => 
+      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
+    );
+  };
+
+  const startAnalysis = async () => {
+    if (!selectedFile) {
+      setErrorMessage("Please select or drop an MP4 or MOV video file first.");
+      return;
+    }
+
+    setAnalyzing(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setReportData(null);
+    setStageIndex(0);
+    setProgressPct(0);
+
+    try {
+      const targetPlatforms = selectedPlatforms.length > 0 
+        ? selectedPlatforms 
+        : platforms.map(p => p.id);
+
+      let jobId = null;
+      let videoId = null;
+      let filename = selectedFile.name;
+
+      if (selectedFile.size > 4 * 1024 * 1024) {
+        const urlRes = await fetch("/api/analyze/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            contentType: selectedFile.type || "video/mp4",
+          }),
+        });
+        const urlData = await urlRes.json();
+        if (!urlRes.ok || (!urlData.signedUrl && !urlData.token)) {
+          throw new Error(urlData.error || "Failed to initialize cloud storage upload");
+        }
+
+        const supabaseClient = getBrowserSupabase();
+        if (supabaseClient && urlData.token && urlData.path) {
+          const { error: uploadErr } = await supabaseClient.storage
+            .from("videos")
+            .uploadToSignedUrl(urlData.path, urlData.token, selectedFile, {
+              contentType: selectedFile.type || "video/mp4",
+            });
+
+          if (uploadErr) {
+            throw new Error(`Direct cloud upload failed: ${uploadErr.message}`);
+          }
+        } else {
+          const uploadRes = await fetch(urlData.signedUrl, {
+            method: "PUT",
+            headers: { "Content-Type": selectedFile.type || "video/mp4" },
+            body: selectedFile,
+          });
+
+          if (!uploadRes.ok) {
+            throw new Error("Direct cloud upload failed. Please try again.");
+          }
+        }
+
+        const jobRes = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobId: urlData.jobId,
+            videoId: urlData.videoId,
+            filename: urlData.filename,
+            storagePath: urlData.path,
+            fileSize: selectedFile.size,
+            platforms: targetPlatforms,
+          }),
+        });
+
+        const jobJson = await jobRes.json();
+        if (!jobRes.ok || jobJson.error) {
+          throw new Error(jobJson.error || "Failed to queue analysis job");
+        }
+
+        jobId = jobJson.jobId;
+        videoId = jobJson.videoId;
+      } else {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("platforms", JSON.stringify(targetPlatforms));
+
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          body: formData,
+        });
+
+        const json = await res.json();
+        if (!res.ok || json.error) {
+          throw new Error(json.error || "Failed to submit video for analysis");
+        }
+
+        jobId = json.jobId;
+        videoId = json.videoId;
+      }
+
+      try {
+        localStorage.setItem(
+          "qc_active_job",
+          JSON.stringify({
+            jobId,
+            videoId,
+            filename,
+            platforms: targetPlatforms,
+            submittedAt: Date.now(),
+          })
+        );
+      } catch (_) {}
+
+      pollJobStatus(jobId, targetPlatforms);
+    } catch (err) {
+      setErrorMessage(err.message || "Failed to start video analysis");
+      setStageIndex(-1);
+      setAnalyzing(false);
+    }
+  };
+
+  const cancelAnalysis = async () => {
+    if (!activeJobId || canceling) return;
+    if (!window.confirm("Stop this analysis? Completed work for this job will be discarded.")) return;
+
+    setCanceling(true);
+    setErrorMessage(null);
+    try {
+      const response = await fetch(`/api/analyze/${activeJobId}/cancel`, { method: "POST" });
+      const payload = await response.json();
+      if (response.status === 409 && ["completed", "failed", "cancelled"].includes(payload.status)) {
+        clearActiveJob();
+        setAnalyzing(false);
+        setStageIndex(-1);
+        setProgressPct(payload.status === "completed" ? 100 : 0);
+        if (payload.status === "cancelled") {
+          setNoticeMessage("Analysis stopped. No report was saved for this job.");
+        } else {
+          setErrorMessage(`Analysis is already ${payload.status}. Refresh to load its latest state.`);
+        }
+        return;
+      }
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error || "Unable to stop analysis");
+      }
+
+      clearActiveJob();
+      setAnalyzing(false);
+      setStageIndex(-1);
+      setProgressPct(0);
+      setNoticeMessage("Analysis stopped. No report was saved for this job.");
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to stop analysis");
+    } finally {
+      setCanceling(false);
+    }
+  };
+
+  const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "28px", flexWrap: "wrap", gap: "16px" }}>
+        <div>
+          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Video Analyzer</h1>
+          <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
+            Automated quality inspection, competitor benchmarking, and engagement predictions.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setShowPreprodSimulator(!showPreprodSimulator)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "10px 18px",
+            borderRadius: "10px",
+            fontSize: "13px",
+            fontWeight: "700",
+            border: showPreprodSimulator ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+            background: showPreprodSimulator ? "rgba(244, 63, 94, 0.18)" : "rgba(255, 255, 255, 0.05)",
+            color: showPreprodSimulator ? "var(--accent-pink)" : "#fff",
+            cursor: "pointer",
+            transition: "all var(--duration-fast) var(--ease-out)",
+          }}
+        >
+          <Sparkles size={16} />
+          <span>{showPreprodSimulator ? "Hide Pre-Production Planner" : "Pre-Production Scenario Planner"}</span>
+        </button>
+      </div>
+
+      {showPreprodSimulator && (
+        <div style={{ marginBottom: "32px" }}>
+          <WhatIfSimulator mode="pre_production" />
+        </div>
+      )}
+
+      {errorMessage && (
+        <div style={{
+          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+          background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--must-fix)",
+          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+        }}>
+          <AlertCircle size={18} color="var(--must-fix)" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {noticeMessage && (
+        <div style={{
+          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+          background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)",
+          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+        }}>
+          <CheckCircle2 size={18} color="var(--pass)" />
+          <span>{noticeMessage}</span>
+        </div>
+      )}
+
+      {/* Upload & Controls */}
+      <div className="glass-panel" style={{ padding: "24px", marginBottom: "32px" }}>
+        <div 
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragging(false);
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+              const file = e.dataTransfer.files[0];
+              const validTypes = ["video/mp4", "video/quicktime"];
+              const validExtensions = [".mp4", ".mov"];
+              const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+              if (validTypes.includes(file.type) || validExtensions.includes(ext)) {
+                setSelectedFile(file);
+                setErrorMessage(null);
+                setNoticeMessage(null);
+              } else {
+                setErrorMessage("Invalid file format. Only MP4 and MOV video files are supported.");
+              }
+            }
+          }}
+          onClick={() => {
+            const input = document.createElement("input");
+            input.type = "file";
+            input.accept = "video/mp4,video/quicktime";
+            input.onchange = (e) => {
+              if (e.target.files && e.target.files[0]) {
+                setSelectedFile(e.target.files[0]);
+                setErrorMessage(null);
+                setNoticeMessage(null);
+              }
+            };
+            input.click();
+          }}
+          style={{ 
+            border: isDragging
+              ? "2px dashed var(--accent-pink)"
+              : selectedFile
+              ? "2px solid var(--accent-pink)"
+              : "2px dashed rgba(255,255,255,0.12)", 
+            borderRadius: "14px", 
+            padding: "36px", textAlign: "center", cursor: "pointer",
+            background: isDragging
+              ? "rgba(244, 63, 94, 0.12)"
+              : selectedFile
+              ? "rgba(244, 63, 94, 0.05)"
+              : "rgba(0,0,0,0.2)",
+            transition: "all 0.2s ease"
+          }}
+        >
+          <UploadCloud size={42} color="var(--accent-pink)" style={{ margin: "0 auto 12px" }} />
+          <h3 style={{ fontSize: "16px", fontWeight: "700" }}>
+            {selectedFile ? `Selected: ${selectedFile.name}` : "Upload Video for Analysis"}
+          </h3>
+          <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "6px" }}>
+            {selectedFile 
+              ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB - Click to change video`
+              : "Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 200MB)"}
+          </p>
+        </div>
+
+        {/* Platform Selection */}
+        <div style={{ marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "14px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>TARGET PLATFORMS:</span>
+            <div style={{ display: "inline-flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              {platforms.map(p => {
+                const isSelected = selectedPlatforms.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => togglePlatform(p.id)}
+                    style={{
+                      padding: "6px 14px", borderRadius: "9999px", fontSize: "12px", fontWeight: "600",
+                      border: isSelected ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                      background: isSelected ? "rgba(244, 63, 94, 0.15)" : "transparent",
+                      color: isSelected ? "#fff" : "var(--text-secondary)",
+                      cursor: "pointer", transition: "all 0.2s ease"
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+              {selectedPlatforms.length === 0 && (
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontStyle: "italic", marginLeft: "4px" }}>
+                  (All platforms active)
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            <button
+              disabled={analyzing}
+              onClick={startAnalysis}
+              style={{
+                background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                color: "#fff",
+                padding: "10px 24px", borderRadius: "10px", border: "none",
+                fontWeight: "700", fontSize: "13px", display: "flex", alignItems: "center", gap: "8px",
+                cursor: analyzing ? "not-allowed" : "pointer",
+                boxShadow: analyzing ? "none" : "0 4px 14px rgba(244, 63, 94, 0.35)"
+              }}
+            >
+              {analyzing ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Running Pipeline...</span>
+                </>
+              ) : (
+                <>
+                  <Play size={16} fill="#fff" />
+                  <span>Run Deep Analysis</span>
+                </>
+              )}
+            </button>
+            {analyzing && activeJobId && (
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={cancelAnalysis}
+                style={{
+                  background: "rgba(239, 68, 68, 0.14)", color: "#fca5a5",
+                  padding: "10px 18px", borderRadius: "10px",
+                  border: "1px solid rgba(239, 68, 68, 0.55)",
+                  fontWeight: "700", fontSize: "13px", display: "flex",
+                  alignItems: "center", gap: "8px",
+                  cursor: canceling ? "not-allowed" : "pointer",
+                  opacity: canceling ? 0.65 : 1,
+                }}
+              >
+                {canceling ? <Loader2 size={16} className="animate-spin" /> : <Square size={14} fill="currentColor" />}
+                <span>{canceling ? "Stopping..." : "Stop Analysis"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Pipeline Progress Stages */}
+        <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
+          {analyzing && (
+            <div style={{ marginBottom: "16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                <span style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: "600" }}>
+                  Active Analysis in Progress: {stages[stageIndex] || "Processing"}
+                </span>
+                <span style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
+                  {progressPct}%
+                </span>
+              </div>
+              <div style={{ width: "100%", height: "6px", borderRadius: "9999px", background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
+                <div 
+                  style={{ 
+                    width: `${Math.max(progressPct, 5)}%`, 
+                    height: "100%", 
+                    background: "linear-gradient(90deg, #f43f5e, #10b981)",
+                    transition: "width 0.4s ease"
+                  }} 
+                />
+              </div>
+            </div>
+          )}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: "8px" }}>
+            {stages.map((stage, idx) => (
+              <div key={stage} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
+                <div 
+                  className={stageIndex === idx ? "animate-pulse" : ""}
+                  style={{
+                    width: "28px", height: "28px", borderRadius: "50%",
+                    background: stageIndex >= idx ? "rgba(16, 185, 129, 0.2)" : "rgba(255,255,255,0.05)",
+                    border: stageIndex >= idx ? "1px solid #10b981" : "1px solid var(--border-subtle)",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    transition: "all 0.24s var(--ease-out)"
+                  }}
+                >
+                  {stageIndex >= idx ? <CheckCircle2 size={16} color="#10b981" /> : <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx+1}</span>}
+                </div>
+                <span style={{ fontSize: "10px", fontWeight: "600", color: stageIndex >= idx ? "var(--text-primary)" : "var(--text-muted)" }}>
+                  {stage}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Empty State when no analysis has run */}
+      {!reportData && !analyzing && (
+        <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
+          <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
+          <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
+          <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
+            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click "Run Deep Analysis" to check safe zones, audio levels, and view predictions.
+          </p>
+        </div>
+      )}
+
+      {/* Analysis Results View */}
+      {reportData && (
+        <>
+          {/* Top Verdict Overview Card */}
+          <div className="glass-panel" style={{ padding: "24px", marginBottom: "28px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                <div style={{
+                  width: "48px", height: "48px", borderRadius: "12px",
+                  background: reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)",
+                  display: "flex", alignItems: "center", justifyContent: "center"
+                }}>
+                  {reportData.verdict === "PASS" ? <Check size={28} color="var(--pass)" /> : <XCircle size={28} color="var(--must-fix)" />}
+                </div>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <h2 style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
+                      Overall Verdict: {reportData.verdict}
+                    </h2>
+                    <span style={{
+                      fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
+                      background: reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)",
+                      color: reportData.verdict === "PASS" ? "var(--pass)" : "var(--must-fix)",
+                      border: `1px solid ${reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.4)" : "rgba(239, 68, 68, 0.4)"}`
+                    }}>
+                      {reportData.verdict}
+                    </span>
+                    {reportData.classification && (
+                      <span style={{
+                        fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
+                        background: "rgba(6, 182, 212, 0.15)",
+                        color: "var(--brand)",
+                        border: "1px solid rgba(6, 182, 212, 0.3)"
+                      }}>
+                        {reportData.classification.contentType?.toUpperCase()}
+                        {reportData.classification.confidence != null && ` (${reportData.classification.confidence}%)`}
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                    {reportData.summary}
+                  </p>
+                  {reportData.classification?.needsManualReview && (
+                    <div style={{
+                      padding: "6px 10px", borderRadius: "6px", marginTop: "8px",
+                      background: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.3)",
+                      fontSize: "12px", color: "var(--recommended)", display: "flex", alignItems: "center", gap: "6px"
+                    }}>
+                      <AlertCircle size={14} />
+                      <span>Low classification confidence — content type may need manual verification.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: "20px", alignItems: "center" }}>
+                <div style={{ textAlign: "center" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>MUST-FIX</span>
+                  <p style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
+                    {reportData.mustFixCount}
+                  </p>
+                </div>
+                <div style={{ textAlign: "center" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>RECOMMENDED</span>
+                  <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
+                    {reportData.recommendedCount}
+                  </p>
+                </div>
+                <div style={{ textAlign: "center" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>STRATEGIC</span>
+                  <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-purple)" }}>
+                    {reportData.strategicCount}
+                  </p>
+                </div>
+                <div style={{ textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
+                  <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff", marginTop: "4px" }}>
+                    {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
+                      ? `${reportData.audioLoudness} LUFS`
+                      : "Unavailable"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Degraded Analysis Warning Banner */}
+          {reportData.warnings && reportData.warnings.length > 0 && (
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              padding: "12px 18px",
+              marginBottom: "20px",
+              borderRadius: "10px",
+              background: "rgba(245, 158, 11, 0.12)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              color: "#fcd34d",
+              fontSize: "13px"
+            }}>
+              <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+              <div>
+                <span style={{ fontWeight: "700" }}>Degraded Analysis: </span>
+                {reportData.warnings.length} stage check{reportData.warnings.length > 1 ? "s" : ""} could not run to completion ({reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.
+              </div>
+            </div>
+          )}
+
+          {/* Platform Report Tabs */}
+          <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
+            {(selectedPlatforms.length > 0 ? selectedPlatforms : platforms.map(p => p.id)).map(p => (
+              <button
+                key={p}
+                onClick={() => setActiveTab(p)}
+                style={{
+                  padding: "8px 20px", borderRadius: "10px", fontSize: "13px", fontWeight: "700",
+                  border: activeTab === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                  background: activeTab === p ? "rgba(244, 63, 94, 0.15)" : "rgba(0,0,0,0.2)",
+                  color: activeTab === p ? "#fff" : "var(--text-secondary)",
+                  cursor: "pointer", textTransform: "capitalize"
+                }}
+              >
+                {p} Report
+              </button>
+            ))}
+          </div>
+
+          {/* Report Body */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "24px" }}>
+            {/* Findings List */}
+            <div className="glass-panel" style={{ padding: "24px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Quality Findings & Evidence</h3>
+                <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                  {reportData.findings ? reportData.findings.length : 0} findings recorded
+                </span>
+              </div>
+
+              {(!reportData.findings || reportData.findings.length === 0) ? (
+                <div style={{ padding: "36px 20px", textAlign: "center" }}>
+                  <CheckCircle2 size={32} color="var(--pass)" style={{ margin: "0 auto 8px" }} />
+                  <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>Clean Reel — No Issues Detected</p>
+                  <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                    Safe zones, typography, voice loudness, and visual boundaries all passed inspection.
+                  </p>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  {reportData.findings.map(f => (
+                    <div key={f.id} style={{
+                      padding: "16px 18px", borderRadius: "10px",
+                      background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)"
+                    }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <span className={`badge ${f.severity.toLowerCase().replace('_', '-')}`}>
+                            {f.severity}
+                          </span>
+                          <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                            {f.timestamp || "Whole video"}
+                          </span>
+                        </div>
+                        <span className={`badge ${f.category?.toLowerCase()}`} style={{ fontSize: "10px", padding: "2px 8px" }}>
+                          {f.category}
+                        </span>
+                      </div>
+
+                      <h4 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>{f.title}</h4>
+                      <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>{f.description}</p>
+
+                      {f.recommendation && (
+                        <div style={{
+                          padding: "10px", borderRadius: "6px", background: "rgba(255,255,255,0.02)",
+                          fontSize: "12px", color: "var(--text-muted)", borderLeft: "3px solid var(--border-subtle)"
+                        }}>
+                          <span style={{ fontWeight: "700", color: "#fff" }}>Action: </span>{f.recommendation}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Prediction Panel */}
+            <div>
+              <div className="glass-panel" style={{ padding: "24px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <BarChart3 size={18} color="var(--accent-pink)" />
+                    <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Performance Forecast</h3>
+                  </div>
+                  {isLocked ? (
+                    <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                      <Lock size={12} />
+                      <span>LOCKED</span>
+                    </span>
+                  ) : (
+                    <span className="badge pass" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                      <Unlock size={12} />
+                      <span>UNLOCKED</span>
+                    </span>
+                  )}
+                </div>
+
+                {isLocked ? (
+                  <div style={{
+                    padding: "20px 14px", textAlign: "center", borderRadius: "10px",
+                    background: "rgba(239, 68, 68, 0.08)", border: "1px dashed var(--must-fix)"
+                  }}>
+                    <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
+                    <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast Distribution Locked</p>
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
+                      Performance predictions unlock once all critical Must-Fix issues are addressed.
+                    </p>
+                  </div>
+                ) : reportData.prediction ? (
+                  <>
+                    <div style={{ textAlign: "center", padding: "16px 0", borderBottom: "1px solid var(--border-subtle)" }}>
+                      <p style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>ESTIMATED 7-DAY VIEWS (p25 - p75)</p>
+                      <p style={{ fontSize: "28px", fontWeight: "800", marginTop: "4px", letterSpacing: "-0.5px" }}>
+                        {Number(reportData.prediction.p25 || 0).toLocaleString()} - {Number(reportData.prediction.p75 || 0).toLocaleString()}
+                      </p>
+                      <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px" }}>
+                        Median ~{Number(reportData.prediction.p50 || 0).toLocaleString()} views
+                      </p>
+                    </div>
+
+                    <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span style={{ color: "var(--text-muted)" }}>Confidence Score:</span>
+                        <span style={{ fontWeight: "700", color: "#fff" }}>{reportData.prediction.confidence}%</span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span style={{ color: "var(--text-muted)" }}>Repetition Risk:</span>
+                        <span style={{ fontWeight: "700", color: "var(--pass)" }}>
+                          {reportData.prediction.noveltyRisk || "LOW"}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ color: "var(--text-muted)" }}>Calibration Factor:</span>
+                        <span style={{ fontWeight: "700", color: "var(--accent-cyan)" }}>
+                          {Number(reportData.prediction.calibrationFactor || 1.0).toFixed(3)}x
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: "14px", display: "flex", justifyContent: "flex-end" }}>
+                      <button
+                        onClick={() => setShowDiagnosticModal(true)}
+                        style={{
+                          fontSize: "11px", fontWeight: "600", color: "var(--accent-cyan)",
+                          background: "rgba(6, 182, 212, 0.08)", border: "1px solid rgba(6, 182, 212, 0.2)",
+                          padding: "4px 8px", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px"
+                        }}
+                      >
+                        <Eye size={12} /> View Accuracy Diagnostics
+                      </button>
+                    </div>
+
+                    {reportData.prediction.narrative && (
+                      <p style={{
+                        marginTop: "16px", fontSize: "12px", color: "var(--text-secondary)",
+                        lineHeight: 1.4, padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
+                      }}>
+                        {reportData.prediction.narrative}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ textAlign: "center", padding: "24px 12px" }}>
+                    <Sparkles size={24} color="var(--accent-purple)" style={{ margin: "0 auto 8px" }} />
+                    <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast Model Ready</p>
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                      Predictions activate when post actuals are calibrated.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Embedded What-If Simulator for Completed Video Analysis */}
+          {!isLocked && reportData.prediction && (
+            <WhatIfSimulator
+              mode="video_linked"
+              jobId={reportData.jobId}
+              videoId={reportData.videoId}
+              baseContext={reportData.prediction}
+            />
+          )}
+
+          {/* Post Performance Linking & Checkpoint Tracking Panel */}
+          {!isLocked && reportData.prediction && (
+            <div style={{ marginTop: "24px" }}>
+              <PostLinkingPanel
+                predictionRunId={reportData.prediction.id}
+                jobId={reportData.jobId}
+                initialUrl={reportData.prediction.publishedPostUrl}
+                initialPlatformPostId={reportData.prediction.publishedPlatformPostId}
+                initialLinkedAt={reportData.prediction.postLinkedAt}
+                predictedP50={reportData.prediction.p50}
+                predictedP25={reportData.prediction.p25}
+                predictedP75={reportData.prediction.p75}
+              />
+            </div>
+          )}
+
+          {/* 5-Way Diagnostic Breakdown Modal */}
+          <DiagnosticBreakdownModal
+            isOpen={showDiagnosticModal}
+            onClose={() => setShowDiagnosticModal(false)}
+          />
+        </>
+      )}
+    </div>
+  );
+}

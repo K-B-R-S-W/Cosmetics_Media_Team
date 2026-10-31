@@ -1,0 +1,714 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import {
+  TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
+  Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck
+} from "lucide-react";
+import { rankCtas } from "@/lib/ctaMetrics";
+
+export default function CompetitorIntelligencePage() {
+  const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
+  const [platform, setPlatform] = useState("all");
+  const [adPlatform, setAdPlatform] = useState("all");
+  const [adStatus, setAdStatus] = useState("active");
+  const [loading, setLoading] = useState(true);
+  const [triggering, setTriggering] = useState(false);
+  const [triggeringAds, setTriggeringAds] = useState(false);
+  const [scraperStatus, setScraperStatus] = useState({
+    status: "STANDBY",
+    lastRun: "Not run yet",
+    postsIngested: 0,
+    nextRun: "Nightly at 03:00 UTC",
+  });
+  const [posts, setPosts] = useState([]);
+  const [ads, setAds] = useState([]);
+  const [message, setMessage] = useState(null);
+  const [totalAds, setTotalAds] = useState(0);
+  const [dataStale, setDataStale] = useState(false);
+  const consecutiveFailures = useRef(0);
+  const topCtas = rankCtas(ads).slice(0, 2);
+
+  const recordSuccess = () => {
+    consecutiveFailures.current = 0;
+    setDataStale(false);
+  };
+  const recordFailure = () => {
+    consecutiveFailures.current += 1;
+    if (consecutiveFailures.current >= 3) setDataStale(true);
+  };
+
+  const fetchCompetitorData = async (targetPlatform = platform) => {
+    try {
+      const res = await fetch(`/api/competitors?platform=${targetPlatform}`);
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor data");
+      recordSuccess();
+        setScraperStatus(prev => ({
+          ...prev,
+          status: data.status || "STANDBY",
+          lastRun: data.lastRun || "Not run yet",
+          postsIngested: data.postsIngested || 0,
+        }));
+        setPosts(data.posts || []);
+    } catch (e) {
+      recordFailure();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCompetitorAds = async (targetPlatform = adPlatform, targetStatus = adStatus) => {
+    try {
+      const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}`);
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor ads");
+      recordSuccess();
+      setAds(data.ads || []);
+      setTotalAds(data.totalAds || 0);
+    } catch (e) {
+      recordFailure();
+    }
+  };
+
+  useEffect(() => {
+    fetchCompetitorData(platform);
+  }, [platform]);
+
+  useEffect(() => {
+    if (activeTab === "ads") {
+      fetchCompetitorAds(adPlatform, adStatus);
+    }
+  }, [activeTab, adPlatform, adStatus]);
+
+  useEffect(() => {
+    const pollInterval = ["RUNNING", "QUEUED"].includes(scraperStatus.status) ? 4000 : 12000;
+    const interval = setInterval(() => {
+      if (activeTab === "organic") {
+        fetchCompetitorData(platform);
+      } else {
+        fetchCompetitorAds(adPlatform, adStatus);
+      }
+    }, pollInterval);
+    return () => clearInterval(interval);
+  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status]);
+
+  const handleRunScraper = async () => {
+    setTriggering(true);
+    setMessage("Scraper task launched in background...");
+    try {
+      const res = await fetch("/api/competitors", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger scraper");
+      if (json.success) {
+        setScraperStatus(prev => ({ ...prev, status: "QUEUED" }));
+        setMessage(`Scraper queued. Currently tracking ${scraperStatus.postsIngested} posts.`);
+        setTimeout(() => {
+          fetchCompetitorData(platform);
+        }, 2000);
+      }
+    } catch (e) {
+      setMessage(e.message || "Error connecting to scraper daemon");
+    } finally {
+      setTriggering(false);
+      setTimeout(() => setMessage(null), 6000);
+    }
+  };
+
+  const handleRunAdScraper = async () => {
+    setTriggeringAds(true);
+    setMessage("Ad Intelligence scan launched in background...");
+    try {
+      const res = await fetch("/api/competitors/ads", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger ad scraper");
+      if (json.success) {
+        setMessage(`Ad scan queued. Currently tracking ${totalAds} ads.`);
+        setTimeout(() => {
+          fetchCompetitorAds(adPlatform, adStatus);
+        }, 3000);
+      }
+    } catch (e) {
+      setMessage(e.message || "Error connecting to ad scraper daemon");
+    } finally {
+      setTriggeringAds(false);
+      setTimeout(() => setMessage(null), 6000);
+    }
+  };
+
+  const formatNumber = (val) => {
+    const num = Number(val) || 0;
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
+    if (num >= 1000) return (num / 1000).toFixed(1) + "K";
+    return num.toString();
+  };
+
+  const computeActiveDuration = (startDate, endDate) => {
+    if (!startDate) return null;
+    const start = new Date(startDate);
+    const end = endDate ? new Date(endDate) : new Date();
+    const diffDays = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)));
+    return `${diffDays}d active`;
+  };
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div>
+          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence & Trend Pulse</h1>
+          <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
+            Social monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.
+          </p>
+        </div>
+        {message && (
+          <div style={{
+            background: "rgba(16, 185, 129, 0.15)", border: "1px solid var(--pass)",
+            color: "#fff", padding: "8px 16px", borderRadius: "8px", fontSize: "12px",
+            display: "flex", alignItems: "center", gap: "6px"
+          }}>
+            <CheckCircle2 size={14} color="var(--pass)" />
+            <span>{message}</span>
+          </div>
+        )}
+      </div>
+
+      {dataStale && (
+        <div style={{ marginBottom: "16px", padding: "10px 14px", borderRadius: "8px", background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.45)", color: "#fbbf24", fontSize: "12px" }}>
+          Live refresh has failed three times. Displayed competitor data may be stale.
+        </div>
+      )}
+
+      {/* Main Tab Switcher */}
+      <div style={{ display: "flex", gap: "8px", marginBottom: "24px", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
+        <button
+          onClick={() => setActiveTab("organic")}
+          style={{
+            display: "flex", alignItems: "center", gap: "8px",
+            padding: "10px 20px", borderRadius: "10px", fontSize: "13px", fontWeight: "700",
+            background: activeTab === "organic" ? "rgba(255,255,255,0.08)" : "transparent",
+            border: activeTab === "organic" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            color: activeTab === "organic" ? "#fff" : "var(--text-secondary)",
+            cursor: "pointer", transition: "all 0.2s ease"
+          }}
+        >
+          <Video size={16} color={activeTab === "organic" ? "var(--accent-pink)" : "var(--text-muted)"} />
+          <span>Organic Feed & Trends</span>
+          <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
+            {posts.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("ads")}
+          style={{
+            display: "flex", alignItems: "center", gap: "8px",
+            padding: "10px 20px", borderRadius: "10px", fontSize: "13px", fontWeight: "700",
+            background: activeTab === "ads" ? "rgba(255,255,255,0.08)" : "transparent",
+            border: activeTab === "ads" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            color: activeTab === "ads" ? "#fff" : "var(--text-secondary)",
+            cursor: "pointer", transition: "all 0.2s ease"
+          }}
+        >
+          <Megaphone size={16} color={activeTab === "ads" ? "#38bdf8" : "var(--text-muted)"} />
+          <span>Ad Intelligence & Creative Library</span>
+          <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(56, 189, 248, 0.15)", color: "#38bdf8", fontWeight: "700" }}>
+            {totalAds}
+          </span>
+        </button>
+      </div>
+
+      {/* ---------------- ORGANIC TAB CONTENT ---------------- */}
+      {activeTab === "organic" && (
+        <>
+          {/* Scraper Status Strip */}
+          <div className="glass-panel" style={{
+            padding: "18px 24px", marginBottom: "28px",
+            display: "flex", justifyContent: "space-between", alignItems: "center"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "24px" }}>
+              <div>
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>SOCIAL FEED MONITOR</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px" }}>
+                  <div
+                    className={scraperStatus.status === "RUNNING" ? "animate-pulse" : ""}
+                    style={{
+                      width: "9px", height: "9px", borderRadius: "50%",
+                      background: scraperStatus.status === "RUNNING" ? "#10b981" : "var(--accent-purple)",
+                      boxShadow: scraperStatus.status === "RUNNING" ? "0 0 10px #10b981" : "none"
+                    }}
+                  />
+                  <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>{scraperStatus.status}</span>
+                </div>
+              </div>
+
+              <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>LAST SYNC</span>
+                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{scraperStatus.lastRun}</p>
+              </div>
+
+              <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>TRACKED POSTS</span>
+                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{scraperStatus.postsIngested} items</p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Scheduled: {scraperStatus.nextRun}</span>
+              <button
+                onClick={handleRunScraper}
+                disabled={triggering}
+                style={{
+                  background: triggering ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
+                  border: "none",
+                  color: "#fff", padding: "10px 18px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                  display: "flex", alignItems: "center", gap: "8px", cursor: triggering ? "not-allowed" : "pointer",
+                  boxShadow: triggering ? "none" : "0 4px 14px rgba(168, 85, 247, 0.35)"
+                }}
+              >
+                <RefreshCw size={14} className={triggering ? "animate-spin" : ""} />
+                <span>{triggering ? "Scanning Trends..." : "Scan Trends Now"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Feed Filters */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+            <div style={{ display: "flex", gap: "8px" }}>
+              {["all", "instagram", "tiktok", "youtube", "facebook"].map(p => (
+                <button
+                  key={p}
+                  onClick={() => setPlatform(p)}
+                  style={{
+                    padding: "8px 18px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                    background: platform === p ? "rgba(244, 63, 94, 0.18)" : "rgba(255,255,255,0.03)",
+                    border: platform === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                    color: platform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
+                    transition: "all 0.2s ease"
+                  }}
+                >
+                  {p === "all" ? "All Platforms" : p === "facebook" ? "Facebook" : p.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+              Showing {posts.length} tracked items
+            </span>
+          </div>
+
+          {/* Posts Grid */}
+          {posts.length === 0 ? (
+            <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
+              <Inbox size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
+              <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Posts Found Yet</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
+                Click "Scan Trends Now" above to retrieve the latest viral reels, shorts, and beauty trends from competing brands.
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "20px" }}>
+              {posts.map((post) => {
+                const isIG = post.platform === "instagram";
+                const isTT = post.platform === "tiktok";
+                const isYT = post.platform === "youtube";
+                const isFB = post.platform === "facebook";
+                const badgeColor = isIG ? "#e1306c" : (isTT ? "var(--accent-cyan)" : (isFB ? "#1877f2" : "#ff0000"));
+                const badgeBg = isIG ? "rgba(225, 48, 108, 0.15)" : (isTT ? "rgba(0, 242, 234, 0.15)" : (isFB ? "rgba(24, 119, 242, 0.15)" : "rgba(255, 0, 0, 0.15))"));
+
+                return (
+                  <div
+                    key={post.id}
+                    className="glass-panel competitor-card"
+                    style={{
+                      padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between",
+                      transition: "transform 0.2s ease, border-color 0.2s ease",
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span style={{
+                            fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
+                            padding: "4px 8px", borderRadius: "6px",
+                            background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}40`
+                          }}>
+                            {post.platform}
+                          </span>
+                          {post.isShort && (
+                            <span style={{
+                              fontSize: "10px", fontWeight: "800",
+                              padding: "4px 7px", borderRadius: "6px",
+                              background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
+                              border: "1px solid rgba(245, 158, 11, 0.35)",
+                              display: "flex", alignItems: "center", gap: "3px"
+                            }}>
+                              <span>⚡ SHORT</span>
+                              {post.durationSeconds ? <span>• {post.durationSeconds}s</span> : null}
+                            </span>
+                          )}
+                          {!post.isShort && post.durationSeconds ? (
+                            <span style={{ fontSize: "10px", color: "var(--text-muted)", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.05)" }}>
+                              {Math.floor(post.durationSeconds / 60)}m {post.durationSeconds % 60}s
+                            </span>
+                          ) : null}
+                          {post.contentType && (
+                            <span style={{ fontSize: "10px", color: "var(--text-secondary)", textTransform: "capitalize", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.04)" }}>
+                              {post.contentType}
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{post.date}</span>
+                      </div>
+
+                      <h4 style={{ fontSize: "15px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
+                        {post.competitor}
+                      </h4>
+
+                      <p style={{
+                        fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5,
+                        display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden",
+                        marginBottom: "12px"
+                      }}>
+                        {post.caption || "No caption provided"}
+                      </p>
+
+                      {post.hashtags && (
+                        <p style={{
+                          fontSize: "11px", color: "var(--accent-pink)", marginBottom: "14px",
+                          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+                        }}>
+                          {post.hashtags}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <div style={{
+                        display: "flex", justifyContent: "space-between", alignItems: "center",
+                        paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
+                        fontSize: "12px", color: "var(--text-secondary)"
+                      }}>
+                        <div style={{ display: "flex", gap: "12px" }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            <Eye size={13} color="var(--text-muted)" />
+                            {formatNumber(post.views)}
+                          </span>
+                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            <Heart size={13} color="#f43f5e" />
+                            {formatNumber(post.likes)}
+                          </span>
+                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                            <MessageCircle size={13} color="var(--accent-cyan)" />
+                            {formatNumber(post.comments)}
+                          </span>
+                        </div>
+
+                        {post.url && post.url !== "#" && (
+                          <a
+                            href={post.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              color: "var(--accent-pink)", display: "flex", alignItems: "center", gap: "4px",
+                              textDecoration: "none", fontSize: "11px", fontWeight: "700"
+                            }}
+                          >
+                            <span>View</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ---------------- AD INTELLIGENCE TAB CONTENT ---------------- */}
+      {activeTab === "ads" && (
+        <>
+          {/* Ad Metric Banner */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "28px" }}>
+            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>ACTIVE CAMPAIGNS</span>
+                <Megaphone size={16} color="#38bdf8" />
+              </div>
+              <div style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>
+                {ads.filter(a => a.isActive).length}
+              </div>
+              <span style={{ fontSize: "11px", color: "#10b981", marginTop: "4px", display: "block" }}>
+                Across tracked brands
+              </span>
+            </div>
+
+            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>PLATFORMS MONITORED</span>
+                <Layers size={16} color="var(--accent-purple)" />
+              </div>
+              <div style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>
+                Meta & TikTok
+              </div>
+              <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
+                Ad Library & Creative Center
+              </span>
+            </div>
+
+            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>TOP CALL-TO-ACTIONS</span>
+                <Target size={16} color="var(--accent-pink)" />
+              </div>
+              <div style={{ fontSize: "16px", fontWeight: "800", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "NO CTA DATA"}
+              </div>
+              <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
+                Most common conversion hooks
+              </span>
+            </div>
+
+            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>ESTIMATE DISCLOSURES</span>
+                <ShieldCheck size={16} color="#10b981" />
+              </div>
+              <div style={{ fontSize: "16px", fontWeight: "800", color: "#10b981" }}>
+                Platform Disclosed
+              </div>
+              <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
+                Strictly non-synthetic metrics
+              </span>
+            </div>
+          </div>
+
+          {/* Ad Filter & Action Bar */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              {["all", "meta", "tiktok"].map(p => (
+                <button
+                  key={p}
+                  onClick={() => setAdPlatform(p)}
+                  style={{
+                    padding: "8px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                    background: adPlatform === p ? "rgba(56, 189, 248, 0.18)" : "rgba(255,255,255,0.03)",
+                    border: adPlatform === p ? "1px solid #38bdf8" : "1px solid var(--border-subtle)",
+                    color: adPlatform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
+                  }}
+                >
+                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok Ads")}
+                </button>
+              ))}
+
+              <div style={{ width: "1px", height: "20px", background: "var(--border-subtle)", margin: "0 4px" }} />
+
+              {["active", "all"].map(st => (
+                <button
+                  key={st}
+                  onClick={() => setAdStatus(st)}
+                  style={{
+                    padding: "8px 14px", borderRadius: "8px", fontSize: "11px", fontWeight: "600",
+                    background: adStatus === st ? "rgba(255,255,255,0.08)" : "transparent",
+                    border: adStatus === st ? "1px solid var(--border-subtle)" : "1px solid transparent",
+                    color: adStatus === st ? "#fff" : "var(--text-muted)", cursor: "pointer",
+                  }}
+                >
+                  {st === "active" ? "Active Only" : "All Historical"}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={handleRunAdScraper}
+              disabled={triggeringAds}
+              style={{
+                background: triggeringAds ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #0284c7, #0369a1)",
+                border: "none",
+                color: "#fff", padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                display: "flex", alignItems: "center", gap: "8px", cursor: triggeringAds ? "not-allowed" : "pointer",
+                boxShadow: triggeringAds ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
+              }}
+            >
+              <RefreshCw size={14} className={triggeringAds ? "animate-spin" : ""} />
+              <span>{triggeringAds ? "Scanning Ad Libraries..." : "Scan Competitor Ads"}</span>
+            </button>
+          </div>
+
+          {/* Ad Cards Grid */}
+          {ads.length === 0 ? (
+            <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
+              <Megaphone size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
+              <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Ads Captured Yet</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
+                Click "Scan Competitor Ads" to scrape active ad creatives, formats, and CTAs from the Meta and TikTok ad libraries.
+              </p>
+              <button
+                onClick={handleRunAdScraper}
+                disabled={triggeringAds}
+                style={{
+                  marginTop: "20px",
+                  background: "linear-gradient(135deg, #0284c7, #0369a1)", color: "#fff",
+                  padding: "10px 20px", borderRadius: "10px", border: "none",
+                  fontWeight: "700", fontSize: "13px", cursor: "pointer"
+                }}
+              >
+                Scan Competitor Ads Now
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
+              {ads.map((ad) => {
+                const isMeta = ad.platform === "meta";
+                const activeDuration = computeActiveDuration(ad.startDate, ad.endDate);
+
+                return (
+                  <div
+                    key={ad.id}
+                    className="glass-panel"
+                    style={{
+                      padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between",
+                      border: "1px solid var(--border-subtle)", borderRadius: "12px",
+                      transition: "transform 0.2s ease, border-color 0.2s ease"
+                    }}
+                  >
+                    <div>
+                      {/* Top platform & status bar */}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span style={{
+                            fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
+                            padding: "4px 8px", borderRadius: "6px",
+                            background: isMeta ? "rgba(56, 189, 248, 0.15)" : "rgba(0, 242, 234, 0.15)",
+                            color: isMeta ? "#38bdf8" : "var(--accent-cyan)",
+                            border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : "rgba(0, 242, 234, 0.3)"}`
+                          }}>
+                            {isMeta ? "Meta Ad Library" : "TikTok Creative"}
+                          </span>
+                          <span style={{
+                            fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
+                            padding: "4px 7px", borderRadius: "6px",
+                            background: ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)",
+                            color: ad.isActive ? "#10b981" : "#9ca3af",
+                            border: `1px solid ${ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)"}`
+                          }}>
+                            {ad.isActive ? "ACTIVE" : "INACTIVE"}
+                          </span>
+                        </div>
+
+                        {activeDuration && (
+                          <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
+                            <Clock size={12} />
+                            <span>{activeDuration}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Brand name */}
+                      <h4 style={{ fontSize: "16px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
+                        {ad.competitor}
+                      </h4>
+
+                      {/* Creative preview image if available */}
+                      {ad.creativeUrls && ad.creativeUrls.length > 0 && (
+                        <div style={{
+                          marginBottom: "12px", borderRadius: "8px", overflow: "hidden",
+                          maxHeight: "180px", background: "rgba(0,0,0,0.4)", border: "1px solid var(--border-subtle)"
+                        }}>
+                          <img
+                            src={ad.creativeUrls[0]}
+                            alt="Ad Creative"
+                            style={{ width: "100%", height: "180px", objectFit: "cover" }}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </div>
+                      )}
+
+                      {/* Ad text / Copy */}
+                      <p style={{
+                        fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5,
+                        display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden",
+                        marginBottom: "12px"
+                      }}>
+                        {ad.adText || "No ad text captured"}
+                      </p>
+
+                      {/* Badges: CTA, Budget tier, Reach */}
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
+                        {ad.ctaText && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(244, 63, 94, 0.15)", color: "var(--accent-pink)",
+                            border: "1px solid rgba(244, 63, 94, 0.3)"
+                          }}>
+                            CTA: {ad.ctaText}
+                          </span>
+                        )}
+
+                        {ad.adFormat && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(255, 255, 255, 0.05)", color: "var(--text-muted)",
+                            textTransform: "capitalize"
+                          }}>
+                            Format: {ad.adFormat}
+                          </span>
+                        )}
+
+                        {ad.budgetTier && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
+                            border: "1px solid rgba(245, 158, 11, 0.3)"
+                          }}>
+                            Tier: {ad.budgetTier}
+                          </span>
+                        )}
+
+                        {ad.reachEstimate && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(16, 185, 129, 0.15)", color: "#10b981",
+                          }}>
+                            Reach: {ad.reachEstimate}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Footer bar */}
+                    <div style={{
+                      display: "flex", justifyContent: "space-between", alignItems: "center",
+                      paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
+                      fontSize: "11px", color: "var(--text-muted)"
+                    }}>
+                      <span>Captured {ad.startDate || "Recent"}</span>
+
+                      {ad.adDetailUrl && (
+                        <a
+                          href={ad.adDetailUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            color: "#38bdf8", display: "flex", alignItems: "center", gap: "4px",
+                            textDecoration: "none", fontWeight: "700"
+                          }}
+                        >
+                          <span>Ad Library</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

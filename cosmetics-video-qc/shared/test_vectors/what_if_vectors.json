@@ -1,0 +1,129 @@
+{
+  "description": "Shared test vector fixtures for Phase 11 What-If Counterfactual Simulator parity across Python and Node.js",
+  "baseline_case": {
+    "platform": "instagram",
+    "content_type": "product",
+    "product_category": "skincare",
+    "own_post_views": [12000, 18000, 25000, 32000, 45000, 50000, 60000, 75000, 90000, 110000],
+    "competitor_post_views": [15000, 22000, 30000, 42000, 55000],
+    "novelty_result": {
+      "novelty_score": 88.0,
+      "repetition_risk": "LOW"
+    },
+    "presenter_signature": {
+      "cluster_id": "talent_alpha",
+      "is_new_presenter": false,
+      "confidence_spread_multiplier": 0.80
+    },
+    "timing_score": 1.0,
+    "expected_forecast": {
+      "p25": 29700,
+      "p50": 47500,
+      "p75": 65300,
+      "confidence_score": 0.85,
+      "confidence_range_width": 35600.0,
+      "benchmark_own": 47500,
+      "benchmark_competitor": 30000,
+      "novelty_penalty_pct": 0.0,
+      "novelty_risk": "LOW"
+    }
+  },
+  "scenarios": {
+    "presenter_swap_new_talent": {
+      "new_presenter": {
+        "cluster_id": null,
+        "is_new_presenter": true,
+        "confidence_spread_multiplier": 1.45
+      },
+      "expected_outcome": {
+        "p25": 15237,
+        "p50": 47500,
+        "p75": 79762,
+        "delta_p50_pct": 0.0,
+        "delta_p50_views": 0,
+        "confidence_score": 0.70
+      }
+    },
+    "hook_variant_fresh": {
+      "improved_novelty": {
+        "novelty_score": 95.0,
+        "repetition_risk": "LOW"
+      },
+      "expected_outcome": {
+        "p25": 29700,
+        "p50": 47500,
+        "p75": 65300,
+        "delta_p50_pct": 0.0,
+        "delta_p50_views": 0,
+        "confidence_score": 0.85
+      }
+    },
+    "timing_shift_peak": {
+      "new_timing_score": 1.15,
+      "expected_outcome": {
+        "p25": 36824,
+        "p50": 54624,
+        "p75": 72424,
+        "delta_p50_pct": 15.0,
+        "delta_p50_views": 7124,
+        "confidence_score": 0.85
+      }
+    },
+    "platform_shift_tiktok": {
+      "target_platform": "tiktok",
+      "target_pools": {
+        "own_post_views": [30000, 45000, 70000, 95000, 120000, 160000, 210000, 280000, 350000, 500000],
+        "competitor_post_views": [40000, 80000, 150000, 300000],
+        "own_match_tier": "product_category+content_type",
+        "competitor_match_tier": "product_category+content_type"
+      },
+      "expected_outcome": {
+        "p25": 65500,
+        "p50": 140000,
+        "p75": 214500,
+        "delta_p50_pct": 194.7,
+        "delta_p50_views": 92500,
+        "confidence_score": 0.85
+      }
+    },
+    "format_shift_tutorial": {
+      "target_content_type": "tutorial",
+      "target_pools": {
+        "own_post_views": [20000, 28000, 38000, 52000, 68000, 85000, 105000, 130000, 165000, 220000],
+        "competitor_post_views": [25000, 45000, 75000],
+        "own_match_tier": "content_type",
+        "competitor_match_tier": "content_type"
+      },
+      "expected_outcome": {
+        "p25": 43600,
+        "p50": 76500,
+        "p75": 109400,
+        "delta_p50_pct": 61.1,
+        "delta_p50_views": 29000,
+        "confidence_score": 0.85
+      }
+    },
+    "calibration_factor_underprediction": {
+      "calibration_factor": 1.12,
+      "expected_outcome": {
+        "p25": 35400,
+        "p50": 53200,
+        "p75": 71000,
+        "delta_p50_pct": 12.0,
+        "delta_p50_views": 5700,
+        "confidence_score": 0.85
+      }
+    },
+    "calibration_factor_overprediction": {
+      "calibration_factor": 0.88,
+      "expected_outcome": {
+        "p25": 24000,
+        "p50": 41800,
+        "p75": 59600,
+        "delta_p50_pct": -12.0,
+        "delta_p50_views": -5700,
+        "confidence_score": 0.85
+      }
+    }
+  }
+}

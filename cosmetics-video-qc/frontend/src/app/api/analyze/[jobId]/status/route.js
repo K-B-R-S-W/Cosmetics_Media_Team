@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { getServerSupabase } from "@/lib/supabaseServer";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
+export async function GET(request, { params }) {
+  try {
+    const { jobId } = params;
+    if (!jobId) {
+      return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
+    }
+
+    const supabase = getServerSupabase();
+    const { data: job, error } = await supabase
+      .from("analysis_jobs")
+      .select("id, video_id, status, current_stage, progress_pct, started_at, completed_at, heartbeat_at, error_message, target_platforms")
+      .eq("id", jobId)
+      .single();
+
+    if (error || !job) {
+      return NextResponse.json(
+        { error: error ? error.message : "Job not found" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        jobId: job.id,
+        videoId: job.video_id,
+        status: job.status,
+        currentStage: job.current_stage,
+        progressPct: job.progress_pct ?? 0,
+        startedAt: job.started_at,
+        completedAt: job.completed_at,
+        heartbeatAt: job.heartbeat_at,
+        error: job.error_message,
+        targetPlatforms: job.target_platforms,
+      },
+      { headers: NO_STORE_HEADERS },
+    );
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

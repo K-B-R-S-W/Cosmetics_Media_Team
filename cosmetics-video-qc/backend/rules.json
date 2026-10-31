@@ -1,0 +1,59 @@
+{
+  "cta_text": "Shop Now",
+  "logo_path": "assets/logo.png",
+  "forbidden_items": [
+    "competitor_logo_x",
+    "competitor_logo_y"
+  ],
+  "products": [
+    {
+      "sku": "brightening-serum-30ml",
+      "product_names": [
+        "Brightening Serum",
+        "Vitamin C Serum"
+      ],
+      "current_price": "Rs. 3990"
+    },
+    {
+      "sku": "sunscreen-spf50",
+      "product_names": [
+        "Sunscreen SPF50",
+        "Sun Protection"
+      ],
+      "current_price": "Rs. 2490"
+    }
+  ],
+  "budget_guardrails": {
+    "daily_spend_cap": 20,
+    "monthly_budget_ceiling": 50,
+    "primary_vision_model": "gemini-3.7-flash",
+    "transcription_provider": "Groq Whisper Large v3 (Free Tier Pool)",
+    "fallback_policy": "Round-robin next account in pool (1..5)"
+  },
+  "brand_rules": {
+    "prohibited_claims": "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
+    "mandatory_cta": "Shop at cosmetics.lk, Link in bio, Available in all stores",
+    "transformation_disclaimer": "Individual results may vary. For external cosmetic use only."
+  },
+  "platform_thresholds": {
+    "hook_window_sec": 3,
+    "min_scene_changes": 2,
+    "target_lufs": "-14.0 LUFS",
+    "voice_music_headroom": "+6.0 dB",
+    "tiktok_max_duration": "60s max",
+    "reels_max_duration": "90s max",
+    "shorts_max_duration": "60s max",
+    "tiktok": {
+      "max_duration_sec": 60,
+      "hook_window_sec": 3
+    },
+    "instagram": {
+      "max_duration_sec": 90,
+      "hook_window_sec": 3
+    },
+    "youtube": {
+      "max_duration_sec": 60,
+      "hook_window_sec": 3
+    }
+  }
+}

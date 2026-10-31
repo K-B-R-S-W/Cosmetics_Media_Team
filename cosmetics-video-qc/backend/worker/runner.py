@@ -1,0 +1,594 @@
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import logging
+import os
+import signal
+import sys
+import time
+import json
+import re
+import uuid
+import socket
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+_backend_root = str(Path(__file__).resolve().parent.parent)
+if _backend_root not in sys.path:
+    sys.path.insert(0, _backend_root)
+
+from worker.cost_router import CostRouter  # noqa: E402
+from worker.heartbeat import HeartbeatMonitor  # noqa: E402
+from worker.job_claim import JobCancelled, JobClaimManager  # noqa: E402
+from worker.deploy_gate import is_pause_value  # noqa: E402
+from worker.orchestrator import AnalysisOrchestrator, JobContext  # noqa: E402
+from worker.cleanup import cleanup_job_artifacts  # noqa: E402
+from worker.identity import local_worker_is_alive, parse_worker_id  # noqa: E402
+from worker.hard_deadline import HardDeadline  # noqa: E402
+from worker.runtime_config import RuntimeConfig  # noqa: E402
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] (%(name)s) %(message)s"
+)
+logger = logging.getLogger("worker.runner")
+
+
+def _json_default(value: Any) -> Any:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, (set, tuple)):
+        return list(value)
+    if isinstance(value, Path):
+        return value.as_posix()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, Enum):
+        return value.value
+    if hasattr(value, "tolist") and callable(value.tolist):
+        return value.tolist()
+    raise TypeError(f"Unsupported report value type: {type(value).__name__}")
+
+
+def to_json_safe(value: Any) -> Any:
+    """Return a strict JSON-safe copy suitable for Supabase JSONB writes."""
+    return json.loads(json.dumps(value, default=_json_default, allow_nan=False))
+
+
+def _is_absolute_path_string(val: str) -> bool:
+    if not isinstance(val, str):
+        return False
+    val_strip = val.strip()
+    if not val_strip:
+        return False
+    if re.match(r"^[a-zA-Z]:[\\/]", val_strip) or val_strip.startswith("\\\\"):
+        return True
+    if val_strip.startswith("/") and not val_strip.startswith("//"):
+        return True
+    return False
+
+
+def _sanitize_paths_recursive(data: Any) -> Any:
+    if isinstance(data, dict):
+        return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_sanitize_paths_recursive(item) for item in data]
+    if isinstance(data, str) and _is_absolute_path_string(data):
+        return Path(data).name
+    return data
+
+
+class WorkerService:
+    def __init__(self, poll_interval_sec: float = 3.0):
+        self.poll_interval_sec = poll_interval_sec
+        self.runtime_config = RuntimeConfig.from_env()
+        self.claim_manager = JobClaimManager()
+        self.cost_router = CostRouter()
+        self.orchestrator = AnalysisOrchestrator(cost_router=self.cost_router)
+        self.running = True
+        self.active_job_id: str | None = None
+
+        self.heartbeat_file = Path(_backend_root) / "data" / "worker_heartbeat.json"
+        self.heartbeat_file.parent.mkdir(parents=True, exist_ok=True)
+        self.system_status = "SYSTEM ONLINE"
+        self.worker_state = "systemd active"
+        self.model_state = "Active"
+        self.status_code = "200 OK"
+        self.last_error = None
+        self.heartbeat_monitor = HeartbeatMonitor(self._ping_heartbeat, interval_sec=60.0)
+
+        signal.signal(signal.SIGINT, self._handle_shutdown)
+        signal.signal(signal.SIGTERM, self._handle_shutdown)
+
+    def _ping_heartbeat(self) -> None:
+        payload = {
+            "system_status": self.system_status,
+            "worker": self.worker_state,
+            "model": self.model_state,
+            "status": self.status_code,
+            "error": self.last_error,
+            "timestamp": time.time(),
+            "worker_id": self.claim_manager.worker_id,
+        }
+        tmp_file = self.heartbeat_file.with_suffix(".tmp")
+        try:
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+            tmp_file.replace(self.heartbeat_file)
+        except Exception as e:
+            logger.warning("Failed to write local heartbeat file: %s", e)
+
+        try:
+            from db.client import get_db
+            db = get_db()
+            iso_now = datetime.now(timezone.utc).isoformat()
+            db.table("settings").upsert({
+                "key": "__system_worker_heartbeat",
+                "value": payload,
+                "description": "EC2 Background Worker heartbeat and system state",
+                "updated_at": iso_now,
+            }, on_conflict="key").execute()
+        except Exception as e:
+            logger.warning("Failed to write Supabase heartbeat: %s", e)
+        healthcheck_url = os.getenv("HEALTHCHECKS_PROCESS_URL") or os.getenv("HEALTHCHECK_PROCESS_URL")
+        if healthcheck_url:
+            try:
+                urllib.request.urlopen(healthcheck_url, timeout=5).close()
+            except Exception as e:
+                logger.warning("Process healthcheck ping failed: %s", e)
+
+    def set_error(self, status_code: str, error_msg: str, model_state: str = "Active") -> None:
+        self.system_status = "SYSTEM OFFLINE"
+        self.status_code = status_code
+        self.model_state = model_state
+        self.last_error = error_msg
+        self._ping_heartbeat()
+
+    def clear_error(self) -> None:
+        self.system_status = "SYSTEM ONLINE"
+        self.status_code = "200 OK"
+        self.model_state = "Active"
+        self.last_error = None
+        self._ping_heartbeat()
+
+    def _handle_shutdown(self, signum: int, frame: Any) -> None:
+        logger.info("Received termination signal %d. Shutting down worker gracefully...", signum)
+        self.running = False
+        self.system_status = "SYSTEM OFFLINE"
+        self.worker_state = "stopped"
+        self.model_state = "Inactive"
+        self.status_code = "Error 503"
+        self.last_error = "Worker stopped"
+        self._ping_heartbeat()
+        self.heartbeat_monitor.stop()
+
+    def _save_results_to_supabase(
+        self,
+        video_id: str,
+        job_id: str,
+        video_path: Path,
+        platforms: list[str],
+        result_data: dict[str, Any],
+    ) -> None:
+        result_data = to_json_safe(result_data)
+        from db.client import get_db
+        db = get_db()
+        def write(operation, label: str):
+            last_error = None
+            for attempt in range(3):
+                try:
+                    return operation().execute()
+                except Exception as exc:
+                    last_error = exc
+                    if attempt < 2:
+                        time.sleep(0.5 * (2 ** attempt))
+            raise RuntimeError(f"Failed to save {label} after 3 attempts") from last_error
+
+        write(lambda: db.table("videos").upsert({
+                "id": video_id,
+                "filename": video_path.name,
+                "file_path": str(video_path.resolve()),
+            }, on_conflict="id"), "video")
+
+        artifacts = result_data.get("artifacts", {})
+        rep = artifacts.get("report", {})
+        qc = artifacts.get("findings", {})
+        items = qc.get("items") or qc.get("findings") or []
+
+        must_fix_count = int(rep.get("must_fix_count") or qc.get("must_fix_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "MUST_FIX"))
+        recommended_count = int(rep.get("recommended_count") or qc.get("recommended_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "RECOMMENDED"))
+        strategic_count = int(rep.get("strategic_count") or qc.get("strategic_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "STRATEGIC"))
+
+        if must_fix_count > 0:
+            verdict = "NEEDS_FIXES"
+        elif recommended_count > 0:
+            verdict = "STRATEGIC_REVIEW"
+        else:
+            verdict = "READY"
+
+        prediction_status = artifacts.get("prediction_status") or ("LOCKED_MUST_FIX" if must_fix_count > 0 else "UNLOCKED")
+        summary_text = rep.get("summary") or "Analysis completed."
+        is_real_uuid_job = not job_id.startswith("single-")
+
+        plat = platforms[0] if platforms else "all"
+        sanitized_report_json = _sanitize_paths_recursive(result_data)
+        report_row = {
+                "id": str(uuid.uuid4()),
+                "video_id": video_id,
+                "platform": plat,
+                "verdict": verdict,
+                "must_fix_count": must_fix_count,
+                "recommended_count": recommended_count,
+                "strategic_count": strategic_count,
+                "prediction_status": prediction_status,
+                "executive_summary": summary_text,
+                "full_report_json": sanitized_report_json,
+            }
+        if is_real_uuid_job:
+            report_row["job_id"] = job_id
+        write(lambda: db.table("reports").insert(report_row), "report")
+
+        for f in items:
+            sev = str(f.get("severity", "RECOMMENDED")).upper()
+            if sev not in ("MUST_FIX", "RECOMMENDED", "STRATEGIC"):
+                sev = "RECOMMENDED"
+            cat = str(f.get("category", "visual")).lower()
+            if cat not in ("visual", "audio", "brand", "content", "music"):
+                cat = "visual"
+
+            finding_row = {
+                "id": str(uuid.uuid4()),
+                "video_id": video_id,
+                "platform": plat,
+                "severity": sev,
+                "category": cat,
+                "title": str(f.get("title", "Finding")),
+                "description": str(f.get("description", "")),
+                "timestamp_start": f.get("timestamp_start"),
+                "timestamp_end": f.get("timestamp_end"),
+                "recommendation": str(f.get("recommendation", "")),
+            }
+            # Omit confidence when None or outside [0.0, 1.0] so DB default (1.0) applies until migration 019 drops NOT NULL in PR-07.
+            conf_val = f.get("confidence")
+            if conf_val is not None:
+                try:
+                    conf_float = float(conf_val)
+                    if 0.0 <= conf_float <= 1.0:
+                        finding_row["confidence"] = round(conf_float, 3)
+                except (ValueError, TypeError):
+                    pass
+            if is_real_uuid_job:
+                finding_row["job_id"] = job_id
+            write(lambda row=finding_row: db.table("findings").insert(row), "finding")
+
+    def _deploy_paused(self, db: Any) -> bool:
+        try:
+            result = db.table("settings").select("value").eq("key", "__system_deploy_paused").maybe_single().execute()
+            value = (result.data or {}).get("value")
+            return is_pause_value(value)
+        except Exception as exc:
+            logger.error("Unable to read deploy pause setting; pausing claims: %s", exc)
+            return True
+
+    def _recover_stale_jobs(self, db: Any, *, allow_idle_cutoff: bool) -> None:
+        runtime_config = getattr(self, "runtime_config", None) or RuntimeConfig.from_env()
+        cutoff_sec = runtime_config.reclaim_after_sec
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=cutoff_sec)).isoformat()
+        rows = db.table("analysis_jobs").select("id,video_id,status,current_stage,worker_id,attempts,started_at,heartbeat_at").in_("status", ["running", "waiting"]).execute().data or []
+        for row in rows:
+            heartbeat = row.get("heartbeat_at") or row.get("started_at")
+            stale_by_time = bool(heartbeat and str(heartbeat) < cutoff)
+            if row["status"] == "waiting" and row.get("current_stage") == "reclaim_cleanup":
+                if not stale_by_time:
+                    continue
+                owned = self.claim_manager.adopt_waiting_reclaim(row, db_client=db)
+            else:
+                alive = local_worker_is_alive(str(row.get("worker_id") or ""), row.get("started_at"))
+                parsed = parse_worker_id(str(row.get("worker_id") or ""))
+                belongs_to_other_host = bool(parsed and parsed[0] != socket.gethostname())
+                exact_idle_owner = row.get("worker_id") == self.claim_manager.worker_id and self.active_job_id is None
+                provably_orphaned = alive is False or exact_idle_owner
+                uncheckable_stale = alive is None and not belongs_to_other_host and allow_idle_cutoff and stale_by_time
+                if belongs_to_other_host or (not provably_orphaned and not uncheckable_stale):
+                    continue
+                owned = self.claim_manager.begin_reclaim(row, db_client=db)
+            if not owned:
+                continue
+            cleanup_job_artifacts(db, str(owned["id"]), str(owned["video_id"]))
+            self.claim_manager.finish_reclaim(owned, db_client=db)
+
+    def _reap_stale_scrapers(self, db: Any) -> None:
+        runtime_config = getattr(self, "runtime_config", None) or RuntimeConfig.from_env()
+        timeout = runtime_config.scraper_hard_timeout_sec
+        threshold = max(2700, timeout + 300)
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=threshold)).isoformat()
+        rows = db.table("scraper_runs").select("id,status,worker_id,started_at").in_("status", ["queued", "running"]).execute().data or []
+        for row in rows:
+            owner = str(row.get("worker_id") or "")
+            parsed = parse_worker_id(owner)
+            stale = bool(row.get("started_at") and str(row["started_at"]) < cutoff)
+            if row.get("status") == "queued" and not owner:
+                should_close = stale
+            elif parsed and parsed[0] != socket.gethostname():
+                continue
+            elif parsed:
+                alive = local_worker_is_alive(owner, row.get("started_at"))
+                should_close = alive is False or (alive is None and stale)
+            else:
+                should_close = stale
+            if not should_close:
+                continue
+            query = db.table("scraper_runs").update({
+                "status": "error",
+                "error_msg": "Confirmed dead or timed-out worker ownership",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", row["id"]).eq("status", row["status"])
+            query = query.eq("worker_id", owner) if owner else query.is_("worker_id", "null")
+            query.execute()
+
+    def _resolve_video_file(self, db: Any, video_row: dict[str, Any], video_id: str) -> Path | None:
+        v_path = video_row.get("file_path")
+        storage_path = video_row.get("storage_path") or (v_path if v_path and not Path(v_path).is_absolute() else None)
+
+        if v_path and Path(v_path).exists() and Path(v_path).is_file():
+            return Path(v_path)
+
+        if storage_path:
+            clean_storage_path = str(storage_path).replace("\\", "/").lstrip("/")
+            if clean_storage_path.startswith("videos/"):
+                clean_storage_path = clean_storage_path[len("videos/"):]
+
+            downloads_dir = Path(os.getenv("WORKER_DATA_DIR", str(Path(_backend_root) / "data"))) / "downloads"
+            downloads_dir.mkdir(parents=True, exist_ok=True)
+            filename = video_row.get("filename") or f"{video_id}.mp4"
+            safe_fn = filename.replace("/", "_").replace("\\", "_")
+            target_path = downloads_dir / f"{video_id}_{safe_fn}"
+
+            if target_path.exists() and target_path.stat().st_size > 0:
+                return target_path
+
+            try:
+                logger.info("Downloading video %s from Supabase Storage 'videos' bucket ('%s')...", video_id, clean_storage_path)
+                file_bytes = db.storage.from_("videos").download(clean_storage_path)
+                with open(target_path, "wb") as f:
+                    f.write(file_bytes)
+
+                if target_path.exists() and target_path.stat().st_size > 0:
+                    logger.info("Successfully downloaded video to %s (%d bytes)", target_path, target_path.stat().st_size)
+                    return target_path
+            except Exception as e:
+                logger.error("Failed to download video from Supabase Storage: %s", e)
+
+        return None
+
+    def _process_pending_scrapers(self, db: Any) -> None:
+        run_id = None
+        try:
+            if self._deploy_paused(db):
+                logger.info("Deployment pause observed before scraper claim")
+                return
+            claim_result = db.rpc(
+                "claim_next_scraper_run", {"p_worker_id": self.claim_manager.worker_id}
+            ).execute()
+            if not claim_result.data:
+                return
+            job = claim_result.data[0]
+            run_id = job.get("id")
+            run_type = job.get("run_type") or "competitor_posts"
+            platform = job.get("platform") or "all"
+            logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
+            from competitors.ingest_competitor import ingest_all_active_competitors
+            include_ads = (run_type == "competitor_ads" or run_type == "ads")
+            scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
+            with HardDeadline(scraper_timeout):
+                res = ingest_all_active_competitors(n=25, force=True, include_ads=include_ads, worker_id=self.claim_manager.worker_id)
+
+            total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
+            status = "success" if not res.get("errors") else ("partial" if total_added > 0 else "error")
+            err_msg = "; ".join(res.get("errors", [])[:3]) if res.get("errors") else None
+
+            db.table("scraper_runs").update({
+                "posts_added": total_added,
+                "status": status,
+                "error_msg": err_msg,
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
+            logger.info("Finished scraper run %s with status %s", run_id, status)
+        except Exception as e:
+            logger.exception("Error processing queued scraper: %s", e)
+            if run_id:
+                try:
+                    db.table("scraper_runs").update({
+                        "status": "error", "error_msg": str(e),
+                        "finished_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).eq("status", "running").execute()
+                except Exception as update_error:
+                    logger.error("Failed to persist scraper error for %s: %s", run_id, update_error)
+
+    def _process_claim_lifecycle(self, db: Any, claim: Any) -> None:
+        """Run the complete post-claim lifecycle under one hard deadline."""
+        local_path = None
+        succeeded = False
+        try:
+            v_res = db.table("videos").select("*").eq("id", claim.video_id).limit(1).execute()
+            if not v_res.data:
+                raise RuntimeError("Video record not found")
+            local_path = self._resolve_video_file(db, v_res.data[0], claim.video_id)
+            if not local_path or not local_path.exists():
+                raise RuntimeError("Video file missing locally and in cloud storage")
+            ctx = JobContext(
+                job_id=claim.job_id,
+                video_id=claim.video_id,
+                video_path=str(local_path.resolve()),
+                target_platforms=claim.target_platforms,
+                cost_router=self.cost_router,
+                claim_manager=self.claim_manager,
+                db_client=db,
+            )
+            result = self.orchestrator.process_job(ctx)
+            if result.get("status") != "completed":
+                raise RuntimeError(result.get("error", "Analysis failed"))
+            self.claim_manager.assert_job_running(claim.job_id, db_client=db)
+            self._save_results_to_supabase(
+                claim.video_id, claim.job_id, local_path, claim.target_platforms, result
+            )
+            if not self.claim_manager.complete_job(claim.job_id, status="completed", db_client=db):
+                raise RuntimeError("Lost job ownership before completion")
+            succeeded = True
+            self.clear_error()
+        except JobCancelled:
+            logger.info("Job %s cancellation observed; discarding generated artifacts", claim.job_id)
+        except Exception as job_error:
+            logger.exception("Job %s failed", claim.job_id)
+            self.claim_manager.complete_job(
+                claim.job_id, status="failed", error_msg=str(job_error), db_client=db
+            )
+        finally:
+            may_delete_database_artifacts = False
+            if not succeeded:
+                try:
+                    owner_row = db.table("analysis_jobs").select("worker_id").eq(
+                        "id", claim.job_id
+                    ).limit(1).execute().data or []
+                    may_delete_database_artifacts = bool(
+                        owner_row and owner_row[0].get("worker_id") == self.claim_manager.worker_id
+                    )
+                except Exception as ownership_error:
+                    logger.warning(
+                        "Could not verify cleanup ownership for %s: %s",
+                        claim.job_id,
+                        ownership_error,
+                    )
+            cleanup_job_artifacts(
+                db,
+                claim.job_id,
+                claim.video_id,
+                local_path,
+                database=may_delete_database_artifacts,
+            )
+
+    def run_single(self, video_path: str, platforms: list[str], output_json: str | None = None) -> dict:
+        path = Path(video_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Video file not found: {video_path}")
+
+        job_id = f"single-{int(time.time())}"
+        v_id = str(uuid.uuid4())
+        ctx = JobContext(
+            job_id=job_id,
+            video_id=v_id,
+            video_path=str(path.resolve()),
+            target_platforms=platforms,
+            cost_router=self.cost_router,
+            claim_manager=self.claim_manager,
+        )
+        logger.info("Running single video analysis for %s", video_path)
+        try:
+            res = self.orchestrator.process_job(ctx)
+            self._save_results_to_supabase(v_id, job_id, path, platforms, res)
+
+            if output_json:
+                out_p = Path(output_json)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                with open(out_p, "w", encoding="utf-8") as f:
+                    json.dump(res, f, default=str, indent=2)
+            return res
+        except Exception:
+            cleanup_job_artifacts(None, job_id, v_id, path, database=False)
+            raise
+
+    def run_daemon(self) -> None:
+        self._ping_heartbeat()
+        self.heartbeat_monitor.start()
+        logger.info("Worker daemon started (worker_id=%s). Polling queue every %.1fs...",
+                    self.claim_manager.worker_id, self.poll_interval_sec)
+        from db.client import get_db
+        db = get_db()
+        self._recover_stale_jobs(db, allow_idle_cutoff=False)
+        self._reap_stale_scrapers(db)
+        _last_key_reload = 0.0
+        _last_recovery = 0.0
+        try:
+            while self.running:
+                try:
+                    if time.time() - _last_key_reload > 60.0:
+                        try:
+                            from config.api_keys import GEMINI_POOL, GROQ_POOL
+                            GEMINI_POOL.reload_keys()
+                            GROQ_POOL.reload_keys()
+                            _last_key_reload = time.time()
+                        except Exception as k_err:
+                            logger.warning("Periodic key reload failed: %s", k_err)
+
+                    if time.time() - _last_recovery > 60.0:
+                        self._recover_stale_jobs(db, allow_idle_cutoff=True)
+                        self._reap_stale_scrapers(db)
+                        _last_recovery = time.time()
+
+                    if self._deploy_paused(db):
+                        time.sleep(self.poll_interval_sec)
+                        continue
+
+                    self._process_pending_scrapers(db)
+
+                    if self._deploy_paused(db):
+                        time.sleep(self.poll_interval_sec)
+                        continue
+                    claim = self.claim_manager.claim_next_job(db_client=db)
+                    if claim:
+                        self.active_job_id = claim.job_id
+                        logger.info("Claimed job %s for video %s", claim.job_id, claim.video_id)
+                        try:
+                            with HardDeadline(self.runtime_config.job_hard_timeout_sec):
+                                self._process_claim_lifecycle(db, claim)
+                        finally:
+                            self.active_job_id = None
+                    else:
+                        time.sleep(self.poll_interval_sec)
+                except Exception as e:
+                    logger.exception("Error in daemon loop: %s", e)
+                    self.set_error("Error 500", str(e))
+                    time.sleep(self.poll_interval_sec)
+        finally:
+            self.system_status = "SYSTEM OFFLINE"
+            self.worker_state = "stopped"
+            self.model_state = "Inactive"
+            self.status_code = "Error 503"
+            self._ping_heartbeat()
+            self.heartbeat_monitor.stop()
+            logger.info("Worker daemon stopped cleanly.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Cosmetics Video Analyzer Background Worker")
+    parser.add_argument("--single-video", type=str, help="Run single video analysis locally")
+    parser.add_argument("--platforms", type=str, default="all", help="Target platforms comma-separated")
+    parser.add_argument(
+        "--poll-interval",
+        type=float,
+        default=float(os.getenv("WORKER_POLL_INTERVAL_SEC", "3")),
+        help="Poll interval in seconds",
+    )
+    parser.add_argument("--output-json", type=str, help="Path to write full output report JSON")
+    args = parser.parse_args()
+
+    service = WorkerService(poll_interval_sec=args.poll_interval)
+    if args.single_video:
+        platforms = [p.strip() for p in args.platforms.split(",")]
+        res = service.run_single(args.single_video, platforms, output_json=args.output_json)
+        print("Analysis finished:", res["status"])
+    else:
+        service.run_daemon()
+
+
+if __name__ == "__main__":
+    main()

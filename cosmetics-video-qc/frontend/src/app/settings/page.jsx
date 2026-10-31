@@ -1,0 +1,1967 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
+import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
+
+const EMPTY_KEYS = {
+  gemini: {
+    GEMINI_API_KEY_1: "",
+    GEMINI_API_KEY_2: "",
+    GEMINI_API_KEY_3: "",
+    GEMINI_API_KEY_4: "",
+    GEMINI_API_KEY_5: "",
+  },
+  groq: {
+    GROQ_API_KEY_1: "",
+    GROQ_API_KEY_2: "",
+    GROQ_API_KEY_3: "",
+    GROQ_API_KEY_4: "",
+    GROQ_API_KEY_5: "",
+  },
+  supabase: {
+    SUPABASE_URL: "",
+    SUPABASE_SERVICE_ROLE_KEY: "",
+    SUPABASE_ANON_KEY: "",
+  },
+  acrcloud: {
+    ACRCLOUD_HOST: "",
+    ACRCLOUD_ACCESS_KEY: "",
+    ACRCLOUD_ACCESS_SECRET: "",
+  },
+  facepp: {
+    FACEPP_API_KEY: "",
+    FACEPP_API_SECRET: "",
+    FACEPP_API_URL: "",
+  },
+  rapidapi: {
+    RAPIDAPI_KEY: "",
+  },
+  youtube: {
+    YOUTUBE_API_KEY: "",
+  },
+  apify: {
+    APIFY_API_TOKEN_INSTAGRAM_1: "",
+    APIFY_API_TOKEN_INSTAGRAM_2: "",
+    APIFY_API_TOKEN_TIKTOK_1: "",
+    APIFY_API_TOKEN_TIKTOK_2: "",
+    APIFY_API_TOKEN_YOUTUBE_1: "",
+    APIFY_API_TOKEN_YOUTUBE_2: "",
+    APIFY_API_TOKEN_FACEBOOK_1: "",
+    APIFY_API_TOKEN_FACEBOOK_2: "",
+    APIFY_API_TOKEN_META_ADS_1: "",
+    APIFY_API_TOKEN_META_ADS_2: "",
+    APIFY_API_TOKEN_TIKTOK_ADS_1: "",
+    APIFY_API_TOKEN_TIKTOK_ADS_2: "",
+    APIFY_API_TOKEN_RESERVE_1: "",
+    APIFY_API_TOKEN_RESERVE_2: "",
+  },
+};
+
+export default function SettingsPage() {
+  const [activeSection, setActiveSection] = useState("brand");
+  const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [passwordError, setPasswordError] = useState(null);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [showPasswordInput, setShowPasswordInput] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(null);
+  const [lockoutRemaining, setLockoutRemaining] = useState(0);
+  const [showIntegrationsTab, setShowIntegrationsTab] = useState(false);
+
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [competitors, setCompetitors] = useState([]);
+  const importFileRef = useRef(null);
+
+  const [selectedGeminiSlot, setSelectedGeminiSlot] = useState("GEMINI_API_KEY_1");
+  const [selectedGroqSlot, setSelectedGroqSlot] = useState("GROQ_API_KEY_1");
+  const [revealed, setRevealed] = useState({});
+
+  const [settingsData, setSettingsData] = useState({
+    brand: {
+      prohibitedClaims: "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
+      mandatoryCta: "Shop at cosmetics.lk, Link in bio, Available in all stores",
+      transformationDisclaimer: "Individual results may vary. For external cosmetic use only.",
+    },
+    platforms: {
+      hookWindowSec: 3.0,
+      minSceneChanges: 2,
+      targetLufs: "-14.0 LUFS",
+      voiceMusicHeadroom: "+6.0 dB",
+      tiktokMaxDuration: "60s max",
+      reelsMaxDuration: "90s max",
+      shortsMaxDuration: "60s max",
+    },
+    cost: {
+      dailySpendCap: 20.0,
+      monthlyBudgetCeiling: 50.0,
+      primaryVisionModel: "gemini-3.7-flash",
+      transcriptionProvider: "Groq Whisper Large v3 (Free Tier Pool)",
+      fallbackPolicy: "Round-robin next account in pool (1..5)",
+    },
+  });
+
+  const [keysData, setKeysData] = useState(EMPTY_KEYS);
+  const [dirtyKeys, setDirtyKeys] = useState(() => new Set());
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.__qc_admin_unlocked) {
+      setShowIntegrationsTab(true);
+    }
+    const onAdminUnlocked = () => setShowIntegrationsTab(true);
+    window.addEventListener("qc-admin-unlocked", onAdminUnlocked);
+    return () => {
+      window.removeEventListener("qc-admin-unlocked", onAdminUnlocked);
+      if (typeof window !== "undefined") {
+        window.__qc_admin_unlocked = false;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!lockedUntil) {
+      setLockoutRemaining(0);
+      return;
+    }
+    const updateCountdown = () => {
+      const remaining = Math.max(0, Math.ceil((lockedUntil - Date.now()) / 1000));
+      setLockoutRemaining(remaining);
+      if (remaining === 0) {
+        setLockedUntil(null);
+      }
+    };
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [lockedUntil]);
+
+  useEffect(() => {
+    async function loadInitialData() {
+      try {
+        const [settingsRes, compRes] = await Promise.all([
+          fetch("/api/settings"),
+          fetch("/api/settings/competitors"),
+        ]);
+        if (settingsRes.ok) {
+          const sData = await settingsRes.json();
+          setSettingsData(sData);
+        }
+        if (compRes.ok) {
+          const cData = await compRes.json();
+          if (Array.isArray(cData)) setCompetitors(cData);
+        }
+      } catch (err) {}
+    }
+    loadInitialData();
+  }, []);
+
+  const handleUnlock = async (e) => {
+    if (e) e.preventDefault();
+    if (lockedUntil && Date.now() < lockedUntil) {
+      return;
+    }
+    if (!passwordInput.trim()) {
+      setPasswordError("Please enter the admin password.");
+      return;
+    }
+
+    setIsUnlocking(true);
+    setPasswordError(null);
+
+    try {
+      const res = await fetch("/api/settings/keys", {
+        headers: {
+          "x-admin-key": passwordInput.trim(),
+        },
+      });
+      if (!res.ok) {
+        throw new Error("Server error. Please try again.");
+      }
+      const data = await res.json();
+
+      if (data.unlocked) {
+        setKeysData({
+          gemini: { ...EMPTY_KEYS.gemini, ...data.gemini },
+          groq: { ...EMPTY_KEYS.groq, ...data.groq },
+          acrcloud: { ...EMPTY_KEYS.acrcloud, ...data.acrcloud },
+          facepp: { ...EMPTY_KEYS.facepp, ...data.facepp },
+          rapidapi: { ...EMPTY_KEYS.rapidapi, ...data.rapidapi },
+          youtube: { ...EMPTY_KEYS.youtube, ...data.youtube },
+          apify: { ...EMPTY_KEYS.apify, ...data.apify },
+        });
+        setIsKeysUnlocked(true);
+        setDirtyKeys(new Set());
+        setAdminPassword("");
+        setPasswordInput("");
+        setPasswordError(null);
+        setFailedAttempts(0);
+        setLockedUntil(null);
+      } else {
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        if (nextAttempts >= 3) {
+          setLockedUntil(Date.now() + 30000);
+          setPasswordError("Too many failed attempts. Locked out for 30 seconds.");
+        } else {
+          setPasswordError(`Incorrect password. ${3 - nextAttempts} attempt(s) remaining.`);
+        }
+      }
+    } catch (err) {
+      setPasswordError(err.message || "Failed to authenticate.");
+    } finally {
+      setIsUnlocking(false);
+    }
+  };
+
+  const handleLock = (nextSection = "brand") => {
+    const targetSection = typeof nextSection === "string" ? nextSection : "brand";
+    setIsKeysUnlocked(false);
+    setAdminPassword("");
+    setPasswordInput("");
+    setPasswordError(null);
+    setKeysData(EMPTY_KEYS);
+    setDirtyKeys(new Set());
+    setShowIntegrationsTab(false);
+    if (typeof window !== "undefined") {
+      window.__qc_admin_unlocked = false;
+    }
+    setActiveSection(targetSection);
+  };
+
+  const handleExportCompetitors = () => {
+    const exportData = competitors.map(({ id, ...rest }) => rest);
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cosmetics-competitors-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportCompetitors = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (!Array.isArray(parsed)) throw new Error("Expected a JSON array");
+        const valid = parsed.filter(c => c && typeof c === "object" && (c.name || c.instagram_handle || c.tiktok_handle || c.facebook_url));
+        if (valid.length === 0) throw new Error("No valid competitor entries found");
+        setCompetitors(prev => {
+          const merged = [...prev];
+          for (const incoming of valid) {
+            const existingIdx = merged.findIndex(m => m.name && m.name.trim().toLowerCase() === (incoming.name || "").trim().toLowerCase());
+            if (existingIdx >= 0) {
+              merged[existingIdx] = { ...merged[existingIdx], ...incoming, id: merged[existingIdx].id };
+            } else {
+              merged.push({ id: crypto.randomUUID(), active: 1, ...incoming });
+            }
+          }
+          return merged;
+        });
+        setSavedNotice(false);
+        setSaveError(null);
+      } catch (err) {
+        setSaveError(`Import failed: ${err.message}`);
+        setTimeout(() => setSaveError(null), 5000);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleTabClick = (tabId) => {
+    setActiveSection(tabId);
+  };
+
+  const toggleReveal = (field) => {
+    setRevealed((prev) => ({ ...prev, [field]: !prev[field] }));
+  };
+
+  const updateSetting = (section, field, value) => {
+    setSettingsData((prev) => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [field]: value,
+      },
+    }));
+  };
+
+  const updateKeyField = (group, field, value) => {
+    setKeysData((prev) => ({
+      ...prev,
+      [group]: {
+        ...prev[group],
+        [field]: value,
+      },
+    }));
+    setDirtyKeys((previous) => new Set(previous).add(`${group}.${field}`));
+  };
+
+  const handleSave = async () => {
+    if (isKeysUnlocked && dirtyKeys.size > 0 && !adminPassword.trim()) {
+      setSaveError("Re-enter the admin key to save provider key changes");
+      return;
+    }
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsData),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || "Failed to save settings");
+      }
+
+      if (isKeysUnlocked && dirtyKeys.size > 0) {
+        const dirtyPayload = {};
+        for (const entry of dirtyKeys) {
+          const [group, field] = entry.split(".");
+          dirtyPayload[group] ||= {};
+          dirtyPayload[group][field] = keysData[group][field];
+        }
+        const keysRes = await fetch("/api/settings/keys", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-key": adminPassword.trim(),
+          },
+          body: JSON.stringify(dirtyPayload),
+        });
+        if (!keysRes.ok) {
+          const keysErr = await keysRes.json().catch(() => ({}));
+          throw new Error(keysErr.error || "Failed to save API keys");
+        }
+        setKeysData((current) => maskSavedKeyUpdates(current, dirtyKeys));
+        setRevealed({});
+        setDirtyKeys(new Set());
+      }
+
+      const compRes = await fetch("/api/settings/competitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(competitors),
+      });
+      if (!compRes.ok) {
+        const compErr = await compRes.json().catch(() => ({}));
+        throw new Error(compErr.error || "Failed to save competitors");
+      }
+
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setSaveError(err.message || "Failed to save changes");
+      setTimeout(() => setSaveError(null), 5000);
+    } finally {
+      setAdminPassword("");
+      setIsSaving(false);
+    }
+  };
+
+  const navItems = [
+    { id: "brand", label: "Brand Safety Rules", icon: Shield },
+    { id: "platforms", label: "Platform Thresholds", icon: Sliders },
+    ...(showIntegrationsTab
+      ? [{ id: "integrations", label: "API Keys & Secrets", icon: Key, badge: isKeysUnlocked ? "Admin (Unlocked)" : "Protected" }]
+      : []),
+    { id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign },
+  ];
+
+  return (
+    <div>
+      <div style={{ marginBottom: "28px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>System & Brand Settings</h1>
+          <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
+            Central configuration for brand safety rules, platform guidelines, and spending caps.
+          </p>
+        </div>
+        {isKeysUnlocked && (
+          <button
+            onClick={handleLock}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              background: "rgba(239, 68, 68, 0.1)",
+              border: "1px solid rgba(239, 68, 68, 0.3)",
+              color: "#ef4444",
+              fontSize: "12px",
+              fontWeight: "600",
+              cursor: "pointer",
+              transition: "all 0.2s ease",
+            }}
+          >
+            <Lock size={14} />
+            <span>Lock Admin Mode</span>
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "230px 1fr", gap: "28px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          {navItems.map((sec) => {
+            const Icon = sec.icon;
+            const isCurrent = activeSection === sec.id;
+            return (
+              <button
+                key={sec.id}
+                onClick={() => handleTabClick(sec.id)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "12px 16px",
+                  borderRadius: "10px",
+                  fontSize: "13px",
+                  fontWeight: "600",
+                  background: isCurrent ? "rgba(255,255,255,0.06)" : "transparent",
+                  color: isCurrent ? "#fff" : "var(--text-secondary)",
+                  border: isCurrent ? "1px solid var(--border-subtle)" : "1px solid transparent",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <Icon size={16} />
+                  <span>{sec.label}</span>
+                </div>
+                {sec.badge && (
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      padding: "2px 6px",
+                      borderRadius: "4px",
+                      background: "rgba(239, 68, 68, 0.15)",
+                      color: "#ef4444",
+                      fontWeight: "700",
+                    }}
+                  >
+                    {sec.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="glass-panel" style={{ padding: "28px" }}>
+          {activeSection === "brand" && (
+            <div>
+              <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Brand Safety & Claim Rules</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
+                Violations trigger automatic MUST-FIX flags and block prediction until resolved. Saved in real-time.
+              </p>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                    PROHIBITED MEDICAL & ACNE CLAIMS
+                  </label>
+                  <textarea
+                    value={settingsData.brand.prohibitedClaims}
+                    onChange={(e) => updateSetting("brand", "prohibitedClaims", e.target.value)}
+                    rows={3}
+                    style={{
+                      width: "100%",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      background: "rgba(0,0,0,0.3)",
+                      border: "1px solid var(--border-subtle)",
+                      color: "#fff",
+                      fontSize: "13px",
+                      fontFamily: "var(--font-mono)",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                    MANDATORY CALL TO ACTION (CTA) OPTIONS
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsData.brand.mandatoryCta}
+                    onChange={(e) => updateSetting("brand", "mandatoryCta", e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      background: "rgba(0,0,0,0.3)",
+                      border: "1px solid var(--border-subtle)",
+                      color: "#fff",
+                      fontSize: "13px",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                    TRANSFORMATION & RESULTS DISCLAIMER
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsData.brand.transformationDisclaimer}
+                    onChange={(e) => updateSetting("brand", "transformationDisclaimer", e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      background: "rgba(0,0,0,0.3)",
+                      border: "1px solid var(--border-subtle)",
+                      color: "#fff",
+                      fontSize: "13px",
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSection === "platforms" && (
+            <div>
+              <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Platform Thresholds</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
+                Quality control parameters enforced in real-time across TikTok, Instagram Reels, and YouTube Shorts.
+              </p>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Hook Timing & Retention</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Hook Window Cutoff (seconds)
+                      </label>
+                      <input
+                        type="number"
+                        value={settingsData.platforms.hookWindowSec}
+                        step={0.5}
+                        onChange={(e) => updateSetting("platforms", "hookWindowSec", parseFloat(e.target.value) || 0)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Min Pacing Scene Changes / 10s
+                      </label>
+                      <input
+                        type="number"
+                        value={settingsData.platforms.minSceneChanges}
+                        onChange={(e) => updateSetting("platforms", "minSceneChanges", parseInt(e.target.value, 10) || 0)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Audio & Loudness Targets</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Target Integrated Loudness (LUFS)
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsData.platforms.targetLufs}
+                        onChange={(e) => updateSetting("platforms", "targetLufs", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Voice vs Music Min Headroom
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsData.platforms.voiceMusicHeadroom}
+                        onChange={(e) => updateSetting("platforms", "voiceMusicHeadroom", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", gridColumn: "1 / -1" }}>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Maximum Recommended Reel Duration</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        TikTok (optimal 15-30s)
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsData.platforms.tiktokMaxDuration}
+                        onChange={(e) => updateSetting("platforms", "tiktokMaxDuration", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Instagram Reels
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsData.platforms.reelsMaxDuration}
+                        onChange={(e) => updateSetting("platforms", "reelsMaxDuration", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        YouTube Shorts
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsData.platforms.shortsMaxDuration}
+                        onChange={(e) => updateSetting("platforms", "shortsMaxDuration", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSection === "cost" && (
+            <div>
+              <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Cost & Budget Guardrails</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
+                Real-time API budget limits and automated cost protection safeguards.
+              </p>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>DAILY HARD SPEND CAP</div>
+                      <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>Live Synced</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginBottom: "10px" }}>
+                      <span style={{ fontSize: "24px", fontWeight: "800", color: "#10b981" }}>
+                        ${Number(settingsData.cost.dailySpendCap || 0).toFixed(2)}
+                      </span>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>/ day</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Limit ($):</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        value={settingsData.cost.dailySpendCap}
+                        onChange={(e) => updateSetting("cost", "dailySpendCap", parseFloat(e.target.value) || 0)}
+                        style={{
+                          width: "110px",
+                          padding: "6px 10px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                        }}
+                      />
+                    </div>
+                    <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "10px" }}>
+                      Processing automatically pauses when daily spending reaches 90% of cap to prevent overages.
+                    </p>
+                  </div>
+
+                  <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>MONTHLY BUDGET CEILING</div>
+                      <span style={{ fontSize: "11px", color: "#38bdf8", fontWeight: "600" }}>Live Synced</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginBottom: "10px" }}>
+                      <span style={{ fontSize: "24px", fontWeight: "800", color: "#38bdf8" }}>
+                        ${Number(settingsData.cost.monthlyBudgetCeiling || 0).toFixed(2)}
+                      </span>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>/ month</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Ceiling ($):</span>
+                      <input
+                        type="number"
+                        step="1.0"
+                        min="5"
+                        value={settingsData.cost.monthlyBudgetCeiling}
+                        onChange={(e) => updateSetting("cost", "monthlyBudgetCeiling", parseFloat(e.target.value) || 0)}
+                        style={{
+                          width: "110px",
+                          padding: "6px 10px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                        }}
+                      />
+                    </div>
+                    <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "10px" }}>
+                      Protects monthly video analysis and audio inspection budget.
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Automated Model Fallback Routing</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                      <span>Primary Multimodal Vision Model</span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <select
+                          value={settingsData.cost.primaryVisionModel || "gemini-3.7-flash"}
+                          onChange={(e) => updateSetting("cost", "primaryVisionModel", e.target.value)}
+                          style={{
+                            padding: "4px 8px",
+                            borderRadius: "6px",
+                            background: "rgba(0,0,0,0.4)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#38bdf8",
+                            fontSize: "12px",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+                          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                          <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+                          <option value="gemini-1.5-pro">gemini-1.5-pro</option>
+                        </select>
+                        <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>(Tier 1)</span>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                      <span>Audio Transcription Provider</span>
+                      <span style={{ color: "#38bdf8", fontWeight: "600" }}>{settingsData.cost.transcriptionProvider}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                      <span>Fallback Policy on Rate Limit (429)</span>
+                      <span style={{ color: "#10b981", fontWeight: "600" }}>{settingsData.cost.fallbackPolicy}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSection === "integrations" && (
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                <h3 style={{ fontSize: "18px", fontWeight: "700" }}>API Keys & Secrets</h3>
+                <span
+                  style={{
+                    fontSize: "10px",
+                    padding: "2px 6px",
+                    borderRadius: "4px",
+                    background: isKeysUnlocked ? "rgba(16, 185, 129, 0.15)" : "rgba(239, 68, 68, 0.15)",
+                    color: isKeysUnlocked ? "#10b981" : "#ef4444",
+                    fontWeight: "700",
+                  }}
+                >
+                  {isKeysUnlocked ? "Admin Unlocked" : "Admin Restricted"}
+                </span>
+              </div>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
+                Confidential integration keys and credentials. Hidden from unauthorized team members.
+              </p>
+
+              <div style={{ position: "relative", marginBottom: "22px" }}>
+                <div
+                  style={{
+                    filter: isKeysUnlocked ? "none" : "blur(14px)",
+                    opacity: isKeysUnlocked ? 1 : 0.15,
+                    pointerEvents: isKeysUnlocked ? "auto" : "none",
+                    userSelect: isKeysUnlocked ? "auto" : "none",
+                    transition: "filter 0.35s ease, opacity 0.35s ease",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "22px",
+                  }}
+                >
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                        GEMINI MULTI-ACCOUNT POOL
+                      </label>
+                      <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
+                        {Object.values(keysData.gemini).filter(Boolean).length}/5 Configured
+                      </span>
+                    </div>
+                    <select
+                      value={selectedGeminiSlot}
+                      onChange={(e) => setSelectedGeminiSlot(e.target.value)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "6px",
+                        background: "rgba(0,0,0,0.4)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <option value="GEMINI_API_KEY_1">Account 1 (Primary)</option>
+                      <option value="GEMINI_API_KEY_2">Account 2 (Fallback)</option>
+                      <option value="GEMINI_API_KEY_3">Account 3 (Fallback)</option>
+                      <option value="GEMINI_API_KEY_4">Account 4 (Fallback)</option>
+                      <option value="GEMINI_API_KEY_5">Account 5 (Fallback)</option>
+                    </select>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "6px", marginBottom: "12px" }}>
+                    {[1, 2, 3, 4, 5].map((idx) => {
+                      const keyName = `GEMINI_API_KEY_${idx}`;
+                      const hasKey = Boolean(keysData.gemini[keyName]);
+                      const isSelected = selectedGeminiSlot === keyName;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedGeminiSlot(keyName)}
+                          style={{
+                            padding: "4px 8px",
+                            borderRadius: "4px",
+                            fontSize: "11px",
+                            background: isSelected ? "rgba(56, 189, 248, 0.15)" : "rgba(255, 255, 255, 0.03)",
+                            border: isSelected ? "1px solid #38bdf8" : "1px solid var(--border-subtle)",
+                            color: isSelected ? "#38bdf8" : "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "5px",
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: "6px",
+                              height: "6px",
+                              borderRadius: "50%",
+                              background: hasKey ? "#10b981" : "#6b7280",
+                            }}
+                          />
+                          Slot {idx}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <input
+                      type={revealed[selectedGeminiSlot] ? "text" : "password"}
+                      value={keysData.gemini[selectedGeminiSlot] || ""}
+                      onChange={(e) => updateKeyField("gemini", selectedGeminiSlot, e.target.value)}
+                      placeholder={`Enter ${selectedGeminiSlot}`}
+                      style={{
+                        width: "100%",
+                        padding: "12px 42px 12px 14px",
+                        borderRadius: "8px",
+                        background: "rgba(0,0,0,0.3)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "13px",
+                        fontFamily: revealed[selectedGeminiSlot] ? "var(--font-mono)" : "inherit",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleReveal(selectedGeminiSlot)}
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        padding: "4px",
+                      }}
+                    >
+                      {revealed[selectedGeminiSlot] ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                        GROQ WHISPER POOL
+                      </label>
+                      <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
+                        {Object.values(keysData.groq).filter(Boolean).length}/5 Configured
+                      </span>
+                    </div>
+                    <select
+                      value={selectedGroqSlot}
+                      onChange={(e) => setSelectedGroqSlot(e.target.value)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "6px",
+                        background: "rgba(0,0,0,0.4)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <option value="GROQ_API_KEY_1">Account 1 (Primary)</option>
+                      <option value="GROQ_API_KEY_2">Account 2 (Fallback)</option>
+                      <option value="GROQ_API_KEY_3">Account 3 (Fallback)</option>
+                      <option value="GROQ_API_KEY_4">Account 4 (Fallback)</option>
+                      <option value="GROQ_API_KEY_5">Account 5 (Fallback)</option>
+                    </select>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "6px", marginBottom: "12px" }}>
+                    {[1, 2, 3, 4, 5].map((idx) => {
+                      const keyName = `GROQ_API_KEY_${idx}`;
+                      const hasKey = Boolean(keysData.groq[keyName]);
+                      const isSelected = selectedGroqSlot === keyName;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedGroqSlot(keyName)}
+                          style={{
+                            padding: "4px 8px",
+                            borderRadius: "4px",
+                            fontSize: "11px",
+                            background: isSelected ? "rgba(56, 189, 248, 0.15)" : "rgba(255, 255, 255, 0.03)",
+                            border: isSelected ? "1px solid #38bdf8" : "1px solid var(--border-subtle)",
+                            color: isSelected ? "#38bdf8" : "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "5px",
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: "6px",
+                              height: "6px",
+                              borderRadius: "50%",
+                              background: hasKey ? "#10b981" : "#6b7280",
+                            }}
+                          />
+                          Slot {idx}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <input
+                      type={revealed[selectedGroqSlot] ? "text" : "password"}
+                      value={keysData.groq[selectedGroqSlot] || ""}
+                      onChange={(e) => updateKeyField("groq", selectedGroqSlot, e.target.value)}
+                      placeholder={`Enter ${selectedGroqSlot}`}
+                      style={{
+                        width: "100%",
+                        padding: "12px 42px 12px 14px",
+                        borderRadius: "8px",
+                        background: "rgba(0,0,0,0.3)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "13px",
+                        fontFamily: revealed[selectedGroqSlot] ? "var(--font-mono)" : "inherit",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleReveal(selectedGroqSlot)}
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        padding: "4px",
+                      }}
+                    >
+                      {revealed[selectedGroqSlot] ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "#fff" }}>
+                    CLOUD STORAGE & DATABASE
+                  </label>
+                  <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, color: "var(--text-secondary)" }}>
+                    Supabase URL and credentials are environment-managed infrastructure settings. Update them in the EC2 and Vercel secret stores, then restart or redeploy the affected service.
+                  </p>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>
+                    ACRCLOUD & MUSIC RECOGNITION
+                  </label>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        ACRCLOUD HOST
+                      </label>
+                      <input
+                        type="text"
+                        value={keysData.acrcloud.ACRCLOUD_HOST || ""}
+                        onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_HOST", e.target.value)}
+                        placeholder="identify-ap-southeast-1.acrcloud.com"
+                        style={{
+                          width: "100%",
+                          padding: "10px 14px",
+                          borderRadius: "8px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        ACCESS KEY
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.ACRCLOUD_ACCESS_KEY ? "text" : "password"}
+                          value={keysData.acrcloud.ACRCLOUD_ACCESS_KEY || ""}
+                          onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_ACCESS_KEY", e.target.value)}
+                          placeholder="Optional"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("ACRCLOUD_ACCESS_KEY")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.ACRCLOUD_ACCESS_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        ACCESS SECRET
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.ACRCLOUD_ACCESS_SECRET ? "text" : "password"}
+                          value={keysData.acrcloud.ACRCLOUD_ACCESS_SECRET || ""}
+                          onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_ACCESS_SECRET", e.target.value)}
+                          placeholder="Optional"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("ACRCLOUD_ACCESS_SECRET")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.ACRCLOUD_ACCESS_SECRET ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                        FACE++ COGNITIVE API (PRESENTER & CREATOR RECOGNITION)
+                      </label>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", display: "block" }}>
+                        1:N face identification, influencer tracking, and presenter database indexing.
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        FACE++ API ENDPOINT URL
+                      </label>
+                      <input
+                        type="text"
+                        value={keysData.facepp?.FACEPP_API_URL || ""}
+                        onChange={(e) => updateKeyField("facepp", "FACEPP_API_URL", e.target.value)}
+                        placeholder="https://api-us.faceplusplus.com/facepp/v3"
+                        style={{
+                          width: "100%",
+                          padding: "10px 14px",
+                          borderRadius: "8px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        API KEY
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.FACEPP_API_KEY ? "text" : "password"}
+                          value={keysData.facepp?.FACEPP_API_KEY || ""}
+                          onChange={(e) => updateKeyField("facepp", "FACEPP_API_KEY", e.target.value)}
+                          placeholder="Face++ API Key"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("FACEPP_API_KEY")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.FACEPP_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        API SECRET
+                      </label>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.FACEPP_API_SECRET ? "text" : "password"}
+                          value={keysData.facepp?.FACEPP_API_SECRET || ""}
+                          onChange={(e) => updateKeyField("facepp", "FACEPP_API_SECRET", e.target.value)}
+                          placeholder="Face++ API Secret"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("FACEPP_API_SECRET")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.FACEPP_API_SECRET ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
+                        RAPIDAPI / SONGFINDER
+                      </label>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px", display: "block" }}>
+                        Secondary music fingerprinting fallback.
+                      </span>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.RAPIDAPI_KEY ? "text" : "password"}
+                          value={keysData.rapidapi?.RAPIDAPI_KEY || ""}
+                          onChange={(e) => updateKeyField("rapidapi", "RAPIDAPI_KEY", e.target.value)}
+                          placeholder="RapidAPI Secret Key"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("RAPIDAPI_KEY")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.RAPIDAPI_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
+                        YOUTUBE DATA API (DIRECT)
+                      </label>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px", display: "block" }}>
+                        Direct Google Cloud API key for YouTube fallback.
+                      </span>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={revealed.YOUTUBE_API_KEY ? "text" : "password"}
+                          value={keysData.youtube?.YOUTUBE_API_KEY || ""}
+                          onChange={(e) => updateKeyField("youtube", "YOUTUBE_API_KEY", e.target.value)}
+                          placeholder="Google Cloud API Key"
+                          style={{
+                            width: "100%",
+                            padding: "10px 42px 10px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0,0,0,0.3)",
+                            border: "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal("YOUTUBE_API_KEY")}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {revealed.YOUTUBE_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                          APIFY 14-ACCOUNT MULTI-TOKEN POOL (ORGANIC & ADS)
+                        </label>
+                        <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
+                          {Object.values(keysData.apify || {}).filter(Boolean).length}/14 Configured
+                        </span>
+                      </div>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", display: "block" }}>
+                        2 accounts per category/workload for automatic 429 & quota failover. Saved in real-time.
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Category 1: Organic Social Ingestion */}
+                  <div style={{ marginBottom: "20px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span>CATEGORY 1: ORGANIC POSTS & REELS (8 SLOTS)</span>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "14px" }}>
+                      {[
+                        { label: "INSTAGRAM POSTS", k1: "APIFY_API_TOKEN_INSTAGRAM_1", k2: "APIFY_API_TOKEN_INSTAGRAM_2" },
+                        { label: "TIKTOK POSTS", k1: "APIFY_API_TOKEN_TIKTOK_1", k2: "APIFY_API_TOKEN_TIKTOK_2" },
+                        { label: "YOUTUBE SHORTS/FEED", k1: "APIFY_API_TOKEN_YOUTUBE_1", k2: "APIFY_API_TOKEN_YOUTUBE_2" },
+                        { label: "FACEBOOK REELS/PAGE", k1: "APIFY_API_TOKEN_FACEBOOK_1", k2: "APIFY_API_TOKEN_FACEBOOK_2", accent: "#1877f2" },
+                      ].map((item) => (
+                        <div key={item.label} style={{ background: "rgba(0,0,0,0.2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
+                          <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "8px" }}>{item.label}</span>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 1 (Primary)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  type={revealed[item.k1] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k1] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k1, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k1)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k1] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 2 (Fallback)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  type={revealed[item.k2] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k2] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k2, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k2)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k2] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Category 2: Ad Intelligence & Reserve */}
+                  <div>
+                    <div style={{ fontSize: "12px", fontWeight: "700", color: "#f43f5e", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span>CATEGORY 2: AD INTELLIGENCE & RESERVE (6 SLOTS)</span>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px" }}>
+                      {[
+                        { label: "META ADS (FB & IG)", k1: "APIFY_API_TOKEN_META_ADS_1", k2: "APIFY_API_TOKEN_META_ADS_2" },
+                        { label: "TIKTOK ADS (CREATIVE CTR)", k1: "APIFY_API_TOKEN_TIKTOK_ADS_1", k2: "APIFY_API_TOKEN_TIKTOK_ADS_2" },
+                        { label: "PROFILE & DISCOVERY RESERVE", k1: "APIFY_API_TOKEN_RESERVE_1", k2: "APIFY_API_TOKEN_RESERVE_2" },
+                      ].map((item) => (
+                        <div key={item.label} style={{ background: "rgba(0,0,0,0.2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
+                          <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "8px" }}>{item.label}</span>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 1 (Primary)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  type={revealed[item.k1] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k1] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k1, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k1)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k1] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 2 (Fallback)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  type={revealed[item.k2] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k2] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k2, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k2)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k2] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ padding: "14px", borderRadius: "8px", background: "rgba(244,63,94,0.08)", border: "1px solid rgba(244,63,94,0.25)" }}>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#fff", marginBottom: "6px" }}>
+                      ADMIN KEY REQUIRED TO SAVE PROVIDER CHANGES
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={adminPassword}
+                      onChange={(event) => setAdminPassword(event.target.value)}
+                      placeholder="Re-enter the admin authorization key"
+                      style={{
+                        width: "100%", padding: "10px 12px", borderRadius: "8px",
+                        background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                        color: "#fff", fontSize: "12px", boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {!isKeysUnlocked && (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 10,
+                    padding: "20px",
+                  }}
+                >
+                  <div
+                    style={{
+                      background: "rgba(15, 17, 26, 0.95)",
+                      backdropFilter: "blur(24px)",
+                      WebkitBackdropFilter: "blur(24px)",
+                      border: "1px solid rgba(244, 63, 94, 0.35)",
+                      borderRadius: "16px",
+                      padding: "36px 32px",
+                      maxWidth: "420px",
+                      width: "100%",
+                      boxShadow: "0 0 50px rgba(244, 63, 94, 0.18), 0 24px 48px rgba(0, 0, 0, 0.8)",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "56px",
+                        height: "56px",
+                        borderRadius: "50%",
+                        background: "rgba(244, 63, 94, 0.15)",
+                        border: "1px solid rgba(244, 63, 94, 0.35)",
+                        color: "#f43f5e",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        margin: "0 auto 16px auto",
+                      }}
+                    >
+                      <Lock size={26} />
+                    </div>
+
+                    <h4 style={{ fontSize: "17px", fontWeight: "800", color: "#fff", marginBottom: "8px", letterSpacing: "-0.3px" }}>
+                      Admin Password Required
+                    </h4>
+                    <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "20px", lineHeight: "1.5" }}>
+                      Integration credentials (Gemini, Groq, Supabase, ACRCloud, Apify) are protected. Enter the administrator key to view or edit secrets.
+                    </p>
+
+                    <form onSubmit={handleUnlock} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                        <input
+                          type={showPasswordInput ? "text" : "password"}
+                          value={passwordInput}
+                          onChange={(e) => {
+                            setPasswordInput(e.target.value);
+                            if (passwordError) setPasswordError(null);
+                          }}
+                          disabled={isUnlocking || (lockedUntil && lockoutRemaining > 0)}
+                          placeholder="Enter admin password..."
+                          style={{
+                            width: "100%",
+                            padding: "11px 40px 11px 14px",
+                            borderRadius: "8px",
+                            background: "rgba(0, 0, 0, 0.5)",
+                            border: passwordError ? "1px solid #ef4444" : "1px solid var(--border-subtle)",
+                            color: "#fff",
+                            fontSize: "13px",
+                            outline: "none",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPasswordInput((prev) => !prev)}
+                          style={{
+                            position: "absolute",
+                            right: "12px",
+                            background: "transparent",
+                            border: "none",
+                            color: "var(--text-muted)",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            padding: "4px",
+                          }}
+                        >
+                          {showPasswordInput ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+
+                      {passwordError && (
+                        <div style={{ fontSize: "11px", color: "#ef4444", fontWeight: "600", textAlign: "left" }}>
+                          {passwordError}
+                        </div>
+                      )}
+
+                      {lockedUntil && lockoutRemaining > 0 && (
+                        <div style={{ fontSize: "11px", color: "#f59e0b", fontWeight: "600", textAlign: "center" }}>
+                          Rate limit active. Please wait {lockoutRemaining}s
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={isUnlocking || (lockedUntil && lockoutRemaining > 0)}
+                        style={{
+                          padding: "11px 16px",
+                          borderRadius: "8px",
+                          border: "none",
+                          background: isUnlocking
+                            ? "var(--text-muted)"
+                            : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                          color: "#fff",
+                          fontSize: "13px",
+                          fontWeight: "700",
+                          cursor: isUnlocking || (lockedUntil && lockoutRemaining > 0) ? "not-allowed" : "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "8px",
+                          transition: "all 0.2s ease",
+                        }}
+                      >
+                        {isUnlocking ? (
+                          <span>Verifying...</span>
+                        ) : (
+                          <>
+                            <Key size={15} />
+                            <span>Unlock API Keys</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                        TRACKED COMPETITORS & SOCIAL CHANNELS
+                      </label>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                        Manage competitor accounts for trend scanning. Handles and links are auto-normalized.
+                      </span>
+                    </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <input
+                        ref={importFileRef}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={handleImportCompetitors}
+                        style={{ display: "none" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleExportCompetitors}
+                        disabled={competitors.length === 0}
+                        style={{
+                          display: "flex", alignItems: "center", gap: "5px",
+                          padding: "7px 12px", borderRadius: "8px",
+                          background: "rgba(255,255,255,0.04)",
+                          border: "1px solid var(--border-subtle)",
+                          color: competitors.length === 0 ? "var(--text-muted)" : "var(--text-secondary)",
+                          fontSize: "12px", fontWeight: "600", cursor: competitors.length === 0 ? "not-allowed" : "pointer",
+                          transition: "all 0.2s ease", whiteSpace: "nowrap",
+                        }}
+                      >
+                        <Download size={13} />
+                        <span>Export</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => importFileRef.current?.click()}
+                        style={{
+                          display: "flex", alignItems: "center", gap: "5px",
+                          padding: "7px 12px", borderRadius: "8px",
+                          background: "rgba(255,255,255,0.04)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "var(--text-secondary)",
+                          fontSize: "12px", fontWeight: "600", cursor: "pointer",
+                          transition: "all 0.2s ease", whiteSpace: "nowrap",
+                        }}
+                      >
+                        <Upload size={13} />
+                        <span>Import</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", active: 1 }])}
+                        style={{
+                          display: "flex", alignItems: "center", gap: "6px",
+                          padding: "7px 14px", borderRadius: "8px",
+                          background: "rgba(16, 185, 129, 0.12)",
+                          border: "1px solid rgba(16, 185, 129, 0.35)",
+                          color: "#10b981", fontSize: "12px", fontWeight: "700",
+                          cursor: "pointer", transition: "all 0.2s ease", whiteSpace: "nowrap",
+                        }}
+                      >
+                        <Plus size={14} />
+                        <span>Add Competitor</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {competitors.length === 0 ? (
+                    <div style={{ padding: "24px", textAlign: "center", color: "var(--text-muted)", fontSize: "13px", borderRadius: "8px", border: "1px dashed var(--border-subtle)" }}>
+                      No competitors configured yet. Click "+ Add Competitor" to start tracking.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px" }}>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
+                        <span />
+                      </div>
+                      {competitors.map((comp, idx) => (
+                        <div
+                          key={comp.id}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px",
+                            gap: "8px",
+                            alignItems: "center",
+                            padding: "8px 4px",
+                            borderRadius: "8px",
+                            background: comp.active ? "rgba(255,255,255,0.015)" : "rgba(255,255,255,0.005)",
+                            opacity: comp.active ? 1 : 0.5,
+                            transition: "all 0.2s ease",
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={comp.name || ""}
+                            onChange={(e) => {
+                              const next = [...competitors];
+                              next[idx] = { ...next[idx], name: e.target.value };
+                              setCompetitors(next);
+                            }}
+                            placeholder="e.g. Spa Ceylon"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.instagram_handle || ""}
+                            onChange={(e) => {
+                              const next = [...competitors];
+                              next[idx] = { ...next[idx], instagram_handle: e.target.value };
+                              setCompetitors(next);
+                            }}
+                            placeholder="instagram.com/pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.tiktok_handle || ""}
+                            onChange={(e) => {
+                              const next = [...competitors];
+                              next[idx] = { ...next[idx], tiktok_handle: e.target.value };
+                              setCompetitors(next);
+                            }}
+                            placeholder="tiktok.com/@pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.facebook_url || ""}
+                            onChange={(e) => {
+                              const next = [...competitors];
+                              next[idx] = { ...next[idx], facebook_url: e.target.value };
+                              setCompetitors(next);
+                            }}
+                            placeholder="facebook.com/pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <div style={{ display: "flex", justifyContent: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...competitors];
+                                next[idx] = { ...next[idx], active: comp.active ? 0 : 1 };
+                                setCompetitors(next);
+                              }}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                cursor: "pointer",
+                                color: comp.active ? "#10b981" : "#6b7280",
+                                display: "flex",
+                                alignItems: "center",
+                                padding: "4px",
+                                transition: "color 0.2s ease",
+                              }}
+                              title={comp.active ? "Active — click to disable" : "Disabled — click to enable"}
+                            >
+                              {comp.active ? <ToggleRight size={22} /> : <ToggleLeft size={22} />}
+                            </button>
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => setCompetitors((prev) => prev.filter((_, i) => i !== idx))}
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                cursor: "pointer",
+                                color: "#6b7280",
+                                display: "flex",
+                                alignItems: "center",
+                                padding: "4px",
+                                transition: "color 0.15s ease",
+                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.color = "#ef4444")}
+                              onMouseLeave={(e) => (e.currentTarget.style.color = "#6b7280")}
+                              title="Remove competitor"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+          <div
+            style={{
+              marginTop: "32px",
+              paddingTop: "20px",
+              borderTop: "1px solid var(--border-subtle)",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            {savedNotice ? (
+              <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "600" }}>
+                Settings, thresholds & API keys saved in real time!
+              </span>
+            ) : saveError ? (
+              <span style={{ fontSize: "12px", color: "#ef4444", fontWeight: "600" }}>
+                {saveError}
+              </span>
+            ) : (
+              <span />
+            )}
+
+            <button
+              onClick={handleSave}
+              disabled={isSaving}
+              style={{
+                background: isSaving ? "var(--text-muted)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                color: "#fff",
+                padding: "10px 24px",
+                borderRadius: "8px",
+                border: "none",
+                fontWeight: "700",
+                fontSize: "13px",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                cursor: isSaving ? "not-allowed" : "pointer",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <Check size={16} />
+              <span>{isSaving ? "Saving..." : "Save Changes"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

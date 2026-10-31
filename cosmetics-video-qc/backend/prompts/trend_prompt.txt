@@ -1,0 +1,27 @@
+You are analyzing trending content formats for {platform} in the "{content_type}" category
+for a Sri Lankan cosmetics brand (Cosmetics.lk).
+
+Below are the top-performing {content_type} posts from {platform} scraped recently,
+ranked by views. Each entry shows engagement metrics and a caption excerpt.
+
+Top posts:
+{top_posts_summary}
+
+Analyze these posts and identify:
+1. Common hook styles (how do top posts open in the first 3 seconds?)
+2. Pacing patterns (fast cuts vs slow reveals vs single continuous shot)
+3. Visual or structural motifs appearing repeatedly in high performers
+4. Caption/text patterns (question hooks, emojis, call-to-action placement)
+
+Return ONLY this JSON, no other text:
+{{
+  "findings": [
+    {{
+      "title": "short label of the trend",
+      "description": "specific, actionable description of the pattern and why it works"
+    }}
+  ]
+}}
+
+Limit to 3 findings maximum. Focus on patterns that Cosmetics.lk could directly apply
+to their next {content_type} video.

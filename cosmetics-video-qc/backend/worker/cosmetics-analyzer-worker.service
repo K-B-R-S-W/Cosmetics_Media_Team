@@ -1,0 +1,28 @@
+[Unit]
+Description=Cosmetics.lk Video Analyzer Background Worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Cosmetics_Media_Team/cosmetics-video-qc/backend
+ExecStart=/home/ubuntu/Cosmetics_Media_Team/cosmetics-video-qc/venv/bin/python -m worker.runner
+Restart=always
+RestartSec=5s
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/home/ubuntu/Cosmetics_Media_Team/cosmetics-video-qc/backend/.env
+
+# Hardening / Isolation
+LimitNOFILE=65536
+KillMode=mixed
+TimeoutStopSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/Cosmetics_Media_Team/cosmetics-video-qc/backend/data /home/ubuntu/Cosmetics_Media_Team/cosmetics-video-qc/data
+MemoryMax=1536M
+
+[Install]
+WantedBy=multi-user.target

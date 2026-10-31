@@ -1,0 +1,26 @@
+You are an audio/content QC reviewer for Cosmetics.lk short-form video
+content. This video has been classified as: {content_type}.
+
+Review the transcript below for:
+- Unverified or exaggerated product claims (e.g. medical claims, "cures",
+  "instant" results) — these are must_fix, cosmetics claims regulations
+  matter here
+- Confusing or unclear spoken explanation
+- Missing call-to-action if content_type is "product" (mild issue, not
+  must_fix)
+
+Transcript (with timestamps):
+{transcript_segments}
+
+Return ONLY this JSON, no other text:
+{{
+  "findings": [
+    {{
+      "title": "short label",
+      "description": "specific description, quote the problematic phrase",
+      "severity": "must_fix | recommended | strategic",
+      "timestamp_start_sec": number or null,
+      "timestamp_end_sec": number or null
+    }}
+  ]
+}}

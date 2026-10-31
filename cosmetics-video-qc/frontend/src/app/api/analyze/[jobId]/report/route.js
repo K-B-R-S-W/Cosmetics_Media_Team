@@ -1,0 +1,244 @@
+import { NextResponse } from "next/server";
+import { getServerSupabase } from "@/lib/supabaseServer";
+import { mapFindingRow, mapAudioLoudness, extractReportWarnings } from "@/lib/reportMapping";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request, { params }) {
+  try {
+    const { jobId } = params;
+    if (!jobId) {
+      return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
+    }
+
+    const supabase = getServerSupabase();
+
+    const { data: job, error: jobErr } = await supabase
+      .from("analysis_jobs")
+      .select("id, video_id, status, error_message")
+      .eq("id", jobId)
+      .single();
+
+    if (jobErr || !job) {
+      return NextResponse.json(
+        { error: jobErr ? jobErr.message : "Job not found" },
+        { status: 404 }
+      );
+    }
+
+    if (job.status !== "completed") {
+      return NextResponse.json(
+        {
+          error: `Job is not completed yet (status: ${job.status})`,
+          status: job.status,
+          jobId: job.id,
+        },
+        { status: 400 }
+      );
+    }
+
+    const { data: video } = await supabase
+      .from("videos")
+      .select("filename")
+      .eq("id", job.video_id)
+      .single();
+
+    const { data: reports, error: reportErr } = await supabase
+      .from("reports")
+      .select("*")
+      .eq("job_id", jobId)
+      .order("created_at", { ascending: false });
+
+    if (reportErr) {
+      return NextResponse.json(
+        { error: `Failed to query reports: ${reportErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    const primaryReport = (reports && reports.length > 0) ? reports[0] : null;
+    const fullJson = primaryReport?.full_report_json || {};
+    const artifacts = fullJson.artifacts || {};
+    const innerReport = artifacts.report || {};
+    const innerQc = artifacts.findings || {};
+    const prediction = artifacts.prediction || null;
+    const intel = artifacts.intelligence || {};
+    const audio = artifacts.audio || {};
+    const classification =
+      artifacts.classification ||
+      innerReport.classification ||
+      innerQc.classification ||
+      {};
+
+    const { data: findingsRows, error: findingsErr } = await supabase
+      .from("findings")
+      .select("*")
+      .eq("job_id", jobId)
+      .order("created_at", { ascending: true });
+
+    let findings = [];
+    if (findingsRows && findingsRows.length > 0) {
+      findings = findingsRows.map(mapFindingRow);
+    } else {
+      const items = innerQc.items || innerQc.findings || [];
+      findings = items.map(mapFindingRow);
+    }
+
+    const mustFixCount =
+      primaryReport?.must_fix_count ??
+      innerQc.must_fix_count ??
+      findings.filter((f) => f.severity === "MUST_FIX").length;
+
+    const recommendedCount =
+      primaryReport?.recommended_count ??
+      innerQc.recommended_count ??
+      findings.filter((f) => f.severity === "RECOMMENDED").length;
+
+    const strategicCount =
+      primaryReport?.strategic_count ??
+      innerQc.strategic_count ??
+      findings.filter((f) => f.severity === "STRATEGIC").length;
+
+    const verdict =
+      primaryReport?.verdict ||
+      innerReport.verdict ||
+      innerQc.verdict ||
+      (mustFixCount > 0 ? "NEEDS_FIXES" : "READY");
+
+    const predictionStatus =
+      primaryReport?.prediction_status ||
+      artifacts.prediction_status ||
+      (mustFixCount > 0 ? "LOCKED_MUST_FIX" : "UNLOCKED");
+
+    // Query prediction_runs and content_features to reconstruct complete base context
+    const { data: predRunRow } = await supabase
+      .from("prediction_runs")
+      .select("*")
+      .eq("job_id", jobId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const { data: contentFeaturesRow } = await supabase
+      .from("content_features")
+      .select("*")
+      .eq("post_type", "analyzed_video")
+      .eq("post_id", job.video_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    let spreadMult = predRunRow?.presenter_spread_multiplier ?? prediction?.presenter_spread_multiplier;
+    let isNewPresenter = predRunRow?.is_new_presenter ?? prediction?.is_new_presenter;
+    let isLegacyFallback = false;
+
+    if (spreadMult === null || spreadMult === undefined) {
+      const presenterApplied = Boolean(predRunRow?.presenter_adjustment_applied);
+      const clusterId = contentFeaturesRow?.presenter_cluster_id;
+      if (!presenterApplied) {
+        isNewPresenter = false;
+        spreadMult = 1.0;
+        isLegacyFallback = true;
+      } else if (clusterId) {
+        isNewPresenter = false;
+        spreadMult = 0.8;
+        isLegacyFallback = true;
+      } else {
+        isNewPresenter = true;
+        spreadMult = 1.45;
+        isLegacyFallback = true;
+      }
+    }
+
+    let actualCheckpoints = [];
+    if (predRunRow?.id) {
+      const { data: actuals } = await supabase
+        .from("prediction_actuals")
+        .select("*")
+        .eq("prediction_run_id", predRunRow.id)
+        .order("recorded_at", { ascending: true });
+      actualCheckpoints = actuals || [];
+    }
+
+    const contentType = classification.content_type || prediction?.content_type || "product";
+    const productCategory = classification.product_category || prediction?.product_category || "skincare";
+    const platform = predRunRow?.platform || prediction?.platform || "instagram";
+    const calFactor = Number(predRunRow?.calibration_factor ?? prediction?.calibration_factor ?? 1.0);
+
+    return NextResponse.json({
+      success: true,
+      jobId,
+      videoId: job.video_id,
+      filename: video?.filename || "video.mp4",
+      verdict: String(verdict).toUpperCase(),
+      predictionStatus,
+      mustFixCount,
+      recommendedCount,
+      strategicCount,
+      findings,
+      classification: {
+        contentType,
+        productCategory,
+        confidence:
+          classification.confidence !== undefined && classification.confidence !== null
+            ? Math.round(
+                classification.confidence <= 1
+                  ? classification.confidence * 100
+                  : classification.confidence
+              )
+            : null,
+        reasoning: classification.reasoning || "",
+        needsManualReview: classification.needs_manual_review || false,
+      },
+      prediction: prediction
+        ? {
+            id: predRunRow?.id || null,
+            platform,
+            contentType,
+            productCategory,
+            p25: prediction.p25,
+            p50: prediction.p50,
+            p75: prediction.p75,
+            confidence:
+              prediction.confidence !== undefined && prediction.confidence !== null
+                ? Math.round(
+                    prediction.confidence <= 1
+                      ? prediction.confidence * 100
+                      : prediction.confidence
+                  )
+                : 85,
+            calibrationFactor: calFactor,
+            benchmarkOwn: Number(predRunRow?.benchmark_own ?? prediction.benchmark_own ?? prediction.p50 ?? 0),
+            benchmarkCompetitor: Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor ?? prediction.p50 ?? 0),
+            presenterClusterId: prediction.presenter_cluster_id || contentFeaturesRow?.presenter_cluster_id || intel.presenter_cluster || null,
+            presenterSpreadMultiplier: Number(spreadMult),
+            isNewPresenter: Boolean(isNewPresenter),
+            isLegacyFallback,
+            noveltyScore: Number(intel.novelty_score || prediction.novelty_score || 85.0),
+            noveltyRisk: prediction.novelty_risk || "LOW",
+            timingScore: Number(prediction.timing_score || 1.0),
+            timingNote: prediction.timing_note || "",
+            narrative: prediction.narrative_summary,
+            positiveSignals: prediction.key_positive_signals || [],
+            negativeSignals: prediction.key_negative_signals || [],
+            publishedPostUrl: predRunRow?.published_post_url || null,
+            publishedPlatformPostId: predRunRow?.published_platform_post_id || null,
+            postLinkedAt: predRunRow?.post_linked_at || null,
+            actualCheckpoints,
+          }
+        : null,
+      intelligence: {
+        noveltyScore: intel.novelty_score || 85.0,
+        presenterCluster: intel.presenter_cluster || "Cluster_01",
+      },
+      audioLoudness: mapAudioLoudness(audio),
+      warnings: extractReportWarnings(fullJson),
+      summary:
+        primaryReport?.executive_summary ||
+        innerReport.summary ||
+        "Analysis successfully processed across all agents.",
+    });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

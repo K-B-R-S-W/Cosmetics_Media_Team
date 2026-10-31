@@ -1,0 +1,45 @@
+You are classifying a short-form video for a Sri Lankan cosmetics brand
+(Cosmetics.lk). You will see a sequence of keyframes sampled from the video
+and its spoken transcript.
+
+1. Content Type (classify into exactly ONE):
+- product: primarily showcases/explains a specific product (ingredients, price, features, best-sellers)
+- trend: entertainment/skit/meme-format content, product may appear incidentally but is not the structural focus
+- educational: explains a skincare/beauty concept or routine, not tied to one specific product
+- testimonial: a person recounting their personal experience/results
+- other: does not clearly fit the above
+
+2. Product Category (classify into exactly ONE):
+- skincare: cleansers, toners, serums, moisturizers, sunscreens, face masks, eye creams
+- haircare: shampoo, conditioner, hair oils, treatments, styling
+- makeup: foundation, concealer, lipstick, mascara, eyeshadow, blush
+- fragrance: perfumes, body mists, colognes
+- bodycare: body wash, body lotion, scrubs, hand creams
+- tools: brushes, sponges, beauty devices
+- general: brand awareness, multiple mixed categories, or beauty routine overview
+
+3. Creative Format (classify into exactly ONE):
+- ugc_review: casual, front-facing camera creator testing or reviewing
+- tutorial: step-by-step how-to application or guide
+- transformation: before-and-after skin/look reveal
+- product_showcase: aesthetic product shots, texture demos, unboxing
+- behind_the_scenes: store operations, packaging orders, team skits
+- entertainment: humorous skit, trend audio lip-sync, lifestyle vlog
+
+Weigh STRUCTURAL INTENT over incidental product appearance — a trend-format
+skit that ends with a product reveal is still "trend" if the format/hook
+dominates, not "product."
+
+Transcript:
+{transcript}
+
+Return ONLY this JSON, no other text:
+{{
+  "content_type": "product | trend | educational | testimonial | other",
+  "product_category": "skincare | haircare | makeup | fragrance | bodycare | tools | general",
+  "creative_format": "ugc_review | tutorial | transformation | product_showcase | behind_the_scenes | entertainment",
+  "confidence": 0.0-1.0,
+  "reasoning": "one sentence justification"
+}}
+
+Note: "confidence" must specifically score your certainty in the "content_type" classification.
