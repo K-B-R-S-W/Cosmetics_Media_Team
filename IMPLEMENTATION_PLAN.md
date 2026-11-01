@@ -1,0 +1,527 @@
+# Cosmetics.lk Video Analyzer — Implementation Plan
+
+**Single source of truth.** Replaces `spec.md`, `NOW/*.md`, `AUDIO/*.md`, `README.md`, `DEPLOYMENT.md` and the Phase 0 evidence file.
+Final version, 2026-11-01. Location: `cosmetics-video-qc/IMPLEMENTATION_PLAN.md`.
+
+**How to use:** one prompt at a time, top to bottom. Each prompt in section 6 is copy-paste ready for Cline (DeepSeek). When the agent finishes, paste its report (format in section 4) to Claude for review before starting the next prompt. The agent ticks its box in section 5 and adds one line to the progress log.
+
+**Size:** 6 phases, 10 prompts. Where a prompt has Part A / Part B, the agent runs the tests after each part and stops to report if Part A fails.
+
+---
+
+## 1. Project scope
+
+**What it is.** An internal tool for the Cosmetics.lk media team. A person uploads a video, picks platforms (TikTok, Instagram, Facebook, YouTube), and gets a QC report: timestamped findings (Must-Fix / Recommended / Strategic), content understanding, comparison with own and competitor content, music detection, and, only if no Must-Fix remains, a performance forecast as a range (p25/p50/p75) with a confidence level.
+
+**Pages.** Dashboard, Analyzer (upload → QC → intelligence → prediction → What-If), Competitor Intelligence (posts, ads, scraper status), Settings (rules, accounts, keys, costs, people). Login: Supabase Auth email + password for the media team only. No roles; every signed-in member sees all analyses. Accounts are created, and access removed, in the Supabase dashboard.
+
+**What we are doing now.** Most of V1 is built. This plan finishes it:
+
+1. Move to the new stack (section 2), add login, and test everything locally.
+2. Make the report accurate on real videos (golden-video checks).
+3. Finish the missing pieces (real YAMNet, real LUFS, people roster, history, PDF, cost view).
+4. Add Sentry and CI.
+5. Host it last.
+
+**Done means (V1).** A team member signs in, uploads a video, picks platforms, leaves and comes back, and sees: timestamped findings with evidence, own and competitor comparison, novelty/repetition, people context, music result (`UNKNOWN` is never a licensing claim), a forecast range only after Must-Fix is cleared, and an exported PDF. Settings changes need no code edits.
+
+**Out of scope for now.** Prediction v2 ML (needs hundreds of labeled actuals), native platform APIs (YouTube/Instagram/TikTok), roles, audit log, in-video product recognition, TwelveLabs, music recommendations, MarketMirror price monitoring.
+
+---
+
+## 2. Stack (locked)
+
+| Area | Choice | Notes |
+|---|---|---|
+| Frontend | Next.js 14 (App Router), React 18 | Existing code. Vercel later. |
+| Database / queue | Supabase Postgres (new project) | Job queue, findings, embeddings (pgvector, 768 dims). Fresh schema, no data to migrate. Kept over Neon: all data access already goes through Supabase clients, and Neon does not replace auth. |
+| Login | Supabase Auth (email + password, sign-ups disabled, users added in the dashboard) | P1.2. Replaces the browser Basic Auth prompt. No roles. |
+| Video storage | Cloudflare R2 (S3 API), private bucket | Replaces Supabase Storage. 10 GB free tier, so a 14-day delete rule. Also holds PDFs and people reference crops. |
+| Worker | Python 3.11 daemon (`python -m worker.runner`) | Runs locally in the Anaconda environment named **MAIN** (Python 3.11). Docker + host chosen in Phase 6. |
+| AI | `gemini-3.1-pro-preview` via `google-genai` SDK | Vision, events, judge, narrative, transcription and person detection, all on 3.1 Pro while testing. Per-stage overrides (P2.1) let us move a stage to a cheaper model later. Embeddings `gemini-embedding-001`. No Groq/Whisper. |
+| Deterministic | FFmpeg, OpenCV | Unchanged. |
+| Music | YAMNet (real), ACRCloud, SongFinder (RapidAPI) | Detector is currently a stand-in, see section 3. |
+| Scraping | Apify (competitors, own accounts, ads, YouTube) | Unchanged. |
+| People / speakers | Gemini 3.1 Pro: detect people per video, match against a roster of reference crops (in R2) | Replaces Face++. Accuracy gate in P4.2. |
+| Monitoring | Sentry (Python + Next.js) | P5.1. |
+| CI | GitHub Actions, Dependabot, gitleaks | P5.1. |
+| Agent | Cline + DeepSeek in VS Code | Prompts are short, self-contained and testable. |
+
+---
+
+## 3. Current state (verified in the code, Nov 2026)
+
+**Built and working (tests green at last run: 133 backend passed / 1 skipped, 31 frontend):** upload → job queue → 8-stage pipeline (preprocessing, speech+music, classification, vision events, QC judge, intelligence, prediction, report); judge and Must-Fix prediction gate; novelty (SHA-256 + dHash); prediction v1, What-If, feedback/calibration; competitor posts, ads and YouTube via Apify; Settings with masked keys and admin-key protection; health endpoint; atomic job claim.
+
+**Known gaps found in review (these drive the phases):**
+
+| # | Gap | Fixed in |
+|---|---|---|
+| G1 | `music/detector.py` is an **energy stand-in**, not YAMNet. Real YAMNet code exists only in `AUDIO/AudioTest (1).ipynb`. | P3.1 |
+| G2 | Loudness is RMS dBFS, not real LUFS. | P3.1 |
+| G3 | Backend uses deprecated `google.generativeai`. | P2.1 |
+| G4 | Transcription uses Groq Whisper. | P2.1 |
+| G5 | Video upload/download uses Supabase Storage. | P1.2 |
+| G6 | `.github/workflows/ci.yml` was missing from the zip. | P5.1 |
+| G7 | The Phase 0 cleanup (removing `legacy/` and 6 orphan modules) was not applied and is considered wrong. The user deletes those files manually. Agents must not delete or restore them. | User |
+| G8 | Accuracy work: "stop fabricating" commits are on main; `pr-02/bind-keyframes` is pushed but unmerged; `eval/` has no sources on main. | P3.1 |
+| G9 | Presenter identity is built on Face++, which we no longer use. | P4.2 |
+| G10 | Migrations 001–018 are for the old database. A fresh project uses `supabase_schema.sql` only. | P1.1 |
+| G11 | Next.js 14 has known advisories (accepted for an internal tool). Upgrade before public hosting. | P6.1 |
+| G12 | The app is protected by a browser Basic Auth prompt (`middleware.js`), not real accounts. | P1.2 |
+
+**Lessons to keep (do not relearn):**
+- Gemini `video_metadata.fps` is capped at 24. 24 is the default for camera motion. Never reuse the name `fps` for the native video frame rate (this once silently overwrote the sampling value).
+- Prompt shape matters more than model: a forced multi-category taxonomy made every model miss a zoom. Keep the dedicated camera-only pass.
+- Editorial flash-cuts between takes are shot boundaries, not camera motion (camera prompt Example 9).
+- Token use is not linear in fps. Do not scale cost estimates linearly.
+- Deterministic facts (blur score, loudness, scene cuts) come from OpenCV/FFmpeg. The LLM is never the only source of an objective fact.
+- Additive changes over rewrites. Dry-run defaults before live API calls.
+
+---
+
+### 3b. Existing code map (reuse and extend; do not recreate)
+
+| Area | Already exists | Prompts that touch it |
+|---|---|---|
+| Worker / pipeline | `backend/worker/`: `runner.py` (daemon; `--single-video`, `--platforms`, `--output-json`), `orchestrator.py`, `stage_runner.py`, `job_claim.py`, `deploy_gate.py`, `cost_router.py` (usage/cost), `heartbeat.py`, `cleanup.py`, `retry.py`, `hard_deadline.py`, `recovery_cli.py`, `runtime_config.py`, `providers/base.py` | P1.2, P2.1, P5.1 |
+| AI agents and prompts | `backend/agents/` (`base.py` holds `call_gemini` and embeddings; `classifier`, `event_extractor`, `judge`, `brand`, `audio`, `narrative_features`, competitor agents); `backend/prompts/*.txt`; `backend/rules.json` | P2.1, P3.2 |
+| Preprocessing | `backend/preprocessor/`: `extract_frames.py`, `opencv_motion.py`, `consensus_judge.py`, `audio_loudness.py`, `transcribe.py` | P2.1, P3.1 |
+| Music | `backend/music/`: `detector.py` (stand-in), `orchestrator.py`, `models.py`, `providers/acrcloud.py`, `providers/songfinder.py` | P3.1 |
+| People | `backend/intelligence/presenter.py` (idempotent registry flow), `facepp_client.py` (to be removed), `similarity.py` | P4.2 |
+| Prediction | `backend/prediction/` (`retrieval`, `scorer`, `timing`, `what_if`, `calibration`, `feedback`) | none (do not change) |
+| Competitors / ads / scrapers | `backend/competitors/` (`ingest_competitor.py` CLI with `--platform --account --n --ads --all --force`, `apify_client.py`, `ad_fingerprint.py`, `scheduler.py`), `backend/scrapers/` (`run_scraper.py`, `single_post.py`, `config.py`, platform folders) | P4.1 |
+| Database | `backend/db/`: `supabase_schema.sql` (full schema, RLS, RPCs), `client.py`, `init_db.py` (checks required tables, seeds competitors), `seed.py`, `manage_competitors.py`, `query_stats.py`; `migration_*.sql` are for the OLD database | P1.1, P1.2, P4.2, P4.3 |
+| Export | `backend/export/`: `export_pdf.py`, `export_json.py`, `export_csv.py` | P4.3 |
+| Config | `backend/config/`: `api_keys.py` (key pools), `provider_settings.py` | P2.1, P4.2 |
+| Scripts | `scripts/`: `build_support_archive.py`, `check_health_payload.py` | P5.1 |
+| Eval data folders | `eval/ground_truth/` and `eval/transcripts/` exist (empty in the zip). Put golden expectations there. | P3.1, P4.2 |
+| Frontend | pages: `/` (dashboard), `/analyzer`, `/competitors`, `/settings`; API routes under `src/app/api/` (`analyze`, `analyze/upload-url`, `analyze/[jobId]`, `competitors`, `dashboard`, `health`, `prediction/*`, `settings/*`, `what-if`); `src/lib/` (`supabaseBrowser.js`, `supabaseServer.js` = service role, `adminAuth.js`, `basicAuth.js`, `settingsKeyPolicy.js`, `reportMapping.js`, ...); components `NavLinks`, `SystemStatusBadge`, `WhatIfSimulator`, `PostLinkingPanel`, `DiagnosticBreakdownModal`; `src/middleware.js` | P1.2, P4.2, P4.3, P5.1 |
+| Tests | `backend/tests/` (34 files) and `frontend/tests/` (8 files). Add tests next to the existing ones. | all |
+| Orphans, do NOT wire up | `legacy/`, `agents/hashtag.py`, `agents/trend.py`, `agents/sound.py`, `context/`, `scrapers/own_account.py`, `preprocessor/scene_detect.py`, `frontend/src/lib/supabase.js`. The user deletes these manually. | none |
+
+---
+
+## 4. Rules for every agent run
+
+1. Read sections 1–4 of this file first, then only the files the prompt names.
+2. Small, additive diffs. Do not rewrite a module unless the prompt says so. Keep function signatures that tests use.
+3. Never print, log, commit or paste secret values. Use names only. Secrets live in ignored `.env` / `.env.local`.
+4. Do not touch: `supabase_schema.sql` RLS/RPC logic, `worker/job_claim.py`, `worker/deploy_gate.py`, admin auth helpers, unless the prompt says so.
+5. Run the prompt's tests. Paste the real output. If a test fails, fix it or report it. Never delete or weaken a test to make it pass.
+6. If something is ambiguous or a needed input is missing, stop and ask the user. Do not guess.
+7. Max 3 fix iterations on one problem, then report what you tried.
+8. When done: tick the box in section 5, add one line to the progress log, list files changed.
+9. Optional: add `.clinerules` containing "Always read IMPLEMENTATION_PLAN.md sections 1–4 before any task."
+10. Final report format (so it can be reviewed): (a) prompt id; (b) files created/changed; (c) exact test commands with pass/fail counts; (d) live-test output with secrets removed; (e) anything skipped, failing or uncertain; (f) the one-line progress-log entry; (g) existing code you reused, and any duplicate implementations you found. Do not start the next prompt.
+11. **NO DUPLICATION. This project is already about half built.** Before creating any file, function, API route, table, env var or script: (1) search the repo for the names and keywords (grep/ripgrep, and list the folder); (2) if something similar exists, modify or extend it; (3) only create the new files the prompt names; (4) if you find two implementations of the same thing, stop and ask. Never create `*_new.py`, `*_v2.py`, copies or parallel modules. Do not delete anything you did not create unless the prompt says so. Section 3b lists what already exists.
+
+**Commands (Windows, Anaconda environment named MAIN):**
+
+```
+conda activate MAIN          # the user's main Anaconda environment (Python 3.11). Never use base.
+cd "E:\1. Projects\Cosmetics.lk\Projects\Media Team\cosmetics-video-qc"
+
+# backend tests
+cd backend; python -m pytest tests -m "not supabase_integration" --ignore=tests/test_supabase_integration.py -q; cd ..
+# lint (repo root)
+ruff check --config ruff.toml backend scripts
+# frontend
+cd frontend; npm test; npm run build; cd ..
+# run locally
+cd backend; python -m worker.runner                      # worker daemon
+cd backend; python -m worker.runner --single-video "path\to\video.mp4" --platforms tiktok,instagram
+cd frontend; npm run dev                                 # http://localhost:3000
+```
+
+---
+
+## 5. Status tracker
+
+| Phase | Prompt | What | Done |
+|---|---|---|---|
+| 1 Foundation | P1.1 | Environment, baseline, new Supabase schema | [ ] |
+| | P1.2 | Cloudflare R2 storage + login (replaces Basic Auth) | [ ] |
+| 2 AI stack | P2.1 | Gemini 3.1 Pro: SDK, cost guard, transcription (Groq removed) | [ ] |
+| 3 Accuracy | P3.1 | Golden-video harness + real YAMNet + real LUFS | [ ] |
+| | P3.2 | Evidence-backed findings pass | [ ] |
+| 4 Features | P4.1 | Apify and ads smoke test, seed scrape | [ ] |
+| | P4.2 | People/speakers via Gemini (replaces Face++) | [ ] |
+| | P4.3 | History, PDF export (R2), cost view | [ ] |
+| 5 Hardening | P5.1 | Sentry, CI, secret hygiene, key rotation | [ ] |
+| 6 Hosting (later) | P6.1 | Dockerfile, choose host, deploy, acceptance | [ ] |
+
+**Progress log** (agent appends: date, prompt, one line):
+
+- (empty)
+
+---
+
+## 5b. Inputs the agent needs (confirmations)
+
+| Item | Env name | Status |
+|---|---|---|
+| Supabase (new project) | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (backend `.env`); `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (frontend `.env.local`) | Project created; values go into the `.env` files before P1.1 |
+| Gemini | `GEMINI_API_KEY` (pool: `GEMINI_API_KEY_1..5`), `GEMINI_MODEL=gemini-3.1-pro-preview` | Have |
+| Music | `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`, `RAPIDAPI_KEY` | Have |
+| Apify | `APIFY_API_TOKEN_INSTAGRAM`, `APIFY_API_TOKEN_TIKTOK` (+ numbered pool if used) | Have |
+| R2 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Bucket created; values go into the `.env` files before P1.2 |
+| Sentry | `SENTRY_DSN_BACKEND`, `NEXT_PUBLIC_SENTRY_DSN` | User creates in P5.1 |
+| Frontend security | `ADMIN_OVERRIDE_KEY` (guards Settings key changes). `BASIC_AUTH_*` is temporary until P1.2 removes it. | Set before hosting |
+| Guardrails | `DAILY_BUDGET_USD` (default 5), `MAX_UPLOAD_MB` (default 300), `FFMPEG_PATH`, `FFPROBE_PATH` | Defaults set in P1/P2 |
+
+All keys from the earlier shared zip must be rotated (P5.1). Use new keys in the new `.env` files from the start where possible.
+
+---
+
+## 6. Phases and agent prompts
+
+### Phase 1 — Foundation
+
+#### P1.1 — Environment, baseline, new Supabase schema
+
+**User does first:** put the three Supabase values into `backend/.env` and `frontend/.env.local` (copy from the `.env.example` files). In `frontend/.env.local` also add temporary `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` (any values): the current app is still behind Basic Auth until P1.2 removes it. Give the agent Supabase MCP access, or let it produce SQL to paste into the SQL editor.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: working local environment (Anaconda environment named MAIN, Python 3.11), green baseline, and a fresh Supabase database from supabase_schema.sql.
+
+STEPS
+1. Repo state: run `git status` and `git log --oneline -8` and report them. legacy/ and the old orphan modules (agents/hashtag.py, agents/trend.py, agents/sound.py, context/, scrapers/own_account.py, preprocessor/scene_detect.py) may still exist; the user deletes them manually. Do NOT delete, move or edit them.
+2. Environment: use the existing Anaconda environment named MAIN (do not create a new one and do not use base). Run `conda activate MAIN`, then verify `python --version` is 3.11.x and `python -c "import sys; print(sys.executable)"` shows a path containing `envs\MAIN`. In VS Code the interpreter must be MAIN (Ctrl+Shift+P -> Python: Select Interpreter), so the agent's terminal opens in it; tell the user if it does not. Then `pip install -r backend/requirements.txt`. Report any package that fails to install or any version conflict with existing packages; do not downgrade or uninstall unrelated packages without asking. Check `ffmpeg -version`; if missing, `conda install -c conda-forge ffmpeg`, and set FFMPEG_PATH/FFPROBE_PATH only if it is still not on PATH.
+3. Baseline tests: run the backend and frontend test commands and the ruff command from section 4. Record the pass counts in the progress log (expected about 133 backend passed/1 skipped, 31 frontend passed). Do not fix failures yet unless they are environment issues; report them.
+4. Database: apply backend/db/supabase_schema.sql ONLY. Do NOT run migration_00x..018 files (they are for the old database; leave them in place because tests read them). Before applying, edit the schema to remove the storage.buckets inserts (we use R2, not Supabase Storage). Keep everything else. If you do not have Supabase MCP access, do not guess: save the edited schema file, tell the user to paste it into the Supabase SQL editor, and wait for confirmation before continuing.
+5. Extend the EXISTING backend/db/init_db.py (it already checks REQUIRED_TABLES and seeds competitors); do not create a new verify file. Add a `--verify` option that also prints: every table in the schema, RLS enabled per table, the vector extension, and these RPCs: record_presenter_match, cancel_analysis_job, unlink_prediction_post, plus the job-claim and deploy-gate functions defined in the schema. Exit non-zero if anything expected is missing. Running it without --verify must behave exactly as before.
+6. Start the worker (`python -m worker.runner`) and the frontend (`npm ci`, `npm run dev`). The browser will ask for the temporary Basic Auth username/password from frontend/.env.local; that prompt is removed in P1.2.
+
+DO NOT: change RLS policies, RPC bodies, or worker/job_claim.py. Do not print .env values.
+
+TESTS / CHECKS
+- `python -m db.init_db --verify` exits 0 and lists all tables/RPCs; plain `python -m db.init_db` still works.
+- Worker logs a polling loop and writes a heartbeat with no errors; stop it after 30 seconds.
+- Frontend: http://localhost:3000 and /settings, /competitors, /analyzer load with empty data and no console errors.
+- Baseline test results pasted.
+
+DONE WHEN: all checks pass; box P1.1 ticked; progress log updated. End with the final report format from section 4 rule 10 and do not start P1.2.
+````
+
+#### P1.2 — Cloudflare R2 storage + login
+
+Media team only. No roles: every signed-in member can use everything and sees all analyses. Settings key changes still need the existing admin key.
+
+**User does first:**
+- **R2 (Cloudflare):** private bucket; API token with Object Read & Write limited to that bucket; CORS rule allowing PUT, GET, HEAD from `http://localhost:3000` (add the real domain in P6); lifecycle rule deleting objects after 14 days. Put `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` into `backend/.env` and `frontend/.env.local`.
+- **Login (Supabase dashboard):** Authentication → Providers → Email: enabled with password sign-in. Turn **off** "Allow new users to sign up" and "Confirm email". URL Configuration: Site URL `http://localhost:3000`. Authentication → Users → Add user: create your own account with "Auto Confirm User" ticked. To remove someone's access later, delete them in the same list.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: (A) replace Supabase Storage with Cloudflare R2 for videos; (B) replace the browser Basic Auth prompt with Supabase Auth email+password login. Keep the Supabase database as is. Do Part A first and run its tests; stop and report if Part A fails.
+
+PART A - R2
+1. Backend: create backend/storage/r2.py (+ __init__.py) using boto3: endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, region_name "auto", SigV4. Functions: download_file(key, dest_path), upload_file(path, key), delete(key), exists(key), presign_get(key, expires=3600). Config from env. Add `boto3` to requirements.txt (pin the installed version) and `moto[s3]` as a test requirement.
+2. backend/worker/runner.py (the block that downloads from Supabase Storage 'videos', roughly lines 339-370): replace db.storage.from_("videos").download(...) with r2.download_file(...). Keep the guarded download directory, path confinement and cleanup. `videos.storage_path` now holds the R2 key.
+3. Frontend: add `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`. Rewrite frontend/src/app/api/analyze/upload-url/route.js to return a presigned PUT URL (expires 15 min) for key `uploads/<videoId>/<safeName>`; keep the same JSON fields the analyzer page uses (videoId, jobId, path, filename), replacing signedUrl/token with the presigned URL. Enforce MAX_UPLOAD_MB (default 300) and a content-type allowlist (video/mp4, video/quicktime, video/webm).
+4. frontend/src/app/analyzer/page.jsx: replace the Supabase signed-upload call with an XHR PUT to the presigned URL, keeping the progress bar. Update frontend/src/app/api/analyze/route.js so the stored storage_path is the R2 key.
+5. Remove any remaining `supabase.storage` / `.storage.from_` usage. Do not touch database calls.
+Part A tests: moto round-trip (upload/download/delete/exists, presign_get has the bucket path and X-Amz-Signature); node --test for the upload-url handler (host r2.cloudflarestorage.com; rejects 400 MB and text/plain); existing suites green. LIVE (still behind the temporary Basic Auth): upload a small real mp4; the object appears in R2; the job is queued; the worker downloads it and starts preprocessing. Paste the worker log lines.
+
+PART B - LOGIN
+6. Add `@supabase/ssr`. Extend the EXISTING frontend/src/lib/supabaseBrowser.js to use the cookie-based browser client. Keep lib/supabaseServer.js (service role, server-only data access) exactly as it is. Add only two new files: lib/supabaseAuthServer.js (cookie-based, anon key, for route handlers and server components) and lib/supabaseAuthMiddleware.js (session refresh helper for middleware). Follow the current official Supabase guide for Next.js App Router (Next 14).
+7. Rewrite frontend/src/middleware.js. Public: /login, /api/health, static assets (_next/static, _next/image, favicon, logo and icon files). Everything else: call supabase.auth.getUser() (NOT getSession) so a user deleted in the dashboard is rejected immediately. No user: pages redirect to /login?next=<path> (accept only same-origin relative paths for next); /api/* returns 401 JSON {"error":"Authentication required"}. Refresh the session cookies on the response as the guide shows. Missing Supabase env vars: return 503.
+8. Create the /login page (client component): email + password form, loading state, one generic error "Invalid email or password", redirect to next or "/". No sign-up, magic link, OAuth or forgot-password link (passwords are reset in the Supabase dashboard).
+9. Sign out: a small block at the bottom of the sidebar (layout.jsx / components/NavLinks) showing the signed-in email and a Sign out button that goes to /login.
+10. Created-by: add created_by UUID and created_by_email TEXT to analysis_jobs in backend/db/supabase_schema.sql and apply it the same way as P1.1. In the server route that creates the job, read the user from the session on the server and store both. Never accept a user id from the browser.
+11. Remove Basic Auth completely: BASIC_AUTH_USERNAME/PASSWORD from code, env files and tests; remove lib/basicAuth.js if nothing else uses it. Keep ADMIN_OVERRIDE_KEY and the admin-key guard on Settings key changes and unlink-post exactly as they are.
+12. If analyzer/page.jsx still uses the browser Supabase client, switch it to the new cookie-based browser client.
+Part B tests: node tests for the middleware with a mocked Supabase client (signed-out page -> redirect to /login; signed-out /api/analyze -> 401 JSON; /api/health and /login public; signed-in request passes; next=https://evil.com falls back to "/"; missing env -> 503). Basic Auth tests removed or replaced. All frontend tests and `npm run build` pass; backend suite green. LIVE: visiting /analyzer signed out redirects to /login; wrong password shows the generic error; the right one opens the app; an upload creates a job with created_by_email set; Sign out works; after the user deletes a test account in the Supabase dashboard, the next request from that browser is rejected.
+
+DO NOT: log or return the R2 secret key or presigned URLs; log emails, tokens or cookies; add roles, sign-up, magic links or OAuth; put the service-role key in browser code; change RLS policies, RPCs or other DB logic.
+
+DONE WHEN: both parts' tests and live checks pass; `grep -rn "storage.from_\|supabase.storage\|BASIC_AUTH" backend frontend/src` returns nothing. End with the final report format from section 4 rule 10 and do not start Phase 2.
+````
+
+---
+
+### Phase 2 — AI stack
+
+#### P2.1 — Gemini 3.1 Pro: SDK, cost guard, transcription
+
+Gemini 3.1 Pro preview costs about $2 / $12 per million input / output tokens, roughly 20× the old Flash model. The daily budget guard below is part of this prompt for that reason.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: (A) replace google-generativeai with the supported google-genai SDK and move to gemini-3.1-pro-preview, with a daily budget guard; (B) transcribe with Gemini and remove Groq completely. Do Part A first and run its tests; stop and report if Part A fails.
+
+PART A - SDK, MODEL, BUDGET
+FILES: backend/agents/base.py (call_gemini, call_gemini_embedding), backend/requirements.txt, backend/config/api_keys.py (keep GEMINI_POOL failover), backend/worker/cost_router.py, backend/.env.example, tests that mock genai.
+SDK SHAPE (verify against the current official migration guide and Gemini 3 developer guide before coding):
+  from google import genai
+  from google.genai import types
+  client = genai.Client(api_key=key)
+  resp = client.models.generate_content(model=model_name, contents=[...],
+      config=types.GenerateContentConfig(response_mime_type="application/json", ...))
+  text = resp.text ; usage = resp.usage_metadata
+  emb = client.models.embed_content(model="gemini-embedding-001", contents=text,
+      config=types.EmbedContentConfig(output_dimensionality=768))
+Video frame sampling uses types.VideoMetadata(fps=...) and stays capped at 24.
+1. Rewrite the SDK calls in agents/base.py. Keep public signatures; key rotation across GEMINI_POOL; rate-limit handling; the raise-on-final-failure behavior (tests/test_call_gemini_raise.py); JSON-mode handling; 768-dim embeddings (schema column is vector(768)).
+2. Model selection: GEMINI_MODEL default gemini-3.1-pro-preview. Optional per-stage overrides GEMINI_MODEL_VISION, GEMINI_MODEL_JUDGE, GEMINI_MODEL_TRANSCRIBE, GEMINI_MODEL_NARRATIVE that fall back to GEMINI_MODEL. Keep temperature/thinking at model defaults unless the Gemini 3 guide says otherwise.
+3. cost_router.py: add pricing for gemini-3.1-pro-preview (input $2.00 / output $12.00 per 1M tokens for prompts up to 200K tokens; re-check the official pricing page) and gemini-embedding-001. Record real token counts from usage_metadata. DAILY_BUDGET_USD default 5; when exceeded, block new analyses with a clear message.
+4. requirements.txt: remove google-generativeai, add google-genai (pin the installed version). Update .env.example.
+5. Create scripts/smoke_gemini.py: one text call, one JSON-schema call, one embedding, one 5-second clip call. Print model, token counts, estimated cost. Never print the key.
+Part A tests: update mocks; add tests for per-stage model fallback and budget blocking; full backend suite and ruff green; `grep -rn "google.generativeai" backend` shows no old-SDK usage; LIVE: smoke_gemini.py succeeds, then run the single-video command on a 50-second golden video and confirm a report is produced end to end (paste the cost shown).
+
+PART B - TRANSCRIPTION IN GEMINI, REMOVE GROQ
+FILES: backend/preprocessor/transcribe.py, backend/config/api_keys.py, backend/worker/providers/base.py, backend/worker/cost_router.py, backend/worker/runner.py, backend/.env.example, backend/requirements.txt, frontend/src/app/settings/page.jsx, frontend/src/app/api/settings/route.js, frontend/src/lib/settingsKeyPolicy.js, related tests.
+1. Rewrite transcribe(audio_path, language_hint=None) to call Gemini with the audio (16 kHz mono; send inline if under about 20 MB, otherwise use the Files API). Prompt: transcribe verbatim; keep Sinhala in Sinhala script and English words in English; do not translate; mark unclear parts as [inaudible]; keep brand names (use COSMETICS_PROMPT_HINT). JSON schema output: language, text, segments[{start, end, text, speaker: "S1"|"S2"|..., confidence: "low"|"medium"|"high"}], with start/end in seconds. Speaker tags are per video only.
+2. Return {"text", "segments", "language", "model"}; each segment keeps start/end/text (existing consumers) plus confidence and speaker.
+3. Validate timestamps: monotonic and inside the audio duration. If invalid, set the timestamps to None and add the warning "timestamps_unreliable". Never invent timestamps.
+4. Remove Groq everywhere: import, GROQ_POOL, GroqExhaustedError, GROQ_* env vars, `groq` in requirements.txt, the Settings UI key slots, settingsKeyPolicy entries, cost_router/provider entries. Keep the TranscriptionProvider interface.
+5. Create scripts/golden_transcribe.py: for each *_full_audio.wav in Test/ALL VIDEOS, save the transcript next to it and print it beside the matching hand-written .txt plus WER (add `jiwer` as a dev dependency). Report only; no pass/fail threshold.
+Part B tests: mocked-Gemini unit tests (valid JSON; malformed JSON raises with no fake text; invalid timestamps become None + warning; long audio uses the Files API path); full suites green; `grep -rni groq backend frontend/src` returns nothing; LIVE: golden_transcribe.py on the 3 golden audios; paste WER numbers and 2 segments per video for the user to judge.
+
+DONE WHEN: both parts pass and the user confirms the transcripts look right. End with the final report format from section 4 rule 10 and do not start Phase 3.
+````
+
+---
+
+### Phase 3 — Accuracy and the deterministic core
+
+#### P3.1 — Golden-video harness, real YAMNet, real LUFS
+
+**User does first:** put the golden videos in `Test/ALL VIDEOS/` (`jade_roller.mp4`, `blur heavy.mp4`, `full edited.mp4`, plus `cosmetic lk camera movement video + edits.mp4`). For the camera movement video, watch it once and write the approximate times of the four known events (two zoom-ins, one editorial zoom/flash transition that must **not** count as camera motion, one zoom-out) into `eval/ground_truth/golden_expected.json`. Also say which of the `*_music_sample.wav` / `*_full_audio.wav` files contain music.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: (A) one repeatable command that runs the full pipeline on the golden videos and checks results against what we know is true; (B) replace two stand-ins with the real thing: music detection (currently an energy threshold, not YAMNet) and loudness (currently RMS dBFS, not LUFS); (C) smoke-test the music providers. Run in order A, B, C.
+
+PART A - HARNESS (measures only; do not change pipeline logic here)
+1. Run `git branch -a`. If origin/pr-02/bind-keyframes exists, show the user a diff summary (eval/ scorer and keyframe-to-timestamp binding) and ask before merging anything. Do not merge without approval.
+2. Create eval/run_golden.py. For each video in eval/ground_truth/golden_expected.json it calls the EXISTING single-video path of backend/worker/runner.py (`--single-video` with `--output-json`; do not copy pipeline code), saves the full report JSON to eval/out/<name>.json (gitignored) and prints a PASS/FAIL table. Transcript references live in eval/transcripts/ (copy the hand-written .txt files there if they are not already). Put schema notes as comments at the top of the script, not in a new md file.
+3. Checks, each reported separately: (a) transcript WER versus the hand-written Test/ALL VIDEOS/<name>.txt (report only); (b) camera events on the camera movement video: each expected event matched within 1.5 s, the editorial transition NOT reported as camera motion, the zoom-out present; (c) every finding has evidence and a timestamp that maps to a real extracted frame or transcript segment, otherwise FAIL; (d) loudness present and labeled LUFS (fails until Part B, expected); (e) report status is "degraded", not silently complete, when any stage failed.
+4. `python eval/run_golden.py --dry-run` validates the expected-file schema without calling Gemini.
+
+PART B - YAMNET AND LUFS
+YAMNet. FILES: backend/music/detector.py (detect_music_segments_yamnet), backend/requirements.txt, tests.
+1. Port the verified code from AUDIO/AudioTest (1).ipynb (cells that load YAMNet from TF Hub, scan_audio_with_yamnet, label_bucket, merging frames into segments). Use tensorflow-cpu + tensorflow_hub; load the model once (lazy singleton); 0.48 s hop; music score minus speech score; thresholds from the notebook.
+2. Keep the MusicSegment contract, rank_candidate_segments and the music orchestrator untouched. If TensorFlow or the model is unavailable, return status "detector_degraded" with a warning in the report. Never silently fall back to energy and claim music was detected.
+3. Test on Test/ALL VIDEOS/*_music_sample.wav and *_full_audio.wav, asserting segment counts as the user stated. Report any TensorFlow install problem on the Anaconda main environment instead of forcing a fix.
+LUFS. FILES: backend/preprocessor/audio_loudness.py and its consumers (report builder, frontend report view).
+4. Add measure_loudness(video_or_wav) using ffmpeg's EBU R128 filter (`loudnorm=print_format=json` or `ebur128`): integrated LUFS, loudness range (LRA), true peak (dBTP). Keep the voice-vs-music ratio, labeled as an estimate.
+5. Report fields: lufs_integrated, lra, true_peak_dbtp. The UI shows "not measured" when measurement failed; never a made-up number.
+6. Test: generate a 10 s pink-noise wav at a known level with ffmpeg and assert measured LUFS within 1 LU; silence returns "not measured" with a reason.
+
+PART C - MUSIC PROVIDERS SMOKE
+7. Create scripts/smoke_music.py: run the detector, then ACRCloud, then the SongFinder fallback on one real music sample. Print the status per stage (no_music_detected / identified / unknown / provider_error). UNKNOWN is informational, never a licensing claim.
+
+DONE WHEN: full suites and ruff green; `python eval/run_golden.py` table pasted with check (d) now passing; smoke_music output pasted. End with the final report format from section 4 rule 10 and do not start P3.2.
+````
+
+#### P3.2 — Evidence-backed findings pass
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: use the golden harness to find and fix the smallest causes of wrong or invented output. Work as a loop: run `python eval/run_golden.py` -> pick ONE failing check -> find the root cause -> smallest fix -> re-run. Max 3 iterations per problem, then report.
+
+CHECKLIST (each must be visible as pass/fail in the report):
+A1 No fabricated data: every finding carries evidence (frame ids or transcript segment ids); its timestamp comes from those. If unknown, the field is null and the UI says "unknown".
+A2 Frame binding: timestamps shown to the user are derived from frame IDs, not typed by the model.
+A3 Transcript uncertainty: low-confidence or [inaudible] segments are not used as proof of a Must-Fix finding.
+A4 CTA: one reconciled CTA verdict from transcript + on-screen text + vision; conflicting sources lower the confidence and say so.
+A5 Fail closed: invalid or partial Gemini JSON produces a warning and a "degraded" report, never default or invented values (judge confidence stays null, not 0.5).
+A6 Brand/catalog: brand and product names normalize against backend/rules.json (spelling variants); no false "wrong product" findings from spelling alone.
+A7 API/UI: the report API and Analyzer page show unknown / not measured / degraded states honestly.
+A8 Persistence: the audit trail (model, prompt version, warnings, stage timings) is saved with the report.
+
+RULES: change prompts or code only where a failing check points. Do not add features. Keep existing tests green and add one regression test per fix.
+
+DONE WHEN: the harness has no FAIL for A1-A8 on the 3 golden videos, the camera movement video matches all four events, and the user has reviewed one full report and agrees. End with the final report format from section 4 rule 10 and do not start Phase 4.
+````
+
+---
+
+### Phase 4 — Feature completion
+
+#### P4.1 — Apify and ads smoke test, seed scrape
+
+**User does first:** in Settings (now behind login), add your own accounts and the competitor handles.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: prove scraping, ads and YouTube work with real keys, and seed 10-20 recent posts per platform.
+
+STEPS
+1. Use the EXISTING CLIs; do not write new scraper code. `python -m competitors.ingest_competitor --platform <p> --account <handle> --n <N> [--ads] [--force]` and `--all`, `python -m scrapers.run_scraper ...`, `python -m db.manage_competitors --list/--save`. If a safe dry-run option is missing in ingest_competitor.py, add a `--dry-run` flag to that file (prints what would be scraped, calls nothing).
+2. Run dry-run, then live with `--n 3` for ONE competitor per platform. Verify rows in competitor_posts, competitor_ads, scraper_runs (status success/partial/error with message).
+3. Ads dedup check: run the ads scrape (`--ads`) twice for the same competitor; assert no duplicate (platform, ad_archive_id) rows and that last_seen_at changes while id and captured_at do not.
+4. Seed: scrape 10-20 recent posts per platform (`--n 15`) for the own accounts and each competitor through the normal ingest path (`--all`). Do not write a separate backfill system.
+5. Stay within Apify credits: ask the user before any run expected to exceed 100 items per platform.
+
+TESTS: existing scraper/ad tests green; paste the CLI outputs and the row counts.
+DONE WHEN: Competitor Intelligence page shows real posts and ads; Dashboard shows own-account data. End with the final report format from section 4 rule 10 and do not start P4.2.
+````
+
+#### P4.2 — People / speakers via Gemini (replaces Face++)
+
+The idea: Gemini finds every distinct person on screen in each video, and a persistent roster remembers them, so the same person is recognised in later videos. Gemini compares crops you send it; it has no memory between calls, so the roster of reference crops lives in our database and R2. This is less reliable than a dedicated face-embedding model, so the prompt has an accuracy gate you must approve before the UI is built.
+
+**User does first:** pick 6–10 short clips or frames that include at least two different people, with the same person in at least two clips. Write who is who in `eval/ground_truth/people_expected.json` (the agent creates the empty template; you fill it).
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4. P1.2 (R2) must be done.
+
+GOAL: replace Face++ with Gemini-based person detection and a persistent "Speakers" roster. For each video, find every distinct on-screen person, match each against the roster, or create a new one. Matching must be idempotent per analysis.
+
+DESIGN (follow it)
+- Detect: one Gemini call over the extracted keyframes returns JSON listing distinct people: person_ref (P1, P2, ...), role (presenter | guest | hands_only | other), face_visible (bool), best_frame_id, box_2d [ymin, xmin, ymax, xmax] on a 0-1000 scale (verify against the current Gemini docs), a short appearance note, and estimated screen-time share (0-1). hands_only people are stored but never matched.
+- Crop: crop each person's best frame with OpenCV/Pillow using the box (about 15% padding), save as JPEG, upload to R2 as presenters/<cluster_id>/ref_<n>.jpg (private).
+- Match: the roster is presenter_clusters that have reference images (cap 20 clusters, 2 references each, newest first). One Gemini call per detected person: send the new crop, then the labeled reference crops (put the cluster id in text before each image). Output JSON: {match_cluster_id or null, confidence 0-1, reasoning using visible features only}.
+- Decision: match only if confidence >= PERSON_MATCH_MIN (default 0.85); otherwise register a NEW cluster. Never auto-merge on lower confidence.
+- Reference growth: on a confident match (>= 0.92) add the new crop as another reference, max 4 per cluster.
+- Register/increment: extend the EXISTING PresenterRegistry in backend/intelligence/presenter.py (do not create a second registry) and keep its idempotent flow (presenter_operations table, RPCs record_presenter_match and complete_presenter_registration). Keep PresenterSignature and the spread multipliers (0.80 known, 1.45 new, 1.0 none) so prediction code does not change. The PRIMARY person (role presenter with the largest screen share) drives the prediction; all others are stored.
+- Transcript speakers: P2.1 already tags transcript segments S1/S2 per video. Do not link tags to roster people yet.
+
+SCHEMA (edit backend/db/supabase_schema.sql, apply the same way as in P1.1)
+- presenter_clusters: add ref_image_keys TEXT[] DEFAULT '{}' and appearance_notes TEXT.
+- New table video_people(video_id UUID, cluster_id UUID, role TEXT, screen_share NUMERIC, match_confidence NUMERIC, is_primary BOOLEAN, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (video_id, cluster_id)) with RLS enabled and service-role-only access like the other tables.
+
+REMOVE Face++: delete backend/intelligence/facepp_client.py; remove FACEPP_* from env files, the Settings UI (frontend/src/app/settings/page.jsx), the settings API route, settingsKeyPolicy, config/provider_settings and the tests that reference it (tests/test_provider_settings.py and presenter tests). `grep -rni "facepp\|face++" backend frontend/src` must return nothing.
+
+STEP ORDER
+1. Schema + backend detect/crop/match + Face++ removal.
+2. ACCURACY GATE: create scripts/people_eval.py. It reads eval/ground_truth/people_expected.json, runs detect + match on those clips, and prints: correct matches, WRONG MERGES (different people matched together), MISSED MATCHES (same person split into two clusters). Wrong merges are worse than splits. Print the numbers and STOP for user review. Do not start the UI until the user approves. If Gemini refuses or is unreliable, propose the fallback (a local face-embedding model) and ask the user first.
+3. After approval: small UI. Settings -> "People" tab listing clusters with reference thumbnails (presigned GET URLs), editable label, sample count, average views; actions: rename, merge into another cluster (moves video_people rows, references and counts, with a confirm dialog), delete. Report page: primary presenter label, "known" or "new" badge, match confidence, and other detected people.
+
+DO NOT: send any image of a person anywhere except to Gemini and the private R2 bucket; log image bytes or presigned URLs.
+
+TESTS: mocked-Gemini unit tests for: new person; confident match; low-confidence match becomes new; hands_only ignored; two people in one video; idempotent re-run (counter not double-incremented, no duplicate cluster or video_people row); merge action. Existing suites green.
+LIVE: run 3 videos, show the roster before and after, re-run one job to prove idempotency.
+DONE WHEN: gate numbers approved by the user, UI works, Face++ is gone. End with the final report format from section 4 rule 10 and do not start P4.3.
+````
+
+#### P4.3 — History, PDF export, cost view
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: three small features: analysis history, PDF export, and a cost view.
+
+0. First check the Dashboard, Analyzer and Settings pages and the existing API routes for any history or cost UI; extend what exists.
+1. History (frontend): a History list in the Analyzer page (or /analyzer/history) showing past jobs: date, filename, who created it (created_by_email), status, Must-Fix count, platforms. Clicking opens the saved report. Use the existing analyses/reports API routes; add one list route if missing.
+2. PDF export: PDF generation stays in Python (backend/export/export_pdf.py, fpdf2). When a report completes, the worker generates the PDF, uploads it to R2 at reports/<video_id>.pdf, and stores the key in reports.pdf_key (add the column to supabase_schema.sql and apply it). A frontend route returns a presigned GET URL; the report page shows an "Export PDF" button. Sinhala/non-Latin text must render (embed a Unicode font; check with a golden report that has Sinhala text).
+3. Cost view: in Settings (Costs tab) show per-video cost, today's total, this month's total, and the daily budget from DAILY_BUDGET_USD, read from the existing usage_events data. Show a "budget reached" state when new analyses are blocked (from P2.1). No new charts library.
+
+TESTS: backend test that a completed job produces a PDF key; frontend tests for list formatting and the export route; manual: open an old report from History, export its PDF and open it; the Costs tab matches the cost printed by the single-video run.
+DONE WHEN: all three work on a real report. End with the final report format from section 4 rule 10 and do not start Phase 5.
+````
+
+---
+
+### Phase 5 — Hardening
+
+#### P5.1 — Sentry, CI, secret hygiene, key rotation
+
+**User does first:** create two Sentry projects (Python, Next.js) and add `SENTRY_DSN_BACKEND` and `NEXT_PUBLIC_SENTRY_DSN` to the `.env` files. Optionally add `SENTRY_AUTH_TOKEN` for source maps.
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4.
+
+GOAL: errors and slow stages from the worker and the frontend show up in Sentry with useful tags and no secrets; CI runs on every push. Do Part A, then Part B.
+
+PART A - SENTRY
+Backend:
+1. Add sentry-sdk. Create backend/observability.py: init only if SENTRY_DSN_BACKEND is set (otherwise a clean no-op); environment from APP_ENV (default "local"); release from the git SHA when available; send_default_pii=False; before_send scrubs anything that looks like an API key, JWT, presigned URL, Authorization header, or absolute local file path (reuse the path-stripping helper if present).
+2. Call init at worker startup. Capture exceptions in StageRunner failures and in the runner's claimed-job except block. Tags: job_id, video_id, stage, provider, model. Do not send expected rate-limit retries as errors; send them as breadcrumbs.
+3. Add `python -m scripts.sentry_test` that sends one test event.
+Frontend:
+4. Add @sentry/nextjs following the current docs for Next.js 14.2 (client, server and instrumentation setup; check whether next.config.cjs needs the instrumentation hook flag for 14.x). Scrub request bodies and headers. Attach only the Supabase user id (never the email) to events. Add a /api/sentry-test route that requires a signed-in user AND the admin override header (use the existing shared admin auth helper).
+Part A tests: backend unit tests (no-op without DSN; scrubber removes a fake key, a presigned URL and a Windows path); frontend test that the test route returns 401 signed-out and 403 without the admin header. LIVE: run sentry_test and the frontend test route; confirm both events appear in Sentry with tags and without secrets; force a failure in one pipeline stage and confirm it appears with job_id and stage.
+
+PART B - CI, SECRETS, ROTATION
+5. CI: if .github/workflows/ci.yml is missing, create it; if it exists, add only the missing jobs. Jobs: backend (Python 3.11, pinned ruff 0.16.8, pytest with the supabase integration test excluded), frontend (Node 22, npm ci, npm test, npm run build), secret scan (gitleaks). No production secrets in CI. Add .github/dependabot.yml (pip in /backend, npm in /frontend, weekly). Optional, only if the user agrees: one Playwright test that opens /login and checks the form renders.
+6. Secret hygiene: confirm `git ls-files | findstr /i "\.env"` shows only .env.example files; confirm .gitignore covers .env, .env.*, data/, Test/, eval/out/. Run scripts/build_support_archive.py and confirm the archive has no .env, caches, videos or frames.
+7. Key rotation checklist (names only, no values) written to the progress log as the user completes each: Gemini, Apify (all tokens), ACRCloud, RapidAPI/SongFinder, Supabase (new project, done), R2 (new), Sentry DSNs. Old keys from the shared zip must be revoked at each provider.
+8. Record the dependency audit result (`npm audit --omit=dev`, `pip-audit`) in the progress log. Do not upgrade Next.js yet (P6.1).
+
+DONE WHEN: Sentry live checks pass; CI passes on a branch push; the rotation checklist is ticked by the user. End with the final report format from section 4 rule 10 and do not start Phase 6.
+````
+
+---
+
+### Phase 6 — Hosting (do later)
+
+Decision notes (checked Nov 2026):
+- **Worker host:** Fly.io has no real free tier (trial is only about 2 machine-hours or 7 days; a card is generally required). Your stack notes put a 256 MB machine at about $2.19/month, but our worker needs 1–2 GB of RAM, so expect more. Cloudflare Workers/Pages cannot run this Python worker; Cloudflare Containers can but need the paid Workers plan. Any Docker-capable host works; choose when you reach this phase.
+- **Frontend:** keep on Vercel. Vercel's free Hobby plan is personal/non-commercial only, so a Cosmetics.lk tool needs Pro ($20/month) or a move to Cloudflare (OpenNext adapter, extra work).
+- **Supabase free plan:** projects pause after a week of inactivity and there are no backups. A running worker keeps the database active; for the real team tool consider Pro ($25/month) or scheduled `pg_dump` backups.
+- **Optional:** a Better Stack free heartbeat monitor on the worker, alerting if it stops.
+
+#### P6.1 — Containerize, deploy, acceptance
+
+````
+Read IMPLEMENTATION_PLAN.md sections 1-4. Do Part A, report the measurements, and wait for the user to choose the host before Part B.
+
+PART A - CONTAINER AND SIZING
+1. Create backend/Dockerfile (python:3.11-slim, ffmpeg, libsndfile, tensorflow-cpu as in requirements, non-root user) and docker-compose.yml for local parity (worker only; env from .env).
+2. Run eval/run_golden.py inside the container and compare with the local run; differences must be explained.
+3. Measure peak memory and time on the longest golden video and on one 4-minute reel; record in the progress log so the host size can be chosen. Optional informational run: one 20-minute video.
+4. Upgrade Next.js to the current patched major (check the advisory list first), run frontend tests and build, fix breakage.
+
+PART B - DEPLOY (after the user picks the host)
+5. Deploy the worker container to the chosen host with secrets from its secret store; restart-on-failure policy; one worker. Remove or adapt EC2-specific files (deploy.sh, backend/worker/cosmetics-analyzer-worker.service, Healthchecks env names).
+6. Deploy the frontend to Vercel. Set ADMIN_OVERRIDE_KEY, Supabase, R2 and Sentry variables for Production and Preview. Add the production domain to the R2 CORS rule and to Supabase Auth's Site URL and redirect URLs.
+7. Acceptance (record pass/fail): signed-out visitors are redirected to /login and a deleted user is rejected; /api/health is public and minimal; upload -> report on a 50-second video; a 4-minute reel completes; Stop button cancels a job; an error shows up in Sentry; PDF export works; R2 lifecycle rule is active; worker survives a restart and picks up a queued job.
+8. Write a 15-line deploy/rollback runbook at the end of this file (section 9).
+
+DONE WHEN: container passes the golden run; host chosen and sized from the measurements; all acceptance items pass.
+````
+
+---
+
+## 7. Deferred (do not build now)
+
+Prediction v2 ML layer (after several hundred labeled post actuals), native YouTube/Instagram/TikTok owner APIs, roles and audit log, in-video product recognition, TwelveLabs, music recommendations (needs a licensed catalog), MarketMirror price monitoring, scaling beyond one worker.
+
+---
+
+## 8. Product rules (reference for agents)
+
+**Pipeline:** upload (R2) → job (`analysis_jobs`, stages) → preprocessing (FFmpeg metadata/frames/scene candidates; OpenCV blur, optical-flow motion) → speech (Gemini transcript) + music (YAMNet → ACRCloud → SongFinder → UNKNOWN) → classification → vision events (Gemini; camera pass at fps 24, 12 s windows with 3 s overlap) → QC judge → intelligence (novelty, people) → prediction (only if no Must-Fix) → report.
+
+**Findings:** fields `id, title, severity, timestamp_start, timestamp_end, description, evidence, sources, confidence, rule_id, recommendation`. Severity: **Must-Fix** (wrong price, prohibited claim, severe audio problem, critical safe-zone violation, unreadable critical text, wrong product), **Recommended** (weak hook, pacing, CTA placement, music over speech, clutter), **Strategic** (angle, competitor gap, trend, format). Only Must-Fix blocks prediction.
+
+**Judge:** OpenCV measures, Gemini interprets, Judge fires only on disagreement (never a third vote). This is model-consensus calibration, not benchmarked accuracy.
+
+**Music states:** `no_music_detected / identified / unknown / provider_error`. No music = zero provider calls. Provider error never becomes `unknown`. Unknown is informational, never a licensing conclusion.
+
+**Prediction v1:** retrieve similar own and competitor posts → weighted distribution → adjust (novelty, presenter, timing) → p25/p50/p75 + confidence. Gemini explains the numbers; it never invents them. A new presenter widens the range and says so. What-If: change presenter/hook/time/format and show alternative ranges (estimates, not guarantees). Feedback: collect actuals at 1h/6h/24h/72h/7d, track forecast error.
+
+**Platform rules:** per-platform max duration, safe zones, hook window, CTA required, logo required, CTA severity are enforced at runtime from Settings.
+
+**Duplicates:** SHA-256 exact, dHash near-duplicate; offer report reuse with an explicit re-run; analysis version stored per report.
+
+**Competitor ads:** Meta and TikTok ad libraries via Apify, spend/reach nullable when undisclosed; dedup on `(platform, ad_archive_id)`; synthetic ids include the competitor name; `last_seen_at` updates, `id` and `captured_at` do not.
+
+**Security:** service-role key and all provider keys server-side only; every page and API route except `/login` and `/api/health` requires a signed-in Supabase user (checked with `getUser()`); admin override via one header-only constant-time helper for Settings key changes; public `/api/health` returns a minimal status contract; no secrets in logs or archives; people reference images stay in a private R2 bucket.
+
+**Key tables:** `videos, analysis_jobs, analysis_stages, classifications, findings, reports, evidence, platform_rules, brand_rules, settings, own_accounts, competitors, own_posts, competitor_posts, competitor_ads, content_embeddings, presenter_clusters, presenter_operations, video_people, prediction_*, scraper_runs, usage_events`.
+
+---
+
+## 9. Deploy / rollback runbook
+
+(Written in P6.1.)
+
+---
+
+## 10. Files to delete once this plan is accepted
+
+Delete: `NOW/` (5 files), `Test/evidence/phase0_cleanup.md`, `cosmetics-video-qc/spec.md`, `cosmetics-video-qc/README.md`, `cosmetics-video-qc/DEPLOYMENT.md`, `cosmetics-video-qc/backend/reference/README.md`, `AUDIO/gap_closure_questionnaire_v6_final.md`, `AUDIO/For Now Issues.md`, `AUDIO/song_side_implementation_spec (1).md`.
+
+Keep (not plans): `AUDIO/AudioTest (1).ipynb` until P3.1 ports YAMNet; `Data/*.md` (analytics exports); `Test/ALL VIDEOS/` (golden transcripts and audio).
