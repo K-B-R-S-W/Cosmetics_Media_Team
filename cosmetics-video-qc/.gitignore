@@ -39,3 +39,5 @@ backend/_*.txt
 eval/_*.out
 eval/_*.err
 eval/_*.txt
+# keyframes and evidence frames written by the pipeline/harness (never committed)
+backend/data/frames/

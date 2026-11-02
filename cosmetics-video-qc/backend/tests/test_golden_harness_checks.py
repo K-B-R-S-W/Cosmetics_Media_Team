@@ -1,0 +1,265 @@
+"""Regression tests for the P3.3 Part A checks in ``eval/run_golden.py``.
+
+The harness module is loaded by path (``eval/`` is not a package) and every
+check here is a pure function over a synthetic report dict: no Gemini calls, no
+database, no video files.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+HARNESS_PATH = REPO_ROOT / "eval" / "run_golden.py"
+
+
+def _load_harness():
+    spec = importlib.util.spec_from_file_location("run_golden_under_test", HARNESS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+harness = _load_harness()
+
+
+def _report(findings=None, segments=None, keyframes=None, **artifacts_extra) -> dict:
+    artifacts = {
+        "warnings": [],
+        "preprocessor": {"duration_sec": 20.0, "keyframes": keyframes or []},
+        "audio": {"segments": segments or [], "lufs_measured": True, "lufs_integrated": -14.2},
+        "findings": {"items": findings or []},
+    }
+    artifacts.update(artifacts_extra)
+    return {"status": "completed", "artifacts": artifacts}
+
+
+def _finding(**overrides) -> dict:
+    finding = {
+        "title": "Finding",
+        "severity": "MUST_FIX",
+        "category": "visual",
+        "timestamp_start": 6.0,
+        "timestamp_end": 7.0,
+        "description": "",
+        "evidence": {"frame": {"timestamp_sec": 6.0, "path": ""}},
+        "confidence": None,
+    }
+    finding.update(overrides)
+    return finding
+
+
+# --------------------------------------------------------------------------- #
+# A1
+# --------------------------------------------------------------------------- #
+def test_a1_passes_when_the_timestamp_comes_from_the_evidence_frame(tmp_path):
+    frame = tmp_path / "evidence_6.00.jpg"
+    frame.write_bytes(b"frame")
+    report = _report(findings=[_finding(evidence={"frame": {"timestamp_sec": 6.0, "path": str(frame)}})])
+
+    status, details = harness.check_a1_evidence_grounding(report)
+
+    assert status == "PASS"
+    assert "grounded in evidence=1" in details[0]
+
+
+def test_a1_fails_when_a_timestamp_has_no_evidence():
+    report = _report(findings=[_finding(evidence={})])
+
+    status, details = harness.check_a1_evidence_grounding(report)
+
+    assert status == "FAIL"
+    assert any("no evidence id" in line for line in details)
+
+
+def test_a1_allows_a_null_timestamp_only_when_the_finding_says_unknown():
+    unknown = _finding(title="Logo visibility unknown", timestamp_start=None, timestamp_end=None, evidence={})
+    silent = _finding(title="Logo missing", timestamp_start=None, timestamp_end=None, evidence={})
+
+    status_ok, _ = harness.check_a1_evidence_grounding(_report(findings=[unknown]))
+    status_bad, details_bad = harness.check_a1_evidence_grounding(_report(findings=[silent]))
+
+    assert status_ok == "PASS"
+    assert status_bad == "FAIL"
+    assert any("does not say 'unknown'" in line for line in details_bad)
+
+
+# --------------------------------------------------------------------------- #
+# A2
+# --------------------------------------------------------------------------- #
+def test_a2_fails_for_a_timestamp_outside_the_video_and_a_missing_frame_file(tmp_path):
+    missing = tmp_path / "not_there.jpg"
+    report = _report(findings=[
+        _finding(timestamp_start=25.0, timestamp_end=26.0,
+                 evidence={"frame": {"timestamp_sec": 25.0, "path": str(missing)}}),
+    ])
+
+    status, details = harness.check_a2_timestamp_and_frame(report)
+
+    assert status == "FAIL"
+    assert any("outside 0..20.00s" in line for line in details)
+    assert any("missing on disk" in line for line in details)
+
+
+def test_a2_reports_info_when_the_report_has_no_findings():
+    status, details = harness.check_a2_timestamp_and_frame(_report())
+
+    assert status == "INFO"
+    assert "no findings" in details[0]
+
+
+# --------------------------------------------------------------------------- #
+# A3
+# --------------------------------------------------------------------------- #
+def test_a3_fails_when_a_must_fix_finding_quotes_a_low_confidence_segment():
+    segments = [{
+        "start": 5.0, "end": 9.0, "confidence": "low",
+        "text": "the serum costs about four thousand rupees in store today",
+    }]
+    finding = _finding(
+        title="Wrong price",
+        description="Transcript says: the serum costs about four thousand rupees",
+        timestamp_start=6.0,
+        evidence={"frame": {"timestamp_sec": 6.0, "path": ""}},
+    )
+
+    status, details = harness.check_a3_transcript_uncertainty(_report(findings=[finding], segments=segments))
+
+    assert status == "FAIL"
+    assert any("quotes a weak segment" in line for line in details)
+
+
+def test_a3_passes_when_every_segment_is_confident():
+    segments = [{"start": 5.0, "end": 9.0, "confidence": "high", "text": "shop now at cosmetics dot lk"}]
+    report = _report(findings=[_finding()], segments=segments)
+
+    status, details = harness.check_a3_transcript_uncertainty(report)
+
+    assert status == "PASS"
+    assert "no low-confidence or [inaudible] segment" in details[0]
+
+
+# --------------------------------------------------------------------------- #
+# A4
+# --------------------------------------------------------------------------- #
+def test_a4_fails_when_cta_statements_conflict_without_a_verdict():
+    report = _report(
+        findings=[
+            _finding(title="Incorrect CTA text", severity="MUST_FIX"),
+            _finding(title="Missing Call-to-Action", severity="RECOMMENDED", category="audio"),
+        ],
+        intelligence={"narrative_features": {"cta_type": "none", "cta_text": "Don't miss out", "confidence": 0.9}},
+    )
+
+    status, details = harness.check_a4_cta_verdict(report)
+
+    assert status == "FAIL"
+    assert any("unreconciled CTA statements disagree" in line for line in details)
+
+
+def test_a4_fails_when_the_report_has_no_cta_statement_at_all():
+    status, details = harness.check_a4_cta_verdict(_report(findings=[_finding(title="Logo missing")]))
+
+    assert status == "FAIL"
+    assert "no CTA verdict" in details[0]
+
+
+# --------------------------------------------------------------------------- #
+# A6
+# --------------------------------------------------------------------------- #
+def test_a6_resolves_spelling_variants_and_ignores_real_wrong_product_findings():
+    report = _report(findings=[_finding(
+        title="Unapproved product on screen",
+        description="A competitor serum is shown, not a Cosmetics.lk product.",
+        severity="MUST_FIX",
+    )])
+
+    status, details = harness.check_a6_brand_normalisation(report)
+    rules = json.loads((REPO_ROOT / "backend" / "rules.json").read_text(encoding="utf-8"))
+
+    assert rules["products"], "rules.json must list products for this check"
+    assert status == "PASS"
+    assert "no 'wrong product' finding" in details[-1]
+
+
+def test_a6_fails_when_a_rules_product_is_called_the_wrong_product():
+    rules = json.loads((REPO_ROOT / "backend" / "rules.json").read_text(encoding="utf-8"))
+    name = rules["products"][0]["product_names"][0]
+    report = _report(findings=[_finding(
+        title="Wrong product",
+        description=f"The video shows the wrong product: {name}.",
+    )])
+
+    status, details = harness.check_a6_brand_normalisation(report)
+
+    assert status == "FAIL"
+    assert any("spelling false positive" in line for line in details)
+
+
+# --------------------------------------------------------------------------- #
+# A8
+# --------------------------------------------------------------------------- #
+def test_a8_lists_the_missing_audit_fields():
+    status, details = harness.check_a8_audit_trail(_report())
+
+    assert status == "FAIL"
+    joined = " | ".join(details)
+    assert "no per-stage model" in joined
+    assert "no prompt version" in joined
+    assert "no stage timings" in joined
+
+
+def test_a8_passes_when_the_audit_trail_is_saved():
+    report = _report(
+        warnings=[{"agent": "visual", "stage": "vision_events", "warning_type": "agent_failure"}],
+        stage_models={"vision": "gemini-3.1-pro-preview", "events": "gemini-4-argon"},
+        prompt_versions={"visual": "p3.2"},
+        stage_timings={"vision_events": 61.2},
+    )
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "PASS"
+    assert "warnings=1" in details[0]
+
+
+# --------------------------------------------------------------------------- #
+# A4 instrumentation parsers
+# --------------------------------------------------------------------------- #
+def test_parse_accounting_reads_upload_supabase_and_opencv_cpu():
+    log = "\n".join([
+        "Stage timing: stage=preprocessing seconds=4.50",
+        "Stage timing: stage=vision_events seconds=61.25",
+        "Files API upload: seconds=12.30",
+        "Supabase writes: seconds=1.40 rows=8",
+        "Job abc timings: total=120.0s opencv=159.7s opencv_cpu=118.4s "
+        "stage_seconds={'preprocessing': 4.5} status=completed",
+    ])
+
+    accounting = harness.parse_accounting(log)
+
+    assert accounting["stages"] == {"preprocessing": 4.5, "vision_events": 61.25}
+    assert accounting["total"] == 120.0
+    assert accounting["opencv"] == 159.7
+    assert accounting["opencv_cpu"] == 118.4
+    assert accounting["upload"] == 12.3
+    assert accounting["supabase"] == 1.4
+
+
+def test_print_retry_diagnosis_reports_class_status_and_backoff():
+    log = "\n".join([
+        "Gemini rate limited (ClientError, http_status=429, attempt=1/3, keys=1); backoff=2.0s",
+        "Gemini rate limited (ClientError, http_status=429, attempt=2/3, keys=1); backoff=6.0s",
+        "Audio QC review skipped or failed (GeminiExhaustedError, http_status=429)",
+    ])
+
+    details = harness.print_retry_diagnosis(log)
+    joined = " | ".join(details)
+
+    assert "GeminiExhaustedError" in joined
+    assert "http_status=429" in joined
+    assert "backoff values=['2.0', '6.0']" in joined
+    assert "single Gemini key" in joined

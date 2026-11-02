@@ -188,6 +188,9 @@ class WorkerService:
         result_data: dict[str, Any],
     ) -> None:
         result_data = to_json_safe(result_data)
+        # P3.3 A4 instrumentation: the persistence block runs outside the job
+        # timer, so the harness needs its seconds to account for the wall clock.
+        write_started = time.perf_counter()
         from db.client import get_db
         db = get_db()
         def write(operation, label: str):
@@ -278,6 +281,12 @@ class WorkerService:
             if is_real_uuid_job:
                 finding_row["job_id"] = job_id
             write(lambda row=finding_row: db.table("findings").insert(row), "finding")
+
+        logger.info(
+            "Supabase writes: seconds=%.2f rows=%d",
+            time.perf_counter() - write_started,
+            2 + len(items),
+        )
 
     def _deploy_paused(self, db: Any) -> bool:
         try:

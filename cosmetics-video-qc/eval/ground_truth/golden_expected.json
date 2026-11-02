@@ -5,7 +5,9 @@
     "check = detect: the pipeline must report a camera-motion event of the matching type within tolerances_s.camera_event_match.",
     "check = must_not_be_camera_motion: the pipeline must NOT report any camera-motion event overlapping [start_s - margin, end_s + margin]; it may report it as a transition or effect.",
     "check = report_only: list whether it was found; never counts as a failure.",
-    "Do not change these timings without the user's approval."
+    "Do not change these timings without the user's approval.",
+    "P3.3 Part A added the other three golden videos with duration only (measured with ffprobe) and an empty events list: no expected findings exist for them yet, so nothing is invented here.",
+    "The transcript references are picked up automatically from eval/transcripts/ (blur heavy.mp4.txt, jade_roller.mp4.txt, full edited.txt)."
   ],
   "tolerances_s": {
     "camera_event_match": 1.5,
@@ -138,6 +140,21 @@
           "description": "Fade to black before the Cosmetics.lk end-screen logo card."
         }
       ]
+    },
+    {
+      "file": "blur heavy.mp4",
+      "duration_s": 18.368,
+      "events": []
+    },
+    {
+      "file": "jade_roller.mp4",
+      "duration_s": 52.233,
+      "events": []
+    },
+    {
+      "file": "full edited.mp4",
+      "duration_s": 73.375,
+      "events": []
     }
   ]
 }
