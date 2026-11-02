@@ -14,6 +14,7 @@ Two things stacked together:
    pipeline outright.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -77,6 +78,9 @@ def _retry_backoff(attempt: int) -> float:
     return RETRY_BACKOFF_SEC[attempt] if attempt < len(RETRY_BACKOFF_SEC) else 0.0
 
 _usage_sink: Callable[[str, int, int], None] | None = None
+# P3.3 B2 (A8): the orchestrator registers a sink that receives the prompt text
+# actually sent, so the saved report can carry a prompt version per stage.
+_prompt_sink: Callable[[str], None] | None = None
 
 
 class GeminiExhaustedError(RuntimeError):
@@ -111,6 +115,17 @@ def set_usage_sink(sink: Callable[[str, int, int], None] | None) -> None:
     """Register a callback(model, input_tokens, output_tokens) fed from usage_metadata."""
     global _usage_sink
     _usage_sink = sink
+
+
+def set_prompt_sink(sink: Callable[[str], None] | None) -> None:
+    """Register a callback(prompt) fed with the prompt text actually sent (A8)."""
+    global _prompt_sink
+    _prompt_sink = sink
+
+
+def prompt_version(prompt: str) -> str:
+    """First 8 hex characters of the sha256 of the prompt text actually sent (A8)."""
+    return hashlib.sha256(str(prompt or "").encode("utf-8")).hexdigest()[:8]
 
 
 def resolve_model(stage: str | None = None) -> str:
@@ -300,6 +315,9 @@ def call_gemini(
     reference; when given it is placed first in ``contents``.
     """
     model_name = model_name or resolve_model(stage)
+    if _prompt_sink is not None:
+        # P3.3 B2 (A8): record the prompt text actually sent (hash only, later).
+        _prompt_sink(prompt)
     has_quota_error = False
     has_json_error = False
     attempts = max(MAX_ATTEMPTS, RETRYABLE_ATTEMPTS)

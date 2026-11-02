@@ -5,6 +5,8 @@ Master Spec v1 (§1, §3, §7, §11, §15)
 from __future__ import annotations
 
 import logging
+import re
+import subprocess
 import threading
 import time
 import uuid
@@ -14,7 +16,16 @@ from pathlib import Path
 from typing import Any
 
 from agents.audio import review_audio
-from agents.base import call_gemini_embedding, delete_video, http_status, set_usage_sink, upload_video, video_part
+from agents.base import (
+    call_gemini_embedding,
+    delete_video,
+    http_status,
+    prompt_version,
+    set_prompt_sink,
+    set_usage_sink,
+    upload_video,
+    video_part,
+)
 from agents.brand import review_brand
 from agents.classifier import classify
 from agents.event_extractor import EventExtractor, VisualEvent
@@ -115,6 +126,244 @@ def _is_degrading_warning(warning: dict[str, Any]) -> bool:
         or warning_type.endswith("_invalid_shape")
         or warning_type in DEGRADING_WARNING_TYPES
     )
+
+
+# --------------------------------------------------------------------------- #
+# P3.3 B2 (A8): the per-stage audit trail that is saved with the report
+# --------------------------------------------------------------------------- #
+def _git_short_hash() -> str | None:
+    """Short git hash of the checked-out commit, or None when git is unavailable."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return None
+    short_hash = (result.stdout or "").strip()
+    return short_hash or None
+
+
+class _StageAudit:
+    """One audit row per stage, collected while the job runs (P3.3 B2, A8).
+
+    The model comes from the existing usage ledger (``CostRouter.log_usage``), the
+    prompt version from the prompt text the agents actually sent, and the seconds
+    from the existing per-stage timing. Nothing is measured twice.
+    """
+
+    def __init__(self) -> None:
+        self.current: str | None = None
+        self.order: list[str] = []
+        self.models: dict[str, str] = {}
+        self.prompts: dict[str, list[str]] = {}
+        self.seconds: dict[str, float] = {}
+        self.success: dict[str, bool] = {}
+
+    def start(self, stage: str) -> None:
+        self.current = stage
+        if stage not in self.order:
+            self.order.append(stage)
+
+    def note_model(self, model: str | None) -> None:
+        """Fed by the usage recorder, so the ledger stays the only ledger."""
+        if self.current and model:
+            self.models.setdefault(self.current, str(model))
+
+    def note_prompt(self, prompt: str) -> None:
+        if self.current:
+            self.prompts.setdefault(self.current, []).append(str(prompt or ""))
+
+    def finish(self, stage: str, seconds: float, success: bool) -> None:
+        self.seconds[stage] = float(seconds or 0.0)
+        self.success[stage] = bool(success)
+        self.current = None
+
+    def to_dict(
+        self,
+        warnings: list[dict[str, Any]] | None,
+        started_at: str,
+        finished_at: str,
+    ) -> dict[str, Any]:
+        stages: dict[str, dict[str, Any]] = {}
+        for stage in self.order:
+            prompts = self.prompts.get(stage) or []
+            degraded = any(
+                str(warning.get("stage") or "") == stage and _is_degrading_warning(warning)
+                for warning in (warnings or [])
+            )
+            if not self.success.get(stage, True):
+                status = "failed"
+            elif degraded:
+                status = "degraded"
+            else:
+                status = "ok"
+            stages[stage] = {
+                "model": self.models.get(stage),
+                # One prompt: the hash of that prompt. Several prompts in one
+                # stage: the hash of the prompt texts in the order they were sent.
+                "prompt_version": prompt_version("".join(prompts)) if prompts else None,
+                "seconds": round(self.seconds.get(stage, 0.0), 3),
+                "status": status,
+            }
+        return {
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "git": _git_short_hash(),
+            "stages": stages,
+        }
+
+
+# --------------------------------------------------------------------------- #
+# P3.3 B2 (A4): one reconciled CTA verdict from every CTA source in the report
+# --------------------------------------------------------------------------- #
+CTA_PATTERN = re.compile(r"\bcta\b|call[-\s]?to[-\s]?action", re.IGNORECASE)
+CTA_MISSING_MARKERS = ("missing", "absent", "no cta", "not present", "none", "without a cta")
+CTA_SEVERITY_LEVELS = ["STRATEGIC", "RECOMMENDED", "MUST_FIX"]
+
+
+def _cta_polarity(text: str) -> str:
+    """Does this statement say a CTA is there ("present") or not ("missing")?"""
+    lowered = str(text or "").lower()
+    if any(marker in lowered for marker in CTA_MISSING_MARKERS):
+        return "missing"
+    return "present"
+
+
+def _finding_text(finding: dict[str, Any]) -> str:
+    return " ".join(
+        str(finding.get(key) or "") for key in ("title", "description", "recommendation")
+    ).strip()
+
+
+def _cta_evidence_id(finding: dict[str, Any]) -> str | None:
+    """The real evidence reference behind a finding; None when it has none (A1)."""
+    evidence = finding.get("evidence")
+    if not isinstance(evidence, dict):
+        return None
+    frame = evidence.get("frame")
+    if isinstance(frame, dict) and frame.get("path"):
+        return str(frame["path"])
+    return None
+
+
+def build_cta_verdict(artifacts: dict[str, Any]) -> dict[str, Any]:
+    """A4: one CTA verdict reconciled from the narrative features and the findings.
+
+    * sources that agree: that verdict, with the lowest confidence they report;
+    * sources that disagree: "unclear", conflict true, confidence the label "low";
+    * no sources at all: "unclear", no conflict, no confidence.
+
+    An evidence_id is only copied from real evidence; it is never invented.
+    """
+    sources: list[dict[str, Any]] = []
+    confidences: list[float] = []
+
+    narrative = (artifacts.get("intelligence") or {}).get("narrative_features") or {}
+    if isinstance(narrative, dict):
+        cta_type = str(narrative.get("cta_type") or "").strip().lower()
+        cta_text = str(narrative.get("cta_text") or "").strip()
+        if cta_type or cta_text:
+            says_missing = cta_type in ("", "none") and not cta_text
+            sources.append({
+                "source": "intelligence.narrative_features",
+                "polarity": "missing" if says_missing else "present",
+                "evidence_id": None,
+            })
+            confidence = narrative.get("confidence")
+            if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+                confidences.append(float(confidence))
+
+    for finding in (artifacts.get("findings") or {}).get("items") or []:
+        if not isinstance(finding, dict):
+            continue
+        text = _finding_text(finding)
+        if not CTA_PATTERN.search(text):
+            continue
+        sources.append({
+            "source": f"finding:{finding.get('title') or finding.get('id') or 'finding'}",
+            "polarity": _cta_polarity(text),
+            "evidence_id": _cta_evidence_id(finding),
+        })
+        confidence = finding.get("confidence")
+        if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+            confidences.append(float(confidence))
+
+    polarities = {source["polarity"] for source in sources}
+    if not sources:
+        return {"verdict": "unclear", "sources": [], "conflict": False, "confidence": None}
+    if len(polarities) > 1:
+        return {"verdict": "unclear", "sources": sources, "conflict": True, "confidence": "low"}
+    agreed = polarities.pop()
+    return {
+        "verdict": agreed if agreed in ("present", "missing") else "unclear",
+        "sources": sources,
+        "conflict": False,
+        "confidence": min(confidences) if confidences else None,
+    }
+
+
+def apply_cta_severity_guard(
+    findings: dict[str, Any],
+    cta_verdict: dict[str, Any],
+) -> list[str]:
+    """A4: a Must-Fix "missing CTA" finding is only allowed when nothing conflicts.
+
+    Otherwise the finding drops one severity level, is marked needs_human_check and
+    says why in its own text. The finding counts are recomputed to match.
+    """
+    items = findings.get("items") or []
+    allowed = cta_verdict.get("verdict") == "missing" and not cta_verdict.get("conflict")
+    downgraded: list[str] = []
+    if not allowed:
+        conflict_text = ", ".join(
+            f"{source.get('source')}={source.get('polarity')}"
+            for source in cta_verdict.get("sources") or []
+        ) or "no CTA source agreed"
+        for finding in items:
+            if not isinstance(finding, dict) or finding.get("needs_human_check"):
+                continue
+            text = _finding_text(finding)
+            if not CTA_PATTERN.search(text) or _cta_polarity(text) != "missing":
+                continue
+            severity = str(finding.get("severity") or "").upper()
+            if severity not in CTA_SEVERITY_LEVELS[1:]:
+                continue
+            lowered = CTA_SEVERITY_LEVELS[max(0, CTA_SEVERITY_LEVELS.index(severity) - 1)]
+            finding["severity"] = lowered
+            finding["needs_human_check"] = True
+            finding["description"] = (
+                f"{finding.get('description') or ''} "
+                f"Needs a human check: the CTA verdict is {cta_verdict.get('verdict')} "
+                f"(sources: {conflict_text}), so this finding was lowered from "
+                f"{severity} to {lowered}."
+            ).strip()
+            downgraded.append(str(finding.get("title") or finding.get("id") or "finding"))
+
+    if downgraded:
+        counts = {"MUST_FIX": 0, "RECOMMENDED": 0, "STRATEGIC": 0}
+        for finding in items:
+            if isinstance(finding, dict):
+                severity = str(finding.get("severity") or "").upper()
+                if severity in counts:
+                    counts[severity] += 1
+        findings["must_fix_count"] = counts["MUST_FIX"]
+        findings["recommended_count"] = counts["RECOMMENDED"]
+        findings["strategic_count"] = counts["STRATEGIC"]
+        if counts["MUST_FIX"] > 0:
+            findings["verdict"] = "NEEDS_FIXES"
+            findings["prediction_status"] = "LOCKED_MUST_FIX"
+        elif counts["RECOMMENDED"] > 0:
+            findings["verdict"] = "STRATEGIC_REVIEW"
+            findings["prediction_status"] = "UNLOCKED"
+        else:
+            findings["verdict"] = "READY"
+            findings["prediction_status"] = "UNLOCKED"
+    return downgraded
 
 
 def _segment_covers_timestamp(segment: dict[str, Any], timestamp: float) -> bool:
@@ -285,19 +534,27 @@ class AnalysisOrchestrator:
         self.cost_router = cost_router or CostRouter()
 
     def process_job(self, ctx: JobContext) -> dict[str, Any]:
-        set_usage_sink(self._usage_recorder(ctx.job_id))
+        # P3.3 B2 (A8): the audit rows are fed by the usage ledger and by the
+        # prompt text the agents actually send; both sinks are cleared afterwards.
+        audit = _StageAudit()
+        set_usage_sink(self._usage_recorder(ctx.job_id, audit))
+        set_prompt_sink(audit.note_prompt)
         try:
-            return self._process_job_inner(ctx)
+            return self._process_job_inner(ctx, audit)
         finally:
             set_usage_sink(None)
+            set_prompt_sink(None)
             if ctx.video_ref is not None:
                 delete_video(ctx.video_ref)
                 ctx.video_ref = None
 
-    def _usage_recorder(self, job_id: str):
+    def _usage_recorder(self, job_id: str, audit: "_StageAudit | None" = None):
         """Feed real token counts from usage_metadata into the cost ledger."""
 
         def record(model: str, input_tokens: int, output_tokens: int) -> None:
+            if audit is not None:
+                # A8: the model per stage comes from this same ledger call.
+                audit.note_model(model)
             self.cost_router.log_usage(
                 job_id=job_id,
                 provider="gemini",
@@ -308,15 +565,24 @@ class AnalysisOrchestrator:
 
         return record
 
-    def _process_job_inner(self, ctx: JobContext) -> dict[str, Any]:
+    def _process_job_inner(
+        self,
+        ctx: JobContext,
+        audit: "_StageAudit | None" = None,
+    ) -> dict[str, Any]:
         logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
         job_artifacts: dict[str, Any] = {"warnings": []}
         timings: dict[str, float] = {}
         job_started = time.perf_counter()
+        started_at = datetime.now(timezone.utc).isoformat()
+        if audit is None:
+            audit = _StageAudit()
 
         def run(name: str, func, *args: Any) -> Any:
+            audit.start(name)
             result = StageRunner.run_stage(name, func, *args)
             timings[name] = result.duration_sec
+            audit.finish(name, result.duration_sec, result.success)
             logger.info("Stage timing: stage=%s seconds=%.2f", name, result.duration_sec)
             return result
 
@@ -383,6 +649,21 @@ class AnalysisOrchestrator:
         intel_res = run("intelligence", self._run_intelligence_layer, ctx, job_artifacts)
         job_artifacts["intelligence"] = intel_res.output if intel_res.success else {}
 
+        # P3.3 B2 (A4): one reconciled CTA verdict, then the severity guard so a
+        # Must-Fix "missing CTA" cannot contradict the sources that disagree.
+        cta_verdict = build_cta_verdict(job_artifacts)
+        job_artifacts["cta_verdict"] = cta_verdict
+        downgraded = apply_cta_severity_guard(job_artifacts.get("findings") or {}, cta_verdict)
+        if downgraded:
+            findings = job_artifacts["findings"].get("items", [])
+            must_fix_count = sum(1 for f in findings if f.get("severity") == "MUST_FIX")
+            prediction_unlocked = (must_fix_count == 0)
+            logger.info(
+                "Job %s: CTA verdict %s (conflict=%s) lowered %d Must-Fix finding(s): %s",
+                ctx.job_id, cta_verdict.get("verdict"), cta_verdict.get("conflict"),
+                len(downgraded), ", ".join(downgraded),
+            )
+
         if prediction_unlocked:
             ctx.report_progress("prediction", 90)
             pred_res = run("prediction", self._run_prediction_engine, ctx, job_artifacts)
@@ -407,6 +688,17 @@ class AnalysisOrchestrator:
         ctx.report_progress("reporting", 95)
         report_res = run("reporting", self._run_final_report, ctx, job_artifacts)
         job_artifacts["report"] = report_res.output
+
+        # P3.3 B2 (A8): the audit trail is saved with the report - per stage model,
+        # prompt version, seconds and status, plus the job start/finish and the hash.
+        audit_trail = audit.to_dict(
+            warnings=job_artifacts.get("warnings", []),
+            started_at=started_at,
+            finished_at=datetime.now(timezone.utc).isoformat(),
+        )
+        job_artifacts["audit"] = audit_trail
+        if isinstance(job_artifacts.get("report"), dict):
+            job_artifacts["report"]["audit"] = audit_trail
 
         motion = ctx.motion_task
         total_seconds = time.perf_counter() - job_started
@@ -1292,6 +1584,7 @@ class AnalysisOrchestrator:
             "must_fix_count": qc.get("must_fix_count", 0),
             "recommended_count": qc.get("recommended_count", 0),
             "findings_count": len(qc.get("items", [])),
+            "cta_verdict": artifacts.get("cta_verdict") or {},
             "video_events": video_events,
             "status": artifacts.get("job_status", "completed"),
             "failed_stages": artifacts.get("failed_stages", []),

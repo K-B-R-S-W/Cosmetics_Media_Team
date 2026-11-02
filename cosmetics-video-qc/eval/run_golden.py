@@ -865,6 +865,9 @@ def collect_cta_statements(report: dict) -> list[dict]:
                 "text": as_text[:160],
                 "polarity": _cta_polarity(as_text),
                 "confidence": _as_float(value.get("confidence")),
+                # P3.3 B2 (A4): a conflict may lower the confidence to a label
+                # ("low") instead of an invented number.
+                "confidence_label": value.get("confidence") if isinstance(value.get("confidence"), str) else None,
                 "reconciled": bool(value.get("sources") or value.get("conflict")),
             })
     return statements
@@ -884,9 +887,10 @@ def check_a4_cta_verdict(report: dict) -> tuple[str, list[str]]:
 
     if reconciled:
         verdict = reconciled[0]
-        if len(polarities) > 1 and verdict["confidence"] is None:
+        if len(polarities) > 1 and verdict["confidence"] is None and not verdict.get("confidence_label"):
             return "FAIL", details + ["conflicting CTA sources but the verdict has no confidence"]
-        return "PASS", details + ["reconciled verdict found"]
+        stated = verdict["confidence"] if verdict["confidence"] is not None else verdict.get("confidence_label")
+        return "PASS", details + [f"reconciled verdict found (confidence {stated})"]
     if len(polarities) > 1:
         return "FAIL", details + [
             f"{len(statements)} unreconciled CTA statements disagree ({', '.join(polarities)}); "
@@ -1287,8 +1291,71 @@ def run_frontend_tests() -> tuple[str, list[str]]:
     return _FRONTEND_RESULT
 
 
+def report_audit(report: dict) -> dict:
+    """The audit object saved with the report (P3.3 B2, A8), wherever it sits."""
+    artifacts = report.get("artifacts") or {}
+    candidates = (
+        artifacts.get("audit"),
+        (artifacts.get("report") or {}).get("audit"),
+        report.get("audit"),
+    )
+    for candidate in candidates:
+        if isinstance(candidate, dict) and candidate:
+            return candidate
+    return {}
+
+
+def _check_audit_object(audit: dict, warnings: list[dict], warnings_saved: bool = True) -> tuple[str, list[str]]:
+    """A8 against the audit object: model, prompt version, seconds and status per stage."""
+    stages = {
+        str(name): row for name, row in (audit.get("stages") or {}).items()
+        if isinstance(row, dict)
+    }
+    details = [
+        f"warnings={len(warnings)}",
+        f"audit: started_at={'ok' if audit.get('started_at') else 'MISSING'}"
+        f" finished_at={'ok' if audit.get('finished_at') else 'MISSING'}"
+        f" git={audit.get('git') or 'unavailable'} stages={len(stages)}",
+    ]
+    for name, row in list(stages.items())[:10]:
+        details.append(
+            f"  {name}: model={row.get('model') or 'none'}"
+            f" prompt={row.get('prompt_version') or 'none'}"
+            f" seconds={row.get('seconds')} status={row.get('status') or 'unknown'}"
+        )
+
+    problems: list[str] = []
+    # A clean run saves an empty warnings list; only a missing array is a problem.
+    if not warnings and not warnings_saved:
+        problems.append("no warnings array is saved with the report")
+    with_model = [name for name, row in stages.items() if row.get("model")]
+    if not stages or not with_model:
+        problems.append("no per-stage model is saved with the report")
+    no_prompt = [name for name in with_model if not stages[name].get("prompt_version")]
+    if no_prompt:
+        problems.append(f"no prompt version for stage(s): {', '.join(no_prompt[:6])}")
+    no_seconds = [
+        name for name, row in stages.items() if not isinstance(row.get("seconds"), (int, float))
+    ]
+    if not stages or no_seconds:
+        problems.append("no stage timings are saved with the report")
+    for key in ("started_at", "finished_at"):
+        if not audit.get(key):
+            problems.append(f"the audit trail has no {key}")
+    details.extend(problems)
+    return ("PASS" if not problems else "FAIL"), details
+
+
 def check_a8_audit_trail(report: dict) -> tuple[str, list[str]]:
     """A8: the saved report carries model per stage, prompt version, warnings and timings."""
+    warnings = report_warnings(report)
+    warnings_saved = "warnings" in (report.get("artifacts") or {})
+    audit = report_audit(report)
+    if audit:
+        return _check_audit_object(audit, warnings, warnings_saved)
+
+    # Fallback for a report written before the audit object existed: the pieces
+    # could sit at any path, so they are searched for by key name.
     model_paths: list[str] = []
     prompt_paths: list[str] = []
     timing_paths: list[str] = []
@@ -1315,7 +1382,7 @@ def check_a8_audit_trail(report: dict) -> tuple[str, list[str]]:
     ]
 
     problems: list[str] = []
-    if not warnings:
+    if not warnings and not warnings_saved:
         problems.append("no warnings array is saved with the report")
     if not stage_model_paths:
         problems.append("no per-stage model is saved with the report")

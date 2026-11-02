@@ -178,6 +178,30 @@ def test_a4_fails_when_the_report_has_no_cta_statement_at_all():
     assert "no CTA verdict" in details[0]
 
 
+def test_a4_passes_when_conflicting_sources_state_the_low_label():
+    # P3.3 B2: a conflict lowers the confidence to the label "low", not a number.
+    report = _report(
+        findings=[_finding(title="Missing Call-to-Action", severity="RECOMMENDED")],
+        intelligence={"narrative_features": {
+            "cta_type": "link_in_bio", "cta_text": "Link in bio", "confidence": 0.9,
+        }},
+        cta_verdict={
+            "verdict": "unclear",
+            "conflict": True,
+            "confidence": "low",
+            "sources": [
+                {"source": "intelligence.narrative_features", "polarity": "present", "evidence_id": None},
+                {"source": "finding:Missing Call-to-Action", "polarity": "missing", "evidence_id": None},
+            ],
+        },
+    )
+
+    status, details = harness.check_a4_cta_verdict(report)
+
+    assert status == "PASS"
+    assert any("confidence low" in line for line in details)
+
+
 # --------------------------------------------------------------------------- #
 # A6
 # --------------------------------------------------------------------------- #
@@ -235,6 +259,101 @@ def test_a8_passes_when_the_audit_trail_is_saved():
 
     assert status == "PASS"
     assert "warnings=1" in details[0]
+
+
+def test_a8_passes_for_the_saved_audit_object():
+    # P3.3 B2: the audit object carries model, prompt version, seconds and status.
+    report = _report(
+        warnings=[{"agent": "visual", "stage": "vision_events", "warning_type": "agent_failure"}],
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:05:00+00:00",
+            "git": "81bb781",
+            "stages": {
+                "classification": {
+                    "model": "gemini-3.1-pro-preview", "prompt_version": "a1b2c3d4",
+                    "seconds": 12.5, "status": "ok",
+                },
+                "vision_events": {
+                    "model": "gemini-4-argon", "prompt_version": "deadbeef",
+                    "seconds": 61.2, "status": "degraded",
+                },
+            },
+        },
+    )
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "PASS"
+    assert any("vision_events: model=gemini-4-argon" in line for line in details)
+    assert any("git=81bb781" in line for line in details)
+
+
+def test_a8_fails_when_a_gemini_stage_has_no_prompt_version():
+    report = _report(
+        warnings=[{"agent": "visual", "stage": "vision_events", "warning_type": "agent_failure"}],
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:05:00+00:00",
+            "git": None,
+            "stages": {
+                "vision_events": {
+                    "model": "gemini-4-argon", "prompt_version": None,
+                    "seconds": 61.2, "status": "ok",
+                },
+            },
+        },
+    )
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "FAIL"
+    assert any("no prompt version" in line for line in details)
+
+
+def test_a8_passes_on_a_clean_run_that_saved_an_empty_warnings_list():
+    # P3.3 B2 FIX: the blur heavy run had zero warnings; the array was still saved.
+    report = _report(
+        warnings=[],
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:02:00+00:00",
+            "git": "ac0698a",
+            "stages": {
+                "classification": {
+                    "model": "gemini-3.1-pro-preview", "prompt_version": "a1b2c3d4",
+                    "seconds": 12.5, "status": "ok",
+                },
+            },
+        },
+    )
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "PASS"
+    assert "warnings=0" in details[0]
+
+
+def test_a8_still_fails_when_the_warnings_array_is_not_saved_at_all():
+    report = _report(
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:02:00+00:00",
+            "git": "ac0698a",
+            "stages": {
+                "classification": {
+                    "model": "gemini-3.1-pro-preview", "prompt_version": "a1b2c3d4",
+                    "seconds": 12.5, "status": "ok",
+                },
+            },
+        },
+    )
+    report["artifacts"].pop("warnings")
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "FAIL"
+    assert any("no warnings array" in line for line in details)
 
 
 # --------------------------------------------------------------------------- #

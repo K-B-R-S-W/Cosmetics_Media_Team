@@ -15,6 +15,7 @@ re-deriving it, keeping this module a pure lookup, no LLM call.
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -70,22 +71,35 @@ def load_rules(path: str = "rules.json", force_refresh: bool = False) -> dict:
 
 
 
+def normalise_product_name(value: str) -> str:
+    """Lowercase and drop every non-alphanumeric character (P3.3 B2, A6).
+
+    "Brightening-Serum", "BrighteningSerum" and "  brightening serum " all
+    normalise to "brighteningserum", so a spelling variant can never be read as a
+    different product.
+    """
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
 def find_product_rules(rules: dict, detected_product_name: str) -> dict | None:
     """
-    Case-insensitive substring match against each product's product_names
-    list. Returns the matching product's rule dict (with current_price),
-    or None if no product could be matched — callers should treat "no
-    match" as its own Brand Agent finding (e.g. "recommended: could not
-    confirm which product this video features, price not checked") rather
-    than silently skipping the price check.
+    Normalised substring match against each product's product_names list
+    (case, spaces, hyphens and punctuation are ignored — P3.3 B2 A6). Returns the
+    matching product's rule dict (with current_price), or None if no product
+    could be matched — callers should treat "no match" as its own Brand Agent
+    finding (e.g. "recommended: could not confirm which product this video
+    features, price not checked") rather than silently skipping the price check.
     """
     if not detected_product_name:
         return None
 
-    needle = detected_product_name.strip().lower()
+    needle = normalise_product_name(detected_product_name)
+    if not needle:
+        return None
     for product in rules.get("products", []):
         for name in product.get("product_names", []):
-            if name.strip().lower() in needle or needle in name.strip().lower():
+            candidate = normalise_product_name(name)
+            if candidate and (candidate in needle or needle in candidate):
                 return product
     return None
 

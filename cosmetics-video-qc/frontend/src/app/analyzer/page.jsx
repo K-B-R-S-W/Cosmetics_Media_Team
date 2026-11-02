@@ -11,6 +11,9 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 
+// P3.3 B2 (A4): the reconciled CTA verdict is shown next to the CTA finding.
+const CTA_FINDING_PATTERN = /\bcta\b|call[-\s]?to[-\s]?action/i;
+
 export default function AnalyzerPage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
   const [analyzing, setAnalyzing] = useState(false);
@@ -759,6 +762,34 @@ export default function AnalyzerPage() {
                       </div>
 
                       <h4 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>{f.title}</h4>
+
+                      {reportData.ctaVerdict && CTA_FINDING_PATTERN.test(`${f.title} ${f.description}`) && (
+                        <div style={{
+                          display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap",
+                          margin: "6px 0 8px", fontSize: "11px", fontWeight: "700"
+                        }}>
+                          <span style={{
+                            padding: "3px 8px", borderRadius: "6px",
+                            background: reportData.ctaVerdict.verdict === "present"
+                              ? "rgba(16, 185, 129, 0.15)" : "rgba(245, 158, 11, 0.12)",
+                            border: `1px solid ${reportData.ctaVerdict.verdict === "present"
+                              ? "rgba(16, 185, 129, 0.35)" : "rgba(245, 158, 11, 0.35)"}`,
+                            color: reportData.ctaVerdict.verdict === "present" ? "var(--pass)" : "#fcd34d",
+                            textTransform: "uppercase"
+                          }}>
+                            CTA verdict: {reportData.ctaVerdict.verdict}
+                          </span>
+                          {reportData.ctaVerdict.conflict && (
+                            <span style={{ color: "var(--must-fix)", fontWeight: "600" }}>
+                              sources disagree ({reportData.ctaVerdict.sources
+                                .map(s => `${s.source}=${s.polarity}`).join(", ")})
+                            </span>
+                          )}
+                          <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>
+                            confidence: {reportData.ctaVerdict.confidence ?? "unknown"}
+                          </span>
+                        </div>
+                      )}
                       <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>{f.description}</p>
 
                       {f.recommendation && (
@@ -819,6 +850,41 @@ export default function AnalyzerPage() {
                   </div>
                 )}
               </div>
+
+              {/* Run details (P3.3 B2, A8): one collapsed audit block, no new page */}
+              {reportData.runAudit && (
+                <details style={{
+                  marginTop: "20px", padding: "12px 16px", borderRadius: "10px",
+                  background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
+                }}>
+                  <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                    Run details
+                  </summary>
+                  <div style={{ marginTop: "10px", fontSize: "11px", color: "var(--text-muted)" }}>
+                    <div>
+                      started {reportData.runAudit.startedAt || "unknown"}
+                      {" · "}finished {reportData.runAudit.finishedAt || "unknown"}
+                      {" · "}git {reportData.runAudit.git || "unavailable"}
+                    </div>
+                    <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
+                      {reportData.runAudit.stages.map(row => (
+                        <div key={row.stage} style={{
+                          display: "grid", gridTemplateColumns: "1.2fr 1.6fr 0.8fr 0.7fr 0.8fr",
+                          gap: "8px", fontFamily: "var(--font-mono)"
+                        }}>
+                          <span style={{ color: "#fff" }}>{row.stage}</span>
+                          <span>{row.model}</span>
+                          <span>prompt {row.promptVersion}</span>
+                          <span>{row.seconds !== null ? `${row.seconds.toFixed(1)}s` : "unknown"}</span>
+                          <span style={{ color: row.status === "ok" ? "var(--pass)" : "#fcd34d" }}>
+                            {row.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </details>
+              )}
             </div>
 
             {/* Prediction Panel */}
