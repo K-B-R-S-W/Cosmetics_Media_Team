@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+import {
+  evaluateRequest,
+  isPublicPath,
+  resolveMiddlewareUser,
+  safeNextPath,
+} from "../src/lib/supabaseAuthMiddleware.js";
+
+const SIGNED_IN = { id: "user-1", email: "media@cosmetics.lk" };
+
+function mockSupabase(user) {
+  return {
+    auth: {
+      getUser: async () => ({ data: { user }, error: user ? null : { message: "no session" } }),
+    },
+  };
+}
+
+test("a signed-out page request redirects to /login with a next path", () => {
+  const decision = evaluateRequest({ pathname: "/analyzer", search: "", user: null });
+  assert.equal(decision.type, "redirect");
+  assert.equal(decision.to, "/login?next=%2Fanalyzer");
+});
+
+test("a signed-out API request returns 401 JSON", () => {
+  const decision = evaluateRequest({ pathname: "/api/analyze", search: "", user: null });
+  assert.equal(decision.type, "json");
+  assert.equal(decision.status, 401);
+  assert.deepEqual(decision.body, { error: "Authentication required" });
+});
+
+test("/api/health and /login stay public", () => {
+  for (const pathname of ["/login", "/api/health"]) {
+    assert.equal(isPublicPath(pathname), true);
+    assert.deepEqual(evaluateRequest({ pathname, user: null }), { type: "next" });
+  }
+  assert.equal(isPublicPath("/api/health/private"), false);
+  assert.equal(isPublicPath("/api/analyze"), false);
+});
+
+test("framework and icon assets stay public", () => {
+  for (const pathname of ["/_next/static/chunk.js", "/_next/image/a.png", "/favicon.ico", "/logo.png"]) {
+    assert.equal(isPublicPath(pathname), true, `${pathname} should be public`);
+  }
+  assert.equal(isPublicPath("/settings"), false);
+});
+
+test("a signed-in request passes through", () => {
+  assert.deepEqual(evaluateRequest({ pathname: "/analyzer", user: SIGNED_IN }), { type: "next" });
+  assert.deepEqual(evaluateRequest({ pathname: "/api/analyze", user: SIGNED_IN }), { type: "next" });
+});
+
+test("next never becomes an open redirect", () => {
+  assert.equal(safeNextPath("https://evil.com"), "/");
+  assert.equal(safeNextPath("//evil.com"), "/");
+  assert.equal(safeNextPath("/\\evil.com"), "/");
+  assert.equal(safeNextPath("javascript:alert(1)"), "/");
+  assert.equal(safeNextPath(""), "/");
+  assert.equal(safeNextPath(null), "/");
+  assert.equal(safeNextPath("/settings"), "/settings");
+  assert.equal(safeNextPath("/analyzer?tab=2"), "/analyzer?tab=2");
+});
+
+test("missing Supabase env returns 503", () => {
+  const decision = evaluateRequest({ pathname: "/analyzer", user: null, hasEnv: false });
+  assert.equal(decision.type, "json");
+  assert.equal(decision.status, 503);
+  assert.match(decision.body.error, /not configured/i);
+});
+
+test("the middleware user lookup uses the Supabase client and fails closed", async () => {
+  const signedIn = await resolveMiddlewareUser(
+    { cookies: { getAll: () => [] } },
+    { createClient: () => mockSupabase(SIGNED_IN) },
+  );
+  assert.equal(signedIn.email, "media@cosmetics.lk");
+
+  const signedOut = await resolveMiddlewareUser(
+    { cookies: { getAll: () => [] } },
+    { createClient: () => mockSupabase(null) },
+  );
+  assert.equal(signedOut, null);
+
+  const exploding = await resolveMiddlewareUser(
+    { cookies: { getAll: () => [] } },
+    { createClient: () => { throw new Error("auth server down"); } },
+  );
+  assert.equal(exploding, null);
+});
+
+test("the middleware verifies with getUser, never getSession, and has no Basic Auth", () => {
+  const middleware = fs.readFileSync(new URL("../src/middleware.js", import.meta.url), "utf8");
+  assert.match(middleware, /resolveMiddlewareUser/);
+  assert.doesNotMatch(middleware, /getSession\(/);
+  assert.doesNotMatch(middleware, /BASIC_AUTH|WWW-Authenticate|parseBasicAuthorization/);
+
+  const helper = fs.readFileSync(new URL("../src/lib/supabaseAuthMiddleware.js", import.meta.url), "utf8");
+  assert.match(helper, /auth\.getUser\(\)/);
+  assert.doesNotMatch(helper, /getSession\(/);
+});
+
+test("the login page and sidebar expose sign-in and sign-out", () => {
+  const login = fs.readFileSync(new URL("../src/app/login/page.jsx", import.meta.url), "utf8");
+  assert.match(login, /signInWithPassword/);
+  assert.match(login, /Invalid email or password/);
+  assert.match(login, /safeNextPath/);
+  assert.doesNotMatch(login, /signUp\(|signInWithOAuth|signInWithOtp|resetPasswordForEmail/);
+
+  const nav = fs.readFileSync(new URL("../src/app/components/NavLinks.jsx", import.meta.url), "utf8");
+  assert.match(nav, /signOut\(\)/);
+  assert.match(nav, /Sign out/);
+  assert.match(nav, /data\?\.user\?\.email/);
+});
+
+test("created_by is taken from the server session, never from the request body", () => {
+  const route = fs.readFileSync(new URL("../src/app/api/analyze/route.js", import.meta.url), "utf8");
+  assert.match(route, /getCurrentUser\(\)/);
+  assert.match(route, /created_by: user\?\.id/);
+  assert.match(route, /created_by_email: user\?\.email/);
+  assert.doesNotMatch(route, /created_by:\s*body\./);
+  assert.doesNotMatch(route, /created_by_email:\s*body\./);
+});

@@ -12,13 +12,6 @@ const EMPTY_KEYS = {
     GEMINI_API_KEY_4: "",
     GEMINI_API_KEY_5: "",
   },
-  groq: {
-    GROQ_API_KEY_1: "",
-    GROQ_API_KEY_2: "",
-    GROQ_API_KEY_3: "",
-    GROQ_API_KEY_4: "",
-    GROQ_API_KEY_5: "",
-  },
   supabase: {
     SUPABASE_URL: "",
     SUPABASE_SERVICE_ROLE_KEY: "",
@@ -78,7 +71,6 @@ export default function SettingsPage() {
   const importFileRef = useRef(null);
 
   const [selectedGeminiSlot, setSelectedGeminiSlot] = useState("GEMINI_API_KEY_1");
-  const [selectedGroqSlot, setSelectedGroqSlot] = useState("GROQ_API_KEY_1");
   const [revealed, setRevealed] = useState({});
 
   const [settingsData, setSettingsData] = useState({
@@ -99,8 +91,8 @@ export default function SettingsPage() {
     cost: {
       dailySpendCap: 20.0,
       monthlyBudgetCeiling: 50.0,
-      primaryVisionModel: "gemini-3.7-flash",
-      transcriptionProvider: "Groq Whisper Large v3 (Free Tier Pool)",
+      primaryVisionModel: "gemini-3.1-pro-preview",
+      transcriptionProvider: "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
       fallbackPolicy: "Round-robin next account in pool (1..5)",
     },
   });
@@ -186,7 +178,6 @@ export default function SettingsPage() {
       if (data.unlocked) {
         setKeysData({
           gemini: { ...EMPTY_KEYS.gemini, ...data.gemini },
-          groq: { ...EMPTY_KEYS.groq, ...data.groq },
           acrcloud: { ...EMPTY_KEYS.acrcloud, ...data.acrcloud },
           facepp: { ...EMPTY_KEYS.facepp, ...data.facepp },
           rapidapi: { ...EMPTY_KEYS.rapidapi, ...data.rapidapi },
@@ -958,111 +949,6 @@ export default function SettingsPage() {
                 </div>
 
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                        GROQ WHISPER POOL
-                      </label>
-                      <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
-                        {Object.values(keysData.groq).filter(Boolean).length}/5 Configured
-                      </span>
-                    </div>
-                    <select
-                      value={selectedGroqSlot}
-                      onChange={(e) => setSelectedGroqSlot(e.target.value)}
-                      style={{
-                        padding: "6px 12px",
-                        borderRadius: "6px",
-                        background: "rgba(0,0,0,0.4)",
-                        border: "1px solid var(--border-subtle)",
-                        color: "#fff",
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <option value="GROQ_API_KEY_1">Account 1 (Primary)</option>
-                      <option value="GROQ_API_KEY_2">Account 2 (Fallback)</option>
-                      <option value="GROQ_API_KEY_3">Account 3 (Fallback)</option>
-                      <option value="GROQ_API_KEY_4">Account 4 (Fallback)</option>
-                      <option value="GROQ_API_KEY_5">Account 5 (Fallback)</option>
-                    </select>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "6px", marginBottom: "12px" }}>
-                    {[1, 2, 3, 4, 5].map((idx) => {
-                      const keyName = `GROQ_API_KEY_${idx}`;
-                      const hasKey = Boolean(keysData.groq[keyName]);
-                      const isSelected = selectedGroqSlot === keyName;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSelectedGroqSlot(keyName)}
-                          style={{
-                            padding: "4px 8px",
-                            borderRadius: "4px",
-                            fontSize: "11px",
-                            background: isSelected ? "rgba(56, 189, 248, 0.15)" : "rgba(255, 255, 255, 0.03)",
-                            border: isSelected ? "1px solid #38bdf8" : "1px solid var(--border-subtle)",
-                            color: isSelected ? "#38bdf8" : "var(--text-muted)",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "5px",
-                          }}
-                        >
-                          <span
-                            style={{
-                              width: "6px",
-                              height: "6px",
-                              borderRadius: "50%",
-                              background: hasKey ? "#10b981" : "#6b7280",
-                            }}
-                          />
-                          Slot {idx}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                    <input
-                      type={revealed[selectedGroqSlot] ? "text" : "password"}
-                      value={keysData.groq[selectedGroqSlot] || ""}
-                      onChange={(e) => updateKeyField("groq", selectedGroqSlot, e.target.value)}
-                      placeholder={`Enter ${selectedGroqSlot}`}
-                      style={{
-                        width: "100%",
-                        padding: "12px 42px 12px 14px",
-                        borderRadius: "8px",
-                        background: "rgba(0,0,0,0.3)",
-                        border: "1px solid var(--border-subtle)",
-                        color: "#fff",
-                        fontSize: "13px",
-                        fontFamily: revealed[selectedGroqSlot] ? "var(--font-mono)" : "inherit",
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => toggleReveal(selectedGroqSlot)}
-                      style={{
-                        position: "absolute",
-                        right: "12px",
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        padding: "4px",
-                      }}
-                    >
-                      {revealed[selectedGroqSlot] ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                   <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "#fff" }}>
                     CLOUD STORAGE & DATABASE
                   </label>
@@ -1595,7 +1481,7 @@ export default function SettingsPage() {
                       Admin Password Required
                     </h4>
                     <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "20px", lineHeight: "1.5" }}>
-                      Integration credentials (Gemini, Groq, Supabase, ACRCloud, Apify) are protected. Enter the administrator key to view or edit secrets.
+                      Integration credentials (Gemini, Supabase, ACRCloud, Apify) are protected. Enter the administrator key to view or edit secrets.
                     </p>
 
                     <form onSubmit={handleUnlock} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>

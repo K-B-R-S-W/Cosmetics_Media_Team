@@ -2,7 +2,6 @@ export const MASKED_SECRET = "••••••••";
 
 export const KEY_GROUPS = Object.freeze({
   gemini: ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4", "GEMINI_API_KEY_5"],
-  groq: ["GROQ_API_KEY_1", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4", "GROQ_API_KEY_5"],
   acrcloud: ["ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET"],
   facepp: ["FACEPP_API_KEY", "FACEPP_API_SECRET", "FACEPP_API_URL"],
   rapidapi: ["RAPIDAPI_KEY"],

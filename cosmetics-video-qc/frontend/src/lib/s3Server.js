@@ -1,0 +1,154 @@
+import crypto from "node:crypto";
+
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+export const UPLOAD_URL_TTL_SECONDS = 900; // 15 minutes
+export const DEFAULT_MAX_UPLOAD_MB = 300;
+export const ALLOWED_CONTENT_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+
+let cachedClient = null;
+
+function readEnv(name) {
+  return (process.env[name] || "").trim();
+}
+
+export function storageEndpoint() {
+  return readEnv("S3_ENDPOINT_URL") || readEnv("S3_ENDPOINT_URL_S3");
+}
+
+export function storageBucket() {
+  return readEnv("S3_BUCKET");
+}
+
+export function maxUploadMb() {
+  const parsed = Number(process.env.MAX_UPLOAD_MB);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_UPLOAD_MB;
+}
+
+export function isStorageConfigured() {
+  return Boolean(
+    storageEndpoint()
+    && storageBucket()
+    && readEnv("S3_ACCESS_KEY_ID")
+    && readEnv("S3_SECRET_ACCESS_KEY"),
+  );
+}
+
+export function getS3Client() {
+  if (!isStorageConfigured()) {
+    throw new Error(
+      "Object storage is not configured. Set S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.",
+    );
+  }
+  if (cachedClient) return cachedClient;
+  cachedClient = new S3Client({
+    endpoint: storageEndpoint(),
+    region: readEnv("S3_REGION") || "auto",
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: readEnv("S3_ACCESS_KEY_ID"),
+      secretAccessKey: readEnv("S3_SECRET_ACCESS_KEY"),
+    },
+  });
+  return cachedClient;
+}
+
+export function resetS3Client() {
+  cachedClient = null;
+}
+
+export function normalizeContentType(value) {
+  return String(value || "").split(";")[0].trim().toLowerCase();
+}
+
+export function safeFileName(filename) {
+  return String(filename || "video.mp4").replace(/[^a-zA-Z0-9._-]/g, "_") || "video.mp4";
+}
+
+export function buildObjectKey(videoId, filename) {
+  return `uploads/${videoId}/${safeFileName(filename)}`;
+}
+
+export function validateUploadRequest({ contentType, fileSize } = {}) {
+  const normalized = normalizeContentType(contentType || "video/mp4");
+  if (!ALLOWED_CONTENT_TYPES.includes(normalized)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Unsupported video type. Allowed: ${ALLOWED_CONTENT_TYPES.join(", ")}`,
+      contentType: normalized,
+    };
+  }
+  const size = Number(fileSize || 0);
+  if (Number.isFinite(size) && size > maxUploadMb() * 1024 * 1024) {
+    return {
+      ok: false,
+      status: 400,
+      error: `File is larger than the ${maxUploadMb()} MB limit`,
+      contentType: normalized,
+    };
+  }
+  return { ok: true, contentType: normalized };
+}
+
+export async function presignPut(key, contentType, expiresIn = UPLOAD_URL_TTL_SECONDS) {
+  return getSignedUrl(
+    getS3Client(),
+    new PutObjectCommand({
+      Bucket: storageBucket(),
+      Key: key,
+      ContentType: contentType,
+    }),
+    { expiresIn },
+  );
+}
+
+export async function uploadObject(key, body, contentType) {
+  await getS3Client().send(
+    new PutObjectCommand({
+      Bucket: storageBucket(),
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  );
+  return key;
+}
+
+/**
+ * Handler logic for POST /api/analyze/upload-url.
+ * Returns { status, body } so the route stays a thin NextResponse adapter and the
+ * behaviour is unit-testable without the Next runtime.
+ */
+export async function createUploadTarget({ filename, contentType, fileSize } = {}) {
+  if (!isStorageConfigured()) {
+    return { status: 503, body: { error: "Object storage is not configured" } };
+  }
+
+  const validation = validateUploadRequest({ contentType: contentType || "video/mp4", fileSize });
+  if (!validation.ok) {
+    return { status: validation.status, body: { error: validation.error } };
+  }
+
+  const videoId = crypto.randomUUID();
+  const jobId = crypto.randomUUID();
+  const safeFilename = filename || "video.mp4";
+  const key = buildObjectKey(videoId, safeFilename);
+  const uploadUrl = await presignPut(key, validation.contentType);
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      uploadUrl,
+      path: key,
+      videoId,
+      jobId,
+      filename: safeFilename,
+      contentType: validation.contentType,
+      expiresIn: UPLOAD_URL_TTL_SECONDS,
+      maxUploadMb: maxUploadMb(),
+    },
+  };
+}

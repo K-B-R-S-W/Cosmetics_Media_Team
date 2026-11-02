@@ -19,12 +19,35 @@ export function formatFindingTimestamp(start, end, fallback = null) {
 
 export function mapAudioLoudness(audio) {
   if (!audio || typeof audio !== "object") return null;
-  return audio.integrated_lufs ?? null;
+  // EBU R128 integrated loudness (preprocessor.audio_loudness.measure_loudness).
+  // null means "not measured" — the UI must never invent a number.
+  return audio.lufs_integrated ?? null;
 }
 
 export function extractReportWarnings(fullReportJson) {
   const warnings = fullReportJson?.artifacts?.warnings;
   return Array.isArray(warnings) ? warnings : [];
+}
+
+export function mapVideoEvent(event, index) {
+  if (!event || typeof event !== "object") return null;
+  const start = event.start_s ?? event.start_sec ?? null;
+  const end = event.end_s ?? event.end_sec ?? null;
+  const category = String(event.category || "camera_motion").toLowerCase();
+  const rawType = event.event_type || event.type || category;
+  return {
+    id: event.id || `${rawType}-${index}`,
+    timestamp: formatFindingTimestamp(start, end),
+    type: String(rawType).replace(/_/g, " "),
+    category,
+    description: event.description || "",
+    confidence: typeof event.confidence === "number" ? event.confidence : null,
+  };
+}
+
+export function mapVideoEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events.map(mapVideoEvent).filter(Boolean);
 }
 
 export function mapFindingRow(f, i) {

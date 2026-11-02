@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from music.detector import (
+    MusicDetectorUnavailable,
     detect_music_segments_yamnet,
     extract_full_audio,
     rank_candidate_segments,
@@ -53,8 +54,16 @@ class MusicOrchestrator:
                 error_details=f"Audio extraction error: {e}"
             )
 
-        # Scan for music segments
-        segments = detect_music_segments_yamnet(full_wav_path)
+        # Scan for music segments. A missing YAMNet/TensorFlow is reported as
+        # detector_degraded — never as "no music detected".
+        try:
+            segments = detect_music_segments_yamnet(full_wav_path)
+        except MusicDetectorUnavailable as e:
+            logger.warning("Music detector unavailable: %s", e)
+            return MusicAnalysisResult(
+                status=MusicStatus.DETECTOR_DEGRADED,
+                error_details=str(e),
+            )
         if not segments:
             logger.info("No music detected in audio track. Skipping recognition calls.")
             return MusicAnalysisResult(

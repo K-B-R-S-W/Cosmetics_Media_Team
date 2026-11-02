@@ -22,6 +22,13 @@ _backend_root = str(Path(__file__).resolve().parent.parent)
 if _backend_root not in sys.path:
     sys.path.insert(0, _backend_root)
 
+# Load backend/.env before importing the pipeline modules: several of them read
+# FFMPEG_PATH / FFPROBE_PATH at import time, and the ffmpeg installed inside the
+# MAIN conda environment is broken (section 4 environment notes).
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(Path(_backend_root) / ".env")
+
 from worker.cost_router import CostRouter  # noqa: E402
 from worker.heartbeat import HeartbeatMonitor  # noqa: E402
 from worker.job_claim import JobCancelled, JobClaimManager  # noqa: E402
@@ -31,6 +38,7 @@ from worker.cleanup import cleanup_job_artifacts  # noqa: E402
 from worker.identity import local_worker_is_alive, parse_worker_id  # noqa: E402
 from worker.hard_deadline import HardDeadline  # noqa: E402
 from worker.runtime_config import RuntimeConfig  # noqa: E402
+from storage import s3 as storage  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -344,6 +352,8 @@ class WorkerService:
 
         if storage_path:
             clean_storage_path = str(storage_path).replace("\\", "/").lstrip("/")
+            # Legacy rows written while videos lived in the Supabase "videos" bucket
+            # still carry that prefix; object keys themselves do not.
             if clean_storage_path.startswith("videos/"):
                 clean_storage_path = clean_storage_path[len("videos/"):]
 
@@ -357,16 +367,16 @@ class WorkerService:
                 return target_path
 
             try:
-                logger.info("Downloading video %s from Supabase Storage 'videos' bucket ('%s')...", video_id, clean_storage_path)
-                file_bytes = db.storage.from_("videos").download(clean_storage_path)
-                with open(target_path, "wb") as f:
-                    f.write(file_bytes)
+                logger.info(
+                    "Downloading video %s from object storage ('%s')...", video_id, clean_storage_path
+                )
+                storage.download_file(clean_storage_path, target_path)
 
                 if target_path.exists() and target_path.stat().st_size > 0:
                     logger.info("Successfully downloaded video to %s (%d bytes)", target_path, target_path.stat().st_size)
                     return target_path
             except Exception as e:
-                logger.error("Failed to download video from Supabase Storage: %s", e)
+                logger.error("Failed to download video from object storage: %s", e)
 
         return None
 
@@ -489,7 +499,9 @@ class WorkerService:
             video_path=str(path.resolve()),
             target_platforms=platforms,
             cost_router=self.cost_router,
-            claim_manager=self.claim_manager,
+            # Offline run: there is no claimed analysis_jobs row, so progress
+            # reporting must not write the synthetic job id into a UUID column.
+            claim_manager=None,
         )
         logger.info("Running single video analysis for %s", video_path)
         try:
@@ -500,7 +512,9 @@ class WorkerService:
                 out_p = Path(output_json)
                 out_p.parent.mkdir(parents=True, exist_ok=True)
                 with open(out_p, "w", encoding="utf-8") as f:
-                    json.dump(res, f, default=str, indent=2)
+                    # to_json_safe keeps dataclasses/Enums as real JSON values;
+                    # default=str would stringify them and lose the structure.
+                    json.dump(to_json_safe(res), f, indent=2)
             return res
         except Exception:
             cleanup_job_artifacts(None, job_id, v_id, path, database=False)
@@ -517,14 +531,14 @@ class WorkerService:
         self._reap_stale_scrapers(db)
         _last_key_reload = 0.0
         _last_recovery = 0.0
+        _budget_blocked_logged = False
         try:
             while self.running:
                 try:
                     if time.time() - _last_key_reload > 60.0:
                         try:
-                            from config.api_keys import GEMINI_POOL, GROQ_POOL
+                            from config.api_keys import GEMINI_POOL
                             GEMINI_POOL.reload_keys()
-                            GROQ_POOL.reload_keys()
                             _last_key_reload = time.time()
                         except Exception as k_err:
                             logger.warning("Periodic key reload failed: %s", k_err)
@@ -543,6 +557,16 @@ class WorkerService:
                     if self._deploy_paused(db):
                         time.sleep(self.poll_interval_sec)
                         continue
+
+                    budget = self.cost_router.budget_status()
+                    if budget.blocked:
+                        if not _budget_blocked_logged:
+                            logger.error("%s", budget.message)
+                            _budget_blocked_logged = True
+                        time.sleep(self.poll_interval_sec)
+                        continue
+                    _budget_blocked_logged = False
+
                     claim = self.claim_manager.claim_next_job(db_client=db)
                     if claim:
                         self.active_job_id = claim.job_id

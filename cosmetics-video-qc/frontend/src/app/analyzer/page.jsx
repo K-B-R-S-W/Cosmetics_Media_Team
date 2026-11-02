@@ -9,7 +9,6 @@ import {
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
-import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 
 export default function AnalyzerPage() {
@@ -192,32 +191,28 @@ export default function AnalyzerPage() {
           }),
         });
         const urlData = await urlRes.json();
-        if (!urlRes.ok || (!urlData.signedUrl && !urlData.token)) {
+        if (!urlRes.ok || !urlData.uploadUrl) {
           throw new Error(urlData.error || "Failed to initialize cloud storage upload");
         }
 
-        const supabaseClient = getBrowserSupabase();
-        if (supabaseClient && urlData.token && urlData.path) {
-          const { error: uploadErr } = await supabaseClient.storage
-            .from("videos")
-            .uploadToSignedUrl(urlData.path, urlData.token, selectedFile, {
-              contentType: selectedFile.type || "video/mp4",
-            });
+        await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("PUT", urlData.uploadUrl);
+          xhr.setRequestHeader("Content-Type", urlData.contentType || selectedFile.type || "video/mp4");
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+              setProgressPct(Math.round((event.loaded / event.total) * 100));
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error("Direct cloud upload failed. Please try again."));
+          };
+          xhr.onerror = () => reject(new Error("Direct cloud upload failed. Please try again."));
+          xhr.send(selectedFile);
+        });
 
-          if (uploadErr) {
-            throw new Error(`Direct cloud upload failed: ${uploadErr.message}`);
-          }
-        } else {
-          const uploadRes = await fetch(urlData.signedUrl, {
-            method: "PUT",
-            headers: { "Content-Type": selectedFile.type || "video/mp4" },
-            body: selectedFile,
-          });
-
-          if (!uploadRes.ok) {
-            throw new Error("Direct cloud upload failed. Please try again.");
-          }
-        }
+        setProgressPct(0);
 
         const jobRes = await fetch("/api/analyze", {
           method: "POST",
@@ -672,7 +667,7 @@ export default function AnalyzerPage() {
                   <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff", marginTop: "4px" }}>
                     {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
                       ? `${reportData.audioLoudness} LUFS`
-                      : "Unavailable"}
+                      : "Not measured"}
                   </p>
                 </div>
               </div>
@@ -775,6 +770,41 @@ export default function AnalyzerPage() {
                   ))}
                 </div>
               )}
+
+              {/* Camera & Transition Timeline (P3.2 whole-video events) */}
+              <div style={{ marginTop: "28px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                  <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Camera & Transition Timeline</h3>
+                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                    {reportData.videoEvents ? reportData.videoEvents.length : 0} events
+                  </span>
+                </div>
+                {(!reportData.videoEvents || reportData.videoEvents.length === 0) ? (
+                  <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+                    No camera movements or transitions were reported.
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {reportData.videoEvents.map(e => (
+                      <div key={e.id} style={{
+                        display: "flex", gap: "12px", alignItems: "flex-start",
+                        padding: "10px 12px", borderRadius: "8px",
+                        background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
+                      }}>
+                        <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)", minWidth: "86px" }}>
+                          {e.timestamp || "—"}
+                        </span>
+                        <span className={`badge ${e.category === "camera_motion" ? "recommended" : "strategic"}`} style={{ fontSize: "10px", padding: "2px 8px", textTransform: "capitalize" }}>
+                          {e.type}
+                        </span>
+                        <span style={{ fontSize: "13px", color: "var(--text-secondary)", flex: 1 }}>
+                          {e.description}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Prediction Panel */}

@@ -1,0 +1,166 @@
+"use client";
+
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getBrowserSupabase } from "@/lib/supabaseBrowser";
+import { safeNextPath } from "@/lib/supabaseAuthMiddleware";
+
+const overlay = {
+  position: "fixed",
+  inset: 0,
+  zIndex: 1000,
+  background: "var(--bg-primary)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "24px",
+};
+
+const card = {
+  width: "100%",
+  maxWidth: "380px",
+  background: "var(--bg-card)",
+  border: "1px solid var(--border-subtle)",
+  borderRadius: "var(--radius-lg)",
+  boxShadow: "var(--glass-shadow)",
+  padding: "32px",
+};
+
+const label = {
+  display: "block",
+  fontSize: "12px",
+  fontWeight: 700,
+  letterSpacing: "0.04em",
+  textTransform: "uppercase",
+  color: "var(--text-muted)",
+  marginBottom: "6px",
+};
+
+const input = {
+  width: "100%",
+  padding: "11px 12px",
+  borderRadius: "var(--radius-sm)",
+  border: "1px solid var(--border-subtle)",
+  background: "var(--bg-tertiary)",
+  color: "var(--text-primary)",
+  fontSize: "14px",
+  marginBottom: "16px",
+};
+
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const emailRef = useRef(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    emailRef.current?.focus();
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError(null);
+
+    const supabase = getBrowserSupabase();
+    if (!supabase) {
+      setError("Sign-in is not configured. Ask an administrator to set the Supabase keys.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) {
+        setError("Invalid email or password");
+        return;
+      }
+      router.replace(safeNextPath(searchParams.get("next")));
+      router.refresh();
+    } catch {
+      setError("Invalid email or password");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div style={overlay}>
+      <form style={card} onSubmit={handleSubmit} noValidate>
+        <h1 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "4px" }}>Cosmetics.lk</h1>
+        <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "24px" }}>
+          CONTENT INTELLIGENCE — MEDIA TEAM SIGN IN
+        </p>
+
+        <label style={label} htmlFor="login-email">
+          Email
+        </label>
+        <input
+          id="login-email"
+          ref={emailRef}
+          style={input}
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+
+        <label style={label} htmlFor="login-password">
+          Password
+        </label>
+        <input
+          id="login-password"
+          style={input}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
+
+        {error ? (
+          <p role="alert" style={{ color: "var(--must-fix)", fontSize: "13px", marginBottom: "16px" }}>
+            {error}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            width: "100%",
+            padding: "12px",
+            borderRadius: "var(--radius-sm)",
+            border: "none",
+            background: "linear-gradient(135deg, var(--accent-pink), var(--accent-purple))",
+            color: "#fff",
+            fontWeight: 700,
+            fontSize: "14px",
+            cursor: loading ? "progress" : "pointer",
+            opacity: loading ? 0.7 : 1,
+          }}
+        >
+          {loading ? "Signing in…" : "Sign in"}
+        </button>
+
+        <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "16px", textAlign: "center" }}>
+          Accounts are created by an administrator in the Supabase dashboard.
+        </p>
+      </form>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div style={overlay} />}>
+      <LoginForm />
+    </Suspense>
+  );
+}

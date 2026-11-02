@@ -25,7 +25,9 @@ def _load_saved(*, force: bool = False) -> dict[str, str]:
             result = get_db().table("settings").select("value").eq(
                 "key", "__system_api_keys"
             ).maybe_single().execute()
-            value = (result.data or {}).get("value")
+            # maybe_single() returns None when the row is absent (fresh database).
+            row = getattr(result, "data", None)
+            value = row.get("value") if isinstance(row, dict) else None
             if not isinstance(value, dict):
                 value = {}
             _cache = {str(key): str(item).strip() for key, item in value.items() if str(item).strip()}

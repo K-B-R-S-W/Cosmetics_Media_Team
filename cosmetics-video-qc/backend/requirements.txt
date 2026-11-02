@@ -1,8 +1,6 @@
 # Core AI & Runtime
 python-dotenv>=1.0.0
-# Temporary Release A compatibility pin. Release B replaces this with google-genai.
-google-generativeai==0.8.6
-groq>=0.11.0
+google-genai==2.19.0
 pydantic>=2.0.0
 requests>=2.31.0
 
@@ -16,10 +14,15 @@ scenedetect[opencv]>=0.6.2
 scipy>=1.11.0
 librosa>=0.10.0
 pydub>=0.25.1
+# Real YAMNet music detection (music/detector.py)
+tensorflow-cpu==2.21.0
+tensorflow-hub==0.16.1
 
 # Database & Cloud Infrastructure
 supabase>=2.4.0
 psycopg2-binary>=2.9.0
+# S3-compatible object storage (Tigris by default)
+boto3==1.43.123
 
 # Competitor Intelligence & Scraping
 apify-client>=1.7.0
@@ -34,4 +37,6 @@ openpyxl>=3.1.0
 # Testing & Quality Assurance
 pytest>=8.0.0
 pytest-cov>=4.1.0
+moto[s3]==5.2.5
+jiwer>=3.0.0
 ruff==0.16.8

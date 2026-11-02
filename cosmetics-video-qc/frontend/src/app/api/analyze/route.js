@@ -3,6 +3,8 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { getCurrentUser } from "@/lib/supabaseAuthServer";
+import { buildObjectKey, normalizeContentType, uploadObject } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
 
@@ -52,21 +54,10 @@ export async function POST(request) {
       const buffer = Buffer.from(await file.arrayBuffer());
       fileSize = buffer.length;
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      storagePath = `uploads/${Date.now()}_${safeName}`;
+      const contentType = normalizeContentType(file.type || "video/mp4");
+      storagePath = buildObjectKey(videoId, file.name);
 
-      const { error: uploadError } = await supabase.storage
-        .from("videos")
-        .upload(storagePath, buffer, {
-          contentType: file.type || "video/mp4",
-          upsert: true,
-        });
-
-      if (uploadError) {
-        return NextResponse.json(
-          { error: `Failed to upload video to Supabase Storage: ${uploadError.message}` },
-          { status: 500 }
-        );
-      }
+      await uploadObject(storagePath, buffer, contentType);
 
       if (!process.env.VERCEL) {
         try {
@@ -94,6 +85,10 @@ export async function POST(request) {
       );
     }
 
+    // Attribution is read from the Supabase Auth session on the server.
+    // A user id sent by the browser is ignored.
+    const user = await getCurrentUser();
+
     const { error: jobError } = await supabase.from("analysis_jobs").insert({
       id: jobId,
       video_id: videoId,
@@ -101,6 +96,8 @@ export async function POST(request) {
       status: "queued",
       current_stage: "queued",
       progress_pct: 0,
+      created_by: user?.id ?? null,
+      created_by_email: user?.email ?? null,
     });
 
     if (jobError) {

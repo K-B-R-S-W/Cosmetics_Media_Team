@@ -145,10 +145,10 @@ export async function GET() {
     const cost = rules.cost || {
       dailySpendCap: parseFloat(env.DAILY_BUDGET_USD || rules.budget_guardrails?.daily_spend_cap || "5.00"),
       monthlyBudgetCeiling: parseFloat(rules.budget_guardrails?.monthly_budget_ceiling || "50.00"),
-      primaryVisionModel: env.GEMINI_MODEL || rules.budget_guardrails?.primary_vision_model || "gemini-3.7-flash",
+      primaryVisionModel: env.GEMINI_MODEL || rules.budget_guardrails?.primary_vision_model || "gemini-3.1-pro-preview",
       transcriptionProvider:
         rules.budget_guardrails?.transcription_provider ||
-        "Groq Whisper Large v3 (Free Tier Pool)",
+        "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
       fallbackPolicy:
         rules.budget_guardrails?.fallback_policy ||
         "Round-robin next account in pool (1..5)",

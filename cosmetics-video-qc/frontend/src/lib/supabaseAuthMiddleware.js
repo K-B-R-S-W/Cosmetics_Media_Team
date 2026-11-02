@@ -1,0 +1,98 @@
+import { createServerClient } from "@supabase/ssr";
+
+// Public surface: the login page, the health contract and framework/static assets.
+export const PUBLIC_PATHS = ["/login", "/api/health"];
+const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/"];
+const PUBLIC_FILES = [
+  "/favicon.ico",
+  "/logo.png",
+  "/Favicon.png",
+  "/icon.png",
+  "/apple-touch-icon.png",
+];
+
+export function isPublicPath(pathname) {
+  if (!pathname) return false;
+  if (PUBLIC_PATHS.includes(pathname)) return true;
+  if (PUBLIC_FILES.includes(pathname)) return true;
+  return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+export function hasSupabaseAuthEnv() {
+  return Boolean(
+    (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim()
+    && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim(),
+  );
+}
+
+/**
+ * Only same-origin relative paths are accepted for ?next=.
+ * Anything absolute, protocol-relative or foreign collapses to "/".
+ */
+export function safeNextPath(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "/";
+  if (!raw.startsWith("/")) return "/";
+  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/";
+  if (/[\r\n]/.test(raw)) return "/";
+  return raw;
+}
+
+export function createMiddlewareSupabase(request, setCookies = () => {}) {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const key = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+  return createServerClient(url, key, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookiesToSet) => setCookies(cookiesToSet),
+    },
+  });
+}
+
+/**
+ * Reads the user with getUser() (never getSession) so an account deleted in the
+ * Supabase dashboard is rejected on the next request.
+ */
+export async function resolveMiddlewareUser(request, { createClient = createMiddlewareSupabase } = {}) {
+  try {
+    const supabase = createClient(request);
+    const { data, error } = await supabase.auth.getUser();
+    if (error) return null;
+    return data?.user ?? null;
+  } catch {
+    // Auth server unreachable or cookies unreadable: fail closed as signed out.
+    return null;
+  }
+}
+
+/**
+ * Pure routing decision so it can be unit tested without the Next runtime.
+ * Returns { type: "next" } | { type: "redirect", to } | { type: "json", status, body }.
+ */
+export function evaluateRequest({ pathname, search = "", user = null, hasEnv = true }) {
+  if (isPublicPath(pathname)) return { type: "next" };
+
+  if (!hasEnv) {
+    return {
+      type: "json",
+      status: 503,
+      body: { error: "Authentication is not configured" },
+    };
+  }
+
+  if (user) return { type: "next" };
+
+  if (String(pathname || "").startsWith("/api/")) {
+    return {
+      type: "json",
+      status: 401,
+      body: { error: "Authentication required" },
+    };
+  }
+
+  const next = safeNextPath(`${pathname || "/"}${search || ""}`);
+  return {
+    type: "redirect",
+    to: next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`,
+  };
+}

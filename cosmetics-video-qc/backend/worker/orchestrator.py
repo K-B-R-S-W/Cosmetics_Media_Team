@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from agents.audio import review_audio
-from agents.base import call_gemini_embedding
+from agents.base import call_gemini_embedding, delete_video, set_usage_sink, upload_video, video_part
 from agents.brand import review_brand
 from agents.classifier import classify
 from agents.event_extractor import EventExtractor
@@ -20,6 +20,7 @@ from agents.judge import evaluate_qc_report
 from agents.narrative_features import extract_narrative_features
 from agents.prediction import generate_prediction_narrative
 from agents.rules_lookup import load_rules
+from agents.video_events import extract_video_events
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from music.detector import extract_full_audio
@@ -29,7 +30,7 @@ from prediction.retrieval import fetch_comparable_pools, normalize_platform
 from prediction.scorer import PerformancePredictor, percentile
 from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
-from preprocessor.extract_frames import extract_keyframes
+from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
@@ -53,6 +54,9 @@ class JobContext:
     db_client: Any | None = None
     cost_router: CostRouter | None = None
     claim_manager: Any | None = None
+    # Gemini Files API reference for the whole video (P3.2); None means the
+    # upload failed and the pipeline falls back to keyframes.
+    video_ref: Any | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -68,6 +72,30 @@ class AnalysisOrchestrator:
         self.cost_router = cost_router or CostRouter()
 
     def process_job(self, ctx: JobContext) -> dict[str, Any]:
+        set_usage_sink(self._usage_recorder(ctx.job_id))
+        try:
+            return self._process_job_inner(ctx)
+        finally:
+            set_usage_sink(None)
+            if ctx.video_ref is not None:
+                delete_video(ctx.video_ref)
+                ctx.video_ref = None
+
+    def _usage_recorder(self, job_id: str):
+        """Feed real token counts from usage_metadata into the cost ledger."""
+
+        def record(model: str, input_tokens: int, output_tokens: int) -> None:
+            self.cost_router.log_usage(
+                job_id=job_id,
+                provider="gemini",
+                model=model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+
+        return record
+
+    def _process_job_inner(self, ctx: JobContext) -> dict[str, Any]:
         logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
         job_artifacts: dict[str, Any] = {"warnings": []}
 
@@ -91,8 +119,17 @@ class AnalysisOrchestrator:
         if not audio_res.success:
             return {"status": "failed", "stage": "speech_music", "error": audio_res.error_message}
         job_artifacts["audio"] = audio_res.output
+        for warning in (audio_res.output or {}).get("warnings") or []:
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "transcribe",
+                "stage": "speech_music",
+                "warning_type": str(warning),
+                "message": f"Transcription warning: {warning}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
 
         ctx.report_progress("classification", 45)
+        self._prepare_video(ctx, job_artifacts)
         class_res = StageRunner.run_stage(
             "classification",
             self._run_classification,
@@ -178,6 +215,26 @@ class AnalysisOrchestrator:
         logger.info("Job %s completed successfully", ctx.job_id)
         return {"status": "completed", "artifacts": job_artifacts}
 
+    def _prepare_video(self, ctx: JobContext, artifacts: dict[str, Any]) -> None:
+        """Upload the whole video once per job; fall back to keyframes on failure.
+
+        The upload happens before the first vision stage so every Gemini review
+        (classification, events, visual, brand, narrative) sees the whole video.
+        """
+        try:
+            ctx.video_ref = upload_video(ctx.video_path)
+            logger.info("Uploaded video to the Gemini Files API for job %s", ctx.job_id)
+        except Exception as exc:
+            ctx.video_ref = None
+            logger.warning("Whole-video upload failed; using keyframes only: %s", exc)
+            artifacts.setdefault("warnings", []).append({
+                "agent": "vision",
+                "stage": "video_upload",
+                "warning_type": "degraded_snapshots_only",
+                "message": "Whole-video upload failed; the review used keyframes only.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
     def _run_preprocessing(self, ctx: JobContext) -> dict[str, Any]:
         keyframes = []
         try:
@@ -191,12 +248,19 @@ class AnalysisOrchestrator:
         except Exception as e:
             logger.warning("OpenCV motion analysis skipped or failed: %s", e)
 
+        duration_sec = None
+        try:
+            duration_sec = get_video_duration(ctx.video_path)
+        except Exception as e:
+            logger.warning("Video duration probe failed: %s", e)
+
         return {
             "status": "ok",
             "keyframes": keyframes,
             "camera_intervals": [_safe_asdict(c) for c in camera_intervals],
             "focus_intervals": [_safe_asdict(f) for f in focus_intervals],
             "frames_extracted": len(keyframes) > 0,
+            "duration_sec": duration_sec,
         }
 
     def _run_speech_and_music(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
@@ -214,6 +278,15 @@ class AnalysisOrchestrator:
             music_res = orchestrator.process_video_music(ctx.video_path)
         except Exception as e:
             logger.warning("Music pipeline skipped or failed: %s", e)
+
+        if music_res is not None and getattr(music_res, "status", None) == "detector_degraded":
+            artifacts.setdefault("warnings", []).append({
+                "agent": "music",
+                "stage": "speech_music",
+                "warning_type": "detector_degraded",
+                "message": "Music detection could not run (YAMNet/TensorFlow unavailable); music status is unknown, not 'no music'.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
 
         transcript_data = {"text": "", "segments": []}
         try:
@@ -234,19 +307,30 @@ class AnalysisOrchestrator:
             "music": _safe_asdict(music_res) if music_res else {},
             "transcript": transcript_data.get("text", ""),
             "segments": transcript_data.get("segments", []),
+            "transcript_model": transcript_data.get("model"),
+            "transcript_language": transcript_data.get("language"),
+            "warnings": transcript_data.get("warnings", []),
             "loudness": loudness_data,
             "voice_rms_dbfs": loudness_data.get("voice_rms_dbfs"),
             "music_rms_dbfs": loudness_data.get("music_rms_dbfs"),
             "voice_music_ratio_ok": loudness_data.get("voice_music_ratio_ok", True),
+            # EBU R128 (preprocessor.audio_loudness.measure_loudness). None means
+            # "not measured"; the UI must never show a made-up number.
+            "lufs_integrated": loudness_data.get("lufs_integrated"),
+            "lra": loudness_data.get("lra"),
+            "true_peak_dbtp": loudness_data.get("true_peak_dbtp"),
+            "lufs_measured": loudness_data.get("lufs_measured", False),
+            "lufs_reason": loudness_data.get("lufs_reason"),
             "music_status": getattr(music_res, "status", "no_music_detected") if music_res else "no_music_detected"
         }
 
     def _run_classification(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         transcript = artifacts.get("audio", {}).get("transcript", "")
+        video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
 
         try:
-            result = classify(keyframes, transcript)
+            result = classify(keyframes, transcript, video=video)
             logger.info("Job %s classified as '%s' (confidence: %.2f)", ctx.job_id, result.get("content_type"), result.get("confidence", 0.0))
             return result
         except Exception as e:
@@ -267,16 +351,61 @@ class AnalysisOrchestrator:
 
     def _run_multimodal_vision(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+        duration_sec = artifacts.get("preprocessor", {}).get("duration_sec") or 0.0
+        opencv_intervals = artifacts.get("preprocessor", {}).get("camera_intervals") or []
+        video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
+
         findings: list[dict[str, Any]] = []
+        video_events: list[Any] = []
         parsed_events: dict[str, Any] = {"events": [], "detected_effects": []}
 
+        if video is not None:
+            try:
+                events_res = extract_video_events(
+                    video=video,
+                    duration_sec=duration_sec,
+                    opencv_intervals=opencv_intervals,
+                )
+                video_events = events_res.get("events", [])
+                for warning in events_res.get("warnings", []) or []:
+                    artifacts.setdefault("warnings", []).append({
+                        "agent": "video_events",
+                        "stage": "vision_events",
+                        "warning_type": "video_event_dropped",
+                        "message": str(warning),
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+            except Exception as e:
+                logger.warning("Whole-video camera/transition pass skipped or failed: %s", e)
+                artifacts.setdefault("warnings", []).append({
+                    "agent": "video_events",
+                    "stage": "vision_events",
+                    "warning_type": "video_events_failed",
+                    "message": "The dedicated camera/transition pass could not run; no video events in this report.",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+
         try:
-            if keyframes:
+            if keyframes or video is not None:
                 from agents.visual import review_visual
                 content_type = artifacts.get("classification", {}).get("content_type", "product")
-                res = review_visual(keyframes, content_type=content_type)
+                res = review_visual(
+                    keyframes,
+                    content_type=content_type,
+                    video=video,
+                    known_events=video_events,
+                )
                 findings = res.get("findings", [])
-                parsed_events = EventExtractor.parse_visual_response(res)
+                for warning in res.get("warnings", []) or []:
+                    artifacts.setdefault("warnings", []).append({
+                        "agent": "visual",
+                        "stage": "vision_events",
+                        "warning_type": str(warning),
+                        "message": "The visual review response had an unusable shape; no visual findings were used.",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                if video is None:
+                    parsed_events = EventExtractor.parse_visual_response(res)
         except Exception as e:
             logger.warning("Multimodal vision analysis skipped or failed: %s", e)
             artifacts.setdefault("warnings", []).append({
@@ -291,7 +420,9 @@ class AnalysisOrchestrator:
             "status": "ok",
             "findings": findings,
             "events": parsed_events.get("events", []),
-            "detected_effects": parsed_events.get("detected_effects", [])
+            "detected_effects": parsed_events.get("detected_effects", []),
+            "video_events": video_events,
+            "video_events_degraded": video is None,
         }
 
     def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
@@ -334,6 +465,7 @@ class AnalysisOrchestrator:
 
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         transcript_text = audio_art.get("transcript", "")
+        video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
         rules = None
         try:
             rules = load_rules()
@@ -349,7 +481,7 @@ class AnalysisOrchestrator:
 
         if rules is not None:
             try:
-                brand_res = review_brand(keyframes, transcript_text, rules)
+                brand_res = review_brand(keyframes, transcript_text, rules, video=video)
                 for finding in brand_res.get("findings", []):
                     finding["category"] = "brand"
                     raw_findings.append(finding)
@@ -373,7 +505,27 @@ class AnalysisOrchestrator:
             classification=artifacts.get("classification", {})
         )
         qc_report["items"] = qc_report.get("findings", [])
+        self._attach_evidence_frames(ctx, qc_report["items"])
         return qc_report
+
+    def _attach_evidence_frames(self, ctx: JobContext, findings: list[dict[str, Any]]) -> None:
+        """Attach a real extracted frame at each finding's timestamp (P3.2 step 8).
+
+        A finding whose frame cannot be produced keeps whatever evidence it had;
+        no fake path is ever attached.
+        """
+        for finding in findings:
+            start = finding.get("timestamp_start")
+            if start is None:
+                continue
+            try:
+                frame_path = extract_frame_at(ctx.video_path, float(start))
+            except Exception as exc:
+                logger.warning("Evidence frame extraction failed at %.2fs: %s", float(start), exc)
+                continue
+            evidence = dict(finding.get("evidence") or {})
+            evidence["frame"] = {"timestamp_sec": float(start), "path": frame_path}
+            finding["evidence"] = evidence
 
     def _run_intelligence_layer(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         sha256 = ""
@@ -388,7 +540,8 @@ class AnalysisOrchestrator:
         class_res = artifacts.get("classification", {})
 
         presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
-        narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text)
+        video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
+        narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text, video=video)
 
         content_type = class_res.get("content_type", "product")
         product_cat = class_res.get("product_category", "general")
@@ -752,6 +905,7 @@ class AnalysisOrchestrator:
         pred = artifacts.get("prediction")
         verdict = qc.get("verdict", "READY")
         status = artifacts.get("prediction_status", "UNLOCKED")
+        video_events = artifacts.get("events", {}).get("video_events", [])
 
         return {
             "job_id": ctx.job_id,
@@ -763,5 +917,6 @@ class AnalysisOrchestrator:
             "must_fix_count": qc.get("must_fix_count", 0),
             "recommended_count": qc.get("recommended_count", 0),
             "findings_count": len(qc.get("items", [])),
+            "video_events": video_events,
             "summary": f"Analysis complete. Verdict: {verdict}. Prediction: {status}."
         }

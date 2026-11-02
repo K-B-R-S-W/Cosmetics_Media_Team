@@ -15,19 +15,37 @@ Two things stacked together:
 """
 
 import json
+import logging
 import os
 import re
 import threading
 import time
+from pathlib import Path
+from typing import Callable
 
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
 from config.api_keys import GEMINI_POOL
 
 _GEMINI_LOCK = threading.Lock()
+logger = logging.getLogger("agents.base")
 
-DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.7-flash")
+DEFAULT_MODEL = "gemini-3.1-pro-preview"
+DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
+
+# Per-stage overrides fall back to GEMINI_MODEL. Set e.g. GEMINI_MODEL_JUDGE to
+# move one stage to a cheaper model without touching code.
+STAGE_MODEL_ENV = {
+    "vision": "GEMINI_MODEL_VISION",
+    "judge": "GEMINI_MODEL_JUDGE",
+    "transcribe": "GEMINI_MODEL_TRANSCRIBE",
+    "narrative": "GEMINI_MODEL_NARRATIVE",
+}
+
 MAX_ATTEMPTS = max(2, len(GEMINI_POOL.keys) * 2)  # each key gets ~2 tries before giving up
+
+_usage_sink: Callable[[str, int, int], None] | None = None
 
 
 class GeminiExhaustedError(RuntimeError):
@@ -36,6 +54,170 @@ class GeminiExhaustedError(RuntimeError):
 
 class GeminiResponseError(RuntimeError):
     """Raised when Gemini calls fail due to unparseable JSON or non-quota responses after exhausting retries."""
+
+
+class GeminiVideoError(RuntimeError):
+    """Raised when a video cannot be uploaded to, or used with, the Gemini Files API."""
+
+
+# Gemini samples video frames itself; 24 fps is the documented hard cap.
+VIDEO_FPS_ENV = "GEMINI_VIDEO_FPS"
+VIDEO_FPS_MAX = 24.0
+UPLOAD_TIMEOUT_SEC = 120.0
+UPLOAD_POLL_SEC = 2.0
+
+_VIDEO_MIME_BY_SUFFIX = {
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".avi": "video/avi",
+    ".mkv": "video/x-matroska",
+}
+
+
+def set_usage_sink(sink: Callable[[str, int, int], None] | None) -> None:
+    """Register a callback(model, input_tokens, output_tokens) fed from usage_metadata."""
+    global _usage_sink
+    _usage_sink = sink
+
+
+def resolve_model(stage: str | None = None) -> str:
+    """Model for a stage: GEMINI_MODEL_<STAGE> -> GEMINI_MODEL -> gemini-3.1-pro-preview."""
+    if stage:
+        env_name = STAGE_MODEL_ENV.get(stage)
+        if env_name:
+            override = (os.getenv(env_name) or "").strip()
+            if override:
+                return override
+    return (os.getenv("GEMINI_MODEL") or "").strip() or DEFAULT_MODEL
+
+
+def resolve_video_fps() -> float | None:
+    """Optional GEMINI_VIDEO_FPS override; None means Google's default sampling."""
+    raw = (os.getenv(VIDEO_FPS_ENV) or "").strip()
+    if not raw:
+        return None
+    try:
+        fps = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{VIDEO_FPS_ENV} must be a number, got {raw!r}") from exc
+    if not 0 < fps <= VIDEO_FPS_MAX:
+        raise ValueError(f"{VIDEO_FPS_ENV} must be > 0 and <= {VIDEO_FPS_MAX:g} (Gemini caps video fps at 24)")
+    return fps
+
+
+def _video_mime_type(path: Path) -> str:
+    return _VIDEO_MIME_BY_SUFFIX.get(path.suffix.lower(), "video/mp4")
+
+
+def upload_video(video_path: str) -> types.File:
+    """Upload a video to the Gemini Files API and wait until it is ACTIVE.
+
+    Fails closed (GeminiVideoError) on a missing file, a FAILED state or after
+    UPLOAD_TIMEOUT_SEC. Callers fall back to the keyframe path on failure.
+    """
+    path = Path(video_path)
+    if not path.exists():
+        raise GeminiVideoError(f"Video file not found: {path.name}")
+
+    client = genai.Client(api_key=GEMINI_POOL.get_key())
+    try:
+        uploaded = client.files.upload(
+            file=str(path),
+            config=types.UploadFileConfig(
+                mime_type=_video_mime_type(path),
+                display_name=path.name,
+            ),
+        )
+    except Exception as exc:
+        raise GeminiVideoError(f"Files API upload failed: {type(exc).__name__}: {exc}") from exc
+
+    name = getattr(uploaded, "name", None)
+    if not name:
+        raise GeminiVideoError("Files API upload returned no file name")
+
+    deadline = time.monotonic() + UPLOAD_TIMEOUT_SEC
+    ref = uploaded
+    while True:
+        state = getattr(ref, "state", None)
+        state_name = str(getattr(state, "name", state) or "").upper()
+        if state_name == "ACTIVE":
+            return ref
+        if state_name == "FAILED":
+            raise GeminiVideoError("Gemini rejected the uploaded video (state=FAILED)")
+        if time.monotonic() >= deadline:
+            raise GeminiVideoError(
+                f"Timed out after {UPLOAD_TIMEOUT_SEC:.0f}s waiting for the uploaded video to become ACTIVE"
+            )
+        time.sleep(UPLOAD_POLL_SEC)
+        try:
+            ref = client.files.get(name=name)
+        except Exception as exc:
+            raise GeminiVideoError(f"Files API status check failed: {type(exc).__name__}: {exc}") from exc
+
+
+def delete_video(file_ref) -> bool:
+    """Delete an uploaded file. Never raises: it is called from a finally block."""
+    name = getattr(file_ref, "name", None)
+    if not name:
+        return False
+    try:
+        client = genai.Client(api_key=GEMINI_POOL.get_key())
+        client.files.delete(name=name)
+        return True
+    except Exception as exc:
+        logger.warning("Gemini file delete failed: %s", type(exc).__name__)
+        return False
+
+
+def video_part(file_ref) -> types.Part:
+    """Build the types.Part for an uploaded video (optionally with GEMINI_VIDEO_FPS)."""
+    uri = getattr(file_ref, "uri", None)
+    if not uri:
+        raise GeminiVideoError("Uploaded file reference has no uri")
+    part = types.Part.from_uri(
+        file_uri=uri,
+        mime_type=getattr(file_ref, "mime_type", None) or "video/mp4",
+    )
+    fps = resolve_video_fps()
+    if fps is not None:
+        part.video_metadata = types.VideoMetadata(fps=fps)
+    return part
+
+
+def _as_video_part(video) -> types.Part:
+    if isinstance(video, types.Part):
+        return video
+    if hasattr(video, "uri"):
+        return video_part(video)
+    raise TypeError("video must be a types.Part or an uploaded file reference")
+
+
+def _record_usage(model: str, response, fallback_text: str | None = None) -> None:
+    if _usage_sink is None:
+        return
+    usage = getattr(response, "usage_metadata", None)
+    input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+    output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    if usage is None and fallback_text:
+        # EmbedContentResponse carries no usage_metadata; estimate at ~4 chars/token.
+        input_tokens = max(1, len(fallback_text) // 4)
+    video_tokens = 0
+    for detail in getattr(usage, "prompt_tokens_details", None) or []:
+        if "VIDEO" in str(getattr(detail, "modality", "") or "").upper():
+            video_tokens += int(getattr(detail, "token_count", 0) or 0)
+    if video_tokens:
+        # Video tokens are part of prompt_token_count, so the cost ledger already
+        # prices them; log them so a video-heavy job is easy to spot.
+        logger.info(
+            "Gemini usage: model=%s video_tokens=%d input_tokens=%d output_tokens=%d",
+            model, video_tokens, input_tokens, output_tokens,
+        )
+    try:
+        _usage_sink(model, input_tokens, output_tokens)
+    except Exception:
+        pass
 
 
 def _looks_like_daily_quota_error(msg: str) -> bool:
@@ -55,27 +237,60 @@ def _strip_json_fence(text: str) -> str:
     return text
 
 
-def call_gemini(prompt: str, images: list | None = None, model_name: str | None = None) -> dict:
+def _json_config() -> types.GenerateContentConfig:
+    return types.GenerateContentConfig(response_mime_type="application/json")
+
+
+def _response_text(response) -> str | None:
+    try:
+        text = response.text
+    except Exception:
+        return None
+    return text if isinstance(text, str) and text.strip() else None
+
+
+
+def call_gemini(
+    prompt: str,
+    images: list | None = None,
+    video=None,
+    model_name: str | None = None,
+    stage: str | None = None,
+) -> dict:
     """
-    Sends a text (+ optional image list) prompt to Gemini and returns parsed JSON.
-    Rotates across GEMINI_API_KEY_1..5 on failure. Raises GeminiExhaustedError
-    if every account is out of capacity, or GeminiResponseError if retries are
-    exhausted without returning valid JSON.
+    Sends a text (+ optional whole video, + optional PIL image list) prompt to
+    Gemini and returns parsed JSON. Rotates across GEMINI_API_KEY_1..5 on
+    failure. Raises GeminiExhaustedError if every account is out of capacity,
+    or GeminiResponseError if retries are exhausted without returning valid JSON.
+
+    ``video`` may be a ``types.Part`` (from ``video_part``) or an uploaded file
+    reference; when given it is placed first in ``contents``.
     """
-    model_name = model_name or DEFAULT_MODEL
+    model_name = model_name or resolve_model(stage)
     has_quota_error = False
     has_json_error = False
     with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
         for attempt in range(MAX_ATTEMPTS):
             key = GEMINI_POOL.get_key()
-            genai.configure(api_key=key)
-            model = genai.GenerativeModel(model_name)
 
             try:
-                content = [prompt] + (images or [])
-                response = model.generate_content(content)
-                raw = _strip_json_fence(response.text)
-                return json.loads(raw)
+                client = genai.Client(api_key=key)
+                if video is not None:
+                    contents = [_as_video_part(video), prompt, *(images or [])]
+                else:
+                    contents = [prompt, *(images or [])]
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=_json_config(),
+                )
+                _record_usage(model_name, response)
+                text = _response_text(response)
+                if text is None:
+                    has_json_error = True
+                    time.sleep(1)
+                    continue
+                return json.loads(_strip_json_fence(text))
 
             except json.JSONDecodeError:
                 has_json_error = True
@@ -100,15 +315,15 @@ def call_gemini(prompt: str, images: list | None = None, model_name: str | None 
             raise GeminiResponseError("Gemini failed to return valid JSON after retries.")
         raise GeminiResponseError("Gemini call failed after exhausting retry attempts.")
 
-DEFAULT_EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-001")
-
 
 def call_gemini_embedding(
     text: str,
     model_name: str | None = None,
     output_dimensionality: int = 768
 ) -> list[float]:
-    model_name = model_name or DEFAULT_EMBEDDING_MODEL
+    model_name = (model_name or (os.getenv("GEMINI_EMBEDDING_MODEL") or "").strip()
+                  or DEFAULT_EMBEDDING_MODEL)
+    model_name = model_name.replace("models/", "")
     last_error = None
 
     if not text or not text.strip():
@@ -117,29 +332,19 @@ def call_gemini_embedding(
     with _GEMINI_LOCK:
         for attempt in range(MAX_ATTEMPTS):
             key = GEMINI_POOL.get_key()
-            genai.configure(api_key=key)
 
             try:
-                try:
-                    res = genai.embed_content(
-                        model=model_name,
-                        content=text,
-                        output_dimensionality=output_dimensionality
-                    )
-                except Exception as inner_e:
-                    if "models/" not in model_name:
-                        res = genai.embed_content(
-                            model=f"models/{model_name}",
-                            content=text,
-                            output_dimensionality=output_dimensionality
-                        )
-                    else:
-                        raise inner_e
+                client = genai.Client(api_key=key)
+                response = client.models.embed_content(
+                    model=model_name,
+                    contents=text,
+                    config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
+                )
+                _record_usage(model_name, response, fallback_text=text)
 
-                vec = res.get("embedding", [])
-                if isinstance(vec, dict) and "values" in vec:
-                    vec = vec["values"]
-                
+                embeddings = getattr(response, "embeddings", None) or []
+                vec = list(getattr(embeddings[0], "values", None) or []) if embeddings else []
+
                 if len(vec) > output_dimensionality:
                     vec = vec[:output_dimensionality]
                 elif len(vec) < output_dimensionality and vec:
@@ -164,3 +369,4 @@ def call_gemini_embedding(
         f"All {len(GEMINI_POOL.keys)} Gemini accounts failed or are out of quota for embeddings. "
         f"Last error: {last_error}"
     )
+

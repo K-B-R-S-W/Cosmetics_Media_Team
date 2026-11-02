@@ -40,10 +40,12 @@ def _load_images(keyframes: list[dict]) -> list:
     return images
 
 
-def classify(keyframes: list[dict], transcript: str) -> dict:
+def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     keyframes: [{"timestamp_sec": float, "path": str}, ...]
     transcript: full transcript text string
+    video: optional whole-video types.Part (P3.2); when given, Gemini watches
+           the video instead of the keyframes.
 
     Returns:
     {
@@ -56,9 +58,11 @@ def classify(keyframes: list[dict], transcript: str) -> dict:
     }
     """
     prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
-    images = _load_images(keyframes)
 
-    result = call_gemini(prompt, images=images)
+    if video is not None:
+        result = call_gemini(prompt, video=video, stage="vision")
+    else:
+        result = call_gemini(prompt, images=_load_images(keyframes), stage="vision")
 
     content_type = result.get("content_type", "other").lower().strip()
     if content_type not in VALID_TYPES:

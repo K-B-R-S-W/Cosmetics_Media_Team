@@ -11,15 +11,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS vector;
 
 -- ------------------------------------------------------------------------------
--- 1. Storage Buckets Setup
+-- 1. Object Storage (intentionally not provisioned here)
 -- ------------------------------------------------------------------------------
-INSERT INTO storage.buckets (id, name, public)
-VALUES 
-    ('videos', 'videos', false),
-    ('frames', 'frames', false),
-    ('reports', 'reports', false),
-    ('exports', 'exports', false)
-ON CONFLICT (id) DO NOTHING;
+-- Supabase Storage buckets are NOT created: videos, frames, reports and exports
+-- live in the private Cloudflare R2 bucket (see P1.2). Nothing in this schema
+-- depends on storage.buckets, so this file can be applied to a fresh project as is.
 
 -- ------------------------------------------------------------------------------
 -- 2. Core Analysis Tables
@@ -970,5 +966,13 @@ DO $enable_rls$ DECLARE r RECORD; BEGIN
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', r.tablename);
   END LOOP;
 END $enable_rls$;
+
+-- ------------------------------------------------------------------------------
+-- 12. Created-by attribution (P1.2)
+-- ------------------------------------------------------------------------------
+-- Idempotent additions so this file can be re-applied to an existing database.
+-- The values are written server-side from the Supabase Auth session only.
+ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS created_by_email TEXT;
 
 COMMIT;

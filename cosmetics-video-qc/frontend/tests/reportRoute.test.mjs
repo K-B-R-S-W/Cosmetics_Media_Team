@@ -7,6 +7,8 @@ import {
   mapAudioLoudness,
   extractReportWarnings,
   mapFindingRow,
+  mapVideoEvent,
+  mapVideoEvents,
 } from "../src/lib/reportMapping.js";
 
 test("formatSec returns null for null, undefined, or NaN", () => {
@@ -24,14 +26,14 @@ test("formatFindingTimestamp never falls back to 00:00 - 00:03", () => {
   assert.equal(formatFindingTimestamp(5.0, 5.0), "00:05");
 });
 
-test("mapAudioLoudness returns integrated_lufs or null, never -14.2 or voice_rms", () => {
+test("mapAudioLoudness returns lufs_integrated or null, never -14.2 or voice_rms", () => {
   // Missing or legacy audio object
   assert.equal(mapAudioLoudness(null), null);
   assert.equal(mapAudioLoudness({}), null);
   assert.equal(mapAudioLoudness({ voice_rms_dbfs: -13.5 }), null);
 
-  // When integrated_lufs is provided
-  assert.equal(mapAudioLoudness({ integrated_lufs: -10.5 }), -10.5);
+  // When the EBU R128 measurement is present
+  assert.equal(mapAudioLoudness({ lufs_integrated: -10.5 }), -10.5);
 });
 
 test("extractReportWarnings extracts warnings array cleanly", () => {
@@ -46,6 +48,34 @@ test("extractReportWarnings extracts warnings array cleanly", () => {
     extractReportWarnings({ artifacts: { warnings: sampleWarnings } }),
     sampleWarnings
   );
+});
+
+test("mapVideoEvents maps the whole-video event timeline", () => {
+  const events = [
+    {
+      start_s: 0.5,
+      end_s: 0.7,
+      event_type: "zoom_in",
+      category: "CAMERA_MOTION",
+      description: "Fast zoom-in",
+      confidence: 0.9,
+    },
+    { start_s: 5.8, end_s: 6.2, type: "flash", category: "editorial_transition", description: "White flash" },
+  ];
+  const mapped = mapVideoEvents(events);
+  assert.equal(mapped.length, 2);
+  assert.equal(mapped[0].timestamp, "00:00");
+  assert.equal(mapped[0].type, "zoom in");
+  assert.equal(mapped[0].category, "camera_motion");
+  assert.equal(mapped[1].type, "flash");
+  assert.equal(mapped[1].category, "editorial_transition");
+  assert.deepEqual(mapVideoEvents(null), []);
+  assert.deepEqual(mapVideoEvents("nope"), []);
+});
+
+test("mapVideoEvent never invents a timestamp", () => {
+  const mapped = mapVideoEvent({ type: "pan", description: "no timing" }, 0);
+  assert.equal(mapped.timestamp, null);
 });
 
 test("mapFindingRow handles null timestamps honestly without fabricating", () => {

@@ -14,6 +14,9 @@ class MusicStatus(str, Enum):
     IDENTIFIED = "identified"
     UNKNOWN = "unknown"
     PROVIDER_ERROR = "provider_error"
+    # YAMNet/TensorFlow is not available: no detection was possible at all.
+    # Never reported as "no music" or "unknown".
+    DETECTOR_DEGRADED = "detector_degraded"
 
 
 @dataclass
