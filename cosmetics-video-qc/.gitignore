@@ -27,6 +27,9 @@ node_modules/
 .next/
 backend/data/worker_heartbeat.json
 eval/out/
+# P3.3 B1: scratch logs from background harness runs (rule 13d)
+_*.out
+_*.err
 .coverage
 # one-off loudness test signals (P3.1/P3.2 scratch)
 backend/_sine.wav

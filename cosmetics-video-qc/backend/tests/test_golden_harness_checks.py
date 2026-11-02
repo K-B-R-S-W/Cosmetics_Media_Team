@@ -87,6 +87,17 @@ def test_a1_allows_a_null_timestamp_only_when_the_finding_says_unknown():
     assert any("does not say 'unknown'" in line for line in details_bad)
 
 
+def test_a1_accepts_an_evidence_status_of_unknown():
+    # P3.3 B1: the pipeline itself can declare the evidence unknown (absence finding).
+    unknown = _finding(title="Missing logo", timestamp_start=None, timestamp_end=None,
+                       evidence={"status": "unknown"})
+
+    status, details = harness.check_a1_evidence_grounding(_report(findings=[unknown]))
+
+    assert status == "PASS"
+    assert "grounded in evidence=1" in details[0]
+
+
 # --------------------------------------------------------------------------- #
 # A2
 # --------------------------------------------------------------------------- #
@@ -224,6 +235,52 @@ def test_a8_passes_when_the_audit_trail_is_saved():
 
     assert status == "PASS"
     assert "warnings=1" in details[0]
+
+
+# --------------------------------------------------------------------------- #
+# A9 (baseline: blur expectation recorded in the expected file)
+# --------------------------------------------------------------------------- #
+def test_expected_file_records_blur_notes_for_two_videos_only():
+    data = json.loads(
+        (REPO_ROOT / "eval" / "ground_truth" / "golden_expected.json").read_text(encoding="utf-8")
+    )
+    blurred = {video["file"]: video["blur"] for video in data["videos"] if "blur" in video}
+
+    assert set(blurred) == {"blur heavy.mp4", "full edited.mp4"}
+    assert blurred["blur heavy.mp4"]["expect"] == "finding"
+    assert blurred["full edited.mp4"]["expect"] == "no_must_fix_finding"
+    for entry in blurred.values():
+        assert not ({"start_s", "end_s", "times", "timestamp_s"} & set(entry)), "no blur times were given"
+
+
+def test_a9_blur_heavy_fails_until_a_blur_finding_exists():
+    video = {"file": "blur heavy.mp4", "blur": {"expect": "finding", "note": "real defect"}}
+
+    status, details = harness.check_a9_blur_expectation(_report(), video)
+
+    assert status == "FAIL"
+    assert any("no blur/focus finding" in line for line in details)
+
+    found = _report(findings=[_finding(title="Blurry footage", severity="MUST_FIX")])
+    assert harness.check_a9_blur_expectation(found, video)[0] == "PASS"
+
+
+def test_a9_full_edited_allows_the_intentional_blur_but_not_a_must_fix():
+    video = {"file": "full edited.mp4", "blur": {"expect": "no_must_fix_finding"}}
+    intentional = _report(findings=[_finding(title="Blur transition at the start", severity="RECOMMENDED")])
+    defect = _report(findings=[_finding(title="Out of focus", severity="MUST_FIX")])
+
+    assert harness.check_a9_blur_expectation(intentional, video)[0] == "PASS"
+    status, details = harness.check_a9_blur_expectation(defect, video)
+    assert status == "FAIL"
+    assert any("Must-Fix blur/focus" in line for line in details)
+
+
+def test_a9_is_info_when_no_blur_expectation_is_recorded():
+    status, details = harness.check_a9_blur_expectation(_report(), {"file": "jade_roller.mp4"})
+
+    assert status == "INFO"
+    assert "no blur expectation" in details[0]
 
 
 # --------------------------------------------------------------------------- #

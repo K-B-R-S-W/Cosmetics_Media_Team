@@ -7,7 +7,8 @@
     "check = report_only: list whether it was found; never counts as a failure.",
     "Do not change these timings without the user's approval.",
     "P3.3 Part A added the other three golden videos with duration only (measured with ffprobe) and an empty events list: no expected findings exist for them yet, so nothing is invented here.",
-    "The transcript references are picked up automatically from eval/transcripts/ (blur heavy.mp4.txt, jade_roller.mp4.txt, full edited.txt)."
+    "The transcript references are picked up automatically from eval/transcripts/ (blur heavy.mp4.txt, jade_roller.mp4.txt, full edited.txt).",
+    "P3.3 Part B1 added a blur note for two videos only, as given by the user: 'blur heavy' must produce a blur/focus finding (a real defect), and 'full edited' must NOT produce a Must-Fix blur/focus finding because the blur at 0.0 s is an intentional Gaussian Blur Transition. No times were given, so none are recorded here. camera movement and jade_roller have no blur entry (nothing was stated about them)."
   ],
   "tolerances_s": {
     "camera_event_match": 1.5,
@@ -144,7 +145,11 @@
     {
       "file": "blur heavy.mp4",
       "duration_s": 18.368,
-      "events": []
+      "events": [],
+      "blur": {
+        "expect": "finding",
+        "note": "Blurry from start to end: a real defect that must be reported."
+      }
     },
     {
       "file": "jade_roller.mp4",
@@ -154,7 +159,11 @@
     {
       "file": "full edited.mp4",
       "duration_s": 73.375,
-      "events": []
+      "events": [],
+      "blur": {
+        "expect": "no_must_fix_finding",
+        "note": "The blur at 0.0 s is an intentional Gaussian Blur Transition, not a defect."
+      }
     }
   ]
 }
