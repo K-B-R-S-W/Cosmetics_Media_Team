@@ -8,16 +8,17 @@ async function startServer(port, authConfigured) {
   const env = {
     ...process.env,
     PORT: String(port),
-    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:9",
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: "placeholder-fake-anon-key",
     SUPABASE_SERVICE_ROLE_KEY: "placeholder-fake-service-key",
   };
   if (authConfigured) {
-    env.BASIC_AUTH_USERNAME = "integration-user";
-    env.BASIC_AUTH_PASSWORD = "placeholder-integration-password";
+    env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:9";
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "placeholder-fake-anon-key";
   } else {
-    delete env.BASIC_AUTH_USERNAME;
-    delete env.BASIC_AUTH_PASSWORD;
+    // A single space (not "" and not deleted): @next/env only fills falsy values,
+    // so this keeps .env.local from supplying them while hasSupabaseAuthEnv()
+    // trims it to empty and returns 503.
+    env.NEXT_PUBLIC_SUPABASE_URL = " ";
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY = " ";
   }
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
     cwd: root,
@@ -59,22 +60,23 @@ try {
     "deployPaused", "heartbeatFreshness", "reason", "status", "timestamp", "version", "worker",
   ].sort());
 
-  assert.equal((await fetch(`http://127.0.0.1:${firstPort}/`)).status, 401);
-  assert.equal((await fetch(`http://127.0.0.1:${firstPort}/`, {
-    headers: { "x-forwarded-authorization": "Basic spoofed" },
-  })).status, 401);
-  const credentials = Buffer.from("integration-user:placeholder-integration-password").toString("base64");
-  assert.equal((await fetch(`http://127.0.0.1:${firstPort}/`, {
-    headers: { authorization: `Basic ${credentials}` },
-  })).status, 200);
+  // Signed out: pages redirect to /login, API routes return 401 JSON.
+  const page = await fetch(`http://127.0.0.1:${firstPort}/`, { redirect: "manual" });
+  assert.equal(page.status, 307);
+  assert.match(page.headers.get("location") || "", /\/login/);
+
+  const api = await fetch(`http://127.0.0.1:${firstPort}/api/analyze`, { method: "POST", redirect: "manual" });
+  assert.equal(api.status, 401);
+  assert.deepEqual(await api.json(), { error: "Authentication required" });
+
+  const login = await fetch(`http://127.0.0.1:${firstPort}/login`, { redirect: "manual" });
+  assert.equal(login.status, 200);
 } finally {
   await stopServer(configured);
 }
 
-const secondPort = 3218;
-const unconfigured = await startServer(secondPort, false);
-try {
-  assert.equal((await fetch(`http://127.0.0.1:${secondPort}/`)).status, 503);
-} finally {
-  await stopServer(unconfigured);
-}
+// The "missing Supabase env -> 503" branch cannot be exercised against a
+// production build: NEXT_PUBLIC_* values are inlined at build time. It is
+// covered by tests/middlewareAuth.test.mjs (evaluateRequest with hasEnv: false).
+
+

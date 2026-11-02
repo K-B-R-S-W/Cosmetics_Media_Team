@@ -206,11 +206,20 @@ def test_worker_supabase_heartbeat_upsert(tmp_path):
 
 
 def test_worker_storage_file_resolver(tmp_path, monkeypatch):
+    from pathlib import Path
+
     mock_db = MagicMock()
     dummy_bytes = b"fake-video-content-stream"
-    mock_db.storage.from_.return_value.download.return_value = dummy_bytes
+    seen = {}
+
+    def fake_download(key, dest_path):
+        seen["key"] = key
+        Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest_path).write_bytes(dummy_bytes)
+        return Path(dest_path)
 
     monkeypatch.setenv("WORKER_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("worker.runner.storage.download_file", fake_download)
     service = WorkerService()
     video_row = {
         "filename": "sample_cloud.mp4",
@@ -221,6 +230,7 @@ def test_worker_storage_file_resolver(tmp_path, monkeypatch):
     assert resolved is not None
     assert resolved.exists()
     assert resolved.read_bytes() == dummy_bytes
+    assert seen["key"] == "uploads/sample_cloud.mp4"
     resolved.unlink(missing_ok=True)
 
 
@@ -241,3 +251,40 @@ def test_cost_router_dynamic_budget_lookup():
     with patch("agents.rules_lookup.load_rules", return_value={"cost": {"dailySpendCap": 42.0}}):
         cr = CostRouter()
         assert cr.daily_budget_usd == 42.0
+
+
+def test_budget_blocks_new_jobs_when_exceeded(monkeypatch):
+    from worker.cost_router import CostRouter
+
+    monkeypatch.delenv("DAILY_BUDGET_USD", raising=False)
+    with patch("agents.rules_lookup.load_rules", return_value={}):
+        router = CostRouter(daily_budget_usd=1.0, persist=False)
+        # 500K input tokens on 3.1 Pro = $1.00, exactly the cap.
+        router.log_usage("job-1", "gemini", "gemini-3.1-pro-preview", input_tokens=500_000)
+
+        status = router.budget_status()
+        assert status.blocked is True
+        assert status.spent_usd == 1.0
+        assert status.remaining_usd == 0.0
+        assert "Daily budget reached" in status.message
+        assert router.can_start_job() is False
+
+
+def test_budget_allows_jobs_below_the_cap(monkeypatch):
+    from worker.cost_router import CostRouter
+
+    monkeypatch.delenv("DAILY_BUDGET_USD", raising=False)
+    with patch("agents.rules_lookup.load_rules", return_value={}):
+        router = CostRouter(daily_budget_usd=5.0, persist=False)
+        record = router.log_usage(
+            "job-2", "gemini", "gemini-3.1-pro-preview",
+            input_tokens=10_000, output_tokens=1_000,
+        )
+
+        # 10K * $2/1M + 1K * $12/1M = $0.02 + $0.012
+        assert record.estimated_cost_usd == 0.032
+        status = router.budget_status()
+        assert status.blocked is False
+        assert status.message is None
+        assert router.can_start_job() is True
+        assert router.total_cost_for_job("job-2") == 0.032

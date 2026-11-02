@@ -11,15 +11,30 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger("worker.cost_router")
 
-# Standard Rates per 1M tokens or unit
+# Standard Rates per 1M tokens or unit.
+# Gemini 3.1 Pro preview prices come from the official pricing page (Nov 2026):
+# $2.00 input / $12.00 output per 1M tokens for prompts up to 200K tokens. Our
+# prompts are far below 200K, so the higher tier is not modelled.
 PROVIDER_RATES = {
-    "gemini-3.7-flash": {"input_per_1m": 0.10, "output_per_1m": 0.40},
+    "gemini-3.1-pro-preview": {"input_per_1m": 2.00, "output_per_1m": 12.00},
+    "gemini-embedding-001": {"input_per_1m": 0.15},
     "gemini-1.5-flash": {"input_per_1m": 0.075, "output_per_1m": 0.30},
-    "groq-whisper-large-v3": {"per_audio_minute": 0.00185},
     "acrcloud": {"per_query": 0.005},
     "songfinder": {"per_query": 0.002},
     "apify": {"per_compute_unit": 0.25},
 }
+
+DEFAULT_DAILY_BUDGET_USD = 5.0
+
+
+@dataclass
+class BudgetStatus:
+    blocked: bool
+    spent_usd: float
+    budget_usd: float
+    remaining_usd: float
+    message: str | None = None
+
 
 
 @dataclass
@@ -39,8 +54,9 @@ class UsageRecord:
 class CostRouter:
     """Manages API usage tracking, ledger recording, and spending guardrails."""
 
-    def __init__(self, daily_budget_usd: float = 20.0):
+    def __init__(self, daily_budget_usd: float = DEFAULT_DAILY_BUDGET_USD, persist: bool = True):
         self._default_budget = daily_budget_usd
+        self.persist = persist
         self.records: list[UsageRecord] = []
 
     @property
@@ -54,7 +70,13 @@ class CostRouter:
                 return float(cap)
         except Exception:
             pass
-        return float(os.getenv("DAILY_BUDGET_USD", self._default_budget))
+        raw = os.getenv("DAILY_BUDGET_USD")
+        if raw:
+            try:
+                return float(raw)
+            except ValueError:
+                pass
+        return float(self._default_budget)
 
     @daily_budget_usd.setter
     def daily_budget_usd(self, val: float) -> None:
@@ -116,6 +138,7 @@ class CostRouter:
             estimated_cost_usd=cost,
         )
         self.records.append(record)
+        self._persist(record)
         logger.info(
             "Usage logged: job=%s provider=%s model=%s cost=$%.6f",
             job_id, provider, model, cost
@@ -124,3 +147,55 @@ class CostRouter:
 
     def total_cost_for_job(self, job_id: str) -> float:
         return sum(r.estimated_cost_usd for r in self.records if r.job_id == job_id)
+
+    def spend_since(self, moment: datetime) -> float:
+        """Estimated spend recorded at or after ``moment``."""
+        return sum(r.estimated_cost_usd for r in self.records if r.timestamp >= moment)
+
+    def spend_today(self) -> float:
+        start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        return self.spend_since(start)
+
+    def budget_status(self) -> BudgetStatus:
+        """Whether the daily budget still allows a new analysis."""
+        budget = self.daily_budget_usd
+        spent = round(self.spend_today(), 6)
+        remaining = round(budget - spent, 6)
+        blocked = remaining <= 0
+        message = None
+        if blocked:
+            message = (
+                f"Daily budget reached: ${spent:.2f} of ${budget:.2f} spent today. "
+                "New analyses are blocked until the budget resets or DAILY_BUDGET_USD is raised."
+            )
+        return BudgetStatus(
+            blocked=blocked,
+            spent_usd=spent,
+            budget_usd=budget,
+            remaining_usd=remaining,
+            message=message,
+        )
+
+    def can_start_job(self) -> bool:
+        return not self.budget_status().blocked
+
+    def _persist(self, record: UsageRecord) -> None:
+        """Best-effort write to usage_events so the Settings cost view has real data."""
+        if not self.persist:
+            return
+        try:
+            from db.client import get_db
+
+            get_db().table("usage_events").insert({
+                "job_id": record.job_id,
+                "provider": record.provider,
+                "model": record.model,
+                "input_tokens": record.input_tokens,
+                "output_tokens": record.output_tokens,
+                "frames_processed": record.frames_processed,
+                "audio_sec": record.audio_sec,
+                "estimated_cost_usd": record.estimated_cost_usd,
+            }).execute()
+        except Exception as exc:
+            logger.debug("usage_events write skipped: %s", type(exc).__name__)
+

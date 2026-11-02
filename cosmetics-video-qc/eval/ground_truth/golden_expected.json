@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "notes": [
+    "Ground truth for the camera-movement test video. Timings come from a whole-video Gemini review that the user confirmed (about 0.3 s precision).",
+    "check = detect: the pipeline must report a camera-motion event of the matching type within tolerances_s.camera_event_match.",
+    "check = must_not_be_camera_motion: the pipeline must NOT report any camera-motion event overlapping [start_s - margin, end_s + margin]; it may report it as a transition or effect.",
+    "check = report_only: list whether it was found; never counts as a failure.",
+    "Do not change these timings without the user's approval."
+  ],
+  "tolerances_s": {
+    "camera_event_match": 1.5,
+    "transition_exclusion_margin": 0.8
+  },
+  "videos": [
+    {
+      "file": "cosmetic lk camera movement video + edits.mp4",
+      "duration_s": 71.033,
+      "events": [
+        {
+          "index": 1,
+          "id": "zoom_in_1",
+          "type": "zoom_in",
+          "category": "camera_motion",
+          "start_s": 0.5,
+          "end_s": 0.7,
+          "check": "detect",
+          "description": "Fast zoom-in on the presenter at the start."
+        },
+        {
+          "index": 2,
+          "id": "editorial_flash_1",
+          "type": "flash_transition",
+          "category": "editorial_transition",
+          "start_s": 5.8,
+          "end_s": 6.2,
+          "check": "must_not_be_camera_motion",
+          "description": "Full-screen white flash before the '5th Place' graphic."
+        },
+        {
+          "index": 3,
+          "id": "handheld_pan_1",
+          "type": "pan",
+          "category": "camera_motion",
+          "start_s": 9.0,
+          "end_s": 11.0,
+          "check": "report_only",
+          "description": "Subtle handheld pan right then back left while the presenter reaches for the shelf."
+        },
+        {
+          "index": 4,
+          "id": "zoom_in_2",
+          "type": "zoom_in",
+          "category": "camera_motion",
+          "start_s": 11.5,
+          "end_s": 12.0,
+          "hold_until_s": 13.7,
+          "check": "detect",
+          "description": "Rapid zoom-in on the presenter and the Anua cleansing powder box; stays zoomed until 13.70."
+        },
+        {
+          "index": 5,
+          "id": "zoom_out_1",
+          "type": "zoom_out",
+          "category": "camera_motion",
+          "start_s": 13.7,
+          "end_s": 14.0,
+          "check": "detect",
+          "description": "Quick zoom-out to the medium framing as the face mask graphic appears."
+        },
+        {
+          "index": 6,
+          "id": "hard_cut_4th_place",
+          "type": "hard_cut",
+          "category": "editorial_transition",
+          "start_s": 21.5,
+          "end_s": 21.7,
+          "check": "must_not_be_camera_motion",
+          "description": "Hard cut to a new shelf near the door for '4th Place'."
+        },
+        {
+          "index": 7,
+          "id": "jump_cut_3rd_place",
+          "type": "jump_cut",
+          "category": "editorial_transition",
+          "start_s": 27.5,
+          "end_s": 27.7,
+          "check": "must_not_be_camera_motion",
+          "description": "Jump cut in the same location introducing '3rd Place'."
+        },
+        {
+          "index": 8,
+          "id": "handheld_tilt_1",
+          "type": "tilt",
+          "category": "camera_motion",
+          "start_s": 28.5,
+          "end_s": 31.0,
+          "check": "report_only",
+          "description": "Slight tilt up then down as the presenter reaches the top shelf for the Garnier bottle."
+        },
+        {
+          "index": 9,
+          "id": "hard_cut_2nd_place",
+          "type": "hard_cut",
+          "category": "editorial_transition",
+          "start_s": 39.5,
+          "end_s": 39.7,
+          "check": "must_not_be_camera_motion",
+          "description": "Hard cut to a new shelf aisle for '2nd Place'."
+        },
+        {
+          "index": 10,
+          "id": "hard_cut_1st_place",
+          "type": "hard_cut",
+          "category": "editorial_transition",
+          "start_s": 46.8,
+          "end_s": 47.0,
+          "check": "must_not_be_camera_motion",
+          "description": "Hard cut to a new shelf section for '1st Place'."
+        },
+        {
+          "index": 11,
+          "id": "glitch_transition_1",
+          "type": "glitch_transition",
+          "category": "editorial_transition",
+          "start_s": 58.5,
+          "end_s": 59.3,
+          "check": "must_not_be_camera_motion",
+          "description": "Horizontal RGB glitch/static transition between the CeraVe pitch and the outro."
+        },
+        {
+          "index": 12,
+          "id": "fade_to_black_1",
+          "type": "fade_out",
+          "category": "editorial_transition",
+          "start_s": 67.3,
+          "end_s": 68.0,
+          "check": "must_not_be_camera_motion",
+          "description": "Fade to black before the Cosmetics.lk end-screen logo card."
+        }
+      ]
+    }
+  ]
+}

@@ -1,22 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { constantTimeEqual, isPublicPath, parseBasicAuthorization } from "../src/lib/basicAuth.js";
 import { mapStageNameToIndex } from "../src/lib/analyzerStages.js";
 import { ADMIN_HEADER, authorizeAdminRequest, consumeAdminAuthAttempt, constantTimeEqual as constantTimeAdminEqual } from "../src/lib/adminAuth.js";
-
-test("basic auth parses only the first colon", () => {
-  const token = Buffer.from("admin:p:a:ss").toString("base64");
-  assert.deepEqual(parseBasicAuthorization(`Basic ${token}`), { username: "admin", password: "p:a:ss" });
-  assert.equal(constantTimeEqual("same", "same"), true);
-  assert.equal(constantTimeEqual("same", "different"), false);
-});
-
-test("only exact health and framework assets bypass auth", () => {
-  assert.equal(isPublicPath("/api/health"), true);
-  assert.equal(isPublicPath("/api/health/private"), false);
-  assert.equal(isPublicPath("/_next/static/a.js"), true);
-});
 
 test("admin authorization uses one header and handles different lengths", () => {
   assert.equal(ADMIN_HEADER, "x-admin-key");

@@ -1,11 +1,10 @@
 """
 config/api_keys.py
 
-Multi-account fallback pools for free-tier API keys.
+Multi-account fallback pools for provider API keys.
 
-Each provider (Gemini, Groq) can have up to 5 keys configured via env vars:
+Each provider can have up to 5 keys configured via env vars:
     GEMINI_API_KEY_1 .. GEMINI_API_KEY_5
-    GROQ_API_KEY_1   .. GROQ_API_KEY_5
 
 The pool round-robins across keys. On a 429 / rate-limit error, the failing
 key is put on a short cooldown so the pool skips it for a while. On what
@@ -92,4 +91,3 @@ def _load_keys(prefix: str, count: int = 5) -> list[str]:
 
 # Singleton pools, built once at import time from environment variables.
 GEMINI_POOL = KeyPool(_load_keys("GEMINI_API_KEY"), name="gemini")
-GROQ_POOL = KeyPool(_load_keys("GROQ_API_KEY"), name="groq")

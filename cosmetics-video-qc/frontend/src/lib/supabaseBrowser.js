@@ -1,7 +1,11 @@
-import { createClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 
 let browserClient = null;
 
+/**
+ * Cookie-based browser client (@supabase/ssr) so the session is shared with the
+ * server: middleware, route handlers and server components all read the same user.
+ */
 export function getBrowserSupabase() {
   if (browserClient) return browserClient;
 
@@ -12,6 +16,7 @@ export function getBrowserSupabase() {
     return null;
   }
 
-  browserClient = createClient(supabaseUrl, supabaseAnonKey);
+  browserClient = createBrowserClient(supabaseUrl, supabaseAnonKey);
   return browserClient;
 }
+

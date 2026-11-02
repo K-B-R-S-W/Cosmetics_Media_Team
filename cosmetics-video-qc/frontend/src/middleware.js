@@ -1,25 +1,47 @@
 import { NextResponse } from "next/server";
-import { constantTimeEqual, isPublicPath, parseBasicAuthorization } from "@/lib/basicAuth";
+import {
+  createMiddlewareSupabase,
+  evaluateRequest,
+  hasSupabaseAuthEnv,
+  isPublicPath,
+  resolveMiddlewareUser,
+} from "@/lib/supabaseAuthMiddleware";
 
-export function middleware(request) {
-  if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next();
+export async function middleware(request) {
+  const { pathname, search } = request.nextUrl;
 
-  const expectedUser = process.env.BASIC_AUTH_USERNAME;
-  const expectedPassword = process.env.BASIC_AUTH_PASSWORD;
-  if (!expectedUser || !expectedPassword) {
-    return new NextResponse("Application authentication is not configured", { status: 503 });
+  if (isPublicPath(pathname)) return NextResponse.next();
+
+  if (!hasSupabaseAuthEnv()) {
+    return NextResponse.json({ error: "Authentication is not configured" }, { status: 503 });
   }
 
-  const credentials = parseBasicAuthorization(request.headers.get("authorization"));
-  if (credentials
-      && constantTimeEqual(credentials.username, expectedUser)
-      && constantTimeEqual(credentials.password, expectedPassword)) {
-    return NextResponse.next();
-  }
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Cosmetics Video QC", charset="UTF-8"' },
+  let response = NextResponse.next({ request });
+  const setCookies = (cookiesToSet) => {
+    cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+    response = NextResponse.next({ request });
+    cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+  };
+
+  // getUser() (never getSession): a user deleted in the dashboard is rejected at once.
+  const user = await resolveMiddlewareUser(request, {
+    createClient: (incoming) => createMiddlewareSupabase(incoming, setCookies),
   });
+
+  const decision = evaluateRequest({ pathname, search, user, hasEnv: true });
+
+  if (decision.type === "next") return response;
+
+  if (decision.type === "json") {
+    return NextResponse.json(decision.body, { status: decision.status });
+  }
+
+  const redirect = NextResponse.redirect(new URL(decision.to, request.url));
+  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  return redirect;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.png|Favicon.png|icon.png).*)"],
+};
+
