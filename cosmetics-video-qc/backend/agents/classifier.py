@@ -30,6 +30,9 @@ CLASSIFIER_THRESHOLD = float(os.getenv("CLASSIFIER_CONFIDENCE_THRESHOLD", "0.70"
 INVALID_SHAPE_WARNING = "classifier_response_invalid_shape"
 # Keys the prompt asks for; a dict with none of them is a wrong shape.
 EXPECTED_KEYS = ("content_type", "product_category", "creative_format", "confidence")
+# P3.3 B2: the raw response is logged (first 200 chars + its JSON type) so a bad
+# shape can be diagnosed later. Keys and request bodies are never logged.
+RAW_RESPONSE_LOG_CHARS = 200
 
 # Load prompt once at import time — prompt is a content edit, not a code change
 _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
@@ -60,6 +63,44 @@ def _confidence(value) -> float | None:
     return max(0.0, min(1.0, number))
 
 
+def _json_type(value) -> str:
+    """The JSON type name of a parsed response (object/array/string/...)."""
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "null" if value is None else type(value).__name__
+
+
+def _has_usable_shape(result) -> bool:
+    """A dict with at least one of the keys the prompt asks for (P3.3 B1)."""
+    return isinstance(result, dict) and any(key in result for key in EXPECTED_KEYS)
+
+
+def _log_invalid_shape(result, attempt: int) -> None:
+    """Log only the first 200 characters and the JSON type - never keys or bodies."""
+    logger.warning(
+        "Classification returned an unusable response (json_type=%s, attempt=%d, "
+        "first %d chars=%r)",
+        _json_type(result),
+        attempt,
+        RAW_RESPONSE_LOG_CHARS,
+        str(result)[:RAW_RESPONSE_LOG_CHARS],
+    )
+
+
+def _call_classifier(prompt: str, keyframes: list[dict], video):
+    if video is not None:
+        return call_gemini(prompt, video=video, stage="vision")
+    return call_gemini(prompt, images=_load_images(keyframes), stage="vision")
+
+
 def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     keyframes: [{"timestamp_sec": float, "path": str}, ...]
@@ -79,27 +120,25 @@ def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
 
-    if video is not None:
-        result = call_gemini(prompt, video=video, stage="vision")
-    else:
-        result = call_gemini(prompt, images=_load_images(keyframes), stage="vision")
-
-    if not isinstance(result, dict) or not any(key in result for key in EXPECTED_KEYS):
-        # Fail closed (P3.3 B1): the default is kept but it is flagged — no
-        # confidence is invented and the warning degrades the report.
-        logger.warning(
-            "Classification returned an unusable response shape (%s)", type(result).__name__
-        )
-        return {
-            "content_type": "product",
-            "product_category": "general",
-            "creative_format": "ugc_review",
-            "confidence": None,
-            "reasoning": "Classification unavailable — the response shape was unusable; defaulted to product",
-            "needs_manual_review": True,
-            "warnings": [INVALID_SHAPE_WARNING],
-            "degraded": True,
-        }
+    result = _call_classifier(prompt, keyframes, video)
+    if not _has_usable_shape(result):
+        # P3.3 B2: one retry, and only for a wrong shape (never for an error).
+        _log_invalid_shape(result, attempt=1)
+        result = _call_classifier(prompt, keyframes, video)
+        if not _has_usable_shape(result):
+            _log_invalid_shape(result, attempt=2)
+            # Fail closed (P3.3 B1): the default is kept but it is flagged — no
+            # confidence is invented and the warning degrades the report.
+            return {
+                "content_type": "product",
+                "product_category": "general",
+                "creative_format": "ugc_review",
+                "confidence": None,
+                "reasoning": "Classification unavailable — the response shape was unusable; defaulted to product",
+                "needs_manual_review": True,
+                "warnings": [INVALID_SHAPE_WARNING],
+                "degraded": True,
+            }
 
     content_type = str(result.get("content_type") or "other").lower().strip()
     if content_type not in VALID_TYPES:
