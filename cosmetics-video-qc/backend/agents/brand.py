@@ -9,10 +9,12 @@ Price comparison normalisation (from design/02):
     re.sub(r'[Rs.,\s]', '', value) before comparing digits —
     "Rs. 3,990" and "Rs.3990" must compare equal.
 
-Output: {"findings": [...]}
+Output: {"findings": [...], "warnings": [...]}. A response whose shape we cannot use is
+a warning (``brand_response_invalid_shape``), never a silent empty list (P3.3 B1).
 """
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -20,8 +22,12 @@ from PIL import Image
 
 from agents.base import call_gemini
 
+logger = logging.getLogger("agents.brand")
+
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "brand_prompt.txt"
 _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
+
+INVALID_SHAPE_WARNING = "brand_response_invalid_shape"
 
 
 def _load_images(keyframes: list[dict]) -> list:
@@ -37,6 +43,15 @@ def _load_images(keyframes: list[dict]) -> list:
 def _normalise_price(value: str) -> str:
     """Strip Rs., commas, spaces — compare digits only."""
     return re.sub(r"[Rs.,\s]", "", str(value))
+
+
+def _extract_findings(result) -> tuple[list | None, str | None]:
+    """Return (raw_findings, warning). A warning means the shape was unusable."""
+    if isinstance(result, list):
+        return result, None
+    if isinstance(result, dict) and isinstance(result.get("findings"), list):
+        return result["findings"], None
+    return None, INVALID_SHAPE_WARNING
 
 
 def _normalise_findings(raw_findings: list) -> list:
@@ -88,6 +103,13 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None
         result = call_gemini(prompt, video=video, stage="vision")
     else:
         result = call_gemini(prompt, images=images, stage="vision")
-    findings = _normalise_findings(result.get("findings", []))
 
-    return {"findings": findings}
+    raw_findings, warning = _extract_findings(result)
+    if warning is not None:
+        # Fail closed: warn instead of returning an empty list silently (P3.3 B1).
+        logger.warning(
+            "Brand review returned an unusable response shape (%s)", type(result).__name__
+        )
+        return {"findings": [], "warnings": [warning]}
+
+    return {"findings": _normalise_findings(raw_findings), "warnings": []}
