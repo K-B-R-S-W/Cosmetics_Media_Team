@@ -104,3 +104,42 @@ test("mapFindingRow handles null timestamps honestly without fabricating", () =>
   const mapped2 = mapFindingRow(rowWithValidTs, 1);
   assert.equal(mapped2.timestamp, "00:03 - 00:05");
 });
+
+test("mapFindingRow shows 'unknown' when the backend could not ground the evidence", () => {
+  // P3.3 B1 (A1/A2): timestamp outside the video, or an absence finding with no frame.
+  const outOfRange = mapFindingRow({
+    id: "f-3",
+    title: "Face obscured",
+    severity: "MUST_FIX",
+    category: "visual",
+    timestamp_start: 110.0,
+    timestamp_end: null,
+    evidence: { status: "unknown" },
+  }, 2);
+  assert.equal(outOfRange.timestamp, "unknown");
+  assert.equal(outOfRange.evidenceStatus, "unknown");
+
+  const absence = mapFindingRow({
+    id: "f-4",
+    title: "Missing logo",
+    severity: "RECOMMENDED",
+    category: "brand",
+    timestamp_start: null,
+    timestamp_end: null,
+    evidence: { status: "unknown" },
+  }, 3);
+  assert.equal(absence.timestamp, "unknown");
+  assert.notEqual(absence.timestamp, "Whole video");
+
+  const grounded = mapFindingRow({
+    id: "f-5",
+    title: "Face obscured",
+    severity: "RECOMMENDED",
+    category: "visual",
+    timestamp_start: 6.0,
+    timestamp_end: 7.0,
+    evidence: { status: "frame", frame: { timestamp_sec: 6.0, path: "frames/evidence_6.00.jpg" } },
+  }, 4);
+  assert.equal(grounded.timestamp, "00:06 - 00:07");
+  assert.equal(grounded.evidenceStatus, "frame");
+});

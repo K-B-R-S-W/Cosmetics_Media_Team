@@ -76,13 +76,64 @@ class JobContext:
 # --------------------------------------------------------------------------- #
 CONFIRM_WINDOW_SEC = 1.0          # Gemini camera event within +/-1 s confirms OpenCV
 EDITORIAL_OVERLAP_RATIO = 0.5     # OpenCV event mostly inside a transition -> dropped
+# P3.3 B1: an unconfirmed Gemini camera event this long is not a camera move; the
+# last camera report had 0.0-6.2 s zoom_out and 60.1-68.5 s zoom_in that were not.
+MAX_UNCONFIRMED_CAMERA_SEC = 2.0
 # Warnings that also mean "this report is degraded" (in addition to *_failure).
-DEGRADING_WARNING_TYPES = {"degraded_snapshots_only", "detector_degraded", "video_events_failure"}
+DEGRADING_WARNING_TYPES = {
+    "degraded_snapshots_only",
+    "detector_degraded",
+    "video_events_failure",
+    # P3.3 B1: a wrong-shape visual response must degrade the report, not be ignored.
+    "visual_response_invalid_shape",
+}
+
+
+def _record_agent_warnings(
+    artifacts: dict[str, Any],
+    agent: str,
+    stage: str,
+    warnings: Any,
+    message: str,
+) -> None:
+    """Copy an agent's own warning list into artifacts["warnings"] (P3.3 B1)."""
+    for warning in warnings or []:
+        artifacts.setdefault("warnings", []).append({
+            "agent": agent,
+            "stage": stage,
+            "warning_type": str(warning),
+            "message": message,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
 
 
 def _is_degrading_warning(warning: dict[str, Any]) -> bool:
     warning_type = str(warning.get("warning_type") or "")
-    return warning_type.endswith("_failure") or warning_type in DEGRADING_WARNING_TYPES
+    # P3.3 B1: a wrong-shape agent response (*_invalid_shape) degrades like a failure.
+    return (
+        warning_type.endswith("_failure")
+        or warning_type.endswith("_invalid_shape")
+        or warning_type in DEGRADING_WARNING_TYPES
+    )
+
+
+def _segment_covers_timestamp(segment: dict[str, Any], timestamp: float) -> bool:
+    """True when a transcript segment covers the timestamp (with a small slack)."""
+    try:
+        start = float(segment.get("start"))
+        end = float(segment.get("end"))
+    except (TypeError, ValueError):
+        return False
+    return start - 0.5 <= timestamp <= end + 0.5
+
+
+def _has_transcript_evidence(evidence: dict[str, Any]) -> bool:
+    """True when the finding already points at a transcript segment (A1 evidence id)."""
+    for key in ("segments", "transcript_segments", "segment", "transcript_segment"):
+        value = evidence.get(key)
+        if isinstance(value, (list, dict)) and value:
+            return True
+    return False
 
 
 def _overlap_seconds(a_start: float, a_end: float, b_start: float, b_end: float) -> float:
@@ -101,7 +152,10 @@ def merge_video_events(
       the same type confirms it (confirmed_by "gemini"); OpenCV timing is kept and
       the Gemini duplicate is not added.
     * A Gemini camera_motion event with no OpenCV counterpart is kept with source
-      "gemini" and unconfirmed_by_opencv=True (framing changes across a cut).
+      "gemini" and unconfirmed_by_opencv=True (framing changes across a cut), unless it
+      is longer than MAX_UNCONFIRMED_CAMERA_SEC or more than EDITORIAL_OVERLAP_RATIO of
+      it sits inside a Gemini editorial_transition — then it is dropped and recorded
+      (P3.3 B1: those are cuts/transitions, not camera moves).
     * Gemini editorial_transition / effect events are kept unchanged.
     * An OpenCV camera event overlapped by a Gemini editorial_transition for more
       than EDITORIAL_OVERLAP_RATIO of its length is dropped and recorded.
@@ -155,6 +209,27 @@ def merge_video_events(
             if "gemini" not in counterpart.confirmed_by:
                 counterpart.confirmed_by.append("gemini")
             continue
+
+        start = float(getattr(gemini_event, "start_sec", 0.0))
+        end = float(getattr(gemini_event, "end_sec", start))
+        length = max(1e-6, end - start)
+        if length > MAX_UNCONFIRMED_CAMERA_SEC:
+            warnings.append(
+                f"gemini {gemini_event.event_type} {start:.2f}-{end:.2f}s dropped: "
+                f"unconfirmed by OpenCV and longer than {MAX_UNCONFIRMED_CAMERA_SEC:.1f}s"
+            )
+            continue
+        covered = sum(
+            _overlap_seconds(start, end, float(t.start_sec), float(t.end_sec))
+            for t in editorial
+        )
+        if covered / length > EDITORIAL_OVERLAP_RATIO:
+            warnings.append(
+                f"gemini {gemini_event.event_type} {start:.2f}-{end:.2f}s dropped: "
+                f"unconfirmed by OpenCV and overlaps an editorial transition"
+            )
+            continue
+
         gemini_event.source = "gemini"
         gemini_event.unconfirmed_by_opencv = True
         merged.append(gemini_event)
@@ -469,7 +544,16 @@ class AnalysisOrchestrator:
 
         try:
             result = classify(keyframes, transcript, video=video)
-            logger.info("Job %s classified as '%s' (confidence: %.2f)", ctx.job_id, result.get("content_type"), result.get("confidence", 0.0))
+            _record_agent_warnings(
+                artifacts, "classifier", "classification", result.get("warnings"),
+                "The classifier response had an unusable shape; the default 'product' was used.",
+            )
+            logger.info(
+                "Job %s classified as '%s' (confidence: %s)",
+                ctx.job_id,
+                result.get("content_type"),
+                "unknown" if result.get("confidence") is None else f"{result['confidence']:.2f}",
+            )
             return result
         except Exception as e:
             status = http_status(e)
@@ -550,7 +634,12 @@ class AnalysisOrchestrator:
             artifacts.setdefault("warnings", []).append({
                 "agent": "video_events",
                 "stage": "vision_events",
-                "warning_type": "opencv_event_dropped",
+                # P3.3 B1: say which side was dropped (OpenCV interval or Gemini event).
+                "warning_type": (
+                    "gemini_event_dropped"
+                    if str(warning).startswith("gemini")
+                    else "opencv_event_dropped"
+                ),
                 "message": str(warning),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
@@ -624,6 +713,10 @@ class AnalysisOrchestrator:
         content_type = artifacts.get("classification", {}).get("content_type", "product")
         try:
             audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
+            _record_agent_warnings(
+                artifacts, "audio", "qc_judge", audio_res.get("warnings"),
+                "The audio review response had an unusable shape; no audio findings were used.",
+            )
             for finding in audio_res.get("findings", []):
                 finding.setdefault("category", "audio")
                 raw_findings.append(finding)
@@ -661,6 +754,10 @@ class AnalysisOrchestrator:
         if rules is not None:
             try:
                 brand_res = review_brand(keyframes, transcript_text, rules, video=video)
+                _record_agent_warnings(
+                    artifacts, "brand", "qc_judge", brand_res.get("warnings"),
+                    "The brand review response had an unusable shape; no brand findings were used.",
+                )
                 for finding in brand_res.get("findings", []):
                     finding["category"] = "brand"
                     raw_findings.append(finding)
@@ -688,27 +785,118 @@ class AnalysisOrchestrator:
             classification=artifacts.get("classification", {})
         )
         qc_report["items"] = qc_report.get("findings", [])
-        self._attach_evidence_frames(ctx, qc_report["items"])
+        _record_agent_warnings(
+            artifacts, "judge", "qc_judge", qc_report.get("warnings"),
+            "The QC judge got an unusable findings shape; nothing was judged.",
+        )
+        self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
         return qc_report
 
-    def _attach_evidence_frames(self, ctx: JobContext, findings: list[dict[str, Any]]) -> None:
+    def _attach_evidence_frames(
+        self,
+        ctx: JobContext,
+        findings: list[dict[str, Any]],
+        artifacts: dict[str, Any] | None = None,
+    ) -> None:
         """Attach a real extracted frame at each finding's timestamp (P3.2 step 8).
+
+        P3.3 B1 (A1/A2):
+        * a timestamp outside 0..duration is dropped (timestamp null, evidence_status
+          "unknown") and a warning names the finding;
+        * a finding with neither a frame id nor a transcript segment id is also
+          "unknown" — evidence is never invented, in particular for absence findings
+          such as a missing logo or CTA (there is nothing to photograph).
 
         A finding whose frame cannot be produced keeps whatever evidence it had;
         no fake path is ever attached.
         """
+        preprocessor = (artifacts or {}).get("preprocessor") or {}
+        duration = preprocessor.get("duration_sec")
+        try:
+            duration = float(duration) if duration is not None else None
+        except (TypeError, ValueError):
+            duration = None
+        segments = [
+            segment for segment in ((artifacts or {}).get("audio") or {}).get("segments") or []
+            if isinstance(segment, dict)
+        ]
+
         for finding in findings:
+            evidence = dict(finding.get("evidence") or {})
             start = finding.get("timestamp_start")
             if start is None:
+                # Absence finding: no timestamp to show, so nothing is invented.
+                evidence["status"] = "unknown"
+                finding["evidence"] = evidence
                 continue
             try:
-                frame_path = extract_frame_at(ctx.video_path, float(start))
-            except Exception as exc:
-                logger.warning("Evidence frame extraction failed at %.2fs: %s", float(start), exc)
+                start = float(start)
+            except (TypeError, ValueError):
+                self._mark_evidence_unknown(finding, evidence, artifacts, "its timestamp is not a number")
                 continue
-            evidence = dict(finding.get("evidence") or {})
-            evidence["frame"] = {"timestamp_sec": float(start), "path": frame_path}
-            finding["evidence"] = evidence
+
+            if duration is not None and not (0.0 <= start <= duration):
+                self._mark_evidence_unknown(
+                    finding, evidence, artifacts,
+                    f"timestamp {start:.2f}s is outside 0..{duration:.2f}s",
+                )
+                continue
+
+            covering = [
+                segment for segment in segments if _segment_covers_timestamp(segment, start)
+            ]
+            try:
+                frame_path = extract_frame_at(ctx.video_path, start)
+            except Exception as exc:
+                logger.warning("Evidence frame extraction failed at %.2fs: %s", start, exc)
+                frame_path = None
+
+            if frame_path is not None:
+                evidence["frame"] = {"timestamp_sec": start, "path": frame_path}
+                evidence["status"] = "frame"
+                finding["evidence"] = evidence
+                continue
+
+            if covering:
+                # The transcript segment is real evidence that covers this timestamp.
+                evidence.setdefault("segments", covering)
+                evidence["status"] = "segment"
+                finding["evidence"] = evidence
+                continue
+
+            if _has_transcript_evidence(evidence):
+                evidence["status"] = "segment"
+                finding["evidence"] = evidence
+                continue
+
+            self._mark_evidence_unknown(
+                finding, evidence, artifacts,
+                f"no evidence frame and no transcript segment at {start:.2f}s",
+            )
+
+    @staticmethod
+    def _mark_evidence_unknown(
+        finding: dict[str, Any],
+        evidence: dict[str, Any],
+        artifacts: dict[str, Any] | None,
+        reason: str,
+    ) -> None:
+        """Null the timestamp, flag the evidence "unknown" and record a warning."""
+        title = str(finding.get("title") or finding.get("id") or "finding")
+        finding["timestamp_start"] = None
+        finding["timestamp_end"] = None
+        evidence.pop("frame", None)
+        evidence["status"] = "unknown"
+        finding["evidence"] = evidence
+        if artifacts is None:
+            return
+        artifacts.setdefault("warnings", []).append({
+            "agent": "evidence",
+            "stage": "qc_judge",
+            "warning_type": "evidence_unknown",
+            "message": f"Finding {title!r}: {reason}; timestamp and evidence marked unknown.",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
 
     def _run_intelligence_layer(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         sha256 = ""
@@ -725,6 +913,10 @@ class AnalysisOrchestrator:
         presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
         video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
         narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text, video=video)
+        _record_agent_warnings(
+            artifacts, "narrative", "intelligence", narrative.get("warnings"),
+            "The narrative extraction response had an unusable shape; no features were used.",
+        )
 
         content_type = class_res.get("content_type", "product")
         product_cat = class_res.get("product_category", "general")

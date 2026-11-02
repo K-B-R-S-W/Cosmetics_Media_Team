@@ -749,7 +749,8 @@ export default function AnalyzerPage() {
                             {f.severity}
                           </span>
                           <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                            {f.timestamp || "Whole video"}
+                            {f.timestamp
+                              || (String(f?.evidence?.status || "").toLowerCase() === "unknown" ? "unknown" : "Whole video")}
                           </span>
                         </div>
                         <span className={`badge ${f.category?.toLowerCase()}`} style={{ fontSize: "10px", padding: "2px 8px" }}>
