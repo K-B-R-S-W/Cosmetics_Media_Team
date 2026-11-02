@@ -178,6 +178,9 @@ class MotionAnalysisTask:
         self.focus_intervals: list[Any] = []
         self.error: str | None = None
         self.seconds = 0.0
+        # P3.3 A4 instrumentation: wall vs CPU seconds shows CPU starvation
+        # (contention with ffmpeg / YAMNet) instead of slow OpenCV code.
+        self.cpu_seconds = 0.0
         self._thread = threading.Thread(target=self._run, name="opencv-motion", daemon=True)
 
     def start(self) -> "MotionAnalysisTask":
@@ -186,6 +189,7 @@ class MotionAnalysisTask:
 
     def _run(self) -> None:
         started = time.perf_counter()
+        cpu_started = time.process_time()
         try:
             self.camera_intervals, self.focus_intervals = analyze_camera_and_focus_opencv(self.video_path)
         except Exception as exc:
@@ -193,6 +197,7 @@ class MotionAnalysisTask:
             logger.warning("OpenCV motion analysis failed: %s", self.error)
         finally:
             self.seconds = time.perf_counter() - started
+            self.cpu_seconds = time.process_time() - cpu_started
 
     def join(self) -> "MotionAnalysisTask":
         if self._thread.is_alive():
@@ -331,10 +336,11 @@ class AnalysisOrchestrator:
         motion = ctx.motion_task
         total_seconds = time.perf_counter() - job_started
         logger.info(
-            "Job %s timings: total=%.1fs opencv=%.1fs stage_seconds=%s status=%s",
+            "Job %s timings: total=%.1fs opencv=%.1fs opencv_cpu=%.1fs stage_seconds=%s status=%s",
             ctx.job_id,
             total_seconds,
             motion.seconds if motion else 0.0,
+            getattr(motion, "cpu_seconds", 0.0) if motion else 0.0,
             {name: round(value, 1) for name, value in timings.items()},
             job_status,
         )
@@ -347,12 +353,18 @@ class AnalysisOrchestrator:
         The upload happens before the first vision stage so every Gemini review
         (classification, events, visual, brand, narrative) sees the whole video.
         """
+        upload_started = time.perf_counter()
         try:
             ctx.video_ref = upload_video(ctx.video_path)
             logger.info("Uploaded video to the Gemini Files API for job %s", ctx.job_id)
         except Exception as exc:
             ctx.video_ref = None
-            logger.warning("Whole-video upload failed; using keyframes only: %s", exc)
+            logger.warning(
+                "Whole-video upload failed (%s%s); using keyframes only: %s",
+                type(exc).__name__,
+                f", http_status={http_status(exc)}" if http_status(exc) is not None else "",
+                exc,
+            )
             artifacts.setdefault("warnings", []).append({
                 "agent": "vision",
                 "stage": "video_upload",
@@ -360,6 +372,10 @@ class AnalysisOrchestrator:
                 "message": "Whole-video upload failed; the review used keyframes only.",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
+        finally:
+            # P3.3 A4 instrumentation: upload seconds are outside the stage
+            # timings, so the harness needs them to account for the job total.
+            logger.info("Files API upload: seconds=%.2f", time.perf_counter() - upload_started)
 
     def _run_preprocessing(self, ctx: JobContext) -> dict[str, Any]:
         keyframes = []
@@ -561,7 +577,11 @@ class AnalysisOrchestrator:
                 if video is None:
                     parsed_events = EventExtractor.parse_visual_response(res)
         except Exception as e:
-            logger.warning("Multimodal vision analysis skipped or failed: %s", e)
+            logger.warning(
+                "Multimodal vision analysis skipped or failed (%s%s)",
+                type(e).__name__,
+                f", http_status={http_status(e)}" if http_status(e) is not None else "",
+            )
             artifacts.setdefault("warnings", []).append({
                 "agent": "visual",
                 "stage": "vision_events",
@@ -608,7 +628,12 @@ class AnalysisOrchestrator:
                 finding.setdefault("category", "audio")
                 raw_findings.append(finding)
         except Exception as e:
-            logger.warning("Audio QC review skipped or failed: %s", e)
+            # P3.3 A4 instrumentation: class + HTTP status only (never the body).
+            logger.warning(
+                "Audio QC review skipped or failed (%s%s)",
+                type(e).__name__,
+                f", http_status={http_status(e)}" if http_status(e) is not None else "",
+            )
             artifacts.setdefault("warnings", []).append({
                 "agent": "audio",
                 "stage": "qc_judge",
@@ -640,7 +665,11 @@ class AnalysisOrchestrator:
                     finding["category"] = "brand"
                     raw_findings.append(finding)
             except Exception as e:
-                logger.warning("Brand compliance review skipped or failed: %s", e)
+                logger.warning(
+                    "Brand compliance review skipped or failed (%s%s)",
+                    type(e).__name__,
+                    f", http_status={http_status(e)}" if http_status(e) is not None else "",
+                )
                 artifacts.setdefault("warnings", []).append({
                     "agent": "brand",
                     "stage": "qc_judge",

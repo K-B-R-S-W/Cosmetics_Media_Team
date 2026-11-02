@@ -14,6 +14,9 @@ Usage
     python eval/run_golden.py --keep       # keep the videos/reports/findings rows
     python eval/run_golden.py --dry-run    # validate the expected file only
     python eval/run_golden.py --video "blur heavy.mp4"
+    python eval/run_golden.py --repeat 2   # run every video twice (costs money)
+    python eval/run_golden.py --opencv-alone   # measure OpenCV without the pipeline
+    python eval/run_golden.py --no-frontend    # skip the Analyzer-page test row
 
 Schema notes (expected file)
 ----------------------------
@@ -78,6 +81,32 @@ Checks
     extracted frame or transcript segment.
 (d) loudness present and labelled LUFS (fails until Part B adds EBU R128).
 (e) the report is not silently "completed" when a stage failed.
+
+P3.3 Part A checks (structural, no new ground truth)
+----------------------------------------------------
+A1 evidence grounding: every finding has evidence (frame or transcript segment)
+   and its timestamp comes from it; a null timestamp is allowed only when the
+   finding itself says "unknown".
+A2 timestamp/frame: every finding timestamp is inside 0..duration and its
+   evidence frame exists on disk.
+A3 transcript uncertainty: no Must-Fix finding rests only on a low-confidence or
+   [inaudible] transcript segment.
+A4 CTA: exactly one reconciled CTA verdict; conflicting statements must lower
+   the confidence and say so.
+A5 fail closed: a mocked malformed Gemini response (never a live call) must
+   produce a warning and a "degraded" report, with no invented confidence.
+A6 brand/catalog: product names normalise against ``backend/rules.json`` and a
+   spelling variant must not produce a "wrong product" finding.
+A7 API/UI honesty: the report the API serves states unknown / not measured /
+   degraded honestly; the Analyzer page is covered by the frontend tests.
+A8 audit trail: the saved report carries model per stage, prompt version,
+   warnings and stage timings.
+
+A3 (blur, measure only) prints the median/minimum Laplacian variance of the
+extracted keyframes and the report's current blur/focus statement.
+A4 (latency, measure only) prints the job accounting (stage sum vs total, Files
+API upload, Supabase writes, the rest), what each stage did, OpenCV in the job
+vs alone, and the retry/rate-limit evidence from the log.
 """
 
 from __future__ import annotations
@@ -87,6 +116,8 @@ import json
 import math
 import os
 import re
+import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -111,6 +142,20 @@ TRANSCRIPT_MATCH_SLACK_SEC = 0.5
 
 VALID_CHECKS = {"detect", "must_not_be_camera_motion", "report_only"}
 CAMERA_CATEGORIES = {"camera_motion", "camera", "motion"}
+
+# --- P3.3 Part A constants ------------------------------------------------ #
+# A finding timestamp must equal the evidence frame timestamp this closely.
+EVIDENCE_FRAME_TS_TOLERANCE_SEC = 0.05
+# A "weak" transcript segment cannot prove a Must-Fix finding on its own.
+WEAK_SEGMENT_CONFIDENCE = {"low", "very_low", "none"}
+INAUDIBLE_MARKER = "[inaudible]"
+# Words in the finding text that explicitly mark an unknown timestamp.
+UNKNOWN_MARKERS = ("unknown", "cannot tell", "not known")
+CTA_PATTERN = re.compile(r"\bcta\b|call[-\s]?to[-\s]?action", re.IGNORECASE)
+WRONG_PRODUCT_PATTERN = re.compile(r"wrong product|incorrect product|product mismatch", re.IGNORECASE)
+# Fuzzy match used to decide whether a "wrong product" finding names a product
+# that is actually in rules.json (i.e. the finding came from a spelling variant).
+PRODUCT_NAME_MATCH_RATIO = 0.85
 
 
 # --------------------------------------------------------------------------- #
@@ -508,6 +553,940 @@ def check_report_status(report: dict) -> tuple[str, list[str]]:
     return "PASS", details
 
 
+# --------------------------------------------------------------------------- #
+# P3.3 Part A: structural checks A1-A8 (no new ground truth, no live calls)
+# --------------------------------------------------------------------------- #
+def report_findings(report: dict) -> list[dict]:
+    artifacts = report.get("artifacts") or {}
+    qc = artifacts.get("findings") or {}
+    items = qc.get("items") or qc.get("findings") or []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def report_segments(report: dict) -> list[dict]:
+    artifacts = report.get("artifacts") or {}
+    segments = (artifacts.get("audio") or {}).get("segments") or []
+    return [segment for segment in segments if isinstance(segment, dict)]
+
+
+def report_keyframes(report: dict) -> list[dict]:
+    artifacts = report.get("artifacts") or {}
+    keyframes = (artifacts.get("preprocessor") or {}).get("keyframes") or []
+    return [kf for kf in keyframes if isinstance(kf, dict)]
+
+
+def report_warnings(report: dict) -> list[dict]:
+    artifacts = report.get("artifacts") or {}
+    return [w for w in (artifacts.get("warnings") or []) if isinstance(w, dict)]
+
+
+def report_duration(report: dict, video: dict | None = None) -> float | None:
+    artifacts = report.get("artifacts") or {}
+    value = _as_float((artifacts.get("preprocessor") or {}).get("duration_sec"))
+    if value is not None:
+        return value
+    if video:
+        return _as_float(video.get("duration_s"))
+    return None
+
+
+def _finding_text(finding: dict) -> str:
+    return " ".join(
+        str(finding.get(key) or "") for key in ("title", "description", "recommendation")
+    ).strip()
+
+
+def _is_unknown_finding(finding: dict) -> bool:
+    text = _finding_text(finding).lower()
+    return any(marker in text for marker in UNKNOWN_MARKERS)
+
+
+def _evidence_frame(finding: dict) -> dict | None:
+    evidence = finding.get("evidence")
+    if isinstance(evidence, dict) and isinstance(evidence.get("frame"), dict):
+        return evidence["frame"]
+    return None
+
+
+def _evidence_segments(finding: dict) -> list[dict]:
+    evidence = finding.get("evidence")
+    if not isinstance(evidence, dict):
+        return []
+    for key in ("segments", "transcript_segments"):
+        value = evidence.get(key)
+        if isinstance(value, list):
+            return [segment for segment in value if isinstance(segment, dict)]
+    for key in ("segment", "transcript_segment"):
+        value = evidence.get(key)
+        if isinstance(value, dict):
+            return [value]
+    return []
+
+
+def _segment_covers(segment: dict, timestamp: float) -> bool:
+    start = _as_float(segment.get("start"))
+    end = _as_float(segment.get("end"))
+    if start is None or end is None:
+        return False
+    return start - TRANSCRIPT_MATCH_SLACK_SEC <= timestamp <= end + TRANSCRIPT_MATCH_SLACK_SEC
+
+
+def _resolve_evidence_path(raw_path) -> Path | None:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    candidate = Path(raw_path)
+    if candidate.is_absolute():
+        return candidate
+    return BACKEND / candidate
+
+
+def check_a1_evidence_grounding(report: dict) -> tuple[str, list[str]]:
+    """A1: evidence exists and the finding timestamp comes from that evidence."""
+    findings = report_findings(report)
+    if not findings:
+        return "INFO", ["the report has no findings to check"]
+
+    problems: list[str] = []
+    grounded = 0
+    for finding in findings:
+        title = str(finding.get("title") or finding.get("id") or "finding")
+        timestamp = _finding_timestamp(finding)
+        frame = _evidence_frame(finding)
+        segments = _evidence_segments(finding)
+        if frame is None and not segments:
+            if timestamp is None and _is_unknown_finding(finding):
+                grounded += 1
+                continue
+            if timestamp is None:
+                problems.append(f"{title!r}: no evidence and no timestamp, but it does not say 'unknown'")
+            else:
+                problems.append(f"{title!r}: timestamp {timestamp:.2f}s has no evidence id (frame or segment)")
+            continue
+        if timestamp is None:
+            if _is_unknown_finding(finding):
+                grounded += 1
+                continue
+            problems.append(f"{title!r}: null timestamp but the finding does not say 'unknown'")
+            continue
+        if frame is not None:
+            frame_ts = _as_float(frame.get("timestamp_sec"))
+            if frame_ts is None:
+                problems.append(f"{title!r}: evidence frame has no timestamp_sec")
+                continue
+            if abs(frame_ts - timestamp) > EVIDENCE_FRAME_TS_TOLERANCE_SEC:
+                problems.append(
+                    f"{title!r}: timestamp {timestamp:.2f}s does not come from its evidence frame {frame_ts:.2f}s"
+                )
+                continue
+        if segments and not any(_segment_covers(segment, timestamp) for segment in segments):
+            problems.append(f"{title!r}: timestamp {timestamp:.2f}s is outside its evidence transcript segment")
+            continue
+        grounded += 1
+
+    details = [f"findings={len(findings)}  grounded in evidence={grounded}  problems={len(problems)}"]
+    details.extend(problems[:8])
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def check_a2_timestamp_and_frame(report: dict, video: dict | None = None) -> tuple[str, list[str]]:
+    """A2: timestamps inside 0..duration and the evidence frame exists on disk."""
+    findings = report_findings(report)
+    duration = report_duration(report, video)
+    if not findings:
+        return "INFO", ["the report has no findings to check"]
+    if duration is None:
+        return "INFO", ["the report has no duration (preprocessor.duration_sec missing); range cannot be checked"]
+
+    problems: list[str] = []
+    checked_frames = 0
+    missing_frames = 0
+    for finding in findings:
+        title = str(finding.get("title") or finding.get("id") or "finding")
+        timestamp = _finding_timestamp(finding)
+        if timestamp is not None and not (0.0 <= timestamp <= duration):
+            problems.append(f"{title!r}: timestamp {timestamp:.2f}s is outside 0..{duration:.2f}s")
+        frame = _evidence_frame(finding)
+        if frame is None:
+            if timestamp is not None:
+                problems.append(f"{title!r}: no evidence frame at {timestamp:.2f}s")
+            continue
+        frame_ts = _as_float(frame.get("timestamp_sec"))
+        if frame_ts is not None and not (0.0 <= frame_ts <= duration):
+            problems.append(f"{title!r}: evidence frame timestamp {frame_ts:.2f}s is outside the video")
+        path = _resolve_evidence_path(frame.get("path"))
+        if path is None:
+            problems.append(f"{title!r}: evidence frame has no path")
+            continue
+        checked_frames += 1
+        if not path.exists():
+            missing_frames += 1
+            problems.append(f"{title!r}: evidence frame file missing on disk ({path.name})")
+
+    details = [
+        f"findings={len(findings)}  duration={duration:.2f}s  frames checked={checked_frames}  "
+        f"missing files={missing_frames}  problems={len(problems)}"
+    ]
+    details.extend(problems[:8])
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def _segment_is_weak(segment: dict) -> bool:
+    confidence = str(segment.get("confidence") or "").strip().lower()
+    if confidence in WEAK_SEGMENT_CONFIDENCE:
+        return True
+    return INAUDIBLE_MARKER in str(segment.get("text") or "").lower()
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", str(text or "").lower())
+
+
+def _shares_phrase(finding_text: str, segment_text: str, window: int = 5) -> bool:
+    """True when the finding quotes a >=5-word run of the segment text."""
+    segment_words = _words(segment_text)
+    if len(segment_words) < window:
+        return False
+    finding_words = " " + " ".join(_words(finding_text)) + " "
+    for index in range(len(segment_words) - window + 1):
+        phrase = " ".join(segment_words[index:index + window])
+        if phrase in finding_words:
+            return True
+    return False
+
+
+def check_a3_transcript_uncertainty(report: dict) -> tuple[str, list[str]]:
+    """A3: no Must-Fix finding rests only on a low-confidence/[inaudible] segment."""
+    findings = report_findings(report)
+    must_fix = [f for f in findings if str(f.get("severity") or "").upper() == "MUST_FIX"]
+    if not must_fix:
+        return "INFO", ["no Must-Fix findings in the report; nothing to prove against the transcript"]
+
+    segments = report_segments(report)
+    if not segments:
+        return "INFO", ["the report has no transcript segments (transcription failed or was skipped)"]
+    if not any("confidence" in segment for segment in segments):
+        return "INFO", ["transcript segments carry no confidence labels; weak evidence cannot be identified"]
+
+    weak = [segment for segment in segments if _segment_is_weak(segment)]
+    if not weak:
+        return "PASS", [
+            f"Must-Fix findings={len(must_fix)}; transcript segments={len(segments)}; "
+            "no low-confidence or [inaudible] segment"
+        ]
+
+    problems: list[str] = []
+    for finding in must_fix:
+        title = str(finding.get("title") or "finding")
+        text = _finding_text(finding)
+        quoted = [s for s in weak if _shares_phrase(text, s.get("text") or "")]
+        if quoted:
+            problems.append(
+                f"{title!r}: quotes a weak segment "
+                f"({quoted[0].get('start')}-{quoted[0].get('end')}s, confidence={quoted[0].get('confidence')})"
+            )
+            continue
+        timestamp = _finding_timestamp(finding)
+        if timestamp is None:
+            continue
+        covering = [s for s in segments if _segment_covers(s, timestamp)]
+        if covering and all(_segment_is_weak(s) for s in covering):
+            problems.append(
+                f"{title!r}: timestamp {timestamp:.2f}s falls only inside weak segment(s)"
+            )
+
+    details = [
+        f"Must-Fix findings={len(must_fix)}  weak segments={len(weak)}  problems={len(problems)}"
+    ]
+    details.extend(problems[:8])
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def _cta_polarity(text: str) -> str:
+    lowered = str(text or "").lower()
+    if any(word in lowered for word in ("missing", "absent", "no cta", "not present", "none")):
+        return "missing"
+    if any(word in lowered for word in ("incorrect", "wrong", "mismatch", "unapproved")):
+        return "incorrect"
+    return "present"
+
+
+def collect_cta_statements(report: dict) -> list[dict]:
+    """Every CTA statement the report makes, with where it came from."""
+    artifacts = report.get("artifacts") or {}
+    statements: list[dict] = []
+
+    intelligence = artifacts.get("intelligence") or {}
+    narrative = intelligence.get("narrative_features") or {}
+    if isinstance(narrative, dict) and (narrative.get("cta_type") or narrative.get("cta_text")):
+        statements.append({
+            "source": "intelligence.narrative_features",
+            "text": f"cta_type={narrative.get('cta_type')!r} cta_text={narrative.get('cta_text')!r}",
+            "polarity": _cta_polarity(f"{narrative.get('cta_type')} {narrative.get('cta_text')}"),
+            "confidence": _as_float(narrative.get("confidence")),
+            "reconciled": bool(narrative.get("sources") or narrative.get("conflict")),
+        })
+
+    for finding in report_findings(report):
+        text = _finding_text(finding)
+        if not CTA_PATTERN.search(text):
+            continue
+        statements.append({
+            "source": f"finding:{finding.get('title')} ({finding.get('severity')})",
+            "text": text,
+            "polarity": _cta_polarity(text),
+            "confidence": _as_float(finding.get("confidence")),
+            "reconciled": False,
+        })
+
+    for key in ("cta_verdict", "cta"):
+        value = artifacts.get(key)
+        if isinstance(value, dict):
+            as_text = json.dumps(value, ensure_ascii=False)
+            statements.append({
+                "source": f"artifacts.{key}",
+                "text": as_text[:160],
+                "polarity": _cta_polarity(as_text),
+                "confidence": _as_float(value.get("confidence")),
+                "reconciled": bool(value.get("sources") or value.get("conflict")),
+            })
+    return statements
+
+
+def check_a4_cta_verdict(report: dict) -> tuple[str, list[str]]:
+    """A4: one reconciled CTA verdict; conflicts lower the confidence and say so."""
+    statements = collect_cta_statements(report)
+    if not statements:
+        return "FAIL", ["no CTA verdict and no CTA statement anywhere in the report"]
+
+    verdicts = [s for s in statements if s["source"].startswith("artifacts.")]
+    reconciled = [s for s in statements if s["reconciled"]]
+    polarities = sorted({s["polarity"] for s in statements})
+    details = [f"CTA statements={len(statements)}  polarities={polarities}  explicit verdicts={len(verdicts)}"]
+    details.extend(f"  {s['source']}: {s['text'][:110]}" for s in statements[:6])
+
+    if reconciled:
+        verdict = reconciled[0]
+        if len(polarities) > 1 and verdict["confidence"] is None:
+            return "FAIL", details + ["conflicting CTA sources but the verdict has no confidence"]
+        return "PASS", details + ["reconciled verdict found"]
+    if len(polarities) > 1:
+        return "FAIL", details + [
+            f"{len(statements)} unreconciled CTA statements disagree ({', '.join(polarities)}); "
+            "no single verdict, no stated conflict"
+        ]
+    if len(verdicts) == 1:
+        return "INFO", details + ["one explicit CTA verdict but it carries no sources/conflict fields"]
+    return "INFO", details + ["CTA information exists only as separate statements; nothing to reconcile yet"]
+
+
+def _degrading_rule():
+    """The orchestrator's own rule for 'this warning makes the report degraded'."""
+    try:
+        from worker.orchestrator import _is_degrading_warning
+        return _is_degrading_warning, None
+    except Exception as exc:  # pragma: no cover - only when the backend cannot import
+        def fallback(warning: dict) -> bool:
+            warning_type = str((warning or {}).get("warning_type") or "")
+            return warning_type.endswith("_failure") or warning_type in {
+                "degraded_snapshots_only", "detector_degraded", "video_events_failure",
+            }
+        return fallback, f"{type(exc).__name__}: {exc}"
+
+
+# A valid JSON answer with a shape no agent can use (the A5 failure mode).
+MALFORMED_GEMINI_PAYLOAD = {"unexpected_key": "the model answered with a shape we do not use"}
+
+
+def _mock_agent_call(module):
+    """Replace the agent module's imported call_gemini; returns a restore callback."""
+    original = getattr(module, "call_gemini")
+    module.call_gemini = lambda *args, **kwargs: MALFORMED_GEMINI_PAYLOAD
+
+    def restore() -> None:
+        module.call_gemini = original
+
+    return restore
+
+
+def _fail_closed_case(agent: str, warnings: list[str], findings=None, error: str | None = None,
+                      invented: str | None = None) -> dict:
+    return {
+        "agent": agent,
+        "warnings": [str(w) for w in warnings],
+        "findings": findings or [],
+        "error": error,
+        "invented": invented,
+    }
+
+
+def check_a5_fail_closed() -> tuple[str, list[str]]:
+    """A5: a mocked malformed Gemini answer must warn, degrade and invent nothing.
+
+    Never a live call: each agent's ``call_gemini`` is replaced with a lambda that
+    returns a valid JSON object with an unusable shape.
+    """
+    try:
+        from agents import audio as audio_agent
+        from agents import brand as brand_agent
+        from agents import classifier as classifier_agent
+        from agents import narrative_features as narrative_agent
+        from agents import video_events as video_events_agent
+        from agents import visual as visual_agent
+        from agents.judge import evaluate_qc_report
+    except Exception as exc:
+        return "INFO", [f"mocked agent probe could not import the agents ({type(exc).__name__}: {exc})"]
+
+    is_degrading, rule_note = _degrading_rule()
+    details: list[str] = []
+    if rule_note:
+        details.append(f"NOTE: worker.orchestrator not importable ({rule_note}); used a local copy of its rule")
+
+    rules: dict = {}
+    try:
+        with open(BACKEND / "rules.json", encoding="utf-8") as handle:
+            rules = json.load(handle)
+    except Exception as exc:
+        details.append(f"NOTE: rules.json unreadable ({type(exc).__name__}); the brand probe used empty rules")
+
+    cases: list[dict] = []
+
+    restore = _mock_agent_call(visual_agent)
+    try:
+        result = visual_agent.review_visual([], "product", video=None)
+        cases.append(_fail_closed_case("visual", result.get("warnings") or [], result.get("findings")))
+    except Exception as exc:
+        cases.append(_fail_closed_case("visual", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    restore = _mock_agent_call(audio_agent)
+    try:
+        result = audio_agent.review_audio(
+            {"text": "probe transcript", "segments": []}, {"voice_music_ratio_ok": True}
+        )
+        cases.append(_fail_closed_case("audio", result.get("warnings") or [], result.get("findings")))
+    except Exception as exc:
+        cases.append(_fail_closed_case("audio", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    restore = _mock_agent_call(brand_agent)
+    try:
+        result = brand_agent.review_brand([], "probe transcript", rules, video=None)
+        cases.append(_fail_closed_case("brand", result.get("warnings") or [], result.get("findings")))
+    except Exception as exc:
+        cases.append(_fail_closed_case("brand", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    restore = _mock_agent_call(classifier_agent)
+    try:
+        result = classifier_agent.classify([], "probe transcript")
+        cases.append(_fail_closed_case(
+            "classifier", result.get("warnings") or [], None,
+            invented=f"confidence defaulted to {result.get('confidence')!r} with no warning",
+        ))
+    except Exception as exc:
+        cases.append(_fail_closed_case("classifier", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    restore = _mock_agent_call(narrative_agent)
+    try:
+        result = narrative_agent.extract_narrative_features([], "probe transcript")
+        cases.append(_fail_closed_case(
+            "narrative", result.get("warnings") or [], None,
+            invented=f"confidence defaulted to {result.get('confidence')!r} with no warning",
+        ))
+    except Exception as exc:
+        cases.append(_fail_closed_case("narrative", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    restore = _mock_agent_call(video_events_agent)
+    try:
+        video_events_agent.extract_video_events(video=object(), duration_sec=10.0)
+        cases.append(_fail_closed_case("video_events", []))
+    except Exception as exc:
+        # The orchestrator catches any exception from this agent and writes an
+        # "<agent>_failure" warning, which is what makes the report degraded.
+        cases.append(_fail_closed_case("video_events", [], error=f"{type(exc).__name__}: {exc}"))
+    finally:
+        restore()
+
+    problems: list[str] = []
+    for case in cases:
+        warning = bool(case["warnings"]) or bool(case["error"])
+        degrading = any(is_degrading({"warning_type": w}) for w in case["warnings"]) or bool(case["error"])
+        if case["error"]:
+            status = f"raises {case['error'].split(':')[0]}"
+        elif case["warnings"]:
+            status = f"warning {case['warnings'][0]}"
+        else:
+            status = "no warning"
+        details.append(
+            f"{case['agent']}: {status}  ->  degraded={'yes' if degrading else 'NO'}"
+            + (f"  ({case['invented']})" if case["invented"] else "")
+        )
+        if not warning:
+            problems.append(f"{case['agent']}: malformed response returned silently (no warning)")
+        elif not degrading:
+            problems.append(
+                f"{case['agent']}: warning {case['warnings'][0]!r} does not make the report 'degraded'"
+            )
+
+    try:
+        judge_report = evaluate_qc_report(
+            video={"id": "probe", "filename": "probe.mp4"},
+            platform="tiktok",
+            raw_findings=[{"title": "probe", "severity": "must_fix", "category": "audio"}],
+            classification={},
+        )
+        probe_items = judge_report.get("items") or judge_report.get("findings") or []
+        confidences = [item.get("confidence") for item in probe_items]
+        details.append(f"judge confidence for a finding without one: {confidences}")
+        if not probe_items:
+            problems.append("the judge probe produced no findings to inspect")
+        elif any(value is not None for value in confidences):
+            problems.append(f"the judge invented a confidence ({confidences}) instead of null")
+    except Exception as exc:
+        details.append(f"judge probe failed ({type(exc).__name__}: {exc})")
+
+    details.extend(problems)
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def _normalise_product_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+
+def product_name_variants(name: str) -> list[str]:
+    """Spelling variants a real transcript or OCR pass can produce."""
+    base = str(name).strip()
+    variants = [base, base.lower(), base.upper(), f"  {base}  ", base.replace(" ", "-"), base.replace(" ", "")]
+    if len(base) > 4:
+        variants.append(base[:-2])          # truncated tail ("Serum" -> "Seru")
+        variants.append(base + "s")         # plural
+    return list(dict.fromkeys(variants))
+
+
+def check_a6_brand_normalisation(report: dict) -> tuple[str, list[str]]:
+    """A6: product names normalise against rules.json; no spelling false positives."""
+    try:
+        with open(BACKEND / "rules.json", encoding="utf-8") as handle:
+            rules = json.load(handle)
+    except Exception as exc:
+        return "INFO", [f"rules.json could not be read ({type(exc).__name__}); normalisation cannot be checked"]
+
+    products = [p for p in (rules.get("products") or []) if isinstance(p, dict)]
+    names = [str(n) for p in products for n in (p.get("product_names") or []) if str(n).strip()]
+    if not names:
+        return "INFO", ["rules.json has no product_names to normalise"]
+
+    try:
+        from agents.rules_lookup import find_product_rules
+    except Exception as exc:
+        return "INFO", [f"agents.rules_lookup could not be imported ({type(exc).__name__})"]
+
+    resolved: list[str] = []
+    unresolved: list[str] = []
+    for name in names:
+        for variant in product_name_variants(name):
+            match = find_product_rules(rules, variant)
+            if match is None:
+                unresolved.append(f"{name!r} <- {variant!r}")
+            else:
+                resolved.append(variant)
+
+    details = [
+        f"rules.json products={len(products)}  names={len(names)}  variants resolved="
+        f"{len(resolved)}/{len(resolved) + len(unresolved)}"
+    ]
+    if unresolved:
+        details.append("variants not resolved: " + "; ".join(unresolved[:6]))
+
+    problems: list[str] = []
+    for finding in report_findings(report):
+        text = _finding_text(finding)
+        if not WRONG_PRODUCT_PATTERN.search(text):
+            continue
+        normalised_text = _normalise_product_name(text)
+        for name in names:
+            candidate = _normalise_product_name(name)
+            if candidate and candidate in normalised_text:
+                problems.append(
+                    f"{finding.get('title')!r}: calls {name!r} the wrong product (spelling false positive)"
+                )
+                break
+    if not problems:
+        details.append("no 'wrong product' finding names a product that is in rules.json")
+    details.extend(problems[:6])
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def _walk_dicts(obj, path: str = ""):
+    if isinstance(obj, dict):
+        yield path, obj
+        for key, value in obj.items():
+            yield from _walk_dicts(value, f"{path}.{key}" if path else str(key))
+    elif isinstance(obj, list):
+        for index, value in enumerate(obj):
+            yield from _walk_dicts(value, f"{path}[{index}]")
+
+
+def check_a7_report_api(report: dict) -> tuple[str, list[str]]:
+    """A7: the payload the report API serves states unknown/not measured/degraded honestly."""
+    artifacts = report.get("artifacts") or {}
+    inner = artifacts.get("report") or {}
+    audio = artifacts.get("audio") or {}
+    is_degrading, _ = _degrading_rule()
+
+    problems: list[str] = []
+    details: list[str] = []
+
+    status = str(inner.get("status") or artifacts.get("job_status") or report.get("status") or "").lower()
+    details.append(f"status the API returns: {status or 'missing'}")
+    if status not in ("completed", "degraded", "failed"):
+        problems.append(f"report status {status!r} is not one of completed/degraded/failed")
+
+    degrading_warnings = [w for w in report_warnings(report) if is_degrading(w)]
+    details.append(f"warnings={len(report_warnings(report))}  degrading warnings={len(degrading_warnings)}")
+    if degrading_warnings and status == "completed":
+        problems.append("a degrading warning is present but the report still says 'completed'")
+
+    measured = audio.get("lufs_measured")
+    lufs = _as_float(audio.get("lufs_integrated"))
+    reason = audio.get("lufs_reason")
+    if measured is False or lufs is None:
+        if lufs is not None:
+            problems.append(f"loudness is reported as {lufs:.1f} LUFS while lufs_measured is {measured!r}")
+        if not reason:
+            problems.append("loudness is not measured but there is no lufs_reason for the API/UI to show")
+        details.append(f"loudness: not measured (lufs_reason={reason!r})")
+    else:
+        details.append(f"loudness: {lufs:.1f} LUFS measured")
+
+    music_status = str(audio.get("music_status") or "")
+    detector_degraded = any(str(w.get("warning_type")) == "detector_degraded" for w in report_warnings(report))
+    details.append(f"music_status={music_status or 'missing'}")
+    if detector_degraded and music_status in ("no_music_detected", "no_music", ""):
+        problems.append(f"music detection was degraded but music_status says {music_status!r} (a licensing claim)")
+
+    prediction_status = str(artifacts.get("prediction_status") or "")
+    prediction = artifacts.get("prediction")
+    if prediction_status == "LOCKED_MUST_FIX" and prediction:
+        problems.append("prediction is locked by Must-Fix findings but a forecast is still present")
+    details.append(f"prediction_status={prediction_status or 'missing'}  prediction={'present' if prediction else 'null'}")
+
+    details.extend(problems)
+    return ("PASS" if not problems else "FAIL"), details
+
+
+_FRONTEND_RESULT: tuple[str, list[str]] | None = None
+
+
+def run_frontend_tests() -> tuple[str, list[str]]:
+    """Run the existing Analyzer/report-mapping frontend tests once per harness run."""
+    global _FRONTEND_RESULT
+    if _FRONTEND_RESULT is not None:
+        return _FRONTEND_RESULT
+
+    frontend = REPO_ROOT / "frontend"
+    tests = sorted(str(path) for path in (frontend / "tests").glob("*.test.mjs"))
+    if not tests:
+        _FRONTEND_RESULT = ("INFO", ["no frontend test files under frontend/tests"])
+        return _FRONTEND_RESULT
+
+    node = shutil.which("node")
+    if not node:
+        candidate = Path(r"C:\Program Files\nodejs\node.exe")
+        if candidate.exists():
+            node = str(candidate)
+    if not node:
+        _FRONTEND_RESULT = ("INFO", ["node is not on PATH; the Analyzer page tests were not run"])
+        return _FRONTEND_RESULT
+
+    try:
+        proc = subprocess.run(
+            [node, "--test", *tests],
+            cwd=str(frontend),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+        )
+    except Exception as exc:
+        _FRONTEND_RESULT = ("INFO", [f"frontend tests could not be started ({type(exc).__name__}: {exc})"])
+        return _FRONTEND_RESULT
+
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    passed = re.search(r"^# pass (\d+)$", output, re.M)
+    failed = re.search(r"^# fail (\d+)$", output, re.M)
+    pass_count = int(passed.group(1)) if passed else None
+    fail_count = int(failed.group(1)) if failed else None
+    detail = (
+        "node --test frontend/tests/*.test.mjs: "
+        f"pass={pass_count if pass_count is not None else '?'} "
+        f"fail={fail_count if fail_count is not None else '?'}"
+    )
+    if proc.returncode == 0 and fail_count in (0, None):
+        _FRONTEND_RESULT = ("PASS", [detail, "page-side unknown/not-measured/degraded rendering is covered by these tests"])
+    else:
+        first_failure = next((line for line in output.splitlines() if line.strip().startswith("not ok")), "")
+        _FRONTEND_RESULT = ("FAIL", [detail, first_failure or "see the frontend test output"])
+    return _FRONTEND_RESULT
+
+
+def check_a8_audit_trail(report: dict) -> tuple[str, list[str]]:
+    """A8: the saved report carries model per stage, prompt version, warnings and timings."""
+    model_paths: list[str] = []
+    prompt_paths: list[str] = []
+    timing_paths: list[str] = []
+    for path, node in _walk_dicts(report):
+        for key in node:
+            lowered = str(key).lower()
+            prefix = f"{path}.{key}" if path else str(key)
+            if (lowered in ("model", "models", "model_name", "transcript_model")
+                    or lowered.endswith("_model") or lowered.endswith("_models")):
+                model_paths.append(prefix)
+            elif "prompt" in lowered and "version" in lowered:
+                prompt_paths.append(prefix)
+            elif "stage_timings" in lowered or lowered in ("timings", "stage_seconds"):
+                timing_paths.append(prefix)
+
+    warnings = report_warnings(report)
+    stage_model_paths = [p for p in model_paths if p.count(".") <= 3 and "transcript_model" not in p]
+    details = [
+        f"warnings={len(warnings)}",
+        f"model per stage: {', '.join(sorted(set(stage_model_paths))[:6]) or 'MISSING'}"
+        + (f" (only {', '.join(sorted(set(model_paths))[:3])})" if model_paths and not stage_model_paths else ""),
+        f"prompt version: {', '.join(sorted(set(prompt_paths))[:4]) or 'MISSING'}",
+        f"stage timings: {', '.join(sorted(set(timing_paths))[:4]) or 'MISSING'}",
+    ]
+
+    problems: list[str] = []
+    if not warnings:
+        problems.append("no warnings array is saved with the report")
+    if not stage_model_paths:
+        problems.append("no per-stage model is saved with the report")
+    if not prompt_paths:
+        problems.append("no prompt version is saved with the report")
+    if not timing_paths:
+        problems.append("no stage timings are saved with the report")
+    details.extend(problems)
+    return ("PASS" if not problems else "FAIL"), details
+
+
+def _laplacian_variance(path: Path) -> float | None:
+    try:
+        import cv2
+    except Exception:
+        return None
+    image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        return None
+    return float(cv2.Laplacian(image, cv2.CV_64F).var())
+
+
+def blur_measurement(report: dict) -> tuple[str, list[str]]:
+    """Measure only (P3.3 Part A step 3): Laplacian variance of the keyframes."""
+    keyframes = report_keyframes(report)
+    if not keyframes:
+        return "INFO", ["no keyframes in the report; blur cannot be measured"]
+
+    scores: list[tuple[float, float]] = []
+    unreadable = 0
+    for keyframe in keyframes:
+        path = _resolve_evidence_path(keyframe.get("path"))
+        if path is None or not path.exists():
+            unreadable += 1
+            continue
+        value = _laplacian_variance(path)
+        if value is None:
+            unreadable += 1
+            continue
+        scores.append((_as_float(keyframe.get("timestamp_sec")) or 0.0, value))
+    if not scores:
+        return "INFO", ["no keyframe image could be read (OpenCV missing or files deleted)"]
+
+    values = sorted(value for _, value in scores)
+    median = statistics.median(values)
+    lowest = sorted(scores, key=lambda item: item[1])[:3]
+    details = [
+        f"keyframes scored={len(scores)} (unreadable/missing={unreadable})  "
+        f"median={median:.1f}  min={values[0]:.1f}  max={values[-1]:.1f}",
+        "lowest: " + ", ".join(f"{ts:.1f}s={value:.1f}" for ts, value in lowest),
+    ]
+
+    artifacts = report.get("artifacts") or {}
+    focus = (artifacts.get("preprocessor") or {}).get("focus_intervals") or []
+    counts: dict[str, int] = {}
+    for interval in focus:
+        if isinstance(interval, dict):
+            label = str(interval.get("value") or "unknown")
+            counts[label] = counts.get(label, 0) + 1
+    blur_findings = [
+        str(f.get("title")) for f in report_findings(report)
+        if re.search(r"blur|focus|sharp", _finding_text(f), re.IGNORECASE)
+    ]
+    details.append(
+        "report focus intervals: "
+        + (", ".join(f"{label}={count}" for label, count in sorted(counts.items())) or "none")
+        + f"; blur/focus findings: {', '.join(blur_findings) if blur_findings else 'none'}"
+    )
+    return "INFO", details
+
+
+_UPLOAD_RE = re.compile(r"Files API upload: seconds=([0-9.]+)")
+_DB_WRITE_RE = re.compile(r"Supabase writes: seconds=([0-9.]+)")
+_OPENCV_CPU_RE = re.compile(r"opencv_cpu=([0-9.]+)s")
+_AGENT_FAILURE_RE = re.compile(
+    r"(Audio QC review|Brand compliance review|Multimodal vision analysis|Classification) "
+    r"(?:skipped or )?failed \(([^)]*)\)"
+)
+_GEMINI_RETRY_RE = re.compile(r"Gemini (rate limited|daily quota exhausted|transient error|returned unparseable JSON)")
+
+STAGE_ORDER = ("preprocessing", "speech_music", "classification", "vision_events",
+               "qc_judge", "intelligence", "prediction", "reporting")
+
+
+def parse_accounting(log_text: str) -> dict:
+    """Stage seconds, job total, OpenCV wall/CPU, upload and Supabase write seconds."""
+    timings = parse_timings(log_text)
+    upload = _UPLOAD_RE.search(log_text or "")
+    db_write = _DB_WRITE_RE.search(log_text or "")
+    opencv_cpu = _OPENCV_CPU_RE.search(log_text or "")
+    return {
+        "stages": timings["stages"],
+        "total": timings["total"],
+        "opencv": timings["opencv"],
+        "opencv_cpu": float(opencv_cpu.group(1)) if opencv_cpu else None,
+        "upload": float(upload.group(1)) if upload else None,
+        "supabase": float(db_write.group(1)) if db_write else None,
+    }
+
+
+def stage_activity(report: dict) -> list[str]:
+    """What each stage produced, read from the report artifacts."""
+    artifacts = report.get("artifacts") or {}
+    pre = artifacts.get("preprocessor") or {}
+    audio = artifacts.get("audio") or {}
+    classification = artifacts.get("classification") or {}
+    events = artifacts.get("events") or {}
+    findings = report_findings(report)
+    intelligence = artifacts.get("intelligence") or {}
+    counts = {"MUST_FIX": 0, "RECOMMENDED": 0, "STRATEGIC": 0}
+    for finding in findings:
+        severity = str(finding.get("severity") or "").upper()
+        if severity in counts:
+            counts[severity] += 1
+    video_events = events.get("video_events") or []
+    camera_events = [e for e in video_events if isinstance(e, dict)
+                     and str(e.get("category") or "").lower() in CAMERA_CATEGORIES]
+    return [
+        f"preprocessing: keyframes={len(pre.get('keyframes') or [])} duration={pre.get('duration_sec')}",
+        f"speech_music: transcript_chars={len(str(audio.get('transcript') or ''))} "
+        f"segments={len(audio.get('segments') or [])} music_status={audio.get('music_status')} "
+        f"lufs={audio.get('lufs_integrated')}",
+        f"classification: {classification.get('content_type')} "
+        f"(confidence={classification.get('confidence')})",
+        f"vision_events: video_events={len(video_events)} camera_motion={len(camera_events)} "
+        f"visual_findings={len(events.get('findings') or [])}",
+        f"qc_judge: findings={len(findings)} must_fix={counts['MUST_FIX']} "
+        f"recommended={counts['RECOMMENDED']} strategic={counts['STRATEGIC']}",
+        f"intelligence: novelty={intelligence.get('novelty_score')} "
+        f"presenter={intelligence.get('presenter_cluster')}",
+        f"prediction: status={artifacts.get('prediction_status')} "
+        f"forecast={'present' if artifacts.get('prediction') else 'null'}",
+        f"reporting: status={artifacts.get('job_status')} "
+        f"failed_stages={artifacts.get('failed_stages')}",
+    ]
+
+
+def print_job_accounting(report: dict, log_text: str, wall_seconds: float | None = None) -> dict:
+    """A4 (measure only): where the job's seconds went, stage by stage."""
+    accounting = parse_accounting(log_text)
+    stages = accounting["stages"]
+    stage_sum = round(sum(stages.values()), 2)
+    total = accounting["total"]
+    upload = accounting["upload"]
+    supabase = accounting["supabase"]
+
+    print("A4 timings (measure only)")
+    print("  stage seconds:")
+    for name in STAGE_ORDER:
+        if name in stages:
+            print(f"    {name:<15} {stages[name]:>7.1f}s")
+    for name in sorted(set(stages) - set(STAGE_ORDER)):
+        print(f"    {name:<15} {stages[name]:>7.1f}s")
+    print(f"    {'sum of stages':<15} {stage_sum:>7.1f}s")
+
+    if total is None:
+        print("  job total: not found in the log (the job may have failed before the timing line)")
+    else:
+        inside = round(total - stage_sum - (upload or 0.0), 1)
+        print(f"  job total (orchestrator): {total:.1f}s")
+        print(f"  Files API upload:         {upload:.1f}s" if upload is not None
+              else "  Files API upload:         not logged")
+        print(f"  unaccounted inside job:   {inside:>5.1f}s  (total - stages - upload)")
+        if accounting["opencv"] is not None:
+            cpu = accounting["opencv_cpu"]
+            cpu_text = f", CPU {cpu:.1f}s" if cpu is not None else ""
+            print(f"  OpenCV thread (overlapped): {accounting['opencv']:.1f}s wall{cpu_text}")
+        if wall_seconds is not None:
+            outside = round(wall_seconds - total, 1)
+            print(f"  wall clock (harness):     {wall_seconds:.1f}s  -> outside the job: {outside:.1f}s")
+            if supabase is not None:
+                print(f"    Supabase writes:        {supabase:.1f}s")
+                print(f"    worker start + report JSON: {max(0.0, outside - supabase):.1f}s")
+            else:
+                print("    Supabase writes:        not logged (persistence may have failed)")
+
+    print("  what each stage did:")
+    for line in stage_activity(report):
+        print(f"    {line}")
+
+    retries = [line.strip() for line in (log_text or "").splitlines() if _GEMINI_RETRY_RE.search(line)]
+    keys_seen = sorted({match.group(1) for match in re.finditer(r"keys=(\d+)", log_text or "")})
+    print(f"  Gemini retry evidence: {len(retries)} line(s)"
+          + (f", configured keys={', '.join(keys_seen)}" if keys_seen else ""))
+    for line in retries[:6]:
+        print(f"    {line[:180]}")
+    failures = _AGENT_FAILURE_RE.findall(log_text or "")
+    print(f"  agent/stage failures logged: {len(failures)}")
+    for label, detail in failures[:6]:
+        print(f"    {label}: ({detail})")
+    return accounting
+
+
+def print_retry_diagnosis(log_text: str) -> list[str]:
+    """A4: why qc_judge:audio failed - exception class, HTTP status, retry evidence."""
+    lines = (log_text or "").splitlines()
+    audio_failures = [line.strip() for line in lines if "Audio QC review skipped or failed" in line]
+    retry_lines = [line.strip() for line in lines if _GEMINI_RETRY_RE.search(line)]
+    keys_seen = sorted({match.group(1) for match in re.finditer(r"keys=(\d+)", log_text or "")})
+    backoffs = re.findall(r"backoff=([0-9.]+)s", log_text or "")
+    exhausted = [line.strip() for line in lines if "capacity exhausted" in line.lower()]
+
+    details: list[str] = []
+    if audio_failures:
+        details.append(f"qc_judge:audio failure line: {audio_failures[0][:200]}")
+    else:
+        details.append("qc_judge:audio did not fail in this run (no 'Audio QC review skipped or failed' line)")
+    details.append(
+        f"retry lines={len(retry_lines)}  backoff values={backoffs or 'none'}  "
+        f"configured Gemini keys={', '.join(keys_seen) if keys_seen else 'not logged'}"
+    )
+    if keys_seen and all(value == "1" for value in keys_seen):
+        details.append("the log shows a single Gemini key, so every retry re-used the same key")
+    if exhausted:
+        details.append(f"capacity exhausted: {exhausted[0][:160]}")
+    for line in retry_lines[:4]:
+        details.append(f"  {line[:180]}")
+    return details
+
+
 def check_transcript(report: dict, video_file: str) -> tuple[str, list[str]]:
     artifacts = report.get("artifacts") or {}
     transcript = str((artifacts.get("audio") or {}).get("transcript") or "")
@@ -858,6 +1837,111 @@ def _print_table(rows: list[tuple[str, str, str, str]]) -> None:
         print("  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)))
 
 
+def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[list[tuple[str, str, str, str]], int]:
+    """Run the pipeline for one video and evaluate (a)-(e) plus A1-A8."""
+    name = video["file"]
+    label = f"{name} (run {run_index})" if args.repeat > 1 else name
+    video_path = VIDEO_DIR / name
+    stem = Path(name).stem
+    out_json = OUT_DIR / (f"{stem}.json" if run_index == 1 else f"{stem}__run{run_index}.json")
+
+    print("=" * 100)
+    print(f"Running pipeline: {name}" + (f" (run {run_index}/{args.repeat})" if args.repeat > 1 else ""))
+    started = time.perf_counter()
+    try:
+        report, log_text = run_pipeline(video_path, out_json, args.platforms)
+    except Exception as exc:
+        print(f"PIPELINE ERROR: {exc}")
+        return [(label, "pipeline", "FAIL", "pipeline did not finish")], 1
+    wall_seconds = time.perf_counter() - started
+
+    print(f"Report saved: {out_json.relative_to(REPO_ROOT)}  (wall clock {wall_seconds:.1f}s)")
+    usage = parse_usage(log_text)
+    print(f"Cost: total ${usage['total']:.4f}")
+    for stage, cost in sorted(usage["by_stage"].items()):
+        print(f"  stage {stage}: ${cost:.4f}")
+    print_timings(log_text)
+    for model, cost in sorted(usage["by_model"].items()):
+        print(f"  model {model}: ${cost:.4f}")
+
+    print()
+    print_job_accounting(report, log_text, wall_seconds)
+    print()
+    print("A4 retry / qc_judge:audio diagnosis")
+    for line in print_retry_diagnosis(log_text):
+        print(f"  - {line}")
+
+    checks = [
+        ("(a) transcript", check_transcript(report, name)),
+        ("(b) camera events", check_camera_events(report, video, data.get("tolerances_s") or {})),
+        ("(c) finding evidence", check_findings_evidence(report)),
+        ("(d) loudness LUFS", check_loudness(report)),
+        ("(e) report status", check_report_status(report)),
+        ("A1 evidence grounding", check_a1_evidence_grounding(report)),
+        ("A2 timestamp/frame", check_a2_timestamp_and_frame(report, video)),
+        ("A3 transcript uncertainty", check_a3_transcript_uncertainty(report)),
+        ("A4 CTA verdict", check_a4_cta_verdict(report)),
+        ("A5 fail closed (mocked)", check_a5_fail_closed()),
+        ("A6 brand normalisation", check_a6_brand_normalisation(report)),
+        ("A7 report API honesty", check_a7_report_api(report)),
+    ]
+    if not args.no_frontend:
+        checks.append(("A7 Analyzer page tests", run_frontend_tests()))
+    else:
+        checks.append(("A7 Analyzer page tests", ("INFO", ["skipped (--no-frontend)"])))
+    checks.append(("A8 audit trail", check_a8_audit_trail(report)))
+    checks.append(("A3 blur measurement", blur_measurement(report)))
+
+    rows: list[tuple[str, str, str, str]] = []
+    failures = 0
+    for check_label, (result, details) in checks:
+        print(f"\n{check_label}: {result}")
+        for detail in details:
+            print(f"  - {detail}")
+        rows.append((label, check_label, result, details[0] if details else ""))
+        if result == "FAIL":
+            failures += 1
+
+    if args.keep:
+        print("\n--keep: database rows left in place")
+    else:
+        cleanup_rows(report)
+    return rows, failures
+
+
+def run_opencv_alone(videos: list[dict]) -> int:
+    """Measure OpenCV alone (no Gemini, no DB): the reference for the A4 contention."""
+    try:
+        from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
+    except Exception as exc:
+        print(f"OpenCV module could not be imported ({type(exc).__name__}: {exc})")
+        return 1
+
+    print("OpenCV alone (no pipeline, no Gemini):")
+    for video in videos:
+        path = VIDEO_DIR / video["file"]
+        started = time.perf_counter()
+        cpu_started = time.process_time()
+        try:
+            camera, focus = analyze_camera_and_focus_opencv(str(path))
+        except Exception as exc:
+            print(f"  {video['file']}: FAILED ({type(exc).__name__}: {exc})")
+            continue
+        seconds = time.perf_counter() - started
+        cpu_seconds = time.process_time() - cpu_started
+        intervals = ", ".join(
+            f"{getattr(i, 'value', '?')} {float(getattr(i, 'start_sec', 0.0)):.2f}-"
+            f"{float(getattr(i, 'end_sec', 0.0)):.2f}s"
+            for i in camera[:6]
+        ) or "none"
+        print(
+            f"  {video['file']}: {seconds:.1f}s wall, {cpu_seconds:.1f}s CPU, "
+            f"camera intervals={len(camera)}, focus intervals={len(focus)}"
+        )
+        print(f"    {intervals}")
+    return 0
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -871,8 +1955,11 @@ def main() -> int:
     parser.add_argument("--video", help="only run the video with this file name")
     parser.add_argument("--platforms", default="tiktok,instagram", help="platforms passed to the pipeline")
     parser.add_argument("--models", help="comma-separated GEMINI_MODEL_EVENTS values to compare")
-    parser.add_argument("--repeat", type=int, default=1, help="runs per model in --models mode")
+    parser.add_argument("--repeat", type=int, default=1, help="runs per video (or per model in --models mode)")
     parser.add_argument("--list-models", action="store_true", help="list model IDs available to the Gemini key")
+    parser.add_argument("--opencv-alone", action="store_true",
+                        help="measure OpenCV without the pipeline (A4 reference, no Gemini calls)")
+    parser.add_argument("--no-frontend", action="store_true", help="skip the Analyzer-page frontend tests")
     args = parser.parse_args()
 
     if not GOLDEN_JSON.exists():
@@ -941,58 +2028,29 @@ def main() -> int:
         print("Dry run complete: expected-file schema valid, no pipeline calls made.")
         return 0
 
+    if args.opencv_alone:
+        return run_opencv_alone(videos)
+
     rows: list[tuple[str, str, str, str]] = []
     failures = 0
+    repeat = max(1, args.repeat)
     for video in videos:
-        name = video["file"]
-        video_path = VIDEO_DIR / name
-        out_json = OUT_DIR / f"{Path(name).stem}.json"
-        print("=" * 100)
-        print(f"Running pipeline: {name}")
-        try:
-            report, log_text = run_pipeline(video_path, out_json, args.platforms)
-        except Exception as exc:
-            print(f"PIPELINE ERROR: {exc}")
-            rows.append((name, "pipeline", "FAIL", "pipeline did not finish"))
-            failures += 1
-            continue
-        print(f"Report saved: {out_json.relative_to(REPO_ROOT)}")
-        usage = parse_usage(log_text)
-        print(f"Cost: total ${usage['total']:.4f}")
-        for stage, cost in sorted(usage["by_stage"].items()):
-            print(f"  stage {stage}: ${cost:.4f}")
-        print_timings(log_text)
-
-        checks = [
-            ("(a) transcript", check_transcript(report, name)),
-            ("(b) camera events", check_camera_events(report, video, data.get("tolerances_s") or {})),
-            ("(c) finding evidence", check_findings_evidence(report)),
-            ("(d) loudness LUFS", check_loudness(report)),
-            ("(e) report status", check_report_status(report)),
-        ]
-        for label, (result, details) in checks:
-            print(f"\n{label}: {result}")
-            for detail in details:
-                print(f"  - {detail}")
-            rows.append((name, label, result, details[0] if details else ""))
-            if result == "FAIL":
-                failures += 1
-
-        if args.keep:
-            print("\n--keep: database rows left in place")
-        else:
-            cleanup_rows(report)
+        for run_index in range(1, repeat + 1):
+            video_rows, video_failures = run_one_video(video, data, args, run_index)
+            rows.extend(video_rows)
+            failures += video_failures
 
     print("\n" + "=" * 100)
     print("SUMMARY")
     _print_table(rows)
     print()
+    info_count = sum(1 for row in rows if row[2] == "INFO")
     if failures:
-        print(f"{failures} check(s) FAILED.")
+        print(f"{failures} check(s) FAILED, {info_count} INFO.")
         if any(row[1] == "(b) camera events" and row[2] == "FAIL" for row in rows):
             print("NOTE: check (b) is EXPECTED to fail in P3.1 (keyframe-only Gemini review); P3.2 fixes it.")
         return 1
-    print("All checks passed.")
+    print(f"All checks passed ({info_count} INFO row(s)).")
     return 0
 
 

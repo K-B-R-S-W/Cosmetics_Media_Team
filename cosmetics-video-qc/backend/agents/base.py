@@ -328,23 +328,43 @@ def call_gemini(
 
             except json.JSONDecodeError:
                 has_json_error = True
+                # P3.3 A4 instrumentation: make the retry visible in the job log.
+                logger.warning(
+                    "Gemini returned unparseable JSON (attempt=%d/%d, model=%s); retrying",
+                    attempt + 1, attempts, model_name,
+                )
                 time.sleep(1)
                 continue
 
             except Exception as e:
                 msg = str(e)
+                # P3.3 A4 instrumentation: exception class, HTTP status, key count
+                # and the backoff actually slept. Never the key itself.
                 if _looks_like_daily_quota_error(msg):
                     has_quota_error = True
+                    logger.warning(
+                        "Gemini daily quota exhausted (%s, http_status=%s, attempt=%d/%d, "
+                        "keys=%d); marking key exhausted, backoff=%.1fs",
+                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        len(GEMINI_POOL.keys), _retry_backoff(attempt),
+                    )
                     GEMINI_POOL.mark_daily_exhausted(key)
                     time.sleep(_retry_backoff(attempt))
                 elif _looks_like_rate_limit(msg):
                     has_quota_error = True
+                    logger.warning(
+                        "Gemini rate limited (%s, http_status=%s, attempt=%d/%d, keys=%d); "
+                        "backoff=%.1fs",
+                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        len(GEMINI_POOL.keys), _retry_backoff(attempt),
+                    )
                     GEMINI_POOL.mark_rate_limited(key)
                     time.sleep(_retry_backoff(attempt))
                 elif _is_retryable(e):
                     logger.warning(
-                        "Gemini transient error (%s, http_status=%s); retrying",
-                        type(e).__name__, http_status(e),
+                        "Gemini transient error (%s, http_status=%s, attempt=%d/%d); backoff=%.1fs",
+                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        _retry_backoff(attempt),
                     )
                     time.sleep(_retry_backoff(attempt))
                 else:
