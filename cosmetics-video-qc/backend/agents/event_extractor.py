@@ -27,6 +27,10 @@ class VisualEvent:
     event_type: str = ""
     # Deterministic evidence attached afterwards (e.g. OpenCV motion interval).
     evidence: dict[str, Any] = field(default_factory=dict)
+    # P3.2 merge metadata: "opencv" | "gemini" | "" (legacy parser events).
+    source: str = ""
+    confirmed_by: list[str] = field(default_factory=list)
+    unconfirmed_by_opencv: bool = False
 
 
 # Permissive regex for lines formatted as:

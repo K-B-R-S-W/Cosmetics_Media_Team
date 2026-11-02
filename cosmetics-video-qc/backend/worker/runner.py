@@ -238,6 +238,7 @@ class WorkerService:
                 "recommended_count": recommended_count,
                 "strategic_count": strategic_count,
                 "prediction_status": prediction_status,
+                "status": str(result_data.get("status") or "completed"),
                 "executive_summary": summary_text,
                 "full_report_json": sanitized_report_json,
             }
@@ -445,7 +446,7 @@ class WorkerService:
                 db_client=db,
             )
             result = self.orchestrator.process_job(ctx)
-            if result.get("status") != "completed":
+            if result.get("status") not in ("completed", "degraded"):
                 raise RuntimeError(result.get("error", "Analysis failed"))
             self.claim_manager.assert_job_running(claim.job_id, db_client=db)
             self._save_results_to_supabase(

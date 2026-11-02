@@ -42,6 +42,9 @@ export function mapVideoEvent(event, index) {
     category,
     description: event.description || "",
     confidence: typeof event.confidence === "number" ? event.confidence : null,
+    source: String(event.source || "").toLowerCase(),
+    confirmedBy: Array.isArray(event.confirmed_by) ? event.confirmed_by : [],
+    unconfirmed: Boolean(event.unconfirmed_by_opencv),
   };
 }
 

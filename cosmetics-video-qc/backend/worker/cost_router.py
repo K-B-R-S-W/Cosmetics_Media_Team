@@ -12,17 +12,28 @@ from datetime import datetime, timezone
 logger = logging.getLogger("worker.cost_router")
 
 # Standard Rates per 1M tokens or unit.
-# Gemini 3.1 Pro preview prices come from the official pricing page (Nov 2026):
-# $2.00 input / $12.00 output per 1M tokens for prompts up to 200K tokens. Our
-# prompts are far below 200K, so the higher tier is not modelled.
+# Gemini prices come from the official pricing page (fetched 2026-11-02):
+#   gemini-3.1-pro-preview  $2.00 input / $12.00 output (prompts <= 200K tokens)
+#   gemini-3.8-flash        $0.75 input / $3.75 output (promo through 2026-12-31,
+#                           then $1.50 / $7.50)
+#   gemini-4-argon          $2.00 input / $10.00 output (promo through 2026-11-30,
+#                           then $4.00 / $20.00); not available on the free tier
+# Our prompts are far below 200K tokens, so the higher tier is not modelled.
 PROVIDER_RATES = {
     "gemini-3.1-pro-preview": {"input_per_1m": 2.00, "output_per_1m": 12.00},
+    "gemini-3.8-flash": {"input_per_1m": 0.75, "output_per_1m": 3.75},
+    "gemini-4-argon": {"input_per_1m": 2.00, "output_per_1m": 10.00},
     "gemini-embedding-001": {"input_per_1m": 0.15},
     "gemini-1.5-flash": {"input_per_1m": 0.075, "output_per_1m": 0.30},
     "acrcloud": {"per_query": 0.005},
     "songfinder": {"per_query": 0.002},
     "apify": {"per_compute_unit": 0.25},
 }
+
+
+def has_price(model: str, provider: str = "gemini") -> bool:
+    """False means the cost is unknown (never report an unknown price as $0.00)."""
+    return bool(PROVIDER_RATES.get(model) or PROVIDER_RATES.get(provider))
 
 DEFAULT_DAILY_BUDGET_USD = 5.0
 
@@ -140,8 +151,8 @@ class CostRouter:
         self.records.append(record)
         self._persist(record)
         logger.info(
-            "Usage logged: job=%s provider=%s model=%s cost=$%.6f",
-            job_id, provider, model, cost
+            "Usage logged: job=%s provider=%s model=%s input_tokens=%d output_tokens=%d cost=$%.6f",
+            job_id, provider, model, input_tokens, output_tokens, cost
         )
         return record
 
