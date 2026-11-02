@@ -89,6 +89,39 @@ def extract_keyframes(video_path: str) -> list[dict]:
     return frames
 
 
+def get_video_duration(video_path: str) -> float:
+    """Public wrapper around the ffprobe duration probe (seconds)."""
+    return _get_duration(video_path)
+
+
+def extract_frame_at(video_path: str, timestamp_sec: float) -> str:
+    """Extract a single frame at timestamp_sec; used as evidence for a finding.
+
+    Returns the JPEG path (same folder as the keyframes). Raises if ffmpeg
+    cannot produce the frame, so callers never attach a fake evidence path.
+    """
+    video_id = os.path.splitext(os.path.basename(video_path))[0]
+    out_dir = os.path.join(FRAMES_DIR, video_id)
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, f"evidence_{float(timestamp_sec):.2f}.jpg")
+    subprocess.run(
+        [
+            FFMPEG_BIN,
+            "-y",
+            "-ss", str(timestamp_sec),
+            "-i", video_path,
+            "-frames:v", "1",
+            "-q:v", "2",
+            out_path,
+        ],
+        capture_output=True,
+        check=True,
+    )
+    if not os.path.exists(out_path):
+        raise RuntimeError(f"extract_frame_at: no frame produced at {timestamp_sec}s")
+    return out_path
+
+
 def extract_camera_chunked_frames(
     video_path: str,
     fps: float = 24.0,

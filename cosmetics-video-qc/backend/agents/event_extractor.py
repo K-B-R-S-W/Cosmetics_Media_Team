@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger("agents.event_extractor")
@@ -14,13 +14,19 @@ logger = logging.getLogger("agents.event_extractor")
 
 @dataclass
 class VisualEvent:
-    category: str      # 'TRANSITION', 'EFFECT', 'TEXT', 'GRAPHIC', 'PRODUCT'
+    # 'CAMERA_MOTION', 'EDITORIAL_TRANSITION', 'EFFECT' (P3.2 whole-video pass),
+    # plus the legacy parser buckets 'TRANSITION', 'EFFECT', 'TEXT', 'GRAPHIC', 'PRODUCT'.
+    category: str
     start_sec: float
     end_sec: float
     description: str
     confidence: float
     raw_text: str
     is_editorial_effect: bool = False
+    # Specific movement/transition type (zoom_in, hard_cut, ...) for the report.
+    event_type: str = ""
+    # Deterministic evidence attached afterwards (e.g. OpenCV motion interval).
+    evidence: dict[str, Any] = field(default_factory=dict)
 
 
 # Permissive regex for lines formatted as:

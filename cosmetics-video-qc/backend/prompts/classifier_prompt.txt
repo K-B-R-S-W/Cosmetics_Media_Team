@@ -1,6 +1,7 @@
 You are classifying a short-form video for a Sri Lankan cosmetics brand
-(Cosmetics.lk). You will see a sequence of keyframes sampled from the video
-and its spoken transcript.
+(Cosmetics.lk). You will watch the whole video (or, if the video could not be
+uploaded, a sequence of keyframes sampled from it) and read its spoken
+transcript.
 
 1. Content Type (classify into exactly ONE):
 - product: primarily showcases/explains a specific product (ingredients, price, features, best-sellers)

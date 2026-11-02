@@ -45,10 +45,11 @@ def _load_images(keyframes: list[dict]) -> list:
     return images
 
 
-def extract_narrative_features(keyframes: list[dict], transcript: str) -> dict:
+def extract_narrative_features(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     keyframes: [{"timestamp_sec": float, "path": str}, ...]
     transcript: full transcript text string
+    video: optional whole-video types.Part (P3.2)
 
     Returns:
     {
@@ -60,10 +61,12 @@ def extract_narrative_features(keyframes: list[dict], transcript: str) -> dict:
     }
     """
     prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
-    images = _load_images(keyframes)
 
     try:
-        result = call_gemini(prompt, images=images)
+        if video is not None:
+            result = call_gemini(prompt, video=video, stage="narrative")
+        else:
+            result = call_gemini(prompt, images=_load_images(keyframes), stage="narrative")
     except Exception:
         return {
             "hook_pattern": "other",

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { mapFindingRow, mapAudioLoudness, extractReportWarnings } from "@/lib/reportMapping";
+import { mapFindingRow, mapAudioLoudness, extractReportWarnings, mapVideoEvents } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
 
@@ -232,6 +232,7 @@ export async function GET(request, { params }) {
         presenterCluster: intel.presenter_cluster || "Cluster_01",
       },
       audioLoudness: mapAudioLoudness(audio),
+      videoEvents: mapVideoEvents(innerReport.video_events || artifacts.events?.video_events || []),
       warnings: extractReportWarnings(fullJson),
       summary:
         primaryReport?.executive_summary ||

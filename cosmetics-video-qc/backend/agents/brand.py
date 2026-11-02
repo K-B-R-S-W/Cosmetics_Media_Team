@@ -58,11 +58,12 @@ def _normalise_findings(raw_findings: list) -> list:
     return out
 
 
-def review_brand(keyframes: list[dict], transcript: str, rules: dict) -> dict:
+def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None) -> dict:
     """
     keyframes:  [{"timestamp_sec": float, "path": str}, ...]
     transcript: full transcript text string
     rules:      loaded rules.json dict (via agents.rules_lookup.load_rules())
+    video:      optional whole-video types.Part (P3.2)
 
     Returns: {"findings": [...]}
     """
@@ -83,7 +84,10 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict) -> dict:
     )
 
     images = _load_images(keyframes)
-    result = call_gemini(prompt, images=images)
+    if video is not None:
+        result = call_gemini(prompt, video=video, stage="vision")
+    else:
+        result = call_gemini(prompt, images=images, stage="vision")
     findings = _normalise_findings(result.get("findings", []))
 
     return {"findings": findings}
