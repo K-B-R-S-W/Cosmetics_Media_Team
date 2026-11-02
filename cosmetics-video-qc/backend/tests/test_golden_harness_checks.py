@@ -311,6 +311,51 @@ def test_a8_fails_when_a_gemini_stage_has_no_prompt_version():
     assert any("no prompt version" in line for line in details)
 
 
+def test_a8_passes_on_a_clean_run_that_saved_an_empty_warnings_list():
+    # P3.3 B2 FIX: the blur heavy run had zero warnings; the array was still saved.
+    report = _report(
+        warnings=[],
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:02:00+00:00",
+            "git": "ac0698a",
+            "stages": {
+                "classification": {
+                    "model": "gemini-3.1-pro-preview", "prompt_version": "a1b2c3d4",
+                    "seconds": 12.5, "status": "ok",
+                },
+            },
+        },
+    )
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "PASS"
+    assert "warnings=0" in details[0]
+
+
+def test_a8_still_fails_when_the_warnings_array_is_not_saved_at_all():
+    report = _report(
+        audit={
+            "started_at": "2026-11-02T10:00:00+00:00",
+            "finished_at": "2026-11-02T10:02:00+00:00",
+            "git": "ac0698a",
+            "stages": {
+                "classification": {
+                    "model": "gemini-3.1-pro-preview", "prompt_version": "a1b2c3d4",
+                    "seconds": 12.5, "status": "ok",
+                },
+            },
+        },
+    )
+    report["artifacts"].pop("warnings")
+
+    status, details = harness.check_a8_audit_trail(report)
+
+    assert status == "FAIL"
+    assert any("no warnings array" in line for line in details)
+
+
 # --------------------------------------------------------------------------- #
 # A9 (baseline: blur expectation recorded in the expected file)
 # --------------------------------------------------------------------------- #

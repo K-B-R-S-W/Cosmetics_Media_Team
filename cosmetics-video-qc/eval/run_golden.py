@@ -1305,7 +1305,7 @@ def report_audit(report: dict) -> dict:
     return {}
 
 
-def _check_audit_object(audit: dict, warnings: list[dict]) -> tuple[str, list[str]]:
+def _check_audit_object(audit: dict, warnings: list[dict], warnings_saved: bool = True) -> tuple[str, list[str]]:
     """A8 against the audit object: model, prompt version, seconds and status per stage."""
     stages = {
         str(name): row for name, row in (audit.get("stages") or {}).items()
@@ -1325,7 +1325,8 @@ def _check_audit_object(audit: dict, warnings: list[dict]) -> tuple[str, list[st
         )
 
     problems: list[str] = []
-    if not warnings:
+    # A clean run saves an empty warnings list; only a missing array is a problem.
+    if not warnings and not warnings_saved:
         problems.append("no warnings array is saved with the report")
     with_model = [name for name, row in stages.items() if row.get("model")]
     if not stages or not with_model:
@@ -1348,9 +1349,10 @@ def _check_audit_object(audit: dict, warnings: list[dict]) -> tuple[str, list[st
 def check_a8_audit_trail(report: dict) -> tuple[str, list[str]]:
     """A8: the saved report carries model per stage, prompt version, warnings and timings."""
     warnings = report_warnings(report)
+    warnings_saved = "warnings" in (report.get("artifacts") or {})
     audit = report_audit(report)
     if audit:
-        return _check_audit_object(audit, warnings)
+        return _check_audit_object(audit, warnings, warnings_saved)
 
     # Fallback for a report written before the audit object existed: the pieces
     # could sit at any path, so they are searched for by key name.
@@ -1380,7 +1382,7 @@ def check_a8_audit_trail(report: dict) -> tuple[str, list[str]]:
     ]
 
     problems: list[str] = []
-    if not warnings:
+    if not warnings and not warnings_saved:
         problems.append("no warnings array is saved with the report")
     if not stage_model_paths:
         problems.append("no per-stage model is saved with the report")
