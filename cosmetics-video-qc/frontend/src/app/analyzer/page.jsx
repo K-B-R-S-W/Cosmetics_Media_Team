@@ -675,7 +675,7 @@ export default function AnalyzerPage() {
           </div>
 
           {/* Degraded Analysis Warning Banner */}
-          {reportData.warnings && reportData.warnings.length > 0 && (
+          {((reportData.warnings && reportData.warnings.length > 0) || reportData.status === "degraded") && (
             <div style={{
               display: "flex",
               alignItems: "center",
@@ -691,7 +691,9 @@ export default function AnalyzerPage() {
               <AlertTriangle size={18} style={{ flexShrink: 0 }} />
               <div>
                 <span style={{ fontWeight: "700" }}>Degraded Analysis: </span>
-                {reportData.warnings.length} stage check{reportData.warnings.length > 1 ? "s" : ""} could not run to completion ({reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.
+                {reportData.warnings && reportData.warnings.length > 0
+                  ? `${reportData.warnings.length} stage check${reportData.warnings.length > 1 ? "s" : ""} could not run to completion (${reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.`
+                  : "a pipeline stage did not complete. Findings may be incomplete."}
               </div>
             </div>
           )}
@@ -797,6 +799,17 @@ export default function AnalyzerPage() {
                         <span className={`badge ${e.category === "camera_motion" ? "recommended" : "strategic"}`} style={{ fontSize: "10px", padding: "2px 8px", textTransform: "capitalize" }}>
                           {e.type}
                         </span>
+                        {e.source && (
+                          <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                            {e.source}
+                            {e.confirmedBy && e.confirmedBy.includes("gemini") ? " + gemini" : ""}
+                          </span>
+                        )}
+                        {e.unconfirmed && (
+                          <span title="Gemini saw this framing change but OpenCV could not measure it (for example across a cut)" style={{ fontSize: "10px", color: "#fcd34d" }}>
+                            unconfirmed
+                          </span>
+                        )}
                         <span style={{ fontSize: "13px", color: "var(--text-secondary)", flex: 1 }}>
                           {e.description}
                         </span>

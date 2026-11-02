@@ -171,6 +171,7 @@ export async function GET(request, { params }) {
       videoId: job.video_id,
       filename: video?.filename || "video.mp4",
       verdict: String(verdict).toUpperCase(),
+      status: String(primaryReport?.status || innerReport.status || "completed").toLowerCase(),
       predictionStatus,
       mustFixCount,
       recommendedCount,

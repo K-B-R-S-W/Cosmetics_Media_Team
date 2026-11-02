@@ -5,6 +5,8 @@ Master Spec v1 (§1, §3, §7, §11, §15)
 from __future__ import annotations
 
 import logging
+import threading
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -12,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from agents.audio import review_audio
-from agents.base import call_gemini_embedding, delete_video, set_usage_sink, upload_video, video_part
+from agents.base import call_gemini_embedding, delete_video, http_status, set_usage_sink, upload_video, video_part
 from agents.brand import review_brand
 from agents.classifier import classify
-from agents.event_extractor import EventExtractor
+from agents.event_extractor import EventExtractor, VisualEvent
 from agents.judge import evaluate_qc_report
 from agents.narrative_features import extract_narrative_features
 from agents.prediction import generate_prediction_narrative
@@ -57,6 +59,8 @@ class JobContext:
     # Gemini Files API reference for the whole video (P3.2); None means the
     # upload failed and the pipeline falls back to keyframes.
     video_ref: Any | None = None
+    # OpenCV motion analysis running in a background thread (P3.2 integration).
+    motion_task: Any | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -65,6 +69,135 @@ class JobContext:
             )
             if updated is False:
                 raise JobCancelled(f"Job {self.job_id} was cancelled")
+
+
+# --------------------------------------------------------------------------- #
+# P3.2 STEP 2b: merge deterministic OpenCV camera motion with the Gemini events
+# --------------------------------------------------------------------------- #
+CONFIRM_WINDOW_SEC = 1.0          # Gemini camera event within +/-1 s confirms OpenCV
+EDITORIAL_OVERLAP_RATIO = 0.5     # OpenCV event mostly inside a transition -> dropped
+# Warnings that also mean "this report is degraded" (in addition to *_failure).
+DEGRADING_WARNING_TYPES = {"degraded_snapshots_only", "detector_degraded", "video_events_failure"}
+
+
+def _is_degrading_warning(warning: dict[str, Any]) -> bool:
+    warning_type = str(warning.get("warning_type") or "")
+    return warning_type.endswith("_failure") or warning_type in DEGRADING_WARNING_TYPES
+
+
+def _overlap_seconds(a_start: float, a_end: float, b_start: float, b_end: float) -> float:
+    return max(0.0, min(a_end, b_end) - max(a_start, b_start))
+
+
+def merge_video_events(
+    opencv_intervals: list[Any],
+    gemini_events: list[Any],
+    warnings: list[str] | None = None,
+) -> list[Any]:
+    """Merge OpenCV camera intervals with the Gemini events pass (P3.2 rules).
+
+    * OpenCV camera intervals become events with source "opencv".
+    * A Gemini camera_motion event within CONFIRM_WINDOW_SEC of an OpenCV event of
+      the same type confirms it (confirmed_by "gemini"); OpenCV timing is kept and
+      the Gemini duplicate is not added.
+    * A Gemini camera_motion event with no OpenCV counterpart is kept with source
+      "gemini" and unconfirmed_by_opencv=True (framing changes across a cut).
+    * Gemini editorial_transition / effect events are kept unchanged.
+    * An OpenCV camera event overlapped by a Gemini editorial_transition for more
+      than EDITORIAL_OVERLAP_RATIO of its length is dropped and recorded.
+    """
+    warnings = warnings if warnings is not None else []
+    editorial = [e for e in gemini_events if getattr(e, "category", "") == "EDITORIAL_TRANSITION"]
+    gemini_camera = [e for e in gemini_events if getattr(e, "category", "") == "CAMERA_MOTION"]
+    merged: list[Any] = []
+
+    for interval in opencv_intervals or []:
+        value = str(getattr(interval, "value", "") or "")
+        if not value or value == "static":
+            continue
+        start = float(getattr(interval, "start_sec", 0.0))
+        end = float(getattr(interval, "end_sec", start))
+        length = max(1e-6, end - start)
+        covered = sum(
+            _overlap_seconds(start, end, float(t.start_sec), float(t.end_sec))
+            for t in editorial
+        )
+        if covered / length > EDITORIAL_OVERLAP_RATIO:
+            warnings.append(
+                f"opencv {value} {start:.2f}-{end:.2f}s dropped: overlaps an editorial transition"
+            )
+            continue
+        merged.append(VisualEvent(
+            category="CAMERA_MOTION",
+            start_sec=start,
+            end_sec=end,
+            description=str(getattr(interval, "description", "") or ""),
+            confidence=float(getattr(interval, "confidence", 0.0) or 0.0),
+            raw_text=f"opencv:{value}",
+            event_type=value,
+            source="opencv",
+            evidence={
+                "opencv_magnitude": getattr(interval, "magnitude", None),
+                "opencv_source": getattr(interval, "source", None),
+            },
+        ))
+
+    for gemini_event in gemini_camera:
+        counterpart = next(
+            (
+                event for event in merged
+                if event.event_type == gemini_event.event_type
+                and abs(event.start_sec - gemini_event.start_sec) <= CONFIRM_WINDOW_SEC
+            ),
+            None,
+        )
+        if counterpart is not None:
+            if "gemini" not in counterpart.confirmed_by:
+                counterpart.confirmed_by.append("gemini")
+            continue
+        gemini_event.source = "gemini"
+        gemini_event.unconfirmed_by_opencv = True
+        merged.append(gemini_event)
+
+    merged.extend(event for event in gemini_events if getattr(event, "category", "") != "CAMERA_MOTION")
+    merged.sort(key=lambda event: event.start_sec)
+    return merged
+
+
+class MotionAnalysisTask:
+    """Runs the OpenCV camera/focus analysis in a background thread.
+
+    OpenCV is CPU-bound and releases the GIL for most calls, so this overlaps
+    with the video upload and the Gemini stages instead of adding to the wall
+    clock. ``join()`` is called by the vision_events stage before merging.
+    """
+
+    def __init__(self, video_path: str):
+        self.video_path = video_path
+        self.camera_intervals: list[Any] = []
+        self.focus_intervals: list[Any] = []
+        self.error: str | None = None
+        self.seconds = 0.0
+        self._thread = threading.Thread(target=self._run, name="opencv-motion", daemon=True)
+
+    def start(self) -> "MotionAnalysisTask":
+        self._thread.start()
+        return self
+
+    def _run(self) -> None:
+        started = time.perf_counter()
+        try:
+            self.camera_intervals, self.focus_intervals = analyze_camera_and_focus_opencv(self.video_path)
+        except Exception as exc:
+            self.error = f"{type(exc).__name__}: {exc}"
+            logger.warning("OpenCV motion analysis failed: %s", self.error)
+        finally:
+            self.seconds = time.perf_counter() - started
+
+    def join(self) -> "MotionAnalysisTask":
+        if self._thread.is_alive():
+            self._thread.join()
+        return self
 
 
 class AnalysisOrchestrator:
@@ -98,24 +231,26 @@ class AnalysisOrchestrator:
     def _process_job_inner(self, ctx: JobContext) -> dict[str, Any]:
         logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
         job_artifacts: dict[str, Any] = {"warnings": []}
+        timings: dict[str, float] = {}
+        job_started = time.perf_counter()
+
+        def run(name: str, func, *args: Any) -> Any:
+            result = StageRunner.run_stage(name, func, *args)
+            timings[name] = result.duration_sec
+            logger.info("Stage timing: stage=%s seconds=%.2f", name, result.duration_sec)
+            return result
+
+        # OpenCV runs in the background while the upload and Gemini stages run.
+        ctx.motion_task = MotionAnalysisTask(ctx.video_path).start()
 
         ctx.report_progress("preprocessing", 15)
-        prep_res = StageRunner.run_stage(
-            "preprocessing",
-            self._run_preprocessing,
-            ctx
-        )
+        prep_res = run("preprocessing", self._run_preprocessing, ctx)
         if not prep_res.success:
             return {"status": "failed", "stage": "preprocessing", "error": prep_res.error_message}
         job_artifacts["preprocessor"] = prep_res.output
 
         ctx.report_progress("speech_music", 30)
-        audio_res = StageRunner.run_stage(
-            "speech_music",
-            self._run_speech_and_music,
-            ctx,
-            job_artifacts
-        )
+        audio_res = run("speech_music", self._run_speech_and_music, ctx, job_artifacts)
         if not audio_res.success:
             return {"status": "failed", "stage": "speech_music", "error": audio_res.error_message}
         job_artifacts["audio"] = audio_res.output
@@ -130,12 +265,7 @@ class AnalysisOrchestrator:
 
         ctx.report_progress("classification", 45)
         self._prepare_video(ctx, job_artifacts)
-        class_res = StageRunner.run_stage(
-            "classification",
-            self._run_classification,
-            ctx,
-            job_artifacts
-        )
+        class_res = run("classification", self._run_classification, ctx, job_artifacts)
         if not class_res.success:
             job_artifacts.setdefault("warnings", []).append({
                 "agent": "classifier",
@@ -154,23 +284,13 @@ class AnalysisOrchestrator:
             job_artifacts["classification"] = class_res.output
 
         ctx.report_progress("vision_events", 65)
-        vision_res = StageRunner.run_stage(
-            "vision_events",
-            self._run_multimodal_vision,
-            ctx,
-            job_artifacts
-        )
+        vision_res = run("vision_events", self._run_multimodal_vision, ctx, job_artifacts)
         if not vision_res.success:
             return {"status": "failed", "stage": "vision_events", "error": vision_res.error_message}
         job_artifacts["events"] = vision_res.output
 
         ctx.report_progress("qc_judge", 75)
-        judge_res = StageRunner.run_stage(
-            "qc_judge",
-            self._run_qc_judge,
-            ctx,
-            job_artifacts
-        )
+        judge_res = run("qc_judge", self._run_qc_judge, ctx, job_artifacts)
         if not judge_res.success:
             return {"status": "failed", "stage": "qc_judge", "error": judge_res.error_message}
         job_artifacts["findings"] = judge_res.output
@@ -180,22 +300,12 @@ class AnalysisOrchestrator:
         prediction_unlocked = (must_fix_count == 0)
 
         ctx.report_progress("intelligence", 85)
-        intel_res = StageRunner.run_stage(
-            "intelligence",
-            self._run_intelligence_layer,
-            ctx,
-            job_artifacts
-        )
+        intel_res = run("intelligence", self._run_intelligence_layer, ctx, job_artifacts)
         job_artifacts["intelligence"] = intel_res.output if intel_res.success else {}
 
         if prediction_unlocked:
             ctx.report_progress("prediction", 90)
-            pred_res = StageRunner.run_stage(
-                "prediction",
-                self._run_prediction_engine,
-                ctx,
-                job_artifacts
-            )
+            pred_res = run("prediction", self._run_prediction_engine, ctx, job_artifacts)
             job_artifacts["prediction"] = pred_res.output if pred_res.success else None
             job_artifacts["prediction_status"] = "UNLOCKED"
         else:
@@ -203,17 +313,33 @@ class AnalysisOrchestrator:
             job_artifacts["prediction"] = None
             job_artifacts["prediction_status"] = "LOCKED_MUST_FIX"
 
+        # P3.2 STEP 3 (fail closed): any *_failure warning (or an explicitly
+        # degrading warning) makes the report "degraded", never "completed".
+        failed_stages = sorted({
+            str(warning.get("stage") or "?")
+            for warning in job_artifacts.get("warnings", [])
+            if _is_degrading_warning(warning)
+        })
+        job_status = "degraded" if failed_stages else "completed"
+        job_artifacts["job_status"] = job_status
+        job_artifacts["failed_stages"] = failed_stages
+
         ctx.report_progress("reporting", 95)
-        report_res = StageRunner.run_stage(
-            "reporting",
-            self._run_final_report,
-            ctx,
-            job_artifacts
-        )
+        report_res = run("reporting", self._run_final_report, ctx, job_artifacts)
         job_artifacts["report"] = report_res.output
 
-        logger.info("Job %s completed successfully", ctx.job_id)
-        return {"status": "completed", "artifacts": job_artifacts}
+        motion = ctx.motion_task
+        total_seconds = time.perf_counter() - job_started
+        logger.info(
+            "Job %s timings: total=%.1fs opencv=%.1fs stage_seconds=%s status=%s",
+            ctx.job_id,
+            total_seconds,
+            motion.seconds if motion else 0.0,
+            {name: round(value, 1) for name, value in timings.items()},
+            job_status,
+        )
+        logger.info("Job %s finished with status %s", ctx.job_id, job_status)
+        return {"status": job_status, "artifacts": job_artifacts}
 
     def _prepare_video(self, ctx: JobContext, artifacts: dict[str, Any]) -> None:
         """Upload the whole video once per job; fall back to keyframes on failure.
@@ -242,23 +368,19 @@ class AnalysisOrchestrator:
         except Exception as e:
             logger.warning("Keyframe extraction skipped or failed: %s", e)
 
-        camera_intervals, focus_intervals = [], []
-        try:
-            camera_intervals, focus_intervals = analyze_camera_and_focus_opencv(ctx.video_path)
-        except Exception as e:
-            logger.warning("OpenCV motion analysis skipped or failed: %s", e)
-
         duration_sec = None
         try:
             duration_sec = get_video_duration(ctx.video_path)
         except Exception as e:
             logger.warning("Video duration probe failed: %s", e)
 
+        # OpenCV motion runs in MotionAnalysisTask (started before this stage);
+        # the vision_events stage joins it and fills camera/focus intervals.
         return {
             "status": "ok",
             "keyframes": keyframes,
-            "camera_intervals": [_safe_asdict(c) for c in camera_intervals],
-            "focus_intervals": [_safe_asdict(f) for f in focus_intervals],
+            "camera_intervals": [],
+            "focus_intervals": [],
             "frames_extracted": len(keyframes) > 0,
             "duration_sec": duration_sec,
         }
@@ -334,7 +456,12 @@ class AnalysisOrchestrator:
             logger.info("Job %s classified as '%s' (confidence: %.2f)", ctx.job_id, result.get("content_type"), result.get("confidence", 0.0))
             return result
         except Exception as e:
-            logger.warning("Classification failed, defaulting to 'product': %s", e)
+            status = http_status(e)
+            logger.warning(
+                "Classification failed (%s%s), defaulting to 'product'",
+                type(e).__name__,
+                f", http_status={status}" if status is not None else "",
+            )
             artifacts.setdefault("warnings", []).append({
                 "agent": "classifier",
                 "stage": "classification",
@@ -352,11 +479,27 @@ class AnalysisOrchestrator:
     def _run_multimodal_vision(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         duration_sec = artifacts.get("preprocessor", {}).get("duration_sec") or 0.0
-        opencv_intervals = artifacts.get("preprocessor", {}).get("camera_intervals") or []
         video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
 
+        # Wait for the background OpenCV run (it overlapped the upload + Gemini).
+        motion = ctx.motion_task.join() if ctx.motion_task is not None else None
+        opencv_intervals = motion.camera_intervals if motion is not None else []
+        preprocessor = artifacts.setdefault("preprocessor", {})
+        preprocessor["camera_intervals"] = [_safe_asdict(i) for i in opencv_intervals]
+        preprocessor["focus_intervals"] = [
+            _safe_asdict(i) for i in (motion.focus_intervals if motion is not None else [])
+        ]
+        if motion is not None and motion.error:
+            artifacts.setdefault("warnings", []).append({
+                "agent": "opencv_motion",
+                "stage": "vision_events",
+                "warning_type": "opencv_motion_failure",
+                "message": f"OpenCV motion analysis failed ({motion.error}); only Gemini events are reported.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
         findings: list[dict[str, Any]] = []
-        video_events: list[Any] = []
+        gemini_events: list[Any] = []
         parsed_events: dict[str, Any] = {"events": [], "detected_effects": []}
 
         if video is not None:
@@ -366,7 +509,7 @@ class AnalysisOrchestrator:
                     duration_sec=duration_sec,
                     opencv_intervals=opencv_intervals,
                 )
-                video_events = events_res.get("events", [])
+                gemini_events = events_res.get("events", [])
                 for warning in events_res.get("warnings", []) or []:
                     artifacts.setdefault("warnings", []).append({
                         "agent": "video_events",
@@ -380,10 +523,21 @@ class AnalysisOrchestrator:
                 artifacts.setdefault("warnings", []).append({
                     "agent": "video_events",
                     "stage": "vision_events",
-                    "warning_type": "video_events_failed",
-                    "message": "The dedicated camera/transition pass could not run; no video events in this report.",
+                    "warning_type": "video_events_failure",
+                    "message": "The dedicated camera/transition pass could not run; only OpenCV camera motion is reported.",
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 })
+
+        merge_warnings: list[str] = []
+        video_events = merge_video_events(opencv_intervals, gemini_events, merge_warnings)
+        for warning in merge_warnings:
+            artifacts.setdefault("warnings", []).append({
+                "agent": "video_events",
+                "stage": "vision_events",
+                "warning_type": "opencv_event_dropped",
+                "message": str(warning),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
 
         try:
             if keyframes or video is not None:
@@ -918,5 +1072,7 @@ class AnalysisOrchestrator:
             "recommended_count": qc.get("recommended_count", 0),
             "findings_count": len(qc.get("items", [])),
             "video_events": video_events,
+            "status": artifacts.get("job_status", "completed"),
+            "failed_stages": artifacts.get("failed_stages", []),
             "summary": f"Analysis complete. Verdict: {verdict}. Prediction: {status}."
         }

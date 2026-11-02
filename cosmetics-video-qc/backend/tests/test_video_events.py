@@ -113,7 +113,7 @@ def test_extract_video_events_passes_the_video_to_gemini():
     with patch("agents.video_events.call_gemini", return_value={"events": []}) as gemini:
         extract_video_events(video="VIDEO", duration_sec=DURATION)
     assert gemini.call_args.kwargs["video"] == "VIDEO"
-    assert gemini.call_args.kwargs["stage"] == "vision"
+    assert gemini.call_args.kwargs["stage"] == "events"
 
 
 # --------------------------------------------------------------------------- #

@@ -35,15 +35,46 @@ DEFAULT_MODEL = "gemini-3.1-pro-preview"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 
 # Per-stage overrides fall back to GEMINI_MODEL. Set e.g. GEMINI_MODEL_JUDGE to
-# move one stage to a cheaper model without touching code.
+# move one stage to a cheaper model without touching code. A tuple lists the
+# fallback chain for that stage (first set variable wins).
 STAGE_MODEL_ENV = {
     "vision": "GEMINI_MODEL_VISION",
+    "events": ("GEMINI_MODEL_EVENTS", "GEMINI_MODEL_VISION"),
     "judge": "GEMINI_MODEL_JUDGE",
     "transcribe": "GEMINI_MODEL_TRANSCRIBE",
     "narrative": "GEMINI_MODEL_NARRATIVE",
 }
 
 MAX_ATTEMPTS = max(2, len(GEMINI_POOL.keys) * 2)  # each key gets ~2 tries before giving up
+# Transient failures (429 / 500 / 503) get 3 attempts total with 2 s then 6 s
+# backoff. Every other error keeps the previous behaviour.
+RETRYABLE_ATTEMPTS = 3
+RETRY_BACKOFF_SEC = (2.0, 6.0)
+RETRYABLE_HTTP_STATUS = {429, 500, 503}
+
+
+def http_status(exc: BaseException) -> int | None:
+    """Best-effort HTTP status from an SDK exception (never the body or the key)."""
+    for attr in ("code", "status_code", "http_status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    status = http_status(exc)
+    if status in RETRYABLE_HTTP_STATUS:
+        return True
+    message = str(exc)
+    return any(marker in message for marker in ("429", "500", "503", "ServiceUnavailable", "InternalServerError"))
+
+
+def _retry_backoff(attempt: int) -> float:
+    """2 s after the first failure, 6 s after the second, then no more waiting."""
+    return RETRY_BACKOFF_SEC[attempt] if attempt < len(RETRY_BACKOFF_SEC) else 0.0
 
 _usage_sink: Callable[[str, int, int], None] | None = None
 
@@ -83,10 +114,12 @@ def set_usage_sink(sink: Callable[[str, int, int], None] | None) -> None:
 
 
 def resolve_model(stage: str | None = None) -> str:
-    """Model for a stage: GEMINI_MODEL_<STAGE> -> GEMINI_MODEL -> gemini-3.1-pro-preview."""
+    """Model for a stage: GEMINI_MODEL_<STAGE> chain -> GEMINI_MODEL -> default."""
     if stage:
-        env_name = STAGE_MODEL_ENV.get(stage)
-        if env_name:
+        env_names = STAGE_MODEL_ENV.get(stage)
+        if isinstance(env_names, str):
+            env_names = (env_names,)
+        for env_name in env_names or ():
             override = (os.getenv(env_name) or "").strip()
             if override:
                 return override
@@ -269,8 +302,9 @@ def call_gemini(
     model_name = model_name or resolve_model(stage)
     has_quota_error = False
     has_json_error = False
+    attempts = max(MAX_ATTEMPTS, RETRYABLE_ATTEMPTS)
     with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
-        for attempt in range(MAX_ATTEMPTS):
+        for attempt in range(attempts):
             key = GEMINI_POOL.get_key()
 
             try:
@@ -302,9 +336,17 @@ def call_gemini(
                 if _looks_like_daily_quota_error(msg):
                     has_quota_error = True
                     GEMINI_POOL.mark_daily_exhausted(key)
+                    time.sleep(_retry_backoff(attempt))
                 elif _looks_like_rate_limit(msg):
                     has_quota_error = True
                     GEMINI_POOL.mark_rate_limited(key)
+                    time.sleep(_retry_backoff(attempt))
+                elif _is_retryable(e):
+                    logger.warning(
+                        "Gemini transient error (%s, http_status=%s); retrying",
+                        type(e).__name__, http_status(e),
+                    )
+                    time.sleep(_retry_backoff(attempt))
                 else:
                     time.sleep(1)
                 continue

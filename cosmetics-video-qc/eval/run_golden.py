@@ -89,6 +89,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -602,14 +603,44 @@ def cleanup_rows(report: dict) -> None:
 # --------------------------------------------------------------------------- #
 # cost parsing, model listing and model comparison (Part C)
 # --------------------------------------------------------------------------- #
-_USAGE_RE = re.compile(r"Usage logged: job=\S+ provider=\S+ model=(\S+) cost=\$([0-9.]+)")
+_USAGE_RE = re.compile(
+    r"Usage logged: job=\S+ provider=\S+ model=(\S+)"
+    r"(?: input_tokens=(\d+) output_tokens=(\d+))? cost=\$([0-9.]+)"
+)
 _STAGE_RE = re.compile(r">>> Starting stage: (\S+)")
+_STAGE_TIMING_RE = re.compile(r"Stage timing: stage=(\S+) seconds=([0-9.]+)")
+_JOB_TIMING_RE = re.compile(r"timings: total=([0-9.]+)s opencv=([0-9.]+)s")
+
+
+def parse_timings(log_text: str) -> dict:
+    """Per-stage seconds plus the job total and the overlapped OpenCV seconds."""
+    stages: dict[str, float] = {}
+    for match in _STAGE_TIMING_RE.finditer(log_text or ""):
+        stages[match.group(1)] = float(match.group(2))
+    job = _JOB_TIMING_RE.search(log_text or "")
+    return {
+        "stages": stages,
+        "total": float(job.group(1)) if job else None,
+        "opencv": float(job.group(2)) if job else None,
+    }
+
+
+def print_timings(log_text: str) -> None:
+    timings = parse_timings(log_text)
+    if timings["total"] is None:
+        return
+    print(f"Wall clock: total {timings['total']:.1f}s "
+          f"(OpenCV thread {timings['opencv']:.1f}s, overlapped)")
+    for stage, seconds in timings["stages"].items():
+        print(f"  stage {stage}: {seconds:.1f}s")
 
 
 def parse_usage(log_text: str) -> dict:
-    """Per-stage and per-model costs parsed from the worker log."""
+    """Per-stage / per-model cost and token totals parsed from the worker log."""
     by_stage: dict[str, float] = {}
     by_model: dict[str, float] = {}
+    tokens_by_stage: dict[str, dict[str, int]] = {}
+    tokens_by_model: dict[str, dict[str, int]] = {}
     total = 0.0
     current_stage = "(none)"
     for line in (log_text or "").splitlines():
@@ -619,11 +650,24 @@ def parse_usage(log_text: str) -> dict:
             continue
         usage_match = _USAGE_RE.search(line)
         if usage_match:
-            model, cost = usage_match.group(1), float(usage_match.group(2))
+            model = usage_match.group(1)
+            input_tokens = int(usage_match.group(2) or 0)
+            output_tokens = int(usage_match.group(3) or 0)
+            cost = float(usage_match.group(4))
             by_stage[current_stage] = round(by_stage.get(current_stage, 0.0) + cost, 6)
             by_model[model] = round(by_model.get(model, 0.0) + cost, 6)
+            for bucket, key in ((tokens_by_stage, current_stage), (tokens_by_model, model)):
+                entry = bucket.setdefault(key, {"input_tokens": 0, "output_tokens": 0})
+                entry["input_tokens"] += input_tokens
+                entry["output_tokens"] += output_tokens
             total += cost
-    return {"by_stage": by_stage, "by_model": by_model, "total": round(total, 6)}
+    return {
+        "by_stage": by_stage,
+        "by_model": by_model,
+        "tokens_by_stage": tokens_by_stage,
+        "tokens_by_model": tokens_by_model,
+        "total": round(total, 6),
+    }
 
 
 def list_available_models() -> list[str]:
@@ -658,76 +702,124 @@ def _safe_model_name(model: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", model)
 
 
-def run_model_comparison(video: dict, data: dict, models: list[str], platforms: str, keep: bool) -> int:
-    """Run the camera-movement video once per model and print the comparison table."""
-    tolerance = float((data.get("tolerances_s") or {}).get("camera_event_match", 1.5))
+def run_model_comparison(video: dict, data: dict, models: list[str], platforms: str,
+                         keep: bool, repeat: int = 1) -> int:
+    """Run the events pass once per model/repeat and print one row per run.
+
+    Only GEMINI_MODEL_EVENTS changes; classification, visual review and brand
+    review keep their current model.
+    """
+    from worker.cost_router import has_price
+
+    tolerances = data.get("tolerances_s") or {}
+    tolerance = float(tolerances.get("camera_event_match", 1.5))
+    margin = float(tolerances.get("transition_exclusion_margin", 0.8))
     detect_events = [e for e in video.get("events", []) if e.get("check") == "detect"]
+    forbidden_events = [e for e in video.get("events", []) if e.get("check") == "must_not_be_camera_motion"]
+    report_only_events = [e for e in video.get("events", []) if e.get("check") == "report_only"]
+
     rows: list[dict] = []
-
     for model in models:
-        out_json = OUT_DIR / f"{Path(video['file']).stem}__{_safe_model_name(model)}.json"
-        print("=" * 100)
-        print(f"Running pipeline with GEMINI_MODEL_VISION={model}")
-        try:
-            report, log_text = run_pipeline(
-                VIDEO_DIR / video["file"], out_json, platforms,
-                extra_env={"GEMINI_MODEL_VISION": model},
+        for run_index in range(1, max(1, repeat) + 1):
+            out_json = OUT_DIR / (
+                f"{Path(video['file']).stem}__events_{_safe_model_name(model)}_run{run_index}.json"
             )
-        except Exception as exc:
-            print(f"PIPELINE ERROR: {exc}")
-            rows.append({"model": model, "error": True})
-            continue
+            print("=" * 100)
+            print(f"Events pass with GEMINI_MODEL_EVENTS={model} (run {run_index}/{repeat})")
+            started = time.perf_counter()
+            try:
+                report, log_text = run_pipeline(
+                    VIDEO_DIR / video["file"], out_json, platforms,
+                    extra_env={"GEMINI_MODEL_EVENTS": model},
+                )
+            except Exception as exc:
+                print(f"PIPELINE ERROR: {exc}")
+                rows.append({"model": model, "run": run_index, "error": True})
+                continue
+            seconds = time.perf_counter() - started
 
-        events = collect_events(report)
-        camera = [e for e in events if is_camera_motion(e)]
-        errors: list[float] = []
-        for expected in detect_events:
-            found = _best_camera_match(camera, expected, tolerance)
-            if found:
-                errors.append(_timing_error(found, expected))
+            events = collect_events(report)
+            camera = [e for e in events if is_camera_motion(e)]
+            errors: list[float] = []
+            for expected in detect_events:
+                found = _best_camera_match(camera, expected, tolerance)
+                if found:
+                    errors.append(_timing_error(found, expected))
+            must_not_failures = sum(
+                1 for expected in forbidden_events
+                if any(
+                    e["start_s"] < float(expected["end_s"]) + margin
+                    and e["end_s"] > float(expected["start_s"]) - margin
+                    for e in camera
+                )
+            )
+            report_only_found = sum(
+                1 for expected in report_only_events
+                if _best_camera_match(camera, expected, tolerance)
+            )
 
-        usage = parse_usage(log_text)
-        vision_cost = usage["by_model"].get(model, 0.0)
-        row = {
-            "model": model,
-            "events": len(events),
-            "matched": len(errors),
-            "detect_total": len(detect_events),
-            "mean_error": (sum(errors) / len(errors)) if errors else None,
-            "max_error": max(errors) if errors else None,
-            "vision_cost": vision_cost,
-            "total_cost": usage["total"],
-            "by_stage": usage["by_stage"],
-            "pass": len(errors) == len(detect_events),
-        }
-        rows.append(row)
-        print(f"  events={row['events']} matched={row['matched']}/{row['detect_total']} "
-              f"vision=${vision_cost:.4f} total=${usage['total']:.4f}")
-        for stage, cost in sorted(usage["by_stage"].items()):
-            print(f"    stage {stage}: ${cost:.4f}")
+            usage = parse_usage(log_text)
+            tokens = usage["tokens_by_model"].get(model, {"input_tokens": 0, "output_tokens": 0})
+            cost = usage["by_model"].get(model, 0.0)
+            row = {
+                "model": model,
+                "run": run_index,
+                "events": len(events),
+                "detect": len(errors),
+                "detect_total": len(detect_events),
+                "must_not_failures": must_not_failures,
+                "must_not_total": len(forbidden_events),
+                "report_only": report_only_found,
+                "report_only_total": len(report_only_events),
+                "mean_error": (sum(errors) / len(errors)) if errors else None,
+                "max_error": max(errors) if errors else None,
+                "input_tokens": tokens["input_tokens"],
+                "output_tokens": tokens["output_tokens"],
+                "events_cost": cost,
+                "priced": has_price(model),
+                "seconds": seconds,
+                "pass": len(errors) == len(detect_events) and must_not_failures == 0,
+            }
+            rows.append(row)
+            cost_text = f"${cost:.4f}" if row["priced"] else "price unverified"
+            print(
+                f"  events={row['events']} detect={row['detect']}/{row['detect_total']} "
+                f"must_not={row['must_not_failures']}/{row['must_not_total']} "
+                f"report_only={row['report_only']}/{row['report_only_total']} "
+                f"tokens={row['input_tokens']}/{row['output_tokens']} "
+                f"events_cost={cost_text} time={seconds:.1f}s"
+            )
+            for stage, stage_cost in sorted(usage["by_stage"].items()):
+                print(f"    stage {stage}: ${stage_cost:.4f}")
 
-        if keep:
-            print("  --keep: database rows left in place")
-        else:
-            cleanup_rows(report)
+            if keep:
+                print("  --keep: database rows left in place")
+            else:
+                cleanup_rows(report)
 
     print("\n" + "=" * 100)
-    print("MODEL COMPARISON (camera movement video)")
-    header = ("model", "events", "camera events within +/-1.5s", "mean error", "max error",
-              "vision cost", "total cost")
+    print("EVENTS-PASS MODEL COMPARISON (camera movement video)")
+    header = ("model", "run", "events", "detect", "must_not", "report_only",
+              "mean err", "max err", "in tok", "out tok", "events cost", "seconds")
     table = [header]
     for row in rows:
         if row.get("error"):
-            table.append((row["model"], "-", "pipeline failed", "-", "-", "-", "-"))
+            table.append((row["model"], str(row["run"]), "-", "-", "-", "-", "-", "-", "-", "-",
+                          "pipeline failed", "-"))
             continue
         table.append((
             row["model"],
+            str(row["run"]),
             str(row["events"]),
-            f"{row['matched']}/{row['detect_total']}",
+            f"{row['detect']}/{row['detect_total']}",
+            f"{row['must_not_failures']}/{row['must_not_total']}",
+            f"{row['report_only']}/{row['report_only_total']}",
             f"{row['mean_error']:.2f}s" if row["mean_error"] is not None else "-",
             f"{row['max_error']:.2f}s" if row["max_error"] is not None else "-",
-            f"${row['vision_cost']:.4f}",
-            f"${row['total_cost']:.4f}",
+            str(row["input_tokens"]),
+            str(row["output_tokens"]),
+            f"${row['events_cost']:.4f}" if row["priced"] else "price unverified",
+            f"{row['seconds']:.1f}s",
         ))
     widths = [max(len(str(r[i])) for r in table) for i in range(len(header))]
     for index, entry in enumerate(table):
@@ -737,14 +829,17 @@ def run_model_comparison(video: dict, data: dict, models: list[str], platforms: 
 
     passing = [r for r in rows if r.get("pass")]
     if passing:
-        best = min(passing, key=lambda r: (r["vision_cost"], r["total_cost"]))
+        best = min(
+            passing,
+            key=lambda r: (r["events_cost"] if r["priced"] else float("inf"), r["seconds"]),
+        )
+        cost_text = f"${best['events_cost']:.4f}" if best["priced"] else "price unverified"
         print(
-            f"\nRecommendation (cheapest model whose check (b) passes): {best['model']} "
-            f"(vision ${best['vision_cost']:.4f}, total ${best['total_cost']:.4f}). "
+            f"\nCheapest passing run: {best['model']} (events cost {cost_text}). "
             "The default model in .env was not changed."
         )
     else:
-        print("\nNo model passed check (b); no recommendation.")
+        print("\nNo run passed check (b); no recommendation.")
     return 0
 
 
@@ -775,7 +870,8 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true", help="keep the videos/reports/findings rows created by the run")
     parser.add_argument("--video", help="only run the video with this file name")
     parser.add_argument("--platforms", default="tiktok,instagram", help="platforms passed to the pipeline")
-    parser.add_argument("--models", help="comma-separated GEMINI_MODEL_VISION values to compare (Part C)")
+    parser.add_argument("--models", help="comma-separated GEMINI_MODEL_EVENTS values to compare")
+    parser.add_argument("--repeat", type=int, default=1, help="runs per model in --models mode")
     parser.add_argument("--list-models", action="store_true", help="list model IDs available to the Gemini key")
     args = parser.parse_args()
 
@@ -831,7 +927,7 @@ def main() -> int:
 
     if args.models:
         models = [m.strip() for m in args.models.split(",") if m.strip()]
-        return run_model_comparison(videos[0], data, models, args.platforms, args.keep)
+        return run_model_comparison(videos[0], data, models, args.platforms, args.keep, args.repeat)
 
     if args.dry_run:
         for video in videos:
@@ -865,6 +961,7 @@ def main() -> int:
         print(f"Cost: total ${usage['total']:.4f}")
         for stage, cost in sorted(usage["by_stage"].items()):
             print(f"  stage {stage}: ${cost:.4f}")
+        print_timings(log_text)
 
         checks = [
             ("(a) transcript", check_transcript(report, name)),

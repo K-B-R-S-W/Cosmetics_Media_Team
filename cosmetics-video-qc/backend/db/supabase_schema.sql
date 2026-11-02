@@ -975,4 +975,12 @@ END $enable_rls$;
 ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS created_by UUID;
 ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS created_by_email TEXT;
 
+-- ------------------------------------------------------------------------------
+-- 13. Degraded report status (P3.2 STEP 3)
+-- ------------------------------------------------------------------------------
+-- A stage can fail while the analysis still produces a report; the report is then
+-- "degraded" instead of "completed". analysis_jobs.status stays completed because
+-- its CHECK constraint only allows queued/running/waiting/completed/failed/cancelled.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed';
+
 COMMIT;

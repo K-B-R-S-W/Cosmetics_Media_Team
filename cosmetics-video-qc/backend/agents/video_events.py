@@ -154,7 +154,7 @@ def extract_video_events(
     Raises VideoEventsParseError / GeminiResponseError on unusable output.
     """
     prompt = _PROMPT_TEMPLATE.format(duration_sec=f"{float(duration_sec or 0.0):.1f}")
-    payload = call_gemini(prompt, video=video, stage="vision")
+    payload = call_gemini(prompt, video=video, stage="events")
     events, warnings = parse_video_events(payload, duration_sec)
     _attach_opencv_evidence(events, opencv_intervals or [])
     logger.info("Whole-video pass: %d event(s), %d dropped", len(events), len(warnings))

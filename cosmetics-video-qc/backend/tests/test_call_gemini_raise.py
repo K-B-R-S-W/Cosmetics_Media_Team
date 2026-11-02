@@ -109,6 +109,74 @@ def test_call_gemini_uses_the_stage_model(monkeypatch):
         assert client.models.generate_content.call_args.kwargs["model"] == "gemini-2.5-flash"
 
 
+def test_resolve_model_events_prefers_the_events_override(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL_VISION", "gemini-3.1-pro-preview")
+    monkeypatch.setenv("GEMINI_MODEL_EVENTS", "gemini-4-argon")
+    assert resolve_model("events") == "gemini-4-argon"
+
+
+def test_resolve_model_events_falls_back_to_the_vision_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.1-pro-preview")
+    monkeypatch.setenv("GEMINI_MODEL_VISION", "gemini-3.8-flash")
+    monkeypatch.delenv("GEMINI_MODEL_EVENTS", raising=False)
+    assert resolve_model("events") == "gemini-3.8-flash"
+
+
+def test_resolve_model_events_falls_back_to_the_default_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.1-pro-preview")
+    monkeypatch.delenv("GEMINI_MODEL_VISION", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL_EVENTS", raising=False)
+    assert resolve_model("events") == "gemini-3.1-pro-preview"
+
+
+def test_call_gemini_retries_503_with_backoff_then_succeeds():
+    sleeps: list[float] = []
+    with _patched_client() as mock_client_cls, \
+         patch("agents.base.time.sleep", side_effect=sleeps.append):
+        client = MagicMock()
+        response = MagicMock()
+        response.text = json.dumps({"ok": True})
+        client.models.generate_content.side_effect = [
+            Exception("503 ServiceUnavailable"),
+            Exception("503 ServiceUnavailable"),
+            response,
+        ]
+        mock_client_cls.return_value = client
+
+        assert call_gemini("prompt") == {"ok": True}
+
+    assert sleeps == [2.0, 6.0]
+
+
+def test_call_gemini_retries_429_with_backoff():
+    sleeps: list[float] = []
+    with _patched_client() as mock_client_cls, \
+         patch("agents.base.time.sleep", side_effect=sleeps.append):
+        client = MagicMock()
+        response = MagicMock()
+        response.text = json.dumps({"ok": True})
+        client.models.generate_content.side_effect = [Exception("429 Too Many Requests"), response]
+        mock_client_cls.return_value = client
+
+        assert call_gemini("prompt") == {"ok": True}
+
+    assert sleeps == [2.0]
+
+
+def test_call_gemini_does_not_backoff_for_other_errors():
+    sleeps: list[float] = []
+    with _patched_client() as mock_client_cls, \
+         patch("agents.base.time.sleep", side_effect=sleeps.append):
+        client = MagicMock()
+        client.models.generate_content.side_effect = Exception("400 INVALID_ARGUMENT")
+        mock_client_cls.return_value = client
+
+        with pytest.raises(GeminiResponseError):
+            call_gemini("prompt")
+
+    assert 2.0 not in sleeps and 6.0 not in sleeps
+
+
 def test_usage_sink_receives_real_token_counts():
     received = []
     with _patched_client() as mock_client_cls:
