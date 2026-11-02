@@ -152,6 +152,8 @@ INAUDIBLE_MARKER = "[inaudible]"
 # Words in the finding text that explicitly mark an unknown timestamp.
 UNKNOWN_MARKERS = ("unknown", "cannot tell", "not known")
 CTA_PATTERN = re.compile(r"\bcta\b|call[-\s]?to[-\s]?action", re.IGNORECASE)
+# A9: what counts as a blur/focus finding (same words as the A3 measurement).
+BLUR_FINDING_PATTERN = re.compile(r"blur|focus|sharp", re.IGNORECASE)
 WRONG_PRODUCT_PATTERN = re.compile(r"wrong product|incorrect product|product mismatch", re.IGNORECASE)
 # Fuzzy match used to decide whether a "wrong product" finding names a product
 # that is actually in rules.json (i.e. the finding came from a spelling variant).
@@ -473,11 +475,17 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
     missing_evidence: list[str] = []
     missing_timestamp: list[str] = []
     unmapped: list[str] = []
+    marked_unknown: list[str] = []
 
     for finding in items:
         if not isinstance(finding, dict):
             continue
         title = str(finding.get("title") or finding.get("id") or "finding")
+        # P3.3 B1: a finding the pipeline marked "unknown" has no evidence by design
+        # (absence findings such as a missing logo/CTA). It is counted, not failed.
+        if _evidence_is_unknown(finding):
+            marked_unknown.append(title)
+            continue
         if not finding.get("evidence"):
             missing_evidence.append(title)
         ts = _finding_timestamp(finding)
@@ -488,9 +496,11 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
             unmapped.append(f"{title} @ {ts:.2f}s")
 
     details.append(
-        f"findings={len(items)}  with evidence={len(items) - len(missing_evidence)}  "
-        f"with timestamp={len(items) - len(missing_timestamp)}  "
-        f"mapped to frame/transcript={len(items) - len(missing_timestamp) - len(unmapped)}"
+        f"findings={len(items)}  with evidence={len(items) - len(missing_evidence) - len(marked_unknown)}  "
+        f"with timestamp={len(items) - len(missing_timestamp) - len(marked_unknown)}  "
+        f"mapped to frame/transcript="
+        f"{len(items) - len(missing_timestamp) - len(unmapped) - len(marked_unknown)}"
+        f"  marked unknown={len(marked_unknown)}"
     )
     if missing_evidence:
         details.append("no evidence: " + "; ".join(missing_evidence))
@@ -498,6 +508,8 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
         details.append("no timestamp: " + "; ".join(missing_timestamp))
     if unmapped:
         details.append("timestamp not mapped to a keyframe or transcript segment: " + "; ".join(unmapped))
+    if marked_unknown:
+        details.append("evidence marked unknown (no frame, no transcript segment): " + "; ".join(marked_unknown))
 
     failed = bool(missing_evidence or missing_timestamp or unmapped)
     return ("FAIL" if failed else "PASS"), details
@@ -601,6 +613,12 @@ def _is_unknown_finding(finding: dict) -> bool:
     return any(marker in text for marker in UNKNOWN_MARKERS)
 
 
+def _evidence_is_unknown(finding: dict) -> bool:
+    """True when the pipeline itself marked the evidence unknown (P3.3 B1, A1/A2)."""
+    evidence = finding.get("evidence")
+    return isinstance(evidence, dict) and str(evidence.get("status") or "").lower() == "unknown"
+
+
 def _evidence_frame(finding: dict) -> dict | None:
     evidence = finding.get("evidence")
     if isinstance(evidence, dict) and isinstance(evidence.get("frame"), dict):
@@ -654,7 +672,7 @@ def check_a1_evidence_grounding(report: dict) -> tuple[str, list[str]]:
         frame = _evidence_frame(finding)
         segments = _evidence_segments(finding)
         if frame is None and not segments:
-            if timestamp is None and _is_unknown_finding(finding):
+            if timestamp is None and (_is_unknown_finding(finding) or _evidence_is_unknown(finding)):
                 grounded += 1
                 continue
             if timestamp is None:
@@ -887,9 +905,14 @@ def _degrading_rule():
     except Exception as exc:  # pragma: no cover - only when the backend cannot import
         def fallback(warning: dict) -> bool:
             warning_type = str((warning or {}).get("warning_type") or "")
-            return warning_type.endswith("_failure") or warning_type in {
-                "degraded_snapshots_only", "detector_degraded", "video_events_failure",
-            }
+            return (
+                warning_type.endswith("_failure")
+                or warning_type.endswith("_invalid_shape")
+                or warning_type in {
+                    "degraded_snapshots_only", "detector_degraded", "video_events_failure",
+                    "visual_response_invalid_shape",
+                }
+            )
         return fallback, f"{type(exc).__name__}: {exc}"
 
 
@@ -909,13 +932,14 @@ def _mock_agent_call(module):
 
 
 def _fail_closed_case(agent: str, warnings: list[str], findings=None, error: str | None = None,
-                      invented: str | None = None) -> dict:
+                      invented: str | None = None, confidence="not_checked") -> dict:
     return {
         "agent": agent,
         "warnings": [str(w) for w in warnings],
         "findings": findings or [],
         "error": error,
         "invented": invented,
+        "confidence": confidence,
     }
 
 
@@ -984,7 +1008,11 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
         result = classifier_agent.classify([], "probe transcript")
         cases.append(_fail_closed_case(
             "classifier", result.get("warnings") or [], None,
-            invented=f"confidence defaulted to {result.get('confidence')!r} with no warning",
+            invented=(
+                f"confidence defaulted to {result.get('confidence')!r} with no warning"
+                if result.get("confidence") is not None else None
+            ),
+            confidence=result.get("confidence"),
         ))
     except Exception as exc:
         cases.append(_fail_closed_case("classifier", [], error=f"{type(exc).__name__}: {exc}"))
@@ -996,7 +1024,11 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
         result = narrative_agent.extract_narrative_features([], "probe transcript")
         cases.append(_fail_closed_case(
             "narrative", result.get("warnings") or [], None,
-            invented=f"confidence defaulted to {result.get('confidence')!r} with no warning",
+            invented=(
+                f"confidence defaulted to {result.get('confidence')!r} with no warning"
+                if result.get("confidence") is not None else None
+            ),
+            confidence=result.get("confidence"),
         ))
     except Exception as exc:
         cases.append(_fail_closed_case("narrative", [], error=f"{type(exc).__name__}: {exc}"))
@@ -1013,6 +1045,19 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
         cases.append(_fail_closed_case("video_events", [], error=f"{type(exc).__name__}: {exc}"))
     finally:
         restore()
+
+    try:
+        judge_probe = evaluate_qc_report(
+            video={"id": "probe", "filename": "probe.mp4"},
+            platform="tiktok",
+            raw_findings=MALFORMED_GEMINI_PAYLOAD,
+            classification={},
+        )
+        cases.append(_fail_closed_case(
+            "judge", judge_probe.get("warnings") or [], judge_probe.get("findings"),
+        ))
+    except Exception as exc:
+        cases.append(_fail_closed_case("judge", [], error=f"{type(exc).__name__}: {exc}"))
 
     problems: list[str] = []
     for case in cases:
@@ -1033,6 +1078,10 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
         elif not degrading:
             problems.append(
                 f"{case['agent']}: warning {case['warnings'][0]!r} does not make the report 'degraded'"
+            )
+        if case["warnings"] and case["confidence"] != "not_checked" and case["confidence"] is not None:
+            problems.append(
+                f"{case['agent']}: confidence {case['confidence']!r} was invented instead of null"
             )
 
     try:
@@ -1289,6 +1338,14 @@ def _laplacian_variance(path: Path) -> float | None:
     return float(cv2.Laplacian(image, cv2.CV_64F).var())
 
 
+def blur_findings(report: dict) -> list[dict]:
+    """Findings whose text mentions blur/focus/sharpness (used by A3 and A9)."""
+    return [
+        finding for finding in report_findings(report)
+        if BLUR_FINDING_PATTERN.search(_finding_text(finding))
+    ]
+
+
 def blur_measurement(report: dict) -> tuple[str, list[str]]:
     """Measure only (P3.3 Part A step 3): Laplacian variance of the keyframes."""
     keyframes = report_keyframes(report)
@@ -1326,15 +1383,60 @@ def blur_measurement(report: dict) -> tuple[str, list[str]]:
         if isinstance(interval, dict):
             label = str(interval.get("value") or "unknown")
             counts[label] = counts.get(label, 0) + 1
-    blur_findings = [
-        str(f.get("title")) for f in report_findings(report)
-        if re.search(r"blur|focus|sharp", _finding_text(f), re.IGNORECASE)
-    ]
+    blur_titles = [str(f.get("title")) for f in blur_findings(report)]
     details.append(
         "report focus intervals: "
         + (", ".join(f"{label}={count}" for label, count in sorted(counts.items())) or "none")
-        + f"; blur/focus findings: {', '.join(blur_findings) if blur_findings else 'none'}"
+        + f"; blur/focus findings: {', '.join(blur_titles) if blur_titles else 'none'}"
     )
+    return "INFO", details
+
+
+def check_a9_blur_expectation(report: dict, video: dict | None = None) -> tuple[str, list[str]]:
+    """A9 (baseline only, nothing is fixed here): the recorded blur expectation.
+
+    * ``expect = finding``             -> the report must contain a blur/focus finding.
+    * ``expect = no_must_fix_finding`` -> no blur/focus finding at Must-Fix severity
+      (an intentional blur transition is not a defect).
+    * no ``blur`` entry                -> INFO, nothing was stated about this video.
+    """
+    expectation = (video or {}).get("blur")
+    if not isinstance(expectation, dict):
+        return "INFO", ["no blur expectation recorded for this video"]
+
+    expect = str(expectation.get("expect") or "").strip()
+    note = str(expectation.get("note") or "")
+    findings = blur_findings(report)
+    listed = ", ".join(
+        f"{str(f.get('severity') or '?').upper()}: {f.get('title')}" for f in findings
+    ) or "none"
+    details = [f"expect={expect}  blur/focus findings={len(findings)}  ({listed})"]
+    if note:
+        details.append(f"note: {note}")
+
+    if expect == "finding":
+        if findings:
+            return "PASS", details
+        details.append("no blur/focus finding in the report (baseline: expected to fail until A9 is fixed)")
+        return "FAIL", details
+
+    if expect == "no_must_fix_finding":
+        must_fix = [f for f in findings if str(f.get("severity") or "").upper() == "MUST_FIX"]
+        if must_fix:
+            details.append(
+                "Must-Fix blur/focus finding(s): "
+                + ", ".join(str(f.get("title")) for f in must_fix)
+            )
+            return "FAIL", details
+        others = [f for f in findings if str(f.get("severity") or "").upper() != "MUST_FIX"]
+        if others:
+            details.append(
+                "non-Must-Fix blur/focus finding(s), allowed: "
+                + ", ".join(str(f.get("title")) for f in others)
+            )
+        return "PASS", details
+
+    details.append(f"unknown blur expectation {expect!r}; nothing was checked")
     return "INFO", details
 
 
@@ -1891,6 +1993,7 @@ def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[li
         checks.append(("A7 Analyzer page tests", ("INFO", ["skipped (--no-frontend)"])))
     checks.append(("A8 audit trail", check_a8_audit_trail(report)))
     checks.append(("A3 blur measurement", blur_measurement(report)))
+    checks.append(("A9 blur expectation", check_a9_blur_expectation(report, video)))
 
     rows: list[tuple[str, str, str, str]] = []
     failures = 0
@@ -2025,6 +2128,9 @@ def main() -> int:
                   f"report_only={counts['report_only']})")
             reference = find_reference(video["file"])
             print(f"    transcript reference: {reference.relative_to(REPO_ROOT) if reference else 'none'}")
+            blur = video.get("blur")
+            if isinstance(blur, dict):
+                print(f"    blur expectation: {blur.get('expect')}  ({blur.get('note')})")
         print("Dry run complete: expected-file schema valid, no pipeline calls made.")
         return 0
 
@@ -2049,6 +2155,8 @@ def main() -> int:
         print(f"{failures} check(s) FAILED, {info_count} INFO.")
         if any(row[1] == "(b) camera events" and row[2] == "FAIL" for row in rows):
             print("NOTE: check (b) is EXPECTED to fail in P3.1 (keyframe-only Gemini review); P3.2 fixes it.")
+        if any(row[1] == "A9 blur expectation" and row[2] == "FAIL" for row in rows):
+            print("NOTE: A9 is a baseline only in P3.3 Part B1; 'blur heavy' is expected to FAIL until A9 is fixed.")
         return 1
     print(f"All checks passed ({info_count} INFO row(s)).")
     return 0

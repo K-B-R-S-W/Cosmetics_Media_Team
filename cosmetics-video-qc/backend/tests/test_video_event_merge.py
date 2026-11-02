@@ -115,6 +115,62 @@ def test_opencv_event_only_partly_overlapping_a_transition_is_kept():
     assert merged[0].event_type == "zoom_out"
 
 
+def test_unconfirmed_gemini_camera_event_longer_than_two_seconds_is_dropped():
+    # The real case: 0.0-6.2 s zoom_out over the 5.8-6.2 s flash, unconfirmed.
+    warnings: list[str] = []
+    merged = merge_video_events(
+        [],
+        [_gemini("zoom_out", 0.0, 6.2), _gemini("flash", 5.8, 6.2, "EDITORIAL_TRANSITION")],
+        warnings,
+    )
+
+    assert [event.category for event in merged] == ["EDITORIAL_TRANSITION"]
+    assert len(warnings) == 1
+    assert "zoom_out 0.00-6.20s dropped" in warnings[0]
+    assert "longer than 2.0s" in warnings[0]
+
+
+def test_unconfirmed_gemini_camera_event_mostly_inside_a_transition_is_dropped():
+    warnings: list[str] = []
+    merged = merge_video_events(
+        [],
+        [_gemini("zoom_in", 10.0, 11.0), _gemini("fade", 10.2, 11.0, "EDITORIAL_TRANSITION")],
+        warnings,
+    )
+
+    assert [event.category for event in merged] == ["EDITORIAL_TRANSITION"]
+    assert len(warnings) == 1
+    assert "zoom_in 10.00-11.00s dropped" in warnings[0]
+    assert "overlaps an editorial transition" in warnings[0]
+
+
+def test_unconfirmed_zoom_in_2_is_kept():
+    # About 11.7 s, 0.5 s long, outside every transition: must survive the new rules.
+    warnings: list[str] = []
+    merged = merge_video_events([], [_gemini("zoom_in", 11.5, 12.0)], warnings)
+
+    assert warnings == []
+    assert len(merged) == 1
+    assert merged[0].source == "gemini"
+    assert merged[0].unconfirmed_by_opencv is True
+    assert merged[0].event_type == "zoom_in"
+
+
+def test_confirmed_long_camera_event_is_not_dropped():
+    # Rule b: confirmation by OpenCV still wins over the new length limit.
+    warnings: list[str] = []
+    merged = merge_video_events(
+        [_opencv("zoom_out", 0.0, 6.2)],
+        [_gemini("zoom_out", 0.5, 6.2), _gemini("flash", 5.8, 6.2, "EDITORIAL_TRANSITION")],
+        warnings,
+    )
+
+    assert warnings == []
+    assert len(merged) == 2
+    assert merged[0].source == "opencv"
+    assert merged[0].confirmed_by == ["gemini"]
+
+
 class _FakeMotionTask:
     def __init__(self, error: str | None = None, intervals=None):
         self.camera_intervals = intervals or []
@@ -205,10 +261,107 @@ def test_clean_run_is_completed():
     assert result["artifacts"]["failed_stages"] == []
 
 
+def test_classifier_wrong_shape_warning_is_recorded_and_degrades_the_job():
+    artifacts = {"warnings": [], "preprocessor": {"keyframes": [], "duration_sec": 10.0}}
+    with patch("worker.orchestrator.classify", return_value={
+        "content_type": "product",
+        "confidence": None,
+        "warnings": ["classifier_response_invalid_shape"],
+    }):
+        stage = AnalysisOrchestrator()._run_classification(_ctx(), artifacts)
+
+    assert stage["confidence"] is None
+    recorded = [w["warning_type"] for w in artifacts["warnings"]]
+    assert "classifier_response_invalid_shape" in recorded
+    assert any(_is_degrading_warning(w) for w in artifacts["warnings"])
+
+
+def test_evidence_outside_the_video_is_marked_unknown():
+    # The known case: a finding at 110 s on a 73 s video.
+    artifacts = {"warnings": [], "preprocessor": {"keyframes": [], "duration_sec": 73.0}}
+    findings = [{
+        "title": "Face obscured",
+        "timestamp_start": 110.0,
+        "timestamp_end": 111.0,
+        "evidence": {},
+    }]
+
+    with patch("worker.orchestrator.extract_frame_at") as extract:
+        AnalysisOrchestrator()._attach_evidence_frames(_ctx(), findings, artifacts)
+
+    extract.assert_not_called()
+    assert findings[0]["timestamp_start"] is None
+    assert findings[0]["timestamp_end"] is None
+    assert findings[0]["evidence"]["status"] == "unknown"
+    messages = " ".join(warning["message"] for warning in artifacts["warnings"])
+    assert "Face obscured" in messages
+    assert "110.00s" in messages and "73.00s" in messages
+
+
+def test_finding_without_a_frame_or_a_transcript_segment_is_marked_unknown():
+    artifacts = {"warnings": [], "preprocessor": {"duration_sec": 73.0}}
+    findings = [{"title": "Missing logo", "timestamp_start": 5.0, "evidence": {}}]
+
+    with patch("worker.orchestrator.extract_frame_at", side_effect=RuntimeError("no frame")):
+        AnalysisOrchestrator()._attach_evidence_frames(_ctx(), findings, artifacts)
+
+    assert findings[0]["timestamp_start"] is None
+    assert findings[0]["evidence"]["status"] == "unknown"
+    assert any(
+        "no evidence frame and no transcript segment" in warning["message"]
+        for warning in artifacts["warnings"]
+    )
+
+
+def test_absence_finding_gets_no_invented_evidence():
+    findings = [{"title": "Missing CTA", "timestamp_start": None, "evidence": {}}]
+
+    with patch("worker.orchestrator.extract_frame_at") as extract:
+        AnalysisOrchestrator()._attach_evidence_frames(_ctx(), findings, {"warnings": []})
+
+    extract.assert_not_called()
+    assert findings[0]["evidence"]["status"] == "unknown"
+    assert "frame" not in findings[0]["evidence"]
+
+
+def test_finding_grounded_in_a_transcript_segment_keeps_its_timestamp():
+    artifacts = {
+        "warnings": [],
+        "preprocessor": {"duration_sec": 73.0},
+        "audio": {"segments": [{"start": 4.0, "end": 8.0, "text": "this costs 3990"}]},
+    }
+    findings = [{"title": "Price not verifiable", "timestamp_start": 5.0, "evidence": {}}]
+
+    with patch("worker.orchestrator.extract_frame_at", side_effect=RuntimeError("no frame")):
+        AnalysisOrchestrator()._attach_evidence_frames(_ctx(), findings, artifacts)
+
+    assert findings[0]["timestamp_start"] == 5.0
+    assert findings[0]["evidence"]["status"] == "segment"
+    assert findings[0]["evidence"]["segments"][0]["text"] == "this costs 3990"
+    assert artifacts["warnings"] == []
+
+
+def test_evidence_frame_is_attached_with_its_status():
+    findings = [{"title": "Face obscured", "timestamp_start": 6.0, "evidence": {}}]
+
+    with patch("worker.orchestrator.extract_frame_at", return_value="frames/evidence_6.00.jpg"):
+        AnalysisOrchestrator()._attach_evidence_frames(
+            _ctx(), findings, {"preprocessor": {"duration_sec": 73.0}},
+        )
+
+    assert findings[0]["timestamp_start"] == 6.0
+    assert findings[0]["evidence"]["frame"] == {
+        "timestamp_sec": 6.0, "path": "frames/evidence_6.00.jpg",
+    }
+    assert findings[0]["evidence"]["status"] == "frame"
+
+
 def test_degrading_warning_types():
     assert _is_degrading_warning({"warning_type": "agent_failure"}) is True
     assert _is_degrading_warning({"warning_type": "stage_failure"}) is True
     assert _is_degrading_warning({"warning_type": "opencv_motion_failure"}) is True
     assert _is_degrading_warning({"warning_type": "degraded_snapshots_only"}) is True
     assert _is_degrading_warning({"warning_type": "video_event_dropped"}) is False
-    assert _is_degrading_warning({"warning_type": "visual_response_invalid_shape"}) is False
+    # P3.3 B1: a wrong-shape visual response degrades the report.
+    assert _is_degrading_warning({"warning_type": "visual_response_invalid_shape"}) is True
+    assert _is_degrading_warning({"warning_type": "gemini_event_dropped"}) is False

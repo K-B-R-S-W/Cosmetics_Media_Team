@@ -57,6 +57,10 @@ export function mapFindingRow(f, i) {
   const start = f.timestamp_start ?? f.timestamp_start_sec;
   const end = f.timestamp_end ?? f.timestamp_end_sec;
   const rawTs = f.timestamp;
+  // P3.3 B1 (A1/A2): the backend marks evidence it could not ground as "unknown"
+  // (timestamp outside the video, or an absence finding with no frame/segment).
+  const evidence = f.evidence && typeof f.evidence === "object" ? f.evidence : {};
+  const evidenceStatus = String(evidence.status || f.evidence_status || "").toLowerCase() || null;
   const formattedTs = (start !== undefined && start !== null)
     ? formatFindingTimestamp(start, end)
     : (rawTs || null);
@@ -66,7 +70,8 @@ export function mapFindingRow(f, i) {
     title: f.title || "Quality Finding",
     severity: (f.severity || "RECOMMENDED").toUpperCase(),
     category: f.category || "visual",
-    timestamp: formattedTs,
+    timestamp: evidenceStatus === "unknown" ? "unknown" : formattedTs,
+    evidenceStatus,
     description: f.description || "",
     recommendation: f.recommendation || "",
   };

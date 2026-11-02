@@ -5,11 +5,14 @@ Master Spec v1 (§3, §6, §11)
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("agents.judge")
 
 
 def _rules_json_sha(path: str = "rules.json") -> str:
@@ -41,7 +44,22 @@ def evaluate_qc_report(
     """
     Fuses findings across all categories, formats against the standardized finding schema,
     assigns verdict, and enforces the strict Prediction Gate.
+
+    P3.3 B1 (fail closed): ``raw_findings`` that is not a list of dicts is reported as
+    ``judge_response_invalid_shape`` in ``warnings`` instead of crashing or pretending
+    the review found nothing.
     """
+    warnings: list[str] = []
+    if not isinstance(raw_findings, list) or not all(
+        isinstance(item, dict) for item in raw_findings
+    ):
+        logger.warning(
+            "QC judge got an unusable findings shape (%s); nothing was judged",
+            type(raw_findings).__name__,
+        )
+        raw_findings = []
+        warnings.append("judge_response_invalid_shape")
+
     normalized_findings = []
     for f in raw_findings:
         f_id = f.get("id") or str(uuid.uuid4())
@@ -110,5 +128,6 @@ def evaluate_qc_report(
         "findings": normalized_findings,
         "classification": classification or {},
         "rules_version": _rules_json_sha(rules_json_path),
-        "generated_at": datetime.now(timezone.utc).isoformat()
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "warnings": warnings,
     }
