@@ -26,4 +26,16 @@ venv/
 node_modules/
 .next/
 backend/data/worker_heartbeat.json
+eval/out/
 .coverage
+# one-off loudness test signals (P3.1/P3.2 scratch)
+backend/_sine.wav
+backend/_sine2.wav
+backend/_pink.wav
+backend/_ebur.txt
+backend/_*.wav
+backend/_*.txt
+# harness / worker scratch logs
+eval/_*.out
+eval/_*.err
+eval/_*.txt
