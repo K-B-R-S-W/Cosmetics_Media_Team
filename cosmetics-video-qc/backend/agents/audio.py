@@ -12,18 +12,45 @@ Audio QC agent — two parts per design/02_agent_io_contracts.md:
    This is NOT asked of Gemini — it's a rule applied to the pre-computed
    pydub/librosa numbers. Appended to the findings array after the Gemini call.
 
-Output: {"findings": [...]}
+Output: {"findings": [...], "warnings": [...]}. A response whose shape we cannot use
+is a warning (``audio_response_invalid_shape``), never a silent empty list (P3.3 B1).
 """
 
+import logging
 import os
 from pathlib import Path
 
 from agents.base import call_gemini
 
+logger = logging.getLogger("agents.audio")
+
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "audio_prompt.txt"
 _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
 
+INVALID_SHAPE_WARNING = "audio_response_invalid_shape"
+
 VOICE_MUSIC_THRESHOLD_DB = float(os.getenv("AUDIO_VOICE_MUSIC_MIN_DIFF_DB", "-6"))
+
+
+def _format_segment_time(value) -> str:
+    """A segment timestamp for the prompt; "?" when the transcriber left it null.
+
+    transcribe_gemini sets segment start/end to None when its timestamps are
+    unreliable, so formatting them with :.1f used to crash the whole review.
+    """
+    try:
+        return f"{float(value):.1f}s"
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _extract_findings(result) -> tuple[list | None, str | None]:
+    """Return (raw_findings, warning). A warning means the shape was unusable."""
+    if isinstance(result, list):
+        return result, None
+    if isinstance(result, dict) and isinstance(result.get("findings"), list):
+        return result["findings"], None
+    return None, INVALID_SHAPE_WARNING
 
 
 def _normalise_findings(raw_findings: list, agent_name: str = "audio") -> list:
@@ -56,8 +83,9 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
     """
     # Format segments as readable text for the prompt
     segments_text = "\n".join(
-        f"[{s['start']:.1f}s – {s['end']:.1f}s] {s['text']}"
+        f"[{_format_segment_time(s.get('start'))} – {_format_segment_time(s.get('end'))}] {s.get('text')}"
         for s in transcript.get("segments", [])
+        if isinstance(s, dict)
     ) or transcript.get("text", "(no transcript)")
 
     prompt = _PROMPT_TEMPLATE.format(
@@ -66,7 +94,17 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
     )
 
     result = call_gemini(prompt)
-    findings = _normalise_findings(result.get("findings", []))
+    raw_findings, warning = _extract_findings(result)
+    warnings: list[str] = []
+    if warning is not None:
+        # Fail closed: warn instead of returning an empty list silently (P3.3 B1).
+        logger.warning(
+            "Audio review returned an unusable response shape (%s)", type(result).__name__
+        )
+        warnings.append(warning)
+        findings: list[dict] = []
+    else:
+        findings = _normalise_findings(raw_findings)
 
     # ── Deterministic loudness finding (not an LLM call) ───────────────────────
     if not loudness.get("voice_music_ratio_ok", True):
@@ -85,4 +123,4 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
             "timestamp_end_sec": None,
         })
 
-    return {"findings": findings}
+    return {"findings": findings, "warnings": warnings}
