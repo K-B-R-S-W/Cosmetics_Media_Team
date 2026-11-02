@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { mapFindingRow, mapAudioLoudness, extractReportWarnings, mapVideoEvents } from "@/lib/reportMapping";
+import { mapFindingRow, mapAudioLoudness, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
 
@@ -234,6 +234,9 @@ export async function GET(request, { params }) {
       },
       audioLoudness: mapAudioLoudness(audio),
       videoEvents: mapVideoEvents(innerReport.video_events || artifacts.events?.video_events || []),
+      // P3.3 B2: one reconciled CTA verdict (A4) and the saved audit trail (A8).
+      ctaVerdict: mapCtaVerdict(artifacts.cta_verdict || innerReport.cta_verdict),
+      runAudit: mapRunAudit(artifacts.audit || innerReport.audit),
       warnings: extractReportWarnings(fullJson),
       summary:
         primaryReport?.executive_summary ||

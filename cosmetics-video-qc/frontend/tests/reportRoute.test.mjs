@@ -9,6 +9,8 @@ import {
   mapFindingRow,
   mapVideoEvent,
   mapVideoEvents,
+  mapRunAudit,
+  mapCtaVerdict,
 } from "../src/lib/reportMapping.js";
 
 test("formatSec returns null for null, undefined, or NaN", () => {
@@ -143,3 +145,66 @@ test("mapFindingRow shows 'unknown' when the backend could not ground the eviden
   assert.equal(grounded.timestamp, "00:06 - 00:07");
   assert.equal(grounded.evidenceStatus, "frame");
 });
+
+test("mapRunAudit maps the saved audit trail and never invents a value", () => {
+  // P3.3 B2 (A8): one row per stage with model, prompt version, seconds, status.
+  assert.equal(mapRunAudit(null), null);
+  assert.equal(mapRunAudit(undefined), null);
+
+  const mapped = mapRunAudit({
+    started_at: "2026-11-02T10:00:00+00:00",
+    finished_at: "2026-11-02T10:04:00+00:00",
+    git: "81bb781",
+    stages: {
+      classification: { model: "gemini-3.1-pro-preview", prompt_version: "a1b2c3d4", seconds: 12.5, status: "ok" },
+      qc_judge: { model: null, prompt_version: null, seconds: 61, status: "degraded" },
+    },
+  });
+
+  assert.equal(mapped.git, "81bb781");
+  assert.equal(mapped.startedAt, "2026-11-02T10:00:00+00:00");
+  assert.equal(mapped.finishedAt, "2026-11-02T10:04:00+00:00");
+  assert.equal(mapped.stages.length, 2);
+  assert.deepEqual(mapped.stages[0], {
+    stage: "classification",
+    model: "gemini-3.1-pro-preview",
+    promptVersion: "a1b2c3d4",
+    seconds: 12.5,
+    status: "ok",
+  });
+  assert.equal(mapped.stages[1].model, "unknown");
+  assert.equal(mapped.stages[1].promptVersion, "unknown");
+  assert.equal(mapped.stages[1].status, "degraded");
+
+  const empty = mapRunAudit({ stages: {} });
+  assert.deepEqual(empty.stages, []);
+  assert.equal(empty.git, null);
+});
+
+test("mapCtaVerdict keeps the verdict, the conflict and the confidence label", () => {
+  // P3.3 B2 (A4): a conflict lowers the confidence to the label "low".
+  const conflict = mapCtaVerdict({
+    verdict: "unclear",
+    conflict: true,
+    confidence: "low",
+    sources: [
+      { source: "intelligence.narrative_features", polarity: "present", evidence_id: null },
+      { source: "finding:Missing Call-to-Action", polarity: "missing", evidence_id: null },
+    ],
+  });
+  assert.equal(conflict.verdict, "unclear");
+  assert.equal(conflict.conflict, true);
+  assert.equal(conflict.confidence, "low");
+  assert.equal(conflict.sources.length, 2);
+  assert.equal(conflict.sources[0].evidenceId, null);
+  assert.equal(conflict.sources[1].polarity, "missing");
+
+  const agreeing = mapCtaVerdict({ verdict: "present", conflict: false, confidence: 0.8, sources: [] });
+  assert.equal(agreeing.verdict, "present");
+  assert.equal(agreeing.confidence, 0.8);
+  assert.deepEqual(agreeing.sources, []);
+
+  assert.equal(mapCtaVerdict(null), null);
+  assert.equal(mapCtaVerdict({ verdict: "something else" }).verdict, "unclear");
+});
+

@@ -53,6 +53,50 @@ export function mapVideoEvents(events) {
   return events.map(mapVideoEvent).filter(Boolean);
 }
 
+// P3.3 B2 (A8): the saved audit trail — one row per stage with the model, the
+// prompt version, the stage seconds and its status. Nothing is invented: a
+// missing value stays null and the UI says "unknown".
+export function mapRunAudit(audit) {
+  if (!audit || typeof audit !== "object") return null;
+  const stages = audit.stages && typeof audit.stages === "object" ? audit.stages : {};
+  const rows = Object.entries(stages)
+    .filter(([, row]) => row && typeof row === "object")
+    .map(([stage, row]) => ({
+      stage,
+      model: row.model || "unknown",
+      promptVersion: row.prompt_version || "unknown",
+      seconds: typeof row.seconds === "number" ? row.seconds : null,
+      status: String(row.status || "unknown").toLowerCase(),
+    }));
+  return {
+    startedAt: audit.started_at || null,
+    finishedAt: audit.finished_at || null,
+    git: audit.git || null,
+    stages: rows,
+  };
+}
+
+// P3.3 B2 (A4): the one reconciled CTA verdict and its sources.
+export function mapCtaVerdict(verdict) {
+  if (!verdict || typeof verdict !== "object") return null;
+  const raw = String(verdict.verdict || "").toLowerCase();
+  const allowed = ["present", "missing", "unclear"];
+  return {
+    verdict: allowed.includes(raw) ? raw : "unclear",
+    conflict: Boolean(verdict.conflict),
+    confidence: typeof verdict.confidence === "number" ? verdict.confidence : (verdict.confidence || null),
+    sources: Array.isArray(verdict.sources)
+      ? verdict.sources
+          .filter((source) => source && typeof source === "object")
+          .map((source) => ({
+            source: source.source || "unknown",
+            polarity: String(source.polarity || "unclear").toLowerCase(),
+            evidenceId: source.evidence_id || null,
+          }))
+      : [],
+  };
+}
+
 export function mapFindingRow(f, i) {
   const start = f.timestamp_start ?? f.timestamp_start_sec;
   const end = f.timestamp_end ?? f.timestamp_end_sec;
