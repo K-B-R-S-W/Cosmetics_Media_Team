@@ -21,6 +21,7 @@ from pathlib import Path
 from PIL import Image
 
 from agents.base import call_gemini
+from agents.rules_lookup import find_product_rules
 
 logger = logging.getLogger("agents.brand")
 
@@ -28,6 +29,9 @@ PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "brand_prompt.txt"
 _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
 
 INVALID_SHAPE_WARNING = "brand_response_invalid_shape"
+# A finding that calls a rules.json product "wrong" is a spelling false positive
+# (P3.3 B2, A6): normalisation decides, not the model's wording.
+WRONG_PRODUCT_PATTERN = re.compile(r"wrong product|incorrect product|product mismatch", re.IGNORECASE)
 
 
 def _load_images(keyframes: list[dict]) -> list:
@@ -54,7 +58,7 @@ def _extract_findings(result) -> tuple[list | None, str | None]:
     return None, INVALID_SHAPE_WARNING
 
 
-def _normalise_findings(raw_findings: list) -> list:
+def _normalise_findings(raw_findings: list, rules: dict | None = None) -> list:
     valid_severities = {"must_fix", "recommended", "strategic"}
     out = []
     for f in raw_findings:
@@ -62,15 +66,28 @@ def _normalise_findings(raw_findings: list) -> list:
             continue
         raw_sev = str(f.get("severity", "recommended")).lower()
         severity = raw_sev if raw_sev in valid_severities else "recommended"
+        title = str(f.get("title", "Brand finding"))
+        description = str(f.get("description", ""))
+        if _is_spelling_false_positive(rules, f"{title} {description}"):
+            # P3.3 B2 (A6): a rules.json product in any spelling is not a wrong product.
+            logger.info("Brand finding %r dropped: it names a rules.json product", title)
+            continue
         out.append({
             "agent": "brand",
-            "title": str(f.get("title", "Brand finding")),
-            "description": str(f.get("description", "")),
+            "title": title,
+            "description": description,
             "severity": severity,
             "timestamp_start_sec": f.get("timestamp_start_sec"),
             "timestamp_end_sec": f.get("timestamp_end_sec"),
         })
     return out
+
+
+def _is_spelling_false_positive(rules: dict | None, text: str) -> bool:
+    """True when a "wrong product" finding actually names a rules.json product."""
+    if not rules or not text or not WRONG_PRODUCT_PATTERN.search(text):
+        return False
+    return find_product_rules(rules, text) is not None
 
 
 def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None) -> dict:
@@ -112,4 +129,4 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None
         )
         return {"findings": [], "warnings": [warning]}
 
-    return {"findings": _normalise_findings(raw_findings), "warnings": []}
+    return {"findings": _normalise_findings(raw_findings, rules), "warnings": []}
