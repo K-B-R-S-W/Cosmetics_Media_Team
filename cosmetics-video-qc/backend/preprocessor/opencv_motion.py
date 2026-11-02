@@ -29,6 +29,43 @@ def _fmt_time(sec: float) -> str:
     return f"{m:02d}:{s:06.3f}"
 
 
+# --------------------------------------------------------------------------- #
+# Camera-motion thresholds (P3.2 OpenCV gate)
+#
+# A gradual digital zoom changes the scale by only ~1% per frame at 30 fps, which
+# is inside the noise of a single-frame affine estimate. The scale is therefore
+# accumulated over a short window and one stated threshold decides a zoom.
+# --------------------------------------------------------------------------- #
+ZOOM_WINDOW_FRAMES = 5          # ~0.17 s at 30 fps
+# Minimum framing change over the window that is reported as a zoom. Measured
+# real digital zooms on the golden video change 23-33%; flash/glitch artefacts
+# stay under 6%, so 6% is the report threshold.
+ZOOM_CUMULATIVE_THRESHOLD = 0.06
+PAN_THRESHOLD_PX = 4.0          # per-frame translation, unchanged
+MIN_CAMERA_INTERVAL_SEC = 0.13  # zooms: ~4 frames at 30 fps
+MIN_PAN_INTERVAL_SEC = 0.2      # pans/tilts must outlast a settling wobble
+# A MAD spike is a shot cut only when the affine transform is near-identity. A
+# fast zoom or pan also spikes MAD but keeps a large, coherent transform
+# (measured on the golden video: 1.06 scale / 35 px at 0.53 s, 0.88 / 70 px at
+# 13.97 s, versus 1.0006 / 0.7 px at a real cut).
+# A MAD spike with few RANSAC inliers is a shot change / effect, not a camera
+# move (measured: real zooms 0.75-0.99 inliers, cuts and flashes 0.07-0.6).
+TRANSITION_INLIER_MAX = 0.6
+TRANSITION_QUIET_SEC = 0.25     # no camera-motion interval right after a transition
+# A camera move changes the framing smoothly; a cut, flash or glitch jumps.
+SMOOTH_SCALE_STEP = 0.02        # max |scale_t - scale_(t-1)| inside a camera move
+SMOOTH_PX_STEP = 10.0           # max |dx| and |dy| change between frames
+
+
+def _is_shot_cut(mad: float, cut_threshold_value: float, inlier_ratio: float) -> bool:
+    """A MAD spike with few RANSAC inliers is a shot change or an effect.
+
+    A fast zoom or pan also spikes MAD, but most tracked points still follow the
+    transform (high inlier ratio), so it is not treated as a cut.
+    """
+    return mad > cut_threshold_value and inlier_ratio < TRANSITION_INLIER_MAX
+
+
 def analyze_camera_and_focus_opencv(
     video_path: str | Path,
     cut_threshold: float = 0.0,
@@ -95,6 +132,7 @@ def analyze_camera_and_focus_opencv(
         lap_var = cv2.Laplacian(curr_gray, cv2.CV_64F).var()
 
         dx, dy, scale = 0.0, 0.0, 1.0
+        inlier_ratio = 0.0
         p0 = cv2.goodFeaturesToTrack(prev_gray, mask=mask, maxCorners=120, qualityLevel=0.01, minDistance=10)
         if p0 is not None and len(p0) >= 6:
             p1, st, err = cv2.calcOpticalFlowPyrLK(prev_gray, curr_gray, p0, None)
@@ -107,6 +145,8 @@ def analyze_camera_and_focus_opencv(
                         dx = float(M[0, 2])
                         dy = float(M[1, 2])
                         scale = float(np.sqrt(M[0, 0]**2 + M[0, 1]**2))
+                        if inliers is not None:
+                            inlier_ratio = float(np.sum(inliers)) / max(1, len(good_old))
 
         frame_records.append({
             "frame": frame_idx,
@@ -116,6 +156,7 @@ def analyze_camera_and_focus_opencv(
             "dx": dx,
             "dy": dy,
             "scale": scale,
+            "inlier_ratio": inlier_ratio,
         })
         prev_gray = curr_gray
 
@@ -129,6 +170,22 @@ def analyze_camera_and_focus_opencv(
     median_mad = float(np.median(all_mads))
     adaptive_cut_thresh = cut_threshold if cut_threshold > 0.0 else max(median_mad * 5.0, 15.0)
 
+    # Cumulative scale over ZOOM_WINDOW_FRAMES. Cut frames are reset to 1.0 so a
+    # hard cut can never be mistaken for a zoom.
+    scale_series = [
+        1.0 if _is_shot_cut(rec["mad"], adaptive_cut_thresh, rec["inlier_ratio"])
+        else rec["scale"]
+        for rec in frame_records
+    ]
+    cumulative_scale = [1.0]
+    for value in scale_series:
+        cumulative_scale.append(cumulative_scale[-1] * value)
+
+    def _window_scale(index: int) -> float:
+        start = max(0, index - ZOOM_WINDOW_FRAMES + 1)
+        base = cumulative_scale[start]
+        return (cumulative_scale[index + 1] / base) if base else 1.0
+
     # Classify frame-by-frame
     camera_intervals: list[MotionInterval] = []
     focus_intervals: list[MotionInterval] = []
@@ -136,31 +193,40 @@ def analyze_camera_and_focus_opencv(
     current_camera_state = "static"
     current_camera_mag = "n/a"
     cam_start = 0.0
+    last_transition_time = float("-inf")
 
     current_focus_state = "sharp"
     current_focus_mag = "n/a"
     focus_start = 0.0
 
-    for rec in frame_records:
+    for index, rec in enumerate(frame_records):
         t = rec["time_sec"]
-        is_cut = rec["mad"] > adaptive_cut_thresh
+        is_cut = _is_shot_cut(rec["mad"], adaptive_cut_thresh, rec["inlier_ratio"])
+        if is_cut:
+            last_transition_time = t
 
         # Camera state evaluation
         if is_cut:
             cam_state = "static"
             cam_mag = "n/a"
         else:
-            scale_dev = rec["scale"] - 1.0
-            if scale_dev > 0.008:
-                cam_state = "zoom_in"
-                cam_mag = "pronounced" if scale_dev > 0.025 else ("moderate" if scale_dev > 0.015 else "subtle")
-            elif scale_dev < -0.008:
-                cam_state = "zoom_out"
-                cam_mag = "pronounced" if scale_dev < -0.025 else ("moderate" if scale_dev < -0.015 else "subtle")
-            elif abs(rec["dx"]) > 4.0:
+            prev = frame_records[index - 1] if index > 0 else None
+            smooth = prev is not None and (
+                abs(rec["scale"] - prev["scale"]) <= SMOOTH_SCALE_STEP
+                and abs(rec["dx"] - prev["dx"]) <= SMOOTH_PX_STEP
+                and abs(rec["dy"] - prev["dy"]) <= SMOOTH_PX_STEP
+            )
+            zoom_dev = _window_scale(index) - 1.0
+            quiet = (t - last_transition_time) > TRANSITION_QUIET_SEC
+
+            if smooth and quiet and abs(zoom_dev) > ZOOM_CUMULATIVE_THRESHOLD:
+                cam_state = "zoom_in" if zoom_dev > 0 else "zoom_out"
+                magnitude = abs(zoom_dev)
+                cam_mag = "pronounced" if magnitude > 0.10 else ("moderate" if magnitude > 0.06 else "subtle")
+            elif smooth and quiet and abs(rec["dx"]) >= PAN_THRESHOLD_PX:
                 cam_state = "pan"
                 cam_mag = "pronounced" if abs(rec["dx"]) > 12.0 else "moderate"
-            elif abs(rec["dy"]) > 4.0:
+            elif smooth and quiet and abs(rec["dy"]) >= PAN_THRESHOLD_PX:
                 cam_state = "tilt"
                 cam_mag = "pronounced" if abs(rec["dy"]) > 12.0 else "moderate"
             else:
@@ -177,7 +243,12 @@ def analyze_camera_and_focus_opencv(
 
         # Group continuous camera states
         if cam_state != current_camera_state or cam_mag != current_camera_mag:
-            if t - cam_start >= 0.2:
+            min_duration = (
+                MIN_CAMERA_INTERVAL_SEC
+                if current_camera_state in ("zoom_in", "zoom_out")
+                else MIN_PAN_INTERVAL_SEC
+            )
+            if t - cam_start >= min_duration:
                 camera_intervals.append(MotionInterval(
                     category="CAMERA",
                     start_sec=round(cam_start, 3),
@@ -210,7 +281,12 @@ def analyze_camera_and_focus_opencv(
             focus_start = t
 
     # Append trailing intervals
-    if duration_sec - cam_start > 0.1:
+    trailing_min = (
+        MIN_CAMERA_INTERVAL_SEC
+        if current_camera_state in ("zoom_in", "zoom_out")
+        else MIN_PAN_INTERVAL_SEC
+    )
+    if duration_sec - cam_start > trailing_min:
         camera_intervals.append(MotionInterval(
             category="CAMERA",
             start_sec=round(cam_start, 3),
