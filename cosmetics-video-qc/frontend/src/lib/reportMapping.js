@@ -97,6 +97,38 @@ export function mapCtaVerdict(verdict) {
   };
 }
 
+// P3.4: the deterministic technical-quality block (ffprobe + OpenCV, no AI).
+// One row per metric; a metric that could not be measured keeps value null and
+// says "not measured". A null rating means "measured but not rated" (camera
+// shake has no calibrated cut yet), which the page shows as "measured".
+export function mapQuality(quality) {
+  if (!quality || typeof quality !== "object") return null;
+  const metrics = Array.isArray(quality.metrics) ? quality.metrics : [];
+  const rows = metrics
+    .filter((metric) => metric && typeof metric === "object")
+    .map((metric) => ({
+      id: metric.id || "metric",
+      label: metric.label || metric.id || "Metric",
+      value:
+        typeof metric.value === "number" && Number.isFinite(metric.value)
+          ? metric.value
+          : null,
+      unit: metric.unit || "",
+      rating: typeof metric.rating === "string" && metric.rating ? metric.rating : null,
+      detail: metric.detail || "",
+    }));
+  if (rows.length === 0) return null;
+  const resolution =
+    quality.resolution && typeof quality.resolution === "object" ? quality.resolution : {};
+  return {
+    metrics: rows,
+    width: Number.isFinite(resolution.width) ? resolution.width : null,
+    height: Number.isFinite(resolution.height) ? resolution.height : null,
+    fps: Number.isFinite(resolution.fps) ? resolution.fps : null,
+    seconds: Number.isFinite(quality.seconds) ? quality.seconds : null,
+  };
+}
+
 export function mapFindingRow(f, i) {
   const start = f.timestamp_start ?? f.timestamp_start_sec;
   const end = f.timestamp_end ?? f.timestamp_end_sec;

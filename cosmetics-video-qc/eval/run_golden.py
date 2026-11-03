@@ -1596,6 +1596,130 @@ def check_a9_blur_expectation(report: dict, video: dict | None = None) -> tuple[
     return "INFO", details
 
 
+# --------------------------------------------------------------------------- #
+# A10 (P3.4): the deterministic technical-quality block is present and honest
+# --------------------------------------------------------------------------- #
+QUALITY_METRIC_IDS = (
+    "bitrate", "compression", "sharpness", "noise", "exposure", "frame_rate", "camera_shake",
+)
+QUALITY_BPPF_TOLERANCE = 0.0005
+# The only two documented reasons for a null value: the metric failed, or the
+# frame is too narrow to rate sharpness. Anything else must not be null.
+QUALITY_NULL_DETAILS = ("not measured", "resolution too low to rate")
+
+
+def quality_block(report: dict) -> dict | None:
+    """artifacts.quality, wherever the report carries it."""
+    artifacts = report.get("artifacts") or {}
+    block = artifacts.get("quality")
+    if isinstance(block, dict):
+        return block
+    inner = artifacts.get("report") or {}
+    block = inner.get("quality")
+    return block if isinstance(block, dict) else None
+
+
+def _rate(value) -> float | None:
+    """ffprobe's rational frame rate ("30000/1001") as a number."""
+    if not value:
+        return None
+    text = str(value)
+    if "/" in text:
+        numerator, _, denominator = text.partition("/")
+        top, bottom = _as_float(numerator), _as_float(denominator)
+        if not top or not bottom:
+            return None
+        return top / bottom
+    return _as_float(text)
+
+
+def ffprobe_bppf(video_path: Path) -> float | None:
+    """The bppf formula computed independently of the pipeline (A10)."""
+    ffprobe = os.getenv("FFPROBE_PATH", "ffprobe")
+    if not (Path(ffprobe).exists() or shutil.which(ffprobe)):
+        return None
+    command = [
+        ffprobe, "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate,bit_rate",
+        "-show_entries", "format=bit_rate,duration,size",
+        "-of", "json", str(video_path),
+    ]
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        data = json.loads(completed.stdout or "{}")
+    except Exception:
+        return None
+    streams = data.get("streams") or []
+    stream = streams[0] if streams else {}
+    container = data.get("format") or {}
+    width = _as_float(stream.get("width"))
+    height = _as_float(stream.get("height"))
+    fps = _rate(stream.get("avg_frame_rate")) or _rate(stream.get("r_frame_rate"))
+    bit_rate = _as_float(stream.get("bit_rate")) or _as_float(container.get("bit_rate"))
+    if bit_rate is None:
+        size = _as_float(container.get("size"))
+        duration = _as_float(container.get("duration"))
+        if size and duration:
+            bit_rate = size * 8 / duration
+    if not (width and height and fps and bit_rate):
+        return None
+    return bit_rate / (width * height * fps)
+
+
+def check_a10_quality(report: dict, video_path: Path | None = None) -> tuple[str, list[str]]:
+    """A10: artifacts.quality exists, has all seven metric ids, every value is a
+    finite number or null with a documented reason, and bppf is the ffprobe formula."""
+    block = quality_block(report)
+    if block is None:
+        return "FAIL", ["artifacts.quality is missing from the report"]
+
+    metrics = block.get("metrics") or []
+    by_id = {
+        str(metric.get("id")): metric
+        for metric in metrics
+        if isinstance(metric, dict) and metric.get("id")
+    }
+    missing = [metric_id for metric_id in QUALITY_METRIC_IDS if metric_id not in by_id]
+    details = [
+        f"metrics={len(by_id)}/{len(QUALITY_METRIC_IDS)} seconds={block.get('seconds')}"
+        f" resolution={block.get('resolution')}"
+    ]
+
+    problems: list[str] = []
+    if missing:
+        problems.append(f"missing metric(s): {', '.join(missing)}")
+
+    for metric_id, metric in by_id.items():
+        value = metric.get("value")
+        detail = str(metric.get("detail") or "")
+        if value is None:
+            if not any(marker in detail.lower() for marker in QUALITY_NULL_DETAILS):
+                problems.append(
+                    f"{metric_id}: value is null but the detail {detail!r} gives no reason"
+                )
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            problems.append(f"{metric_id}: value {value!r} is not a finite number")
+
+    measured = (by_id.get("bitrate") or {}).get("value")
+    expected = ffprobe_bppf(video_path) if video_path is not None else None
+    if expected is None:
+        details.append("bppf: the ffprobe formula is unavailable here, nothing compared")
+    else:
+        details.append(f"bppf measured={measured} ffprobe={expected:.5f}")
+        if isinstance(measured, (int, float)) and math.isfinite(measured):
+            if abs(float(measured) - expected) > QUALITY_BPPF_TOLERANCE:
+                problems.append(
+                    f"bppf {float(measured):.5f} is not the ffprobe formula {expected:.5f}"
+                    f" (+/-{QUALITY_BPPF_TOLERANCE})"
+                )
+        else:
+            problems.append(f"bppf is {measured!r}, so the formula cannot be compared")
+
+    details.extend(problems)
+    return ("PASS" if not problems else "FAIL"), details
+
+
 _UPLOAD_RE = re.compile(r"Files API upload: seconds=([0-9.]+)")
 _DB_WRITE_RE = re.compile(r"Supabase writes: seconds=([0-9.]+)")
 _OPENCV_CPU_RE = re.compile(r"opencv_cpu=([0-9.]+)s")
@@ -1847,6 +1971,7 @@ _USAGE_RE = re.compile(
 _STAGE_RE = re.compile(r">>> Starting stage: (\S+)")
 _STAGE_TIMING_RE = re.compile(r"Stage timing: stage=(\S+) seconds=([0-9.]+)")
 _JOB_TIMING_RE = re.compile(r"timings: total=([0-9.]+)s opencv=([0-9.]+)s")
+_QUALITY_TIMING_RE = re.compile(r"quality=([0-9.]+)s")
 
 
 def parse_timings(log_text: str) -> dict:
@@ -1868,6 +1993,9 @@ def print_timings(log_text: str) -> None:
         return
     print(f"Wall clock: total {timings['total']:.1f}s "
           f"(OpenCV thread {timings['opencv']:.1f}s, overlapped)")
+    quality = _QUALITY_TIMING_RE.search(log_text or "")
+    if quality:
+        print(f"  quality thread: {float(quality.group(1)):.1f}s (overlapped)")
     for stage, seconds in timings["stages"].items():
         print(f"  stage {stage}: {seconds:.1f}s")
 
@@ -2154,6 +2282,7 @@ def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[li
     checks.append(("A8 audit trail", check_a8_audit_trail(report)))
     checks.append(("A3 blur measurement", blur_measurement(report)))
     checks.append(("A9 blur expectation", check_a9_blur_expectation(report, video)))
+    checks.append(("A10 technical quality", check_a10_quality(report, video_path)))
 
     rows: list[tuple[str, str, str, str]] = []
     failures = 0
