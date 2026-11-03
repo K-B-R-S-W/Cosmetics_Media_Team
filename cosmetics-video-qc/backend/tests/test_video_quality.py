@@ -1,0 +1,247 @@
+"""P3.4 STEP 1: deterministic technical quality (preprocessor/video_quality.py).
+
+Every clip is generated with ffmpeg in a temp dir, so no binary fixture is
+committed. The tests assert RELATIVE ordering, never exact numbers: the cuts
+live in the module and the values here only have to move the right way.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from dotenv import load_dotenv
+
+BACKEND = Path(__file__).resolve().parent.parent
+load_dotenv(BACKEND / ".env")
+
+from preprocessor.video_quality import (  # noqa: E402
+    FFMPEG_BIN,
+    FFPROBE_BIN,
+    METRIC_DEFINITIONS,
+    measure_quality,
+)
+
+# The generated clips are exactly this long (testsrc2 duration=20 at 30 fps).
+SHARP_CLIP_SECONDS = 20.0
+
+
+def _available(binary: str) -> bool:
+    return bool(binary) and (Path(binary).exists() or shutil.which(binary) is not None)
+
+
+def _ffmpeg() -> str:
+    if not _available(FFMPEG_BIN):
+        pytest.skip("ffmpeg is not available: set FFMPEG_PATH or put ffmpeg on PATH")
+    return FFMPEG_BIN
+
+
+def _ffprobe() -> str:
+    if not _available(FFPROBE_BIN):
+        pytest.skip("ffprobe is not available: set FFPROBE_PATH or put ffprobe on PATH")
+    return FFPROBE_BIN
+
+
+def _run_ffmpeg(arguments: list[str]) -> None:
+    completed = subprocess.run(
+        [_ffmpeg(), "-hide_banner", "-y", *arguments],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    assert completed.returncode == 0, f"ffmpeg failed: {completed.stderr[-800:]}"
+
+
+def _source(directory: Path, name: str, duration: int, size: str = "1080x1920",
+            rate: int = 30) -> Path:
+    """A sharp, textured clip: testsrc2 has moving detail for the edge metrics."""
+    path = directory / name
+    _run_ffmpeg([
+        "-f", "lavfi",
+        "-i", f"testsrc2=size={size}:rate={rate}:duration={duration}",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+        "-pix_fmt", "yuv420p", str(path),
+    ])
+    return path
+
+
+def _derive(source: Path, name: str, filters: str | None = None,
+            crf: int = 16) -> Path:
+    path = source.parent / name
+    arguments = ["-i", str(source)]
+    if filters:
+        arguments += ["-vf", filters]
+    arguments += [
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf),
+        "-pix_fmt", "yuv420p", str(path),
+    ]
+    _run_ffmpeg(arguments)
+    return path
+
+
+def _metric(result: dict, metric_id: str) -> dict:
+    for row in result["metrics"]:
+        if row["id"] == metric_id:
+            return row
+    raise AssertionError(f"metric {metric_id!r} is missing from the result")
+
+
+@pytest.fixture(scope="module")
+def sharp_clip(tmp_path_factory) -> Path:
+    return _source(tmp_path_factory.mktemp("quality"), "sharp_20s.mp4", 20)
+
+
+@pytest.fixture(scope="module")
+def short_clip(tmp_path_factory) -> Path:
+    return _source(tmp_path_factory.mktemp("quality-short"), "short_8s.mp4", 8)
+
+
+@pytest.fixture(scope="module")
+def moving_clip(tmp_path_factory) -> Path:
+    """A clean 24 fps clip: testsrc2 changes ~1.3 grey levels per frame, which is
+    above the 0.5 "moving window" gate, and duplicated frames stay pixel-identical
+    (adding noise would push the duplicate pair diff over the 0.05 repeat cut).
+
+    24 fps so the upconvert in (e) goes to 30 fps: a 2x upconvert makes half the
+    pairs duplicates, and the *median* pair diff then sits in the duplicate
+    cluster, so that clip would never count as a moving window.
+    """
+    directory = tmp_path_factory.mktemp("quality-moving")
+    path = directory / "moving_24fps.mp4"
+    _run_ffmpeg([
+        "-f", "lavfi",
+        "-i", "testsrc2=size=1080x1920:rate=24:duration=8",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+        "-pix_fmt", "yuv420p", str(path),
+    ])
+    return path
+
+
+# --------------------------------------------------------------------------- #
+# (a) a sustained blur is soft footage, a sharp clip is not
+# --------------------------------------------------------------------------- #
+def test_a_sustained_blur_gives_a_soft_run_and_a_sharp_clip_gives_none(sharp_clip):
+    blurred = _derive(
+        sharp_clip, "blurred_5_10.mp4",
+        filters="gblur=sigma=8:enable='between(t,5,10)'",
+    )
+
+    sharp_row = _metric(measure_quality(sharp_clip), "sharpness")
+    blurred_row = _metric(measure_quality(blurred), "sharpness")
+
+    assert sharp_row["value"] == 0.0, sharp_row["detail"]
+    soft_seconds = (blurred_row["value"] or 0.0) * SHARP_CLIP_SECONDS
+    assert soft_seconds >= 4.0, blurred_row["detail"]
+    assert blurred_row["rating"] in ("Fair", "Poor"), blurred_row["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# (b) a 0.5 s dip is transient blur, not a soft run
+# --------------------------------------------------------------------------- #
+def test_b_a_half_second_blur_dip_is_not_a_soft_run(sharp_clip):
+    dipped = _derive(
+        sharp_clip, "dip_8_85.mp4",
+        filters="gblur=sigma=8:enable='between(t,8,8.5)'",
+    )
+
+    row = _metric(measure_quality(dipped), "sharpness")
+
+    assert row["value"] == 0.0, row["detail"]
+    assert "no soft run of 3 s or longer" in row["detail"], row["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# (c) a low-bitrate re-encode loses bits and gains block edges
+# --------------------------------------------------------------------------- #
+def test_c_a_low_bitrate_reencode_has_a_lower_bppf_and_a_higher_block_ratio(short_clip):
+    high = _derive(short_clip, "high_bitrate.mp4", crf=16)
+    low = _derive(high, "low_bitrate.mp4", crf=42)
+
+    high_metrics = measure_quality(high)
+    low_metrics = measure_quality(low)
+
+    assert _metric(low_metrics, "bitrate")["value"] < _metric(high_metrics, "bitrate")["value"]
+    assert (
+        _metric(low_metrics, "compression")["value"]
+        > _metric(high_metrics, "compression")["value"]
+    )
+
+
+# --------------------------------------------------------------------------- #
+# (d) a brightened clip blows more pixels
+# --------------------------------------------------------------------------- #
+def test_d_a_brightened_clip_has_more_blown_pixels(short_clip):
+    # saturation=0 keeps the clipped highlights neutral: a coloured clip that
+    # clips only its luma never reaches grey 255, which is what the metric counts.
+    brightened = _derive(
+        short_clip, "brightened.mp4", filters="eq=brightness=0.35:saturation=0",
+    )
+
+    original = _metric(measure_quality(short_clip), "exposure")
+    brighter = _metric(measure_quality(brightened), "exposure")
+
+    assert brighter["value"] is not None and original["value"] is not None
+    assert brighter["value"] > original["value"], f"{original} -> {brighter}"
+    assert brighter["rating"] == "Poor", brighter["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# (e) duplicated frames raise the repeat ratio
+# --------------------------------------------------------------------------- #
+def test_e_a_duplicated_frame_upconvert_has_more_repeats(moving_clip):
+    upconverted_clip = _derive(moving_clip, "fps30_from24.mp4", filters="fps=30")
+
+    original = _metric(measure_quality(moving_clip), "frame_rate")
+    upconverted = _metric(measure_quality(upconverted_clip), "frame_rate")
+
+    assert upconverted["value"] is not None and original["value"] is not None
+    assert upconverted["value"] > original["value"], f"{original} -> {upconverted}"
+    assert upconverted["value"] >= 0.05, upconverted["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# (f) a jittering crop shakes more than a steady one
+# --------------------------------------------------------------------------- #
+def test_f_a_jittering_crop_has_more_camera_shake_than_a_steady_crop(short_clip):
+    steady = _derive(short_clip, "steady.mp4", filters="crop=w=1000:h=1000:x=40:y=460")
+    jitter = _derive(
+        short_clip, "jitter.mp4",
+        filters="crop=w=1000:h=1000:x=40+30*sin(2*PI*t*5):y=460+30*sin(2*PI*t*3)",
+    )
+
+    steady_row = _metric(measure_quality(steady), "camera_shake")
+    jitter_row = _metric(measure_quality(jitter), "camera_shake")
+
+    assert jitter_row["value"] is not None and steady_row["value"] is not None
+    assert jitter_row["value"] > steady_row["value"], f"{steady_row} -> {jitter_row}"
+
+
+# --------------------------------------------------------------------------- #
+# (g) below 1000 px wide there is no sharpness rating
+# --------------------------------------------------------------------------- #
+def test_g_a_narrow_clip_is_not_rated_for_sharpness(tmp_path):
+    narrow = _source(tmp_path, "narrow_640.mp4", 6, size="640x640")
+
+    row = _metric(measure_quality(narrow), "sharpness")
+
+    assert row["value"] is None
+    assert row["rating"] is None
+    assert "resolution too low to rate" in row["detail"], row["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# the contract: seven metrics, and never an exception
+# --------------------------------------------------------------------------- #
+def test_a_video_that_cannot_be_read_returns_seven_unmeasured_metrics(tmp_path):
+    _ffprobe()
+    result = measure_quality(tmp_path / "does-not-exist.mp4")
+
+    assert [row["id"] for row in result["metrics"]] == [
+        metric_id for metric_id, _label, _unit in METRIC_DEFINITIONS
+    ]
+    for row in result["metrics"]:
+        assert row["value"] is None
+        assert row["rating"] is None
+        assert row["detail"] == "not measured"
+    assert isinstance(result["seconds"], float)
+    assert result["resolution"] == {"width": None, "height": None, "fps": None}

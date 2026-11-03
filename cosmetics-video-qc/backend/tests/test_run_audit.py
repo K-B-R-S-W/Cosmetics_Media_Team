@@ -165,3 +165,69 @@ def test_the_audit_trail_is_saved_with_the_report():
     assert audit["stages"]["qc_judge"]["status"] == "ok"
     # The same object is exposed in the report JSON the API and the page read.
     assert artifacts["report"]["audit"] is audit
+
+
+# --------------------------------------------------------------------------- #
+# P3.4: the deterministic quality stage
+# --------------------------------------------------------------------------- #
+class _FakeQualityTask:
+    def __init__(self, result=None, error=None, seconds=1.2):
+        self.result = result
+        self.error = error
+        self.seconds = seconds
+
+    def join(self, timeout=None):
+        return self
+
+
+_QUALITY_RESULT = {
+    "metrics": [{"id": "bitrate", "label": "Bitrate", "value": 0.0248, "unit": "bppf",
+                 "rating": "Poor", "detail": "1.23 Mbps at 1080x1920 @ 23.98 fps"}],
+    "resolution": {"width": 1080, "height": 1920, "fps": 23.976},
+    "seconds": 1.2,
+}
+
+
+def _run_job_with_quality(quality_task) -> dict:
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+
+    def fake_run(name, func, *args):
+        return StageResult(stage_name=name, success=True, output=_stage_output(name), duration_sec=1.5)
+
+    with patch("worker.orchestrator.StageRunner.run_stage", side_effect=fake_run), \
+         patch("worker.orchestrator.upload_video", return_value=object()), \
+         patch("worker.orchestrator.MotionAnalysisTask") as motion_cls, \
+         patch("worker.orchestrator.QualityAnalysisTask") as quality_cls:
+        motion_cls.return_value.start.return_value = _FakeMotionTask()
+        quality_cls.return_value.start.return_value = quality_task
+        return orchestrator._process_job_inner(_ctx())
+
+
+def test_the_quality_result_is_saved_and_audited_with_no_model_or_prompt():
+    result = _run_job_with_quality(_FakeQualityTask(result=_QUALITY_RESULT))
+
+    artifacts = result["artifacts"]
+    assert artifacts["quality"] == _QUALITY_RESULT
+    assert artifacts["audit"]["stages"]["quality"] == {
+        "model": None,
+        "prompt_version": None,
+        "seconds": 1.2,
+        "status": "ok",
+    }
+    assert result["status"] == "completed"
+
+
+def test_a_missing_quality_measurement_warns_without_degrading_the_report():
+    result = _run_job_with_quality(
+        _FakeQualityTask(result=None, error="RuntimeError: ffprobe exploded")
+    )
+
+    artifacts = result["artifacts"]
+    assert "quality" not in artifacts
+    warnings = [w for w in artifacts["warnings"] if w["warning_type"] == "quality_unavailable"]
+    assert len(warnings) == 1
+    assert "ffprobe exploded" in warnings[0]["message"]
+    # Not a *_failure type: the report is still completed, not degraded.
+    assert result["status"] == "completed"
+    assert artifacts["failed_stages"] == []
+    assert artifacts["audit"]["stages"]["quality"]["status"] == "failed"

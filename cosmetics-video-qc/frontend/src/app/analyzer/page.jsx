@@ -11,6 +11,14 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 
+// P3.4: rating -> existing badge class. A null rating is shown as "measured".
+const QUALITY_RATING_BADGE = {
+  Excellent: "pass",
+  Good: "pass",
+  Fair: "recommended",
+  Poor: "must-fix",
+};
+
 // P3.3 B2 (A4): the reconciled CTA verdict is shown next to the CTA finding.
 const CTA_FINDING_PATTERN = /\bcta\b|call[-\s]?to[-\s]?action/i;
 
@@ -885,6 +893,63 @@ export default function AnalyzerPage() {
                   </div>
                 </details>
               )}
+
+              {/* Technical quality (P3.4): deterministic metrics, collapsed by default */}
+              <details style={{
+                marginTop: "20px", padding: "12px 16px", borderRadius: "10px",
+                background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
+              }}>
+                <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                  Technical quality
+                </summary>
+                <div style={{ marginTop: "10px", fontSize: "11px", color: "var(--text-muted)" }}>
+                  {reportData.quality ? (
+                    <>
+                      <div style={{ marginBottom: "8px" }}>
+                        {reportData.quality.width && reportData.quality.height
+                          ? `${reportData.quality.width}x${reportData.quality.height}`
+                          : "resolution unknown"}
+                        {reportData.quality.fps ? ` · ${Number(reportData.quality.fps).toFixed(2)} fps` : ""}
+                        {reportData.quality.seconds !== null
+                          ? ` · measured in ${reportData.quality.seconds.toFixed(1)}s`
+                          : ""}
+                        {" · ffprobe + OpenCV, no AI"}
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                        {reportData.quality.metrics.map(metric => (
+                          <div key={metric.id} style={{
+                            display: "grid", gridTemplateColumns: "1.1fr 1fr 0.9fr",
+                            gap: "8px", alignItems: "baseline", fontFamily: "var(--font-mono)"
+                          }}>
+                            <span style={{ color: "#fff" }}>{metric.label}</span>
+                            <span style={{ color: "var(--text-secondary)" }}>
+                              {metric.value === null
+                                ? "not measured"
+                                : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
+                            </span>
+                            <span>
+                              {metric.rating ? (
+                                <span className={`badge ${QUALITY_RATING_BADGE[metric.rating] || "visual"}`} style={{ fontSize: "10px", padding: "2px 8px" }}>
+                                  {metric.rating}
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>measured</span>
+                              )}
+                            </span>
+                            {metric.detail && (
+                              <span style={{ gridColumn: "1 / -1", fontSize: "10px", color: "var(--text-muted)", fontFamily: "inherit" }}>
+                                {metric.detail}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: "12px" }}>Not measured</div>
+                  )}
+                </div>
+              </details>
             </div>
 
             {/* Prediction Panel */}

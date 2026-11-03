@@ -464,6 +464,109 @@ def test_parse_accounting_reads_upload_supabase_and_opencv_cpu():
     assert accounting["supabase"] == 1.4
 
 
+# --------------------------------------------------------------------------- #
+# A10 (P3.4)
+# --------------------------------------------------------------------------- #
+def _quality(**overrides) -> dict:
+    metrics = [
+        {"id": "bitrate", "label": "Bitrate", "value": 0.02483, "unit": "bppf",
+         "rating": "Poor", "detail": "1.23 Mbps at 1080x1920 @ 23.98 fps"},
+        {"id": "compression", "label": "Compression artifacts", "value": 1.064, "unit": "x",
+         "rating": "Fair", "detail": "block edges"},
+        {"id": "sharpness", "label": "Sharpness", "value": 0.817, "unit": "of the video",
+         "rating": "Poor", "detail": "longest soft run 11 s"},
+        {"id": "noise", "label": "Noise", "value": 0.48, "unit": "grey levels",
+         "rating": "Excellent", "detail": "flat areas"},
+        {"id": "exposure", "label": "Exposure", "value": 0.02, "unit": "%",
+         "rating": "Excellent", "detail": "blown 0.00%"},
+        {"id": "frame_rate", "label": "Frame rate", "value": 0.009, "unit": "of the pairs",
+         "rating": "Excellent", "detail": "2 of 229"},
+        {"id": "camera_shake", "label": "Camera shake", "value": 0.16, "unit": "%",
+         "rating": None, "detail": "0.79 px"},
+    ]
+    block = {
+        "metrics": metrics,
+        "resolution": {"width": 1080, "height": 1920, "fps": 23.976},
+        "seconds": 13.8,
+    }
+    block.update(overrides)
+    return block
+
+
+def test_a10_fails_when_the_quality_block_is_missing():
+    status, details = harness.check_a10_quality(_report())
+
+    assert status == "FAIL"
+    assert "artifacts.quality is missing" in details[0]
+
+
+def test_a10_fails_when_a_metric_id_is_missing():
+    block = _quality()
+    block["metrics"] = [m for m in block["metrics"] if m["id"] != "camera_shake"]
+
+    status, details = harness.check_a10_quality(_report(quality=block))
+
+    assert status == "FAIL"
+    assert any("missing metric(s): camera_shake" in line for line in details)
+
+
+def test_a10_fails_when_a_null_value_gives_no_reason():
+    block = _quality()
+    block["metrics"][3] = {**block["metrics"][3], "value": None, "detail": "flat areas"}
+
+    status, details = harness.check_a10_quality(_report(quality=block))
+
+    assert status == "FAIL"
+    assert any("noise: value is null" in line for line in details)
+
+
+def test_a10_accepts_the_documented_null_reasons():
+    # "not measured" (the metric failed) and the narrow-frame sharpness reason.
+    block = _quality()
+    block["metrics"][2] = {**block["metrics"][2], "value": None, "rating": None,
+                           "detail": "resolution too low to rate (576 px wide)"}
+    block["metrics"][5] = {**block["metrics"][5], "value": None, "rating": None,
+                           "detail": "not measured"}
+
+    status, _details = harness.check_a10_quality(_report(quality=block))
+
+    assert status == "PASS"
+
+
+def test_a10_parses_the_numbers_ffprobe_returns_as_strings():
+    # ffprobe writes "1080" and "2997/125", never an int or a float.
+    assert harness._numeric("1080") == 1080.0
+    assert harness._numeric("1234368") == 1234368.0
+    assert harness._numeric(None) is None
+    assert harness._numeric("N/A") is None
+    assert harness._rate("2997/125") == 2997 / 125
+    assert harness._rate("30/1") == 30.0
+    assert harness._rate(None) is None
+
+
+def test_a10_does_not_compare_bppf_when_ffprobe_cannot_read_the_file(tmp_path):
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"not really a video")
+
+    # ffprobe cannot read it, so the formula is unavailable: nothing is compared.
+    status, details = harness.check_a10_quality(_report(quality=_quality()), video)
+    assert status == "PASS"
+    assert any("formula is unavailable" in line for line in details)
+
+
+def test_a10_compares_bppf_with_the_formula_when_ffprobe_can_read_the_file(monkeypatch):
+    monkeypatch.setattr(harness, "ffprobe_bppf", lambda _path: 0.02)
+
+    status, details = harness.check_a10_quality(_report(quality=_quality()), Path("clip.mp4"))
+    assert status == "FAIL"
+    assert any("is not the ffprobe formula" in line for line in details)
+
+    block = _quality()
+    block["metrics"][0] = {**block["metrics"][0], "value": 0.0204}
+    status, details = harness.check_a10_quality(_report(quality=block), Path("clip.mp4"))
+    assert status == "PASS", details
+
+
 def test_print_retry_diagnosis_reports_class_status_and_backoff():
     log = "\n".join([
         "Gemini rate limited (ClientError, http_status=429, attempt=1/3, keys=1); backoff=2.0s",

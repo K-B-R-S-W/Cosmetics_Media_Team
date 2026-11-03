@@ -11,6 +11,7 @@ import {
   mapVideoEvents,
   mapRunAudit,
   mapCtaVerdict,
+  mapQuality,
 } from "../src/lib/reportMapping.js";
 
 test("formatSec returns null for null, undefined, or NaN", () => {
@@ -206,5 +207,48 @@ test("mapCtaVerdict keeps the verdict, the conflict and the confidence label", (
 
   assert.equal(mapCtaVerdict(null), null);
   assert.equal(mapCtaVerdict({ verdict: "something else" }).verdict, "unclear");
+});
+
+test("mapQuality maps the seven technical metrics and never invents a value", () => {
+  // P3.4: value null means "not measured", rating null means "measured only".
+  const mapped = mapQuality({
+    metrics: [
+      { id: "bitrate", label: "Bitrate", value: 0.02483, unit: "bppf", rating: "Poor", detail: "1.23 Mbps" },
+      { id: "sharpness", label: "Sharpness", value: null, unit: "of the video", rating: null, detail: "not measured" },
+      { id: "camera_shake", label: "Camera shake", value: 0.16, unit: "%", rating: null, detail: "0.79 px" },
+      { id: "broken", label: "Broken", value: Number.NaN, unit: "", rating: "Excellent", detail: "" },
+    ],
+    resolution: { width: 1080, height: 1920, fps: 23.976 },
+    seconds: 13.8,
+  });
+
+  assert.equal(mapped.metrics.length, 4);
+  assert.equal(mapped.metrics[0].value, 0.02483);
+  assert.equal(mapped.metrics[0].rating, "Poor");
+  assert.equal(mapped.metrics[1].value, null);
+  assert.equal(mapped.metrics[1].rating, null);
+  assert.equal(mapped.metrics[1].detail, "not measured");
+  assert.equal(mapped.metrics[2].rating, null);
+  assert.equal(mapped.metrics[3].value, null);
+  assert.equal(mapped.width, 1080);
+  assert.equal(mapped.height, 1920);
+  assert.equal(mapped.fps, 23.976);
+  assert.equal(mapped.seconds, 13.8);
+
+  assert.equal(mapQuality(null), null);
+  assert.equal(mapQuality(undefined), null);
+  assert.equal(mapQuality({ metrics: [] }), null);
+  assert.equal(mapQuality({ metrics: "nope" }), null);
+});
+
+test("mapQuality tolerates a missing resolution and missing seconds", () => {
+  const mapped = mapQuality({ metrics: [{ id: "noise", label: "Noise", value: 1.26 }] });
+
+  assert.equal(mapped.width, null);
+  assert.equal(mapped.height, null);
+  assert.equal(mapped.fps, null);
+  assert.equal(mapped.seconds, null);
+  assert.equal(mapped.metrics[0].unit, "");
+  assert.equal(mapped.metrics[0].rating, null);
 });
 
