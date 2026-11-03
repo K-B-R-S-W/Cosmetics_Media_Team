@@ -45,6 +45,7 @@ from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
+from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
 from worker.stage_runner import StageRunner
@@ -72,6 +73,8 @@ class JobContext:
     video_ref: Any | None = None
     # OpenCV motion analysis running in a background thread (P3.2 integration).
     motion_task: Any | None = None
+    # Deterministic technical quality running in a background thread (P3.4).
+    quality_task: Any | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -90,6 +93,9 @@ EDITORIAL_OVERLAP_RATIO = 0.5     # OpenCV event mostly inside a transition -> d
 # P3.3 B1: an unconfirmed Gemini camera event this long is not a camera move; the
 # last camera report had 0.0-6.2 s zoom_out and 60.1-68.5 s zoom_in that were not.
 MAX_UNCONFIRMED_CAMERA_SEC = 2.0
+# P3.4: how long the reporting stage waits for the quality thread. The four
+# golden clips measure in 12-30 s, so 240 s only catches a pathological hang.
+QUALITY_TIMEOUT_SEC = 240.0
 # Warnings that also mean "this report is degraded" (in addition to *_failure).
 DEGRADING_WARNING_TYPES = {
     "degraded_snapshots_only",
@@ -529,6 +535,46 @@ class MotionAnalysisTask:
         return self
 
 
+class QualityAnalysisTask:
+    """Runs the deterministic technical-quality measurement in a background thread.
+
+    It is ffprobe/OpenCV/numpy only (no AI), so it overlaps with the upload and
+    the Gemini stages instead of adding to the wall clock. ``join()`` waits at
+    most ``timeout`` seconds: a measurement that is still running is abandoned
+    and reported as "quality_unavailable", never as a failed stage.
+    """
+
+    def __init__(self, video_path: str):
+        self.video_path = video_path
+        self.result: dict[str, Any] | None = None
+        self.error: str | None = None
+        self.seconds = 0.0
+        self.timed_out = False
+        self._thread = threading.Thread(target=self._run, name="video-quality", daemon=True)
+
+    def start(self) -> "QualityAnalysisTask":
+        self._thread.start()
+        return self
+
+    def _run(self) -> None:
+        started = time.perf_counter()
+        try:
+            self.result = measure_quality(self.video_path)
+        except Exception as exc:
+            self.error = f"{type(exc).__name__}: {exc}"
+            logger.warning("Video quality measurement failed: %s", self.error)
+        finally:
+            self.seconds = time.perf_counter() - started
+
+    def join(self, timeout: float | None = QUALITY_TIMEOUT_SEC) -> "QualityAnalysisTask":
+        self._thread.join(timeout)
+        if self._thread.is_alive():
+            self.timed_out = True
+            self.error = f"did not finish within {timeout:.0f} s"
+            logger.warning("Video quality measurement %s", self.error)
+        return self
+
+
 class AnalysisOrchestrator:
     def __init__(self, cost_router: CostRouter | None = None):
         self.cost_router = cost_router or CostRouter()
@@ -588,6 +634,8 @@ class AnalysisOrchestrator:
 
         # OpenCV runs in the background while the upload and Gemini stages run.
         ctx.motion_task = MotionAnalysisTask(ctx.video_path).start()
+        # P3.4: the deterministic quality pass runs beside it (no AI, no findings).
+        ctx.quality_task = QualityAnalysisTask(ctx.video_path).start()
 
         ctx.report_progress("preprocessing", 15)
         prep_res = run("preprocessing", self._run_preprocessing, ctx)
@@ -674,6 +722,33 @@ class AnalysisOrchestrator:
             job_artifacts["prediction"] = None
             job_artifacts["prediction_status"] = "LOCKED_MUST_FIX"
 
+        # P3.4: wait for the deterministic quality thread, then save it. A missing
+        # or late measurement is "quality_unavailable": a warning that does NOT
+        # degrade the report (no *_failure type), and the card says "Not measured".
+        quality_task = ctx.quality_task
+        quality_seconds = 0.0
+        quality_result: dict[str, Any] | None = None
+        if quality_task is not None:
+            quality_task.join()
+            quality_seconds = float(getattr(quality_task, "seconds", 0.0) or 0.0)
+            quality_result = getattr(quality_task, "result", None)
+        if quality_result:
+            job_artifacts["quality"] = quality_result
+        else:
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "video_quality",
+                "stage": "quality",
+                "warning_type": "quality_unavailable",
+                "message": (
+                    "Technical quality was not measured"
+                    + (f": {getattr(quality_task, 'error', None)}" if getattr(quality_task, "error", None) else ".")
+                ),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+        # A8: the stage is deterministic, so it has seconds but no model and no prompt.
+        audit.start("quality")
+        audit.finish("quality", quality_seconds, quality_result is not None)
+
         # P3.2 STEP 3 (fail closed): any *_failure warning (or an explicitly
         # degrading warning) makes the report "degraded", never "completed".
         failed_stages = sorted({
@@ -703,11 +778,13 @@ class AnalysisOrchestrator:
         motion = ctx.motion_task
         total_seconds = time.perf_counter() - job_started
         logger.info(
-            "Job %s timings: total=%.1fs opencv=%.1fs opencv_cpu=%.1fs stage_seconds=%s status=%s",
+            "Job %s timings: total=%.1fs opencv=%.1fs opencv_cpu=%.1fs quality=%.1fs"
+            " stage_seconds=%s status=%s",
             ctx.job_id,
             total_seconds,
             motion.seconds if motion else 0.0,
             getattr(motion, "cpu_seconds", 0.0) if motion else 0.0,
+            quality_seconds,
             {name: round(value, 1) for name, value in timings.items()},
             job_status,
         )
