@@ -168,148 +168,128 @@ def _sections_by_heading(report, **kwargs):
     return {section["heading"]: section for section in sections}
 
 
+SINHALA_ONE = "මේක තමයි හොඳම solution එක"
+SINHALA_TWO = "විසබීජ හොඳින් ඉවත් කරන්න"
+
+
 def _sample_report(sinhala=True):
-    transcript_text = "මේ නිෂ්පාදනය රු. 3990" if sinhala else "This product costs Rs. 3990"
     return {
         "status": "degraded",
         "artifacts": {
             "warnings": [
                 {"agent": "audio", "stage": "qc_judge", "warning_type": "audio_failure", "message": "boom"},
                 {"agent": "brand", "stage": "qc_judge", "warning_type": "brand_response_invalid_shape", "message": "x"},
-                {"agent": "export", "stage": "pdf", "warning_type": "pdf_unavailable", "message": "y"},
             ],
             "findings": {
                 "items": [
                     {
                         "severity": "MUST_FIX",
                         "title": "Missing CTA",
-                        "description": "The video never asks the viewer to act.",
+                        "description": "The video never asks the viewer to act. It also has no end card.",
                         "recommendation": "Add a spoken CTA.",
                         "timestamp_start": 12.4,
+                        "timestamp_end": 14.0,
                         "evidence": {"frame": "kf_0012", "segments": [{"id": "seg-3"}]},
                     },
                     {
                         "severity": "RECOMMENDED",
                         "title": "Logo hidden",
-                        "description": "The logo is covered.",
+                        "description": SINHALA_ONE if sinhala else "The logo is covered.",
                         "timestamp_start": None,
                         "evidence": {},
                     },
                 ]
             },
-            "cta_verdict": {
-                "verdict": "unclear",
-                "conflict": True,
-                "confidence": "low",
-                "sources": [
-                    {"source": "narrative", "polarity": "present", "evidence_id": "kf_3"},
-                    {"source": "audio", "polarity": "missing", "evidence_id": None},
-                ],
-            },
-            "quality": {
-                "metrics": [
-                    {"id": "bitrate_bppf", "label": "Bitrate", "value": 0.02483, "unit": "bppf", "rating": "good"},
-                    {"id": "shake", "label": "Shake", "value": None, "rating": None},
-                ]
-            },
-            "events": {
-                "video_events": [
-                    {"start_s": 0.5, "end_s": 0.7, "event_type": "zoom_in", "description": "slow push"},
-                ]
-            },
-            "audio": {"segments": [{"start": 4.0, "end": 8.0, "text": transcript_text}]},
+            "cta_verdict": {"verdict": "unclear", "conflict": True, "confidence": "low", "sources": []},
+            "quality": {"metrics": [{"id": "bitrate", "label": "Bitrate", "value": 0.02483, "unit": "bppf"}]},
+            "events": {"video_events": [{"start_s": 0.5, "event_type": "zoom_in", "description": "slow push"}]},
+            "audio": {"segments": [{"start": 4.0, "end": 8.0, "text": SINHALA_TWO if sinhala else "a spoken line"}]},
             "audit": {
                 "started_at": "2026-11-03T10:00:00+00:00",
                 "finished_at": "2026-11-03T10:03:00+00:00",
                 "git": "abc1234",
-                "stages": {
-                    "vision_events": {
-                        "model": "gemini-4-argon",
-                        "prompt_version": "deadbeef",
-                        "seconds": 61.2,
-                        "status": "ok",
-                    }
-                },
+                "stages": {"vision_events": {"model": "gemini-4-argon", "prompt_version": "deadbeef",
+                                             "seconds": 61.2, "status": "ok"}},
             },
         },
     }
 
 
+def test_the_pdf_has_only_the_title_and_the_issues_section():
+    sections = export_pdf.build_pdf_sections(
+        _sample_report(), filename="blur heavy.mp4", created_at="2026-11-03T10:03:00+00:00", status="degraded"
+    )
 
-def test_a_degraded_report_shows_the_banner_with_its_warning_types():
-    sections = _sections_by_heading(_sample_report(), status="degraded", cost_usd=0.0357)
+    headings = [section["heading"] for section in sections]
+    assert headings == ["Cosmetics.lk Video QC Report", "DEGRADED REPORT", "Issues found (2)"]
+    title = sections[0]
+    assert title["kind"] == "title"
+    assert title["lines"] == ["File: blur heavy.mp4", "Date: 2026-11-03 10:03"]
 
-    banner = sections["DEGRADED REPORT"]
-    assert banner["kind"] == "banner"
+
+def test_the_date_is_formatted_as_yyyy_mm_dd_hh_mm():
+    assert export_pdf.format_report_date("2026-11-03T10:03:00+00:00") == "2026-11-03 10:03"
+    assert export_pdf.format_report_date("2026-11-03 10:03:59") == "2026-11-03 10:03"
+    assert export_pdf.format_report_date("2026-11-03T10:03:00Z") == "2026-11-03 10:03"
+    assert export_pdf.format_report_date(None) == "unknown"
+    assert export_pdf.format_report_date("not a date") == "unknown"
+
+
+def test_each_issue_is_a_severity_label_a_time_range_and_one_sentence():
+    lines = _sections_by_heading(_sample_report())["Issues found (2)"]["lines"]
+
+    assert lines[0] == "[MUST FIX]  00:12.4 - 00:14.0 — The video never asks the viewer to act."
+    # No timestamp -> no time range at all (never "unknown").
+    assert lines[1] == f"[RECOMMENDED IMPROVEMENT] — {SINHALA_ONE}"
+    assert "unknown" not in "\n".join(lines)
+    # Only one sentence per issue: the second sentence and the fix are gone.
+    assert "It also has no end card" not in "\n".join(lines)
+    assert "Add a spoken CTA" not in "\n".join(lines)
+
+
+def test_a_report_without_issues_says_no_issues_found():
+    report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
+    sections = _sections_by_heading(report, status="completed")
+
+    assert sections["Issues found (0)"]["lines"] == ["No issues found."]
+
+
+def test_the_degraded_notice_is_plain_words_without_warning_type_codes():
+    banner = _sections_by_heading(_sample_report(), status="degraded")["DEGRADED REPORT"]
+
     text = "\n".join(banner["lines"])
+    assert banner["kind"] == "banner"
     assert "incomplete" in text
-    assert "audio_failure" in text
-    assert "brand_response_invalid_shape" in text
-    assert "pdf_unavailable" in text
+    assert "audio_failure" not in text
+    assert "brand_response_invalid_shape" not in text
+    assert "Warning types" not in text
 
 
-def test_a_completed_report_without_warnings_has_no_banner():
+def test_a_completed_report_without_warnings_has_no_notice():
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
     headings = [s["heading"] for s in export_pdf.build_pdf_sections(report, status="completed")]
     assert "DEGRADED REPORT" not in headings
 
 
-def test_findings_show_severity_text_timestamp_or_unknown_and_evidence_ids():
-    lines = _sections_by_heading(_sample_report())["Findings (2)"]["lines"]
+def test_no_transcript_events_quality_cta_run_details_or_cost_in_the_pdf():
+    sections = export_pdf.build_pdf_sections(
+        _sample_report(), status="degraded", cost_usd=0.0357, video_id=VIDEO_ID, job_id=JOB_ID
+    )
+    text = "\n".join("\n".join(section["lines"]) for section in sections)
 
-    assert lines[0].startswith("[MUST FIX] Missing CTA")
-    assert "00:12.4" in lines[0]
-    assert "frame kf_0012" in lines[0]
-    assert "segment seg-3" in lines[0]
-    assert any("Fix: Add a spoken CTA." in line for line in lines)
-    # A finding that cannot be grounded says "unknown" and invents no evidence id.
-    assert any(line.startswith("[RECOMMENDED IMPROVEMENT] Logo hidden — unknown") for line in lines)
-    assert any("no evidence id" in line for line in lines)
-
-
-def test_cta_quality_run_details_and_cost_are_in_the_pdf():
-    sections = _sections_by_heading(_sample_report(), status="degraded", cost_usd=0.0357)
-
-    cta = "\n".join(sections["CTA verdict"]["lines"])
-    assert "unclear" in cta and "conflict: yes" in cta and "confidence: low" in cta
-    assert "narrative: present (evidence kf_3)" in cta
-
-    quality = "\n".join(sections["Technical quality"]["lines"])
-    assert "Bitrate: 0.02483 bppf (good)" in quality
-    assert "Shake: not measured (measured)" in quality
-
-    run = "\n".join(sections["Run details"]["lines"])
-    assert "model=gemini-4-argon" in run
-    assert "prompt_version=deadbeef" in run
-    assert "61.2s" in run
-
-    assert sections["Job cost"]["lines"] == ["Job cost: $0.0357"]
-    # No cost recorded -> the PDF says so instead of inventing $0.00.
-    assert _sections_by_heading(_sample_report())["Job cost"]["lines"] == ["Job cost: unknown"]
-
-
-def test_video_events_are_capped_at_30_rows_and_transcript_at_40_segments():
-    report = _sample_report()
-    report["artifacts"]["events"]["video_events"] = [
-        {"start_s": i, "end_s": i + 0.5, "event_type": "zoom_in", "description": f"event {i}"}
-        for i in range(45)
-    ]
-    report["artifacts"]["audio"]["segments"] = [
-        {"start": i, "end": i + 1, "text": f"segment {i}"} for i in range(60)
-    ]
-    sections = _sections_by_heading(report)
-
-    event_lines = sections["Video events (45)"]["lines"]
-    assert sum(1 for line in event_lines if line[2:3] == ":" and line[:2].isdigit()) == 30
-    assert event_lines[-1] == "(showing the first 30 of 45 events)"
-
-    transcript_lines = sections["Transcript (60 segments)"]["lines"]
-    assert sum(1 for line in transcript_lines if line.startswith("[")) == 40
-    assert transcript_lines[-1] == "(showing the first 40 of 60 segments)"
+    for gone in ("Transcript", "Video events", "Technical quality", "CTA verdict", "Run details", "Job cost"):
+        assert gone not in text
+    assert SINHALA_TWO not in text          # the transcript line
+    assert "slow push" not in text          # the video event
+    assert "0.02483" not in text            # the technical metric
+    assert "unclear" not in text            # the CTA verdict
+    assert "gemini-4-argon" not in text     # the run details
+    assert "$0.0357" not in text            # the job cost
+    assert VIDEO_ID not in text and JOB_ID not in text
 
 
 
-def test_a_sinhala_report_embeds_the_sinhala_font(tmp_path):
+def test_the_pdf_embeds_one_font_that_covers_sinhala(tmp_path):
     out_path = tmp_path / "sinhala.pdf"
     written = export_pdf.build_report_pdf(
         _sample_report(sinhala=True),
@@ -317,18 +297,17 @@ def test_a_sinhala_report_embeds_the_sinhala_font(tmp_path):
         filename="blur heavy.mp4",
         created_at="2026-11-03T10:03:00+00:00",
         status="degraded",
-        cost_usd=0.0357,
-        video_id=VIDEO_ID,
-        job_id=JOB_ID,
     )
 
     assert written == out_path
     data = out_path.read_bytes()
     assert data.startswith(b"%PDF-")
     assert len(data) > 2000
-    # The Sinhala font is embedded. The visual check is the user's, not ours.
-    assert b"NotoSansSinhala" in data
-    assert b"NotoSans" in data
+    # One embedded font for the whole document, and no fallback font at all.
+    assert b"AbhayaLibre" in data
+    assert b"FontFile2" in data
+    assert b"NotoSans" not in data
+    # The visual check of the Sinhala glyphs is the user's, not ours.
 
 
 def test_a_report_without_sinhala_still_renders(tmp_path):
@@ -337,7 +316,7 @@ def test_a_report_without_sinhala_still_renders(tmp_path):
     assert out_path.read_bytes().startswith(b"%PDF-")
 
 
-def test_a_missing_sinhala_font_raises_instead_of_substituting_a_font(tmp_path):
+def test_a_missing_font_raises_instead_of_substituting_a_font(tmp_path):
     with patch.object(export_pdf, "FONT_DIR", tmp_path):
         with pytest.raises(export_pdf.PdfFontUnavailableError):
             export_pdf.build_report_pdf(_sample_report(), tmp_path / "x.pdf")
@@ -354,7 +333,6 @@ def test_the_cli_builds_a_pdf_for_an_existing_saved_report(tmp_path, monkeypatch
         "created_at": "2026-11-03T10:03:00+00:00",
         "full_report_json": _sample_report(),
     }
-    db.table.side_effect = None
     reports_table = MagicMock()
     reports_table.select.return_value.eq.return_value.order.return_value.limit.return_value \
         .execute.return_value.data = [saved]
@@ -377,5 +355,5 @@ def test_the_cli_builds_a_pdf_for_an_existing_saved_report(tmp_path, monkeypatch
 
     assert exit_code == 0
     assert out_path.read_bytes().startswith(b"%PDF-")
-    assert b"NotoSansSinhala" in out_path.read_bytes()
+    assert b"AbhayaLibre" in out_path.read_bytes()
 

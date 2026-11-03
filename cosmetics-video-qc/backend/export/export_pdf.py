@@ -2,7 +2,7 @@
 export/export_pdf.py
 
 Two generations of PDF export live here; the old one is kept for the legacy
-Streamlit app and the new one (P4.3) renders the SAVED report.
+Streamlit app and the new one renders the SAVED report.
 
 Legacy (``export_pdf``):
 Path 1 (styled): render HTML using design_tokens colors -> shell out to
@@ -11,14 +11,17 @@ Path 2 (fallback): plain-text PDF via fpdf — no filmstrip, no color, but
                     keeps every finding, severity label, and timestamp.
 Returns (output_path, mode) where mode is "styled" or "plain".
 
-P4.3 (``build_report_pdf`` / ``build_pdf_sections``):
-Renders the report row that the worker already saved (``reports`` row plus its
-``full_report_json``) with fpdf2: header + status, a visible degraded banner,
-findings, the CTA verdict, the technical-quality table, the video events, the
-transcript, the run details and the job cost. Sinhala has to render, so the two
-OFL Noto fonts under ``backend/assets/fonts`` are embedded, text shaping is on
-(uharfbuzz) and the Sinhala font is registered as the fallback for the Latin
-font — fpdf2 then picks the right font per language run.
+P4.4 (``build_report_pdf`` / ``build_pdf_sections``) — ISSUES ONLY:
+title, file name, date (YYYY-MM-DD HH:MM) and "Issues found (N)" with one line
+per issue (severity label, time range when known, one-sentence description).
+When there are none it says "No issues found." A short plain-words notice is
+added only when the report is degraded. The transcript, video events, camera
+movement, CTA verdict, technical quality, run details and job cost stay on the
+Analyzer page and are NOT printed here.
+
+Sinhala findings are quoted in the report, so the whole document is set in ONE
+font that covers Latin and Sinhala (Abhaya Libre, OFL, under
+``backend/assets/fonts``) with HarfBuzz text shaping on and no fallback font.
 
 CLI: ``python -m export.export_pdf --video-id <id> --out <path>``
 """
@@ -27,9 +30,11 @@ import argparse
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -140,33 +145,29 @@ def _export_plain(report: dict, out_path: str):
 
 
 # ------------------------------------------------------------------------------
-# P4.3 — PDF for the saved report
+# P4.4 — PDF of the saved report: ISSUES ONLY
 # ------------------------------------------------------------------------------
 
 FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-LATIN_FONT_FILE = "NotoSans-Regular.ttf"
-SINHALA_FONT_FILE = "NotoSansSinhala-Regular.ttf"
-LATIN_FAMILY = "NotoSans"
-SINHALA_FAMILY = "NotoSansSinhala"
-MAX_EVENT_ROWS = 30
-MAX_TRANSCRIPT_SEGMENTS = 40
+# One font for the whole document: Abhaya Libre (OFL) covers Latin AND Sinhala,
+# so no per-language fallback font is needed (the old two-font fallback put the
+# Sinhala vowel signs in the wrong place).
+PDF_FONT_FILE = "AbhayaLibre-Variable.ttf"
+PDF_FONT_FAMILY = "AbhayaLibre"
 PDF_CONTENT_TYPE = "application/pdf"
 
 
 class PdfFontUnavailableError(RuntimeError):
-    """The embedded Unicode fonts are missing, so Sinhala could not be rendered."""
+    """The embedded Unicode font is missing, so Sinhala could not be rendered."""
 
 
-def font_paths() -> tuple[Path, Path]:
-    """The two OFL font files. Raises instead of substituting a font without Sinhala."""
-    latin = FONT_DIR / LATIN_FONT_FILE
-    sinhala = FONT_DIR / SINHALA_FONT_FILE
-    missing = [str(path) for path in (latin, sinhala) if not path.is_file()]
-    if missing:
-        raise PdfFontUnavailableError(
-            "Unicode font missing under backend/assets/fonts: " + ", ".join(missing)
-        )
-    return latin, sinhala
+def font_path() -> Path:
+    """The single OFL font file. Raises instead of substituting a font without Sinhala."""
+    font = FONT_DIR / PDF_FONT_FILE
+    if not font.is_file():
+        raise PdfFontUnavailableError(f"Unicode font missing under backend/assets/fonts: {font}")
+    return font
+
 
 
 def report_pdf_key(video_id: str) -> str:
@@ -202,32 +203,6 @@ def finding_timestamp_text(finding: dict[str, Any]) -> str:
     return f"{start_text} - {end_text}"
 
 
-def evidence_ids_text(finding: dict[str, Any]) -> str:
-    """Evidence frame / segment ids for one finding (A1 grounding, never invented)."""
-    evidence = finding.get("evidence") if isinstance(finding.get("evidence"), dict) else {}
-    parts: list[str] = []
-    frame = evidence.get("frame") or evidence.get("frame_id")
-    if isinstance(frame, dict):
-        frame = frame.get("id") or frame.get("frame_id")
-    if frame:
-        parts.append(f"frame {frame}")
-    segments = evidence.get("segments") or evidence.get("segment") or evidence.get("transcript_segments")
-    if isinstance(segments, (str, int)):
-        segments = [segments]
-    if isinstance(segments, list) and segments:
-        ids = []
-        for segment in segments:
-            if isinstance(segment, dict):
-                value = segment.get("id") or segment.get("segment_id")
-                if value:
-                    ids.append(str(value))
-            elif segment:
-                ids.append(str(segment))
-        if ids:
-            parts.append("segment " + ", ".join(ids))
-    return "; ".join(parts) if parts else "no evidence id"
-
-
 def warning_types(artifacts: dict[str, Any]) -> list[str]:
     """Sorted unique warning types; a warning without a type falls back to ``<agent>_failure``."""
     warnings = artifacts.get("warnings")
@@ -245,6 +220,34 @@ def warning_types(artifacts: dict[str, Any]) -> list[str]:
     return sorted(types)
 
 
+def format_report_date(value: Any) -> str:
+    """``2026-11-03T10:03:00+00:00`` -> ``2026-11-03 10:03`` (never a raw ISO string)."""
+    if value is None:
+        return "unknown"
+    text = str(value).strip()
+    if not text:
+        return "unknown"
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return parsed.strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        pass
+    match = re.match(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})", text)
+    if match:
+        return f"{match.group(1)} {match.group(2)}"
+    return "unknown"
+
+
+def first_sentence(value: Any) -> str:
+    """The description as one sentence (the PDF shows one sentence per issue)."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        return ""
+    match = re.search(r"^(.+?[.!?])(\s|$)", text)
+    if match:
+        return match.group(1).strip()
+    return text
+
 
 def _finding_items(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
     qc = artifacts.get("findings") if isinstance(artifacts.get("findings"), dict) else {}
@@ -252,58 +255,10 @@ def _finding_items(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict)]
 
 
-def _video_events(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
-    events = artifacts.get("events") if isinstance(artifacts.get("events"), dict) else {}
-    rows = events.get("video_events")
-    if rows is None:
-        rows = artifacts.get("video_events")
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-
-
-def _transcript_segments(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
-    audio = artifacts.get("audio") if isinstance(artifacts.get("audio"), dict) else {}
-    rows = audio.get("segments")
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-
-
-def _quality_metrics(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
-    quality = artifacts.get("quality") if isinstance(artifacts.get("quality"), dict) else {}
-    rows = quality.get("metrics")
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-
-
 def _severity_label(value: Any) -> str:
     raw = str(value or "RECOMMENDED").upper()
     return SEVERITY_LABELS.get(raw.lower(), raw)
 
-
-def _format_cost(cost_usd: Any) -> str:
-    if isinstance(cost_usd, bool) or not isinstance(cost_usd, (int, float)):
-        return "Job cost: unknown"
-    return f"Job cost: ${float(cost_usd):.4f}"
-
-
-def _cta_lines(artifacts: dict[str, Any]) -> list[str]:
-    verdict = artifacts.get("cta_verdict")
-    if not isinstance(verdict, dict) or not verdict:
-        return ["CTA verdict: not available."]
-    confidence = verdict.get("confidence")
-    confidence_text = "unknown" if confidence is None else str(confidence)
-    lines = [
-        f"CTA verdict: {str(verdict.get('verdict') or 'unclear')}"
-        f" · conflict: {'yes' if verdict.get('conflict') else 'no'}"
-        f" · confidence: {confidence_text}",
-    ]
-    sources = verdict.get("sources")
-    if isinstance(sources, list):
-        for source in sources:
-            if not isinstance(source, dict):
-                continue
-            lines.append(
-                f"- {source.get('source') or 'unknown'}: {source.get('polarity') or 'unclear'}"
-                f" (evidence {source.get('evidence_id') or 'none'})"
-            )
-    return lines
 
 
 
@@ -319,6 +274,12 @@ def build_pdf_sections(
 ) -> list[dict[str, Any]]:
     """Turn a saved report (``full_report_json``) into the PDF's sections.
 
+    P4.4: the PDF is an ISSUES-ONLY sheet — title, file name, date and the
+    findings. The transcript, video events, camera movement, CTA verdict,
+    technical quality, run details and job cost all stay on the Analyzer page.
+    ``cost_usd`` / ``video_id`` / ``job_id`` are still accepted so the worker and
+    the CLI keep their call sites, but they are no longer printed.
+
     Pure: no fpdf and no I/O, so the tests can assert the content without a PDF
     parser. The renderer only lays these sections out.
     """
@@ -329,150 +290,49 @@ def build_pdf_sections(
 
     header = [
         f"File: {filename or 'unknown'}",
-        f"Date: {created_at or 'unknown'}",
-        f"Status: {report_status}",
+        f"Date: {format_report_date(created_at)}",
     ]
-    if video_id:
-        header.append(f"Video ID: {video_id}")
-    if job_id:
-        header.append(f"Job ID: {job_id}")
-    findings = _finding_items(artifacts)
-    counts = {"MUST_FIX": 0, "RECOMMENDED": 0, "STRATEGIC": 0}
-    for finding in findings:
-        severity = str(finding.get("severity") or "").upper()
-        if severity in counts:
-            counts[severity] += 1
-    header.append(
-        f"Findings: {len(findings)} ({counts['MUST_FIX']} must-fix,"
-        f" {counts['RECOMMENDED']} recommended, {counts['STRATEGIC']} strategic)"
-    )
     sections.append({"kind": "title", "heading": "Cosmetics.lk Video QC Report", "lines": header})
 
-    types = warning_types(artifacts)
-    if report_status == "degraded" or types:
-        detail = ", ".join(types) if types else "no warning type recorded"
+    # A short plain-words notice, only when the report is degraded. No warning
+    # type codes: those stay on the Analyzer page.
+    if report_status == "degraded" or warning_types(artifacts):
         sections.append({
             "kind": "banner",
             "heading": "DEGRADED REPORT",
-            "lines": [
-                "Some stages did not run to completion, so parts of this report may be"
-                " incomplete or missing.",
-                f"Warning types: {detail}",
-            ],
+            "lines": ["Some checks did not finish, so this report may be incomplete."],
         })
 
-    finding_lines: list[str] = []
+    findings = _finding_items(artifacts)
+    issue_lines: list[str] = []
     for finding in findings:
-        finding_lines.append(
-            f"[{_severity_label(finding.get('severity'))}] {finding.get('title') or 'Finding'}"
-            f" — {finding_timestamp_text(finding)}"
-            f" — evidence: {evidence_ids_text(finding)}"
-        )
-        if finding.get("description"):
-            finding_lines.append(f"    {finding['description']}")
-        if finding.get("recommendation"):
-            finding_lines.append(f"    Fix: {finding['recommendation']}")
+        label = _severity_label(finding.get("severity"))
+        when = finding_timestamp_text(finding)
+        when_text = "" if when == "unknown" else f"  {when}"
+        description = first_sentence(finding.get("description")) or first_sentence(finding.get("title"))
+        issue_lines.append(f"[{label}]{when_text}" + (f" — {description}" if description else ""))
+
     sections.append({
         "kind": "section",
-        "heading": f"Findings ({len(findings)})",
-        "lines": finding_lines or ["No findings were recorded for this report."],
+        "heading": f"Issues found ({len(findings)})",
+        "lines": issue_lines or ["No issues found."],
     })
-
-    sections.append({"kind": "section", "heading": "CTA verdict", "lines": _cta_lines(artifacts)})
-
-    quality_lines: list[str] = []
-    for metric in _quality_metrics(artifacts):
-        value = metric.get("value")
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            unit = f" {metric['unit']}" if metric.get("unit") else ""
-            value_text = f"{float(value):g}{unit}"
-        else:
-            value_text = "not measured"
-        rating = metric.get("rating") or "measured"
-        label = metric.get("label") or metric.get("id") or "Metric"
-        quality_lines.append(f"{label}: {value_text} ({rating})")
-    sections.append({
-        "kind": "section",
-        "heading": "Technical quality",
-        "lines": quality_lines or ["Technical quality was not measured for this report."],
-    })
-
-
-    events = _video_events(artifacts)
-    event_lines: list[str] = []
-    for event in events[:MAX_EVENT_ROWS]:
-        when = format_seconds(event.get("start_s", event.get("start_sec"))) or "unknown"
-        end_text = format_seconds(event.get("end_s", event.get("end_sec")))
-        if end_text and end_text != when:
-            when = f"{when} - {end_text}"
-        kind = str(event.get("event_type") or event.get("type") or event.get("category") or "event")
-        description = str(event.get("description") or "")
-        event_lines.append(f"{when}  {kind.replace('_', ' ')}  {description}".rstrip())
-    if len(events) > MAX_EVENT_ROWS:
-        event_lines.append(f"(showing the first {MAX_EVENT_ROWS} of {len(events)} events)")
-    sections.append({
-        "kind": "section",
-        "heading": f"Video events ({len(events)})",
-        "lines": event_lines or ["No video events were recorded."],
-    })
-
-    segments = _transcript_segments(artifacts)
-    transcript_lines: list[str] = []
-    for segment in segments[:MAX_TRANSCRIPT_SEGMENTS]:
-        start_text = format_seconds(segment.get("start")) or "unknown"
-        end_text = format_seconds(segment.get("end")) or "unknown"
-        transcript_lines.append(f"[{start_text} - {end_text}] {segment.get('text') or ''}".rstrip())
-    if len(segments) > MAX_TRANSCRIPT_SEGMENTS:
-        transcript_lines.append(
-            f"(showing the first {MAX_TRANSCRIPT_SEGMENTS} of {len(segments)} segments)"
-        )
-    sections.append({
-        "kind": "section",
-        "heading": f"Transcript ({len(segments)} segments)",
-        "lines": transcript_lines or ["No transcript was recorded."],
-    })
-
-    audit = artifacts.get("audit") if isinstance(artifacts.get("audit"), dict) else {}
-    stages = audit.get("stages") if isinstance(audit.get("stages"), dict) else {}
-    run_lines = [
-        f"Started: {audit.get('started_at') or 'unknown'}",
-        f"Finished: {audit.get('finished_at') or 'unknown'}",
-        f"Git: {audit.get('git') or 'unavailable'}",
-    ]
-    for stage, row in stages.items():
-        if not isinstance(row, dict):
-            continue
-        seconds = row.get("seconds")
-        seconds_text = f"{float(seconds):.1f}s" if isinstance(seconds, (int, float)) else "unknown"
-        run_lines.append(
-            f"{stage}: model={row.get('model') or 'unknown'}"
-            f" · prompt_version={row.get('prompt_version') or 'unknown'}"
-            f" · {seconds_text} · {row.get('status') or 'unknown'}"
-        )
-    if len(run_lines) == 3:
-        run_lines.append("No per-stage run details were recorded for this report.")
-    sections.append({"kind": "section", "heading": "Run details", "lines": run_lines})
-
-    sections.append({"kind": "section", "heading": "Job cost", "lines": [_format_cost(cost_usd)]})
     return sections
 
 
 def _new_pdf() -> FPDF:
-    """A4 PDF with the embedded Latin font and Sinhala as the fallback font."""
-    latin, sinhala = font_paths()
+    """A4 PDF that embeds ONE font covering both Latin and Sinhala."""
+    font = font_path()
     pdf = FPDF(format="A4")
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.set_margins(15, 15, 15)
-    pdf.add_font(LATIN_FAMILY, "", str(latin))
-    pdf.add_font(SINHALA_FAMILY, "", str(sinhala))
-    # Sinhala is a complex script: without HarfBuzz shaping the vowels and the
-    # virama reordering are wrong, so shaping is mandatory here.
+    pdf.add_font(PDF_FONT_FAMILY, "", str(font))
+    # Sinhala is a complex script: without HarfBuzz shaping the vowel signs and
+    # the virama reordering are wrong, so shaping is mandatory. There is no
+    # fallback font: Abhaya Libre draws every glyph in this document.
     pdf.set_text_shaping(True)
     pdf.add_page()
-    pdf.set_font(LATIN_FAMILY, size=10)
-    # One fallback per language run: Latin stays on NotoSans, Sinhala glyphs are
-    # taken from NotoSansSinhala inside the same line.
-    pdf.set_fallback_fonts([SINHALA_FAMILY])
+    pdf.set_font(PDF_FONT_FAMILY, size=10)
     return pdf
 
 
@@ -484,20 +344,22 @@ def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
     for section in sections:
         heading = section.get("heading")
         if heading:
-            pdf.set_font(LATIN_FAMILY, size=15 if section.get("kind") == "title" else 12)
-            pdf.multi_cell(0, 7, str(heading), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font(PDF_FONT_FAMILY, size=16 if section.get("kind") == "title" else 12)
+            pdf.multi_cell(0, 8 if section.get("kind") == "title" else 7, str(heading),
+                           new_x="LMARGIN", new_y="NEXT")
         if section.get("kind") == "banner":
             pdf.set_fill_color(255, 243, 205)
-            pdf.set_font(LATIN_FAMILY, size=10)
+            pdf.set_font(PDF_FONT_FAMILY, size=10)
             pdf.multi_cell(0, 6, "\n".join(str(line) for line in section.get("lines") or []),
                            fill=True, new_x="LMARGIN", new_y="NEXT")
         else:
-            pdf.set_font(LATIN_FAMILY, size=10)
+            pdf.set_font(PDF_FONT_FAMILY, size=10)
             for line in section.get("lines") or []:
-                pdf.multi_cell(0, 5.5, str(line), new_x="LMARGIN", new_y="NEXT")
+                pdf.multi_cell(0, 6, str(line), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
     pdf.output(str(destination))
     return destination
+
 
 
 def build_report_pdf(
@@ -609,7 +471,8 @@ def main(argv: list[str] | None = None) -> int:
         report = data.get("report") if isinstance(data.get("report"), dict) else data
         saved = {
             "filename": args.filename or source.stem,
-            "created_at": None,
+            # A saved report file may carry its own date (the PDF prints YYYY-MM-DD HH:MM).
+            "created_at": data.get("created_at") if isinstance(data, dict) else None,
             "status": (report or {}).get("status") if isinstance(report, dict) else None,
             "cost_usd": None,
             "video_id": None,
