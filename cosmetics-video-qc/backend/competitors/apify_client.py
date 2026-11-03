@@ -451,6 +451,11 @@ def _filter_by_date_range(posts: list[dict], from_date: date | None, to_date: da
     return filtered
 
 
+def _is_provider_error(item: dict) -> bool:
+    """Apify actors report per-item failures as data rows; those are not posts."""
+    return bool(isinstance(item, dict) and item.get("error"))
+
+
 def fetch_competitor_posts(
     platform: str,
     account: str,
@@ -520,6 +525,9 @@ def fetch_competitor_posts(
             items = _call_actor_with_failover("facebook", APIFY_ACTORS["facebook_fallback"], run_input)
         for item in items[:n]:
             try:
+                if _is_provider_error(item):
+                    print(f"  [Apify] Skipping provider error item for facebook: {str(item.get('errorDescription') or item.get('error'))[:120]}")
+                    continue
                 results.append(_normalize_facebook(item, account))
             except Exception as norm_err:
                 print(f"  [Apify] Facebook normalize error: {norm_err}")
@@ -532,6 +540,9 @@ def fetch_competitor_posts(
     results = []
     for item in items[:n]:
         try:
+            if _is_provider_error(item):
+                print(f"  [Apify] Skipping provider error item for {platform}: {str(item.get('errorDescription') or item.get('error'))[:120]}")
+                continue
             if platform == "instagram":
                 results.append(_normalize_instagram(item, account))
             elif platform == "tiktok":
