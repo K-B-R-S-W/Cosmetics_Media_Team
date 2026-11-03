@@ -983,4 +983,12 @@ ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS created_by_email TEXT;
 -- its CHECK constraint only allows queued/running/waiting/completed/failed/cancelled.
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed';
 
+-- ------------------------------------------------------------------------------
+-- 14. PDF export key (P4.3)
+-- ------------------------------------------------------------------------------
+-- The worker writes the rendered PDF to object storage at reports/<video_id>.pdf
+-- and stores that key here; the frontend asks for a presigned GET URL. NULL means
+-- the PDF was not generated (an old report, or a "pdf_unavailable" warning).
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS pdf_key TEXT;
+
 COMMIT;

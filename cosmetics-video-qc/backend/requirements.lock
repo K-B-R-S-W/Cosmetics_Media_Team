@@ -118,6 +118,7 @@ threadpoolctl==3.6.0
 tqdm==4.68.3
 typing_extensions==4.16.0
 typing-inspection==0.4.2
+uharfbuzz==0.57.0
 uritemplate==4.2.0
 urllib3==2.7.0
 websockets==15.0.1
