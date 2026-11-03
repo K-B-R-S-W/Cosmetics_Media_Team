@@ -269,7 +269,13 @@ def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = Fa
     error_msg = None
     profile_stats = None
 
+    # P4.4: never call a scraper for the brand's own accounts (user decision).
+    if _is_own_target(platform, account):
+        logger.info("Skipping own account", extra={"platform": platform, "account": account})
+        return {"added": 0, "error": None, "skipped": True, "run_id": None}
+
     logger.info("Fetching competitor data", extra={"platform": platform, "account": account, "limit": n})
+
 
     if not force:
         try:
@@ -333,6 +339,11 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
     ads = []
     error_msg = None
 
+    # P4.4: never call a scraper for the brand's own accounts (user decision).
+    if _is_own_target(platform, account):
+        logger.info("Skipping own account ads", extra={"platform": platform, "account": account})
+        return {"added": 0, "error": None, "skipped": True, "run_id": None}
+
     logger.info("Fetching competitor ads", extra={"platform": platform, "account": account, "limit": n})
     try:
         from competitors.apify_client import fetch_competitor_ads
@@ -372,7 +383,29 @@ def _active_targets() -> list[tuple[str, str]]:
         for h in [x.strip() for x in fb_env.split(",") if x.strip()]:
             targets.append(("facebook", h))
 
-    return targets
+    return _without_own_accounts(targets)
+
+
+def _without_own_accounts(targets: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """P4.4: the brand's own accounts are never scraped (user decision)."""
+    try:
+        from scrapers.config import is_own_account, own_account_handles
+
+        own = own_account_handles()
+        return [(p, h) for (p, h) in targets if not is_own_account(p, h, own)]
+    except Exception:
+        return targets
+
+
+def _is_own_target(platform: str, account: str) -> bool:
+    try:
+        from scrapers.config import is_own_account
+
+        return is_own_account(platform, account)
+    except Exception:
+        return False
+
+
 
 def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads: bool = False, worker_id: str | None = None) -> dict:
     worker_id = worker_id or make_worker_id()
@@ -483,7 +516,8 @@ def build_scrape_plan(
     include_ads: bool = False,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
-    targets = _active_targets() if all_active else [(platform, account)]
+    targets = _active_targets() if all_active else _without_own_accounts([(platform, account)])
+
 
     plan = []
     for target_platform, handle in targets:

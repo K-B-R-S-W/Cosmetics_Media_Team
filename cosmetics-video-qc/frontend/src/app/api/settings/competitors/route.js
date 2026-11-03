@@ -2,40 +2,10 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { createSupabaseCompetitorStore } from "@/lib/competitorStore";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-function normalizeInstagramUrl(raw) {
-  if (!raw) return "";
-  const cleaned = raw.trim().replace(/\/+$/, "");
-  if (!cleaned) return "";
-  const m = cleaned.match(/instagram\.com\/@?([^/?]+)/i);
-  const handle = m ? m[1].replace(/^@/, "") : cleaned.replace(/^@/, "");
-  if (!handle) return "";
-  return `https://www.instagram.com/${handle}`;
-}
-
-function normalizeTikTokUrl(raw) {
-  if (!raw) return "";
-  const cleaned = raw.trim().replace(/\/+$/, "");
-  if (!cleaned) return "";
-  const m = cleaned.match(/tiktok\.com\/@?([^/?]+)/i);
-  const handle = m ? m[1].replace(/^@/, "") : cleaned.replace(/^@/, "");
-  if (!handle) return "";
-  return `https://www.tiktok.com/@${handle}`;
-}
-
-function normalizeFacebookUrl(raw) {
-  if (!raw) return "";
-  const cleaned = raw.trim().replace(/\/+$/, "");
-  if (!cleaned) return "";
-  if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) return cleaned;
-  if (cleaned.startsWith("facebook.com/") || cleaned.startsWith("www.facebook.com/")) return `https://${cleaned}`;
-  const m = cleaned.match(/(?:facebook\.com)\/([^/?]+)/i);
-  if (m) return `https://facebook.com/${m[1]}`;
-  return `https://facebook.com/${cleaned}`;
-}
 
 function getEnvPath() {
   const candidates = [
@@ -143,122 +113,30 @@ export async function POST(request) {
       return NextResponse.json({ error: "Expected an array of competitor objects" }, { status: 400 });
     }
 
-    const supabase = getServerSupabase();
+    // P4.4: upsert-only. Removing a row is the explicit DELETE route; posting a
+    // stale page must never delete rows that were added elsewhere.
+    const store = createSupabaseCompetitorStore(getServerSupabase());
+    const result = await store.save(competitors);
 
-    const { data: existingRows } = await supabase
-      .from("competitors")
-      .select("id, name, platform, handle");
-
-    const existingHandles = new Map();
-    for (const r of existingRows || []) {
-      existingHandles.set(`${r.platform}:${r.handle}`, r.id);
-    }
-
-    const activeIg = [];
-    const activeTt = [];
-    const upsertRecords = [];
-    const keepKeys = new Set();
-    const facebookUrlMap = new Map();
-
-    for (const c of competitors) {
-      const name = (c.name || "").trim();
-      if (!name) continue;
-
-      const isActive = Boolean(c.active ?? 1);
-      const ig = normalizeInstagramUrl(c.instagram_handle);
-      const tt = normalizeTikTokUrl(c.tiktok_handle);
-      const fb = normalizeFacebookUrl(c.facebook_url);
-
-      if (fb) {
-        facebookUrlMap.set(name, fb);
-      }
-
-      if (ig) {
-        upsertRecords.push({ name, platform: "instagram", handle: ig, is_active: isActive });
-        keepKeys.add(`instagram:${ig}`);
-        if (isActive) activeIg.push(ig);
-      }
-
-      if (tt) {
-        upsertRecords.push({ name, platform: "tiktok", handle: tt, is_active: isActive });
-        keepKeys.add(`tiktok:${tt}`);
-        if (isActive) activeTt.push(tt);
-      }
-
-      if (fb) {
-        upsertRecords.push({
-          name,
-          platform: "facebook",
-          handle: fb,
-          is_active: isActive,
-        });
-        keepKeys.add(`facebook:${fb}`);
-      }
-    }
-
-    if (upsertRecords.length > 0) {
-      const { error: upsertErr } = await supabase
-        .from("competitors")
-        .upsert(upsertRecords, { onConflict: "platform,handle" });
-
-      if (upsertErr) {
-        throw new Error(`Failed to upsert competitors: ${upsertErr.message}`);
-      }
-    }
-
-    if (facebookUrlMap.size > 0) {
-      for (const [name, fb] of facebookUrlMap.entries()) {
-        try {
-          await supabase
-            .from("competitors")
-            .update({ facebook_url: fb })
-            .eq("name", name);
-        } catch (_) {}
-      }
-
-      try {
-        const fbObj = Object.fromEntries(facebookUrlMap.entries());
-        await supabase
-          .from("settings")
-          .upsert(
-            { key: "facebook_urls", value: fbObj },
-            { onConflict: "key" }
-          );
-      } catch (_) {}
-    }
-
-    const deleteIds = [];
-    for (const [key, id] of existingHandles.entries()) {
-      if (!keepKeys.has(key)) {
-        deleteIds.push(id);
-      }
-    }
-
-    if (deleteIds.length > 0) {
-      await supabase.from("competitors").delete().in("id", deleteIds);
-    }
-
+    let syncedEnv = false;
     if (!process.env.VERCEL) {
       try {
-        const envPath = getEnvPath();
-        const activeFb = competitors
-          .filter(c => c.active && c.facebook_url)
-          .map(c => normalizeFacebookUrl(c.facebook_url))
-          .filter(Boolean);
-        updateEnvFile(envPath, {
-          COMPETITOR_ACCOUNTS_INSTAGRAM: activeIg.join(","),
-          COMPETITOR_ACCOUNTS_TIKTOK: activeTt.join(","),
-          COMPETITOR_ACCOUNTS_FACEBOOK: activeFb.join(","),
+        updateEnvFile(getEnvPath(), {
+          COMPETITOR_ACCOUNTS_INSTAGRAM: result.activeIg.join(","),
+          COMPETITOR_ACCOUNTS_TIKTOK: result.activeTt.join(","),
+          COMPETITOR_ACCOUNTS_FACEBOOK: result.activeFb.join(","),
         });
+        syncedEnv = true;
       } catch (_) {}
     }
 
     return NextResponse.json({
       success: true,
-      saved: competitors.length,
-      synced_env: true,
+      saved: result.saved,
+      synced_env: syncedEnv,
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
+

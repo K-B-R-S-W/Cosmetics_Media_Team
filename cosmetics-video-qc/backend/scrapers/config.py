@@ -31,3 +31,65 @@ def get_own_account_handle(platform: str) -> Optional[str]:
         return None
     except Exception:
         return None
+
+
+# ------------------------------------------------------------------------------
+# P4.4 — own-account tracking is OFF (user decision). The scrapers never touch
+# the brand's own accounts; the tables and columns stay where they are.
+# ------------------------------------------------------------------------------
+
+OWN_ACCOUNT_TABLES = ("own_accounts", "own_account_config")
+
+
+def _clean_own_handle(value) -> str:
+    """``https://www.instagram.com/@Cosmetics.lk/`` -> ``cosmetics.lk``."""
+    text = str(value or "").strip().rstrip("/").lower()
+    if not text:
+        return ""
+    if "/" in text:
+        text = text.split("/")[-1]
+    return text.lstrip("@")
+
+
+def _brand_own_label() -> str:
+    """The brand's own label, reused from the (now unused) own-account scraper."""
+    try:
+        from scrapers.own_account import OWN_ACCOUNT_LABEL
+
+        return _clean_own_handle(OWN_ACCOUNT_LABEL)
+    except Exception:
+        return ""
+
+
+def own_account_handles() -> dict[str, set[str]]:
+    """platform -> the brand's own handles, read once for a whole run."""
+    handles: dict[str, set[str]] = {}
+    label = _brand_own_label()
+    try:
+        db = get_db()
+        for table in OWN_ACCOUNT_TABLES:
+            try:
+                rows = db.table(table).select("platform, handle").execute().data or []
+            except Exception:
+                continue
+            for row in rows:
+                platform = str(row.get("platform") or "").strip().lower()
+                handle = _clean_own_handle(row.get("handle"))
+                if platform and handle:
+                    handles.setdefault(platform, set()).add(handle)
+    except Exception:
+        pass
+    if label:
+        for platform in ("instagram", "tiktok", "facebook", "youtube"):
+            handles.setdefault(platform, set()).add(label)
+    return handles
+
+
+def is_own_account(platform: str, handle: str, own: Optional[dict[str, set[str]]] = None) -> bool:
+    """True when this platform/handle is one of the brand's own accounts."""
+    clean = _clean_own_handle(handle)
+    if not clean:
+        return False
+    table = own_account_handles() if own is None else own
+    return clean in table.get(str(platform or "").strip().lower(), set())
+

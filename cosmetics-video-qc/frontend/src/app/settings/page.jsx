@@ -3,6 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
+import {
+  createHttpCompetitorStore,
+  importCompetitors,
+  reconcileCompetitors,
+} from "@/lib/competitorStore";
+
 
 const EMPTY_KEYS = {
   gemini: {
@@ -68,6 +74,14 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [competitors, setCompetitors] = useState([]);
+  // P4.4: competitor rows save themselves (debounced, one row at a time); the
+  // Save Changes button below only saves API keys and the other settings.
+  const [competitorStatus, setCompetitorStatus] = useState({});
+  const [competitorNotice, setCompetitorNotice] = useState(null);
+  const competitorStoreRef = useRef(null);
+  const competitorTimersRef = useRef(new Map());
+  const competitorPendingRef = useRef(new Set());
+
   // P4.3: the Costs tab reads usage_events through /api/settings/costs.
   const [costSummary, setCostSummary] = useState(null);
   const [costError, setCostError] = useState(null);
@@ -245,33 +259,110 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   };
 
+  const competitorStore = () => {
+    if (!competitorStoreRef.current) {
+      competitorStoreRef.current = createHttpCompetitorStore();
+    }
+    return competitorStoreRef.current;
+  };
+
+  const setCompetitorRowState = (id, state, message = null) => {
+    setCompetitorStatus((prev) => ({ ...prev, [id]: { state, message } }));
+  };
+
+  const showCompetitorNotice = (message, isError = false) => {
+    setCompetitorNotice({ message, isError });
+    setTimeout(() => setCompetitorNotice(null), 5000);
+  };
+
+  const refreshCompetitors = async (protectedIds = []) => {
+    const rows = await competitorStore().list();
+    setCompetitors((current) => reconcileCompetitors(rows, current, new Set(protectedIds)));
+    return rows;
+  };
+
+  const persistCompetitorRow = async (row) => {
+    const id = row.id;
+    competitorPendingRef.current.add(id);
+    setCompetitorRowState(id, "saving");
+    try {
+      await competitorStore().save([row]);
+      setCompetitorRowState(id, "saved");
+      // Re-read the table so a row keeps its real Supabase id (needed by DELETE).
+      await refreshCompetitors([id]);
+    } catch (err) {
+      setCompetitorRowState(id, "error", err.message || "Save failed");
+    } finally {
+      competitorPendingRef.current.delete(id);
+    }
+  };
+
+  const scheduleCompetitorSave = (row) => {
+    const id = row.id;
+    const timers = competitorTimersRef.current;
+    if (timers.has(id)) clearTimeout(timers.get(id));
+    if (!String(row.name || "").trim()) {
+      setCompetitorRowState(id, "draft");
+      return;
+    }
+    competitorPendingRef.current.add(id);
+    setCompetitorRowState(id, "pending");
+    timers.set(
+      id,
+      setTimeout(() => {
+        timers.delete(id);
+        competitorPendingRef.current.delete(id);
+        persistCompetitorRow(row);
+      }, 700),
+    );
+  };
+
+  const updateCompetitorRow = (idx, patch) => {
+    setCompetitors((prev) => {
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...patch };
+      scheduleCompetitorSave(next[idx]);
+      return next;
+    });
+  };
+
+  const handleDeleteCompetitor = async (idx) => {
+    const row = competitors[idx];
+    if (!row) return;
+    const id = row.id;
+    const timers = competitorTimersRef.current;
+    if (timers.has(id)) {
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+    }
+    setCompetitors((prev) => prev.filter((_, i) => i !== idx));
+    if (!String(row.name || "").trim()) return;
+    try {
+      await competitorStore().remove(id);
+      setCompetitorStatus((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } catch (err) {
+      showCompetitorNotice(`Delete failed: ${err.message}`, true);
+      await refreshCompetitors().catch(() => {});
+    }
+  };
+
   const handleImportCompetitors = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
-        const parsed = JSON.parse(ev.target.result);
-        if (!Array.isArray(parsed)) throw new Error("Expected a JSON array");
-        const valid = parsed.filter(c => c && typeof c === "object" && (c.name || c.instagram_handle || c.tiktok_handle || c.facebook_url));
-        if (valid.length === 0) throw new Error("No valid competitor entries found");
-        setCompetitors(prev => {
-          const merged = [...prev];
-          for (const incoming of valid) {
-            const existingIdx = merged.findIndex(m => m.name && m.name.trim().toLowerCase() === (incoming.name || "").trim().toLowerCase());
-            if (existingIdx >= 0) {
-              merged[existingIdx] = { ...merged[existingIdx], ...incoming, id: merged[existingIdx].id };
-            } else {
-              merged.push({ id: crypto.randomUUID(), active: 1, ...incoming });
-            }
-          }
-          return merged;
-        });
-        setSavedNotice(false);
+        // P4.4: the import writes to Supabase immediately; no Save button needed.
+        const result = await importCompetitors(competitorStore(), competitors, String(ev.target.result || ""));
+        setCompetitors(result.competitors);
+        showCompetitorNotice(result.message);
         setSaveError(null);
       } catch (err) {
-        setSaveError(`Import failed: ${err.message}`);
-        setTimeout(() => setSaveError(null), 5000);
+        showCompetitorNotice(`Import failed: ${err.message}`, true);
       }
     };
     reader.readAsText(file);
@@ -349,16 +440,8 @@ export default function SettingsPage() {
         setDirtyKeys(new Set());
       }
 
-      const compRes = await fetch("/api/settings/competitors", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(competitors),
-      });
-      if (!compRes.ok) {
-        const compErr = await compRes.json().catch(() => ({}));
-        throw new Error(compErr.error || "Failed to save competitors");
-      }
-
+      // P4.4: competitors save themselves per row (see scheduleCompetitorSave),
+      // so the Save button only covers settings and API keys.
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
@@ -1727,6 +1810,23 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
+                  {competitorNotice && (
+                    <div
+                      style={{
+                        marginBottom: "10px",
+                        padding: "8px 12px",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                        fontWeight: "600",
+                        color: competitorNotice.isError ? "#ef4444" : "#10b981",
+                        background: competitorNotice.isError ? "rgba(239, 68, 68, 0.1)" : "rgba(16, 185, 129, 0.1)",
+                        border: `1px solid ${competitorNotice.isError ? "rgba(239, 68, 68, 0.3)" : "rgba(16, 185, 129, 0.3)"}`,
+                      }}
+                    >
+                      {competitorNotice.message}
+                    </div>
+                  )}
+
                   {competitors.length === 0 ? (
                     <div style={{ padding: "24px", textAlign: "center", color: "var(--text-muted)", fontSize: "13px", borderRadius: "8px", border: "1px dashed var(--border-subtle)" }}>
                       No competitors configured yet. Click "+ Add Competitor" to start tracking.
@@ -1741,9 +1841,11 @@ export default function SettingsPage() {
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
                         <span />
                       </div>
-                      {competitors.map((comp, idx) => (
+                      {competitors.map((comp, idx) => {
+                        const rowStatus = competitorStatus[comp.id];
+                        return (
+                        <div key={comp.id}>
                         <div
-                          key={comp.id}
                           style={{
                             display: "grid",
                             gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px",
@@ -1759,11 +1861,7 @@ export default function SettingsPage() {
                           <input
                             type="text"
                             value={comp.name || ""}
-                            onChange={(e) => {
-                              const next = [...competitors];
-                              next[idx] = { ...next[idx], name: e.target.value };
-                              setCompetitors(next);
-                            }}
+                            onChange={(e) => updateCompetitorRow(idx, { name: e.target.value })}
                             placeholder="e.g. Spa Ceylon"
                             style={{
                               width: "100%",
@@ -1778,11 +1876,7 @@ export default function SettingsPage() {
                           <input
                             type="text"
                             value={comp.instagram_handle || ""}
-                            onChange={(e) => {
-                              const next = [...competitors];
-                              next[idx] = { ...next[idx], instagram_handle: e.target.value };
-                              setCompetitors(next);
-                            }}
+                            onChange={(e) => updateCompetitorRow(idx, { instagram_handle: e.target.value })}
                             placeholder="instagram.com/pagename"
                             style={{
                               width: "100%",
@@ -1798,11 +1892,7 @@ export default function SettingsPage() {
                           <input
                             type="text"
                             value={comp.tiktok_handle || ""}
-                            onChange={(e) => {
-                              const next = [...competitors];
-                              next[idx] = { ...next[idx], tiktok_handle: e.target.value };
-                              setCompetitors(next);
-                            }}
+                            onChange={(e) => updateCompetitorRow(idx, { tiktok_handle: e.target.value })}
                             placeholder="tiktok.com/@pagename"
                             style={{
                               width: "100%",
@@ -1818,11 +1908,7 @@ export default function SettingsPage() {
                           <input
                             type="text"
                             value={comp.facebook_url || ""}
-                            onChange={(e) => {
-                              const next = [...competitors];
-                              next[idx] = { ...next[idx], facebook_url: e.target.value };
-                              setCompetitors(next);
-                            }}
+                            onChange={(e) => updateCompetitorRow(idx, { facebook_url: e.target.value })}
                             placeholder="facebook.com/pagename"
                             style={{
                               width: "100%",
@@ -1838,11 +1924,7 @@ export default function SettingsPage() {
                           <div style={{ display: "flex", justifyContent: "center" }}>
                             <button
                               type="button"
-                              onClick={() => {
-                                const next = [...competitors];
-                                next[idx] = { ...next[idx], active: comp.active ? 0 : 1 };
-                                setCompetitors(next);
-                              }}
+                              onClick={() => updateCompetitorRow(idx, { active: comp.active ? 0 : 1 })}
                               style={{
                                 background: "transparent",
                                 border: "none",
@@ -1861,7 +1943,7 @@ export default function SettingsPage() {
                           <div style={{ display: "flex", justifyContent: "center" }}>
                             <button
                               type="button"
-                              onClick={() => setCompetitors((prev) => prev.filter((_, i) => i !== idx))}
+                              onClick={() => handleDeleteCompetitor(idx)}
                               style={{
                                 background: "transparent",
                                 border: "none",
@@ -1880,7 +1962,31 @@ export default function SettingsPage() {
                             </button>
                           </div>
                         </div>
-                      ))}
+                        {rowStatus && rowStatus.state !== "draft" && (
+                          <span
+                            style={{
+                              display: "block",
+                              padding: "0 4px 4px",
+                              fontSize: "11px",
+                              fontWeight: "600",
+                              color:
+                                rowStatus.state === "error"
+                                  ? "#ef4444"
+                                  : rowStatus.state === "saved"
+                                    ? "#10b981"
+                                    : "var(--text-muted)",
+                            }}
+                          >
+                            {rowStatus.state === "pending" || rowStatus.state === "saving"
+                              ? "Saving…"
+                              : rowStatus.state === "saved"
+                                ? "Saved"
+                                : rowStatus.message || "Not saved"}
+                          </span>
+                        )}
+                        </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
