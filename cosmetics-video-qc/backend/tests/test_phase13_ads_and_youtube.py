@@ -300,3 +300,127 @@ def test_ingest_competitor_ads_skips_synthetic_identity_without_competitor():
         assert _insert_ads([{"platform": "meta", "ad_text": "Creative"}]) == 0
         get_db.assert_called_once()
         get_db.return_value.table.assert_not_called()
+
+
+class _Clock:
+    """Deterministic stand-in for datetime so two scrapes get different timestamps."""
+
+    def __init__(self, *stamps):
+        self._stamps = list(stamps)
+
+    def now(self, tz=None):
+        return self._stamps.pop(0)
+
+
+def test_fetch_competitor_posts_skips_provider_error_items():
+    """An actor error row (error/errorDescription) must never become a competitor post."""
+    from competitors.apify_client import fetch_competitor_posts
+
+    error_item = {
+        "error": "not_found",
+        "errorDescription": "Page Not Found - Instagram",
+        "url": "https://www.instagram.com/brand_a",
+        "username": "brand_a",
+    }
+    good_item = {
+        "url": "https://www.instagram.com/p/C12345/",
+        "timestamp": "2026-11-01T10:00:00.000Z",
+        "likesCount": 10,
+        "caption": "glow",
+    }
+
+    with patch("competitors.apify_client._call_actor_with_failover", return_value=[error_item, good_item]):
+        posts = fetch_competitor_posts("instagram", "brand_a", 5)
+
+    assert len(posts) == 1
+    assert posts[0]["post_url"] == "https://www.instagram.com/p/C12345/"
+    assert posts[0]["post_date"] == "2026-11-01"
+
+
+def test_ads_scraped_twice_keep_identity_and_move_last_seen():
+    """P4.1 ads dedup: one (platform, ad_archive_id) row, new last_seen_at, untouched id/captured_at."""
+    from datetime import datetime, timezone
+
+    from competitors.ingest_competitor import _insert_ads
+
+    mock_db = MagicMock()
+    mock_table = MagicMock()
+    mock_db.table.return_value = mock_table
+    mock_table.upsert.return_value = mock_table
+    mock_table.execute.return_value = MagicMock(data=[])
+
+    first_seen = datetime(2026, 11, 3, 9, 0, 0, tzinfo=timezone.utc)
+    second_seen = datetime(2026, 11, 3, 9, 5, 0, tzinfo=timezone.utc)
+    ad = {
+        "competitor_name": "Spa Ceylon",
+        "platform": "meta",
+        "ad_text": "Vitamin C serum - 20% off",
+        "cta_text": "Shop now",
+        "creative_urls": ["https://cdn.example.test/a.jpg"],
+        "ad_detail_url": "https://www.facebook.com/ads/library/?id=999",
+        "source": "meta_ad_library",
+    }
+
+    with patch("competitors.ingest_competitor.get_db", return_value=mock_db), \
+         patch("competitors.ingest_competitor.datetime", _Clock(first_seen, second_seen)):
+        assert _insert_ads([ad, dict(ad)]) == 1
+        first_payload = mock_table.upsert.call_args.args[0]
+        assert _insert_ads([dict(ad)]) == 1
+        second_payload = mock_table.upsert.call_args.args[0]
+
+    assert len(first_payload) == 1
+    assert len(second_payload) == 1
+    assert first_payload[0]["platform"] == second_payload[0]["platform"] == "meta"
+    assert first_payload[0]["ad_archive_id"] == second_payload[0]["ad_archive_id"]
+    assert first_payload[0]["ad_archive_id"].startswith("derived_")
+    assert first_payload[0]["last_seen_at"] == first_seen.isoformat()
+    assert second_payload[0]["last_seen_at"] == second_seen.isoformat()
+    assert first_payload[0]["last_seen_at"] != second_payload[0]["last_seen_at"]
+    for payload in (first_payload, second_payload):
+        assert "id" not in payload[0]
+        assert "captured_at" not in payload[0]
+    assert mock_table.upsert.call_args.kwargs == {"on_conflict": "platform,ad_archive_id"}
+
+
+def test_clean_date_and_timestamp_never_return_empty_strings():
+    from competitors.ingest_competitor import _clean_date, _clean_timestamp
+
+    assert _clean_date("") is None
+    assert _clean_date(None) is None
+    assert _clean_date("not-a-date") is None
+    assert _clean_date("2026-11-02T08:30:00.000Z") == "2026-11-02"
+    assert _clean_timestamp("") is None
+    assert _clean_timestamp("   ") is None
+    assert _clean_timestamp("2026-11-02T08:30:00.000Z") == "2026-11-02T08:30:00.000Z"
+
+
+def test_insert_posts_skips_items_without_a_post_url_and_cleans_dates():
+    """A profile-info item is not a post, and an empty date must reach the DB as NULL."""
+    from competitors.ingest_competitor import _insert_posts
+
+    mock_db = MagicMock()
+    mock_table = MagicMock()
+    mock_db.table.return_value = mock_table
+    mock_table.upsert.return_value = mock_table
+    mock_table.execute.return_value = MagicMock(data=[])
+
+    posts = [
+        {"id": "p1", "platform": "tiktok", "competitor_name": "brand", "post_url": "https://t.test/1",
+         "post_date": "", "posted_at": "", "caption": "hi", "likes": 3},
+        {"id": "p2", "platform": "tiktok", "competitor_name": "brand", "post_url": "",
+         "post_date": None, "posted_at": None, "caption": ""},
+        {"id": "p3", "platform": "instagram", "competitor_name": "brand", "post_url": "https://i.test/3",
+         "post_date": "not-a-date", "posted_at": "2026-11-01T10:00:00Z"},
+    ]
+
+    with patch("competitors.ingest_competitor.get_db", return_value=mock_db):
+        assert _insert_posts(posts) == 2
+
+    written = [call.args[0] for call in mock_table.upsert.call_args_list]
+    assert [row["id"] for row in written] == ["p1", "p3"]
+    assert written[0]["post_date"] is None
+    assert written[0]["posted_at"] is None
+    assert written[1]["post_date"] is None
+    assert written[1]["posted_at"] == "2026-11-01T10:00:00Z"
+    assert mock_table.upsert.call_args.kwargs == {"on_conflict": "id"}
+

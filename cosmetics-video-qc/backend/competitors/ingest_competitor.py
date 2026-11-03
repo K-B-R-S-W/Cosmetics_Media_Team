@@ -14,6 +14,14 @@ from worker.identity import make_worker_id
 
 logger = logging.getLogger("competitors.ingest")
 
+# Platforms whose ad library is scraped, mapped to the ad workload they use.
+AD_PLATFORMS = {"instagram": "meta", "facebook": "meta", "tiktok": "tiktok"}
+
+
+def ad_platform_for(platform: str) -> str | None:
+    """Return the ad-library platform for a post platform, or None when unsupported."""
+    return AD_PLATFORMS.get((platform or "").strip().lower())
+
 
 class PartialWriteError(RuntimeError):
     def __init__(self, stage: str, succeeded: int, failures: list[str]):
@@ -50,21 +58,49 @@ def _normalize_hashtags(raw):
         return [t.strip() for t in raw.split() if t.strip()]
     return []
 
+def _clean_date(value) -> str | None:
+    """Return a YYYY-MM-DD string for a DATE column, or None (never an empty string)."""
+    raw = str(value or "").strip()
+    if len(raw) < 10:
+        return None
+    candidate = raw[:10]
+    try:
+        datetime.strptime(candidate, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return candidate
+
+
+def _clean_timestamp(value) -> str | None:
+    """Return a timestamp string for a TIMESTAMPTZ column, or None (never an empty string)."""
+    raw = str(value or "").strip()
+    return raw or None
+
+
 def _insert_posts(posts: list[dict]) -> int:
     if not posts:
         return 0
     db = get_db()
     count = 0
     failures = []
+    skipped = 0
     for p in posts:
         post_id = p.get("id") or str(uuid.uuid4())
+        post_url = str(p.get("post_url") or "").strip()
+        if not post_url:
+            skipped += 1
+            logger.warning(
+                "Skipping competitor item without a post URL",
+                extra={"post_id": str(post_id), "platform": p.get("platform", "unknown"), "stage": "insert_posts"},
+            )
+            continue
         rec = {
             "id": str(post_id),
             "platform": p.get("platform", "unknown"),
             "competitor_name": p.get("competitor_name", "unknown"),
-            "post_url": p.get("post_url") or "",
-            "post_date": p.get("post_date"),
-            "posted_at": p.get("posted_at"),
+            "post_url": post_url,
+            "post_date": _clean_date(p.get("post_date")),
+            "posted_at": _clean_timestamp(p.get("posted_at")),
             "content_type": p.get("content_type"),
             "duration_seconds": p.get("duration_seconds"),
             "product_category": p.get("product_category"),
@@ -84,6 +120,8 @@ def _insert_posts(posts: list[dict]) -> int:
             logger.exception("Competitor post write failed", extra={"post_id": str(post_id), "stage": "insert_posts"})
     if failures:
         raise PartialWriteError("insert_posts", count, failures)
+    if skipped:
+        logger.info("Competitor ingest skipped non-post items", extra={"skipped": skipped, "stage": "insert_posts"})
     return count
 
 def _insert_ads(ads: list[dict]) -> int:
@@ -388,9 +426,9 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
                 except Exception as e:
                     results["errors"].append(f"{platform}/@{handle}: {e}")
 
-                if include_ads and platform in ("instagram", "tiktok", "facebook"):
+                ad_platform = ad_platform_for(platform) if include_ads else None
+                if ad_platform:
                     try:
-                        ad_platform = "meta" if platform in ("instagram", "facebook") else "tiktok"
                         ad_res = ingest_competitor_ads(ad_platform, handle, n, worker_id=worker_id)
                         results["ads_added"] += ad_res.get("added", 0)
                         if ad_res.get("error"):
@@ -422,6 +460,106 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
 
     return results
 
+def _get_tokens(workload: str) -> tuple[str, str]:
+    from competitors.apify_client import _get_tokens as _resolve
+    return _resolve(workload)
+
+
+def _token_state(workload: str) -> tuple[str, bool]:
+    """Return (primary key name, whether a token resolves). Never returns a token value."""
+    key_name = f"APIFY_API_TOKEN_{workload.upper()}"
+    try:
+        slot1, slot2 = _get_tokens(workload)
+        return key_name, bool(slot1 or slot2)
+    except Exception:
+        return key_name, False
+
+
+def build_scrape_plan(
+    platform: str | None = None,
+    account: str = "",
+    n: int = 25,
+    all_active: bool = False,
+    include_ads: bool = False,
+) -> list[dict]:
+    """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
+    targets = _active_targets() if all_active else [(platform, account)]
+
+    plan = []
+    for target_platform, handle in targets:
+        if not target_platform or not handle:
+            continue
+        entry = {
+            "platform": target_platform,
+            "account": handle,
+            "planned_posts": int(n),
+            "planned_ads": 0,
+            "ad_platform": None,
+            "ad_key_name": None,
+            "ad_token_set": None,
+            "post_key_name": None,
+            "post_token_set": None,
+            "snapshot_today": None,
+        }
+        if target_platform == "youtube":
+            entry["post_key_name"], entry["post_token_set"] = _token_state("youtube")
+            entry["fallback_key_name"] = "YOUTUBE_API_KEY"
+            try:
+                from config.provider_settings import resolve_provider_value
+                entry["fallback_token_set"] = bool(resolve_provider_value("YOUTUBE_API_KEY"))
+            except Exception:
+                entry["fallback_token_set"] = False
+        else:
+            entry["post_key_name"], entry["post_token_set"] = _token_state(target_platform)
+
+        ad_platform = ad_platform_for(target_platform) if include_ads else None
+        if ad_platform:
+            entry["ad_platform"] = ad_platform
+            entry["planned_ads"] = int(n)
+            entry["ad_key_name"], entry["ad_token_set"] = _token_state(
+                "meta_ads" if ad_platform == "meta" else "tiktok_ads"
+            )
+
+        try:
+            entry["snapshot_today"] = _already_snapshotted_today(target_platform, handle)
+        except Exception:
+            entry["snapshot_today"] = None
+        if entry["snapshot_today"]:
+            entry["planned_posts"] = 0
+            entry["planned_ads"] = 0
+        plan.append(entry)
+    return plan
+
+
+def print_scrape_plan(plan: list[dict]) -> None:
+    """Print the dry-run plan (names and counts only; never a key value)."""
+    posts_by_platform: dict[str, int] = {}
+    ads_by_platform: dict[str, int] = {}
+    print("[DRY-RUN] No Apify actor is called and nothing is written.")
+    for entry in plan:
+        skip_note = " (already snapshotted today; use --force)" if entry["snapshot_today"] else ""
+        token_note = f"{entry['post_key_name']} {'set' if entry['post_token_set'] else 'EMPTY'}"
+        if entry.get("fallback_key_name"):
+            fallback_state = "set" if entry.get("fallback_token_set") else "EMPTY"
+            token_note += f", {entry['fallback_key_name']} {fallback_state}"
+        ads_note = " ads=none"
+        if entry["ad_platform"]:
+            ad_state = "set" if entry["ad_token_set"] else "EMPTY"
+            ads_note = (
+                f" ads={entry['planned_ads']} ({entry['ad_platform']}, "
+                f"{entry['ad_key_name']} {ad_state})"
+            )
+        print(
+            f"[DRY-RUN] platform={entry['platform']} account={entry['account']} "
+            f"posts={entry['planned_posts']}{ads_note} token: {token_note}{skip_note}"
+        )
+        posts_by_platform[entry["platform"]] = posts_by_platform.get(entry["platform"], 0) + entry["planned_posts"]
+        if entry["ad_platform"]:
+            ads_by_platform[entry["ad_platform"]] = ads_by_platform.get(entry["ad_platform"], 0) + entry["planned_ads"]
+    print(f"[DRY-RUN] planned posts per platform: {posts_by_platform} total={sum(posts_by_platform.values())}")
+    print(f"[DRY-RUN] planned ads per platform: {ads_by_platform} total={sum(ads_by_platform.values())}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Ingest competitor post and ad data.")
     parser.add_argument("--platform", choices=["instagram", "tiktok", "youtube", "facebook", "meta"])
@@ -431,9 +569,17 @@ def main():
     parser.add_argument("--force", action="store_true", help="Re-scrape even if already snapshotted today")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would be scraped (counts and key names only) and exit; calls no Apify actor and writes nothing",
+    )
     args = parser.parse_args()
 
     if args.all:
+        if args.dry_run:
+            print_scrape_plan(build_scrape_plan(n=args.n, all_active=True, include_ads=args.ads))
+            return
         result = ingest_all_active_competitors(args.n, force=args.force, include_ads=args.ads)
         print(f"[OK] Done - {result['posts_added']} posts & {result['ads_added']} ads across {result['accounts']} accounts "
               f"({result['skipped']} skipped, {len(result['errors'])} errors)")
@@ -445,6 +591,12 @@ def main():
     account = args.account or args.channel
     if not account and args.platform != "facebook":
         parser.error("--account is required for non-Facebook platforms")
+
+    if args.dry_run:
+        print_scrape_plan(
+            build_scrape_plan(platform=args.platform, account=account, n=args.n, include_ads=args.ads)
+        )
+        return
 
     if args.ads:
         ingest_competitor_ads(args.platform, account, args.n)
