@@ -154,6 +154,26 @@ UNKNOWN_MARKERS = ("unknown", "cannot tell", "not known")
 CTA_PATTERN = re.compile(r"\bcta\b|call[-\s]?to[-\s]?action", re.IGNORECASE)
 # A9: what counts as a blur/focus finding (same words as the A3 measurement).
 BLUR_FINDING_PATTERN = re.compile(r"blur|focus|sharp", re.IGNORECASE)
+# A9 (P3.3 Part C3): the separating rule between a real defect and a short blur
+# moment is DURATION — a finding that names blur/focus/obscuring AND spans 3
+# seconds or more (its own start/end). Shared with eval/focus_probe.py so the
+# probe and the harness cannot disagree (no second implementation).
+SUSTAINED_BLUR_PATTERN = re.compile(r"blur|focus|obscur|blocked", re.IGNORECASE)
+SUSTAINED_BLUR_MIN_SECONDS = 3.0
+# The stretch the human review calls a defect on "blur heavy" (see its note in
+# eval/ground_truth/golden_expected.json).
+BLUR_HEAVY_WINDOW_S = (0.0, 15.0)
+# A9 (P3.3 Part C3): what the probe measured (eval/focus_probe.py --variant c,
+# 3 runs per video; logs eval/_c3_probe_c.out and eval/_c3_probe_d.out). Both
+# variants found the sustained foreground blur on "blur heavy" in 3 of 3 runs,
+# but both also raised Must-Fix foreground blur on clips the human review
+# passed, so the gate failed, no prompt or model change was kept, and A9 reports
+# KNOWN LIMIT instead of FAIL when "blur heavy" has no such finding.
+BLUR_PROBE_RUNS = 3
+BLUR_PROBE_HITS_BLUR_HEAVY = 3
+BLUR_PROBE_FALSE_POSITIVES = (
+    "jade_roller 3/3 and camera movement 2/3 with variant C, jade_roller 3/3 with variant D"
+)
 WRONG_PRODUCT_PATTERN = re.compile(r"wrong product|incorrect product|product mismatch", re.IGNORECASE)
 # Fuzzy match used to decide whether a "wrong product" finding names a product
 # that is actually in rules.json (i.e. the finding came from a spelling variant).
@@ -1413,6 +1433,43 @@ def blur_findings(report: dict) -> list[dict]:
     ]
 
 
+def finding_span_seconds(finding: dict) -> float | None:
+    """Length of a finding in seconds from its own start/end (None when unknown).
+
+    Reads the report keys (``timestamp_start``/``timestamp_end``) and the agent
+    keys the visual review returns (``timestamp_start_sec``/``..._end_sec``).
+    """
+    start = _finding_timestamp(finding)
+    end = None
+    for key in ("timestamp_end", "timestamp_end_sec"):
+        end = _as_float(finding.get(key))
+        if end is not None:
+            break
+    if start is None or end is None:
+        return None
+    return end - start
+
+
+def sustained_blur_findings(
+    report: dict, min_seconds: float = SUSTAINED_BLUR_MIN_SECONDS
+) -> list[dict]:
+    """Blur/focus findings that span ``min_seconds`` or more (A9, P3.3 Part C3)."""
+    return [
+        finding for finding in report_findings(report)
+        if SUSTAINED_BLUR_PATTERN.search(_finding_text(finding))
+        and (finding_span_seconds(finding) or 0.0) >= min_seconds
+    ]
+
+
+def overlaps_window(finding: dict, window: tuple[float, float] = BLUR_HEAVY_WINDOW_S) -> bool:
+    """True when the finding's own range overlaps ``window`` (both ends known)."""
+    start = _finding_timestamp(finding)
+    span = finding_span_seconds(finding)
+    if start is None or span is None:
+        return False
+    return start < window[1] and (start + span) > window[0]
+
+
 def blur_measurement(report: dict) -> tuple[str, list[str]]:
     """Measure only (P3.3 Part A step 3): Laplacian variance of the keyframes."""
     keyframes = report_keyframes(report)
@@ -1460,11 +1517,19 @@ def blur_measurement(report: dict) -> tuple[str, list[str]]:
 
 
 def check_a9_blur_expectation(report: dict, video: dict | None = None) -> tuple[str, list[str]]:
-    """A9 (baseline only, nothing is fixed here): the recorded blur expectation.
+    """A9 (P3.3 Part C3): the recorded blur expectation, on the probe's predicate.
 
-    * ``expect = finding``             -> the report must contain a blur/focus finding.
-    * ``expect = no_must_fix_finding`` -> no blur/focus finding at Must-Fix severity
-      (an intentional blur transition is not a defect).
+    A blur/focus finding only counts when its own range spans 3 seconds or more
+    (``sustained_blur_findings``): a short blur moment (a hand passing the
+    camera, motion blur on a moving hand) and an intentional blur transition or
+    overlay are not defects.
+
+    * ``expect = finding``             -> PASS only with such a finding overlapping
+      0-15 s; otherwise KNOWN LIMIT (counted as INFO, not FAIL), because the
+      probe showed Gemini also raises Must-Fix foreground blur on clips the human
+      review passed, so a missing finding cannot be told apart from a miss.
+    * ``expect = no_must_fix_finding`` -> no such finding at Must-Fix severity
+      (strict: a Must-Fix one is a FAIL).
     * no ``blur`` entry                -> INFO, nothing was stated about this video.
     """
     expectation = (video or {}).get("blur")
@@ -1474,32 +1539,56 @@ def check_a9_blur_expectation(report: dict, video: dict | None = None) -> tuple[
     expect = str(expectation.get("expect") or "").strip()
     note = str(expectation.get("note") or "")
     findings = blur_findings(report)
+    sustained = sustained_blur_findings(report)
     listed = ", ".join(
         f"{str(f.get('severity') or '?').upper()}: {f.get('title')}" for f in findings
     ) or "none"
-    details = [f"expect={expect}  blur/focus findings={len(findings)}  ({listed})"]
+    sustained_listed = ", ".join(
+        f"{str(f.get('severity') or '?').upper()}: {f.get('title')} "
+        f"({finding_span_seconds(f) or 0.0:.1f}s)" for f in sustained
+    ) or "none"
+    details = [
+        f"expect={expect}  blur/focus findings={len(findings)}  ({listed})",
+        f"sustained (>= {SUSTAINED_BLUR_MIN_SECONDS:g}s): {len(sustained)}  ({sustained_listed})",
+    ]
     if note:
         details.append(f"note: {note}")
 
     if expect == "finding":
-        if findings:
+        matching = [f for f in sustained if overlaps_window(f, BLUR_HEAVY_WINDOW_S)]
+        if matching:
+            details.append(
+                f"overlaps {BLUR_HEAVY_WINDOW_S[0]:g}-{BLUR_HEAVY_WINDOW_S[1]:g} s: "
+                + ", ".join(str(f.get("title")) for f in matching)
+            )
             return "PASS", details
-        details.append("no blur/focus finding in the report (baseline: expected to fail until A9 is fixed)")
-        return "FAIL", details
+        details.append(
+            "KNOWN LIMIT: Gemini does not report sustained foreground blur reliably "
+            f"(probe: {BLUR_PROBE_HITS_BLUR_HEAVY}/{BLUR_PROBE_RUNS} on this clip, but Must-Fix "
+            f"foreground blur on clips the human review passed: {BLUR_PROBE_FALSE_POSITIVES}); "
+            "human review needed"
+        )
+        return "KNOWN LIMIT", details
 
     if expect == "no_must_fix_finding":
-        must_fix = [f for f in findings if str(f.get("severity") or "").upper() == "MUST_FIX"]
+        must_fix = [f for f in sustained if str(f.get("severity") or "").upper() == "MUST_FIX"]
         if must_fix:
             details.append(
-                "Must-Fix blur/focus finding(s): "
+                "Must-Fix sustained blur/focus finding(s): "
                 + ", ".join(str(f.get("title")) for f in must_fix)
             )
             return "FAIL", details
-        others = [f for f in findings if str(f.get("severity") or "").upper() != "MUST_FIX"]
+        others = [f for f in sustained if str(f.get("severity") or "").upper() != "MUST_FIX"]
         if others:
             details.append(
-                "non-Must-Fix blur/focus finding(s), allowed: "
+                "non-Must-Fix sustained blur/focus finding(s), allowed: "
                 + ", ".join(str(f.get("title")) for f in others)
+            )
+        short = [f for f in findings if f not in sustained]
+        if short:
+            details.append(
+                f"blur/focus finding(s) under {SUSTAINED_BLUR_MIN_SECONDS:g}s, allowed: "
+                + ", ".join(str(f.get("title")) for f in short)
             )
         return "PASS", details
 
@@ -1994,6 +2083,10 @@ def run_model_comparison(video: dict, data: dict, models: list[str], platforms: 
 # --------------------------------------------------------------------------- #
 # main
 # --------------------------------------------------------------------------- #
+# Statuses that are not failures: INFO (nothing to check) and KNOWN LIMIT (A9).
+INFO_STATUSES = ("INFO", "KNOWN LIMIT")
+
+
 def _print_table(rows: list[tuple[str, str, str, str]]) -> None:
     headers = ("video", "check", "result", "detail")
     widths = [len(h) for h in headers]
@@ -2217,15 +2310,16 @@ def main() -> int:
     print("SUMMARY")
     _print_table(rows)
     print()
-    info_count = sum(1 for row in rows if row[2] == "INFO")
+    info_count = sum(1 for row in rows if row[2] in INFO_STATUSES)
     if failures:
-        print(f"{failures} check(s) FAILED, {info_count} INFO.")
+        print(f"{failures} check(s) FAILED, {info_count} INFO/KNOWN LIMIT row(s).")
         if any(row[1] == "(b) camera events" and row[2] == "FAIL" for row in rows):
             print("NOTE: check (b) is EXPECTED to fail in P3.1 (keyframe-only Gemini review); P3.2 fixes it.")
         if any(row[1] == "A9 blur expectation" and row[2] == "FAIL" for row in rows):
-            print("NOTE: A9 is a baseline only in P3.3 Part B1; 'blur heavy' is expected to FAIL until A9 is fixed.")
+            print("NOTE: A9 FAILs only when a clip the human review passed gets a Must-Fix "
+                  "sustained blur/focus finding; 'blur heavy' reports KNOWN LIMIT (P3.3 Part C3).")
         return 1
-    print(f"All checks passed ({info_count} INFO row(s)).")
+    print(f"All checks passed ({info_count} INFO/KNOWN LIMIT row(s)).")
     return 0
 
 

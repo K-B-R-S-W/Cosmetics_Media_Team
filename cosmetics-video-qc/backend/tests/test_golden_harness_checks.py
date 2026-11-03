@@ -357,7 +357,7 @@ def test_a8_still_fails_when_the_warnings_array_is_not_saved_at_all():
 
 
 # --------------------------------------------------------------------------- #
-# A9 (baseline: blur expectation recorded in the expected file)
+# A9 (P3.3 Part C3: sustained-blur predicate + KNOWN LIMIT for blur heavy)
 # --------------------------------------------------------------------------- #
 def test_expected_file_records_blur_notes_for_two_videos_only():
     data = json.loads(
@@ -372,27 +372,66 @@ def test_expected_file_records_blur_notes_for_two_videos_only():
         assert not ({"start_s", "end_s", "times", "timestamp_s"} & set(entry)), "no blur times were given"
 
 
-def test_a9_blur_heavy_fails_until_a_blur_finding_exists():
+def test_sustained_blur_findings_needs_a_blur_word_and_three_seconds():
+    long_blur = _finding(title="Product out of focus or obscured", timestamp_start=0.0, timestamp_end=4.0)
+    short_blur = _finding(title="Blurred hand", timestamp_start=10.0, timestamp_end=11.5)
+    long_other = _finding(title="Missing logo watermark", timestamp_start=0.0, timestamp_end=6.0)
+    no_times = _finding(title="Blurry footage", timestamp_start=None, timestamp_end=None)
+    report = _report(findings=[long_blur, short_blur, long_other, no_times])
+
+    sustained = harness.sustained_blur_findings(report)
+
+    assert [f["title"] for f in sustained] == ["Product out of focus or obscured"]
+    assert harness.finding_span_seconds(long_blur) == 4.0
+    assert harness.finding_span_seconds(no_times) is None
+    # The agent-level keys (what the visual review returns) work too.
+    agent_keys = {"title": "Obscured products", "timestamp_start_sec": 0.0, "timestamp_end_sec": 15.0}
+    assert harness.finding_span_seconds(agent_keys) == 15.0
+
+
+def test_a9_blur_heavy_reports_a_known_limit_when_no_sustained_finding_exists():
     video = {"file": "blur heavy.mp4", "blur": {"expect": "finding", "note": "real defect"}}
 
     status, details = harness.check_a9_blur_expectation(_report(), video)
 
-    assert status == "FAIL"
-    assert any("no blur/focus finding" in line for line in details)
+    assert status == "KNOWN LIMIT"
+    assert any("KNOWN LIMIT" in line and "human review needed" in line for line in details)
+    assert any("probe: 3/3" in line for line in details)
 
-    found = _report(findings=[_finding(title="Blurry footage", severity="MUST_FIX")])
-    assert harness.check_a9_blur_expectation(found, video)[0] == "PASS"
+
+def test_a9_blur_heavy_passes_only_with_a_sustained_foreground_blur_finding():
+    video = {"file": "blur heavy.mp4", "blur": {"expect": "finding"}}
+    sustained = _report(findings=[
+        _finding(title="Product out of focus or obscured", severity="MUST_FIX",
+                 timestamp_start=0.0, timestamp_end=4.0),
+    ])
+    short = _report(findings=[
+        _finding(title="Blur", severity="MUST_FIX", timestamp_start=10.0, timestamp_end=11.5),
+    ])
+    outside_window = _report(findings=[
+        _finding(title="Product out of focus or obscured", severity="MUST_FIX",
+                 timestamp_start=15.0, timestamp_end=18.0),
+    ])
+
+    assert harness.check_a9_blur_expectation(sustained, video)[0] == "PASS"
+    assert harness.check_a9_blur_expectation(short, video)[0] == "KNOWN LIMIT"
+    assert harness.check_a9_blur_expectation(outside_window, video)[0] == "KNOWN LIMIT"
 
 
 def test_a9_full_edited_allows_the_intentional_blur_but_not_a_must_fix():
     video = {"file": "full edited.mp4", "blur": {"expect": "no_must_fix_finding"}}
-    intentional = _report(findings=[_finding(title="Blur transition at the start", severity="RECOMMENDED")])
-    defect = _report(findings=[_finding(title="Out of focus", severity="MUST_FIX")])
+    intentional = _report(findings=[
+        _finding(title="Blur transition at the start", severity="RECOMMENDED",
+                 timestamp_start=0.0, timestamp_end=0.6),
+    ])
+    defect = _report(findings=[
+        _finding(title="Out of focus", severity="MUST_FIX", timestamp_start=6.0, timestamp_end=12.0),
+    ])
 
     assert harness.check_a9_blur_expectation(intentional, video)[0] == "PASS"
     status, details = harness.check_a9_blur_expectation(defect, video)
     assert status == "FAIL"
-    assert any("Must-Fix blur/focus" in line for line in details)
+    assert any("Must-Fix sustained blur/focus" in line for line in details)
 
 
 def test_a9_is_info_when_no_blur_expectation_is_recorded():

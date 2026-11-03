@@ -148,7 +148,7 @@
       "events": [],
       "blur": {
         "expect": "finding",
-        "note": "Blurry from start to end: a real defect that must be reported."
+        "note": "Foreground objects out of focus obscure the product for most of 0-15 s (the 15-18 s black end card is sharp)."
       }
     },
     {
