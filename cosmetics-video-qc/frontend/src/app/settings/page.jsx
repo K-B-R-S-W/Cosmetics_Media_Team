@@ -68,6 +68,9 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [competitors, setCompetitors] = useState([]);
+  // P4.3: the Costs tab reads usage_events through /api/settings/costs.
+  const [costSummary, setCostSummary] = useState(null);
+  const [costError, setCostError] = useState(null);
   const importFileRef = useRef(null);
 
   const [selectedGeminiSlot, setSelectedGeminiSlot] = useState("GEMINI_API_KEY_1");
@@ -145,6 +148,14 @@ export default function SettingsPage() {
         if (compRes.ok) {
           const cData = await compRes.json();
           if (Array.isArray(cData)) setCompetitors(cData);
+        }
+        try {
+          const costRes = await fetch("/api/settings/costs", { cache: "no-store" });
+          const cData = await costRes.json();
+          if (costRes.ok && !cData.error) setCostSummary(cData);
+          else setCostError(cData.error || "Unable to load usage costs");
+        } catch (costErr) {
+          setCostError(costErr.message || "Unable to load usage costs");
         }
       } catch (err) {}
     }
@@ -691,6 +702,80 @@ export default function SettingsPage() {
               <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
                 Real-time API budget limits and automated cost protection safeguards.
               </p>
+
+              {/* P4.3: live spend from the existing usage_events ledger */}
+              <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", marginBottom: "20px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
+                  <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>LIVE USAGE (usage_events)</div>
+                  {costSummary?.budgetReached && (
+                    <span style={{ fontSize: "11px", fontWeight: "700", padding: "3px 9px", borderRadius: "999px", background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "var(--must-fix)" }}>
+                      Budget reached — new analyses are blocked
+                    </span>
+                  )}
+                </div>
+
+                {costError && (
+                  <p style={{ fontSize: "12px", color: "var(--must-fix)" }}>{costError}</p>
+                )}
+
+                {!costSummary && !costError && (
+                  <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Loading usage…</p>
+                )}
+
+                {costSummary && (
+                  <>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
+                      <div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>TODAY</div>
+                        <div style={{ fontSize: "18px", fontWeight: "800", color: "#fff" }}>${Number(costSummary.todayTotalUsd).toFixed(4)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>THIS MONTH</div>
+                        <div style={{ fontSize: "18px", fontWeight: "800", color: "#fff" }}>${Number(costSummary.monthTotalUsd).toFixed(4)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>DAILY BUDGET</div>
+                        <div style={{ fontSize: "18px", fontWeight: "800", color: costSummary.budgetReached ? "var(--must-fix)" : "#fff" }}>
+                          ${Number(costSummary.dailyBudgetUsd).toFixed(2)}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>REMAINING TODAY</div>
+                        <div style={{ fontSize: "18px", fontWeight: "800", color: "#fff" }}>${Number(costSummary.remainingUsd).toFixed(4)}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: "16px" }}>
+                      <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", marginBottom: "8px" }}>PER VIDEO (THIS MONTH)</div>
+                      {costSummary.perVideo.length === 0 ? (
+                        <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>No usage recorded this month.</p>
+                      ) : (
+                        <div style={{ overflowX: "auto" }}>
+                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                            <thead>
+                              <tr>
+                                {["VIDEO", "JOB", "CALLS", "COST"].map((label) => (
+                                  <th key={label} style={{ textAlign: "left", padding: "6px 8px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>{label}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {costSummary.perVideo.slice(0, 10).map((row) => (
+                                <tr key={row.jobId} style={{ borderTop: "1px solid var(--border-subtle)" }}>
+                                  <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "600" }}>{row.filename}</td>
+                                  <td style={{ padding: "7px 8px", color: "var(--text-muted)", fontFamily: "monospace", fontSize: "11px" }}>{String(row.jobId).slice(0, 8)}</td>
+                                  <td style={{ padding: "7px 8px", color: "var(--text-secondary)" }}>{row.calls}</td>
+                                  <td style={{ padding: "7px 8px", color: "var(--text-secondary)" }}>${Number(row.costUsd).toFixed(4)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>

@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const UPLOAD_URL_TTL_SECONDS = 900; // 15 minutes
+export const REPORT_PDF_URL_TTL_SECONDS = 900; // 15 minutes
 export const DEFAULT_MAX_UPLOAD_MB = 300;
 export const ALLOWED_CONTENT_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 
@@ -114,6 +115,18 @@ export async function uploadObject(key, body, contentType) {
     }),
   );
   return key;
+}
+
+// P4.3: presigned GET for a stored artifact (the report PDF). Never log the result.
+export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS) {
+  return getSignedUrl(
+    getS3Client(),
+    new GetObjectCommand({
+      Bucket: storageBucket(),
+      Key: key,
+    }),
+    { expiresIn },
+  );
 }
 
 /**
