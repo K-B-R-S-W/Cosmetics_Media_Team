@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 from db.client import get_db
 from worker.identity import make_worker_id
 
-from scrapers.config import get_own_account_handle
+from scrapers.config import get_own_account_handle, is_own_account
+
 
 def _normalize_hashtags(raw):
     if isinstance(raw, list):
@@ -89,8 +90,28 @@ def run(platform: str, source: str, query: str, n: int = 20):
         clean_own = own_handle.strip().lstrip("@").lower()
         if clean_q == clean_own:
             is_own = True
+    if source in ("account", "channel") and not is_own:
+        is_own = is_own_account(platform, query)
+
+    if is_own:
+        # P4.4: own-account tracking is off by the user's decision. No scraper is
+        # called and nothing is written to own_posts; the run row keeps the audit
+        # trail. The tables and columns are untouched.
+        print(f"[SKIP] {platform}/{query!r} is the brand's own account; own-account tracking is disabled.")
+        _log_run(
+            platform,
+            query,
+            0,
+            "skipped",
+            "own account tracking disabled",
+            started_at,
+            run_type="own_account_disabled",
+            worker_id=worker_id,
+        )
+        return {"added": 0, "error": None, "skipped": True}
 
     run_type = "own_account" if is_own else ("trend_search" if source in ("hashtag", "search") else "competitor_scrape")
+
 
     print(f"Scraping {platform}/{source}: {query!r} (n={n}, is_own={is_own})")
 

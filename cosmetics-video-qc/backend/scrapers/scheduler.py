@@ -24,8 +24,9 @@ import json
 import os
 import time
 
-from scrapers.config import SCHEDULE_HOUR
+from scrapers.config import SCHEDULE_HOUR, is_own_account, own_account_handles
 from scrapers.run_scraper import run as run_scraper
+
 
 DEFAULT_JOBS = [
     {"platform": "tiktok",    "source": "hashtag", "query": "skincare",   "n": 20},
@@ -55,10 +56,31 @@ def run_checkpoint_evaluation():
         print(f"[Scheduler] Checkpoint evaluation error: {e}")
 
 
+def split_own_account_jobs(jobs: list[dict], own=None) -> tuple[list[dict], list[dict]]:
+    """P4.4: own-account jobs are never run. Returns (runnable, skipped)."""
+    own_handles = own_account_handles() if own is None else own
+    runnable: list[dict] = []
+    skipped: list[dict] = []
+    for job in jobs:
+        if job.get("source") in ("account", "channel") and is_own_account(
+            job.get("platform"), job.get("query"), own_handles
+        ):
+            skipped.append(job)
+        else:
+            runnable.append(job)
+    return runnable, skipped
+
+
 def run_all_jobs():
     jobs = get_jobs()
-    print(f"[Scheduler] Running {len(jobs)} scraper jobs...")
-    for job in jobs:
+    runnable, skipped = split_own_account_jobs(jobs)
+    if skipped:
+        print(
+            f"[Scheduler] Skipping {len(skipped)} own-account job(s): "
+            "own-account tracking is disabled (no scraper is called for them)."
+        )
+    print(f"[Scheduler] Running {len(runnable)} scraper jobs...")
+    for job in runnable:
         run_scraper(
             platform=job["platform"],
             source=job["source"],
@@ -67,6 +89,7 @@ def run_all_jobs():
         )
     print("[Scheduler] All scraper jobs done.")
     run_checkpoint_evaluation()
+
 
 
 def main():

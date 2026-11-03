@@ -41,7 +41,7 @@ Final version, 2026-11-01. Location: `cosmetics-video-qc/IMPLEMENTATION_PLAN.md`
 | AI | `gemini-3.1-pro-preview` via `google-genai` SDK | Whole-video vision and events, judge, narrative, transcription and person detection, all on 3.1 Pro while testing. Per-stage overrides (P2.1) let us move a stage to a cheaper model later. Embeddings `gemini-embedding-001`. No Groq/Whisper. |
 | Deterministic | FFmpeg, OpenCV | Unchanged. |
 | Music | YAMNet (real), ACRCloud, SongFinder (RapidAPI) | Detector is currently a stand-in, see section 3. |
-| Scraping | Apify (competitors, own accounts, ads, YouTube) | Unchanged. |
+| Scraping | Apify (competitors, ads, YouTube) | Unchanged. Own accounts are **not** scraped (P4.4 user decision). |
 | People / speakers | Gemini 3.1 Pro: detect people per video, match against a roster of reference crops (in object storage) | Replaces Face++. Accuracy gate in P4.2. |
 | Monitoring | Sentry (Python + Next.js) | P5.1. |
 | CI | GitHub Actions, Dependabot, gitleaks | P5.1. |
@@ -437,7 +437,7 @@ DONE WHEN: the harness has no FAIL for A1-A9 on the 3 golden videos, check (b) o
 
 #### P4.1 — Apify and ads smoke test, seed scrape
 
-**User does first:** in Settings (now behind login), add your own accounts and the competitor handles.
+**User does first:** in Settings (now behind login), add the competitor handles. Own accounts (the brand's own channels) are **NOT** scraped — by user decision (P4.4): `ingest --all`, `scrapers/scheduler` and `competitors/scheduler` skip them, no scraper is called for them, and the own-account UI is not shown. The `own_accounts` / `own_account_config` / `own_account_snapshots` tables and columns stay in the database untouched.
 
 ````
 Read IMPLEMENTATION_PLAN.md sections 1-4.
@@ -448,11 +448,12 @@ STEPS
 1. Use the EXISTING CLIs; do not write new scraper code. `python -m competitors.ingest_competitor --platform <p> --account <handle> --n <N> [--ads] [--force]` and `--all`, `python -m scrapers.run_scraper ...`, `python -m db.manage_competitors --list/--save`. If a safe dry-run option is missing in ingest_competitor.py, add a `--dry-run` flag to that file (prints what would be scraped, calls nothing).
 2. Run dry-run, then live with `--n 3` for ONE competitor per platform. Verify rows in competitor_posts, competitor_ads, scraper_runs (status success/partial/error with message).
 3. Ads dedup check: run the ads scrape (`--ads`) twice for the same competitor; assert no duplicate (platform, ad_archive_id) rows and that last_seen_at changes while id and captured_at do not.
-4. Seed: scrape 10-20 recent posts per platform (`--n 15`) for the own accounts and each competitor through the normal ingest path (`--all`). Do not write a separate backfill system.
+4. Seed: scrape 10-20 recent posts per platform (`--n 15`) for each competitor through the normal ingest path (`--all`). Do not write a separate backfill system. Own accounts are NOT scraped (user decision, P4.4).
 5. Stay within Apify credits: ask the user before any run expected to exceed 100 items per platform.
 
 TESTS: existing scraper/ad tests green; paste the CLI outputs and the row counts.
-DONE WHEN: Competitor Intelligence page shows real posts and ads; Dashboard shows own-account data. End with the final report format from section 4 rule 10 and do not start P4.2.
+DONE WHEN: Competitor Intelligence page shows real posts and ads; the Dashboard shows no own-account section at all (own accounts are not scraped — by user decision — so nothing is shown for them, with no empty-state error). End with the final report format from section 4 rule 10 and do not start P4.2.
+
 ````
 
 #### P4.2 — People / speakers via Gemini (replaces Face++)
