@@ -533,6 +533,17 @@ def test_a10_accepts_the_documented_null_reasons():
     assert status == "PASS"
 
 
+def test_a10_parses_the_numbers_ffprobe_returns_as_strings():
+    # ffprobe writes "1080" and "2997/125", never an int or a float.
+    assert harness._numeric("1080") == 1080.0
+    assert harness._numeric("1234368") == 1234368.0
+    assert harness._numeric(None) is None
+    assert harness._numeric("N/A") is None
+    assert harness._rate("2997/125") == 2997 / 125
+    assert harness._rate("30/1") == 30.0
+    assert harness._rate(None) is None
+
+
 def test_a10_does_not_compare_bppf_when_ffprobe_cannot_read_the_file(tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"not really a video")

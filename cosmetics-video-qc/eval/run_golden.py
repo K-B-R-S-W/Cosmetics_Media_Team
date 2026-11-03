@@ -1626,11 +1626,26 @@ def _rate(value) -> float | None:
     text = str(value)
     if "/" in text:
         numerator, _, denominator = text.partition("/")
-        top, bottom = _as_float(numerator), _as_float(denominator)
+        top, bottom = _numeric(numerator), _numeric(denominator)
         if not top or not bottom:
             return None
         return top / bottom
-    return _as_float(text)
+    return _numeric(text)
+
+
+def _numeric(value) -> float | None:
+    """ffprobe writes every number as a string, so this parses those.
+
+    ``_as_float`` stays strict on purpose: it reads report values, where a string
+    number would be a lie.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def ffprobe_bppf(video_path: Path) -> float | None:
@@ -1652,13 +1667,13 @@ def ffprobe_bppf(video_path: Path) -> float | None:
     streams = data.get("streams") or []
     stream = streams[0] if streams else {}
     container = data.get("format") or {}
-    width = _as_float(stream.get("width"))
-    height = _as_float(stream.get("height"))
+    width = _numeric(stream.get("width"))
+    height = _numeric(stream.get("height"))
     fps = _rate(stream.get("avg_frame_rate")) or _rate(stream.get("r_frame_rate"))
-    bit_rate = _as_float(stream.get("bit_rate")) or _as_float(container.get("bit_rate"))
+    bit_rate = _numeric(stream.get("bit_rate")) or _numeric(container.get("bit_rate"))
     if bit_rate is None:
-        size = _as_float(container.get("size"))
-        duration = _as_float(container.get("duration"))
+        size = _numeric(container.get("size"))
+        duration = _numeric(container.get("duration"))
         if size and duration:
             bit_rate = size * 8 / duration
     if not (width and height and fps and bit_rate):
