@@ -1,6 +1,15 @@
 from worker.runner import _is_absolute_path_string, _sanitize_paths_recursive
 
 
+def _write_fake_pdf(report, out_path, **kwargs):
+    """P4.3: the worker renders a PDF on save; keep this test offline."""
+    from pathlib import Path
+
+    Path(out_path).write_bytes(b"%PDF-1.4 fake")
+    return Path(out_path)
+
+
+
 def test_is_absolute_path_string():
     assert _is_absolute_path_string("/home/ubuntu/cosmetics-video-qc/audio.wav") is True
     assert _is_absolute_path_string("/tmp/frame_001.jpg") is True
@@ -99,7 +108,9 @@ def test_runner_confidence_clamping_omits_invalid():
         }
     }
 
-    with patch("db.client.get_db", return_value=mock_db):
+    with patch("db.client.get_db", return_value=mock_db), \
+            patch("export.export_pdf.build_report_pdf", side_effect=_write_fake_pdf), \
+            patch("storage.s3.upload_file", return_value="reports/pdf-key.pdf"):
         service._save_results_to_supabase(
             video_id="00000000-0000-0000-0000-000000000001",
             job_id="00000000-0000-0000-0000-000000000002",

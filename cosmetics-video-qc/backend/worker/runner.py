@@ -11,6 +11,7 @@ import json
 import re
 import uuid
 import socket
+import tempfile
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -247,6 +248,12 @@ class WorkerService:
             }
         if is_real_uuid_job:
             report_row["job_id"] = job_id
+        # P4.3: the rendered PDF goes to object storage at reports/<video_id>.pdf and
+        # its key is saved with the report. A failure adds a "pdf_unavailable"
+        # warning (never a *_failure type) and must not fail or degrade the job.
+        pdf_key = self._export_pdf_artifact(video_id, job_id, video_path, sanitized_report_json, db)
+        if pdf_key:
+            report_row["pdf_key"] = pdf_key
         write(lambda: db.table("reports").insert(report_row), "report")
 
         for f in items:
@@ -287,6 +294,65 @@ class WorkerService:
             time.perf_counter() - write_started,
             2 + len(items),
         )
+
+    def _export_pdf_artifact(
+        self,
+        video_id: str,
+        job_id: str,
+        video_path: Path,
+        report_json: dict[str, Any],
+        db: Any,
+    ) -> str | None:
+        """Render the report PDF, upload it, return its key (None when unavailable).
+
+        P4.3: this runs after the report content is final, so a failure here can only
+        add the ``pdf_unavailable`` warning — it never changes the job status.
+        """
+        started = time.perf_counter()
+        try:
+            from export import export_pdf
+
+            cost_usd = None
+            if not job_id.startswith("single-"):
+                cost_usd = export_pdf.job_cost_usd(job_id, db)
+            if cost_usd is None:
+                # A single-video harness run has no UUID job row, so nothing reaches
+                # usage_events; the same CostRouter the stages wrote to still knows it.
+                cost_usd = round(self.cost_router.total_cost_for_job(job_id), 6) or None
+            with tempfile.TemporaryDirectory(prefix="report_pdf_") as tmp_dir:
+                local_pdf = Path(tmp_dir) / f"{video_id}.pdf"
+                export_pdf.build_report_pdf(
+                    report_json,
+                    local_pdf,
+                    filename=video_path.name,
+                    created_at=datetime.now(timezone.utc).isoformat(),
+                    status=report_json.get("status"),
+                    cost_usd=cost_usd,
+                    video_id=video_id,
+                    job_id=job_id,
+                )
+                key = storage.upload_file(
+                    local_pdf, export_pdf.report_pdf_key(video_id), export_pdf.PDF_CONTENT_TYPE
+                )
+                pdf_bytes = local_pdf.stat().st_size
+            logger.info(
+                "Report PDF uploaded: seconds=%.2f bytes=%d",
+                time.perf_counter() - started,
+                pdf_bytes,
+            )
+            return key
+        except Exception as exc:
+            logger.warning("Report PDF unavailable (%s): %s", type(exc).__name__, exc)
+            artifacts = report_json.setdefault("artifacts", {})
+            if isinstance(artifacts, dict):
+                artifacts.setdefault("warnings", []).append({
+                    "agent": "export",
+                    "stage": "pdf",
+                    "warning_type": "pdf_unavailable",
+                    "message": f"PDF export was not generated ({type(exc).__name__}).",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+            return None
 
     def _deploy_paused(self, db: Any) -> bool:
         try:

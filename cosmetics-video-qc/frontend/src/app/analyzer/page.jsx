@@ -4,12 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import { 
   UploadCloud, AlertOctagon, AlertTriangle, Lightbulb, 
   CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
-  Check, XCircle, Volume2, Sparkles, AlertCircle, Eye, Link2, Square
+  Check, XCircle, Volume2, Sparkles, AlertCircle, Eye, Link2, Square,
+  Download, History
 } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
+import { mapHistoryRows } from "@/lib/historyList";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -38,6 +40,12 @@ export default function AnalyzerPage() {
   const [progressPct, setProgressPct] = useState(0);
   const [activeJobId, setActiveJobId] = useState(null);
   const [canceling, setCanceling] = useState(false);
+  // P4.3: History list + PDF export state.
+  const [historyJobs, setHistoryJobs] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(null);
+  const [pdfNotice, setPdfNotice] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const pollIntervalRef = useRef(null);
 
   const platforms = [
@@ -123,6 +131,7 @@ export default function AnalyzerPage() {
           }
 
           setReportData(reportJson);
+          loadHistory();
           const platformsToCheck = (targetPlatforms && targetPlatforms.length > 0)
             ? targetPlatforms
             : (data.targetPlatforms || ["tiktok"]);
@@ -168,6 +177,78 @@ export default function AnalyzerPage() {
     setSelectedPlatforms(prev => 
       prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
     );
+  };
+
+  // P4.3: the History list reads the existing reports rows (one list route).
+  const loadHistory = async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const res = await fetch("/api/analyze/history", { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok || payload.error) {
+        throw new Error(payload.error || "Unable to load analysis history");
+      }
+      setHistoryJobs(mapHistoryRows(payload.jobs || []));
+    } catch (err) {
+      setHistoryError(err.message || "Unable to load analysis history");
+      setHistoryJobs([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  // Clicking a History row opens the saved report through the existing report route.
+  const openSavedReport = async (jobId) => {
+    if (!jobId) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setPdfNotice(null);
+    try {
+      const res = await fetch(`/api/analyze/${jobId}/report`, { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok || payload.error) {
+        throw new Error(payload.error || "Unable to open the saved report");
+      }
+      setReportData(payload);
+      setStageIndex(-1);
+      setProgressPct(100);
+      if (Array.isArray(payload.platforms) && payload.platforms.length > 0) {
+        setActiveTab(payload.platforms[0]);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setErrorMessage(err.message || "Unable to open the saved report");
+    }
+  };
+
+  // P4.3: Export PDF asks the server for a short-lived presigned GET URL.
+  const exportReportPdf = async () => {
+    const jobId = reportData?.jobId || activeJobId;
+    if (!jobId) {
+      setPdfNotice("PDF not generated");
+      return;
+    }
+    setPdfBusy(true);
+    setPdfNotice(null);
+    try {
+      const res = await fetch(`/api/analyze/${jobId}/report/pdf`, { cache: "no-store" });
+      const payload = await res.json();
+      if (res.ok && payload.pdfAvailable && payload.url) {
+        window.open(payload.url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      // A report without a pdf_key (or a storage problem) says so instead of crashing.
+      setPdfNotice(payload.error || "PDF not generated");
+    } catch (err) {
+      setPdfNotice(err.message || "PDF not generated");
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const startAnalysis = async () => {
@@ -599,6 +680,88 @@ export default function AnalyzerPage() {
         </div>
       )}
 
+      {/* P4.3: History — every saved report, newest first; a row opens that report */}
+      {!analyzing && (
+        <div className="glass-panel" style={{ padding: "22px", marginTop: "24px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <History size={18} color="var(--accent-pink)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "700" }}>History</h3>
+              <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                {historyLoading ? "loading…" : `${historyJobs.length} saved report${historyJobs.length === 1 ? "" : "s"}`}
+              </span>
+            </div>
+            <button
+              onClick={loadHistory}
+              style={{
+                display: "flex", alignItems: "center", gap: "6px",
+                padding: "6px 12px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+                color: "var(--text-secondary)", cursor: "pointer",
+              }}
+            >
+              <RefreshCw size={12} /> Refresh
+            </button>
+          </div>
+
+          {historyError && (
+            <p style={{ fontSize: "12px", color: "var(--must-fix)" }}>{historyError}</p>
+          )}
+          {!historyLoading && !historyError && historyJobs.length === 0 && (
+            <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>No saved reports yet.</p>
+          )}
+
+          {historyJobs.length > 0 && (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                <thead>
+                  <tr>
+                    {["DATE", "FILE", "CREATED BY", "STATUS", "MUST-FIX", "PLATFORMS"].map((label) => (
+                      <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyJobs.map((job) => (
+                    <tr
+                      key={job.id || job.jobId}
+                      onClick={() => openSavedReport(job.jobId)}
+                      style={{
+                        borderTop: "1px solid var(--border-subtle)",
+                        cursor: job.jobId ? "pointer" : "default",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      <td style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>{job.date}</td>
+                      <td style={{ padding: "9px 10px" }}>
+                        <span style={{ color: "#fff", fontWeight: "600" }}>{job.filename}</span>
+                        {!job.hasPdf && (
+                          <span style={{ color: "var(--text-muted)", fontSize: "10px" }}> · PDF not generated</span>
+                        )}
+                      </td>
+                      <td style={{ padding: "9px 10px" }}>{job.createdByEmail}</td>
+                      <td style={{ padding: "9px 10px" }}>
+                        <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
+                          {job.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: "9px 10px", color: job.mustFixCount > 0 ? "var(--must-fix)" : "var(--text-secondary)", fontWeight: "700" }}>
+                        {job.mustFixCount}
+                      </td>
+                      <td style={{ padding: "9px 10px" }}>
+                        {job.platforms.length > 0 ? job.platforms.join(", ") : "unknown"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Analysis Results View */}
       {reportData && (
         <>
@@ -680,6 +843,26 @@ export default function AnalyzerPage() {
                       ? `${reportData.audioLoudness} LUFS`
                       : "Not measured"}
                   </p>
+                </div>
+                {/* P4.3: Export PDF — a presigned GET URL from the server, or "PDF not generated". */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                  <button
+                    onClick={exportReportPdf}
+                    disabled={pdfBusy}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "8px",
+                      padding: "9px 14px", borderRadius: "9px",
+                      background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                      color: "#fff", fontSize: "12px", fontWeight: "700",
+                      cursor: pdfBusy ? "wait" : "pointer",
+                    }}
+                  >
+                    <Download size={14} />
+                    {pdfBusy ? "Preparing…" : "Export PDF"}
+                  </button>
+                  {pdfNotice && (
+                    <span style={{ fontSize: "11px", color: "var(--recommended)" }}>{pdfNotice}</span>
+                  )}
                 </div>
               </div>
             </div>
