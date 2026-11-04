@@ -113,26 +113,24 @@ def test_narrative_without_a_confidence_does_not_invent_one():
     assert result["warnings"] == []
 
 
-def test_judge_wrong_shape_warns_and_judges_nothing():
-    report = evaluate_qc_report(
-        video={"id": "probe", "filename": "probe.mp4"},
-        platform="tiktok",
-        raw_findings=MALFORMED,
-        classification={},
-    )
+def test_the_judge_returns_only_the_verdict_and_the_counts():
+    """P5 ISSUES fix: no findings key at all — the judge cannot return an issue."""
+    report = evaluate_qc_report([{"severity": "MUST_FIX"}, {"severity": "RECOMMENDED"}])
 
-    assert report["findings"] == []
-    assert report["warnings"] == ["judge_response_invalid_shape"]
-    assert _is_degrading_warning({"warning_type": report["warnings"][0]}) is True
-
-
-def test_judge_keeps_an_empty_warning_list_for_a_normal_run():
-    report = evaluate_qc_report(
-        video={"id": "probe", "filename": "probe.mp4"},
-        platform="tiktok",
-        raw_findings=[{"title": "probe", "severity": "must_fix", "category": "audio"}],
-        classification={},
-    )
-
-    assert report["warnings"] == []
+    assert set(report) == {"verdict", "must_fix_count", "check_count"}
+    assert "findings" not in report
+    assert report["verdict"] == "NEEDS_FIXES"
     assert report["must_fix_count"] == 1
+    assert report["check_count"] == 2
+
+
+def test_the_judge_never_crashes_on_an_unusable_shape():
+    report = evaluate_qc_report(MALFORMED)
+
+    assert report == {"verdict": "READY", "must_fix_count": 0, "check_count": 0}
+
+
+def test_the_judge_keeps_an_empty_list_ready():
+    report = evaluate_qc_report([])
+
+    assert report == {"verdict": "READY", "must_fix_count": 0, "check_count": 0}

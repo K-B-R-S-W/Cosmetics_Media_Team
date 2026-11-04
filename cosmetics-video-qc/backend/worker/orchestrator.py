@@ -1229,21 +1229,26 @@ class AnalysisOrchestrator:
                 "Job %s: %d AI finding(s) are not measured QC checks and were not judged",
                 ctx.job_id, len(raw_findings),
             )
-        qc_report = evaluate_qc_report(
-            video=video_meta,
-            platform=platform,
-            raw_findings=approved,
-            classification=artifacts.get("classification", {}),
-        )
-        _record_agent_warnings(
-            artifacts, "judge", "qc_judge", qc_report.get("warnings"),
-            "The QC judge got an unusable findings shape; nothing was judged.",
-        )
-        # The report's issues are the approved ones, untouched: the judge may never
-        # rewrite a title, description, severity or evidence, and it cannot add one.
-        qc_report["findings"] = approved
-        qc_report["items"] = approved
-        qc_report["check_count"] = len(approved)
+        qc_report = evaluate_qc_report(approved)
+        # The report's issues are the approved ones, untouched: the judge decides
+        # the verdict and the counts only and may never rewrite an issue.
+        must_fix_count = int(qc_report.get("must_fix_count") or 0)
+        qc_report.update({
+            "video_id": ctx.video_id,
+            "filename": video_meta["filename"],
+            "platform": platform,
+            "prediction_status": "LOCKED_MUST_FIX" if must_fix_count > 0 else "UNLOCKED",
+            "prediction_message": (
+                f"Resolve {must_fix_count} Must-Fix issue(s) to unlock prediction."
+                if must_fix_count > 0
+                else "All Must-Fix requirements passed. Prediction unlocked."
+            ),
+            "classification": artifacts.get("classification", {}),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "findings": approved,
+            "items": approved,
+            "check_count": len(approved),
+        })
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
         return qc_report
 

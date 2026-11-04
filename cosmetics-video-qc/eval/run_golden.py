@@ -1113,19 +1113,6 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
     finally:
         restore()
 
-    try:
-        judge_probe = evaluate_qc_report(
-            video={"id": "probe", "filename": "probe.mp4"},
-            platform="tiktok",
-            raw_findings=MALFORMED_GEMINI_PAYLOAD,
-            classification={},
-        )
-        cases.append(_fail_closed_case(
-            "judge", judge_probe.get("warnings") or [], judge_probe.get("findings"),
-        ))
-    except Exception as exc:
-        cases.append(_fail_closed_case("judge", [], error=f"{type(exc).__name__}: {exc}"))
-
     problems: list[str] = []
     for case in cases:
         warning = bool(case["warnings"]) or bool(case["error"])
@@ -1151,22 +1138,30 @@ def check_a5_fail_closed() -> tuple[str, list[str]]:
                 f"{case['agent']}: confidence {case['confidence']!r} was invented instead of null"
             )
 
+    # P5 ISSUES fix: the judge is not an agent any more. It counts the approved
+    # issues and returns the verdict only, so its contract is checked here instead
+    # of a mocked malformed answer (nothing can come back to fail closed on).
     try:
-        judge_report = evaluate_qc_report(
-            video={"id": "probe", "filename": "probe.mp4"},
-            platform="tiktok",
-            raw_findings=[{"title": "probe", "severity": "must_fix", "category": "audio"}],
-            classification={},
+        probe = evaluate_qc_report([])
+        details.append(
+            f"judge contract: keys={sorted(probe)} verdict={probe.get('verdict')} "
+            f"counts={probe.get('must_fix_count')}/{probe.get('check_count')}"
         )
-        probe_items = judge_report.get("items") or judge_report.get("findings") or []
-        confidences = [item.get("confidence") for item in probe_items]
-        details.append(f"judge confidence for a finding without one: {confidences}")
-        if not probe_items:
-            problems.append("the judge probe produced no findings to inspect")
-        elif any(value is not None for value in confidences):
-            problems.append(f"the judge invented a confidence ({confidences}) instead of null")
+        if set(probe) != {"verdict", "must_fix_count", "check_count"}:
+            problems.append(
+                f"the judge returned keys {sorted(probe)} instead of verdict/counts only"
+            )
+        elif probe.get("verdict") != "READY":
+            problems.append("the judge did not call an empty issue list READY")
+        elif evaluate_qc_report(
+            [{"severity": "MUST_FIX"}, {"severity": "RECOMMENDED"}]
+        ).get("verdict") != "NEEDS_FIXES":
+            problems.append("the judge did not call a Must-Fix list NEEDS_FIXES")
+        elif evaluate_qc_report([{"severity": "RECOMMENDED"}]).get("verdict") != "STRATEGIC_REVIEW":
+            problems.append("the judge did not call a Recommended list STRATEGIC_REVIEW")
     except Exception as exc:
         details.append(f"judge probe failed ({type(exc).__name__}: {exc})")
+        problems.append(f"the judge probe failed ({type(exc).__name__})")
 
     details.extend(problems)
     return ("PASS" if not problems else "FAIL"), details

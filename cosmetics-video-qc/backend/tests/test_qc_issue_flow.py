@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from unittest.mock import patch
 
 from worker.orchestrator import AnalysisOrchestrator, JobContext
@@ -156,6 +158,41 @@ def test_run_qc_checks_is_the_only_producer_of_candidates():
     assert isinstance(stage["items"][0], dict)
     assert not isinstance(stage["items"][0], QCIssue)
 
+
+
+def test_an_accepted_issue_survives_json_round_trip_in_the_report_pdf_and_history():
+    """(c) The saved issue is a plain dict and must keep working everywhere.
+
+    Report: ``_run_final_report``. PDF: ``build_pdf_sections``. History: the same
+    gate counts the worker writes to the reports row. Nothing asks for a QCIssue.
+    """
+    from export.export_pdf import build_pdf_sections
+    from preprocessor.issue_gate import approved_issues, count_by_severity
+
+    artifacts = _artifacts(preprocessor={"keyframes": [], "duration_sec": 30.0},
+                           issues={"items": [_qc_issue()]})
+    report = _judge(artifacts)
+    artifacts["findings"] = report
+    reloaded = json.loads(json.dumps(artifacts))
+
+    # The report builder reads the saved dicts.
+    final = AnalysisOrchestrator()._run_final_report(_ctx(), reloaded)
+    assert final["verdict"] == "NEEDS_FIXES"
+    assert final["must_fix_count"] == 1
+    assert final["findings_count"] == 1
+
+    # The PDF is built from the same dicts.
+    sections = build_pdf_sections({"artifacts": reloaded, "status": "completed"})
+    issue_section = next(section for section in sections if section["kind"] == "section")
+    assert issue_section["heading"] == "Issues found (1)"
+    assert issue_section["lines"][0].startswith("[FIX]")
+    assert "Black frames" in issue_section["lines"][0]
+
+    # The history row (worker/runner.py) counts them through the gate.
+    approved = approved_issues(reloaded)
+    assert [item["check_id"] for item in approved] == ["black_frames"]
+    assert count_by_severity(approved)["MUST_FIX"] == 1
+    assert approved[0]["evidence"]["status"] == "measured"
 
 
 def test_the_checks_run_before_the_judge_and_the_quality_thread_is_joined_once():

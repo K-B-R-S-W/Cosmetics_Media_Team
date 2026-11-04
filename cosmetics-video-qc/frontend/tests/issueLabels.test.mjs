@@ -69,6 +69,30 @@ test("the CTA verdict card needs both a verdict and a CTA finding", () => {
   assert.equal(shouldShowCtaVerdict(null, verdict), false);
 });
 
+// P5 ISSUES fix: the issue the gate serialized is a plain dict after the JSON
+// round-trip (no type is required), and the Analyzer still shows it.
+test("a saved QC issue survives the JSON round-trip and stays visible", () => {
+  const saved = {
+    source: "qc_check",
+    check_id: "black_frames",
+    title: "Black frames",
+    severity: "MUST_FIX",
+    category: "visual",
+    description: "Black frames run from 20.0 s to 21.5 s (1.5 s), over the 1.0 s limit.",
+    timestamp_start: 20.0,
+    timestamp_end: 21.5,
+    evidence: { status: "measured", values: { seconds: 1.5, min_seconds: 1.0 } },
+  };
+  const reloaded = JSON.parse(JSON.stringify(saved));
+
+  const row = mapFindingRow(reloaded, 0);
+
+  assert.equal(row.severity, "MUST_FIX");
+  assert.equal(row.severityLabel, "FIX");
+  assert.equal(row.timestamp, "00:20 - 00:21");
+  assert.deepEqual(visibleIssues([row]).map((item) => item.title), ["Black frames"]);
+});
+
 // P5 ISSUES fix: the true peak is measured but no longer an issue
 // (true_peak_headroom is disabled), so it is shown in the Analyzer details.
 test("mapAudioTruePeak reads the measured dBTP and never invents one", () => {
