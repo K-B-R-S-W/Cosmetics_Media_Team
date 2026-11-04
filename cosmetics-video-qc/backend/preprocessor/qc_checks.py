@@ -10,12 +10,13 @@ measurement the pipeline already made (``artifacts.audio``,
 asked of a model, and a check that cannot run adds the warning
 ``qc_check_unavailable`` — it never fails the job and never invents a number.
 
-The output is a list of CANDIDATES. Only ``preprocessor/issue_gate.py`` decides
-which candidates become issues, and it keeps only ``source == "qc_check"`` items
-whose ``check_id`` is registered and enabled in ``backend/qc_thresholds.json``
-with ``evidence.status == "measured"``.
+The output is a list of QCIssue objects (frozen dataclasses owned by this module).
+Only ``preprocessor/issue_gate.py`` decides which of them become issues, and it
+keeps only registered, enabled checks in ``backend/qc_thresholds.json`` with
+``evidence.status == "measured"``. The gate is also the only place that checks
+the type identity and the only place that turns a QCIssue into a plain dict.
 
-Each candidate:
+Each QCIssue:
     {source, check_id, title, severity, category, description,
      timestamp_start, timestamp_end, evidence: {status: "measured", values: {...}}}
 
@@ -34,6 +35,7 @@ import re
 import subprocess
 import time
 import unicodedata
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,54 @@ DISABLED_CHECK_IDS = ("copyright_music", "price", "cta", "logo")
 
 class CheckUnavailable(RuntimeError):
     """The measurement this check needs is not available; say so, never guess."""
+
+
+# --------------------------------------------------------------------------- #
+# the issue type
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class QCIssue:
+    """One measured QC check result.
+
+    P5 ISSUES fix: ``run_qc_checks`` returns these objects and nothing else, and
+    ``preprocessor/issue_gate.assemble_issues`` is the ONLY code that checks this
+    type identity. The gate then serializes the issue with :meth:`as_issue`, so
+    the report, the PDF, the history and the Analyzer hold plain dicts only —
+    including after a JSON round-trip (a saved issue is never a QCIssue again).
+    """
+
+    check_id: str
+    title: str
+    severity: str
+    category: str
+    description: str
+    evidence: dict[str, Any] = field(default_factory=dict)
+    timestamp_start: float | None = None
+    timestamp_end: float | None = None
+    source: str = "qc_check"
+    confidence: float | None = None
+    recommendation: str = ""
+
+    def as_issue(self) -> dict[str, Any]:
+        """The plain issue dict that is stored, saved as JSON and displayed."""
+        evidence = self.evidence if isinstance(self.evidence, dict) else {}
+        values = evidence.get("values")
+        return {
+            "source": self.source,
+            "check_id": self.check_id,
+            "title": self.title,
+            "severity": self.severity,
+            "category": self.category,
+            "description": self.description,
+            "timestamp_start": self.timestamp_start,
+            "timestamp_end": self.timestamp_end,
+            "evidence": {
+                "status": str(evidence.get("status") or ""),
+                "values": dict(values) if isinstance(values, dict) else {},
+            },
+            "confidence": self.confidence,
+            "recommendation": self.recommendation,
+        }
 
 
 # --------------------------------------------------------------------------- #
@@ -164,23 +214,20 @@ def _candidate(
     category: str = "visual",
     timestamp_start: float | None = None,
     timestamp_end: float | None = None,
-) -> dict[str, Any]:
+) -> QCIssue:
     severity = str(entry.get("severity") or "recommended").strip().upper()
     if severity not in ("MUST_FIX", "RECOMMENDED"):
         severity = "RECOMMENDED"
-    return {
-        "source": "qc_check",
-        "check_id": check_id,
-        "title": latin_only(title or entry.get("title") or check_id),
-        "severity": severity,
-        "category": category,
-        "description": latin_only(" ".join(str(description).split())),
-        "timestamp_start": timestamp_start,
-        "timestamp_end": timestamp_end,
-        "evidence": {"status": "measured", "values": values},
-        "confidence": None,
-        "recommendation": "",
-    }
+    return QCIssue(
+        check_id=check_id,
+        title=latin_only(title or entry.get("title") or check_id),
+        severity=severity,
+        category=category,
+        description=latin_only(" ".join(str(description).split())),
+        evidence={"status": "measured", "values": values},
+        timestamp_start=timestamp_start,
+        timestamp_end=timestamp_end,
+    )
 
 
 def _seconds(value: Any) -> str:
@@ -485,13 +532,13 @@ def _overlap(start: float, end: float, low: float, high: float) -> float:
 # --------------------------------------------------------------------------- #
 # 1-2. audio: hard clipping and true peak
 # --------------------------------------------------------------------------- #
-def check_hard_clipping(context: _Context) -> list[dict[str, Any]]:
+def check_hard_clipping(context: _Context) -> list[QCIssue]:
     """5+ flat full-scale plateaus on one channel is a defect; the channel is named."""
     entry = context.entry("hard_clipping")
     values = _thresholds(entry)
     min_events = int(_number(values, "min_events", 5))
     measured = measure_clipping(context.video_path, values)
-    issues: list[dict[str, Any]] = []
+    issues: list[QCIssue] = []
     for row in measured["per_channel"]:
         if row["events"] < min_events:
             continue
@@ -513,7 +560,7 @@ def check_hard_clipping(context: _Context) -> list[dict[str, Any]]:
     return issues
 
 
-def check_true_peak_headroom(context: _Context) -> list[dict[str, Any]]:
+def check_true_peak_headroom(context: _Context) -> list[QCIssue]:
     """True peak above +1.0 dBTP (EBU R128, separate from hard clipping)."""
     entry = context.entry("true_peak_headroom")
     ceiling = _number(_thresholds(entry), "max_dbtp", 1.0)
@@ -530,7 +577,7 @@ def check_true_peak_headroom(context: _Context) -> list[dict[str, Any]]:
     )]
 
 
-def check_loudness_range(context: _Context) -> list[dict[str, Any]]:
+def check_loudness_range(context: _Context) -> list[QCIssue]:
     """Integrated loudness outside the delivery range."""
     entry = context.entry("loudness_range")
     values = _thresholds(entry)
@@ -550,7 +597,7 @@ def check_loudness_range(context: _Context) -> list[dict[str, Any]]:
     )]
 
 
-def check_silence(context: _Context) -> list[dict[str, Any]]:
+def check_silence(context: _Context) -> list[QCIssue]:
     """Silence of 2 s or more, ignoring the intro and the outro (config)."""
     entry = context.entry("silence")
     values = _thresholds(entry)
@@ -563,7 +610,7 @@ def check_silence(context: _Context) -> list[dict[str, Any]]:
         "-af", f"silencedetect=noise={noise:g}dB:d={min_seconds:g}", "-vn",
     ])
     intro, outro = context.ignore_windows()
-    issues: list[dict[str, Any]] = []
+    issues: list[QCIssue] = []
     for start, end in parse_silences(stderr):
         if math.isinf(end):
             if duration is None:
@@ -597,7 +644,7 @@ def check_silence(context: _Context) -> list[dict[str, Any]]:
     return issues
 
 
-def check_stream_length_mismatch(context: _Context) -> list[dict[str, Any]]:
+def check_stream_length_mismatch(context: _Context) -> list[QCIssue]:
     """|audio - video| over 0.5 s; a missing audio stream only when audio is required."""
     entry = context.entry("stream_length_mismatch")
     max_diff = _number(_thresholds(entry), "max_diff_sec", 0.5)
@@ -637,7 +684,7 @@ def check_stream_length_mismatch(context: _Context) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # 3-6. video: black, freeze, aspect, resolution
 # --------------------------------------------------------------------------- #
-def check_black_frames(context: _Context) -> list[dict[str, Any]]:
+def check_black_frames(context: _Context) -> list[QCIssue]:
     """Black of 1.0 s or more is a defect; shorter fades are ignored by blackdetect."""
     entry = context.entry("black_frames")
     values = _thresholds(entry)
@@ -647,7 +694,7 @@ def check_black_frames(context: _Context) -> list[dict[str, Any]]:
     stderr = _filter_stderr(context.video_path, [
         "-vf", f"blackdetect=d={detect_seconds:g}:pic_th={pic_th:g}", "-an",
     ])
-    issues: list[dict[str, Any]] = []
+    issues: list[QCIssue] = []
     for start, end, length in parse_blacks(stderr):
         if length < min_seconds:
             continue
@@ -667,7 +714,7 @@ def check_black_frames(context: _Context) -> list[dict[str, Any]]:
     return issues
 
 
-def check_freeze_frames(context: _Context) -> list[dict[str, Any]]:
+def check_freeze_frames(context: _Context) -> list[QCIssue]:
     """A frozen picture of 2.0 s or more, ignoring the first and last 3.0 s."""
     entry = context.entry("freeze_frames")
     values = _thresholds(entry)
@@ -678,7 +725,7 @@ def check_freeze_frames(context: _Context) -> list[dict[str, Any]]:
         "-vf", f"freezedetect=n={noise:g}dB:d={min_seconds:g}", "-an",
     ])
     intro, outro = context.ignore_windows()
-    issues: list[dict[str, Any]] = []
+    issues: list[QCIssue] = []
     for start, length in parse_freezes(stderr):
         if length < min_seconds:
             continue
@@ -714,7 +761,7 @@ def _parse_ratio(text: Any) -> float | None:
     return width / height
 
 
-def check_aspect_ratio(context: _Context) -> list[dict[str, Any]]:
+def check_aspect_ratio(context: _Context) -> list[QCIssue]:
     """Not one of the expected aspect ratios (default 9:16) within 2%."""
     entry = context.entry("aspect_ratio")
     values = _thresholds(entry)
@@ -744,7 +791,7 @@ def check_aspect_ratio(context: _Context) -> list[dict[str, Any]]:
     )]
 
 
-def check_resolution(context: _Context) -> list[dict[str, Any]]:
+def check_resolution(context: _Context) -> list[QCIssue]:
     """Width under the minimum (default 720 px)."""
     entry = context.entry("resolution")
     min_width = int(_number(_thresholds(entry), "min_width", 720))
@@ -763,7 +810,7 @@ def check_resolution(context: _Context) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # 7-9. quality-derived checks (reuse artifacts.quality: no recompute)
 # --------------------------------------------------------------------------- #
-def check_sustained_soft(context: _Context) -> list[dict[str, Any]]:
+def check_sustained_soft(context: _Context) -> list[QCIssue]:
     """Soft-footage coverage at or above 70% (the existing sharpness measurement)."""
     entry = context.entry("sustained_soft")
     min_coverage = _number(_thresholds(entry), "min_coverage", 0.70)
@@ -790,7 +837,7 @@ def check_sustained_soft(context: _Context) -> list[dict[str, Any]]:
     )]
 
 
-def check_stutter(context: _Context) -> list[dict[str, Any]]:
+def check_stutter(context: _Context) -> list[QCIssue]:
     """Repeated frames above 15%, counting only moving windows outside the first/last 3 s."""
     entry = context.entry("stutter")
     values = _thresholds(entry)
@@ -843,7 +890,7 @@ def check_stutter(context: _Context) -> list[dict[str, Any]]:
     )]
 
 
-def check_duration_limit(context: _Context, platforms: list[str] | None = None) -> list[dict[str, Any]]:
+def check_duration_limit(context: _Context, platforms: list[str] | None = None) -> list[QCIssue]:
     """Per-platform maximum duration. Disabled and null limits in the config."""
     entry = context.entry("duration_limit")
     limits = _thresholds(entry).get("limits")
@@ -852,7 +899,7 @@ def check_duration_limit(context: _Context, platforms: list[str] | None = None) 
     duration = context.duration
     if duration is None:
         raise CheckUnavailable("the video duration was not measured")
-    issues: list[dict[str, Any]] = []
+    issues: list[QCIssue] = []
     for platform in (platforms or list(limits)):
         limit = _to_float(limits.get(platform))
         if not limit or duration <= limit:
@@ -908,7 +955,7 @@ def run_qc_checks(
 
     Returns:
         {
-          "candidates": [ ... ],       # only issue_gate may turn these into issues
+          "candidates": [QCIssue, ...],  # only issue_gate may turn these into issues
           "warnings":   [ {agent, stage, check_id, warning_type, message, timestamp} ],
           "checks":     {check_id: "measured" | "unavailable" | "disabled"},
           "seconds":    float,
@@ -933,7 +980,7 @@ def run_qc_checks(
         return result
 
     context = _Context(video_path, artifacts, config)
-    candidates: list[dict[str, Any]] = []
+    candidates: list[QCIssue] = []
     for check_id in CHECK_ORDER:
         entry = (config.get("checks") or {}).get(check_id)
         if not isinstance(entry, dict) or not entry.get("enabled"):

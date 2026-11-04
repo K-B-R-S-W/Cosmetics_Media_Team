@@ -219,16 +219,21 @@ def test_measurements_the_pipeline_already_made_are_reused(tmp_path):
     }
 
     result = run_qc_checks(str(tmp_path / "gone.mp4"), artifacts, [])
-    by_id = {candidate["check_id"]: candidate for candidate in result["candidates"]}
+
+    by_id = {candidate.check_id: candidate for candidate in result["candidates"]}
 
     assert set(by_id) == {"loudness_range", "sustained_soft", "stutter"}
-    assert by_id["loudness_range"]["severity"] == "RECOMMENDED"
-    assert "-21.4 LUFS" in by_id["loudness_range"]["description"]
-    assert by_id["sustained_soft"]["title"] == "Check focus"
-    assert by_id["stutter"]["evidence"]["values"]["repeat_fraction"] == 0.3276
+    assert by_id["loudness_range"].severity == "RECOMMENDED"
+    assert "-21.4 LUFS" in by_id["loudness_range"].description
+    assert by_id["sustained_soft"].title == "Check focus"
+    assert by_id["stutter"].evidence["values"]["repeat_fraction"] == 0.3276
     for candidate in result["candidates"]:
-        assert candidate["evidence"]["status"] == "measured"
-        assert candidate["source"] == "qc_check"
+        # P5 ISSUES fix: run_qc_checks returns QCIssue objects, not dicts.
+        assert isinstance(candidate, qc_checks.QCIssue)
+        assert candidate.evidence["status"] == "measured"
+        assert candidate.source == "qc_check"
+        # ... and the gate is the only place that turns one into a plain dict.
+        assert isinstance(candidate.as_issue(), dict)
 
 
 def test_no_issue_text_contains_non_latin_characters(tmp_path):
@@ -245,8 +250,8 @@ def test_no_issue_text_contains_non_latin_characters(tmp_path):
 
     assert result["candidates"]
     for candidate in result["candidates"]:
-        assert not has_non_latin(candidate["description"]), candidate["description"]
-        assert not has_non_latin(candidate["title"]), candidate["title"]
+        assert not has_non_latin(candidate.description), candidate.description
+        assert not has_non_latin(candidate.title), candidate.title
 
 
 def test_check_config_raises_for_an_unknown_id():
