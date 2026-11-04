@@ -76,10 +76,19 @@ CHECK_ORDER = (
     "sustained_soft",
     "stutter",
     "duration_limit",
+    # P5 TEXT Part 2 (on-screen text).
+    "text_cutoff",
+    "spelling_catalog",
+    "contact_mismatch",
+    "watermark",
+    "text_too_small",
+    "safe_zone",
 )
 
 # Listed but disabled (see qc_thresholds.json for why each one is off).
-DISABLED_CHECK_IDS = ("copyright_music", "price", "cta", "logo")
+DISABLED_CHECK_IDS = (
+    "copyright_music", "price", "cta", "logo", "text_too_small", "safe_zone",
+)
 
 
 class CheckUnavailable(RuntimeError):
@@ -493,6 +502,7 @@ class _Context:
         self.artifacts = artifacts or {}
         self.config = config
         self._media: dict[str, Any] | None = None
+        self._overlays: dict[str, list[dict[str, Any]]] = {}
 
     @property
     def media(self) -> dict[str, Any]:
@@ -531,6 +541,17 @@ class _Context:
         intro = _number(self.config, "intro_ignore_sec", 1.0)
         outro = _number(self.config, "outro_ignore_sec", 3.0)
         return max(intro, 0.0), max(outro, 0.0)
+
+    # P5 TEXT Part 2: the on-screen text facts and the overlay tracks built from
+    # them. Both are computed at most once per run.
+    def ocr_facts(self) -> dict[str, Any]:
+        facts = self.artifacts.get("ocr")
+        return facts if isinstance(facts, dict) else {}
+
+    def overlays(self, key: str = "texts") -> list[dict[str, Any]]:
+        if key not in self._overlays:
+            self._overlays[key] = build_overlays(self.ocr_facts(), key)
+        return self._overlays[key]
 
 
 def _overlap(start: float, end: float, low: float, high: float) -> float:
@@ -937,6 +958,79 @@ CHECK_FUNCTIONS = {
     "duration_limit": check_duration_limit,
 }
 
+# --------------------------------------------------------------------------- #
+# P5 TEXT Part 2: on-screen text — Gemini reports facts, plain code decides
+# --------------------------------------------------------------------------- #
+BRAND_CATALOG_PATH = BACKEND_ROOT / "brand_catalog.txt"
+TERM_CATALOG_PATH = BACKEND_ROOT / "term_catalog.txt"
+COMMON_WORDS_PATH = BACKEND_ROOT / "data" / "text_common_words.txt"
+
+# A track needs 2 kept frames or this much time on screen: one sighting never fires.
+TRACK_MIN_FRAMES = 2
+TRACK_MIN_SPAN_SEC = 1.0
+TRACK_IOU = 0.5
+TRACK_TEXT_DISTANCE = 2
+EDGE_FRACTION_DEFAULT = 0.015
+CORNER_FRACTION_DEFAULT = 0.33
+# Longest first, so "ing" wins over "s" for "forming".
+SUFFIXES = ("ing", "ed", "es", "er", "ly", "s")
+
+_CATALOGUE_CACHE: dict[tuple[str, str], list[dict[str, Any]]] = {}
+_COMMON_WORDS_CACHE: frozenset[str] | None = None
+
+
+def normalise_for_match(value: Any) -> str:
+    """The 6 deterministic matching steps. ``raw_text`` is NEVER modified.
+
+    1) Unicode-normalise and drop accents (Estée -> estee);
+    2) lowercase;
+    3) hyphens become spaces (La Roche-Posay -> la roche posay);
+    4) periods and apostrophes are removed (e.l.f. -> elf; L'Oreal -> loreal);
+    5) every other punctuation character becomes a space (Dr. Jart+ -> dr jart);
+    6) collapse whitespace and trim.
+    """
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(character for character in text if not unicodedata.combining(character))
+    text = text.lower()
+    text = re.sub(r"[-\u2010\u2011\u2012\u2013\u2014\u2212]", " ", text)
+    text = re.sub(r"[.'\u2018\u2019`\u00b4]", "", text)
+    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _letters_only(text: str) -> str:
+    return re.sub(r"[^a-z]", "", str(text or ""))
+
+
+def _edit_distance(left: str, right: str, limit: int | None = None) -> int:
+    """Levenshtein distance; ``limit`` stops early when the answer cannot be lower."""
+    if left == right:
+        return 0
+    if limit is not None and abs(len(left) - len(right)) > limit:
+        return limit + 1
+    previous = list(range(len(right) + 1))
+    for row, left_char in enumerate(left, start=1):
+        current = [row]
+        best = row
+        for column, right_char in enumerate(right, start=1):
+            cost = 0 if left_char == right_char else 1
+            value = min(previous[column] + 1, current[column - 1] + 1,
+                        previous[column - 1] + cost)
+            current.append(value)
+            best = min(best, value)
+        if limit is not None and best > limit:
+            return limit + 1
+        previous = current
+    return previous[-1]
+
+
+def _strip_suffix(word: str) -> str:
+    """The word without one common inflection (forming -> form), or unchanged."""
+    for suffix in SUFFIXES:
+        if len(word) > len(suffix) + 2 and word.endswith(suffix):
+            return word[: -len(suffix)]
+    return word
+
 
 # --------------------------------------------------------------------------- #
 # the entry point
@@ -1028,10 +1122,593 @@ def run_qc_checks(
     return result
 
 
+def load_catalogue(path: str | Path | None, catalogue: str) -> list[dict[str, Any]]:
+    """Read one catalogue file ("Entry | variant | variant"), one entry per line.
+
+    A missing file is EMPTY, never an error: that catalogue is then disabled.
+    """
+    default = BRAND_CATALOG_PATH if catalogue == "brand" else TERM_CATALOG_PATH
+    target = Path(path) if path else default
+    key = (str(target), catalogue)
+    if key in _CATALOGUE_CACHE:
+        return _CATALOGUE_CACHE[key]
+    try:
+        lines = target.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    entries: list[dict[str, Any]] = []
+    for line in lines:
+        raw = line.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        parts = [part.strip() for part in raw.split("|")]
+        entry = parts[0]
+        normalised = normalise_for_match(entry)
+        if not normalised:
+            continue
+        entries.append({
+            "entry": entry,
+            "catalogue": catalogue,
+            "variants": [value for value in (normalise_for_match(p) for p in parts[1:]) if value],
+            "normalised": normalised,
+            "words": len(normalised.split()),
+            "letters": len(_letters_only(normalised)),
+        })
+    _CATALOGUE_CACHE[key] = entries
+    logger.info("Text catalogue %s: %d entries (%s)", catalogue, len(entries), target.name)
+    return entries
 
 
+def load_catalogues(
+    config: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Both catalogues: brand (must_fix) and term (recommended), in file order."""
+    block = (config or {}).get("catalogues") if isinstance(config, dict) else None
+    block = block if isinstance(block, dict) else {}
+    return (
+        load_catalogue(block.get("brand"), "brand"),
+        load_catalogue(block.get("term"), "term"),
+    )
 
 
+def common_words() -> frozenset[str]:
+    """The bundled guard list (base forms; inflections are stripped before lookup)."""
+    global _COMMON_WORDS_CACHE
+    if _COMMON_WORDS_CACHE is None:
+        try:
+            text = COMMON_WORDS_PATH.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        _COMMON_WORDS_CACHE = frozenset(
+            word for word in (normalise_for_match(line) for line in text.splitlines())
+            if word
+        )
+    return _COMMON_WORDS_CACHE
 
 
+def is_common_phrase(window: str) -> bool:
+    """True when the ON-SCREEN window is an ordinary English word or phrase."""
+    words = normalise_for_match(window).split()
+    if not words:
+        return False
+    return all(
+        word in common_words() or _strip_suffix(word) in common_words()
+        for word in words
+    )
 
+
+def fuzzy_limit(letters: int) -> int:
+    """Edit-distance budget by the entry's letter count (under 6: exact only)."""
+    if letters >= 8:
+        return 2
+    if letters >= 6:
+        return 1
+    return 0
+
+
+def match_window(window: str, entry: dict[str, Any]) -> dict[str, Any] | None:
+    """Compare one on-screen window with one catalogue entry.
+
+    Returns ``{"kind": "exact"|"fuzzy", "distance": int}`` for a match, else None.
+    """
+    normalised = normalise_for_match(window)
+    if not normalised:
+        return None
+    target = entry["normalised"]
+    candidates = [target, *entry["variants"]]
+    if normalised in candidates:
+        return {"kind": "exact", "distance": 0}
+    squeezed = normalised.replace(" ", "")
+    if any(squeezed == candidate.replace(" ", "") for candidate in candidates):
+        return {"kind": "exact", "distance": 0}
+    # The entry plus or minus one common suffix is fine ("Brightens" vs "Brighten").
+    window_stem = _strip_suffix(normalised)
+    for candidate in candidates:
+        if window_stem == _strip_suffix(candidate):
+            return {"kind": "exact", "distance": 0}
+    limit = fuzzy_limit(int(entry["letters"]))
+    if not limit:
+        return None
+    distance = _edit_distance(normalised, target, limit=limit)
+    if distance <= limit:
+        return {"kind": "fuzzy", "distance": distance}
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# overlay tracking: one track per text that stays on screen
+# --------------------------------------------------------------------------- #
+def _box_iou(left: tuple[float, ...], right: tuple[float, ...]) -> float:
+    """Intersection over union of two (ymin, xmin, ymax, xmax) fraction boxes."""
+    top = max(left[0], right[0])
+    bottom = min(left[2], right[2])
+    side_left = max(left[1], right[1])
+    side_right = min(left[3], right[3])
+    if bottom <= top or side_right <= side_left:
+        return 0.0
+    intersection = (bottom - top) * (side_right - side_left)
+    area_left = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+    area_right = max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+    union = area_left + area_right - intersection
+    return intersection / union if union > 0 else 0.0
+
+
+def box_corner(box: tuple[float, ...], fraction: float = CORNER_FRACTION_DEFAULT) -> str:
+    """Which corner a box sits in: "top-left", "bottom-right", "centre", ..."""
+    vertical = (box[0] + box[2]) / 2
+    horizontal = (box[1] + box[3]) / 2
+    row = "top" if vertical < fraction else "bottom" if vertical > 1 - fraction else "middle"
+    column = "left" if horizontal < fraction else "right" if horizontal > 1 - fraction else "centre"
+    return f"{row}-{column}"
+
+
+def _distance_from_edge(box: tuple[float, ...]) -> float:
+    """Smallest distance from the box to any frame edge, as a fraction."""
+    return min(box[0], box[1], 1.0 - box[2], 1.0 - box[3])
+
+
+def _texts_are_similar(left: str, right: str, distance: int = TRACK_TEXT_DISTANCE) -> bool:
+    """Same reading, or one edit-distance budget apart (Garnnier / Garnnler)."""
+    if left == right:
+        return True
+    if not left or not right:
+        return False
+    if abs(len(left) - len(right)) > distance:
+        return False
+    return _edit_distance(left, right, limit=distance) <= distance
+
+
+def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, Any]]:
+    """Normalised observations, newest last. Non-Latin text is ignored here."""
+    found: list[dict[str, Any]] = []
+    for entry in facts.get(key) or []:
+        if not isinstance(entry, dict):
+            continue
+        raw_text = str(entry.get("raw_text") or entry.get("name") or "")
+        if not raw_text.strip() or has_non_latin(raw_text):
+            continue  # every check ignores non-Latin text
+        box = entry.get("box_2d")
+        if not isinstance(box, (list, tuple)) or len(box) != 4:
+            continue
+        found.append({
+            "raw_text": raw_text,
+            "normalised": normalise_for_match(raw_text),
+            "box_2d": tuple(float(value) for value in box),
+            "clipped_by_edge": bool(entry.get("clipped_by_edge")),
+            "legibility": str(entry.get("legibility") or ""),
+            "language": str(entry.get("language") or ""),
+            "timestamp_sec": float(entry.get("timestamp_sec") or 0.0),
+            "span_sec": float(entry.get("span_sec") or 0.0),
+            "frame_index": entry.get("frame_index"),
+        })
+    found.sort(key=lambda item: item["timestamp_sec"])
+    return found
+
+
+def build_overlays(
+    facts: dict[str, Any], key: str = "texts",
+) -> list[dict[str, Any]]:
+    """Group observations into overlay tracks (IoU + one-span gap + similar text).
+
+    Every original ``raw_text`` stays in the track untouched; the track's
+    ``dominant`` reading is the MOST COMMON EXACT reading, never a similar variant.
+    A track is ``persistent`` with 2+ kept frames or 1.0 s or more on screen.
+    """
+    tracks: list[dict[str, Any]] = []
+    for observation in _observations(facts, key):
+        placed = False
+        for track in reversed(tracks):
+            last = track["observations"][-1]
+            gap = observation["timestamp_sec"] - last["timestamp_sec"]
+            if gap < 0 or gap > max(last["span_sec"], observation["span_sec"]) + 1e-6:
+                continue
+            if _box_iou(last["box_2d"], observation["box_2d"]) < TRACK_IOU:
+                continue
+            if not _texts_are_similar(last["normalised"], observation["normalised"]):
+                continue
+            track["observations"].append(observation)
+            placed = True
+            break
+        if not placed:
+            tracks.append({"observations": [observation]})
+
+    for track in tracks:
+        observations = track["observations"]
+        counts: dict[str, int] = {}
+        for observation in observations:
+            counts[observation["raw_text"]] = counts.get(observation["raw_text"], 0) + 1
+        # The MOST COMMON EXACT reading; a tie goes to the one seen first.
+        dominant, best = "", -1
+        for raw_text, count in counts.items():
+            if count > best:
+                dominant, best = raw_text, count
+        dominant_observation = next(o for o in observations if o["raw_text"] == dominant)
+        first_ts = observations[0]["timestamp_sec"]
+        last_ts = observations[-1]["timestamp_sec"]
+        track.update({
+            "dominant": dominant,
+            "dominant_normalised": dominant_observation["normalised"],
+            "dominant_box": dominant_observation["box_2d"],
+            "first_ts": first_ts,
+            "last_ts": last_ts,
+            "end_ts": round(last_ts + observations[-1]["span_sec"], 3),
+            "span_sec": round(last_ts + observations[-1]["span_sec"] - first_ts, 3),
+            "frame_count": len({o["frame_index"] for o in observations}),
+            "corner": box_corner(dominant_observation["box_2d"]),
+        })
+        # A track is at least TWO sightings; a single sighting never fires, and a
+        # track also needs 2+ kept frames or 1.0 s or more on screen.
+        track["persistent"] = len(observations) >= 2 and (
+            track["frame_count"] >= TRACK_MIN_FRAMES
+            or track["span_sec"] >= TRACK_MIN_SPAN_SEC
+        )
+    return tracks
+
+
+# --------------------------------------------------------------------------- #
+# the text checks (opt-in: no OCR facts -> unavailable, never an issue)
+# --------------------------------------------------------------------------- #
+PHONE_PATTERN = re.compile(r"\+?\d[\d\s\-()]{7,14}\d")
+URL_PATTERN = re.compile(
+    r"(?:https?://|www\.)[a-z0-9\-]+(?:\.[a-z0-9\-]+)+(?:/[^\s]*)?"
+    r"|(?:[a-z0-9\-]+\.)+(?:com|lk|net|org|io|co|me|app|store|shop|info|biz|site|online)"
+    r"(?:/[^\s]*)?",
+    re.IGNORECASE,
+)
+URL_TLDS = ("com", "lk", "net", "org", "io", "co", "me", "app", "store", "shop",
+            "info", "biz", "site", "online")
+
+
+def _require_ocr(context: "_Context") -> dict[str, Any]:
+    """The OCR facts, or CheckUnavailable so the check is skipped (never guessed)."""
+    facts = context.ocr_facts()
+    if str(facts.get("status") or "") != "measured":
+        raise CheckUnavailable("no on-screen text facts (the OCR sensor did not run)")
+    return facts
+
+
+def _allowed_contacts(context: "_Context") -> dict[str, Any]:
+    contacts = context.config.get("allowed_contacts")
+    return contacts if isinstance(contacts, dict) else {}
+
+
+def _transition_windows(context: "_Context") -> list[tuple[float, float]]:
+    """Existing video events of a transition kind (exclusion only, never evidence)."""
+    events = context.artifacts.get("events")
+    events = events if isinstance(events, dict) else {}
+    items = events.get("video_events") or events.get("events") or []
+    windows: list[tuple[float, float]] = []
+    for event in items if isinstance(items, list) else []:
+        if not isinstance(event, dict):
+            continue
+        kind = str(event.get("event_type") or event.get("type") or "").lower()
+        if "transition" not in kind and "cut" not in kind:
+            continue
+        try:
+            windows.append((float(event.get("start_sec")), float(event.get("end_sec"))))
+        except (TypeError, ValueError):
+            continue
+    return windows
+
+
+def _in_transition(context: "_Context", timestamp: float) -> bool:
+    return any(start - 0.5 <= timestamp <= end + 0.5
+               for start, end in _transition_windows(context))
+
+
+def check_text_cutoff(context: "_Context") -> list[QCIssue]:
+    """A persistent track whose text is clipped by a frame edge (1.5% or closer)."""
+    entry = context.entry("text_cutoff")
+    edge = _number(_thresholds(entry), "edge_fraction", EDGE_FRACTION_DEFAULT)
+    _require_ocr(context)
+    issues: list[QCIssue] = []
+    for track in context.overlays("texts"):
+        if not track["persistent"]:
+            continue
+        observation = next(
+            o for o in track["observations"] if o["raw_text"] == track["dominant"]
+        )
+        if not observation["clipped_by_edge"]:
+            continue
+        if _distance_from_edge(track["dominant_box"]) > edge:
+            continue
+        if _in_transition(context, track["first_ts"]) or _in_transition(context, track["end_ts"]):
+            continue
+        issues.append(_candidate(
+            "text_cutoff", entry,
+            f'The text "{track["dominant"]}" is cut off by the frame edge from '
+            f'{_seconds(track["first_ts"])} to {_seconds(track["end_ts"])}.',
+            {
+                "raw_text": track["dominant"],
+                "seconds": track["span_sec"],
+                "edge_fraction": edge,
+                "distance_from_edge": round(_distance_from_edge(track["dominant_box"]), 4),
+                "box_2d": list(track["dominant_box"]),
+                "corner": track["corner"],
+            },
+            category="text",
+            timestamp_start=round(track["first_ts"], 3),
+            timestamp_end=round(track["end_ts"], 3),
+        ))
+    return issues
+
+
+def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
+    """ONE matcher over two catalogues: brand (must_fix) and term (recommended).
+
+    The dominant EXACT reading of a persistent track is compared window by window
+    (same number of words as the entry) after the deterministic normalisation. An
+    exact / variant / suffix / no-space match is never an issue; only a fuzzy match
+    within the entry's distance budget is, and never for a window that is itself an
+    ordinary English word or phrase.
+    """
+    entry = context.entry("spelling_catalog")
+    brand, term = load_catalogues(context.config)
+    if not brand and not term:
+        raise CheckUnavailable("both text catalogues are empty")
+    _require_ocr(context)
+    issues: list[QCIssue] = []
+    seen: set[tuple[Any, ...]] = set()
+    catalogues = (("brand", brand, "must_fix"), ("term", term, "recommended"))
+    for track in context.overlays("texts"):
+        if not track["persistent"]:
+            continue
+        dominant = track["dominant"]
+        words = track["dominant_normalised"].split()
+        if not words:
+            continue
+        for catalogue, entries, severity in catalogues:
+            for item in entries:
+                width = max(1, int(item["words"]))
+                if width > len(words):
+                    continue
+                for start in range(0, len(words) - width + 1):
+                    window = " ".join(words[start:start + width])
+                    match = match_window(window, item)
+                    if not match or match["kind"] != "fuzzy":
+                        continue
+                    if is_common_phrase(window):
+                        continue  # the guard looks at the ON-SCREEN window only
+                    key = (track["first_ts"], item["entry"], catalogue, window)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    issues.append(_candidate(
+                        "spelling_catalog", {**entry, "severity": severity},
+                        f'Text "{dominant}" at {_seconds(track["first_ts"])} looks like '
+                        f'a misspelling of "{item["entry"]}".',
+                        {
+                            "raw_text": dominant,
+                            "dominant_reading": dominant,
+                            "matched_entry": item["entry"],
+                            "catalogue": catalogue,
+                            "distance": match["distance"],
+                            "window": window,
+                            "normalised_window": window,
+                            "start_sec": round(track["first_ts"], 3),
+                            "end_sec": round(track["end_ts"], 3),
+                            "box_2d": list(track["dominant_box"]),
+                        },
+                        category="text",
+                        timestamp_start=round(track["first_ts"], 3),
+                        timestamp_end=round(track["end_ts"], 3),
+                    ))
+    return issues
+
+
+def normalise_phone(value: Any) -> str:
+    """Digits only, in the project's local format: +94 76 626 8658 -> 0766268658."""
+    digits = re.sub(r"\D", "", str(value or ""))
+    if digits.startswith("0094"):
+        digits = "0" + digits[4:]
+    elif digits.startswith("94"):
+        digits = "0" + digits[2:]
+    return digits
+
+
+def _whatsapp_number(text: str) -> str | None:
+    """wa.me/<number> and api.whatsapp.com/send?phone=<number> are phone numbers."""
+    lowered = str(text or "").lower()
+    for pattern in (
+        r"wa\.me/(\+?\d[\d\s\-]{6,})",
+        r"api\.whatsapp\.com/send\?phone=(\+?\d[\d\s\-]{6,})",
+    ):
+        match = re.search(pattern, lowered)
+        if match:
+            return normalise_phone(match.group(1))
+    return None
+
+
+def normalise_website(value: Any) -> str:
+    """Lowercase host only: https://www.Cosmetics.lk/x -> cosmetics.lk."""
+    text = str(value or "").strip().lower()
+    text = re.sub(r"^https?://", "", text)
+    text = re.sub(r"^www\.", "", text)
+    return text.split("/")[0].split("?")[0]
+
+
+def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
+    """Phone numbers and URLs that are not in allowed_contacts."""
+    entry = context.entry("contact_mismatch")
+    contacts = _allowed_contacts(context)
+    allowed_phones = {
+        normalise_phone(value) for value in contacts.get("phones") or []
+        if normalise_phone(value)
+    }
+    allowed_sites = {
+        normalise_website(value) for value in contacts.get("websites") or []
+        if normalise_website(value)
+    }
+    if not allowed_phones and not allowed_sites:
+        raise CheckUnavailable("allowed contacts are empty")
+    _require_ocr(context)
+    issues: list[QCIssue] = []
+    for track in context.overlays("texts"):
+        if not track["persistent"]:
+            continue
+        reading = track["dominant"]
+        spans: list[tuple[int, int]] = []
+        for match in URL_PATTERN.finditer(reading):
+            url = match.group(0)
+            spans.append(match.span())
+            number = _whatsapp_number(url)
+            if number is not None:
+                if not allowed_phones or number in allowed_phones:
+                    continue
+                kind, shown, compared = "phone", url, number
+            else:
+                site = normalise_website(url)
+                if not allowed_sites or site in allowed_sites:
+                    continue
+                kind, shown, compared = "website", url, site
+            issues.append(_contact_issue(entry, track, kind, shown, compared))
+        for match in PHONE_PATTERN.finditer(reading):
+            if any(start <= match.start() < end for start, end in spans):
+                continue  # already compared as a URL / WhatsApp number
+            phone = normalise_phone(match.group(0))
+            if not 9 <= len(phone) <= 12 or not allowed_phones or phone in allowed_phones:
+                continue
+            issues.append(_contact_issue(entry, track, "phone", match.group(0).strip(), phone))
+    return issues
+
+
+def _contact_issue(
+    entry: dict[str, Any], track: dict[str, Any], kind: str, shown: str, compared: str,
+) -> QCIssue:
+    """One contact_mismatch issue (kept separate so both paths read the same)."""
+    allowed = "one of the approved numbers" if kind == "phone" else "an approved website"
+    return _candidate(
+        "contact_mismatch", entry,
+        f'The {kind} "{shown}" at {_seconds(track["first_ts"])} is not {allowed}.',
+        {
+            "raw_text": track["dominant"],
+            "kind": kind,
+            "value": compared,
+            "shown": shown,
+            "start_sec": round(track["first_ts"], 3),
+            "end_sec": round(track["end_ts"], 3),
+            "box_2d": list(track["dominant_box"]),
+        },
+        category="text",
+        timestamp_start=round(track["first_ts"], 3),
+        timestamp_end=round(track["end_ts"], 3),
+    )
+
+
+def _name_in_reading(name: str, reading: str) -> bool:
+    """A configured name in a normalised reading (short names need word edges)."""
+    if not name or not reading:
+        return False
+    if len(name) <= 3:
+        return re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", reading) is not None
+    return name in reading
+
+
+def check_watermark(context: "_Context") -> list[QCIssue]:
+    """An editing-app watermark (configured name) on screen for a persistent track."""
+    entry = context.entry("watermark")
+    contacts = _allowed_contacts(context)
+    names = [
+        normalise_for_match(name) for name in contacts.get("watermark_names") or []
+        if normalise_for_match(name)
+    ]
+    if not names:
+        raise CheckUnavailable("no watermark names are configured")
+    _require_ocr(context)
+    issues: list[QCIssue] = []
+    seen: set[tuple[Any, ...]] = set()
+    sources = (
+        ("watermark", context.overlays("watermarks")),
+        ("text", context.overlays("texts")),
+    )
+    for source, tracks in sources:
+        for track in tracks:
+            if not track["persistent"]:
+                continue
+            reading = track["dominant_normalised"]
+            matched = next((name for name in names if _name_in_reading(name, reading)), None)
+            if matched is None:
+                continue
+            key = (round(track["first_ts"], 3), matched, track["corner"])
+            if key in seen:
+                continue
+            seen.add(key)
+            issues.append(_candidate(
+                "watermark", entry,
+                f'The editing-app watermark "{track["dominant"]}" is on screen in the '
+                f'{track["corner"].replace("-", " ")} corner from '
+                f'{_seconds(track["first_ts"])} to {_seconds(track["end_ts"])}.',
+                {
+                    "raw_text": track["dominant"],
+                    "watermark_name": matched,
+                    "corner": track["corner"],
+                    "source": source,
+                    "seconds": track["span_sec"],
+                    "start_sec": round(track["first_ts"], 3),
+                    "end_sec": round(track["end_ts"], 3),
+                    "box_2d": list(track["dominant_box"]),
+                },
+                category="text",
+                timestamp_start=round(track["first_ts"], 3),
+                timestamp_end=round(track["end_ts"], 3),
+            ))
+    return issues
+
+
+def text_height_distribution(facts: dict[str, Any] | None) -> list[float]:
+    """Text-line box heights as a fraction of the frame height (measure only)."""
+    heights: list[float] = []
+    for entry in (facts or {}).get("texts") or []:
+        box = entry.get("box_2d") if isinstance(entry, dict) else None
+        if isinstance(box, (list, tuple)) and len(box) == 4:
+            heights.append(round(max(0.0, float(box[2]) - float(box[0])), 4))
+    return sorted(heights)
+
+
+def check_text_too_small(context: "_Context") -> list[QCIssue]:
+    """MEASURE ONLY (enabled=false): no threshold is claimed from four videos."""
+    context.entry("text_too_small")
+    _require_ocr(context)
+    return []
+
+
+def check_safe_zone(context: "_Context") -> list[QCIssue]:
+    """Disabled until the platform safe-zone numbers come from the user."""
+    entry = context.entry("safe_zone")
+    zones = _thresholds(entry).get("zones") or []
+    if not zones:
+        raise CheckUnavailable("no safe-zone numbers are configured")
+    _require_ocr(context)
+    return []
+
+
+# The text checks are registered here, after their definitions, so this module
+# still defines CHECK_FUNCTIONS once (the Part 1 table above is untouched).
+CHECK_FUNCTIONS.update({
+    "text_cutoff": check_text_cutoff,
+    "spelling_catalog": check_spelling_catalog,
+    "contact_mismatch": check_contact_mismatch,
+    "watermark": check_watermark,
+    "text_too_small": check_text_too_small,
+    "safe_zone": check_safe_zone,
+})
