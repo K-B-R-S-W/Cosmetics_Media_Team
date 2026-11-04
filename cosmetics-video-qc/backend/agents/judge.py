@@ -79,6 +79,10 @@ def evaluate_qc_report(
             "title": f.get("title", "Finding"),
             "severity": sev,
             "category": cat,
+            # P5 Part 1: the issue gate needs these two to tell a measured QC check
+            # apart from anything else (which it drops).
+            "source": f.get("source"),
+            "check_id": f.get("check_id"),
             "timestamp_start": float(start_sec) if start_sec is not None else None,
             "timestamp_end": float(end_sec) if end_sec is not None else None,
             "description": f.get("description", ""),

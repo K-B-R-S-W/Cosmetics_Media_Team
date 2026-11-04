@@ -79,6 +79,20 @@ def test_sanitize_paths_recursive_walks_entire_json():
     walk_and_assert_no_paths(sanitized)
 
 
+def _qc_issue(title: str, confidence) -> dict:
+    """A gate-approved QC issue (P5 Part 1) with the given confidence value."""
+    return {
+        "source": "qc_check",
+        "check_id": "resolution",
+        "title": title,
+        "severity": "RECOMMENDED",
+        "category": "visual",
+        "description": "The video is 640 px wide, under the 720 px minimum.",
+        "confidence": confidence,
+        "evidence": {"status": "measured", "values": {"width": 640, "min_width": 720}},
+    }
+
+
 def test_runner_confidence_clamping_omits_invalid():
     from unittest.mock import MagicMock, patch
     from pathlib import Path
@@ -96,13 +110,16 @@ def test_runner_confidence_clamping_omits_invalid():
     result_data = {
         "artifacts": {
             "findings": {
+                # P5 Part 1: only gate-approved QC issues are persisted, so every
+                # fixture below is a measured check (the confidence rule is what
+                # this test exercises).
                 "items": [
-                    {"title": "Valid confidence", "confidence": 0.85},
-                    {"title": "Overflow 95", "confidence": 95},
-                    {"title": "Above 1.0", "confidence": 1.5},
-                    {"title": "Negative", "confidence": -0.1},
-                    {"title": "Missing confidence", "confidence": None},
-                    {"title": "String invalid", "confidence": "unknown"},
+                    _qc_issue("Valid confidence", 0.85),
+                    _qc_issue("Overflow 95", 95),
+                    _qc_issue("Above 1.0", 1.5),
+                    _qc_issue("Negative", -0.1),
+                    _qc_issue("Missing confidence", None),
+                    _qc_issue("String invalid", "unknown"),
                 ]
             }
         }

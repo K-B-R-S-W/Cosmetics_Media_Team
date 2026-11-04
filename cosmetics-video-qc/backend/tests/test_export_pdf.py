@@ -30,20 +30,30 @@ def _fake_db(captured_rows, usage_rows=None):
     return db
 
 
+def _qc_finding(**overrides):
+    """A gate-approved QC issue (P5 STEP 1/3): only measured checks reach the PDF."""
+    finding = {
+        "source": "qc_check",
+        "check_id": "black_frames",
+        "severity": "MUST_FIX",
+        "title": "Missing CTA",
+        "description": "The video never asks the viewer to act. It also has no end card.",
+        "recommendation": "Add a spoken CTA.",
+        "timestamp_start": 12.4,
+        "timestamp_end": 14.0,
+        "evidence": {"status": "measured", "values": {"seconds": 1.5}},
+    }
+    finding.update(overrides)
+    return finding
+
+
 def _minimal_result_data(status="completed"):
     return {
         "status": status,
         "artifacts": {
             "warnings": [],
             "findings": {
-                "items": [
-                    {
-                        "severity": "MUST_FIX",
-                        "title": "Missing CTA",
-                        "description": "No CTA",
-                        "timestamp_start": 4.0,
-                    },
-                ]
+                "items": [_qc_finding()],
             },
         },
     }
@@ -182,22 +192,17 @@ def _sample_report(sinhala=True):
             ],
             "findings": {
                 "items": [
-                    {
-                        "severity": "MUST_FIX",
-                        "title": "Missing CTA",
-                        "description": "The video never asks the viewer to act. It also has no end card.",
-                        "recommendation": "Add a spoken CTA.",
-                        "timestamp_start": 12.4,
-                        "timestamp_end": 14.0,
-                        "evidence": {"frame": "kf_0012", "segments": [{"id": "seg-3"}]},
-                    },
-                    {
-                        "severity": "RECOMMENDED",
-                        "title": "Logo hidden",
-                        "description": SINHALA_ONE if sinhala else "The logo is covered.",
-                        "timestamp_start": None,
-                        "evidence": {},
-                    },
+                    _qc_finding(),
+                    _qc_finding(
+                        check_id="sustained_soft",
+                        severity="RECOMMENDED",
+                        title="Logo hidden",
+                        description=SINHALA_ONE if sinhala else "The logo is covered.",
+                        recommendation="",
+                        timestamp_start=None,
+                        timestamp_end=None,
+                        evidence={"status": "measured", "values": {"soft_coverage": 0.79}},
+                    ),
                 ]
             },
             "cta_verdict": {"verdict": "unclear", "conflict": True, "confidence": "low", "sources": []},
@@ -238,20 +243,34 @@ def test_the_date_is_formatted_as_yyyy_mm_dd_hh_mm():
 def test_each_issue_is_a_severity_label_a_time_range_and_one_sentence():
     lines = _sections_by_heading(_sample_report())["Issues found (2)"]["lines"]
 
-    assert lines[0] == "[MUST FIX]  00:12.4 - 00:14.0 — The video never asks the viewer to act."
+    # P5 STEP 3: must_fix shows as FIX, recommended as CHECK.
+    assert lines[0] == "[FIX]  00:12.4 - 00:14.0 — The video never asks the viewer to act."
     # No timestamp -> no time range at all (never "unknown").
-    assert lines[1] == f"[RECOMMENDED IMPROVEMENT] — {SINHALA_ONE}"
+    assert lines[1] == f"[CHECK] — {SINHALA_ONE}"
     assert "unknown" not in "\n".join(lines)
     # Only one sentence per issue: the second sentence and the fix are gone.
     assert "It also has no end card" not in "\n".join(lines)
     assert "Add a spoken CTA" not in "\n".join(lines)
 
 
-def test_a_report_without_issues_says_no_issues_found():
+def test_a_report_without_issues_says_no_actionable_qc_issues_detected():
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
     sections = _sections_by_heading(report, status="completed")
 
-    assert sections["Issues found (0)"]["lines"] == ["No issues found."]
+    assert sections["Issues found (0)"]["lines"] == ["No actionable QC issues detected."]
+
+
+def test_a_strategic_entry_and_a_non_qc_finding_are_not_shown():
+    # P5 STEP 3: strategic is not shown; a finding that is not a measured QC check
+    # never reaches the PDF (the issue gate drops it).
+    report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": [
+        _qc_finding(severity="STRATEGIC", title="Try a trend"),
+        {"title": "AI finding", "severity": "MUST_FIX", "description": "raw Gemini text"},
+    ]}}}
+
+    sections = _sections_by_heading(report, status="completed")
+
+    assert sections["Issues found (0)"]["lines"] == ["No actionable QC issues detected."]
 
 
 def test_the_degraded_notice_is_plain_words_without_warning_type_codes():

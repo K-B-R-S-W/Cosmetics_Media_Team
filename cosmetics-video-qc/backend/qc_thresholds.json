@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "comment": "P5 Part 1. One entry per check. enabled=false means the check never runs and can never produce an issue. severity is the severity the issue is stored with (must_fix -> FIX, recommended -> CHECK in the UI). thresholds are the only numbers the check uses.",
+  "intro_ignore_sec": 1.0,
+  "outro_ignore_sec": 3.0,
+  "audio_required": false,
+  "checks": {
+    "loudness_range": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Loudness outside the delivery range",
+      "thresholds": {
+        "min_lufs": -17.0,
+        "max_lufs": -11.0
+      }
+    },
+    "hard_clipping": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Hard clipping detected",
+      "thresholds": {
+        "min_events": 5,
+        "plateau_min_samples": 3,
+        "sample_abs": 0.999,
+        "plateau_span": 0.002
+      }
+    },
+    "true_peak_headroom": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "True peak above the ceiling",
+      "thresholds": {
+        "max_dbtp": 1.0
+      }
+    },
+    "silence": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Long silence in the audio",
+      "thresholds": {
+        "min_seconds": 2.0,
+        "noise_db": -35
+      }
+    },
+    "black_frames": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Black frames",
+      "thresholds": {
+        "min_seconds": 1.0,
+        "detect_seconds": 0.5,
+        "pic_th": 0.98
+      }
+    },
+    "freeze_frames": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Frozen picture",
+      "thresholds": {
+        "min_seconds": 2.0,
+        "noise_db": -60
+      }
+    },
+    "aspect_ratio": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Aspect ratio is not 9:16",
+      "thresholds": {
+        "expected_aspect_ratios": ["9:16"],
+        "tolerance": 0.02
+      }
+    },
+    "resolution": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Resolution below the minimum",
+      "thresholds": {
+        "min_width": 720
+      }
+    },
+    "stream_length_mismatch": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Audio and video lengths differ",
+      "thresholds": {
+        "max_diff_sec": 0.5
+      }
+    },
+    "sustained_soft": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Check focus",
+      "thresholds": {
+        "min_coverage": 0.70
+      }
+    },
+    "stutter": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Stutter from repeated frames",
+      "thresholds": {
+        "max_repeat_fraction": 0.15,
+        "ignore_head_sec": 3.0,
+        "ignore_tail_sec": 3.0
+      }
+    },
+    "duration_limit": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Video is longer than the platform limit",
+      "comment": "Per-platform maximum duration. Disabled and null limits until the platform limits are agreed, so it never complains.",
+      "thresholds": {
+        "limits": null
+      }
+    },
+    "copyright_music": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Copyrighted music",
+      "comment": "Disabled on purpose: recognition is not a licensing verdict. Recognised music stays metadata in the Analyzer details only, never an issue.",
+      "thresholds": {}
+    },
+    "price": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Wrong price",
+      "comment": "Disabled: no deterministic rule reads the price from the video yet, so nothing may be claimed.",
+      "thresholds": {}
+    },
+    "cta": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Missing call to action",
+      "comment": "Disabled: a CTA verdict is a judgement, not a measurement, and the old AI finder that produced it is off.",
+      "thresholds": {}
+    },
+    "logo": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Logo missing",
+      "comment": "Disabled: no real rule defined (no logo template, no safe-zone box, no reference asset).",
+      "thresholds": {}
+    },
+    "stray_frame": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Stray frame",
+      "comment": "CANDIDATE detector (P5 STEP 5, measure only): an A-B-A frame pattern. Never produces an issue; measured by preprocessor/qc_candidates.py until the user decides.",
+      "thresholds": {
+        "neighbour_diff": 8.0,
+        "skip_diff": 2.0
+      }
+    },
+    "brightness_flicker": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Brightness flicker",
+      "comment": "CANDIDATE detector (P5 STEP 5, measure only): repeated short luminance spikes. Never produces an issue.",
+      "thresholds": {
+        "window_sec": 1.0,
+        "spike_levels": 12.0,
+        "max_spike_frames": 6,
+        "min_events": 3
+      }
+    },
+    "focus_hunting": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Focus hunting",
+      "comment": "CANDIDATE detector (P5 STEP 5, measure only): sharp-soft-sharp twice inside 5 s outside transitions. Never produces an issue.",
+      "thresholds": {
+        "soft_laplacian": 50.0,
+        "min_soft_sec": 0.3,
+        "max_soft_sec": 2.0,
+        "window_sec": 5.0
+      }
+    }
+  }
+}

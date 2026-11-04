@@ -145,10 +145,47 @@ export function mapFindingRow(f, i) {
     id: f.id || `f-${i + 1}`,
     title: f.title || "Quality Finding",
     severity: (f.severity || "RECOMMENDED").toUpperCase(),
+    // P5 STEP 3: display label only ("FIX"/"CHECK"); the stored value is untouched.
+    severityLabel: severityLabel(f.severity),
     category: f.category || "visual",
     timestamp: evidenceStatus === "unknown" ? "unknown" : formattedTs,
     evidenceStatus,
     description: f.description || "",
     recommendation: f.recommendation || "",
   };
+}
+
+// --------------------------------------------------------------------------- //
+// P5 STEP 3: labels (display only)
+// --------------------------------------------------------------------------- //
+// must_fix shows as "FIX", recommended as "CHECK"; "strategic" is not shown.
+// Nothing here changes what is stored in the database.
+export const SEVERITY_LABELS = {
+  MUST_FIX: "FIX",
+  RECOMMENDED: "CHECK",
+};
+
+export function severityLabel(value) {
+  const raw = String(value || "").toUpperCase();
+  return SEVERITY_LABELS[raw] || null;
+}
+
+// The Issues list the Analyzer renders: only entries with a label (so a
+// strategic entry, or anything the backend did not approve, is not shown).
+export function visibleIssues(findings) {
+  if (!Array.isArray(findings)) return [];
+  return findings.filter((finding) => Boolean(severityLabel(finding && finding.severity)));
+}
+
+// The same sentence the PDF uses when there is nothing to fix.
+export const NO_ISSUES_TEXT = "No actionable QC issues detected.";
+
+// P5 STEP 1: the CTA verdict card is only shown next to a CTA finding. With the
+// AI finders off there is no CTA finding, so the card is hidden.
+const CTA_FINDING_PATTERN = /\bcta\b|call[-\s]?to[-\s]?action/i;
+
+export function shouldShowCtaVerdict(finding, ctaVerdict) {
+  if (!ctaVerdict || typeof ctaVerdict !== "object") return false;
+  const text = `${(finding && finding.title) || ""} ${(finding && finding.description) || ""}`;
+  return CTA_FINDING_PATTERN.test(text);
 }

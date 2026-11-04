@@ -40,6 +40,7 @@ from worker.identity import local_worker_is_alive, parse_worker_id  # noqa: E402
 from worker.hard_deadline import HardDeadline  # noqa: E402
 from worker.runtime_config import RuntimeConfig  # noqa: E402
 from storage import s3 as storage  # noqa: E402
+from preprocessor.issue_gate import approved_issues, count_by_severity  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -213,12 +214,13 @@ class WorkerService:
 
         artifacts = result_data.get("artifacts", {})
         rep = artifacts.get("report", {})
-        qc = artifacts.get("findings", {})
-        items = qc.get("items") or qc.get("findings") or []
-
-        must_fix_count = int(rep.get("must_fix_count") or qc.get("must_fix_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "MUST_FIX"))
-        recommended_count = int(rep.get("recommended_count") or qc.get("recommended_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "RECOMMENDED"))
-        strategic_count = int(rep.get("strategic_count") or qc.get("strategic_count") or sum(1 for f in items if str(f.get("severity", "")).upper() == "STRATEGIC"))
+        # P5 Part 1: the history counts read the issues through the issue gate, so a
+        # finding that is not a registered, enabled, measured QC check is not counted.
+        items = approved_issues(artifacts)
+        gate_counts = count_by_severity(items)
+        must_fix_count = gate_counts["MUST_FIX"]
+        recommended_count = gate_counts["RECOMMENDED"]
+        strategic_count = gate_counts["STRATEGIC"]
 
         if must_fix_count > 0:
             verdict = "NEEDS_FIXES"

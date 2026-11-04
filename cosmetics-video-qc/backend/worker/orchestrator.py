@@ -34,6 +34,7 @@ from agents.narrative_features import extract_narrative_features
 from agents.prediction import generate_prediction_narrative
 from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
+from config.qc_switch import ai_findings_enabled, ai_findings_state
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from music.detector import extract_full_audio
@@ -44,7 +45,14 @@ from prediction.scorer import PerformancePredictor, percentile
 from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
+from preprocessor.issue_gate import (
+    approved_issues,
+    assemble_issues,
+    count_by_severity,
+    is_approved_issue,
+)
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
+from preprocessor.qc_checks import run_qc_checks
 from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
@@ -618,6 +626,9 @@ class AnalysisOrchestrator:
     ) -> dict[str, Any]:
         logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
         job_artifacts: dict[str, Any] = {"warnings": []}
+        # P5 STEP 1: the report records whether the old AI finders were on, so the
+        # harness and the UI can say "AI finders off" instead of guessing.
+        job_artifacts["qc_ai_findings"] = ai_findings_state()
         timings: dict[str, float] = {}
         job_started = time.perf_counter()
         started_at = datetime.now(timezone.utc).isoformat()
@@ -683,6 +694,47 @@ class AnalysisOrchestrator:
             return {"status": "failed", "stage": "vision_events", "error": vision_res.error_message}
         job_artifacts["events"] = vision_res.output
 
+        # P3.4 + P5 Part 1 STEP 0a: join the deterministic quality thread ONCE and
+        # BEFORE the judge, so the QC checks reuse its measurements. The seconds
+        # are accounted once, in the "quality" audit row right below.
+        quality_task = ctx.quality_task
+        quality_seconds = 0.0
+        quality_result: dict[str, Any] | None = None
+        if quality_task is not None:
+            quality_task.join()
+            quality_seconds = float(getattr(quality_task, "seconds", 0.0) or 0.0)
+            quality_result = getattr(quality_task, "result", None)
+        if quality_result:
+            job_artifacts["quality"] = quality_result
+        else:
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "video_quality",
+                "stage": "quality",
+                "warning_type": "quality_unavailable",
+                "message": (
+                    "Technical quality was not measured"
+                    + (f": {getattr(quality_task, 'error', None)}" if getattr(quality_task, "error", None) else ".")
+                ),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+        # A8: the stage is deterministic, so it has seconds but no model and no prompt.
+        audit.start("quality")
+        audit.finish("quality", quality_seconds, quality_result is not None)
+
+        # P5 Part 1 STEP 0: the deterministic checks run BEFORE the judge and go
+        # through the issue gate, so the verdict and the counts include them.
+        # A check that cannot run only adds "qc_check_unavailable"; the job stands.
+        ctx.report_progress("qc_checks", 70)
+        checks_res = run("qc_checks", self._run_qc_checks, ctx, job_artifacts)
+        job_artifacts["issues"] = checks_res.output if checks_res.success else {
+            "items": [],
+            "check_count": 0,
+            "candidate_count": 0,
+            "dropped_count": 0,
+            "checks": {},
+            "seconds": 0.0,
+        }
+
         ctx.report_progress("qc_judge", 75)
         judge_res = run("qc_judge", self._run_qc_judge, ctx, job_artifacts)
         if not judge_res.success:
@@ -722,32 +774,8 @@ class AnalysisOrchestrator:
             job_artifacts["prediction"] = None
             job_artifacts["prediction_status"] = "LOCKED_MUST_FIX"
 
-        # P3.4: wait for the deterministic quality thread, then save it. A missing
-        # or late measurement is "quality_unavailable": a warning that does NOT
-        # degrade the report (no *_failure type), and the card says "Not measured".
-        quality_task = ctx.quality_task
-        quality_seconds = 0.0
-        quality_result: dict[str, Any] | None = None
-        if quality_task is not None:
-            quality_task.join()
-            quality_seconds = float(getattr(quality_task, "seconds", 0.0) or 0.0)
-            quality_result = getattr(quality_task, "result", None)
-        if quality_result:
-            job_artifacts["quality"] = quality_result
-        else:
-            job_artifacts.setdefault("warnings", []).append({
-                "agent": "video_quality",
-                "stage": "quality",
-                "warning_type": "quality_unavailable",
-                "message": (
-                    "Technical quality was not measured"
-                    + (f": {getattr(quality_task, 'error', None)}" if getattr(quality_task, "error", None) else ".")
-                ),
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
-        # A8: the stage is deterministic, so it has seconds but no model and no prompt.
-        audit.start("quality")
-        audit.finish("quality", quality_seconds, quality_result is not None)
+        # P3.4/P5: the deterministic quality thread was already joined and audited
+        # before the qc_checks stage (see STEP 0a above); nothing waits here.
 
         # P3.2 STEP 3 (fail closed): any *_failure warning (or an explicitly
         # degrading warning) makes the report "degraded", never "completed".
@@ -1014,7 +1042,11 @@ class AnalysisOrchestrator:
             })
 
         try:
-            if keyframes or video is not None:
+            if not ai_findings_enabled():
+                # P5 STEP 1: the visual-review agent is not called at all. The
+                # whole-video camera events above still run and are reported.
+                logger.info("AI finders off: the visual review agent was not called")
+            elif keyframes or video is not None:
                 from agents.visual import review_visual
                 content_type = artifacts.get("classification", {}).get("content_type", "product")
                 res = review_visual(
@@ -1057,7 +1089,41 @@ class AnalysisOrchestrator:
             "video_events_degraded": video is None,
         }
 
+    def _run_qc_checks(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        """P5 STEP 0/2: the deterministic checks, then the issue gate.
+
+        Only the gate-approved issues may reach the judge, the report, the PDF and
+        the history Must-Fix count. A check that could not measure adds
+        ``qc_check_unavailable`` (never a ``*_failure``) and the job continues.
+        """
+        result = run_qc_checks(ctx.video_path, artifacts, list(ctx.target_platforms or []))
+        for warning in result.get("warnings") or []:
+            artifacts.setdefault("warnings", []).append(warning)
+        gate = assemble_issues(result.get("candidates") or [], stage="qc_checks")
+        approved = gate["issues"]
+        logger.info(
+            "Job %s: qc_checks candidates=%d approved=%d dropped=%d checks=%s",
+            ctx.job_id,
+            len(result.get("candidates") or []),
+            len(approved),
+            gate["dropped_count"],
+            result.get("checks"),
+        )
+        return {
+            "items": approved,
+            "check_count": len(approved),
+            "candidate_count": len(result.get("candidates") or []),
+            "dropped_count": gate["dropped_count"],
+            "checks": result.get("checks") or {},
+            "seconds": result.get("seconds"),
+        }
+
     def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        # P5 Part 1: the judge may see ONLY the gate-approved QC issues. The old
+        # sources are still collected (nothing is deleted) but they do not carry
+        # source == "qc_check", so the gate below drops every one of them.
+        approved = [item for item in ((artifacts.get("issues") or {}).get("items") or [])
+                    if isinstance(item, dict)]
         raw_findings = list(artifacts.get("events", {}).get("findings", []))
         audio_art = artifacts.get("audio", {})
         music_data = audio_art.get("music", {})
@@ -1080,29 +1146,34 @@ class AnalysisOrchestrator:
             "voice_music_ratio_ok": audio_art.get("voice_music_ratio_ok", True)
         }
         content_type = artifacts.get("classification", {}).get("content_type", "product")
-        try:
-            audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
-            _record_agent_warnings(
-                artifacts, "audio", "qc_judge", audio_res.get("warnings"),
-                "The audio review response had an unusable shape; no audio findings were used.",
-            )
-            for finding in audio_res.get("findings", []):
-                finding.setdefault("category", "audio")
-                raw_findings.append(finding)
-        except Exception as e:
-            # P3.3 A4 instrumentation: class + HTTP status only (never the body).
-            logger.warning(
-                "Audio QC review skipped or failed (%s%s)",
-                type(e).__name__,
-                f", http_status={http_status(e)}" if http_status(e) is not None else "",
-            )
-            artifacts.setdefault("warnings", []).append({
-                "agent": "audio",
-                "stage": "qc_judge",
-                "warning_type": "agent_failure",
-                "message": "Audio QC review skipped or failed.",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
+        # P5 STEP 1: with QC_AI_FINDINGS=off (the default) the audio-review agent is
+        # not called at all and produces nothing. Nothing else changes.
+        if not ai_findings_enabled():
+            logger.info("AI finders off: the audio review agent was not called")
+        else:
+            try:
+                audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
+                _record_agent_warnings(
+                    artifacts, "audio", "qc_judge", audio_res.get("warnings"),
+                    "The audio review response had an unusable shape; no audio findings were used.",
+                )
+                for finding in audio_res.get("findings", []):
+                    finding.setdefault("category", "audio")
+                    raw_findings.append(finding)
+            except Exception as e:
+                # P3.3 A4 instrumentation: class + HTTP status only (never the body).
+                logger.warning(
+                    "Audio QC review skipped or failed (%s%s)",
+                    type(e).__name__,
+                    f", http_status={http_status(e)}" if http_status(e) is not None else "",
+                )
+                artifacts.setdefault("warnings", []).append({
+                    "agent": "audio",
+                    "stage": "qc_judge",
+                    "warning_type": "agent_failure",
+                    "message": "Audio QC review skipped or failed.",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
 
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         transcript_text = audio_art.get("transcript", "")
@@ -1120,7 +1191,10 @@ class AnalysisOrchestrator:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
 
-        if rules is not None:
+        if rules is not None and not ai_findings_enabled():
+            # P5 STEP 1: the brand agent is not called with QC_AI_FINDINGS=off.
+            logger.info("AI finders off: the brand review agent was not called")
+        elif rules is not None:
             try:
                 brand_res = review_brand(keyframes, transcript_text, rules, video=video)
                 _record_agent_warnings(
@@ -1147,17 +1221,44 @@ class AnalysisOrchestrator:
         platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
         video_meta = {"id": ctx.video_id, "filename": Path(ctx.video_path).name}
 
+        # P5 STEP 0b: everything the judge may see goes through the issue gate.
+        raw_findings.extend(approved)
+        gated = assemble_issues(raw_findings, stage="qc_judge")
+        approved_findings = gated["issues"]
+
         qc_report = evaluate_qc_report(
             video=video_meta,
             platform=platform,
-            raw_findings=raw_findings,
+            raw_findings=approved_findings,
             classification=artifacts.get("classification", {})
         )
-        qc_report["items"] = qc_report.get("findings", [])
         _record_agent_warnings(
             artifacts, "judge", "qc_judge", qc_report.get("warnings"),
             "The QC judge got an unusable findings shape; nothing was judged.",
         )
+        # P5 STEP 0c: the judge may output the verdict and the counts only. Any
+        # other issue/finding list it returns is dropped here.
+        judged = [f for f in (qc_report.get("findings") or []) if isinstance(f, dict)]
+        items = [f for f in judged if is_approved_issue(f)]
+        judge_dropped = len(judged) - len(items)
+        if judge_dropped:
+            logger.warning(
+                "judge_issue_dropped count=%d job=%s (not a measured QC check)",
+                judge_dropped, ctx.job_id,
+            )
+            artifacts.setdefault("warnings", []).append({
+                "agent": "judge",
+                "stage": "qc_judge",
+                "warning_type": "judge_issue_dropped",
+                "message": (
+                    f"The judge returned {judge_dropped} finding(s) that were not measured "
+                    "QC checks; they were dropped."
+                ),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+        qc_report["findings"] = items
+        qc_report["items"] = items
+        qc_report["check_count"] = len(items)
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
         return qc_report
 
@@ -1192,10 +1293,14 @@ class AnalysisOrchestrator:
 
         for finding in findings:
             evidence = dict(finding.get("evidence") or {})
+            # P5 Part 1: a QC issue's evidence is a MEASUREMENT, not a frame. It
+            # stays "measured" even when a frame is attached for the editor.
+            measured = str(evidence.get("status") or "").strip().lower() == "measured"
             start = finding.get("timestamp_start")
             if start is None:
                 # Absence finding: no timestamp to show, so nothing is invented.
-                evidence["status"] = "unknown"
+                if not measured:
+                    evidence["status"] = "unknown"
                 finding["evidence"] = evidence
                 continue
             try:
@@ -1222,19 +1327,27 @@ class AnalysisOrchestrator:
 
             if frame_path is not None:
                 evidence["frame"] = {"timestamp_sec": start, "path": frame_path}
-                evidence["status"] = "frame"
+                if not measured:
+                    evidence["status"] = "frame"
                 finding["evidence"] = evidence
                 continue
 
             if covering:
                 # The transcript segment is real evidence that covers this timestamp.
                 evidence.setdefault("segments", covering)
-                evidence["status"] = "segment"
+                if not measured:
+                    evidence["status"] = "segment"
                 finding["evidence"] = evidence
                 continue
 
             if _has_transcript_evidence(evidence):
-                evidence["status"] = "segment"
+                if not measured:
+                    evidence["status"] = "segment"
+                finding["evidence"] = evidence
+                continue
+
+            if measured:
+                # A measured QC issue needs no frame: the number IS the evidence.
                 finding["evidence"] = evidence
                 continue
 
@@ -1650,6 +1763,10 @@ class AnalysisOrchestrator:
         verdict = qc.get("verdict", "READY")
         status = artifacts.get("prediction_status", "UNLOCKED")
         video_events = artifacts.get("events", {}).get("video_events", [])
+        # P5 Part 1: the report builder reads the issues through the gate, so a
+        # finding that is not a registered, enabled, measured check is not counted.
+        issues = approved_issues(artifacts)
+        counts = count_by_severity(issues)
 
         return {
             "job_id": ctx.job_id,
@@ -1658,9 +1775,11 @@ class AnalysisOrchestrator:
             "prediction_status": status,
             "prediction": pred,
             "classification": artifacts.get("classification", {}),
-            "must_fix_count": qc.get("must_fix_count", 0),
-            "recommended_count": qc.get("recommended_count", 0),
-            "findings_count": len(qc.get("items", [])),
+            "must_fix_count": counts["MUST_FIX"],
+            "recommended_count": counts["RECOMMENDED"],
+            "findings_count": len(issues),
+            "check_count": len(issues),
+            "qc_ai_findings": artifacts.get("qc_ai_findings", ai_findings_state()),
             "cta_verdict": artifacts.get("cta_verdict") or {},
             "video_events": video_events,
             "status": artifacts.get("job_status", "completed"),
