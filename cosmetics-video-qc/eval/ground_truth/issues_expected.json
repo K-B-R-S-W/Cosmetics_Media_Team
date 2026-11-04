@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "notes": [
+    "P5 Part 1 STEP 6. One entry per golden video. expected_issues is EMPTY on purpose: the user fills it in. Nothing here is guessed.",
+    "Each expected issue is {\"check_id\": \"hard_clipping\", \"severity\": \"must_fix\", \"note\": \"why\"}; the check id is the id in backend/qc_thresholds.json.",
+    "Harness check A11 prints the issues found (title, severity, measured value) for each video; while expected_issues is empty it is INFO, and once you fill it in it also flags extra and missing issues.",
+    "Do not fill this in from the hypotheses (blur heavy -> loudness and sustained soft focus; jade_roller -> resolution; camera movement and full edited -> none): they are unconfirmed."
+  ],
+  "videos": [
+    {
+      "file": "cosmetic lk camera movement video + edits.mp4",
+      "expected_issues": [],
+      "notes": ""
+    },
+    {
+      "file": "blur heavy.mp4",
+      "expected_issues": [],
+      "notes": ""
+    },
+    {
+      "file": "jade_roller.mp4",
+      "expected_issues": [],
+      "notes": ""
+    },
+    {
+      "file": "full edited.mp4",
+      "expected_issues": [],
+      "notes": ""
+    }
+  ]
+}

@@ -581,3 +581,137 @@ def test_print_retry_diagnosis_reports_class_status_and_backoff():
     assert "http_status=429" in joined
     assert "backoff values=['2.0', '6.0']" in joined
     assert "single Gemini key" in joined
+
+
+# --------------------------------------------------------------------------- #
+# P5 Part 1: measured evidence, "AI finders off", and A11
+# --------------------------------------------------------------------------- #
+def _measured_finding(**overrides) -> dict:
+    finding = {
+        "title": "Black frames",
+        "severity": "MUST_FIX",
+        "category": "visual",
+        "source": "qc_check",
+        "check_id": "black_frames",
+        "timestamp_start": 20.0,
+        "timestamp_end": 21.5,
+        "description": "Black frames run from 20.0 s to 21.5 s (1.5 s), over the 1.0 s limit.",
+        "evidence": {"status": "measured", "values": {"seconds": 1.5, "min_seconds": 1.0}},
+        "confidence": None,
+    }
+    finding.update(overrides)
+    return finding
+
+
+def test_a1_accepts_measured_evidence_as_grounding():
+    status, details = harness.check_a1_evidence_grounding(_report(findings=[_measured_finding()]))
+
+    assert status == "PASS"
+    assert "grounded in evidence=1" in details[0]
+
+
+def test_a1_still_fails_an_unmeasured_finding_with_no_evidence():
+    status, details = harness.check_a1_evidence_grounding(
+        _report(findings=[_measured_finding(evidence={"status": "unknown"})]))
+
+    assert status == "FAIL"
+    assert any("no evidence id" in line for line in details)
+
+
+def test_a2_accepts_measured_evidence_without_a_frame_file():
+    status, details = harness.check_a2_timestamp_and_frame(
+        _report(findings=[_measured_finding()]), {"duration_s": 30.0})
+
+    assert status == "PASS", details
+    assert "frames checked=0" in details[0]
+
+
+def test_a2_still_flags_a_timestamp_outside_the_video():
+    status, details = harness.check_a2_timestamp_and_frame(
+        _report(findings=[_measured_finding(timestamp_start=99.0)]), {"duration_s": 30.0})
+
+    assert status == "FAIL"
+    assert any("outside" in line for line in details)
+
+
+def _off_report(**artifacts_extra) -> dict:
+    report = _report(**artifacts_extra)
+    report["artifacts"]["qc_ai_findings"] = "off"
+    return report
+
+
+def test_a3_a4_a6_a9_report_ai_finders_off():
+    report = _off_report()
+
+    for check in (
+        harness.check_a3_transcript_uncertainty,
+        harness.check_a4_cta_verdict,
+        harness.check_a6_brand_normalisation,
+    ):
+        status, details = check(report)
+        assert status == "INFO"
+        assert details == ["AI finders off"]
+
+    status, details = harness.check_a9_blur_expectation(
+        report, {"file": "blur heavy.mp4", "blur": {"expect": "finding"}})
+    assert status == "INFO"
+    assert details == ["AI finders off"]
+
+
+def test_a11_is_info_while_the_expected_list_is_empty():
+    expected = {"videos": [{"file": "clip.mp4", "expected_issues": [], "notes": ""}]}
+
+    status, details = harness.check_a11_expected_issues(
+        _report(findings=[_measured_finding()]), {"file": "clip.mp4"}, expected)
+
+    assert status == "INFO"
+    assert "expected_issues is empty" in details[0]
+    assert any("check_id=black_frames" in line for line in details)
+
+
+def test_a11_flags_extra_and_missing_issues_once_the_user_fills_the_list():
+    expected = {"videos": [{"file": "clip.mp4", "expected_issues": [
+        {"check_id": "hard_clipping", "severity": "must_fix", "note": "injected"},
+    ]}]}
+
+    status, details = harness.check_a11_expected_issues(
+        _report(findings=[_measured_finding()]), {"file": "clip.mp4"}, expected)
+
+    assert status == "FAIL"
+    assert any("extra: black_frames" in line for line in details)
+    assert any("missing: hard_clipping" in line for line in details)
+
+
+def test_a11_passes_when_the_expected_list_matches():
+    expected = {"videos": [{"file": "clip.mp4", "expected_issues": [
+        {"check_id": "black_frames", "severity": "must_fix", "note": "injected"},
+    ]}]}
+
+    status, _details = harness.check_a11_expected_issues(
+        _report(findings=[_measured_finding()]), {"file": "clip.mp4"}, expected)
+
+    assert status == "PASS"
+
+
+def test_a11_says_so_when_a_video_has_no_entry():
+    status, details = harness.check_a11_expected_issues(
+        _report(findings=[]), {"file": "unknown.mp4"}, {"videos": []})
+
+    assert status == "INFO"
+    assert "no entry for this video" in details[0]
+
+
+def test_the_expected_issues_file_lists_the_four_golden_videos_with_empty_lists():
+    data = harness.load_issues_expected()
+
+    files = {entry["file"] for entry in data["videos"]}
+    assert files == {
+        "cosmetic lk camera movement video + edits.mp4",
+        "blur heavy.mp4",
+        "jade_roller.mp4",
+        "full edited.mp4",
+    }
+    for entry in data["videos"]:
+        assert entry["expected_issues"] == []
+        assert entry["notes"] == ""
+

@@ -101,6 +101,11 @@ A7 API/UI honesty: the report the API serves states unknown / not measured /
    degraded honestly; the Analyzer page is covered by the frontend tests.
 A8 audit trail: the saved report carries model per stage, prompt version,
    warnings and stage timings.
+A11 expected issues (P5): prints every issue the report raised (title, severity,
+   measured value); once the user fills ``eval/ground_truth/issues_expected.json``
+   it also flags extra and missing ones. An empty list is INFO, never a failure.
+A3/A4/A6/A9 report INFO "AI finders off" when ``QC_AI_FINDINGS`` was off for the
+   run (the report records it in ``artifacts.qc_ai_findings``).
 
 A3 (blur, measure only) prints the median/minimum Laplacian variance of the
 extracted keyframes and the report's current blur/focus statement.
@@ -496,6 +501,7 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
     missing_timestamp: list[str] = []
     unmapped: list[str] = []
     marked_unknown: list[str] = []
+    measured: list[str] = []
 
     for finding in items:
         if not isinstance(finding, dict):
@@ -505,6 +511,11 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
         # (absence findings such as a missing logo/CTA). It is counted, not failed.
         if _evidence_is_unknown(finding):
             marked_unknown.append(title)
+            continue
+        # P5 Part 1: a measured QC issue carries its own numbers as evidence (there
+        # is no frame to point at), so it is grounded, not unmapped.
+        if _evidence_is_measured(finding):
+            measured.append(title)
             continue
         if not finding.get("evidence"):
             missing_evidence.append(title)
@@ -517,10 +528,10 @@ def check_findings_evidence(report: dict) -> tuple[str, list[str]]:
 
     details.append(
         f"findings={len(items)}  with evidence={len(items) - len(missing_evidence) - len(marked_unknown)}  "
-        f"with timestamp={len(items) - len(missing_timestamp) - len(marked_unknown)}  "
+        f"with timestamp={len(items) - len(missing_timestamp) - len(marked_unknown) - len(measured)}  "
         f"mapped to frame/transcript="
-        f"{len(items) - len(missing_timestamp) - len(unmapped) - len(marked_unknown)}"
-        f"  marked unknown={len(marked_unknown)}"
+        f"{len(items) - len(missing_timestamp) - len(unmapped) - len(marked_unknown) - len(measured)}"
+        f"  measured evidence={len(measured)}  marked unknown={len(marked_unknown)}"
     )
     if missing_evidence:
         details.append("no evidence: " + "; ".join(missing_evidence))
@@ -639,6 +650,27 @@ def _evidence_is_unknown(finding: dict) -> bool:
     return isinstance(evidence, dict) and str(evidence.get("status") or "").lower() == "unknown"
 
 
+def _evidence_is_measured(finding: dict) -> bool:
+    """P5 Part 1: a QC check grounds its issue with a MEASUREMENT, not a frame.
+
+    ``evidence = {"status": "measured", "values": {...}}`` is a real measurement
+    (ffmpeg/ffprobe/OpenCV/numpy), so A1/A2 accept it exactly like a frame.
+    """
+    evidence = finding.get("evidence")
+    if not isinstance(evidence, dict):
+        return False
+    if str(evidence.get("status") or "").strip().lower() != "measured":
+        return False
+    values = evidence.get("values")
+    return isinstance(values, dict) and bool(values)
+
+
+def ai_finders_off(report: dict) -> bool:
+    """P5 STEP 1: the report records whether the old AI finders were called."""
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    return str(artifacts.get("qc_ai_findings") or "").strip().lower() == "off"
+
+
 def _evidence_frame(finding: dict) -> dict | None:
     evidence = finding.get("evidence")
     if isinstance(evidence, dict) and isinstance(evidence.get("frame"), dict):
@@ -692,6 +724,10 @@ def check_a1_evidence_grounding(report: dict) -> tuple[str, list[str]]:
         frame = _evidence_frame(finding)
         segments = _evidence_segments(finding)
         if frame is None and not segments:
+            if _evidence_is_measured(finding):
+                # P5: the number IS the evidence; A2 separately checks the file.
+                grounded += 1
+                continue
             if timestamp is None and (_is_unknown_finding(finding) or _evidence_is_unknown(finding)):
                 grounded += 1
                 continue
@@ -745,6 +781,9 @@ def check_a2_timestamp_and_frame(report: dict, video: dict | None = None) -> tup
             problems.append(f"{title!r}: timestamp {timestamp:.2f}s is outside 0..{duration:.2f}s")
         frame = _evidence_frame(finding)
         if frame is None:
+            if _evidence_is_measured(finding):
+                # P5: a measured QC issue has no frame file to look for.
+                continue
             if timestamp is not None:
                 problems.append(f"{title!r}: no evidence frame at {timestamp:.2f}s")
             continue
@@ -794,6 +833,8 @@ def _shares_phrase(finding_text: str, segment_text: str, window: int = 5) -> boo
 
 def check_a3_transcript_uncertainty(report: dict) -> tuple[str, list[str]]:
     """A3: no Must-Fix finding rests only on a low-confidence/[inaudible] segment."""
+    if ai_finders_off(report):
+        return "INFO", ["AI finders off"]
     findings = report_findings(report)
     must_fix = [f for f in findings if str(f.get("severity") or "").upper() == "MUST_FIX"]
     if not must_fix:
@@ -895,6 +936,8 @@ def collect_cta_statements(report: dict) -> list[dict]:
 
 def check_a4_cta_verdict(report: dict) -> tuple[str, list[str]]:
     """A4: one reconciled CTA verdict; conflicts lower the confidence and say so."""
+    if ai_finders_off(report):
+        return "INFO", ["AI finders off"]
     statements = collect_cta_statements(report)
     if not statements:
         return "FAIL", ["no CTA verdict and no CTA statement anywhere in the report"]
@@ -1145,6 +1188,8 @@ def product_name_variants(name: str) -> list[str]:
 
 def check_a6_brand_normalisation(report: dict) -> tuple[str, list[str]]:
     """A6: product names normalise against rules.json; no spelling false positives."""
+    if ai_finders_off(report):
+        return "INFO", ["AI finders off"]
     try:
         with open(BACKEND / "rules.json", encoding="utf-8") as handle:
             rules = json.load(handle)
@@ -1533,6 +1578,8 @@ def check_a9_blur_expectation(report: dict, video: dict | None = None) -> tuple[
     * no ``blur`` entry                -> INFO, nothing was stated about this video.
     """
     expectation = (video or {}).get("blur")
+    if ai_finders_off(report):
+        return "INFO", ["AI finders off"]
     if not isinstance(expectation, dict):
         return "INFO", ["no blur expectation recorded for this video"]
 
@@ -1746,6 +1793,87 @@ _GEMINI_RETRY_RE = re.compile(r"Gemini (rate limited|daily quota exhausted|trans
 
 STAGE_ORDER = ("preprocessing", "speech_music", "classification", "vision_events",
                "qc_judge", "intelligence", "prediction", "reporting")
+
+
+# --------------------------------------------------------------------------- #
+# A11 (P5 Part 1): the issues each golden video is EXPECTED to raise
+# --------------------------------------------------------------------------- #
+ISSUES_EXPECTED_JSON = EVAL_DIR / "ground_truth" / "issues_expected.json"
+
+
+def load_issues_expected(path: Path | None = None) -> dict:
+    """The user's expected-issues file; {} when it does not exist (nothing is invented)."""
+    target = path or ISSUES_EXPECTED_JSON
+    try:
+        with open(target, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def expected_issues_for(video: dict | None, data: dict | None = None) -> dict | None:
+    """The ``videos[]`` entry for this file name, or None."""
+    name = str((video or {}).get("file") or "")
+    payload = data if data is not None else load_issues_expected()
+    for entry in payload.get("videos") or []:
+        if isinstance(entry, dict) and str(entry.get("file") or "") == name:
+            return entry
+    return None
+
+
+def _issue_value(finding: dict) -> str:
+    """The measured values behind an issue, one short line."""
+    evidence = finding.get("evidence") if isinstance(finding.get("evidence"), dict) else {}
+    values = evidence.get("values") if isinstance(evidence.get("values"), dict) else {}
+    parts = [
+        f"{key}={values[key]}"
+        for key in sorted(values)
+        if not isinstance(values[key], (list, dict))
+    ]
+    return ", ".join(parts[:4]) or "no measured values"
+
+
+def check_a11_expected_issues(
+    report: dict,
+    video: dict | None = None,
+    expected: dict | None = None,
+) -> tuple[str, list[str]]:
+    """A11: print the issues found; flag extras/missing once the user filled the list.
+
+    An empty ``expected_issues`` is INFO, never a failure: it only means the user
+    has not recorded an expectation for this video yet.
+    """
+    findings = report_findings(report)
+    rows = [
+        f"[{str(f.get('severity') or '?').upper()}] {f.get('title') or 'issue'}"
+        f" (check_id={f.get('check_id') or '?'}; {_issue_value(f)})"
+        for f in findings
+    ]
+    entry = expected_issues_for(video, expected)
+    if entry is None:
+        return "INFO", [
+            f"issues found={len(findings)}; no entry for this video in issues_expected.json",
+            *[f"  {row}" for row in rows],
+        ]
+    wanted = [item for item in (entry.get("expected_issues") or []) if isinstance(item, dict)]
+    if not wanted:
+        return "INFO", [
+            f"issues found={len(findings)}; expected_issues is empty (nothing to compare)",
+            *[f"  {row}" for row in rows],
+        ]
+    found_ids = [str(finding.get("check_id") or "") for finding in findings]
+    expected_ids = [str(item.get("check_id") or "") for item in wanted]
+    extra = [check_id for check_id in found_ids if check_id not in expected_ids]
+    missing = [check_id for check_id in expected_ids if check_id not in found_ids]
+    details = [
+        f"issues found={len(findings)} expected={len(expected_ids)} "
+        f"extra={len(extra)} missing={len(missing)}",
+        *[f"  found: {row}" for row in rows],
+        *[f"  extra: {check_id or '?'}" for check_id in extra],
+        *[f"  missing: {check_id or '?'}" for check_id in missing],
+    ]
+    return ("FAIL" if extra or missing else "PASS"), details
 
 
 def parse_accounting(log_text: str) -> dict:
@@ -2298,6 +2426,7 @@ def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[li
     checks.append(("A3 blur measurement", blur_measurement(report)))
     checks.append(("A9 blur expectation", check_a9_blur_expectation(report, video)))
     checks.append(("A10 technical quality", check_a10_quality(report, video_path)))
+    checks.append(("A11 expected issues", check_a11_expected_issues(report, video)))
 
     rows: list[tuple[str, str, str, str]] = []
     failures = 0
