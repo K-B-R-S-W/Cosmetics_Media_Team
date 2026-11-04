@@ -332,10 +332,34 @@ def candidate_report(api: dict, manifest: dict, clip_dir: Path) -> dict[str, dic
     return {"clean": clean_firings, "injected": injected, "seconds": round(runtime, 1)}
 
 
+def true_peak_report(api: dict) -> None:
+    """The true peak of the four clean videos: measured, printed, never an issue.
+
+    P5 ISSUES fix: ``true_peak_headroom`` is disabled in qc_thresholds.json, so the
+    number is evidence for the user (and stays in the Analyzer details), not an
+    editor-facing issue.
+    """
+    print("\nTRUE PEAK (dBTP) — measured only (true_peak_headroom is disabled)")
+    for name in CLEAN_VIDEOS:
+        path = VIDEO_DIR / name
+        if not path.is_file():
+            print(f"  {name}: not found at {path}")
+            continue
+        try:
+            measured = api["measure_loudness"](str(path))
+        except Exception as exc:  # noqa: BLE001 - the report must keep going
+            print(f"  {name}: not measured ({type(exc).__name__}: {exc})")
+            continue
+        peak = measured.get("true_peak_dbtp")
+        shown = "not measured" if peak is None else f"{peak:+.1f} dBTP"
+        print(f"  {name}: {shown}")
+
+
 def _rest(args, api: dict, clip_dir: Path, manifest: dict) -> int:
     if not args.skip_clean:
         clean_results = clean_video_report(api)
         clipping_report(api)
+        true_peak_report(api)
         hypothesis_report(clean_results)
     if not args.skip_candidates:
         candidate_report(api, manifest, clip_dir)

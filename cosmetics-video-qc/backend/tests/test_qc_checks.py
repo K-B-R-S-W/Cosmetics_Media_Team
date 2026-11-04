@@ -42,7 +42,6 @@ def test_every_listed_check_has_the_documented_defaults():
         "loudness_range": ("recommended", {"min_lufs": -17.0, "max_lufs": -11.0}),
         "hard_clipping": ("must_fix", {"min_events": 5, "plateau_min_samples": 3,
                                        "sample_abs": 0.999, "plateau_span": 0.002}),
-        "true_peak_headroom": ("recommended", {"max_dbtp": 1.0}),
         "silence": ("recommended", {"min_seconds": 2.0, "noise_db": -35}),
         "black_frames": ("must_fix", {"min_seconds": 1.0, "detect_seconds": 0.5, "pic_th": 0.98}),
         "freeze_frames": ("must_fix", {"min_seconds": 2.0, "noise_db": -60}),
@@ -59,6 +58,15 @@ def test_every_listed_check_has_the_documented_defaults():
         for key, value in thresholds.items():
             assert checks[check_id]["thresholds"][key] == value, f"{check_id}.{key}"
 
+    # P5 ISSUES fix: the true peak is measured (and shown in the Analyzer details)
+    # but it is not an issue, so the check is disabled and keeps its threshold.
+    assert checks["true_peak_headroom"]["enabled"] is False
+    assert checks["true_peak_headroom"]["thresholds"]["max_dbtp"] == 1.0
+    assert checks["true_peak_headroom"]["comment"].strip()
+    # The loudness range and the resolution cut stay exactly as they were.
+    assert checks["loudness_range"]["thresholds"] == {"min_lufs": -17.0, "max_lufs": -11.0}
+    assert checks["resolution"]["thresholds"] == {"min_width": 720}
+
 
 def test_the_listed_but_disabled_checks_stay_disabled_with_their_comments():
     config = load_thresholds()
@@ -71,8 +79,11 @@ def test_the_listed_but_disabled_checks_stay_disabled_with_their_comments():
     assert config["checks"]["duration_limit"]["enabled"] is False
     assert config["checks"]["duration_limit"]["thresholds"]["limits"] is None
     # The candidate detectors (STEP 5) are listed and never enabled.
-    for check_id in ("stray_frame", "brightness_flicker", "focus_hunting"):
+    for check_id in ("stray_frame", "focus_hunting"):
         assert config["checks"][check_id]["enabled"] is False, check_id
+    # brightness_flicker was removed entirely (P5 ISSUES fix), not just disabled.
+    assert "brightness_flicker" not in config["checks"]
+    assert "brightness_flicker" in config["removed_checks"]
 
 
 def test_every_check_in_the_order_has_a_config_entry():
@@ -183,6 +194,8 @@ def test_disabled_checks_are_reported_as_disabled(tmp_path):
     result = run_qc_checks(str(tmp_path / "nothing.mp4"), {}, [])
 
     assert result["checks"]["duration_limit"] == "disabled"
+    # P5 ISSUES fix: the true peak is measured in the details only, never an issue.
+    assert result["checks"]["true_peak_headroom"] == "disabled"
 
 
 
@@ -206,16 +219,21 @@ def test_measurements_the_pipeline_already_made_are_reused(tmp_path):
     }
 
     result = run_qc_checks(str(tmp_path / "gone.mp4"), artifacts, [])
-    by_id = {candidate["check_id"]: candidate for candidate in result["candidates"]}
+
+    by_id = {candidate.check_id: candidate for candidate in result["candidates"]}
 
     assert set(by_id) == {"loudness_range", "sustained_soft", "stutter"}
-    assert by_id["loudness_range"]["severity"] == "RECOMMENDED"
-    assert "-21.4 LUFS" in by_id["loudness_range"]["description"]
-    assert by_id["sustained_soft"]["title"] == "Check focus"
-    assert by_id["stutter"]["evidence"]["values"]["repeat_fraction"] == 0.3276
+    assert by_id["loudness_range"].severity == "RECOMMENDED"
+    assert "-21.4 LUFS" in by_id["loudness_range"].description
+    assert by_id["sustained_soft"].title == "Check focus"
+    assert by_id["stutter"].evidence["values"]["repeat_fraction"] == 0.3276
     for candidate in result["candidates"]:
-        assert candidate["evidence"]["status"] == "measured"
-        assert candidate["source"] == "qc_check"
+        # P5 ISSUES fix: run_qc_checks returns QCIssue objects, not dicts.
+        assert isinstance(candidate, qc_checks.QCIssue)
+        assert candidate.evidence["status"] == "measured"
+        assert candidate.source == "qc_check"
+        # ... and the gate is the only place that turns one into a plain dict.
+        assert isinstance(candidate.as_issue(), dict)
 
 
 def test_no_issue_text_contains_non_latin_characters(tmp_path):
@@ -232,8 +250,8 @@ def test_no_issue_text_contains_non_latin_characters(tmp_path):
 
     assert result["candidates"]
     for candidate in result["candidates"]:
-        assert not has_non_latin(candidate["description"]), candidate["description"]
-        assert not has_non_latin(candidate["title"]), candidate["title"]
+        assert not has_non_latin(candidate.description), candidate.description
+        assert not has_non_latin(candidate.title), candidate.title
 
 
 def test_check_config_raises_for_an_unknown_id():

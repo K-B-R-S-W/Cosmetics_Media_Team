@@ -43,6 +43,24 @@ test("mapHistoryRow carries date, filename, creator, status, must-fix count and 
   assert.equal(mapped.hasPdf, true);
   assert.equal(mapped.jobId, "job-1");
   assert.equal(mapped.date, formatHistoryDate(row.created_at));
+  // P5 ISSUES fix: the row carries the shared verdict label/tone, not the raw value.
+  assert.equal(mapped.verdict, "NEEDS_FIXES");
+  assert.equal(mapped.verdictView.label, "Needs fixes");
+  assert.equal(mapped.verdictView.tone, "fail");
+});
+
+test("mapHistoryRow shows an unknown or missing verdict as neutral", () => {
+  assert.equal(mapHistoryRow({ id: "r", verdict: "STRATEGIC_REVIEW" }).verdictView.label, "Checks suggested");
+  assert.equal(mapHistoryRow({ id: "r", verdict: "STRATEGIC_REVIEW" }).verdictView.tone, "warn");
+  assert.equal(mapHistoryRow({ id: "r", verdict: "READY" }).verdictView.tone, "pass");
+
+  const unknown = mapHistoryRow({ id: "r", verdict: "MAYBE_LATER" }).verdictView;
+  assert.equal(unknown.label, "MAYBE_LATER");
+  assert.equal(unknown.tone, "neutral");
+
+  const missing = mapHistoryRow({ id: "r" }).verdictView;
+  assert.equal(missing.label, "unknown");
+  assert.equal(missing.tone, "neutral");
 });
 
 test("mapHistoryRow says unknown for missing pieces and false for a missing PDF", () => {

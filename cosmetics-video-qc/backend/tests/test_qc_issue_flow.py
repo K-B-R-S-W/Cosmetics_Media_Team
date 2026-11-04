@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 from unittest.mock import patch
 
 from worker.orchestrator import AnalysisOrchestrator, JobContext
+from preprocessor.qc_checks import QCIssue
 
 
 def _ctx() -> JobContext:
@@ -42,6 +45,13 @@ def _qc_issue() -> dict:
         "timestamp_end": 21.5,
         "evidence": {"status": "measured", "values": {"seconds": 1.5, "min_seconds": 1.0}},
     }
+
+
+def _qc_object(**overrides) -> QCIssue:
+    """The same issue as a real QCIssue (what run_qc_checks returns)."""
+    fields = dict(_qc_issue())
+    fields.update(overrides)
+    return QCIssue(**fields)
 
 
 def _judge(artifacts: dict) -> dict:
@@ -106,27 +116,25 @@ def test_the_report_counts_only_gate_approved_issues():
 
 
 
-def test_a_finding_the_judge_invents_is_dropped_with_a_warning():
+def test_the_judge_cannot_add_or_rewrite_an_issue():
+    """P5 ISSUES fix: the report's issues are the approved dicts, untouched.
+
+    The judge returns the verdict and the counts only; nothing it says about an
+    issue (title, description, severity, evidence) or any extra finding is used.
+    """
     invented = {
-        "video_id": "video-1", "filename": "video.mp4", "platform": "tiktok",
-        "verdict": "NEEDS_FIXES", "must_fix_count": 1, "recommended_count": 0,
-        "strategic_count": 0, "prediction_status": "LOCKED_MUST_FIX",
-        "prediction_message": "", "findings": [{
-            "id": "x", "title": "Judge invented this", "severity": "MUST_FIX",
-            "category": "content", "timestamp_start": None, "timestamp_end": None,
-            "description": "", "evidence": {"status": "measured", "values": {"a": 1}},
-            "sources": ["judge"], "confidence": None, "rule_id": None,
-            "recommendation": "", "source": "judge", "check_id": None,
-        }],
-        "classification": {}, "rules_version": "x", "generated_at": "now", "warnings": [],
+        "verdict": "NEEDS_FIXES", "must_fix_count": 1, "check_count": 1,
+        "findings": [{"title": "Judge invented this", "severity": "MUST_FIX"}],
     }
-    artifacts = _artifacts()
+    artifacts = _artifacts(preprocessor={"keyframes": [], "duration_sec": 30.0},
+                           issues={"items": [_qc_issue()]})
     with patch("worker.orchestrator.evaluate_qc_report", return_value=invented):
         report = _judge(artifacts)
 
-    assert report["items"] == []
-    assert any(
-        warning["warning_type"] == "judge_issue_dropped" for warning in artifacts["warnings"]
+    assert [item["check_id"] for item in report["items"]] == ["black_frames"]
+    assert report["items"] == [_qc_issue()]
+    assert not any(
+        warning.get("warning_type") == "judge_issue_dropped" for warning in artifacts["warnings"]
     )
 
 
@@ -136,7 +144,7 @@ def test_run_qc_checks_is_the_only_producer_of_candidates():
     artifacts = _artifacts()
 
     with patch("worker.orchestrator.run_qc_checks", return_value={
-        "candidates": [_qc_issue(), {"title": "AI finding", "severity": "MUST_FIX"}],
+        "candidates": [_qc_object(), {"title": "AI finding", "severity": "MUST_FIX"}],
         "warnings": [],
         "checks": {"black_frames": "measured"},
         "seconds": 0.4,
@@ -146,7 +154,45 @@ def test_run_qc_checks_is_the_only_producer_of_candidates():
     assert [item["check_id"] for item in stage["items"]] == ["black_frames"]
     assert stage["candidate_count"] == 2
     assert stage["dropped_count"] == 1
+    # The gate serialized the QCIssue: what is stored is a plain dict.
+    assert isinstance(stage["items"][0], dict)
+    assert not isinstance(stage["items"][0], QCIssue)
 
+
+
+def test_an_accepted_issue_survives_json_round_trip_in_the_report_pdf_and_history():
+    """(c) The saved issue is a plain dict and must keep working everywhere.
+
+    Report: ``_run_final_report``. PDF: ``build_pdf_sections``. History: the same
+    gate counts the worker writes to the reports row. Nothing asks for a QCIssue.
+    """
+    from export.export_pdf import build_pdf_sections
+    from preprocessor.issue_gate import approved_issues, count_by_severity
+
+    artifacts = _artifacts(preprocessor={"keyframes": [], "duration_sec": 30.0},
+                           issues={"items": [_qc_issue()]})
+    report = _judge(artifacts)
+    artifacts["findings"] = report
+    reloaded = json.loads(json.dumps(artifacts))
+
+    # The report builder reads the saved dicts.
+    final = AnalysisOrchestrator()._run_final_report(_ctx(), reloaded)
+    assert final["verdict"] == "NEEDS_FIXES"
+    assert final["must_fix_count"] == 1
+    assert final["findings_count"] == 1
+
+    # The PDF is built from the same dicts.
+    sections = build_pdf_sections({"artifacts": reloaded, "status": "completed"})
+    issue_section = next(section for section in sections if section["kind"] == "section")
+    assert issue_section["heading"] == "Issues found (1)"
+    assert issue_section["lines"][0].startswith("[FIX]")
+    assert "Black frames" in issue_section["lines"][0]
+
+    # The history row (worker/runner.py) counts them through the gate.
+    approved = approved_issues(reloaded)
+    assert [item["check_id"] for item in approved] == ["black_frames"]
+    assert count_by_severity(approved)["MUST_FIX"] == 1
+    assert approved[0]["evidence"]["status"] == "measured"
 
 
 def test_the_checks_run_before_the_judge_and_the_quality_thread_is_joined_once():

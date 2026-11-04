@@ -49,7 +49,6 @@ from preprocessor.issue_gate import (
     approved_issues,
     assemble_issues,
     count_by_severity,
-    is_approved_issue,
 )
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import run_qc_checks
@@ -1221,44 +1220,35 @@ class AnalysisOrchestrator:
         platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
         video_meta = {"id": ctx.video_id, "filename": Path(ctx.video_path).name}
 
-        # P5 STEP 0b: everything the judge may see goes through the issue gate.
-        raw_findings.extend(approved)
-        gated = assemble_issues(raw_findings, stage="qc_judge")
-        approved_findings = gated["issues"]
-
-        qc_report = evaluate_qc_report(
-            video=video_meta,
-            platform=platform,
-            raw_findings=approved_findings,
-            classification=artifacts.get("classification", {})
-        )
-        _record_agent_warnings(
-            artifacts, "judge", "qc_judge", qc_report.get("warnings"),
-            "The QC judge got an unusable findings shape; nothing was judged.",
-        )
-        # P5 STEP 0c: the judge may output the verdict and the counts only. Any
-        # other issue/finding list it returns is dropped here.
-        judged = [f for f in (qc_report.get("findings") or []) if isinstance(f, dict)]
-        items = [f for f in judged if is_approved_issue(f)]
-        judge_dropped = len(judged) - len(items)
-        if judge_dropped:
-            logger.warning(
-                "judge_issue_dropped count=%d job=%s (not a measured QC check)",
-                judge_dropped, ctx.job_id,
+        # P5 ISSUES fix (one trusted boundary): the judge's input is the issues the
+        # first gate already approved. Nothing the agents returned is mixed into
+        # that list, and there is no second gate call: the only place a type is
+        # checked is the qc_checks boundary.
+        if raw_findings:
+            logger.info(
+                "Job %s: %d AI finding(s) are not measured QC checks and were not judged",
+                ctx.job_id, len(raw_findings),
             )
-            artifacts.setdefault("warnings", []).append({
-                "agent": "judge",
-                "stage": "qc_judge",
-                "warning_type": "judge_issue_dropped",
-                "message": (
-                    f"The judge returned {judge_dropped} finding(s) that were not measured "
-                    "QC checks; they were dropped."
-                ),
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
-        qc_report["findings"] = items
-        qc_report["items"] = items
-        qc_report["check_count"] = len(items)
+        qc_report = evaluate_qc_report(approved)
+        # The report's issues are the approved ones, untouched: the judge decides
+        # the verdict and the counts only and may never rewrite an issue.
+        must_fix_count = int(qc_report.get("must_fix_count") or 0)
+        qc_report.update({
+            "video_id": ctx.video_id,
+            "filename": video_meta["filename"],
+            "platform": platform,
+            "prediction_status": "LOCKED_MUST_FIX" if must_fix_count > 0 else "UNLOCKED",
+            "prediction_message": (
+                f"Resolve {must_fix_count} Must-Fix issue(s) to unlock prediction."
+                if must_fix_count > 0
+                else "All Must-Fix requirements passed. Prediction unlocked."
+            ),
+            "classification": artifacts.get("classification", {}),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "findings": approved,
+            "items": approved,
+            "check_count": len(approved),
+        })
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
         return qc_report
 

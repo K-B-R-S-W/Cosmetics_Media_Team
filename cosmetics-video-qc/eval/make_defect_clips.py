@@ -336,7 +336,7 @@ def build_control_limited_audio(source: Path, out_dir: Path, info: dict) -> dict
 # --------------------------------------------------------------------------- #
 # one injected variant per CANDIDATE detector (P5 STEP 5, measure only)
 # --------------------------------------------------------------------------- #
-CANDIDATE_AT = {"stray": 35.0, "flicker": 45.0, "hunting": (20.0, 23.0)}
+CANDIDATE_AT = {"stray": 35.0, "hunting": (20.0, 23.0)}
 
 
 def build_candidate_stray_frame(source: Path, out_dir: Path, info: dict) -> dict:
@@ -360,22 +360,6 @@ def build_candidate_stray_frame(source: Path, out_dir: Path, info: dict) -> dict
                            at, at + 1.0 / fps)
 
 
-def build_candidate_brightness_flicker(source: Path, out_dir: Path, info: dict) -> dict:
-    """A 0.1 s brightness spike every 2 s for 8 s from 45 s."""
-    name = "candidate_brightness_flicker.mp4"
-    at = CANDIDATE_AT["flicker"]
-    _run([
-        "-i", str(source),
-        "-vf", (
-            "eq=brightness=0.35:"
-            f"enable='between(t,{at:g},{at + 8:g})*lt(mod(t,2),0.1)'"
-        ),
-        *_video_encode(), *_audio_encode(), str(out_dir / name),
-    ])
-    return _manifest_entry(name, "candidate", "brightness_flicker",
-                           f"brightness spikes every 2 s from {at:g} s", at, at + 8.0)
-
-
 def build_candidate_focus_hunting(source: Path, out_dir: Path, info: dict) -> dict:
     """Two 1 s soft dips at 20 s and 22 s: sharp -> soft -> sharp twice in 5 s."""
     name = "candidate_focus_hunting.mp4"
@@ -394,7 +378,6 @@ def build_candidate_focus_hunting(source: Path, out_dir: Path, info: dict) -> di
 
 CANDIDATE_BUILDERS = (
     build_candidate_stray_frame,
-    build_candidate_brightness_flicker,
     build_candidate_focus_hunting,
 )
 

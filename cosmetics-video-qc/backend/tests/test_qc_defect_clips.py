@@ -107,7 +107,7 @@ def _artifacts(path: Path, with_quality: bool = False) -> dict:
 
 def _check_ids(path: Path, with_quality: bool = False) -> set[str]:
     result = run_qc_checks(str(path), _artifacts(path, with_quality), [])
-    return {candidate["check_id"] for candidate in result["candidates"]}
+    return {candidate.check_id for candidate in result["candidates"]}
 
 
 # --------------------------------------------------------------------------- #
@@ -193,12 +193,12 @@ def test_a_clipped_channel_is_found_and_names_the_channel(base):
     ])
 
     result = run_qc_checks(str(clip), _artifacts(clip), [])
-    clipping = [c for c in result["candidates"] if c["check_id"] == "hard_clipping"]
+    clipping = [c for c in result["candidates"] if c.check_id == "hard_clipping"]
 
     assert clipping, "a clipped channel must be reported"
-    text = f"{clipping[0]['title']} {clipping[0]['description']}".lower()
+    text = f"{clipping[0].title} {clipping[0].description}".lower()
     assert "left channel" in text
-    assert clipping[0]["evidence"]["values"]["events"] >= 5
+    assert clipping[0].evidence["values"]["events"] >= 5
 
 
 def test_quiet_audio_is_found(base):

@@ -11,16 +11,17 @@ from prediction.scorer import PerformancePredictor
 
 
 def test_prediction_gate_locks_on_must_fix():
-    video = {"id": "vid-001", "filename": "test.mp4"}
     findings = [
         {"title": "Incorrect price", "severity": "MUST_FIX", "category": "brand"},
         {"title": "Weak hook", "severity": "RECOMMENDED", "category": "content"}
     ]
 
-    report = evaluate_qc_report(video, platform="tiktok", raw_findings=findings)
+    # P5 ISSUES fix: the judge takes the approved issues and returns the verdict
+    # and the counts only; the prediction gate itself lives in the predictor.
+    report = evaluate_qc_report(findings)
     assert report["verdict"] == "NEEDS_FIXES"
-    assert report["prediction_status"] == "LOCKED_MUST_FIX"
-    assert "Resolve 1 Must-Fix issue(s)" in report["prediction_message"]
+    assert report["must_fix_count"] == 1
+    assert report["check_count"] == 2
 
     # Ensure prediction engine rejects execution when qc_passed is False
     novelty = NoveltyScoreResult(novelty_score=80.0, repetition_risk="LOW")
@@ -38,26 +39,25 @@ def test_prediction_gate_locks_on_must_fix():
 
 
 def test_prediction_gate_unlocks_when_must_fix_cleared():
-    video = {"id": "vid-002", "filename": "clean_reel.mp4"}
     findings = [
         {"title": "Slight color tint", "severity": "RECOMMENDED", "category": "visual"},
         {"title": "Competitor hashtag opportunity", "severity": "STRATEGIC", "category": "content"}
     ]
 
-    report = evaluate_qc_report(video, platform="instagram", raw_findings=findings)
+    report = evaluate_qc_report(findings)
     assert report["verdict"] == "STRATEGIC_REVIEW"
-    assert report["prediction_status"] == "UNLOCKED"
+    assert report["must_fix_count"] == 0
+    assert report["check_count"] == 2
 
 
-def test_judge_confidence_default_is_none():
-    video = {"id": "vid-003", "filename": "conf_test.mp4"}
-    findings = [
-        {"title": "Issue without confidence", "severity": "RECOMMENDED", "category": "visual"},
-        {"title": "Issue with confidence", "severity": "RECOMMENDED", "category": "visual", "confidence": 0.85},
-    ]
-    report = evaluate_qc_report(video, platform="tiktok", raw_findings=findings)
-    assert report["findings"][0]["confidence"] is None
-    assert report["findings"][1]["confidence"] == 0.85
+def test_the_judge_counts_only_must_fix_as_a_fix():
+    report = evaluate_qc_report([
+        {"title": "Try a trend", "severity": "STRATEGIC"},
+        {"title": "No severity", "severity": None},
+    ])
+
+    assert report == {"verdict": "STRATEGIC_REVIEW", "must_fix_count": 0, "check_count": 2}
+    assert "findings" not in report
 
 
 def test_brand_default_severity_is_recommended():

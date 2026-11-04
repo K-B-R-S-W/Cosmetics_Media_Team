@@ -1,6 +1,8 @@
 // P4.3: History list for the Analyzer page. One row per saved report, shaped so
 // the page never has to guess: a missing value says "unknown", never an invented one.
 
+import { verdictDisplay } from "./reportMapping.js";
+
 export function formatHistoryDate(value) {
   if (!value) return "unknown";
   const date = value instanceof Date ? value : new Date(value);
@@ -40,6 +42,8 @@ export function mapHistoryRow(row) {
     createdByEmail: job.created_by_email || row.created_by_email || "unknown",
     status: String(row.status || job.status || "unknown").toLowerCase(),
     verdict: row.verdict || null,
+    // P5 ISSUES fix: the same label/tone the Analyzer and the Dashboard use.
+    verdictView: verdictDisplay(row.verdict),
     mustFixCount: Number.isFinite(mustFix) ? mustFix : 0,
     platforms: mapHistoryPlatforms(row),
     hasPdf: Boolean(row.pdf_key),

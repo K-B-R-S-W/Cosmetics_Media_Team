@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {
   NO_ISSUES_TEXT,
   SEVERITY_LABELS,
+  mapAudioLoudness,
+  mapAudioTruePeak,
   mapFindingRow,
   severityLabel,
   shouldShowCtaVerdict,
@@ -65,4 +67,41 @@ test("the CTA verdict card needs both a verdict and a CTA finding", () => {
   assert.equal(shouldShowCtaVerdict(other, verdict), false);
   assert.equal(shouldShowCtaVerdict(ctaFinding, null), false);
   assert.equal(shouldShowCtaVerdict(null, verdict), false);
+});
+
+// P5 ISSUES fix: the issue the gate serialized is a plain dict after the JSON
+// round-trip (no type is required), and the Analyzer still shows it.
+test("a saved QC issue survives the JSON round-trip and stays visible", () => {
+  const saved = {
+    source: "qc_check",
+    check_id: "black_frames",
+    title: "Black frames",
+    severity: "MUST_FIX",
+    category: "visual",
+    description: "Black frames run from 20.0 s to 21.5 s (1.5 s), over the 1.0 s limit.",
+    timestamp_start: 20.0,
+    timestamp_end: 21.5,
+    evidence: { status: "measured", values: { seconds: 1.5, min_seconds: 1.0 } },
+  };
+  const reloaded = JSON.parse(JSON.stringify(saved));
+
+  const row = mapFindingRow(reloaded, 0);
+
+  assert.equal(row.severity, "MUST_FIX");
+  assert.equal(row.severityLabel, "FIX");
+  assert.equal(row.timestamp, "00:20 - 00:21");
+  assert.deepEqual(visibleIssues([row]).map((item) => item.title), ["Black frames"]);
+});
+
+// P5 ISSUES fix: the true peak is measured but no longer an issue
+// (true_peak_headroom is disabled), so it is shown in the Analyzer details.
+test("mapAudioTruePeak reads the measured dBTP and never invents one", () => {
+  assert.equal(mapAudioTruePeak({ true_peak_dbtp: 0.2 }), 0.2);
+  assert.equal(mapAudioTruePeak({ loudness: { true_peak_dbtp: -1.4 } }), -1.4);
+  assert.equal(mapAudioTruePeak({ true_peak_dbtp: null }), null);
+  assert.equal(mapAudioTruePeak({ true_peak_dbtp: "not measured" }), null);
+  assert.equal(mapAudioTruePeak({}), null);
+  assert.equal(mapAudioTruePeak(null), null);
+  assert.equal(mapAudioLoudness({ lufs_integrated: -16.4 }), -16.4);
+  assert.equal(mapAudioLoudness({}), null);
 });

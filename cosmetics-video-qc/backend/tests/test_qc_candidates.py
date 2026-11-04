@@ -8,7 +8,6 @@ from __future__ import annotations
 from preprocessor import qc_candidates
 from preprocessor.qc_candidates import (
     DEFAULTS,
-    find_brightness_flicker,
     find_focus_hunting,
     find_stray_frames,
 )
@@ -55,38 +54,7 @@ def test_a_moving_scene_is_not_a_stray_frame():
 
 
 # --------------------------------------------------------------------------- #
-# (b) brightness flicker
-# --------------------------------------------------------------------------- #
-def test_repeated_brightness_spikes_are_a_flicker():
-    frames = 90  # 3 s at 30 fps
-    luminance = [120.0] * frames
-    for index in (15, 45, 75):
-        luminance[index] = 200.0  # a one-frame spike every second
-
-    events = find_brightness_flicker(_scan(frames, luminance=luminance),
-                                     DEFAULTS["brightness_flicker"])
-
-    assert len(events) == 3
-
-
-def test_a_steady_picture_has_no_flicker():
-    frames = 90
-
-    assert find_brightness_flicker(_scan(frames), DEFAULTS["brightness_flicker"]) == []
-
-
-def test_a_slow_fade_is_not_a_flicker():
-    frames = 90
-    luminance = [120.0] * frames
-    for index in range(10, 40):
-        luminance[index] = 120.0 + (index - 10) * 4.0  # a long ramp, not a spike
-
-    assert find_brightness_flicker(_scan(frames, luminance=luminance),
-                                   DEFAULTS["brightness_flicker"]) == []
-
-
-# --------------------------------------------------------------------------- #
-# (c) focus hunting: sharp -> soft -> sharp, twice inside 5 s
+# (b) focus hunting: sharp -> soft -> sharp, twice inside 5 s
 # --------------------------------------------------------------------------- #
 def _sharpness_with_soft_seconds(frames: int, soft_seconds: list[int]) -> list[float]:
     values: list[float] = []
@@ -136,10 +104,18 @@ def test_the_candidates_are_not_part_of_run_qc_checks():
         assert check_id not in CHECK_ORDER
 
 
+def test_brightness_flicker_is_gone():
+    """P5 ISSUES fix: the detector, its defaults and its id were removed."""
+    assert "brightness_flicker" not in qc_candidates.CANDIDATE_CHECK_IDS
+    assert "brightness_flicker" not in qc_candidates.DEFAULTS
+    assert not hasattr(qc_candidates, "find_brightness_flicker")
+    assert qc_candidates.CANDIDATE_CHECK_IDS == ("stray_frame", "focus_hunting")
+
+
 def test_a_missing_file_returns_an_error_and_no_events(tmp_path):
     result = qc_candidates.run_candidate_detectors(tmp_path / "gone.mp4")
 
     assert result["stray_frame"] == []
-    assert result["brightness_flicker"] == []
     assert result["focus_hunting"] == []
+    assert "brightness_flicker" not in result
     assert result["error"]

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { mapFindingRow, mapAudioLoudness, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality } from "@/lib/reportMapping";
+import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
 
@@ -233,6 +233,8 @@ export async function GET(request, { params }) {
         presenterCluster: intel.presenter_cluster || "Cluster_01",
       },
       audioLoudness: mapAudioLoudness(audio),
+      // P5 ISSUES fix: measured true peak, shown in the details only (not an issue).
+      audioTruePeak: mapAudioTruePeak(audio),
       videoEvents: mapVideoEvents(innerReport.video_events || artifacts.events?.video_events || []),
       // P3.3 B2: one reconciled CTA verdict (A4) and the saved audit trail (A8).
       ctaVerdict: mapCtaVerdict(artifacts.cta_verdict || innerReport.cta_verdict),

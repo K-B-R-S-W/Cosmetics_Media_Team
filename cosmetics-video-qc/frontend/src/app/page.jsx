@@ -4,10 +4,11 @@ import { useState, useEffect } from "react";
 import { 
   Film, AlertTriangle, Users, 
   CheckCircle2, ArrowUpRight, Clock, BarChart4, Inbox, FileText, Check, XCircle,
-  Sliders, Eye
+  Sliders, Eye, Info
 } from "lucide-react";
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
+import { verdictDisplay, verdictTone } from "@/lib/reportMapping";
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
@@ -248,7 +249,12 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {data.recentReports.map((report) => (
+            {data.recentReports.map((report) => {
+              // P5 ISSUES fix: the stored verdict through the one shared helper
+              // (READY / STRATEGIC_REVIEW / NEEDS_FIXES; anything else is neutral).
+              const verdictView = verdictDisplay(report.verdict);
+              const verdictColors = verdictTone(verdictView.tone);
+              return (
               <div
                 key={report.id}
                 className="list-item-hover"
@@ -261,10 +267,13 @@ export default function DashboardPage() {
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                   <div style={{
                     width: "32px", height: "32px", borderRadius: "8px",
-                    background: report.verdict === "PASS" ? "rgba(16, 185, 129, 0.15)" : "rgba(239, 68, 68, 0.15)",
+                    background: verdictColors.background,
                     display: "flex", alignItems: "center", justifyContent: "center"
                   }}>
-                    {report.verdict === "PASS" ? <Check size={18} color="var(--pass)" /> : <XCircle size={18} color="var(--must-fix)" />}
+                    {verdictView.tone === "pass" ? <Check size={18} color={verdictColors.color} />
+                      : verdictView.tone === "warn" ? <AlertTriangle size={18} color={verdictColors.color} />
+                      : verdictView.tone === "fail" ? <XCircle size={18} color={verdictColors.color} />
+                      : <Info size={18} color={verdictColors.color} />}
                   </div>
                   <div>
                     <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>{report.filename}</p>
@@ -279,11 +288,11 @@ export default function DashboardPage() {
                     <span style={{
                       fontSize: "11px", fontWeight: "700",
                       padding: "4px 8px", borderRadius: "6px",
-                      background: report.verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)",
-                      color: report.verdict === "PASS" ? "var(--pass)" : "var(--must-fix)",
-                      border: `1px solid ${report.verdict === "PASS" ? "rgba(16, 185, 129, 0.4)" : "rgba(239, 68, 68, 0.4)"}`
+                      background: verdictColors.background,
+                      color: verdictColors.color,
+                      border: `1px solid ${verdictColors.border}`
                     }}>
-                      {report.verdict}
+                      {verdictView.label}
                     </span>
                   </div>
                   <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
@@ -293,7 +302,8 @@ export default function DashboardPage() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

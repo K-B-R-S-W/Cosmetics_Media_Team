@@ -1,7 +1,14 @@
-"""P5 Part 1 STEP 0b — the issue gate is the only door an issue may come through."""
+"""P5 Part 1 STEP 0b + P5 ISSUES fix — the issue gate is the only door, and it is
+the ONLY place that checks the ``QCIssue`` type.
+
+At the qc_checks boundary the gate takes ``QCIssue`` objects and serializes them to
+plain dicts. Everything after that (a saved report, the PDF, a JSON file) holds
+plain dicts and is never required to be a ``QCIssue`` again.
+"""
 
 from __future__ import annotations
 
+import json
 import logging
 
 from preprocessor.issue_gate import (
@@ -12,11 +19,12 @@ from preprocessor.issue_gate import (
     is_approved_issue,
     registered_checks,
 )
+from preprocessor.qc_checks import QCIssue, run_qc_checks
 
 
-def _candidate(**overrides) -> dict:
-    candidate = {
-        "source": "qc_check",
+def _candidate(**overrides) -> QCIssue:
+    """A measured, registered, enabled check (a real QCIssue, not a dict)."""
+    fields = {
         "check_id": "loudness_range",
         "title": "Loudness outside the delivery range",
         "severity": "RECOMMENDED",
@@ -26,15 +34,68 @@ def _candidate(**overrides) -> dict:
         "timestamp_end": None,
         "evidence": {"status": "measured", "values": {"lufs_integrated": -20.0}},
     }
-    candidate.update(overrides)
-    return candidate
+    fields.update(overrides)
+    return QCIssue(**fields)
 
 
-def test_a_measured_registered_enabled_check_is_kept():
+def _saved_issue(**overrides) -> dict:
+    """The plain dict a saved report holds (what the gate serialized)."""
+    saved = _candidate(**overrides).as_issue()
+    saved.update({key: value for key, value in overrides.items() if key not in saved})
+    return saved
+
+
+def _real_issues() -> list:
+    """Real QCIssue objects from run_qc_checks, without decoding a video."""
+    artifacts = {
+        "warnings": [],
+        "audio": {"loudness": {"lufs_integrated": -21.4, "true_peak_dbtp": -1.0}},
+        "preprocessor": {"duration_sec": 20.0},
+    }
+    return run_qc_checks("no-media-needed.mp4", artifacts, [])["candidates"]
+
+
+def test_a_measured_registered_enabled_check_is_kept_as_a_plain_dict():
     result = assemble_issues([_candidate()])
 
     assert result["dropped_count"] == 0
-    assert result["issues"] == [_candidate()]
+    assert result["issues"] == [_candidate().as_issue()]
+    # The boundary serializes: the output is a dict, never a QCIssue.
+    assert isinstance(result["issues"][0], dict)
+    assert not isinstance(result["issues"][0], QCIssue)
+
+
+def test_a_real_qcissue_from_run_qc_checks_is_accepted():
+    candidates = _real_issues()
+
+    assert candidates, "the reused loudness measurement must produce a candidate"
+    assert all(isinstance(candidate, QCIssue) for candidate in candidates)
+
+    result = assemble_issues(candidates)
+
+    assert result["dropped_count"] == 0
+    assert [issue["check_id"] for issue in result["issues"]] == ["loudness_range"]
+    assert all(isinstance(issue, dict) for issue in result["issues"])
+
+
+def test_a_plain_dict_with_the_right_source_is_dropped_at_the_boundary(caplog):
+    fake = {
+        "source": "qc_check",
+        "check_id": "black_frames",
+        "title": "Black frames",
+        "severity": "MUST_FIX",
+        "category": "visual",
+        "description": "invented",
+        "evidence": {"status": "measured", "values": {"seconds": 1.5}},
+    }
+
+    with caplog.at_level(logging.WARNING, logger="preprocessor.issue_gate"):
+        result = assemble_issues([fake])
+
+    assert result["issues"] == []
+    assert result["dropped_count"] == 1
+    assert "QCIssue" in result["dropped"][0]["reason"]
+    assert DROP_WARNING in caplog.text
 
 
 def test_an_agent_finding_is_dropped_with_the_unregistered_warning(caplog):
@@ -53,7 +114,7 @@ def test_an_agent_finding_is_dropped_with_the_unregistered_warning(caplog):
     assert [issue["check_id"] for issue in result["issues"]] == ["loudness_range"]
     assert result["dropped_count"] == 1
     assert DROP_WARNING in caplog.text
-    assert "source is missing" in result["dropped"][0]["reason"]
+    assert "QCIssue" in result["dropped"][0]["reason"]
 
 
 def test_intelligence_prediction_and_judge_text_can_never_be_an_issue():
@@ -83,12 +144,11 @@ def test_a_check_that_is_not_registered_is_dropped():
 
 def test_a_listed_but_disabled_check_is_dropped():
     # copyright_music / price / cta / logo are listed with enabled=false, and so
-    # are the three candidate detectors: none of them may raise an issue.
+    # are the two remaining candidate detectors: none of them may raise an issue.
     for check_id in ("copyright_music", "price", "cta", "logo",
-                     "duration_limit", "stray_frame", "brightness_flicker", "focus_hunting"):
+                     "duration_limit", "stray_frame", "focus_hunting"):
         result = assemble_issues([_candidate(check_id=check_id)])
         assert result["issues"] == [], check_id
-
 
 def test_evidence_must_be_a_measured_value_set():
     for evidence in (
@@ -109,6 +169,7 @@ def test_only_enabled_checks_are_registered():
 
     assert "loudness_range" in registry
     assert "hard_clipping" in registry
+    assert "true_peak_headroom" not in registry
     assert "copyright_music" not in registry
     assert "stray_frame" not in registry
 
@@ -117,13 +178,25 @@ def test_approved_issues_filters_a_saved_report():
     artifacts = {
         "findings": {
             "items": [
-                _candidate(),
+                _saved_issue(),
                 {"title": "Missing CTA", "severity": "MUST_FIX", "category": "content"},
             ]
         }
     }
 
     assert [item["check_id"] for item in approved_issues(artifacts)] == ["loudness_range"]
+
+
+def test_a_saved_issue_survives_a_json_round_trip():
+    """A JSON-loaded issue is a plain dict and must never need to be a QCIssue."""
+    saved = assemble_issues([_candidate()])["issues"]
+    reloaded = json.loads(json.dumps({"findings": {"items": saved}}))
+
+    approved = approved_issues(reloaded)
+
+    assert [item["check_id"] for item in approved] == ["loudness_range"]
+    assert approved[0]["evidence"]["values"]["lufs_integrated"] == -20.0
+    assert is_approved_issue(approved[0]) is True
 
 
 def test_approved_issues_tolerates_a_missing_or_odd_block():
@@ -134,16 +207,16 @@ def test_approved_issues_tolerates_a_missing_or_odd_block():
 
 
 def test_is_approved_issue_matches_the_gate():
-    assert is_approved_issue(_candidate()) is True
+    assert is_approved_issue(_saved_issue()) is True
     assert is_approved_issue({"title": "x", "severity": "MUST_FIX"}) is False
 
 
 def test_count_by_severity_counts_only_known_severities():
     counts = count_by_severity([
-        _candidate(severity="MUST_FIX"),
-        _candidate(severity="RECOMMENDED"),
-        _candidate(severity="STRATEGIC"),
-        _candidate(severity="nonsense"),
+        _saved_issue(severity="MUST_FIX"),
+        _saved_issue(severity="RECOMMENDED"),
+        _saved_issue(severity="STRATEGIC"),
+        _saved_issue(severity="nonsense"),
     ])
 
     assert counts == {"MUST_FIX": 1, "RECOMMENDED": 1, "STRATEGIC": 1}
