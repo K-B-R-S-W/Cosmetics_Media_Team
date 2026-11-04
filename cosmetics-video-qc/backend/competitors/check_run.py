@@ -1,0 +1,405 @@
+"""competitors/check_run.py — one on-demand progress check (P4.1 A2).
+
+No scheduler and no new queue: the same shape the app already uses for analysis jobs
+(a row that a background process claims, and a status route the page polls).
+
+    python -m competitors.check_run --run-id <uuid>     # claimed by the background process
+    python -m competitors.check_run --all [--force]     # start and run one check now
+
+A run captures every selected competitor (at most ``MAX_PARALLEL_CAPTURES`` at a time,
+one platform failing never aborts the rest), then builds the facts, the ranking and
+the single AI verdict, and stores one ``competitor_reports`` row. A competitor checked
+within ``CHECK_COOLDOWN_MINUTES`` is refused unless ``force`` is set.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from competitors.ad_capture import capture_competitor
+from competitors.progress import build_facts, facts_hash, rank_competitors
+from config.competitor_check import CHECK_COOLDOWN_MINUTES, MAX_PARALLEL_CAPTURES
+from db.client import get_db
+
+logger = logging.getLogger("competitors.check_run")
+
+_env_file = Path(__file__).resolve().parent.parent / ".env"
+if _env_file.exists():
+    load_dotenv(_env_file)
+
+RUN_ACTIVE_STATES = ("queued", "running")
+
+
+class CooldownError(RuntimeError):
+    """A competitor was checked too recently."""
+
+    def __init__(self, message: str, retry_after_seconds: int):
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse(value) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def recent_runs(db, *, limit: int = 20) -> list[dict]:
+    try:
+        return (
+            db.table("competitor_check_runs")
+            .select("id,started_at,finished_at,status,competitor_ids")
+            .order("started_at", desc=True)
+            .limit(limit)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        logger.warning("Could not read check runs: %s", type(exc).__name__)
+        return []
+
+
+def cooldown_block(db, competitor_ids: list[str], *, now: datetime | None = None) -> dict | None:
+    """The run that blocks a new check (same competitor, inside the window), if any."""
+    now = now or _now()
+    window_start = now - timedelta(minutes=CHECK_COOLDOWN_MINUTES)
+    wanted = {str(value) for value in competitor_ids}
+    for run in recent_runs(db):
+        started = _parse(run.get("started_at"))
+        if started is None or started < window_start:
+            continue
+        if run.get("status") not in RUN_ACTIVE_STATES + ("completed",):
+            continue
+        touched = {str(value) for value in (run.get("competitor_ids") or [])}
+        if touched & wanted:
+            elapsed = (now - started).total_seconds()
+            return {
+                "run_id": run.get("id"),
+                "started_at": run.get("started_at"),
+                "retry_after_seconds": max(1, int(CHECK_COOLDOWN_MINUTES * 60 - elapsed)),
+            }
+    return None
+
+
+def start_check_run(
+    db,
+    competitor_ids: list[str],
+    *,
+    requested_by: str | None = None,
+    force: bool = False,
+) -> dict:
+    """Create the queued run row. Raises CooldownError when a check is too recent."""
+    if not competitor_ids:
+        raise ValueError("select at least one competitor")
+    if not force:
+        blocked = cooldown_block(db, competitor_ids)
+        if blocked:
+            minutes = max(1, blocked["retry_after_seconds"] // 60)
+            raise CooldownError(
+                f"these competitors were checked about {minutes} minute(s) ago; "
+                f"try again in about {minutes} minute(s) or force the check",
+                blocked["retry_after_seconds"],
+            )
+    run_id = str(uuid.uuid4())
+    db.table("competitor_check_runs").insert({
+        "id": run_id,
+        "status": "queued",
+        "requested_by": requested_by or "unknown",
+        "competitor_ids": competitor_ids,
+        "per_competitor_results": [],
+    }).execute()
+    return {"run_id": run_id, "status": "queued"}
+
+
+def claim_run(db, run_id: str) -> bool:
+    """queued -> running. False when another process already claimed it."""
+    db.table("competitor_check_runs").update({
+        "status": "running",
+        "started_at": _now().isoformat(),
+    }).eq("id", run_id).eq("status", "queued").execute()
+    rows = db.table("competitor_check_runs").select("status").eq("id", run_id).limit(1).execute().data
+    return bool(rows) and rows[0].get("status") == "running"
+
+
+def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
+    """One entry per brand, carrying every platform row that was selected."""
+    rows: list[dict] = []
+    for competitor_id in competitor_ids:
+        found = (
+            db.table("competitors").select("*").eq("id", competitor_id).limit(1).execute().data or []
+        )
+        rows.extend(found)
+    # A brand is checked as a whole: selecting its Facebook row must also bring its
+    # Instagram and TikTok rows, otherwise the follower facts would be empty.
+    names = {str(row.get("name")) for row in rows if row.get("name")}
+    for name in names:
+        rows.extend(
+            db.table("competitors").select("*").eq("name", name).execute().data or []
+        )
+    unique: dict[str, dict] = {}
+    for row in rows:
+        unique[str(row.get("id"))] = row
+    rows = list(unique.values())
+    brands: dict[str, dict] = {}
+    for row in rows:
+        name = str(row.get("name") or "")
+        entry = brands.setdefault(name, {
+            "competitor_id": str(row.get("id")),
+            "name": name,
+            "platform_rows": [],
+            "verified_at": row.get("verified_at"),
+            "facebook_page_id": row.get("facebook_page_id"),
+        })
+        entry["platform_rows"].append({
+            "id": str(row.get("id")),
+            "platform": row.get("platform"),
+            "handle": row.get("handle"),
+            "profile_url": row.get("profile_url"),
+        })
+        if row.get("platform") == "facebook":
+            entry["verified_at"] = row.get("verified_at") or entry["verified_at"]
+            entry["facebook_page_id"] = row.get("facebook_page_id") or entry["facebook_page_id"]
+    return list(brands.values())
+
+
+def capture_brands(db, brands: list[dict], *, on_done=None) -> list[dict]:
+    """Capture each brand (max 3 at a time); a failure is recorded, never fatal."""
+    results: list[dict] = []
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_CAPTURES) as pool:
+        futures = {
+            pool.submit(capture_competitor, brand["competitor_id"], db=db): brand
+            for brand in brands
+        }
+        for future in as_completed(futures):
+            brand = futures[future]
+            try:
+                result = future.result()
+                payload = result.to_dict()
+            except Exception as exc:
+                payload = {
+                    "capture_id": None,
+                    "competitor_name": brand.get("name"),
+                    "ads_kept": 0,
+                    "ads_dropped": 0,
+                    "snapshots": 0,
+                    "ads": [],
+                    "profiles": [],
+                    "errors": [f"{type(exc).__name__}: {exc}"],
+                }
+            payload["competitor_id"] = brand["competitor_id"]
+            payload["name"] = brand.get("name")
+            payload["cost_usd"] = round(
+                sum(float(item.get("cost_usd") or 0) for item in
+                    (payload.get("ads") or []) + (payload.get("profiles") or [])),
+                6,
+            )
+            results.append(payload)
+            if on_done is not None:
+                on_done(results)
+    return results
+
+
+
+def _load_snapshots(db, brands: list[dict]) -> tuple[list[dict], list[dict], dict]:
+    """Profile snapshots, ad snapshots and the ad rows they point at."""
+    row_ids = [row["id"] for brand in brands for row in brand.get("platform_rows") or []]
+    names = [brand.get("name") for brand in brands]
+    profile_snapshots: list[dict] = []
+    for row_id in row_ids:
+        profile_snapshots.extend(
+            db.table("competitor_profile_snapshots")
+            .select("competitor_id,platform,capture_id,captured_at,followers,following,"
+                    "posts_count,likes_total")
+            .eq("competitor_id", row_id)
+            .execute()
+            .data
+            or []
+        )
+    ads: list[dict] = []
+    for name in names:
+        ads.extend(
+            db.table("competitor_ads")
+            .select("id,competitor_name,ad_archive_id,start_date,end_date,is_active,"
+                    "publisher_platforms,ad_format,cta_text,ad_text,metrics")
+            .eq("competitor_name", name)
+            .execute()
+            .data
+            or []
+        )
+    ads_by_id = {str(ad["id"]): ad for ad in ads}
+    ad_snapshots: list[dict] = []
+    for ad_id in ads_by_id:
+        ad_snapshots.extend(
+            db.table("competitor_ad_snapshots")
+            .select("ad_id,capture_id,captured_at,is_active,metrics")
+            .eq("ad_id", ad_id)
+            .execute()
+            .data
+            or []
+        )
+    return profile_snapshots, ad_snapshots, ads_by_id
+
+
+def _previous_facts(db) -> dict | None:
+    """The last stored report's facts (with its ranking) for rank movement."""
+    try:
+        rows = (
+            db.table("competitor_reports")
+            .select("facts_json")
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        return None
+    if not rows:
+        return None
+    facts = rows[0].get("facts_json")
+    return facts if isinstance(facts, dict) else None
+
+
+def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
+    """Claim the run, capture, build facts + ranking + verdict, store the report."""
+    if not claim_run(db, run_id):
+        raise RuntimeError(f"run {run_id} is not queued any more")
+    run_rows = (
+        db.table("competitor_check_runs").select("*").eq("id", run_id).limit(1).execute().data or []
+    )
+    if not run_rows:
+        raise RuntimeError(f"run {run_id} not found")
+    competitor_ids = [str(value) for value in run_rows[0].get("competitor_ids") or []]
+    brands = load_competitors(db, competitor_ids)
+    if not brands:
+        db.table("competitor_check_runs").update({
+            "status": "failed",
+            "finished_at": _now().isoformat(),
+            "error_message": "no competitor rows matched",
+        }).eq("id", run_id).execute()
+        raise RuntimeError("no competitor rows matched")
+
+    try:
+        results = capture_brands(
+            db, brands,
+            on_done=lambda partial: db.table("competitor_check_runs").update({
+                "per_competitor_results": partial,
+            }).eq("id", run_id).execute(),
+        )
+        profile_snapshots, ad_snapshots, ads_by_id = _load_snapshots(db, brands)
+        facts = build_facts(
+            brands, profile_snapshots, ad_snapshots, ads_by_id, check_run_id=run_id
+        )
+        facts["ranking"] = rank_competitors(facts, _previous_facts(db))
+        hash_value = facts_hash(facts)
+
+        from intelligence.ads_verdict import generate_verdict
+
+        verdict = generate_verdict(facts, facts_hash_value=hash_value, db=db) if allow_ai else {
+            "available": False, "verdict": None, "error": "AI disabled", "attempts": 0,
+        }
+        report = db.table("competitor_reports").insert({
+            "check_run_id": run_id,
+            "facts_json": facts,
+            "verdict_json": verdict.get("verdict"),
+            "facts_hash": hash_value,
+            "model": verdict.get("model"),
+            "status": "ready" if verdict.get("available") else "ai_unavailable",
+        }).execute().data or []
+        report_id = str(report[0]["id"]) if report else None
+
+        cost = round(sum(float(item.get("cost_usd") or 0) for item in results), 6)
+        db.table("competitor_check_runs").update({
+            "status": "completed",
+            "finished_at": _now().isoformat(),
+            "per_competitor_results": results,
+            "cost_usd": cost,
+        }).eq("id", run_id).execute()
+        return {
+            "run_id": run_id,
+            "report_id": report_id,
+            "cost_usd": cost,
+            "facts_hash": hash_value,
+            "ai": verdict.get("available"),
+            "ai_error": verdict.get("error"),
+            "competitors": [item.get("name") for item in results],
+        }
+    except Exception as exc:
+        db.table("competitor_check_runs").update({
+            "status": "failed",
+            "finished_at": _now().isoformat(),
+            "error_message": f"{type(exc).__name__}: {exc}",
+        }).eq("id", run_id).execute()
+        raise
+
+
+
+def all_competitor_ids(db) -> list[str]:
+    """One id per brand (the Facebook row when there is one), for 'select all'."""
+    rows = db.table("competitors").select("id,name,platform,is_active").execute().data or []
+    chosen: dict[str, dict] = {}
+    for row in rows:
+        if row.get("is_active") is False:
+            continue
+        name = str(row.get("name") or "")
+        current = chosen.get(name)
+        score = 2 if row.get("platform") == "facebook" else (1 if row.get("platform") == "instagram" else 0)
+        if current is None or score > current["score"]:
+            chosen[name] = {"id": str(row.get("id")), "score": score}
+    return [entry["id"] for entry in chosen.values()]
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m competitors.check_run")
+    parser.add_argument("--run-id", help="run a queued check row (background process mode)")
+    parser.add_argument("--competitors", help="comma-separated competitor ids")
+    parser.add_argument("--all", action="store_true", help="every active competitor")
+    parser.add_argument("--force", action="store_true", help="ignore the 60 minute cooldown")
+    parser.add_argument("--no-ai", action="store_true", help="skip the AI verdict (code facts only)")
+    args = parser.parse_args(argv)
+
+    db = get_db()
+    if args.run_id:
+        result = run_check(db, args.run_id, allow_ai=not args.no_ai)
+        print(json.dumps(result, default=str))
+        return 0
+
+    if args.all:
+        competitor_ids = all_competitor_ids(db)
+    elif args.competitors:
+        competitor_ids = [value.strip() for value in args.competitors.split(",") if value.strip()]
+    else:
+        parser.error("--run-id, --competitors or --all is required")
+
+    try:
+        started = start_check_run(db, competitor_ids, requested_by="cli", force=args.force)
+    except CooldownError as exc:
+        print(json.dumps({"status": "refused", "error": str(exc),
+                          "retry_after_seconds": exc.retry_after_seconds}))
+        return 2
+    print(json.dumps({"status": "started", **started}))
+    result = run_check(db, started["run_id"], allow_ai=not args.no_ai)
+    print(json.dumps(result, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

@@ -1087,4 +1087,50 @@ REVOKE ALL ON competitor_profile_snapshots FROM PUBLIC, anon, authenticated;
 GRANT ALL ON competitor_ad_snapshots TO postgres, service_role;
 GRANT ALL ON competitor_profile_snapshots TO postgres, service_role;
 
+-- ------------------------------------------------------------------------------
+-- 18. Competitor progress checks and reports (P4.1 A2)
+-- ------------------------------------------------------------------------------
+-- One row per "Check progress" click: the job, its per-competitor result and cost.
+-- The report stores the code-computed facts and the (optional) AI verdict, keyed by
+-- facts_hash so a re-click with no new data reuses the verdict instead of calling.
+CREATE TABLE IF NOT EXISTS competitor_check_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'completed', 'failed', 'refused')),
+    requested_by TEXT,
+    competitor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    per_competitor_results JSONB NOT NULL DEFAULT '[]'::jsonb,
+    cost_usd NUMERIC(10, 6),
+    error_message TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_check_runs_started
+    ON competitor_check_runs(started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_check_runs_status
+    ON competitor_check_runs(status, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS competitor_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    check_run_id UUID REFERENCES competitor_check_runs(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    facts_json JSONB NOT NULL,
+    verdict_json JSONB,
+    facts_hash TEXT NOT NULL,
+    model TEXT,
+    status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('ready', 'ai_unavailable')),
+    pdf_key TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_reports_created
+    ON competitor_reports(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_reports_hash
+    ON competitor_reports(facts_hash);
+
+ALTER TABLE competitor_check_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE competitor_reports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON competitor_check_runs FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON competitor_reports FROM PUBLIC, anon, authenticated;
+GRANT ALL ON competitor_check_runs TO postgres, service_role;
+GRANT ALL ON competitor_reports TO postgres, service_role;
+
 COMMIT;
