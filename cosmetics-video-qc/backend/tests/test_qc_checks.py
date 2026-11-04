@@ -231,9 +231,13 @@ def test_measurements_the_pipeline_already_made_are_reused(tmp_path):
         # P5 ISSUES fix: run_qc_checks returns QCIssue objects, not dicts.
         assert isinstance(candidate, qc_checks.QCIssue)
         assert candidate.evidence["status"] == "measured"
-        assert candidate.source == "qc_check"
+        # P5 cleanup: there is no configurable source field; the constant is
+        # written only when the gate serializes the issue.
+        assert not hasattr(candidate, "source")
         # ... and the gate is the only place that turns one into a plain dict.
-        assert isinstance(candidate.as_issue(), dict)
+        serialized = candidate.as_issue()
+        assert isinstance(serialized, dict)
+        assert serialized["source"] == qc_checks.QC_SOURCE == "qc_check"
 
 
 def test_no_issue_text_contains_non_latin_characters(tmp_path):

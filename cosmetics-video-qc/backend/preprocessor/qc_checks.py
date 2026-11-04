@@ -17,8 +17,11 @@ keeps only registered, enabled checks in ``backend/qc_thresholds.json`` with
 the type identity and the only place that turns a QCIssue into a plain dict.
 
 Each QCIssue:
-    {source, check_id, title, severity, category, description,
+    {check_id, title, severity, category, description,
      timestamp_start, timestamp_end, evidence: {status: "measured", values: {...}}}
+
+``source`` is NOT a field: :meth:`QCIssue.as_issue` always writes the constant
+:data:`QC_SOURCE` (``"qc_check"``), so no caller can claim another provenance.
 
 ``description`` is ONE plain English sentence with the measured value, the
 threshold and the range when there is one. It may never contain non-Latin
@@ -55,6 +58,10 @@ FILTER_TIMEOUT_SEC = 900
 # The exact token the gate and the harness look for.
 UNAVAILABLE_WARNING = "qc_check_unavailable"
 
+# P5 ISSUES fix: the one provenance a QC issue can have. It is a constant, never a
+# field: ``as_issue`` writes it, so a QCIssue cannot be built with another source.
+QC_SOURCE = "qc_check"
+
 # Order matters only for how the issues are listed in the report.
 CHECK_ORDER = (
     "hard_clipping",
@@ -88,9 +95,12 @@ class QCIssue:
 
     P5 ISSUES fix: ``run_qc_checks`` returns these objects and nothing else, and
     ``preprocessor/issue_gate.assemble_issues`` is the ONLY code that checks this
-    type identity. The gate then serializes the issue with :meth:`as_issue`, so
-    the report, the PDF, the history and the Analyzer hold plain dicts only —
-    including after a JSON round-trip (a saved issue is never a QCIssue again).
+    type identity (exactly this type: a subclass is not trusted either). The gate
+    then serializes the issue with :meth:`as_issue`, so the report, the PDF, the
+    history and the Analyzer hold plain dicts only — including after a JSON
+    round-trip (a saved issue is never a QCIssue again).
+
+    There is no ``source`` field: :meth:`as_issue` always writes ``QC_SOURCE``.
     """
 
     check_id: str
@@ -101,7 +111,6 @@ class QCIssue:
     evidence: dict[str, Any] = field(default_factory=dict)
     timestamp_start: float | None = None
     timestamp_end: float | None = None
-    source: str = "qc_check"
     confidence: float | None = None
     recommendation: str = ""
 
@@ -110,7 +119,7 @@ class QCIssue:
         evidence = self.evidence if isinstance(self.evidence, dict) else {}
         values = evidence.get("values")
         return {
-            "source": self.source,
+            "source": QC_SOURCE,
             "check_id": self.check_id,
             "title": self.title,
             "severity": self.severity,

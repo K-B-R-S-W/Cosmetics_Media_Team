@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import logging
 
+import pytest
+
 from preprocessor.issue_gate import (
     DROP_WARNING,
     approved_issues,
@@ -19,7 +21,7 @@ from preprocessor.issue_gate import (
     is_approved_issue,
     registered_checks,
 )
-from preprocessor.qc_checks import QCIssue, run_qc_checks
+from preprocessor.qc_checks import QC_SOURCE, QCIssue, run_qc_checks
 
 
 def _candidate(**overrides) -> QCIssue:
@@ -76,6 +78,85 @@ def test_a_real_qcissue_from_run_qc_checks_is_accepted():
     assert result["dropped_count"] == 0
     assert [issue["check_id"] for issue in result["issues"]] == ["loudness_range"]
     assert all(isinstance(issue, dict) for issue in result["issues"])
+
+
+def test_a_subclass_of_qcissue_is_dropped(caplog):
+    """(a) The gate asks for the EXACT type: a subclass is not trusted."""
+    class _SubclassOfQCIssue(QCIssue):
+        """Same fields, same values — but not the type run_qc_checks returns."""
+
+    real = _candidate()
+    subclass = _SubclassOfQCIssue(
+        check_id=real.check_id,
+        title=real.title,
+        severity=real.severity,
+        category=real.category,
+        description=real.description,
+        evidence=dict(real.evidence),
+    )
+    assert isinstance(subclass, QCIssue)
+    assert type(subclass) is not QCIssue
+
+    with caplog.at_level(logging.WARNING, logger="preprocessor.issue_gate"):
+        result = assemble_issues([subclass])
+
+    assert result["issues"] == []
+    assert result["dropped_count"] == 1
+    assert "QCIssue" in result["dropped"][0]["reason"]
+    assert DROP_WARNING in caplog.text
+
+
+def test_a_qcissue_cannot_be_built_with_another_source():
+    """(b) ``source`` is not a field: it is the constant ``as_issue`` writes."""
+    with pytest.raises(TypeError):
+        QCIssue(
+            check_id="loudness_range",
+            title="Loudness outside the delivery range",
+            severity="RECOMMENDED",
+            category="audio",
+            description="Integrated loudness is -20.0 LUFS.",
+            evidence={"status": "measured", "values": {"lufs_integrated": -20.0}},
+            source="agent",
+        )
+
+    # A hand-built dict that claims the "agent" provenance never becomes an issue,
+    # even with a registered check id and a measured value set.
+    hand_built = _candidate().as_issue()
+    hand_built["source"] = "agent"
+
+    result = assemble_issues([hand_built])
+
+    assert result["issues"] == []
+    assert result["dropped_count"] == 1
+    assert approved_issues({"findings": {"items": [hand_built]}}) == []
+    assert is_approved_issue(hand_built) is False
+
+
+def test_every_accepted_issue_is_still_approved_after_a_json_round_trip():
+    """(c) The gate's output is what every reader sees, JSON or not.
+
+    The judge counts, the report, the PDF and the history all read through
+    ``approved_issues``, so an issue the gate approved must survive a JSON
+    round-trip unchanged and in the same order.
+    """
+    candidates = [
+        _candidate(),
+        _candidate(check_id="black_frames", severity="MUST_FIX", category="visual",
+                   title="Black frames",
+                   description="Black frames run from 20.0 s to 21.5 s (1.5 s).",
+                   timestamp_start=20.0, timestamp_end=21.5,
+                   evidence={"status": "measured", "values": {"seconds": 1.5}}),
+        *_real_issues(),
+    ]
+
+    gated = assemble_issues(candidates)["issues"]
+    assert len(gated) == len(candidates)
+
+    reloaded = json.loads(json.dumps({"findings": {"items": gated}}))
+
+    assert approved_issues(reloaded) == gated
+    assert count_by_severity(approved_issues(reloaded)) == count_by_severity(gated)
+    assert all(issue["source"] == QC_SOURCE for issue in approved_issues(reloaded))
 
 
 def test_a_plain_dict_with_the_right_source_is_dropped_at_the_boundary(caplog):
