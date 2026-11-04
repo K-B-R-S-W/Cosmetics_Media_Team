@@ -1,0 +1,14 @@
+"""eval/ground_truth/text_test/brand_catalog_test.txt — TEST catalogue only.
+
+Used by eval/make_defect_clips.py clips and eval/ocr_eval.py; NEVER by the app
+(the app reads backend/brand_catalog.txt). One entry per line, optional variants
+after a pipe.
+"""
+Garnier
+Flawless
+La Roche-Posay
+Estée Lauder
+e.l.f.
+SK-II
+Dr. Jart+
+Dr. Althea

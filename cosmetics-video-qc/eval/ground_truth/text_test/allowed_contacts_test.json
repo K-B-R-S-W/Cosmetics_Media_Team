@@ -1,0 +1,6 @@
+{
+  "comment": "TEST contacts for eval/make_defect_clips.py and eval/ocr_eval.py. NEVER used by the app (the app reads allowed_contacts from backend/qc_thresholds.json).",
+  "websites": ["cosmetics.lk"],
+  "phones": ["0112818191", "0766268658"],
+  "watermark_names": ["capcut", "tiktok", "inshot", "kinemaster", "vn", "canva", "created with"]
+}

@@ -376,10 +376,273 @@ def build_candidate_focus_hunting(source: Path, out_dir: Path, info: dict) -> di
                            f"two soft dips at {start:g} s and {end - 1:g} s", start, end)
 
 
+# --------------------------------------------------------------------------- #
+# P5 TEXT Part 2 STEP 3: on-screen text variants (drawtext, one overlay each)
+# --------------------------------------------------------------------------- #
+FONT_PATH = REPO_ROOT / "backend" / "assets" / "fonts" / "NotoSans-Regular.ttf"
+TEXT_TEST_DIR = EVAL_DIR / "ground_truth" / "text_test"
+# A 6 s window around each overlay keeps the OCR pass cheap; times in the manifest
+# are relative to the CLIP, not to the clean source.
+TEXT_PAD_SEC = 2.0
+TEXT_WINDOW_SEC = 2.0
+TEXT_WM_WINDOW_SEC = 3.0
+
+
+def _font_file() -> str:
+    """drawtext fontfile with the filter-graph escaping Windows paths need."""
+    return str(FONT_PATH).replace("\\", "/").replace(":", "\\:")
+
+
+def _drawtext(
+    text: str,
+    *,
+    start: float,
+    end: float,
+    x: str = "(w-text_w)/2",
+    y: str = "(h-text_h)/2",
+    size: int = 64,
+    color: str = "white",
+    box: bool = True,
+) -> str:
+    """One drawtext filter (visible between ``start`` and ``end`` seconds)."""
+    box_part = ":box=1:boxcolor=black@0.65:boxborderw=16" if box else ""
+    return (
+        f"drawtext=fontfile='{_font_file()}':text='{text}':fontsize={size}"
+        f":fontcolor={color}:x={x}:y={y}{box_part}"
+        f":enable='between(t,{start:g},{end:g})'"
+    )
+
+
+def _text_clip(source: Path, out_dir: Path, name: str, filters: list[str],
+               at: float, window: float = TEXT_WINDOW_SEC) -> tuple[float, float]:
+    """Cut a short clip around ``at`` and draw ``filters`` inside it."""
+    clip_start = max(at - TEXT_PAD_SEC, 0.0)
+    clip_len = window + 2 * TEXT_PAD_SEC
+    _run([
+        "-ss", f"{clip_start:.3f}", "-i", str(source), "-t", f"{clip_len:.3f}",
+        "-vf", ",".join(filters),
+        *_video_encode(), *_audio_encode(), str(out_dir / name),
+    ])
+    return TEXT_PAD_SEC, TEXT_PAD_SEC + window
+
+
+def build_text_cutoff(source: Path, out_dir: Path, info: dict) -> dict:
+    """(1) 40% of the line pushed past the right edge for 2 s."""
+    name = "defect_text_cutoff.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("COSMETICS.LK SALE", start=TEXT_PAD_SEC,
+                   end=TEXT_PAD_SEC + TEXT_WINDOW_SEC, x="w-text_w*0.6")],
+        24.0,
+    )
+    return _manifest_entry(name, "defect", "text_cutoff",
+                           "40% of the line is past the right edge for 2 s", start, end)
+
+
+def build_text_brand_typo(source: Path, out_dir: Path, info: dict) -> dict:
+    """(2) "Garnnier" for 2 s (test catalogue: Garnier)."""
+    name = "defect_text_brand_typo.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("Garnnier", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=96)],
+        24.0,
+    )
+    return _manifest_entry(name, "defect", "spelling_catalog",
+                           '"Garnnier" on screen for 2 s (catalogue: Garnier)', start, end)
+
+
+def build_text_brand_typo_d2(source: Path, out_dir: Path, info: dict) -> dict:
+    """(3) "Flfwlass" for 2 s (test catalogue: Flawless, edit distance 2)."""
+    name = "defect_text_brand_typo_d2.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("Flfwlass", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=96)],
+        28.0,
+    )
+    return _manifest_entry(name, "defect", "spelling_catalog",
+                           '"Flfwlass" on screen for 2 s (catalogue: Flawless, distance 2)',
+                           start, end)
+
+
+def build_text_term_typo(source: Path, out_dir: Path, info: dict) -> dict:
+    """(4) "Roship" for 2 s (test term catalogue: Rosehip)."""
+    name = "defect_text_term_typo.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("Roship", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=96)],
+        32.0,
+    )
+    return _manifest_entry(name, "defect", "spelling_catalog",
+                           '"Roship" on screen for 2 s (term catalogue: Rosehip)', start, end)
+
+
+def build_text_wrong_phone(source: Path, out_dir: Path, info: dict) -> dict:
+    """(5) A wrong phone number on an end-card-like panel for 2 s."""
+    name = "defect_text_wrong_phone.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [
+            "drawbox=x=0:y=ih*0.35:w=iw:h=ih*0.3:color=black@0.75:t=fill"
+            f":enable='between(t,{TEXT_PAD_SEC:g},{TEXT_PAD_SEC + TEXT_WINDOW_SEC:g})'",
+            _drawtext("0771234567", start=TEXT_PAD_SEC,
+                      end=TEXT_PAD_SEC + TEXT_WINDOW_SEC, size=80),
+        ],
+        36.0,
+    )
+    return _manifest_entry(name, "defect", "contact_mismatch",
+                           "wrong phone 0771234567 on an end-card panel for 2 s", start, end)
+
+
+def build_text_watermark(source: Path, out_dir: Path, info: dict) -> dict:
+    """(6) A "CapCut" corner watermark for 3 s."""
+    name = "defect_text_watermark.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("CapCut", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WM_WINDOW_SEC,
+                   x="w-text_w-24", y="h-text_h-24", size=44, box=False)],
+        40.0, window=TEXT_WM_WINDOW_SEC,
+    )
+    return _manifest_entry(name, "defect", "watermark",
+                           '"CapCut" in the bottom-right corner for 3 s', start, end)
+
+
+def build_text_tiny(source: Path, out_dir: Path, info: dict) -> dict:
+    """Tiny text: recorded and measured, NEVER counted (text_too_small is off)."""
+    name = "measure_text_tiny.mp4"
+    start, end = _text_clip(
+        source, out_dir, name,
+        [_drawtext("TINY TEXT", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=12)],
+        44.0,
+    )
+    return _manifest_entry(name, "measure_only", "text_too_small",
+                           "12 px text for 2 s (measure only, not counted)", start, end)
+
+
+def _control_text(source, out_dir, name, filters, at, note, check_id="spelling_catalog"):
+    start, end = _text_clip(source, out_dir, name, filters, at)
+    return _manifest_entry(name, "control", check_id, note, start, end)
+
+
+def build_control_text_inside(source: Path, out_dir: Path, info: dict) -> dict:
+    """Correct text fully inside the frame (no cutoff)."""
+    return _control_text(
+        source, out_dir, "control_text_inside.mp4",
+        [_drawtext("COSMETICS.LK", start=TEXT_PAD_SEC,
+                   end=TEXT_PAD_SEC + TEXT_WINDOW_SEC)], 24.0,
+        "the same line fully inside the frame", "text_cutoff")
+
+
+def build_control_text_correct(source: Path, out_dir: Path, info: dict) -> dict:
+    """Correct spelling and an allowed phone number."""
+    return _control_text(
+        source, out_dir, "control_text_correct.mp4",
+        [
+            _drawtext("Garnier", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                      y="(h-text_h)/2-90", size=72),
+            _drawtext("0112818191", start=TEXT_PAD_SEC,
+                      end=TEXT_PAD_SEC + TEXT_WINDOW_SEC, y="(h-text_h)/2+90", size=56),
+        ], 24.0, "correct spelling and an allowed phone", "spelling_catalog")
+
+
+def build_control_text_no_watermark(source: Path, out_dir: Path, info: dict) -> dict:
+    """Text but no editing-app watermark."""
+    return _control_text(
+        source, out_dir, "control_text_no_watermark.mp4",
+        [_drawtext("Jade Roller", start=TEXT_PAD_SEC,
+                   end=TEXT_PAD_SEC + TEXT_WINDOW_SEC, size=72)], 28.0,
+        "text on screen and no watermark", "watermark")
+
+
+def build_control_text_sliding(source: Path, out_dir: Path, info: dict) -> dict:
+    """0.4 s text sliding in from the edge: too short to be a track."""
+    start = TEXT_PAD_SEC
+    return _control_text(
+        source, out_dir, "control_text_sliding.mp4",
+        [_drawtext("SALE", start=start, end=start + 0.4,
+                   x=f"w-((t-{start:g})/0.4)*text_w", size=72)], 32.0,
+        "0.4 s slide-in from the right edge", "text_cutoff")
+
+
+def build_control_text_english_word(source: Path, out_dir: Path, info: dict) -> dict:
+    """"Forming" is a real English word close to the term "Firming"."""
+    return _control_text(
+        source, out_dir, "control_text_english_word.mp4",
+        [_drawtext("Forming", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=96)], 36.0, '"Forming" near the term "Firming" (common word)')
+
+
+def build_control_text_valid_forms(source: Path, out_dir: Path, info: dict) -> dict:
+    """Valid forms of a term: Brightens / Exfoliate / Hydration."""
+    filters = [
+        _drawtext("Brightens", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                  y="(h-text_h)/2-160", size=64),
+        _drawtext("Exfoliate", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                  size=64),
+        _drawtext("Hydration", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                  y="(h-text_h)/2+160", size=64),
+    ]
+    return _control_text(source, out_dir, "control_text_valid_forms.mp4", filters, 40.0,
+                         "valid forms of catalogue terms")
+
+
+def build_control_text_fragrance_free(source: Path, out_dir: Path, info: dict) -> dict:
+    """"Fragrance-Free" against the term "Fragrance Free" (hyphen only)."""
+    return _control_text(
+        source, out_dir, "control_text_fragrance_free.mp4",
+        [_drawtext("Fragrance-Free", start=TEXT_PAD_SEC,
+                   end=TEXT_PAD_SEC + TEXT_WINDOW_SEC, size=64)], 44.0,
+        '"Fragrance-Free" vs the term "Fragrance Free"')
+
+
+def build_control_text_elf(source: Path, out_dir: Path, info: dict) -> dict:
+    """Catalogue "e.l.f." read as "ELF" (periods removed)."""
+    return _control_text(
+        source, out_dir, "control_text_elf.mp4",
+        [_drawtext("ELF", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=110)], 48.0, 'catalogue "e.l.f." read as "ELF"')
+
+
+def build_control_text_skii(source: Path, out_dir: Path, info: dict) -> dict:
+    """Catalogue "SK-II" read as "SK II" (hyphen only)."""
+    return _control_text(
+        source, out_dir, "control_text_skii.mp4",
+        [_drawtext("SK II", start=TEXT_PAD_SEC, end=TEXT_PAD_SEC + TEXT_WINDOW_SEC,
+                   size=110)], 52.0, 'catalogue "SK-II" read as "SK II"')
+
+
 CANDIDATE_BUILDERS = (
     build_candidate_stray_frame,
     build_candidate_focus_hunting,
 )
+
+TEXT_DEFECT_BUILDERS = (
+    build_text_cutoff,
+    build_text_brand_typo,
+    build_text_brand_typo_d2,
+    build_text_term_typo,
+    build_text_wrong_phone,
+    build_text_watermark,
+)
+
+TEXT_MEASURE_BUILDERS = (build_text_tiny,)
+
+TEXT_CONTROL_BUILDERS = (
+    build_control_text_inside,
+    build_control_text_correct,
+    build_control_text_no_watermark,
+    build_control_text_sliding,
+    build_control_text_english_word,
+    build_control_text_valid_forms,
+    build_control_text_fragrance_free,
+    build_control_text_elf,
+    build_control_text_skii,
+)
+
+
 
 
 DEFECT_BUILDERS = (
@@ -415,7 +678,10 @@ def build_all(source: Path | None = None, out_dir: Path | None = None) -> dict:
 
     clips = [
         builder(source, out_dir, info)
-        for builder in (*DEFECT_BUILDERS, *CONTROL_BUILDERS, *CANDIDATE_BUILDERS)
+        for builder in (
+            *DEFECT_BUILDERS, *CONTROL_BUILDERS, *CANDIDATE_BUILDERS,
+            *TEXT_DEFECT_BUILDERS, *TEXT_MEASURE_BUILDERS, *TEXT_CONTROL_BUILDERS,
+        )
     ]
 
     manifest = {
