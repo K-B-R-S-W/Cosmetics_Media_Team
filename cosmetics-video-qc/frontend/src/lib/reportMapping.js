@@ -24,6 +24,15 @@ export function mapAudioLoudness(audio) {
   return audio.lufs_integrated ?? null;
 }
 
+// P5 ISSUES fix: the true peak (dBTP) is measured but no longer an issue
+// (true_peak_headroom is disabled), so it is shown in the Analyzer details only.
+export function mapAudioTruePeak(audio) {
+  if (!audio || typeof audio !== "object") return null;
+  const raw = audio.true_peak_dbtp ?? (audio.loudness || {}).true_peak_dbtp ?? null;
+  const value = Number(raw);
+  return raw !== null && raw !== "" && Number.isFinite(value) ? value : null;
+}
+
 export function extractReportWarnings(fullReportJson) {
   const warnings = fullReportJson?.artifacts?.warnings;
   return Array.isArray(warnings) ? warnings : [];

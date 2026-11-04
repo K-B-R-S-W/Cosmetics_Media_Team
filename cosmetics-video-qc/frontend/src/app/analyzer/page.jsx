@@ -859,6 +859,13 @@ export default function AnalyzerPage() {
                       ? `${reportData.audioLoudness} LUFS`
                       : "Not measured"}
                   </p>
+                  {/* P5 ISSUES fix: the true peak is measured but never an issue
+                      (true_peak_headroom is disabled), so it lives in the details. */}
+                  {reportData.audioTruePeak !== null && reportData.audioTruePeak !== undefined && (
+                    <p style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
+                      {reportData.audioTruePeak} dBTP true peak
+                    </p>
+                  )}
                 </div>
                 {/* P4.3: Export PDF — a presigned GET URL from the server, or "PDF not generated". */}
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>

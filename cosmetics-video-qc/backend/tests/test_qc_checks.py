@@ -42,7 +42,6 @@ def test_every_listed_check_has_the_documented_defaults():
         "loudness_range": ("recommended", {"min_lufs": -17.0, "max_lufs": -11.0}),
         "hard_clipping": ("must_fix", {"min_events": 5, "plateau_min_samples": 3,
                                        "sample_abs": 0.999, "plateau_span": 0.002}),
-        "true_peak_headroom": ("recommended", {"max_dbtp": 1.0}),
         "silence": ("recommended", {"min_seconds": 2.0, "noise_db": -35}),
         "black_frames": ("must_fix", {"min_seconds": 1.0, "detect_seconds": 0.5, "pic_th": 0.98}),
         "freeze_frames": ("must_fix", {"min_seconds": 2.0, "noise_db": -60}),
@@ -58,6 +57,15 @@ def test_every_listed_check_has_the_documented_defaults():
         assert checks[check_id]["severity"] == severity, check_id
         for key, value in thresholds.items():
             assert checks[check_id]["thresholds"][key] == value, f"{check_id}.{key}"
+
+    # P5 ISSUES fix: the true peak is measured (and shown in the Analyzer details)
+    # but it is not an issue, so the check is disabled and keeps its threshold.
+    assert checks["true_peak_headroom"]["enabled"] is False
+    assert checks["true_peak_headroom"]["thresholds"]["max_dbtp"] == 1.0
+    assert checks["true_peak_headroom"]["comment"].strip()
+    # The loudness range and the resolution cut stay exactly as they were.
+    assert checks["loudness_range"]["thresholds"] == {"min_lufs": -17.0, "max_lufs": -11.0}
+    assert checks["resolution"]["thresholds"] == {"min_width": 720}
 
 
 def test_the_listed_but_disabled_checks_stay_disabled_with_their_comments():
@@ -183,6 +191,8 @@ def test_disabled_checks_are_reported_as_disabled(tmp_path):
     result = run_qc_checks(str(tmp_path / "nothing.mp4"), {}, [])
 
     assert result["checks"]["duration_limit"] == "disabled"
+    # P5 ISSUES fix: the true peak is measured in the details only, never an issue.
+    assert result["checks"]["true_peak_headroom"] == "disabled"
 
 
 

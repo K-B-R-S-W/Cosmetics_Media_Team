@@ -26,9 +26,10 @@
       }
     },
     "true_peak_headroom": {
-      "enabled": true,
+      "enabled": false,
       "severity": "recommended",
       "title": "True peak above the ceiling",
+      "comment": "Disabled: the true peak is still measured and stays in the Analyzer details, but it is not an issue (the measurement is shown, the editor is not asked to change anything).",
       "thresholds": {
         "max_dbtp": 1.0
       }
