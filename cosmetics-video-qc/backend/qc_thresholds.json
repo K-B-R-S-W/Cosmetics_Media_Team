@@ -4,6 +4,9 @@
   "intro_ignore_sec": 1.0,
   "outro_ignore_sec": 3.0,
   "audio_required": false,
+  "removed_checks": {
+    "brightness_flicker": "Removed (P5 ISSUES fix): the candidate detector fired 17 times on the four clean videos, so it was never trustworthy."
+  },
   "checks": {
     "loudness_range": {
       "enabled": true,
@@ -150,18 +153,6 @@
       "thresholds": {
         "neighbour_diff": 8.0,
         "skip_diff": 2.0
-      }
-    },
-    "brightness_flicker": {
-      "enabled": false,
-      "severity": "recommended",
-      "title": "Brightness flicker",
-      "comment": "CANDIDATE detector (P5 STEP 5, measure only): repeated short luminance spikes. Never produces an issue.",
-      "thresholds": {
-        "window_sec": 1.0,
-        "spike_levels": 12.0,
-        "max_spike_frames": 6,
-        "min_events": 3
       }
     },
     "focus_hunting": {

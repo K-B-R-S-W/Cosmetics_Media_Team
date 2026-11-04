@@ -83,9 +83,9 @@ def test_a_check_that_is_not_registered_is_dropped():
 
 def test_a_listed_but_disabled_check_is_dropped():
     # copyright_music / price / cta / logo are listed with enabled=false, and so
-    # are the three candidate detectors: none of them may raise an issue.
+    # are the two remaining candidate detectors: none of them may raise an issue.
     for check_id in ("copyright_music", "price", "cta", "logo",
-                     "duration_limit", "stray_frame", "brightness_flicker", "focus_hunting"):
+                     "duration_limit", "stray_frame", "focus_hunting"):
         result = assemble_issues([_candidate(check_id=check_id)])
         assert result["issues"] == [], check_id
 

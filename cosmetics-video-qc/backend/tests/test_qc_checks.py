@@ -79,8 +79,11 @@ def test_the_listed_but_disabled_checks_stay_disabled_with_their_comments():
     assert config["checks"]["duration_limit"]["enabled"] is False
     assert config["checks"]["duration_limit"]["thresholds"]["limits"] is None
     # The candidate detectors (STEP 5) are listed and never enabled.
-    for check_id in ("stray_frame", "brightness_flicker", "focus_hunting"):
+    for check_id in ("stray_frame", "focus_hunting"):
         assert config["checks"][check_id]["enabled"] is False, check_id
+    # brightness_flicker was removed entirely (P5 ISSUES fix), not just disabled.
+    assert "brightness_flicker" not in config["checks"]
+    assert "brightness_flicker" in config["removed_checks"]
 
 
 def test_every_check_in_the_order_has_a_config_entry():

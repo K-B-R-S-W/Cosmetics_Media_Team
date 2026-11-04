@@ -1,14 +1,16 @@
 """preprocessor/qc_candidates.py — CANDIDATE detectors (measure only, never an issue).
 
-P5 Part 1 STEP 5. These three detectors are NOT in ``run_qc_checks`` and are NOT
+P5 Part 1 STEP 5. These two detectors are NOT in ``run_qc_checks`` and are NOT
 enabled in ``backend/qc_thresholds.json``: they only measure and report, so they
 can be judged before anyone trusts them with an editor's time.
 
-  (a) ``stray_frame``        — an A-B-A pattern: one frame that differs from both
-                               its neighbours while the neighbours agree.
-  (b) ``brightness_flicker`` — repeated one-to-few-frame luminance spikes.
-  (c) ``focus_hunting``      — sharp -> soft -> sharp twice inside 5 s, away from
-                               the first and last 3 s (transitions live there).
+  (a) ``stray_frame``   — an A-B-A pattern: one frame that differs from both its
+                          neighbours while the neighbours agree. Disabled.
+  (b) ``focus_hunting`` — sharp -> soft -> sharp twice inside 5 s, away from the
+                          first and last 3 s (transitions live there). Disabled.
+
+``brightness_flicker`` was removed (P5 ISSUES fix): it fired 17 times on the clean
+videos, so it was never trustworthy enough to keep.
 
 A detector that cannot measure returns an empty result; nothing here raises out
 of ``run_candidate_detectors``.
@@ -25,7 +27,7 @@ import numpy as np
 
 logger = logging.getLogger("preprocessor.qc_candidates")
 
-CANDIDATE_CHECK_IDS = ("stray_frame", "brightness_flicker", "focus_hunting")
+CANDIDATE_CHECK_IDS = ("stray_frame", "focus_hunting")
 
 SCAN_WIDTH = 480
 IGNORE_HEAD_SEC = 3.0
@@ -35,12 +37,6 @@ DEFAULTS: dict[str, dict[str, float]] = {
     "stray_frame": {
         "neighbour_diff": 8.0,   # mean abs difference (0-255) that counts as "different"
         "skip_diff": 2.0,        # the two neighbours must agree within this
-    },
-    "brightness_flicker": {
-        "window_sec": 1.0,
-        "spike_levels": 12.0,    # luminance levels away from the local median
-        "max_spike_frames": 6,   # a fade is longer than this, so it is not a flicker
-        "min_events": 3,
     },
     "focus_hunting": {
         "soft_laplacian": 50.0,
@@ -129,37 +125,6 @@ def find_stray_frames(scan: dict[str, Any], settings: dict[str, float]) -> list[
     return events
 
 
-def find_brightness_flicker(scan: dict[str, Any], settings: dict[str, float]) -> list[dict[str, Any]]:
-    """Short luminance spikes away from the local median, repeated min_events times."""
-    luminance = np.asarray(scan["luminance"], dtype=np.float64)
-    if luminance.size == 0:
-        return []
-    fps = scan["fps"] or 25.0
-    half = max(int(round(settings["window_sec"] * fps / 2)), 1)
-    spikes: list[int] = []
-    for index in range(luminance.size):
-        low, high = max(index - half, 0), min(index + half + 1, luminance.size)
-        median = float(np.median(luminance[low:high]))
-        if abs(luminance[index] - median) >= settings["spike_levels"]:
-            spikes.append(index)
-    groups: list[list[int]] = []
-    for index in spikes:
-        if groups and index == groups[-1][-1] + 1:
-            groups[-1].append(index)
-        else:
-            groups.append([index])
-    events = [
-        {
-            "start_sec": round(group[0] / fps, 3),
-            "end_sec": round((group[-1] + 1) / fps, 3),
-            "frames": len(group),
-        }
-        for group in groups
-        if len(group) <= settings["max_spike_frames"]
-    ]
-    return events if len(events) >= int(settings["min_events"]) else []
-
-
 def find_focus_hunting(scan: dict[str, Any], settings: dict[str, float]) -> list[dict[str, Any]]:
     """Two short soft dips between sharp footage inside 5 s, away from the ends."""
     sharpness = np.asarray(scan["sharpness"], dtype=np.float64)
@@ -204,7 +169,6 @@ def run_candidate_detectors(video_path: str | Path,
     started = time.perf_counter()
     result: dict[str, Any] = {
         "stray_frame": [],
-        "brightness_flicker": [],
         "focus_hunting": [],
         "seconds": 0.0,
         "error": None,
@@ -217,8 +181,6 @@ def run_candidate_detectors(video_path: str | Path,
         result["seconds"] = round(time.perf_counter() - started, 3)
         return result
     result["stray_frame"] = find_stray_frames(scan, _settings("stray_frame", config))
-    result["brightness_flicker"] = find_brightness_flicker(
-        scan, _settings("brightness_flicker", config))
     result["focus_hunting"] = find_focus_hunting(scan, _settings("focus_hunting", config))
     result["seconds"] = round(time.perf_counter() - started, 3)
     result["frames"] = scan["frames"]
