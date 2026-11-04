@@ -7,7 +7,15 @@ import {
   createHttpCompetitorStore,
   importCompetitors,
   reconcileCompetitors,
+  validateProfileLink,
 } from "@/lib/competitorStore";
+
+// P4.1 STEP 2: which platform a competitor row link field belongs to.
+const LINK_FIELD_PLATFORMS = {
+  instagram_handle: "instagram",
+  tiktok_handle: "tiktok",
+  facebook_url: "facebook",
+};
 
 
 const EMPTY_KEYS = {
@@ -319,8 +327,19 @@ export default function SettingsPage() {
   const updateCompetitorRow = (idx, patch) => {
     setCompetitors((prev) => {
       const next = [...prev];
-      next[idx] = { ...next[idx], ...patch };
-      scheduleCompetitorSave(next[idx]);
+      const merged = { ...next[idx], ...patch };
+      next[idx] = merged;
+      // P4.1 STEP 2: a link that belongs to another platform is refused here and
+      // never reaches the route (which refuses it again server-side).
+      const linkField = Object.keys(patch).find((key) => LINK_FIELD_PLATFORMS[key]);
+      if (linkField) {
+        const result = validateProfileLink(LINK_FIELD_PLATFORMS[linkField], patch[linkField]);
+        if (!result.ok) {
+          setCompetitorRowState(merged.id, "error", result.error);
+          return next;
+        }
+      }
+      scheduleCompetitorSave(merged);
       return next;
     });
   };
@@ -1975,6 +1994,20 @@ export default function SettingsPage() {
                               : rowStatus.state === "saved"
                                 ? "Saved"
                                 : rowStatus.message || "Not saved"}
+                          </span>
+                        )}
+                        {comp.verified_at && (
+                          <span
+                            style={{
+                              display: "block",
+                              padding: "0 4px 4px",
+                              fontSize: "11px",
+                              fontWeight: "600",
+                              color: "#38bdf8",
+                            }}
+                            title={`A scrape of this link returned the profile on ${new Date(comp.verified_at).toLocaleString()}`}
+                          >
+                            Link verified {new Date(comp.verified_at).toLocaleDateString()}
                           </span>
                         )}
                         </div>

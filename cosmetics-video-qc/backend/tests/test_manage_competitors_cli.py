@@ -3,6 +3,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from db import manage_competitors as cli
 
 ROWS = [
@@ -108,6 +110,38 @@ def test_export_writes_the_same_json_shape_the_settings_page_exports(tmp_path):
     assert exported[1]["active"] == 0
 
 
+
+def test_the_saved_link_is_written_as_profile_url_and_the_handle_is_derived():
+    built = cli.build_records([
+        {
+            "name": "Spa Ceylon",
+            "instagram_handle": "https://www.instagram.com/spacelyon/",
+            "tiktok_handle": "@spacelyon",
+            "facebook_url": "facebook.com/spacelyon",
+            "active": 1,
+        }
+    ])
+    by_platform = {record["platform"]: record for record in built["records"]}
+    assert by_platform["instagram"]["profile_url"] == "https://www.instagram.com/spacelyon"
+    assert by_platform["instagram"]["handle"] == by_platform["instagram"]["profile_url"]
+    assert by_platform["tiktok"]["profile_url"] == "https://www.tiktok.com/@spacelyon"
+    assert by_platform["facebook"]["profile_url"] == "https://facebook.com/spacelyon"
+
+
+def test_a_tiktok_link_in_the_instagram_field_is_refused():
+    with pytest.raises(ValueError) as excinfo:
+        cli.build_records([
+            {"name": "Spa Ceylon", "instagram_handle": "https://www.tiktok.com/@spacelyon"}
+        ])
+    assert "tiktok" in str(excinfo.value).lower()
+
+
+def test_export_prefers_the_saved_profile_link(tmp_path):
+    rows = [dict(ROWS[0], profile_url="https://www.instagram.com/saved.link")]
+    exported = _run_export(tmp_path, rows)
+    assert exported[0]["instagram_handle"] == "https://www.instagram.com/saved.link"
+
+
 def test_import_upserts_and_never_deletes(tmp_path):
     payload = _run_export(tmp_path, ROWS)
     db, result = _run_import(tmp_path, payload, existing_rows=ROWS)
@@ -120,6 +154,8 @@ def test_import_upserts_and_never_deletes(tmp_path):
         "name": "Spa Ceylon",
         "platform": "instagram",
         "handle": "https://www.instagram.com/spacelyon",
+        # P4.1 STEP 2: the saved link is stored next to the derived handle.
+        "profile_url": "https://www.instagram.com/spacelyon",
         "is_active": True,
     } in records
 

@@ -998,4 +998,43 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS pdf_key TEXT;
 -- it NULL (their job_id identifies them). Additive and idempotent.
 ALTER TABLE usage_events ADD COLUMN IF NOT EXISTS stage TEXT;
 
+-- ------------------------------------------------------------------------------
+-- 16. Verified competitor links (P4.1 STEP 2)
+-- ------------------------------------------------------------------------------
+-- The profile link the user saved per platform row, the Facebook page id used to
+-- query the Meta ad library, and verified_at: set ONLY after a scrape of that link
+-- actually returned that profile/page (never when the user types).
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS profile_url TEXT;
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS facebook_page_id TEXT;
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_competitors_profile_url ON competitors(profile_url);
+
+-- Migrate the Facebook URLs that lived in the settings key "facebook_urls" (and in
+-- the older competitors.facebook_url column when the live database still has it)
+-- into profile_url. Idempotent, additive, and the old setting stays readable.
+DO $migrate_fb_links$ DECLARE payload JSONB; entry RECORD; BEGIN
+  SELECT value INTO payload FROM settings WHERE key = 'facebook_urls';
+  IF payload IS NOT NULL AND jsonb_typeof(payload) = 'object' THEN
+    FOR entry IN SELECT key AS name, value #>> '{}' AS url FROM jsonb_each(payload) LOOP
+      IF coalesce(entry.url, '') <> '' THEN
+        UPDATE competitors
+        SET profile_url = entry.url
+        WHERE platform = 'facebook'
+          AND lower(trim(name)) = lower(trim(entry.name))
+          AND (profile_url IS NULL OR profile_url = '');
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'competitors' AND column_name = 'facebook_url'
+  ) THEN
+    EXECUTE 'UPDATE competitors SET profile_url = facebook_url '
+         || 'WHERE platform = ''facebook'' '
+         || 'AND (profile_url IS NULL OR profile_url = '''') '
+         || 'AND coalesce(facebook_url, '''') <> ''''';
+  END IF;
+END $migrate_fb_links$;
+
 COMMIT;

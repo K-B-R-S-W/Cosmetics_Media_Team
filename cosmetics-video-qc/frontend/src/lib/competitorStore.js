@@ -13,26 +13,149 @@
 export const COMPETITOR_TABLE = "competitors";
 export const FACEBOOK_SETTINGS_KEY = "facebook_urls";
 
+/** P4.1 STEP 2: the link field per platform, validated by pattern AND platform. */
+export const PLATFORM_LINK_FIELDS = Object.freeze({
+  instagram: "instagram_handle",
+  tiktok: "tiktok_handle",
+  facebook: "facebook_url",
+});
+
+const PLATFORM_HOSTS = {
+  instagram: "instagram.com",
+  tiktok: "tiktok.com",
+  facebook: "facebook.com",
+};
+
+const PLATFORM_HOST_PATTERNS = {
+  instagram: /(^|\.)instagram\.com$/i,
+  tiktok: /(^|\.)tiktok\.com$/i,
+  facebook: /(^|\.)facebook\.com$/i,
+};
+
+const PLATFORM_LABELS = { instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook" };
+
 function cleanRaw(raw) {
   return String(raw ?? "").trim().replace(/\/+$/, "");
 }
 
+function hostOf(value) {
+  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    return new URL(withScheme).hostname.toLowerCase();
+  } catch (_) {
+    return "";
+  }
+}
+
+function platformOfHost(host) {
+  for (const [platform, pattern] of Object.entries(PLATFORM_HOST_PATTERNS)) {
+    if (pattern.test(host)) return platform;
+  }
+  return "";
+}
+
+function handleFromPath(value) {
+  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  let path = "";
+  try {
+    path = new URL(withScheme).pathname;
+  } catch (_) {
+    return "";
+  }
+  const segment = path.split("/").filter(Boolean)[0] || "";
+  return segment.replace(/^@/, "");
+}
+
+/**
+ * Validate a profile link for one platform.
+ *
+ * Returns { ok, url, handle, error }. An empty value is valid (it clears the
+ * field). A link for another platform is rejected, so a TikTok URL cannot be
+ * saved in the Instagram field.
+ */
+export function validateProfileLink(platform, raw) {
+  const value = cleanRaw(raw).replace(/^@/, "");
+  if (!value) return { ok: true, url: "", handle: "", error: null };
+
+  const host = hostOf(value);
+  const detected = host ? platformOfHost(host) : "";
+  // A bare handle (the old UI accepted "@name" and "name.lk") is not a link.
+  const looksLikeLink = /^https?:\/\//i.test(value) || Boolean(detected) || value.includes("/");
+
+  if (looksLikeLink) {
+    if (detected && detected !== platform) {
+      return {
+        ok: false,
+        url: "",
+        handle: "",
+        error: `That is a ${PLATFORM_LABELS[detected]} link; the ${PLATFORM_LABELS[platform]} field needs a ${PLATFORM_LABELS[platform]} link`,
+      };
+    }
+    if (!detected) {
+      return {
+        ok: false,
+        url: "",
+        handle: "",
+        error: `Enter a ${PLATFORM_LABELS[platform]} link, for example https://${PLATFORM_HOSTS[platform]}/name`,
+      };
+    }
+  }
+
+  const handle = looksLikeLink ? handleFromPath(value) : value;
+  if (!handle) {
+    return {
+      ok: false,
+      url: "",
+      handle: "",
+      error: `Enter a ${PLATFORM_LABELS[platform]} profile link with a valid handle`,
+    };
+  }
+  if (platform === "facebook") {
+    const normalized = looksLikeLink ? normalizeFacebookUrl(value) : `https://facebook.com/${handle}`;
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(handle)) {
+      return {
+        ok: false,
+        url: "",
+        handle: "",
+        error: "Enter a Facebook page link, for example https://facebook.com/yourpage",
+      };
+    }
+    return { ok: true, url: normalized, handle, error: null };
+  }
+  if (!/^[A-Za-z0-9._]{1,60}$/.test(handle)) {
+    return {
+      ok: false,
+      url: "",
+      handle: "",
+      error: `Enter a ${PLATFORM_LABELS[platform]} profile link with a valid handle`,
+    };
+  }
+  const url = platform === "instagram"
+    ? `https://www.instagram.com/${handle}`
+    : `https://www.tiktok.com/@${handle}`;
+  return { ok: true, url, handle, error: null };
+}
+
+/** The first invalid link in a list of competitor rows, or null when all are valid. */
+export function firstInvalidCompetitorLink(competitors) {
+  for (const entry of Array.isArray(competitors) ? competitors : []) {
+    const name = String(entry?.name ?? "").trim() || "this competitor";
+    for (const [platform, field] of Object.entries(PLATFORM_LINK_FIELDS)) {
+      const result = validateProfileLink(platform, entry?.[field]);
+      if (!result.ok) return { name, platform, field, message: result.error };
+    }
+  }
+  return null;
+}
+
 export function normalizeInstagramUrl(raw) {
-  const cleaned = cleanRaw(raw);
-  if (!cleaned) return "";
-  const match = cleaned.match(/instagram\.com\/@?([^/?]+)/i);
-  const handle = (match ? match[1] : cleaned).replace(/^@/, "");
-  if (!handle) return "";
-  return `https://www.instagram.com/${handle}`;
+  const result = validateProfileLink("instagram", raw);
+  return result.ok ? result.url : "";
 }
 
 export function normalizeTikTokUrl(raw) {
-  const cleaned = cleanRaw(raw);
-  if (!cleaned) return "";
-  const match = cleaned.match(/tiktok\.com\/@?([^/?]+)/i);
-  const handle = (match ? match[1] : cleaned).replace(/^@/, "");
-  if (!handle) return "";
-  return `https://www.tiktok.com/@${handle}`;
+  const result = validateProfileLink("tiktok", raw);
+  return result.ok ? result.url : "";
 }
 
 export function normalizeFacebookUrl(raw) {
@@ -68,17 +191,17 @@ export function buildCompetitorRecords(competitors) {
     if (facebook) facebookUrlMap.set(name, facebook);
 
     if (instagram) {
-      records.push({ name, platform: "instagram", handle: instagram, is_active: isActive });
+      records.push({ name, platform: "instagram", handle: instagram, profile_url: instagram, is_active: isActive });
       keys.add(`instagram:${instagram}`);
       if (isActive) activeIg.push(instagram);
     }
     if (tiktok) {
-      records.push({ name, platform: "tiktok", handle: tiktok, is_active: isActive });
+      records.push({ name, platform: "tiktok", handle: tiktok, profile_url: tiktok, is_active: isActive });
       keys.add(`tiktok:${tiktok}`);
       if (isActive) activeTt.push(tiktok);
     }
     if (facebook) {
-      records.push({ name, platform: "facebook", handle: facebook, is_active: isActive });
+      records.push({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive });
       keys.add(`facebook:${facebook}`);
       if (isActive) activeFb.push(facebook);
     }
@@ -94,6 +217,11 @@ export function buildCompetitorRecords(competitors) {
 export function createSupabaseCompetitorStore(supabase) {
   return {
     async save(competitors) {
+      // P4.1 STEP 2: a link for the wrong platform is refused before any write.
+      const invalid = firstInvalidCompetitorLink(competitors);
+      if (invalid) {
+        throw new Error(`${invalid.name}: ${invalid.message}`);
+      }
       const built = buildCompetitorRecords(competitors);
 
       if (built.records.length > 0) {
@@ -104,11 +232,8 @@ export function createSupabaseCompetitorStore(supabase) {
       }
 
       if (built.facebookUrlMap.size > 0) {
-        for (const [name, facebookUrl] of built.facebookUrlMap.entries()) {
-          try {
-            await supabase.from(COMPETITOR_TABLE).update({ facebook_url: facebookUrl }).eq("name", name);
-          } catch (_) {}
-        }
+        // Kept readable for the old Facebook-only consumers; profile_url is the
+        // authoritative value and the schema migration copies it across.
         try {
           await supabase
             .from("settings")

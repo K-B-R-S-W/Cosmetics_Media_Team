@@ -21,6 +21,31 @@ from db.client import get_db
 
 FACEBOOK_SETTINGS_KEY = "facebook_urls"
 
+# P4.1 STEP 2: a link must belong to the platform whose field it is saved in.
+PLATFORM_HOSTS = {
+    "instagram": "instagram.com",
+    "tiktok": "tiktok.com",
+    "facebook": "facebook.com",
+}
+PLATFORM_FIELDS = {
+    "instagram": "instagram_handle",
+    "tiktok": "tiktok_handle",
+    "facebook": "facebook_url",
+}
+
+
+def _check_platform_link(platform: str, raw) -> None:
+    """Raise ValueError when the link belongs to another platform."""
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        return
+    lowered = cleaned.lower()
+    for other, host in PLATFORM_HOSTS.items():
+        if other != platform and host in lowered:
+            raise ValueError(
+                f"a {other} link cannot be saved in the {platform} field: {cleaned}"
+            )
+
 
 def _normalize_handle(raw):
     """``https://instagram.com/@shop/`` -> ``shop`` (the existing rule)."""
@@ -74,20 +99,32 @@ def build_records(competitors):
         saved += 1
         is_active = bool(entry.get("active", 1))
 
+        for platform, field in PLATFORM_FIELDS.items():
+            _check_platform_link(platform, entry.get(field))
+
         instagram = _platform_url("instagram", entry.get("instagram_handle"))
         tiktok = _platform_url("tiktok", entry.get("tiktok_handle"))
         facebook = _platform_url("facebook", entry.get("facebook_url"))
 
         if instagram:
-            records.append({"name": name, "platform": "instagram", "handle": instagram, "is_active": is_active})
+            records.append({
+                "name": name, "platform": "instagram", "handle": instagram,
+                "profile_url": instagram, "is_active": is_active,
+            })
             if is_active:
                 active_ig.append(instagram)
         if tiktok:
-            records.append({"name": name, "platform": "tiktok", "handle": tiktok, "is_active": is_active})
+            records.append({
+                "name": name, "platform": "tiktok", "handle": tiktok,
+                "profile_url": tiktok, "is_active": is_active,
+            })
             if is_active:
                 active_tt.append(tiktok)
         if facebook:
-            records.append({"name": name, "platform": "facebook", "handle": facebook, "is_active": is_active})
+            records.append({
+                "name": name, "platform": "facebook", "handle": facebook,
+                "profile_url": facebook, "is_active": is_active,
+            })
             facebook_urls[name] = facebook
             if is_active:
                 active_fb.append(facebook)
@@ -117,6 +154,7 @@ def collect_competitors(include_id=True):
                 "name": name,
                 "instagram_handle": "",
                 "tiktok_handle": "",
+                # P4.1 STEP 2: the facebook link comes from the facebook row only.
                 "facebook_url": row.get("facebook_url") or "",
                 "active": 1 if row.get("is_active", True) else 0,
             }
@@ -124,13 +162,14 @@ def collect_competitors(include_id=True):
                 brand = {"id": row.get("id"), **brand}
             brands[name] = brand
         platform = row.get("platform")
+        link = row.get("profile_url") or row.get("handle") or ""
         if platform == "instagram":
-            brands[name]["instagram_handle"] = row.get("handle") or ""
+            brands[name]["instagram_handle"] = link
         elif platform == "tiktok":
-            brands[name]["tiktok_handle"] = row.get("handle") or ""
+            brands[name]["tiktok_handle"] = link
         elif platform == "facebook":
-            brands[name]["facebook_handle"] = row.get("handle") or ""
-            brands[name]["facebook_url"] = row.get("handle") or brands[name]["facebook_url"]
+            brands[name]["facebook_handle"] = link
+            brands[name]["facebook_url"] = link
         if not row.get("is_active", True):
             brands[name]["active"] = 0
 
@@ -161,11 +200,8 @@ def save_competitors(payload):
         db.table("competitors").upsert(built["records"], on_conflict="platform,handle").execute()
 
     if built["facebook_urls"]:
-        for name, facebook_url in built["facebook_urls"].items():
-            try:
-                db.table("competitors").update({"facebook_url": facebook_url}).eq("name", name).execute()
-            except Exception:
-                pass
+        # profile_url already carries the link on the facebook row; the old settings
+        # key stays readable for anything that has not been migrated yet.
         try:
             db.table("settings").upsert(
                 {"key": FACEBOOK_SETTINGS_KEY, "value": built["facebook_urls"]},
