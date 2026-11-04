@@ -23,6 +23,16 @@ from worker.orchestrator import AnalysisOrchestrator, JobContext
 DURATION = 71.033
 
 
+@pytest.fixture(autouse=True)
+def _ai_finders_on(monkeypatch):
+    """P5 STEP 1: this module tests the vision agents themselves, so turn them on.
+
+    The default (QC_AI_FINDINGS unset) is "off"; see tests/test_qc_switch.py for
+    the switch's own behaviour.
+    """
+    monkeypatch.setenv("QC_AI_FINDINGS", "on")
+
+
 def _event(**overrides):
     base = {
         "start_s": 0.5,
