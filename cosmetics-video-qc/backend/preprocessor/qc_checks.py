@@ -1,0 +1,981 @@
+"""preprocessor/qc_checks.py — the deterministic QC checks that may raise an issue.
+
+P5 Part 1. The rule for this whole module:
+
+    if an editor would not change the video because of it, it is not an issue.
+
+So every check here measures the file with ffmpeg/ffprobe/numpy or reuses a
+measurement the pipeline already made (``artifacts.audio``,
+``artifacts.quality``, the preprocessor duration). Nothing is guessed, nothing is
+asked of a model, and a check that cannot run adds the warning
+``qc_check_unavailable`` — it never fails the job and never invents a number.
+
+The output is a list of CANDIDATES. Only ``preprocessor/issue_gate.py`` decides
+which candidates become issues, and it keeps only ``source == "qc_check"`` items
+whose ``check_id`` is registered and enabled in ``backend/qc_thresholds.json``
+with ``evidence.status == "measured"``.
+
+Each candidate:
+    {source, check_id, title, severity, category, description,
+     timestamp_start, timestamp_end, evidence: {status: "measured", values: {...}}}
+
+``description`` is ONE plain English sentence with the measured value, the
+threshold and the range when there is one. It may never contain non-Latin
+characters (a Sinhala quote is shown as "[Sinhala text]" plus the time).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+import subprocess
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+logger = logging.getLogger("preprocessor.qc_checks")
+
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
+THRESHOLDS_PATH = BACKEND_ROOT / "qc_thresholds.json"
+
+FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
+FFPROBE_BIN = os.getenv("FFPROBE_PATH", "ffprobe")
+
+PROBE_TIMEOUT_SEC = 120
+FILTER_TIMEOUT_SEC = 900
+
+# The exact token the gate and the harness look for.
+UNAVAILABLE_WARNING = "qc_check_unavailable"
+
+# Order matters only for how the issues are listed in the report.
+CHECK_ORDER = (
+    "hard_clipping",
+    "true_peak_headroom",
+    "loudness_range",
+    "silence",
+    "stream_length_mismatch",
+    "black_frames",
+    "freeze_frames",
+    "aspect_ratio",
+    "resolution",
+    "sustained_soft",
+    "stutter",
+    "duration_limit",
+)
+
+# Listed but disabled (see qc_thresholds.json for why each one is off).
+DISABLED_CHECK_IDS = ("copyright_music", "price", "cta", "logo")
+
+
+class CheckUnavailable(RuntimeError):
+    """The measurement this check needs is not available; say so, never guess."""
+
+
+# --------------------------------------------------------------------------- #
+# configuration
+# --------------------------------------------------------------------------- #
+def load_thresholds(path: str | Path | None = None) -> dict[str, Any]:
+    """Read ``qc_thresholds.json``. A missing or broken file raises: no rules, no issues."""
+    target = Path(path) if path else THRESHOLDS_PATH
+    with open(target, encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or not isinstance(data.get("checks"), dict):
+        raise ValueError(f"{target} has no 'checks' object")
+    return data
+
+
+def check_config(check_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One check's entry (enabled, severity, thresholds, title)."""
+    data = config if config is not None else load_thresholds()
+    entry = (data.get("checks") or {}).get(check_id)
+    if not isinstance(entry, dict):
+        raise CheckUnavailable(f"{check_id} is not in qc_thresholds.json")
+    return entry
+
+
+def is_enabled(check_id: str, config: dict[str, Any] | None = None) -> bool:
+    try:
+        return bool(check_config(check_id, config).get("enabled"))
+    except (CheckUnavailable, OSError, ValueError):
+        return False
+
+
+def _thresholds(entry: dict[str, Any]) -> dict[str, Any]:
+    values = entry.get("thresholds")
+    return values if isinstance(values, dict) else {}
+
+
+def _number(values: dict[str, Any], key: str, default: float) -> float:
+    raw = values.get(key, default)
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+# --------------------------------------------------------------------------- #
+# text
+# --------------------------------------------------------------------------- #
+def _is_latin(character: str) -> bool:
+    """ASCII or a Latin script letter (so "e" with an accent stays, Sinhala does not)."""
+    if character.isascii():
+        return True
+    return "LATIN" in unicodedata.name(character, "")
+
+
+def latin_only(text: Any) -> str:
+    """Replace every non-Latin run with "[Sinhala text]"; no issue text is non-Latin."""
+    pieces: list[str] = []
+    foreign: list[str] = []
+    for character in str(text or ""):
+        if _is_latin(character):
+            if foreign:
+                pieces.append("[Sinhala text]")
+                foreign = []
+            pieces.append(character)
+        else:
+            foreign.append(character)
+    if foreign:
+        pieces.append("[Sinhala text]")
+    return "".join(pieces)
+
+
+def has_non_latin(text: Any) -> bool:
+    return any(not _is_latin(character) for character in str(text or ""))
+
+
+# --------------------------------------------------------------------------- #
+# candidate helper
+# --------------------------------------------------------------------------- #
+def _candidate(
+    check_id: str,
+    entry: dict[str, Any],
+    description: str,
+    values: dict[str, Any],
+    *,
+    title: str | None = None,
+    category: str = "visual",
+    timestamp_start: float | None = None,
+    timestamp_end: float | None = None,
+) -> dict[str, Any]:
+    severity = str(entry.get("severity") or "recommended").strip().upper()
+    if severity not in ("MUST_FIX", "RECOMMENDED"):
+        severity = "RECOMMENDED"
+    return {
+        "source": "qc_check",
+        "check_id": check_id,
+        "title": latin_only(title or entry.get("title") or check_id),
+        "severity": severity,
+        "category": category,
+        "description": latin_only(" ".join(str(description).split())),
+        "timestamp_start": timestamp_start,
+        "timestamp_end": timestamp_end,
+        "evidence": {"status": "measured", "values": values},
+        "confidence": None,
+        "recommendation": "",
+    }
+
+
+def _seconds(value: Any) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    return f"{number:.1f} s"
+
+
+# --------------------------------------------------------------------------- #
+# ffprobe / ffmpeg plumbing
+# --------------------------------------------------------------------------- #
+def _run(command: list[str], timeout: int = PROBE_TIMEOUT_SEC) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+
+
+def probe_media(video_path: str | Path) -> dict[str, Any]:
+    """Container + first video/audio stream facts. Raises CheckUnavailable."""
+    command = [
+        FFPROBE_BIN, "-v", "error", "-show_entries",
+        "stream=index,codec_type,width,height,duration,sample_rate,channels:format=duration",
+        "-of", "json", str(video_path),
+    ]
+    try:
+        completed = _run(command)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CheckUnavailable(f"ffprobe could not run ({type(exc).__name__})") from exc
+    if completed.returncode != 0:
+        raise CheckUnavailable("ffprobe could not read the file")
+    try:
+        payload = json.loads(completed.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        raise CheckUnavailable("ffprobe output was not JSON") from exc
+
+    streams = [s for s in (payload.get("streams") or []) if isinstance(s, dict)]
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    container_duration = _to_float((payload.get("format") or {}).get("duration"))
+    return {
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "duration": container_duration or _to_float(video.get("duration")) or 0.0,
+        "video_duration": _to_float(video.get("duration")),
+        "audio_duration": _to_float(audio.get("duration")),
+        "has_audio": bool(audio),
+        "sample_rate": int(_to_float(audio.get("sample_rate")) or 0),
+        "channels": int(_to_float(audio.get("channels")) or 0),
+    }
+
+
+def _to_float(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _filter_stderr(video_path: str | Path, filter_args: list[str]) -> str:
+    """Run an ffmpeg analysis filter over the file and return its stderr."""
+    command = [FFMPEG_BIN, "-hide_banner", "-nostats", "-i", str(video_path), *filter_args,
+               "-f", "null", "-"]
+    try:
+        completed = _run(command, timeout=FILTER_TIMEOUT_SEC)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CheckUnavailable(f"ffmpeg could not run ({type(exc).__name__})") from exc
+    if completed.returncode != 0 and not completed.stderr:
+        raise CheckUnavailable("ffmpeg produced no analysis output")
+    return completed.stderr or ""
+
+
+_SILENCE_START = re.compile(r"silence_start:\s*(-?[0-9.]+)")
+_SILENCE_END = re.compile(r"silence_end:\s*(-?[0-9.]+)")
+_BLACK_RANGE = re.compile(
+    r"black_start:\s*(-?[0-9.]+)\s+black_end:\s*(-?[0-9.]+)\s+black_duration:\s*(-?[0-9.]+)"
+)
+_FREEZE_START = re.compile(r"freeze_start:\s*(-?[0-9.]+)")
+_FREEZE_END = re.compile(r"freeze_end:\s*(-?[0-9.]+)")
+_FREEZE_DURATION = re.compile(r"freeze_duration:\s*(-?[0-9.]+)")
+
+
+def parse_silences(stderr: str) -> list[tuple[float, float]]:
+    """``silencedetect`` stderr -> [(start, end)]; an unterminated silence runs to the end."""
+    ranges: list[tuple[float, float]] = []
+    pending: float | None = None
+    for line in stderr.splitlines():
+        start = _SILENCE_START.search(line)
+        if start:
+            pending = float(start.group(1))
+            continue
+        end = _SILENCE_END.search(line)
+        if end and pending is not None:
+            ranges.append((pending, float(end.group(1))))
+            pending = None
+    if pending is not None:
+        ranges.append((pending, float("inf")))
+    return ranges
+
+
+def parse_blacks(stderr: str) -> list[tuple[float, float, float]]:
+    """``blackdetect`` stderr -> [(start, end, duration)]."""
+    return [
+        (float(m.group(1)), float(m.group(2)), float(m.group(3)))
+        for m in _BLACK_RANGE.finditer(stderr or "")
+    ]
+
+
+def parse_freezes(stderr: str) -> list[tuple[float, float]]:
+    """``freezedetect`` stderr -> [(start, duration)]."""
+    ranges: list[tuple[float, float]] = []
+    start: float | None = None
+    duration: float | None = None
+    for line in stderr.splitlines():
+        found_start = _FREEZE_START.search(line)
+        if found_start:
+            start = float(found_start.group(1))
+            duration = None
+            continue
+        found_duration = _FREEZE_DURATION.search(line)
+        if found_duration:
+            duration = float(found_duration.group(1))
+            continue
+        found_end = _FREEZE_END.search(line)
+        if found_end and start is not None:
+            end = float(found_end.group(1))
+            length = duration if duration is not None else max(end - start, 0.0)
+            ranges.append((round(start, 3), round(length, 3)))
+            start = duration = None
+    if start is not None:
+        length = duration if duration is not None else 0.0
+        ranges.append((round(start, 3), round(length, 3)))
+    return ranges
+
+
+# --------------------------------------------------------------------------- #
+# audio: native-rate decode and hard clipping
+# --------------------------------------------------------------------------- #
+def decode_native_audio(video_path: str | Path, sample_rate: int, channels: int) -> np.ndarray:
+    """Decode the first audio stream at its NATIVE sample rate and channel count.
+
+    No ``-ar`` and no ``-ac``: the samples are what the file really holds, so a
+    clipped channel stays clipped and is never hidden by a mono downmix.
+    Returns a float32 array shaped (frames, channels).
+    """
+    command = [
+        FFMPEG_BIN, "-v", "error", "-i", str(video_path),
+        "-map", "0:a:0", "-acodec", "pcm_f32le", "-f", "f32le", "-",
+    ]
+    try:
+        completed = subprocess.run(command, capture_output=True, timeout=FILTER_TIMEOUT_SEC)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CheckUnavailable(f"ffmpeg could not decode the audio ({type(exc).__name__})") from exc
+    if completed.returncode != 0:
+        raise CheckUnavailable("ffmpeg could not decode the audio")
+    samples = np.frombuffer(completed.stdout, dtype="<f4")
+    if samples.size == 0:
+        raise CheckUnavailable("the audio stream decoded to no samples")
+    width = max(int(channels or 1), 1)
+    usable = (samples.size // width) * width
+    samples = samples[:usable]
+    return samples.reshape(-1, width)
+
+
+def clip_events(channel: np.ndarray, sample_rate: int, *,
+                plateau_min_samples: int = 3,
+                sample_abs: float = 0.999,
+                plateau_span: float = 0.002) -> list[tuple[float, int]]:
+    """Flat full-scale plateaus: >= N consecutive |x| >= sample_abs with max-min <= span.
+
+    One plateau is one clip event. Returns [(start_seconds, sample_count)].
+    """
+    if channel.size == 0 or sample_rate <= 0:
+        return []
+    hot = np.abs(channel) >= float(sample_abs)
+    if not bool(hot.any()):
+        return []
+    events: list[tuple[float, int]] = []
+    index = 0
+    total = int(hot.size)
+    while index < total:
+        if not hot[index]:
+            index += 1
+            continue
+        start = index
+        while index < total and hot[index]:
+            index += 1
+        run = channel[start:index]
+        if run.size < plateau_min_samples:
+            continue
+        if float(run.max()) - float(run.min()) <= float(plateau_span):
+            events.append((start / float(sample_rate), int(run.size)))
+    return events
+
+
+def channel_name(index: int, channels: int) -> str:
+    """The name the editor reads: left/right for stereo, a number otherwise."""
+    if channels <= 1:
+        return "the only channel"
+    if channels == 2:
+        return "left channel" if index == 0 else "right channel"
+    return f"channel {index + 1}"
+
+
+def measure_clipping(video_path: str | Path, thresholds: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Per-channel clip-event counts (the measurement the hard_clipping check and eval print)."""
+    values = thresholds or {}
+    media = probe_media(video_path)
+    if not media["has_audio"]:
+        raise CheckUnavailable("the file has no audio stream")
+    channels = media["channels"] or 1
+    sample_rate = media["sample_rate"]
+    if not sample_rate:
+        raise CheckUnavailable("ffprobe did not report the audio sample rate")
+    samples = decode_native_audio(video_path, sample_rate, channels)
+    per_channel = []
+    for index in range(samples.shape[1]):
+        events = clip_events(
+            samples[:, index], sample_rate,
+            plateau_min_samples=int(_number(values, "plateau_min_samples", 3)),
+            sample_abs=_number(values, "sample_abs", 0.999),
+            plateau_span=_number(values, "plateau_span", 0.002),
+        )
+        per_channel.append({
+            "channel": channel_name(index, samples.shape[1]),
+            "events": len(events),
+            "first_sec": round(events[0][0], 3) if events else None,
+            "event_seconds": [round(start, 3) for start, _count in events[:20]],
+        })
+    return {
+        "sample_rate": sample_rate,
+        "channels": int(samples.shape[1]),
+        "per_channel": per_channel,
+        "seconds": round(samples.shape[0] / float(sample_rate), 3),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# shared context: reuse the measurements the pipeline already made
+# --------------------------------------------------------------------------- #
+class _Context:
+    """Everything the checks need, measured at most once per run."""
+
+    def __init__(self, video_path: str | Path, artifacts: dict[str, Any] | None,
+                 config: dict[str, Any]):
+        self.video_path = str(video_path)
+        self.artifacts = artifacts or {}
+        self.config = config
+        self._media: dict[str, Any] | None = None
+
+    @property
+    def media(self) -> dict[str, Any]:
+        if self._media is None:
+            self._media = probe_media(self.video_path)
+        return self._media
+
+    @property
+    def duration(self) -> float | None:
+        """The preprocessor's duration first (already measured), then ffprobe."""
+        for source in (
+            (self.artifacts.get("preprocessor") or {}).get("duration_sec"),
+            (self.artifacts.get("quality") or {}).get("duration"),
+        ):
+            number = _to_float(source)
+            if number and number > 0:
+                return number
+        number = _to_float(self.media.get("duration"))
+        return number if number and number > 0 else None
+
+    def quality_metric(self, metric_id: str) -> dict[str, Any] | None:
+        metrics = (self.artifacts.get("quality") or {}).get("metrics") or []
+        for metric in metrics:
+            if isinstance(metric, dict) and metric.get("id") == metric_id:
+                return metric
+        return None
+
+    def audio_loudness(self) -> dict[str, Any]:
+        loudness = (self.artifacts.get("audio") or {}).get("loudness")
+        return loudness if isinstance(loudness, dict) else {}
+
+    def entry(self, check_id: str) -> dict[str, Any]:
+        return check_config(check_id, self.config)
+
+    def ignore_windows(self) -> tuple[float, float]:
+        intro = _number(self.config, "intro_ignore_sec", 1.0)
+        outro = _number(self.config, "outro_ignore_sec", 3.0)
+        return max(intro, 0.0), max(outro, 0.0)
+
+
+def _overlap(start: float, end: float, low: float, high: float) -> float:
+    """Seconds of [start, end] inside [low, high]."""
+    return max(0.0, min(end, high) - max(start, low))
+
+
+# --------------------------------------------------------------------------- #
+# 1-2. audio: hard clipping and true peak
+# --------------------------------------------------------------------------- #
+def check_hard_clipping(context: _Context) -> list[dict[str, Any]]:
+    """5+ flat full-scale plateaus on one channel is a defect; the channel is named."""
+    entry = context.entry("hard_clipping")
+    values = _thresholds(entry)
+    min_events = int(_number(values, "min_events", 5))
+    measured = measure_clipping(context.video_path, values)
+    issues: list[dict[str, Any]] = []
+    for row in measured["per_channel"]:
+        if row["events"] < min_events:
+            continue
+        issues.append(_candidate(
+            "hard_clipping", entry,
+            f"The {row['channel']} has {row['events']} hard-clipped plateaus "
+            f"({min_events} or more is a defect), the first at {row['first_sec']:.1f} s.",
+            {
+                "channel": row["channel"],
+                "events": row["events"],
+                "min_events": min_events,
+                "first_sec": row["first_sec"],
+                "sample_rate": measured["sample_rate"],
+                "channels": measured["channels"],
+            },
+            category="audio",
+            timestamp_start=row["first_sec"],
+        ))
+    return issues
+
+
+def check_true_peak_headroom(context: _Context) -> list[dict[str, Any]]:
+    """True peak above +1.0 dBTP (EBU R128, separate from hard clipping)."""
+    entry = context.entry("true_peak_headroom")
+    ceiling = _number(_thresholds(entry), "max_dbtp", 1.0)
+    peak = _to_float(context.audio_loudness().get("true_peak_dbtp"))
+    if peak is None:
+        raise CheckUnavailable("the true peak was not measured")
+    if peak <= ceiling:
+        return []
+    return [_candidate(
+        "true_peak_headroom", entry,
+        f"The true peak is {peak:+.1f} dBTP, above the {ceiling:+.1f} dBTP ceiling.",
+        {"true_peak_dbtp": peak, "max_dbtp": ceiling},
+        category="audio",
+    )]
+
+
+def check_loudness_range(context: _Context) -> list[dict[str, Any]]:
+    """Integrated loudness outside the delivery range."""
+    entry = context.entry("loudness_range")
+    values = _thresholds(entry)
+    low = _number(values, "min_lufs", -17.0)
+    high = _number(values, "max_lufs", -11.0)
+    lufs = _to_float(context.audio_loudness().get("lufs_integrated"))
+    if lufs is None:
+        raise CheckUnavailable("integrated loudness was not measured")
+    if low <= lufs <= high:
+        return []
+    side = "below" if lufs < low else "above"
+    return [_candidate(
+        "loudness_range", entry,
+        f"Integrated loudness is {lufs:.1f} LUFS, {side} the {low:.0f} to {high:.0f} LUFS range.",
+        {"lufs_integrated": lufs, "min_lufs": low, "max_lufs": high},
+        category="audio",
+    )]
+
+
+def check_silence(context: _Context) -> list[dict[str, Any]]:
+    """Silence of 2 s or more, ignoring the intro and the outro (config)."""
+    entry = context.entry("silence")
+    values = _thresholds(entry)
+    min_seconds = _number(values, "min_seconds", 2.0)
+    noise = _number(values, "noise_db", -35)
+    duration = context.duration
+    if not context.media["has_audio"]:
+        raise CheckUnavailable("the file has no audio stream")
+    stderr = _filter_stderr(context.video_path, [
+        "-af", f"silencedetect=noise={noise:g}dB:d={min_seconds:g}", "-vn",
+    ])
+    intro, outro = context.ignore_windows()
+    issues: list[dict[str, Any]] = []
+    for start, end in parse_silences(stderr):
+        if math.isinf(end):
+            if duration is None:
+                continue
+            end = duration
+        if duration is not None:
+            end = min(end, duration)
+        keep_from = intro
+        keep_to = max(duration - outro, intro) if duration is not None else end
+        if _overlap(start, end, keep_from, keep_to) < min_seconds:
+            continue
+        length = end - start
+        issues.append(_candidate(
+            "silence", entry,
+            f"There is {length:.1f} s of silence from {start:.1f} s to {end:.1f} s "
+            f"({min_seconds:.1f} s or more at {noise:g} dB is flagged, "
+            f"ignoring the first {intro:.1f} s and the last {outro:.1f} s).",
+            {
+                "start_sec": round(start, 3),
+                "end_sec": round(end, 3),
+                "seconds": round(length, 3),
+                "min_seconds": min_seconds,
+                "noise_db": noise,
+                "intro_ignore_sec": intro,
+                "outro_ignore_sec": outro,
+            },
+            category="audio",
+            timestamp_start=round(start, 3),
+            timestamp_end=round(end, 3),
+        ))
+    return issues
+
+
+def check_stream_length_mismatch(context: _Context) -> list[dict[str, Any]]:
+    """|audio - video| over 0.5 s; a missing audio stream only when audio is required."""
+    entry = context.entry("stream_length_mismatch")
+    max_diff = _number(_thresholds(entry), "max_diff_sec", 0.5)
+    media = context.media
+    if not media["has_audio"]:
+        if not bool(context.config.get("audio_required", False)):
+            return []
+        required_entry = {**entry, "severity": "must_fix"}
+        return [_candidate(
+            "stream_length_mismatch", required_entry,
+            "The file has no audio stream and audio is required for this delivery.",
+            {"has_audio": False, "audio_required": True},
+            title="Audio track is missing",
+            category="audio",
+        )]
+    audio_seconds = media["audio_duration"]
+    video_seconds = media["video_duration"] or media["duration"]
+    if not audio_seconds or not video_seconds:
+        raise CheckUnavailable("ffprobe did not report both stream lengths")
+    difference = abs(audio_seconds - video_seconds)
+    if difference <= max_diff:
+        return []
+    return [_candidate(
+        "stream_length_mismatch", entry,
+        f"The audio is {audio_seconds:.1f} s and the video {video_seconds:.1f} s, "
+        f"a {difference:.1f} s difference (over the {max_diff:.1f} s limit).",
+        {
+            "audio_duration": round(audio_seconds, 3),
+            "video_duration": round(video_seconds, 3),
+            "difference": round(difference, 3),
+            "max_diff_sec": max_diff,
+        },
+        category="audio",
+    )]
+
+
+# --------------------------------------------------------------------------- #
+# 3-6. video: black, freeze, aspect, resolution
+# --------------------------------------------------------------------------- #
+def check_black_frames(context: _Context) -> list[dict[str, Any]]:
+    """Black of 1.0 s or more is a defect; shorter fades are ignored by blackdetect."""
+    entry = context.entry("black_frames")
+    values = _thresholds(entry)
+    min_seconds = _number(values, "min_seconds", 1.0)
+    detect_seconds = _number(values, "detect_seconds", 0.5)
+    pic_th = _number(values, "pic_th", 0.98)
+    stderr = _filter_stderr(context.video_path, [
+        "-vf", f"blackdetect=d={detect_seconds:g}:pic_th={pic_th:g}", "-an",
+    ])
+    issues: list[dict[str, Any]] = []
+    for start, end, length in parse_blacks(stderr):
+        if length < min_seconds:
+            continue
+        issues.append(_candidate(
+            "black_frames", entry,
+            f"Black frames run from {start:.1f} s to {end:.1f} s ({length:.1f} s), "
+            f"over the {min_seconds:.1f} s limit.",
+            {
+                "start_sec": round(start, 3),
+                "end_sec": round(end, 3),
+                "seconds": round(length, 3),
+                "min_seconds": min_seconds,
+            },
+            timestamp_start=round(start, 3),
+            timestamp_end=round(end, 3),
+        ))
+    return issues
+
+
+def check_freeze_frames(context: _Context) -> list[dict[str, Any]]:
+    """A frozen picture of 2.0 s or more, ignoring the first and last 3.0 s."""
+    entry = context.entry("freeze_frames")
+    values = _thresholds(entry)
+    min_seconds = _number(values, "min_seconds", 2.0)
+    noise = _number(values, "noise_db", -60)
+    duration = context.duration
+    stderr = _filter_stderr(context.video_path, [
+        "-vf", f"freezedetect=n={noise:g}dB:d={min_seconds:g}", "-an",
+    ])
+    intro, outro = context.ignore_windows()
+    issues: list[dict[str, Any]] = []
+    for start, length in parse_freezes(stderr):
+        if length < min_seconds:
+            continue
+        end = start + length
+        keep_from = intro if intro >= 0 else 0.0
+        keep_to = max(duration - outro, keep_from) if duration is not None else end
+        if _overlap(start, end, keep_from, keep_to) < min_seconds:
+            continue
+        issues.append(_candidate(
+            "freeze_frames", entry,
+            f"The picture is frozen from {start:.1f} s to {end:.1f} s ({length:.1f} s), "
+            f"over the {min_seconds:.1f} s limit (the first and last 3.0 s are ignored).",
+            {
+                "start_sec": round(start, 3),
+                "end_sec": round(end, 3),
+                "seconds": round(length, 3),
+                "min_seconds": min_seconds,
+                "noise_db": noise,
+            },
+            timestamp_start=round(start, 3),
+            timestamp_end=round(end, 3),
+        ))
+    return issues
+
+
+def _parse_ratio(text: Any) -> float | None:
+    match = re.match(r"^\s*(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)\s*$", str(text or ""))
+    if not match:
+        return None
+    width, height = float(match.group(1)), float(match.group(2))
+    if width <= 0 or height <= 0:
+        return None
+    return width / height
+
+
+def check_aspect_ratio(context: _Context) -> list[dict[str, Any]]:
+    """Not one of the expected aspect ratios (default 9:16) within 2%."""
+    entry = context.entry("aspect_ratio")
+    values = _thresholds(entry)
+    expected = values.get("expected_aspect_ratios") or ["9:16"]
+    tolerance = _number(values, "tolerance", 0.02)
+    width, height = context.media["width"], context.media["height"]
+    if not width or not height:
+        raise CheckUnavailable("ffprobe did not report the frame size")
+    actual = width / height
+    targets = [ratio for ratio in (_parse_ratio(item) for item in expected) if ratio]
+    if not targets:
+        raise CheckUnavailable("no usable expected_aspect_ratios in qc_thresholds.json")
+    if any(abs(actual - target) <= target * tolerance for target in targets):
+        return []
+    names = ", ".join(str(item) for item in expected)
+    return [_candidate(
+        "aspect_ratio", entry,
+        f"The frame is {width}x{height} ({actual:.2f}:1), not the expected {names} "
+        f"within {tolerance * 100:.0f}%.",
+        {
+            "width": width,
+            "height": height,
+            "actual_ratio": round(actual, 4),
+            "expected_aspect_ratios": list(expected),
+            "tolerance": tolerance,
+        },
+    )]
+
+
+def check_resolution(context: _Context) -> list[dict[str, Any]]:
+    """Width under the minimum (default 720 px)."""
+    entry = context.entry("resolution")
+    min_width = int(_number(_thresholds(entry), "min_width", 720))
+    width = context.media["width"]
+    if not width:
+        raise CheckUnavailable("ffprobe did not report the frame width")
+    if width >= min_width:
+        return []
+    return [_candidate(
+        "resolution", entry,
+        f"The video is {width} px wide, under the {min_width} px minimum.",
+        {"width": width, "height": context.media["height"], "min_width": min_width},
+    )]
+
+
+# --------------------------------------------------------------------------- #
+# 7-9. quality-derived checks (reuse artifacts.quality: no recompute)
+# --------------------------------------------------------------------------- #
+def check_sustained_soft(context: _Context) -> list[dict[str, Any]]:
+    """Soft-footage coverage at or above 70% (the existing sharpness measurement)."""
+    entry = context.entry("sustained_soft")
+    min_coverage = _number(_thresholds(entry), "min_coverage", 0.70)
+    metric = context.quality_metric("sharpness")
+    if metric is None:
+        raise CheckUnavailable("the sharpness measurement is missing")
+    coverage = _to_float(metric.get("value"))
+    if coverage is None:
+        raise CheckUnavailable(
+            "the sharpness measurement has no value "
+            f"({metric.get('detail') or 'not measured'})"
+        )
+    if coverage < min_coverage:
+        return []
+    return [_candidate(
+        "sustained_soft", entry,
+        f"The picture is soft for {coverage * 100:.0f}% of the video, "
+        f"at or above the {min_coverage * 100:.0f}% limit.",
+        {
+            "soft_coverage": round(coverage, 3),
+            "min_coverage": min_coverage,
+            "detail": str(metric.get("detail") or ""),
+        },
+    )]
+
+
+def check_stutter(context: _Context) -> list[dict[str, Any]]:
+    """Repeated frames above 15%, counting only moving windows outside the first/last 3 s."""
+    entry = context.entry("stutter")
+    values = _thresholds(entry)
+    max_fraction = _number(values, "max_repeat_fraction", 0.15)
+    head = _number(values, "ignore_head_sec", 3.0)
+    tail = _number(values, "ignore_tail_sec", 3.0)
+    metric = context.quality_metric("frame_rate")
+    if metric is None:
+        raise CheckUnavailable("the frame-rate measurement is missing")
+    duration = context.duration
+    fraction = _to_float(metric.get("value"))
+    pairs = repeats = windows_kept = 0
+    windows = metric.get("moving_windows")
+    if isinstance(windows, list) and windows and duration:
+        for window in windows:
+            if not isinstance(window, dict):
+                continue
+            start = _to_float(window.get("start"))
+            end = _to_float(window.get("end"))
+            if start is None or end is None:
+                continue
+            if start < head or end > duration - tail:
+                continue
+            windows_kept += 1
+            pairs += int(_to_float(window.get("pairs")) or 0)
+            repeats += int(_to_float(window.get("repeats")) or 0)
+        if pairs:
+            fraction = repeats / pairs
+    if fraction is None:
+        raise CheckUnavailable(
+            "the frame-rate measurement has no value "
+            f"({metric.get('detail') or 'not measured'})"
+        )
+    if fraction <= max_fraction:
+        return []
+    return [_candidate(
+        "stutter", entry,
+        f"{fraction * 100:.0f}% of the frame pairs are repeats, above the "
+        f"{max_fraction * 100:.0f}% limit (the first {head:.1f} s and last {tail:.1f} s are ignored).",
+        {
+            "repeat_fraction": round(fraction, 4),
+            "max_repeat_fraction": max_fraction,
+            "ignore_head_sec": head,
+            "ignore_tail_sec": tail,
+            "windows_counted": windows_kept,
+            "pairs_counted": pairs,
+            "repeats_counted": repeats,
+            "detail": str(metric.get("detail") or ""),
+        },
+    )]
+
+
+def check_duration_limit(context: _Context, platforms: list[str] | None = None) -> list[dict[str, Any]]:
+    """Per-platform maximum duration. Disabled and null limits in the config."""
+    entry = context.entry("duration_limit")
+    limits = _thresholds(entry).get("limits")
+    if not isinstance(limits, dict) or not limits:
+        return []
+    duration = context.duration
+    if duration is None:
+        raise CheckUnavailable("the video duration was not measured")
+    issues: list[dict[str, Any]] = []
+    for platform in (platforms or list(limits)):
+        limit = _to_float(limits.get(platform))
+        if not limit or duration <= limit:
+            continue
+        issues.append(_candidate(
+            "duration_limit", entry,
+            f"The video is {duration:.1f} s, longer than the {limit:.0f} s {platform} limit.",
+            {"platform": platform, "duration_sec": round(duration, 3), "limit_sec": limit},
+            category="content",
+        ))
+    return issues
+
+
+CHECK_FUNCTIONS = {
+    "hard_clipping": check_hard_clipping,
+    "true_peak_headroom": check_true_peak_headroom,
+    "loudness_range": check_loudness_range,
+    "silence": check_silence,
+    "stream_length_mismatch": check_stream_length_mismatch,
+    "black_frames": check_black_frames,
+    "freeze_frames": check_freeze_frames,
+    "aspect_ratio": check_aspect_ratio,
+    "resolution": check_resolution,
+    "sustained_soft": check_sustained_soft,
+    "stutter": check_stutter,
+    "duration_limit": check_duration_limit,
+}
+
+
+# --------------------------------------------------------------------------- #
+# the entry point
+# --------------------------------------------------------------------------- #
+def _warning(check_id: str | None, message: str) -> dict[str, Any]:
+    return {
+        "agent": "qc_checks",
+        "stage": "qc_checks",
+        "check_id": check_id,
+        "warning_type": UNAVAILABLE_WARNING,
+        "message": message,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+    }
+
+
+def run_qc_checks(
+    video_path: str | Path,
+    artifacts: dict[str, Any] | None = None,
+    platforms: list[str] | None = None,
+) -> dict[str, Any]:
+    """Run every enabled check and return candidates, warnings and the per-check status.
+
+    Never raises and never fails the job: a check that cannot measure adds the
+    warning ``qc_check_unavailable`` (not a ``*_failure`` type) and is skipped.
+
+    Returns:
+        {
+          "candidates": [ ... ],       # only issue_gate may turn these into issues
+          "warnings":   [ {agent, stage, check_id, warning_type, message, timestamp} ],
+          "checks":     {check_id: "measured" | "unavailable" | "disabled"},
+          "seconds":    float,
+        }
+    """
+    started = time.perf_counter()
+    result: dict[str, Any] = {
+        "candidates": [],
+        "warnings": [],
+        "checks": {},
+        "seconds": 0.0,
+    }
+    try:
+        config = load_thresholds()
+    except (OSError, ValueError) as exc:
+        # No rules, no complaints: every check is unavailable, nothing is invented.
+        result["warnings"].append(_warning(
+            None,
+            f"qc_thresholds.json could not be read ({type(exc).__name__}); no QC check ran.",
+        ))
+        result["seconds"] = round(time.perf_counter() - started, 3)
+        return result
+
+    context = _Context(video_path, artifacts, config)
+    candidates: list[dict[str, Any]] = []
+    for check_id in CHECK_ORDER:
+        entry = (config.get("checks") or {}).get(check_id)
+        if not isinstance(entry, dict) or not entry.get("enabled"):
+            result["checks"][check_id] = "disabled"
+            continue
+        function = CHECK_FUNCTIONS.get(check_id)
+        if function is None:
+            result["checks"][check_id] = "unavailable"
+            result["warnings"].append(_warning(check_id, f"{check_id} has no implementation."))
+            continue
+        try:
+            if check_id == "duration_limit":
+                found = function(context, platforms)
+            else:
+                found = function(context)
+        except CheckUnavailable as exc:
+            result["checks"][check_id] = "unavailable"
+            result["warnings"].append(_warning(check_id, f"{check_id} could not run: {exc}"))
+            continue
+        except Exception as exc:  # noqa: BLE001 - a check must never fail the job
+            logger.warning("QC check %s failed: %s: %s", check_id, type(exc).__name__, exc)
+            result["checks"][check_id] = "unavailable"
+            result["warnings"].append(_warning(
+                check_id, f"{check_id} could not run ({type(exc).__name__}).",
+            ))
+            continue
+        result["checks"][check_id] = "measured"
+        candidates.extend(found)
+
+    result["candidates"] = candidates
+    result["seconds"] = round(time.perf_counter() - started, 3)
+    logger.info(
+        "QC checks: candidates=%d warnings=%d seconds=%.2f",
+        len(candidates), len(result["warnings"]), result["seconds"],
+    )
+    return result
+
+
+
+
+
+
+
+
+

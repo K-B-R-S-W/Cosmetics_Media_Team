@@ -40,13 +40,16 @@ from typing import Any
 
 from design_tokens.tokens import COLORS  # single source of truth, per design/06
 from fpdf import FPDF
+from preprocessor.issue_gate import approved_issues
 
 logger = logging.getLogger(__name__)
 
+# P5 STEP 3: display labels only. must_fix shows as "FIX", recommended as
+# "CHECK"; strategic is not shown at all. The stored severity values and the
+# database are unchanged.
 SEVERITY_LABELS = {
-    "must_fix": "MUST FIX",
-    "recommended": "RECOMMENDED IMPROVEMENT",
-    "strategic": "STRATEGIC SUGGESTION",
+    "must_fix": "FIX",
+    "recommended": "CHECK",
 }
 
 
@@ -250,9 +253,12 @@ def first_sentence(value: Any) -> str:
 
 
 def _finding_items(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
-    qc = artifacts.get("findings") if isinstance(artifacts.get("findings"), dict) else {}
-    items = qc.get("items") or qc.get("findings") or []
-    return [item for item in items if isinstance(item, dict)]
+    """P5 STEP 3: only gate-approved QC issues, and strategic is never shown."""
+    items = approved_issues(artifacts)
+    return [
+        item for item in items
+        if isinstance(item, dict) and str(item.get("severity") or "").upper() != "STRATEGIC"
+    ]
 
 
 def _severity_label(value: Any) -> str:
@@ -315,7 +321,8 @@ def build_pdf_sections(
     sections.append({
         "kind": "section",
         "heading": f"Issues found ({len(findings)})",
-        "lines": issue_lines or ["No issues found."],
+        # P5 STEP 3: the same sentence the Analyzer shows.
+        "lines": issue_lines or ["No actionable QC issues detected."],
     })
     return sections
 

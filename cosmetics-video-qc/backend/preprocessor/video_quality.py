@@ -581,14 +581,25 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
 
 def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     pairs = repeats = moving = 0
+    moving_windows: list[dict[str, Any]] = []
     for window in scan.windows:
         if not window.pair_diffs:
             continue
         if float(np.median(window.pair_diffs)) < MOVING_DIFF_MIN:
             continue  # a still window says nothing about repeated frames
         moving += 1
-        pairs += len(window.pair_diffs)
-        repeats += sum(1 for diff in window.pair_diffs if diff < REPEAT_DIFF_MAX)
+        window_pairs = len(window.pair_diffs)
+        window_repeats = sum(1 for diff in window.pair_diffs if diff < REPEAT_DIFF_MAX)
+        pairs += window_pairs
+        repeats += window_repeats
+        # P5 Part 1: the stutter check needs the per-window numbers so it can skip
+        # the first and last seconds. Same scan, no extra decode.
+        moving_windows.append({
+            "start": round(float(window.start), 3),
+            "end": round(float(window.end), 3),
+            "pairs": window_pairs,
+            "repeats": window_repeats,
+        })
     if not pairs:
         return _row(
             "frame_rate", "Frame rate", "of the pairs",
@@ -606,7 +617,10 @@ def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"{repeats} of {pairs} frame pairs are repeats"
         f" in {moving} moving window(s)"
     )
-    return _row("frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail)
+    row = _row("frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail)
+    row["moving_windows"] = moving_windows
+    return row
+
 
 
 def _window_shake(window: _WindowSamples, fps: float) -> float | None:
