@@ -12,11 +12,10 @@ import {
 
 const EMPTY_KEYS = {
   gemini: {
-    GEMINI_API_KEY_1: "",
-    GEMINI_API_KEY_2: "",
-    GEMINI_API_KEY_3: "",
-    GEMINI_API_KEY_4: "",
-    GEMINI_API_KEY_5: "",
+    GEMINI_API_KEY_VIDEO: "",
+  },
+  openrouter: {
+    OPENROUTER_API_KEY: "",
   },
   supabase: {
     SUPABASE_URL: "",
@@ -87,7 +86,6 @@ export default function SettingsPage() {
   const [costError, setCostError] = useState(null);
   const importFileRef = useRef(null);
 
-  const [selectedGeminiSlot, setSelectedGeminiSlot] = useState("GEMINI_API_KEY_1");
   const [revealed, setRevealed] = useState({});
 
   const [settingsData, setSettingsData] = useState({
@@ -110,7 +108,7 @@ export default function SettingsPage() {
       monthlyBudgetCeiling: 50.0,
       primaryVisionModel: "gemini-3.1-pro-preview",
       transcriptionProvider: "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
-      fallbackPolicy: "Round-robin next account in pool (1..5)",
+      fallbackPolicy: "Single GEMINI_API_KEY_VIDEO, retried with backoff",
     },
   });
 
@@ -203,6 +201,7 @@ export default function SettingsPage() {
       if (data.unlocked) {
         setKeysData({
           gemini: { ...EMPTY_KEYS.gemini, ...data.gemini },
+          openrouter: { ...EMPTY_KEYS.openrouter, ...data.openrouter },
           acrcloud: { ...EMPTY_KEYS.acrcloud, ...data.acrcloud },
           facepp: { ...EMPTY_KEYS.facepp, ...data.facepp },
           rapidapi: { ...EMPTY_KEYS.rapidapi, ...data.rapidapi },
@@ -1012,79 +1011,25 @@ export default function SettingsPage() {
                   }}
                 >
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                        GEMINI MULTI-ACCOUNT POOL
-                      </label>
-                      <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
-                        {Object.values(keysData.gemini).filter(Boolean).length}/5 Configured
-                      </span>
-                    </div>
-                    <select
-                      value={selectedGeminiSlot}
-                      onChange={(e) => setSelectedGeminiSlot(e.target.value)}
-                      style={{
-                        padding: "6px 12px",
-                        borderRadius: "6px",
-                        background: "rgba(0,0,0,0.4)",
-                        border: "1px solid var(--border-subtle)",
-                        color: "#fff",
-                        fontSize: "12px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <option value="GEMINI_API_KEY_1">Account 1 (Primary)</option>
-                      <option value="GEMINI_API_KEY_2">Account 2 (Fallback)</option>
-                      <option value="GEMINI_API_KEY_3">Account 3 (Fallback)</option>
-                      <option value="GEMINI_API_KEY_4">Account 4 (Fallback)</option>
-                      <option value="GEMINI_API_KEY_5">Account 5 (Fallback)</option>
-                    </select>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      GEMINI API KEY (VIDEO STAGES)
+                    </label>
+                    <span style={{ fontSize: "11px", color: keysData.gemini.GEMINI_API_KEY_VIDEO ? "#10b981" : "var(--text-muted)", fontWeight: "600" }}>
+                      {keysData.gemini.GEMINI_API_KEY_VIDEO ? "Configured" : "Not configured"}
+                    </span>
                   </div>
-
-                  <div style={{ display: "flex", gap: "6px", marginBottom: "12px" }}>
-                    {[1, 2, 3, 4, 5].map((idx) => {
-                      const keyName = `GEMINI_API_KEY_${idx}`;
-                      const hasKey = Boolean(keysData.gemini[keyName]);
-                      const isSelected = selectedGeminiSlot === keyName;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSelectedGeminiSlot(keyName)}
-                          style={{
-                            padding: "4px 8px",
-                            borderRadius: "4px",
-                            fontSize: "11px",
-                            background: isSelected ? "rgba(56, 189, 248, 0.15)" : "rgba(255, 255, 255, 0.03)",
-                            border: isSelected ? "1px solid #38bdf8" : "1px solid var(--border-subtle)",
-                            color: isSelected ? "#38bdf8" : "var(--text-muted)",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "5px",
-                          }}
-                        >
-                          <span
-                            style={{
-                              width: "6px",
-                              height: "6px",
-                              borderRadius: "50%",
-                              background: hasKey ? "#10b981" : "#6b7280",
-                            }}
-                          />
-                          Slot {idx}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p style={{ margin: "0 0 12px", fontSize: "11px", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                    One key for every video-analysis stage (vision, events, judge, transcription, embeddings and on-screen text).
+                    The old 1..5 account pool is gone.
+                  </p>
 
                   <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                     <input
-                      type={revealed[selectedGeminiSlot] ? "text" : "password"}
-                      value={keysData.gemini[selectedGeminiSlot] || ""}
-                      onChange={(e) => updateKeyField("gemini", selectedGeminiSlot, e.target.value)}
-                      placeholder={`Enter ${selectedGeminiSlot}`}
+                      type={revealed.GEMINI_API_KEY_VIDEO ? "text" : "password"}
+                      value={keysData.gemini.GEMINI_API_KEY_VIDEO || ""}
+                      onChange={(e) => updateKeyField("gemini", "GEMINI_API_KEY_VIDEO", e.target.value)}
+                      placeholder="Enter GEMINI_API_KEY_VIDEO"
                       style={{
                         width: "100%",
                         padding: "12px 42px 12px 14px",
@@ -1093,12 +1038,12 @@ export default function SettingsPage() {
                         border: "1px solid var(--border-subtle)",
                         color: "#fff",
                         fontSize: "13px",
-                        fontFamily: revealed[selectedGeminiSlot] ? "var(--font-mono)" : "inherit",
+                        fontFamily: revealed.GEMINI_API_KEY_VIDEO ? "var(--font-mono)" : "inherit",
                       }}
                     />
                     <button
                       type="button"
-                      onClick={() => toggleReveal(selectedGeminiSlot)}
+                      onClick={() => toggleReveal("GEMINI_API_KEY_VIDEO")}
                       style={{
                         position: "absolute",
                         right: "12px",
@@ -1111,7 +1056,55 @@ export default function SettingsPage() {
                         padding: "4px",
                       }}
                     >
-                      {revealed[selectedGeminiSlot] ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {revealed.GEMINI_API_KEY_VIDEO ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      OPENROUTER (ADS & REPORTING)
+                    </label>
+                    <span style={{ fontSize: "11px", color: keysData.openrouter?.OPENROUTER_API_KEY ? "#10b981" : "var(--text-muted)", fontWeight: "600" }}>
+                      {keysData.openrouter?.OPENROUTER_API_KEY ? "Configured" : "Not configured"}
+                    </span>
+                  </div>
+                  <p style={{ margin: "0 0 12px", fontSize: "11px", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                    Competitor ad analysis and reporting only. The configured model is text-only; Gemini is never used here.
+                  </p>
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <input
+                      type={revealed.OPENROUTER_API_KEY ? "text" : "password"}
+                      value={keysData.openrouter?.OPENROUTER_API_KEY || ""}
+                      onChange={(e) => updateKeyField("openrouter", "OPENROUTER_API_KEY", e.target.value)}
+                      placeholder="Enter OPENROUTER_API_KEY"
+                      style={{
+                        width: "100%",
+                        padding: "12px 42px 12px 14px",
+                        borderRadius: "8px",
+                        background: "rgba(0,0,0,0.3)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "13px",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleReveal("OPENROUTER_API_KEY")}
+                      style={{
+                        position: "absolute",
+                        right: "12px",
+                        background: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        padding: "4px",
+                      }}
+                    >
+                      {revealed.OPENROUTER_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
                 </div>

@@ -42,7 +42,7 @@ def _pool():
 def test_upload_video_waits_until_active(tmp_path):
     path = _video_file(tmp_path)
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()), \
+         patch("agents.base.GEMINI_KEY", _pool()), \
          patch("agents.base.time.sleep"):
         client = client_cls.return_value
         client.files.upload.return_value = _file("files/abc", types.FileState.PROCESSING)
@@ -60,7 +60,7 @@ def test_upload_video_waits_until_active(tmp_path):
 def test_upload_video_raises_when_gemini_reports_failed(tmp_path):
     path = _video_file(tmp_path)
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()):
+         patch("agents.base.GEMINI_KEY", _pool()):
         client = client_cls.return_value
         client.files.upload.return_value = _file("files/abc", types.FileState.FAILED)
 
@@ -71,7 +71,7 @@ def test_upload_video_raises_when_gemini_reports_failed(tmp_path):
 def test_upload_video_times_out(tmp_path):
     path = _video_file(tmp_path)
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()), \
+         patch("agents.base.GEMINI_KEY", _pool()), \
          patch("agents.base.time.sleep"), \
          patch("agents.base.time.monotonic", side_effect=[0.0, 1.0, 10_000.0]):
         client = client_cls.return_value
@@ -85,7 +85,7 @@ def test_upload_video_times_out(tmp_path):
 def test_delete_video_calls_files_delete():
     ref = _file("files/abc", types.FileState.ACTIVE)
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()):
+         patch("agents.base.GEMINI_KEY", _pool()):
         assert delete_video(ref) is True
     client_cls.return_value.files.delete.assert_called_once_with(name="files/abc")
 
@@ -93,7 +93,7 @@ def test_delete_video_calls_files_delete():
 def test_delete_video_never_raises():
     ref = _file("files/abc", types.FileState.ACTIVE)
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()):
+         patch("agents.base.GEMINI_KEY", _pool()):
         client_cls.return_value.files.delete.side_effect = RuntimeError("boom")
         assert delete_video(ref) is False
 
@@ -127,7 +127,7 @@ def test_call_gemini_puts_the_video_first(monkeypatch):
     monkeypatch.delenv("GEMINI_VIDEO_FPS", raising=False)
     part = video_part(_file("files/abc", types.FileState.ACTIVE))
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()):
+         patch("agents.base.GEMINI_KEY", _pool()):
         client = client_cls.return_value
         response = MagicMock()
         response.text = json.dumps({"ok": True})
@@ -143,7 +143,7 @@ def test_call_gemini_puts_the_video_first(monkeypatch):
 
 def test_call_gemini_without_video_keeps_prompt_first():
     with patch("agents.base.genai.Client") as client_cls, \
-         patch("agents.base.GEMINI_POOL", _pool()):
+         patch("agents.base.GEMINI_KEY", _pool()):
         client = client_cls.return_value
         response = MagicMock()
         response.text = json.dumps({"ok": True})

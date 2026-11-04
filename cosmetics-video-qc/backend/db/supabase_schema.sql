@@ -991,4 +991,11 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'compl
 -- the PDF was not generated (an old report, or a "pdf_unavailable" warning).
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS pdf_key TEXT;
 
+-- ------------------------------------------------------------------------------
+-- 15. Usage stage tag (P4.1)
+-- ------------------------------------------------------------------------------
+-- Which caller spent the tokens, for example "ads_report". The video stages leave
+-- it NULL (their job_id identifies them). Additive and idempotent.
+ALTER TABLE usage_events ADD COLUMN IF NOT EXISTS stage TEXT;
+
 COMMIT;

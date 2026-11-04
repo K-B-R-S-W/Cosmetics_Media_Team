@@ -34,7 +34,7 @@ from google import genai
 from google.genai import types
 
 from agents.base import GeminiExhaustedError, _looks_like_rate_limit, resolve_model
-from config.api_keys import GEMINI_POOL
+from config.api_keys import GEMINI_KEY
 
 COSMETICS_PROMPT_HINT = (
     "Cosmetics.lk beauty review: skincare, makeup, serum, cleanser, Anua, Cerave, "
@@ -137,7 +137,7 @@ def _audio_part(client, audio_path: str) -> tuple[types.Part, str | None]:
 
 
 def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
-    """Transcribe with Gemini. Raises GeminiExhaustedError when every key is out of quota."""
+    """Transcribe with Gemini. Raises GeminiExhaustedError when the key is out of quota."""
     if not Path(audio_path).exists():
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
@@ -148,10 +148,10 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
         prompt += f"\nThe audio is mostly {language_hint}."
 
     last_error = None
-    attempts = max(2, len(GEMINI_POOL.keys) * 2)
+    attempts = 3  # one key (GEMINI_API_KEY_VIDEO): three tries total
 
     for _ in range(attempts):
-        key = GEMINI_POOL.get_key()
+        key = GEMINI_KEY.get_key()
         uploaded_name = None
         try:
             client = genai.Client(api_key=key)
@@ -188,7 +188,7 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
             continue
         except Exception as exc:
             if _looks_like_rate_limit(str(exc)):
-                GEMINI_POOL.mark_rate_limited(key)
+                GEMINI_KEY.mark_rate_limited(key)
             else:
                 time.sleep(1)
             last_error = exc
@@ -201,7 +201,7 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
                     pass
 
     raise GeminiExhaustedError(
-        f"All {len(GEMINI_POOL.keys)} Gemini accounts failed or are out of quota for transcription. "
+        f"Transcription failed for {GEMINI_KEY.variable} (out of quota or repeated errors). "
         f"Last error: {last_error}"
     )
 

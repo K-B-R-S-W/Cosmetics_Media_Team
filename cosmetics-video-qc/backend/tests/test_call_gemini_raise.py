@@ -9,6 +9,16 @@ from agents.base import (
     resolve_model,
     set_usage_sink,
 )
+from config.api_keys import GEMINI_KEY
+
+
+@pytest.fixture(autouse=True)
+def _video_key(monkeypatch):
+    """P4.1: the single GEMINI_API_KEY_VIDEO key, independent of the developer .env."""
+    monkeypatch.setenv("GEMINI_API_KEY_VIDEO", "test-key")
+    GEMINI_KEY.reload_key()
+    yield
+    GEMINI_KEY.reload_key()
 
 
 def _patched_client():
@@ -183,7 +193,11 @@ def test_usage_sink_receives_real_token_counts():
         client = MagicMock()
         mock_resp = MagicMock()
         mock_resp.text = json.dumps({"ok": True})
-        mock_resp.usage_metadata = MagicMock(prompt_token_count=1200, candidates_token_count=340)
+        mock_resp.usage_metadata = MagicMock(
+            prompt_token_count=1200,
+            candidates_token_count=340,
+            thoughts_token_count=0,
+        )
         client.models.generate_content.return_value = mock_resp
         mock_client_cls.return_value = client
 
