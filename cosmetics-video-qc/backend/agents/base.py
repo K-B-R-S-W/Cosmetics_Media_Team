@@ -388,7 +388,9 @@ def call_gemini(
     waited_from = time.perf_counter()
     with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
         if timing_out is not None:
-            timing_out["lock_wait_sec"] = round(time.perf_counter() - waited_from, 3)
+            timing_out["lock_wait_sec"] = round(
+                timing_out.get("lock_wait_sec", 0.0) + time.perf_counter() - waited_from, 3,
+            )
         for attempt in range(attempts):
             key = GEMINI_POOL.get_key()
             if timing_out is not None:

@@ -14,6 +14,13 @@ Rules (absolute):
   "unreadable" when the line cannot be transcribed at all.
 - box_2d: [ymin, xmin, ymax, xmax] on a 0-1000 scale of the image, tight around the
   text line. Use one entry per visible text line.
+- text_kind: where the text physically comes from.
+  "overlay" = text ADDED IN EDITING: captions, subtitles, titles, lower-thirds,
+  end cards, stickers, price/phone cards, editing-app marks.
+  "scene" = text that is physically IN THE FOOTAGE: wall signs, shop boards,
+  packaging and product boxes, labels, clothing, screens, books, posters.
+  A product box, a bottle label or a wall sign is ALWAYS "scene", even when it is
+  sharp and readable. When you are unsure, return "scene".
 - watermarks: only editing-app or platform marks (CapCut, TikTok, InShot, KineMaster,
   VN, Canva, "Created with ..."), with their box_2d.
 - Return EMPTY lists when there is no text and no watermark. Never invent a line.

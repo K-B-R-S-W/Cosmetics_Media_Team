@@ -78,21 +78,30 @@ TEXT_CHECK_IDS = ("text_cutoff", "spelling_catalog", "contact_mismatch", "waterm
 # Cost from ACTUAL token usage; thinking tokens are billed as output. Both 3.8 Flash
 # rates are reported (the official page quoted them on 2026-11-04).
 RATE_SETS = {
-    "introductory (through 2026-12-31)": {"input": 0.75, "output": 3.75},
-    "standard (from 2027-01-01)": {"input": 1.50, "output": 7.50},
+    "gemini-3.1-pro-preview (prompts <= 200K tokens)": {"input": 2.00, "output": 12.00},
+    "gemini-3.8-flash introductory (through 2026-12-31)": {"input": 0.75, "output": 3.75},
 }
 
 # Verified against the official pages on 2026-11-04:
 #   https://ai.google.dev/gemini-api/docs/pricing
 #   https://ai.google.dev/gemini-api/docs/deprecations
 MODEL_NOTES = {
+    "gemini-3.1-pro-preview": (
+        "released 2026-02-19, preview model, 'No shutdown date announced' "
+        "(deprecations page, checked 2026-11-04); $2.00 in / $12.00 out per 1M for "
+        "prompts up to 200K tokens (repo rate table, read from the official pricing "
+        "page on 2026-11-02; our prompts are ~1.5K tokens, so the lower tier applies); "
+        "default thinking is HIGH"
+    ),
     "gemini-3.8-flash": (
         "released 2026-09-02, 'No shutdown date announced' (deprecations page); "
-        "$0.75 in / $3.75 out per 1M through 2026-12-31, then $1.50 / $7.50"
+        "$0.75 in / $3.75 out per 1M through 2026-12-31, then $1.50 / $7.50 "
+        "(REFERENCE ONLY: its LOW runs are discarded)"
     ),
     "gemini-3.1-flash-lite": (
         "released 2026-05-07, shutdown 2027-05-07 (deprecations page; BEFORE "
-        "mid-2027), replacement gemini-3.5-flash-lite; price unverified"
+        "mid-2027), replacement gemini-3.5-flash-lite; REFERENCE ONLY: eliminated on "
+        "rule 1 with 6 false positives on blur heavy"
     ),
     "gemini-3.7-flash": (
         "EXCLUDED: the deprecations page says 'No shutdown date announced' and that "
@@ -460,6 +469,8 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
     tokens_thinking = sum(
         int(item["run"]["facts"].get("tokens_thinking") or 0) for item in entries
     )
+    retry_sec = sum(float(item["run"]["facts"].get("retry_sec") or 0) for item in entries)
+    api_sec = sum(float(item["run"]["facts"].get("api_sec") or 0) for item in entries)
     costs = {
         label: _cost(tokens_in, tokens_out, tokens_thinking, rate)
         for label, rate in RATE_SETS.items()
@@ -482,6 +493,8 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
         "tokens_thinking": tokens_thinking,
+        "retry_sec": round(retry_sec, 1),
+        "api_sec": round(api_sec, 1),
         "cost": costs,
         "runs": len(entries),
     }
@@ -547,7 +560,8 @@ def print_details(run: "Run", clips: dict[str, dict], golden: dict[str, dict]) -
                     f"raw_text={values.get('raw_text')!r} "
                     f"entry={values.get('matched_entry')!r} "
                     f"catalogue={values.get('catalogue')!r} "
-                    f"distance={values.get('distance')!r}")
+                    f"distance={values.get('distance')!r} "
+                    f"text_kind={values.get('text_kind')!r}")
             run.log(f"        {issue['description']}")
     run.log("  text-line height distribution (fraction of frame height, measure only):")
     for name in GOLDEN_VIDEOS:
@@ -592,6 +606,8 @@ def print_table(run: "Run", rows: list[tuple[str, dict]]) -> None:
         run.log(f"  extra issues on full edited: {len(result['full_edited_issues'])}")
         for label, value in result["cost"].items():
             run.log(f"  cost at {label}: ${value:.4f} over {result['runs']} runs")
+        run.log(f"  api seconds: {result['api_sec']}  retry/backoff seconds: "
+                f"{result['retry_sec']}")
 
 
 
@@ -632,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip the injected clips (golden videos only)")
     parser.add_argument("--max-frames", type=int,
                         help="cap the kept frames per file (default: the product cap)")
-    parser.add_argument("--thinking", help="OCR thinking level (LOW/MEDIUM/HIGH); "
+    parser.add_argument("--thinking", help="OCR thinking level (MEDIUM or HIGH); "
                                           "default: GEMINI_OCR_THINKING_LEVEL or unset")
     parser.add_argument("--run-tag", help="name for this run folder")
     parser.add_argument("--recheck",

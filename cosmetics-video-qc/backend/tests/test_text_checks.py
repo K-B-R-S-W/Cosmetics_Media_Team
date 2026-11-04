@@ -38,9 +38,11 @@ def config(tmp_path):
     return data
 
 
-def text(raw, ts=2.0, span=2.0, box=(0.4, 0.2, 0.5, 0.8), clipped=False, frame=0):
+def text(raw, ts=2.0, span=2.0, box=(0.4, 0.2, 0.5, 0.8), clipped=False, frame=0,
+         kind="overlay"):
     return {"raw_text": raw, "box_2d": list(box), "language": "en",
             "legibility": "clear", "clipped_by_edge": clipped,
+            "text_kind": kind,
             "timestamp_sec": ts, "span_sec": span, "frame_index": frame}
 
 
@@ -330,6 +332,46 @@ def test_empty_contacts_disable_the_contact_and_watermark_checks(config):
         run(qc_checks.check_contact_mismatch, facts(twice("0771234567")), empty)
     with pytest.raises(qc_checks.CheckUnavailable):
         run(qc_checks.check_watermark, facts(), empty)
+
+
+# --------------------------------------------------------------------------- #
+# overlay vs scene text (P5 TEXT Part 2 STEP 2)
+# --------------------------------------------------------------------------- #
+def test_scene_text_cut_by_an_edge_does_not_fire(config):
+    scene = facts(twice("LANKA (PVT) LTD.", box=(0.4, 0.95, 0.5, 1.0), clipped=True,
+                        kind="scene"))
+
+    assert run(qc_checks.check_text_cutoff, scene, config) == []
+
+
+def test_scene_text_on_a_product_box_does_not_fire_the_spelling_check(config):
+    scene = facts(twice("FLFWLASS", kind="scene"))
+
+    assert run(qc_checks.check_spelling_catalog, scene, config) == []
+
+
+def test_overlay_text_still_fires_the_spelling_check(config):
+    overlay = facts(twice("Flfwlass", kind="overlay"))
+
+    issues = run(qc_checks.check_spelling_catalog, overlay, config)
+
+    assert [issue.evidence["values"]["matched_entry"] for issue in issues] == ["Flawless"]
+
+
+def test_an_overlay_labelled_scene_is_a_miss(config):
+    """The comparison counts this as a miss: the model said scene, so no issue."""
+    mislabelled = facts(twice("Flfwlass", kind="scene"))
+
+    assert run(qc_checks.check_spelling_catalog, mislabelled, config) == []
+
+
+def test_scene_text_is_kept_in_the_facts_as_evidence(config):
+    scene = facts(twice("LANKA (PVT) LTD.", kind="scene"))
+
+    context = qc_checks._Context("no.mp4", {"ocr": scene}, config)
+
+    assert context.overlays("texts") == []  # filtered before tracking
+    assert scene["texts"][0]["text_kind"] == "scene"
 
 
 # --------------------------------------------------------------------------- #

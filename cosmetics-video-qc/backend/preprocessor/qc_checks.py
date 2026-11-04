@@ -1302,6 +1302,8 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
         raw_text = str(entry.get("raw_text") or entry.get("name") or "")
         if not raw_text.strip() or has_non_latin(raw_text):
             continue  # every check ignores non-Latin text
+        if key == "texts" and str(entry.get("text_kind") or "scene").lower() != "overlay":
+            continue  # scene text (signs, packaging) is evidence only, never an issue
         box = entry.get("box_2d")
         if not isinstance(box, (list, tuple)) or len(box) != 4:
             continue
@@ -1312,6 +1314,9 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
             "clipped_by_edge": bool(entry.get("clipped_by_edge")),
             "legibility": str(entry.get("legibility") or ""),
             "language": str(entry.get("language") or ""),
+            # P5 TEXT Part 2: only overlay text may raise an issue; scene text stays
+            # in the facts as evidence and is dropped here.
+            "text_kind": str(entry.get("text_kind") or "scene").lower(),
             "timestamp_sec": float(entry.get("timestamp_sec") or 0.0),
             "span_sec": float(entry.get("span_sec") or 0.0),
             "frame_index": entry.get("frame_index"),
@@ -1691,10 +1696,14 @@ def check_watermark(context: "_Context") -> list[QCIssue]:
 
 
 def text_height_distribution(facts: dict[str, Any] | None) -> list[float]:
-    """Text-line box heights as a fraction of the frame height (measure only)."""
+    """Overlay text-line box heights as a fraction of the frame (measure only)."""
     heights: list[float] = []
     for entry in (facts or {}).get("texts") or []:
-        box = entry.get("box_2d") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("text_kind") or "scene").lower() != "overlay":
+            continue
+        box = entry.get("box_2d")
         if isinstance(box, (list, tuple)) and len(box) == 4:
             heights.append(round(max(0.0, float(box[2]) - float(box[0])), 4))
     return sorted(heights)

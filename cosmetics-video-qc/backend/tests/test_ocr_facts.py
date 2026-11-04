@@ -100,6 +100,7 @@ def _payload(**overrides) -> dict:
             "language": "en",
             "legibility": "clear",
             "clipped_by_edge": False,
+            "text_kind": "overlay",
         }],
         "watermarks": [],
     }
@@ -113,7 +114,28 @@ def test_a_good_payload_keeps_the_raw_text_character_for_character():
     assert texts[0]["raw_text"] == "Garnnier"
     assert texts[0]["box_2d"] == (0.1, 0.2, 0.3, 0.4)
     assert texts[0]["language"] == "en"
+    assert texts[0]["text_kind"] == "overlay"
     assert marks == []
+
+
+@pytest.mark.parametrize(("given", "expected"), [
+    ("overlay", "overlay"),
+    ("scene", "scene"),
+    ("SCENE", "scene"),
+    ("", "scene"),
+    ("nonsense", "scene"),
+    (None, "scene"),
+])
+def test_an_unknown_text_kind_falls_back_to_scene(given, expected):
+    payload = _payload()
+    if given is None:
+        payload["texts"][0].pop("text_kind")
+    else:
+        payload["texts"][0]["text_kind"] = given
+
+    texts, _ = ocr_facts.validate_payload(payload, width=576, height=1024)
+
+    assert texts[0]["text_kind"] == expected
 
 
 @pytest.mark.parametrize("payload", [
@@ -249,21 +271,22 @@ def test_the_thinking_level_is_unset_by_default(monkeypatch):
 
 
 def test_the_thinking_level_is_read_from_the_environment(monkeypatch):
-    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "low")
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "medium")
+    assert ocr_facts.resolve_thinking_level() == "MEDIUM"
+    assert ocr_facts.ocr_settings(8)["thinking_level"] == "MEDIUM"
 
-    assert ocr_facts.resolve_thinking_level() == "LOW"
-    assert ocr_facts.ocr_settings(8)["thinking_level"] == "LOW"
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "high")
+    assert ocr_facts.resolve_thinking_level() == "HIGH"
 
 
-def test_minimal_and_junk_values_are_rejected(monkeypatch):
-    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "MINIMAL")
-    assert ocr_facts.resolve_thinking_level() is None
+@pytest.mark.parametrize("bad", ["LOW", "minimal", "nonsense", "1"])
+def test_any_other_thinking_level_is_a_clear_error(monkeypatch, bad):
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, bad)
 
-    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "nonsense")
-    assert ocr_facts.resolve_thinking_level() is None
+    with pytest.raises(ValueError) as error:
+        ocr_facts.resolve_thinking_level()
 
-    assert ocr_facts.resolve_thinking_level("high") == "HIGH"
-    assert ocr_facts.resolve_thinking_level("medium") == "MEDIUM"
+    assert "MEDIUM" in str(error.value) and "HIGH" in str(error.value)
 
 
 def test_the_level_reaches_call_gemini_only_when_it_is_set(tmp_path):

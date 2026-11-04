@@ -51,7 +51,9 @@ STAGE = "ocr"
 # Unset means "do not send a thinking_config", so the behaviour is exactly what it
 # was. MINIMAL is deliberately not accepted (this model errors on it).
 OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
-THINKING_LEVELS = ("LOW", "MEDIUM", "HIGH")
+# gemini-3.1-pro defaults to HIGH, so the level is always sent explicitly by the
+# eval; only these two values are accepted and anything else is a clear error.
+THINKING_LEVELS = ("MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
 MAX_KEPT_FRAMES = 40
 MAX_WIDTH_PX = 1080
@@ -68,6 +70,8 @@ FAILURE_WARNING = "ocr_failure"
 
 LANGUAGES = ("en", "si", "other")
 LEGIBILITY = ("clear", "partial", "unreadable")
+# P5 TEXT Part 2: overlay = added in editing, scene = physically in the footage.
+TEXT_KINDS = ("overlay", "scene")
 
 # Structured output schema. Boxes are [ymin, xmin, ymax, xmax]; the documented
 # convention is a 0-1000 scale (the parser also accepts 0-1 fractions and pixels).
@@ -84,10 +88,13 @@ OCR_SCHEMA: dict[str, Any] = {
                     "language": {"type": "string", "enum": list(LANGUAGES)},
                     "legibility": {"type": "string", "enum": list(LEGIBILITY)},
                     "clipped_by_edge": {"type": "boolean"},
+                    "text_kind": {"type": "string", "enum": list(TEXT_KINDS)},
                 },
-                "required": ["raw_text", "box_2d", "language", "legibility", "clipped_by_edge"],
+                "required": ["raw_text", "box_2d", "language", "legibility",
+                             "clipped_by_edge", "text_kind"],
                 "propertyOrdering": [
                     "raw_text", "box_2d", "language", "legibility", "clipped_by_edge",
+                    "text_kind",
                 ],
             },
         },
@@ -123,22 +130,22 @@ def load_prompt() -> str:
 
 
 def resolve_thinking_level(value: str | None = None) -> str | None:
-    """``GEMINI_OCR_THINKING_LEVEL`` -> LOW/MEDIUM/HIGH, or None when unset.
+    """``GEMINI_OCR_THINKING_LEVEL`` -> MEDIUM or HIGH, or None when unset.
 
-    None means "send no thinking_config at all", which is the behaviour every job
-    had before this setting existed. An unusable value is ignored with a warning
-    rather than failing the job.
+    None means "send no thinking_config at all" (the pre-existing behaviour). Only
+    MEDIUM and HIGH are accepted: gemini-3.1-pro defaults to HIGH, LOW is not
+    supported by it and MINIMAL is rejected by the API, so any other value is a
+    clear error rather than a silent fallback.
     """
     raw = value if value is not None else os.getenv(OCR_THINKING_ENV, "")
     text = str(raw or "").strip().upper()
     if not text:
         return None
     if text not in THINKING_LEVELS:
-        logger.warning(
-            "%s=%r is not one of %s; the OCR stage keeps its default thinking",
-            OCR_THINKING_ENV, raw, ", ".join(THINKING_LEVELS),
+        raise ValueError(
+            f"{OCR_THINKING_ENV} must be one of {', '.join(THINKING_LEVELS)} "
+            f"(got {raw!r}); LOW and MINIMAL are not allowed for the OCR stage",
         )
-        return None
     return text
 
 
@@ -311,6 +318,7 @@ def validate_payload(
             raise OcrInvalidShape("a text entry has no usable box_2d")
         language = str(entry.get("language") or "").strip().lower()
         legibility = str(entry.get("legibility") or "").strip().lower()
+        text_kind = str(entry.get("text_kind") or "").strip().lower()
         clipped = entry.get("clipped_by_edge")
         if not isinstance(clipped, bool):
             raise OcrInvalidShape("clipped_by_edge is not a boolean")
@@ -320,6 +328,8 @@ def validate_payload(
             "language": language if language in LANGUAGES else "other",
             "legibility": legibility if legibility in LEGIBILITY else "partial",
             "clipped_by_edge": clipped,
+            # Unknown or missing kind is treated as scene, so it can never fire.
+            "text_kind": text_kind if text_kind in TEXT_KINDS else "scene",
         })
 
     watermarks: list[dict[str, Any]] = []
@@ -415,6 +425,8 @@ def extract_ocr_facts(
 
     usage: dict[str, int] = {"input_tokens": 0, "output_tokens": 0,
                              "thinking_tokens": 0, "total_tokens": 0}
+    timing: dict[str, float] = {"lock_wait_sec": 0.0, "api_sec": 0.0,
+                                "retry_sec": 0.0, "attempts": 0}
     tmp_dir: tempfile.TemporaryDirectory | None = None
     try:
         media = probe_media(path)
@@ -435,7 +447,7 @@ def extract_ocr_facts(
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = [
                 pool.submit(_read_frame, frame, index, prompt_text, model_name,
-                            width, height, usage, level)
+                            width, height, usage, level, timing)
                 for index, frame in enumerate(frames)
             ]
             for future in futures:
@@ -483,6 +495,10 @@ def extract_ocr_facts(
     result["tokens_out"] = usage["output_tokens"]
     result["tokens_thinking"] = usage["thinking_tokens"]
     result["tokens_total"] = usage["total_tokens"]
+    # P5 TEXT Part 2 STEP 5: 429/retry/backoff time is recorded separately.
+    result["retry_sec"] = round(timing.get("retry_sec", 0.0), 3)
+    result["api_sec"] = round(timing.get("api_sec", 0.0), 3)
+    result["lock_wait_sec"] = round(timing.get("lock_wait_sec", 0.0), 3)
     result["cost_usd"] = estimate_cost(
         model_name, usage["input_tokens"], usage["output_tokens"] + usage["thinking_tokens"],
     )
