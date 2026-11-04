@@ -1032,6 +1032,20 @@ def _strip_suffix(word: str) -> str:
     return word
 
 
+def _stem_variants(word: str) -> set[str]:
+    """The word plus EVERY single common suffix removed.
+
+    "ceramides" gives {"ceramides", "ceramide", "ceramid"} so a singular on screen
+    ("Bright ceramide") matches the catalogue plural "Ceramides" exactly, instead of
+    being reported as a distance-1 misspelling.
+    """
+    variants = {word}
+    for suffix in SUFFIXES:
+        if len(word) > len(suffix) + 2 and word.endswith(suffix):
+            variants.add(word[: -len(suffix)])
+    return variants
+
+
 # --------------------------------------------------------------------------- #
 # the entry point
 # --------------------------------------------------------------------------- #
@@ -1221,10 +1235,11 @@ def match_window(window: str, entry: dict[str, Any]) -> dict[str, Any] | None:
     squeezed = normalised.replace(" ", "")
     if any(squeezed == candidate.replace(" ", "") for candidate in candidates):
         return {"kind": "exact", "distance": 0}
-    # The entry plus or minus one common suffix is fine ("Brightens" vs "Brighten").
-    window_stem = _strip_suffix(normalised)
+    # The entry plus or minus one common suffix is fine ("Brightens" vs "Brighten",
+    # "ceramide" vs "Ceramides"): every single-suffix stem is compared.
+    window_stems = _stem_variants(normalised)
     for candidate in candidates:
-        if window_stem == _strip_suffix(candidate):
+        if window_stems & _stem_variants(candidate):
             return {"kind": "exact", "distance": 0}
     limit = fuzzy_limit(int(entry["letters"]))
     if not limit:

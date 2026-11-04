@@ -10,6 +10,7 @@ issues going through the issue gate as QCIssue.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -155,6 +156,14 @@ def test_these_readings_never_fire(config, reading):
 def test_a_short_entry_is_never_fuzzy_matched(config):
     # AHC has 3 letters (exact only); a near miss must not fire.
     assert run(qc_checks.check_spelling_catalog, facts(twice("Ahx")), config) == []
+
+
+def test_a_plural_entry_accepts_the_singular_on_screen(config):
+    """camera movement showed "Bright ceramide" vs the entry "Ceramides": no issue."""
+    term = Path(config["catalogues"]["term"])
+    term.write_text(TERM_TEST + "Ceramides\n", encoding="utf-8")
+
+    assert run(qc_checks.check_spelling_catalog, facts(twice("Bright ceramide")), config) == []
 
 
 def test_a_listed_variant_is_accepted(tmp_path):
