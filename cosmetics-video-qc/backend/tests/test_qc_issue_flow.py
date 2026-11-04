@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 
 from unittest.mock import patch
@@ -33,9 +34,9 @@ def _artifacts(**extra) -> dict:
     return artifacts
 
 
-def _qc_issue() -> dict:
-    return {
-        "source": "qc_check",
+def _qc_object(**overrides) -> QCIssue:
+    """A real QCIssue (what run_qc_checks returns); ``source`` is not a field."""
+    fields = {
         "check_id": "black_frames",
         "title": "Black frames",
         "severity": "MUST_FIX",
@@ -45,13 +46,24 @@ def _qc_issue() -> dict:
         "timestamp_end": 21.5,
         "evidence": {"status": "measured", "values": {"seconds": 1.5, "min_seconds": 1.0}},
     }
-
-
-def _qc_object(**overrides) -> QCIssue:
-    """The same issue as a real QCIssue (what run_qc_checks returns)."""
-    fields = dict(_qc_issue())
     fields.update(overrides)
     return QCIssue(**fields)
+
+
+def _qc_issue(**overrides) -> dict:
+    """The same issue as the gate serializes it (the saved plain dict)."""
+    return _qc_object(**overrides).as_issue()
+
+
+def _cta_shaped_qc_object() -> QCIssue:
+    """A gate-approved issue whose words would once have triggered the CTA guard."""
+    return _qc_object(
+        title="Missing Call-to-Action",
+        description=(
+            "Missing Call-to-Action: no CTA is shown between 20.0 s and 21.5 s, "
+            "over the 1.0 s limit."
+        ),
+    )
 
 
 def _judge(artifacts: dict) -> dict:
@@ -193,6 +205,97 @@ def test_an_accepted_issue_survives_json_round_trip_in_the_report_pdf_and_histor
     assert [item["check_id"] for item in approved] == ["black_frames"]
     assert count_by_severity(approved)["MUST_FIX"] == 1
     assert approved[0]["evidence"]["status"] == "measured"
+
+
+def test_an_approved_issue_is_byte_identical_after_the_full_flow():
+    """The gate's output is FINAL: no later stage may rewrite an approved issue.
+
+    The qc_checks, qc_judge and reporting stages run for real (only the
+    deterministic checks and the Gemini agents are stubbed). The narrative says a
+    CTA is present, so the old severity guard would have lowered this "missing
+    CTA" Must-Fix issue, rewritten its description, flagged needs_human_check and
+    re-counted the verdict; a frame IS available for its timestamp, so the old
+    evidence step would have attached it. Neither may happen any more: severity,
+    description, evidence and the human-check flag are exactly what the gate wrote.
+    """
+    from worker.stage_runner import StageResult, StageRunner
+
+    orchestrator = AnalysisOrchestrator()
+    gated: list[dict] = []
+    # Captured before the patch below: the real runner for the stages that run.
+    real_run_stage = StageRunner.run_stage
+
+    outputs = {
+        "preprocessing": {"keyframes": [], "duration_sec": 30.0},
+        "speech_music": {"transcript": "", "segments": [], "warnings": []},
+        "classification": {"content_type": "product"},
+        "vision_events": {"findings": [], "events": [], "video_events": []},
+        "intelligence": {"narrative_features": {
+            "cta_type": "link_in_bio", "cta_text": "Link in bio", "confidence": 0.8,
+        }},
+        "prediction": None,
+    }
+    real_stages = ("qc_checks", "qc_judge", "reporting")
+
+    def fake_run(name, func, *args):
+        if name in real_stages:
+            result = real_run_stage(name, func, *args)
+            if name == "qc_checks":
+                gated.extend(copy.deepcopy(result.output["items"]))
+            return result
+        return StageResult(
+            stage_name=name, success=True, output=outputs.get(name), duration_sec=0.01)
+
+    class _Task:
+        result = {"metrics": [], "resolution": {}, "seconds": 0.1}
+        error = None
+        seconds = 0.1
+        cpu_seconds = 0.1
+        camera_intervals: list = []
+        focus_intervals: list = []
+
+        def join(self, timeout=None):
+            return self
+
+    with patch("worker.orchestrator.StageRunner.run_stage", side_effect=fake_run), \
+         patch("worker.orchestrator.run_qc_checks", return_value={
+             "candidates": [_cta_shaped_qc_object()],
+             "warnings": [],
+             "checks": {"black_frames": "measured"},
+             "seconds": 0.0,
+         }), \
+         patch("worker.orchestrator.extract_frame_at",
+               return_value="frames/evidence_20.00.jpg"), \
+         patch("worker.orchestrator.video_part", return_value=None), \
+         patch("worker.orchestrator.upload_video", return_value=object()), \
+         patch("worker.orchestrator.MotionAnalysisTask") as motion_cls, \
+         patch("worker.orchestrator.QualityAnalysisTask") as quality_cls:
+        motion_cls.return_value.start.return_value = _Task()
+        quality_cls.return_value.start.return_value = _Task()
+        result = orchestrator._process_job_inner(_ctx())
+
+    artifacts = result["artifacts"]
+    assert gated, "the gate must have approved the issue"
+    assert json.dumps(artifacts["issues"]["items"], sort_keys=True) == \
+        json.dumps(gated, sort_keys=True)
+    assert json.dumps(artifacts["findings"]["items"], sort_keys=True) == \
+        json.dumps(gated, sort_keys=True)
+
+    issue = artifacts["findings"]["items"][0]
+    expected = _cta_shaped_qc_object().as_issue()
+    assert issue == expected
+    assert issue["severity"] == "MUST_FIX"
+    assert "needs_human_check" not in issue
+    assert "frame" not in issue["evidence"]
+
+    # The CTA verdict is metadata: it is recorded, and it changed nothing.
+    assert artifacts["cta_verdict"]["verdict"] == "unclear"
+    assert artifacts["cta_verdict"]["conflict"] is True
+    # The judge counted the gate's issues and the prediction stayed locked.
+    assert artifacts["findings"]["must_fix_count"] == 1
+    assert artifacts["findings"]["check_count"] == 1
+    assert artifacts["findings"]["verdict"] == "NEEDS_FIXES"
+    assert artifacts["prediction_status"] == "LOCKED_MUST_FIX"
 
 
 def test_the_checks_run_before_the_judge_and_the_quality_thread_is_joined_once():

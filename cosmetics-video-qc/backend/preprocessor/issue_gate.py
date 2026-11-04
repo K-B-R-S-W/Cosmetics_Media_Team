@@ -10,10 +10,15 @@ P5 ISSUES fix (one trusted boundary):
   the ONLY place that checks that type identity. At this boundary a candidate
   becomes an issue only when ALL of these hold:
 
-  - it is a ``QCIssue`` (a plain dict is dropped, even with ``source`` set);
+  - it is exactly a ``QCIssue`` (a plain dict is dropped even with ``source`` set,
+    and so is a subclass of ``QCIssue`` — the gate trusts the type, not a string);
   - its ``check_id`` is registered in ``backend/qc_thresholds.json`` AND enabled;
   - its evidence is ``{status: "measured", values: {...}}`` with a non-empty
     ``values`` mapping.
+
+  ``source`` is not configurable: :meth:`preprocessor.qc_checks.QCIssue.as_issue`
+  always writes the constant ``"qc_check"``, so a saved issue cannot claim any
+  other provenance.
 
   The gate then SERIALIZES the object to a plain dict. After this point the
   report, the PDF, the history and the Analyzer hold plain dicts only, and a
@@ -34,11 +39,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from preprocessor.qc_checks import QCIssue, load_thresholds
+from preprocessor.qc_checks import QC_SOURCE, QCIssue, load_thresholds
 
 logger = logging.getLogger("preprocessor.issue_gate")
 
-QC_SOURCE = "qc_check"
 DROP_WARNING = "issue_dropped_unregistered"
 VALID_EVIDENCE_STATUS = "measured"
 NOT_A_QC_ISSUE = "not a QCIssue from run_qc_checks"
@@ -92,10 +96,12 @@ def drop_reason(candidate: Any, registry: dict[str, dict[str, Any]]) -> str | No
 def qc_issue_drop_reason(issue: Any, registry: dict[str, dict[str, Any]]) -> str | None:
     """Why this candidate may not become an issue; None means it is approved.
 
-    P5 ISSUES fix: the qc_checks boundary accepts ``QCIssue`` instances ONLY. This
-    is the one and only place in the codebase that checks that identity.
+    P5 ISSUES fix: the qc_checks boundary accepts ``QCIssue`` instances ONLY, and
+    it asks for the EXACT type: ``isinstance`` would let a subclass with the same
+    fields through, so the identity check is ``type(issue) is QCIssue``. This is
+    the one and only place in the codebase that checks that identity.
     """
-    if not isinstance(issue, QCIssue):
+    if type(issue) is not QCIssue:
         return NOT_A_QC_ISSUE
     if str(issue.check_id or "") not in registry:
         return f"check_id {issue.check_id or 'missing'} is not a registered enabled check"

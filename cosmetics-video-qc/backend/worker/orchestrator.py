@@ -49,6 +49,8 @@ from preprocessor.issue_gate import (
     approved_issues,
     assemble_issues,
     count_by_severity,
+    drop_reason,
+    registered_checks,
 )
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import run_qc_checks
@@ -234,9 +236,12 @@ class _StageAudit:
 # --------------------------------------------------------------------------- #
 # P3.3 B2 (A4): one reconciled CTA verdict from every CTA source in the report
 # --------------------------------------------------------------------------- #
+# The verdict is METADATA ONLY (P5 Part 1 cleanup): it is recorded for the report
+# and the harness and never applied to an issue. There is no severity guard left:
+# an approved QC issue keeps the severity, description, evidence and human-check
+# status the gate gave it.
 CTA_PATTERN = re.compile(r"\bcta\b|call[-\s]?to[-\s]?action", re.IGNORECASE)
 CTA_MISSING_MARKERS = ("missing", "absent", "no cta", "not present", "none", "without a cta")
-CTA_SEVERITY_LEVELS = ["STRATEGIC", "RECOMMENDED", "MUST_FIX"]
 
 
 def _cta_polarity(text: str) -> str:
@@ -318,65 +323,6 @@ def build_cta_verdict(artifacts: dict[str, Any]) -> dict[str, Any]:
         "conflict": False,
         "confidence": min(confidences) if confidences else None,
     }
-
-
-def apply_cta_severity_guard(
-    findings: dict[str, Any],
-    cta_verdict: dict[str, Any],
-) -> list[str]:
-    """A4: a Must-Fix "missing CTA" finding is only allowed when nothing conflicts.
-
-    Otherwise the finding drops one severity level, is marked needs_human_check and
-    says why in its own text. The finding counts are recomputed to match.
-    """
-    items = findings.get("items") or []
-    allowed = cta_verdict.get("verdict") == "missing" and not cta_verdict.get("conflict")
-    downgraded: list[str] = []
-    if not allowed:
-        conflict_text = ", ".join(
-            f"{source.get('source')}={source.get('polarity')}"
-            for source in cta_verdict.get("sources") or []
-        ) or "no CTA source agreed"
-        for finding in items:
-            if not isinstance(finding, dict) or finding.get("needs_human_check"):
-                continue
-            text = _finding_text(finding)
-            if not CTA_PATTERN.search(text) or _cta_polarity(text) != "missing":
-                continue
-            severity = str(finding.get("severity") or "").upper()
-            if severity not in CTA_SEVERITY_LEVELS[1:]:
-                continue
-            lowered = CTA_SEVERITY_LEVELS[max(0, CTA_SEVERITY_LEVELS.index(severity) - 1)]
-            finding["severity"] = lowered
-            finding["needs_human_check"] = True
-            finding["description"] = (
-                f"{finding.get('description') or ''} "
-                f"Needs a human check: the CTA verdict is {cta_verdict.get('verdict')} "
-                f"(sources: {conflict_text}), so this finding was lowered from "
-                f"{severity} to {lowered}."
-            ).strip()
-            downgraded.append(str(finding.get("title") or finding.get("id") or "finding"))
-
-    if downgraded:
-        counts = {"MUST_FIX": 0, "RECOMMENDED": 0, "STRATEGIC": 0}
-        for finding in items:
-            if isinstance(finding, dict):
-                severity = str(finding.get("severity") or "").upper()
-                if severity in counts:
-                    counts[severity] += 1
-        findings["must_fix_count"] = counts["MUST_FIX"]
-        findings["recommended_count"] = counts["RECOMMENDED"]
-        findings["strategic_count"] = counts["STRATEGIC"]
-        if counts["MUST_FIX"] > 0:
-            findings["verdict"] = "NEEDS_FIXES"
-            findings["prediction_status"] = "LOCKED_MUST_FIX"
-        elif counts["RECOMMENDED"] > 0:
-            findings["verdict"] = "STRATEGIC_REVIEW"
-            findings["prediction_status"] = "UNLOCKED"
-        else:
-            findings["verdict"] = "READY"
-            findings["prediction_status"] = "UNLOCKED"
-    return downgraded
 
 
 def _segment_covers_timestamp(segment: dict[str, Any], timestamp: float) -> bool:
@@ -748,20 +694,12 @@ class AnalysisOrchestrator:
         intel_res = run("intelligence", self._run_intelligence_layer, ctx, job_artifacts)
         job_artifacts["intelligence"] = intel_res.output if intel_res.success else {}
 
-        # P3.3 B2 (A4): one reconciled CTA verdict, then the severity guard so a
-        # Must-Fix "missing CTA" cannot contradict the sources that disagree.
-        cta_verdict = build_cta_verdict(job_artifacts)
-        job_artifacts["cta_verdict"] = cta_verdict
-        downgraded = apply_cta_severity_guard(job_artifacts.get("findings") or {}, cta_verdict)
-        if downgraded:
-            findings = job_artifacts["findings"].get("items", [])
-            must_fix_count = sum(1 for f in findings if f.get("severity") == "MUST_FIX")
-            prediction_unlocked = (must_fix_count == 0)
-            logger.info(
-                "Job %s: CTA verdict %s (conflict=%s) lowered %d Must-Fix finding(s): %s",
-                ctx.job_id, cta_verdict.get("verdict"), cta_verdict.get("conflict"),
-                len(downgraded), ", ".join(downgraded),
-            )
+        # P3.3 B2 (A4): one reconciled CTA verdict, recorded as METADATA ONLY.
+        # P5 Part 1 cleanup: there is no severity guard any more. The verdict is
+        # written for the report and the harness and never applied to an issue, so
+        # the judge's verdict and counts, the report, the PDF and the history all
+        # read the same approved issues the gate wrote.
+        job_artifacts["cta_verdict"] = build_cta_verdict(job_artifacts)
 
         if prediction_unlocked:
             ctx.report_progress("prediction", 90)
@@ -1119,8 +1057,9 @@ class AnalysisOrchestrator:
 
     def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         # P5 Part 1: the judge may see ONLY the gate-approved QC issues. The old
-        # sources are still collected (nothing is deleted) but they do not carry
-        # source == "qc_check", so the gate below drops every one of them.
+        # sources are still collected (nothing is deleted) but they never enter the
+        # approved list, so nothing an agent, the intelligence layer or the
+        # prediction engine says can become an issue.
         approved = [item for item in ((artifacts.get("issues") or {}).get("items") or [])
                     if isinstance(item, dict)]
         raw_findings = list(artifacts.get("events", {}).get("findings", []))
@@ -1269,6 +1208,12 @@ class AnalysisOrchestrator:
 
         A finding whose frame cannot be produced keeps whatever evidence it had;
         no fake path is ever attached.
+
+        P5 Part 1 cleanup: a gate-approved QC issue is FINAL. Its evidence is the
+        measurement the check made, so this step leaves it completely untouched —
+        no frame is attached, no timestamp is nulled and no status is rewritten.
+        The report, the PDF, the history and the Analyzer therefore show exactly
+        what ``preprocessor/issue_gate`` approved.
         """
         preprocessor = (artifacts or {}).get("preprocessor") or {}
         duration = preprocessor.get("duration_sec")
@@ -1280,11 +1225,14 @@ class AnalysisOrchestrator:
             segment for segment in ((artifacts or {}).get("audio") or {}).get("segments") or []
             if isinstance(segment, dict)
         ]
+        registry = registered_checks()
 
         for finding in findings:
+            if isinstance(finding, dict) and drop_reason(finding, registry) is None:
+                continue
             evidence = dict(finding.get("evidence") or {})
-            # P5 Part 1: a QC issue's evidence is a MEASUREMENT, not a frame. It
-            # stays "measured" even when a frame is attached for the editor.
+            # A measured value set that the gate did not approve is still a
+            # measurement, not a frame: its status is never downgraded here.
             measured = str(evidence.get("status") or "").strip().lower() == "measured"
             start = finding.get("timestamp_start")
             if start is None:

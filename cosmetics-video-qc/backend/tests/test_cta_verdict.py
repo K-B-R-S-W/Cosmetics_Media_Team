@@ -1,11 +1,19 @@
-"""P3.3 B2 (A4): one reconciled CTA verdict and the Must-Fix severity guard.
+"""P3.3 B2 (A4): one reconciled CTA verdict, recorded as metadata only.
 
 Pure functions over synthetic artifacts: no Gemini calls, no database.
+
+P5 Part 1 cleanup removed ``apply_cta_severity_guard`` and its three tests
+(``test_a_must_fix_missing_cta_finding_is_lowered_when_the_sources_disagree``,
+``test_a_must_fix_missing_cta_finding_stays_when_the_sources_agree_it_is_missing``,
+``test_the_guard_is_idempotent_and_leaves_other_findings_alone``): the guard was the
+one stage that rewrote an approved issue (severity, description, human-check flag,
+counts and prediction lock) after the gate had approved it. The verdict is metadata
+now, so there is nothing to lower and nothing to re-count.
 """
 
 from __future__ import annotations
 
-from worker.orchestrator import apply_cta_severity_guard, build_cta_verdict
+from worker.orchestrator import build_cta_verdict
 
 
 def _artifacts(narrative=None, findings=None) -> dict:
@@ -95,64 +103,24 @@ def test_an_evidence_id_is_only_copied_from_real_evidence():
     }]
 
 
-def test_a_must_fix_missing_cta_finding_is_lowered_when_the_sources_disagree():
-    findings = {
-        "items": [_missing_cta_finding()],
-        "must_fix_count": 1,
-        "recommended_count": 0,
-        "strategic_count": 0,
-        "verdict": "NEEDS_FIXES",
-    }
+def test_the_cta_verdict_is_metadata_only_and_no_guard_is_left():
+    """P5 Part 1 cleanup: nothing may lower an approved issue after the gate."""
+    import worker.orchestrator as orchestrator
+
+    assert not hasattr(orchestrator, "apply_cta_severity_guard")
+    assert not hasattr(orchestrator, "CTA_SEVERITY_LEVELS")
+
+    # A conflicting verdict is still reported, but it changes no finding.
+    findings = {"items": [_missing_cta_finding()], "must_fix_count": 1, "verdict": "NEEDS_FIXES"}
     artifacts = _artifacts(
         narrative={"cta_type": "link_in_bio", "cta_text": "Link in bio", "confidence": 0.8},
         findings=findings["items"],
     )
 
     verdict = build_cta_verdict(artifacts)
-    downgraded = apply_cta_severity_guard(findings, verdict)
 
-    assert downgraded == ["Missing Call-to-Action"]
-    finding = findings["items"][0]
-    assert finding["severity"] == "RECOMMENDED"
-    assert finding["needs_human_check"] is True
-    assert "Needs a human check" in finding["description"]
-    # The conflict is stated in the finding's own text, with its sources.
-    assert "intelligence.narrative_features=present" in finding["description"]
-    assert "MUST_FIX to RECOMMENDED" in finding["description"]
-    assert findings["must_fix_count"] == 0
-    assert findings["recommended_count"] == 1
-    assert findings["verdict"] == "STRATEGIC_REVIEW"
-
-
-def test_a_must_fix_missing_cta_finding_stays_when_the_sources_agree_it_is_missing():
-    findings = {"items": [_missing_cta_finding()], "must_fix_count": 1}
-    artifacts = _artifacts(
-        narrative={"cta_type": "none", "cta_text": "", "confidence": 0.7},
-        findings=findings["items"],
-    )
-
-    verdict = build_cta_verdict(artifacts)
-    downgraded = apply_cta_severity_guard(findings, verdict)
-
-    assert verdict["verdict"] == "missing"
-    assert verdict["conflict"] is False
-    assert downgraded == []
-    assert findings["items"][0]["severity"] == "MUST_FIX"
-    assert "needs_human_check" not in findings["items"][0]
-
-
-def test_the_guard_is_idempotent_and_leaves_other_findings_alone():
-    findings = {
-        "items": [
-            _missing_cta_finding(),
-            {"id": "f-2", "title": "Blurry foreground", "severity": "MUST_FIX", "description": "Blur."},
-        ],
-        "must_fix_count": 2,
-    }
-    verdict = {"verdict": "unclear", "sources": [], "conflict": True, "confidence": "low"}
-
-    assert apply_cta_severity_guard(findings, verdict) == ["Missing Call-to-Action"]
-    assert apply_cta_severity_guard(findings, verdict) == []
-    assert findings["items"][0]["severity"] == "RECOMMENDED"
-    assert findings["items"][1]["severity"] == "MUST_FIX"
+    assert verdict["verdict"] == "unclear"
+    assert verdict["conflict"] is True
+    assert findings["items"][0] == _missing_cta_finding()
     assert findings["must_fix_count"] == 1
+    assert findings["verdict"] == "NEEDS_FIXES"
