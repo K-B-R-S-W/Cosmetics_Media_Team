@@ -12,6 +12,7 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -21,8 +22,9 @@ const QUALITY_RATING_BADGE = {
   Poor: "must-fix",
 };
 
-// P3.3 B2 (A4): the reconciled CTA verdict is shown next to the CTA finding.
-const CTA_FINDING_PATTERN = /\bcta\b|call[-\s]?to[-\s]?action/i;
+// P3.3 B2 (A4) + P5 STEP 1: the reconciled CTA verdict is shown next to the CTA
+// finding only. The predicate lives in @/lib/reportMapping (shouldShowCtaVerdict),
+// so the card is hidden when there is no CTA finding.
 
 export default function AnalyzerPage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
@@ -818,22 +820,18 @@ export default function AnalyzerPage() {
               </div>
 
               <div style={{ display: "flex", gap: "20px", alignItems: "center" }}>
+                {/* P5 STEP 3: must_fix shows as FIX, recommended as CHECK, and
+                    strategic is not shown at all. The stored values are unchanged. */}
                 <div style={{ textAlign: "center" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>MUST-FIX</span>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
                   <p style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                     {reportData.mustFixCount}
                   </p>
                 </div>
                 <div style={{ textAlign: "center" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>RECOMMENDED</span>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
                   <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
                     {reportData.recommendedCount}
-                  </p>
-                </div>
-                <div style={{ textAlign: "center" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>STRATEGIC</span>
-                  <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-purple)" }}>
-                    {reportData.strategicCount}
                   </p>
                 </div>
                 <div style={{ textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
@@ -918,21 +916,22 @@ export default function AnalyzerPage() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Quality Findings & Evidence</h3>
                 <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                  {reportData.findings ? reportData.findings.length : 0} findings recorded
+                  {visibleIssues(reportData.findings).length} findings recorded
                 </span>
               </div>
 
-              {(!reportData.findings || reportData.findings.length === 0) ? (
+              {visibleIssues(reportData.findings).length === 0 ? (
                 <div style={{ padding: "36px 20px", textAlign: "center" }}>
                   <CheckCircle2 size={32} color="var(--pass)" style={{ margin: "0 auto 8px" }} />
-                  <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>Clean Reel — No Issues Detected</p>
+                  {/* P5 STEP 3: the same sentence the PDF shows. */}
+                  <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>{NO_ISSUES_TEXT}</p>
                   <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
                     Safe zones, typography, voice loudness, and visual boundaries all passed inspection.
                   </p>
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                  {reportData.findings.map(f => (
+                  {visibleIssues(reportData.findings).map(f => (
                     <div key={f.id} style={{
                       padding: "16px 18px", borderRadius: "10px",
                       background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)"
@@ -940,7 +939,7 @@ export default function AnalyzerPage() {
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <span className={`badge ${f.severity.toLowerCase().replace('_', '-')}`}>
-                            {f.severity}
+                            {f.severityLabel || f.severity}
                           </span>
                           <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
                             {f.timestamp
@@ -954,7 +953,7 @@ export default function AnalyzerPage() {
 
                       <h4 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>{f.title}</h4>
 
-                      {reportData.ctaVerdict && CTA_FINDING_PATTERN.test(`${f.title} ${f.description}`) && (
+                      {shouldShowCtaVerdict(f, reportData.ctaVerdict) && (
                         <div style={{
                           display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap",
                           margin: "6px 0 8px", fontSize: "11px", fontWeight: "700"
