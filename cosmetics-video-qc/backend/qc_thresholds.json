@@ -4,6 +4,12 @@
   "intro_ignore_sec": 1.0,
   "outro_ignore_sec": 3.0,
   "audio_required": false,
+  "allowed_contacts": {
+    "comment": "P5 TEXT Part 2. The only contacts and editing-app names an on-screen text may carry. Phones are stored in the project's normal local format (0XXXXXXXXX); +94/0 and spaces/dashes are normalised before comparing. A check whose list is empty stays disabled and says so in the report notes.",
+    "websites": ["cosmetics.lk"],
+    "phones": ["0112818191", "0766268658"],
+    "watermark_names": ["capcut", "tiktok", "inshot", "kinemaster", "vn", "canva", "created with"]
+  },
   "removed_checks": {
     "brightness_flicker": "Removed (P5 ISSUES fix): the candidate detector fired 17 times on the four clean videos, so it was never trustworthy."
   },
@@ -165,6 +171,54 @@
         "min_soft_sec": 0.3,
         "max_soft_sec": 2.0,
         "window_sec": 5.0
+      }
+    },
+    "text_cutoff": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Text cut off at the frame edge",
+      "comment": "P5 TEXT Part 2. Needs OCR facts; without them the check is unavailable. A transition window (existing video events) is exclusion only, never evidence.",
+      "thresholds": {
+        "edge_fraction": 0.015
+      }
+    },
+    "spelling_catalog": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Brand name misspelled",
+      "comment": "P5 TEXT Part 2. ONE matcher over two lists: backend/brand_catalog.txt (must_fix) and backend/term_catalog.txt (recommended). Disabled while both catalogues are empty. The severity in the entry is the brand default; the term catalogue is always recommended.",
+      "thresholds": {}
+    },
+    "contact_mismatch": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Wrong phone number or website",
+      "comment": "P5 TEXT Part 2. Disabled while allowed_contacts is empty. wa.me/<number> and api.whatsapp.com/send?phone=<number> are compared as phone numbers.",
+      "thresholds": {}
+    },
+    "watermark": {
+      "enabled": true,
+      "severity": "must_fix",
+      "title": "Editing-app watermark",
+      "comment": "P5 TEXT Part 2. A name from allowed_contacts.watermark_names in the same corner of a track that meets the persistence rule.",
+      "thresholds": {
+        "corner_fraction": 0.33
+      }
+    },
+    "text_too_small": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Text too small to read",
+      "comment": "MEASURE ONLY (P5 TEXT Part 2): the box-height distribution is printed by eval/ocr_eval.py; no threshold from 4 videos. Enable only after 20-50 accepted videos.",
+      "thresholds": {}
+    },
+    "safe_zone": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Text outside the safe zone",
+      "comment": "Disabled: needs platform numbers from the user (empty zones).",
+      "thresholds": {
+        "zones": []
       }
     }
   }
