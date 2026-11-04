@@ -180,6 +180,55 @@ export function visibleIssues(findings) {
 // The same sentence the PDF uses when there is nothing to fix.
 export const NO_ISSUES_TEXT = "No actionable QC issues detected.";
 
+// --------------------------------------------------------------------------- //
+// P5 ISSUES fix: ONE verdict helper (display only)
+// --------------------------------------------------------------------------- //
+// The backend stores READY / STRATEGIC_REVIEW / NEEDS_FIXES (unchanged). This
+// module is the only place that turns a stored verdict into what the Analyzer,
+// the Dashboard and the History list show: READY is green, STRATEGIC_REVIEW is
+// amber, NEEDS_FIXES is red, and anything else is neutral grey with its raw text
+// (the UI never invents a verdict and never turns a missing one into a pass).
+export const VERDICT_DISPLAY = {
+  READY: { label: "Ready", tone: "pass" },
+  STRATEGIC_REVIEW: { label: "Checks suggested", tone: "warn" },
+  NEEDS_FIXES: { label: "Needs fixes", tone: "fail" },
+};
+
+// tone -> inline style pieces, so every page shows the same colours.
+export const VERDICT_TONES = {
+  pass: {
+    background: "rgba(16, 185, 129, 0.2)",
+    color: "var(--pass)",
+    border: "rgba(16, 185, 129, 0.4)",
+  },
+  warn: {
+    background: "rgba(245, 158, 11, 0.15)",
+    color: "var(--recommended)",
+    border: "rgba(245, 158, 11, 0.4)",
+  },
+  fail: {
+    background: "rgba(239, 68, 68, 0.2)",
+    color: "var(--must-fix)",
+    border: "rgba(239, 68, 68, 0.4)",
+  },
+  neutral: {
+    background: "rgba(148, 163, 184, 0.15)",
+    color: "var(--text-secondary)",
+    border: "rgba(148, 163, 184, 0.35)",
+  },
+};
+
+export function verdictDisplay(value) {
+  const raw = value === null || value === undefined ? "" : String(value).trim();
+  const known = VERDICT_DISPLAY[raw.toUpperCase()];
+  if (known) return { label: known.label, tone: known.tone, raw: raw || null };
+  return { label: raw || "unknown", tone: "neutral", raw: raw || null };
+}
+
+export function verdictTone(tone) {
+  return VERDICT_TONES[tone] || VERDICT_TONES.neutral;
+}
+
 // P5 STEP 1: the CTA verdict card is only shown next to a CTA finding. With the
 // AI finders off there is no CTA finding, so the card is hidden.
 const CTA_FINDING_PATTERN = /\bcta\b|call[-\s]?to[-\s]?action/i;

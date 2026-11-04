@@ -12,7 +12,7 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -406,6 +406,10 @@ export default function AnalyzerPage() {
   };
 
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
+  // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
+  // shown through ONE helper, so a missing or unexpected value is never a pass.
+  const verdictView = verdictDisplay(reportData ? reportData.verdict : null);
+  const verdictColors = verdictTone(verdictView.tone);
 
   return (
     <div>
@@ -718,7 +722,7 @@ export default function AnalyzerPage() {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
-                    {["DATE", "FILE", "CREATED BY", "STATUS", "MUST-FIX", "PLATFORMS"].map((label) => (
+                    {["DATE", "FILE", "CREATED BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
                       <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
                         {label}
                       </th>
@@ -749,6 +753,17 @@ export default function AnalyzerPage() {
                           {job.status}
                         </span>
                       </td>
+                      {/* P5 ISSUES fix: the stored verdict through the one helper. */}
+                      <td style={{ padding: "9px 10px" }}>
+                        <span style={{
+                          padding: "2px 8px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
+                          background: verdictTone(job.verdictView.tone).background,
+                          color: verdictTone(job.verdictView.tone).color,
+                          border: `1px solid ${verdictTone(job.verdictView.tone).border}`,
+                        }}>
+                          {job.verdictView.label}
+                        </span>
+                      </td>
                       <td style={{ padding: "9px 10px", color: job.mustFixCount > 0 ? "var(--must-fix)" : "var(--text-secondary)", fontWeight: "700" }}>
                         {job.mustFixCount}
                       </td>
@@ -773,23 +788,26 @@ export default function AnalyzerPage() {
               <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                 <div style={{
                   width: "48px", height: "48px", borderRadius: "12px",
-                  background: reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)",
+                  background: verdictColors.background,
                   display: "flex", alignItems: "center", justifyContent: "center"
                 }}>
-                  {reportData.verdict === "PASS" ? <Check size={28} color="var(--pass)" /> : <XCircle size={28} color="var(--must-fix)" />}
+                  {verdictView.tone === "pass" ? <Check size={28} color={verdictColors.color} />
+                    : verdictView.tone === "warn" ? <AlertTriangle size={28} color={verdictColors.color} />
+                    : verdictView.tone === "fail" ? <XCircle size={28} color={verdictColors.color} />
+                    : <AlertCircle size={28} color={verdictColors.color} />}
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                     <h2 style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
-                      Overall Verdict: {reportData.verdict}
+                      Overall Verdict: {verdictView.label}
                     </h2>
                     <span style={{
                       fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
-                      background: reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)",
-                      color: reportData.verdict === "PASS" ? "var(--pass)" : "var(--must-fix)",
-                      border: `1px solid ${reportData.verdict === "PASS" ? "rgba(16, 185, 129, 0.4)" : "rgba(239, 68, 68, 0.4)"}`
+                      background: verdictColors.background,
+                      color: verdictColors.color,
+                      border: `1px solid ${verdictColors.border}`
                     }}>
-                      {reportData.verdict}
+                      {verdictView.label}
                     </span>
                     {reportData.classification && (
                       <span style={{
