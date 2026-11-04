@@ -1,0 +1,556 @@
+"""competitors/ad_capture.py — the ONE reusable competitor capture (P4.1 A1).
+
+Hosting scales on demand, so there is no scheduler and no worker here: this module
+is the single service function the A2 button will call.
+
+    result = capture_competitor(competitor_id)
+
+One capture = ONE ``capture_id`` (UUID) shared by every ad row and every profile row
+of that competitor, so A2 can show progression between two of our own checks (an ad
+with 10 likes yesterday and 100 today, follower growth between two captures).
+
+What it does, per platform row of the competitor:
+* ad capture (Meta for instagram/facebook rows, TikTok for tiktok rows) by the
+  verified page link / page id / handle, never a keyword search;
+* profile capture (follower numbers) through the existing per-platform scrapers;
+* an advertiser guard that drops a returned ad whose page id/name is not the
+  verified competitor, and counts the drops;
+* keeps the LATEST 3 ads per competitor per platform (the actor is asked for up to
+  10, because it cannot sort by recency);
+* a stable internal ad id: (platform, ad_archive_id) never changes on a re-capture,
+  and when the actor returns no id the existing ``ad_fingerprint`` builds a
+  deterministic one;
+* the complete actor item in ``competitor_ads.raw_json`` and every numeric field in
+  ``competitor_ads.metrics`` (a missing value stays NULL, never 0);
+* one ``competitor_ad_snapshots`` row per kept ad on EVERY capture (including the
+  first) and one ``competitor_profile_snapshots`` row per platform per capture.
+
+An ad that was kept before but is not returned this time is NOT deleted and its
+``last_seen_at`` is left alone; a snapshot records ``is_active`` false only when the
+actor itself says the ad is inactive.
+
+A failure on one platform never aborts the others and never loses rows that were
+already written.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
+from competitors.apify_client import fetch_competitor_ads, fetch_profile_stats
+from db.client import get_db
+
+logger = logging.getLogger("competitors.ad_capture")
+
+# The latest N ads are kept per competitor per platform.
+LATEST_ADS_PER_PLATFORM = 3
+# The actor cannot sort by recency, so ask for more than we keep.
+ITEMS_REQUESTED_PER_PLATFORM = 10
+# Above this many requested items the CLI asks before spending money.
+MAX_ITEMS_WITHOUT_CONFIRMATION = 100
+# The country the ad query is made for. It is stored as country_captured, so the
+# value always comes from the query (or the payload) and never from a constant in
+# the normaliser.
+DEFAULT_AD_COUNTRY = "LK"
+# Post platform -> ad-library platform (same mapping the ingest CLI uses).
+AD_PLATFORMS = {"instagram": "meta", "facebook": "meta", "tiktok": "tiktok"}
+
+_backend_root = Path(__file__).resolve().parent.parent
+_env_file = _backend_root / ".env"
+if _env_file.exists():
+    load_dotenv(_env_file)
+
+
+@dataclass
+class PlatformStatus:
+    """What happened on one platform for one capture."""
+
+    platform: str
+    kind: str  # "ads" | "profile"
+    status: str = "ok"  # ok | empty | skipped | error
+    items: int = 0
+    kept: int = 0
+    dropped: int = 0
+    snapshots: int = 0
+    followers: int | None = None
+    cost_usd: float | None = None
+    message: str | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "platform": self.platform,
+            "kind": self.kind,
+            "status": self.status,
+            "items": self.items,
+            "kept": self.kept,
+            "dropped": self.dropped,
+            "snapshots": self.snapshots,
+            "followers": self.followers,
+            "cost_usd": self.cost_usd,
+            "message": self.message,
+        }
+
+
+@dataclass
+class CaptureResult:
+    capture_id: str
+    competitor_name: str
+    ads: list[PlatformStatus] = field(default_factory=list)
+    profiles: list[PlatformStatus] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def ads_kept(self) -> int:
+        return sum(item.kept for item in self.ads)
+
+    @property
+    def ads_dropped(self) -> int:
+        return sum(item.dropped for item in self.ads)
+
+    @property
+    def snapshots(self) -> int:
+        return sum(item.snapshots for item in self.ads + self.profiles)
+
+    def to_dict(self) -> dict:
+        return {
+            "capture_id": self.capture_id,
+            "competitor_name": self.competitor_name,
+            "ads_kept": self.ads_kept,
+            "ads_dropped": self.ads_dropped,
+            "snapshots": self.snapshots,
+            "ads": [item.to_dict() for item in self.ads],
+            "profiles": [item.to_dict() for item in self.profiles],
+            "errors": self.errors,
+        }
+
+
+def _as_int(value) -> int | None:
+    """An int or None. A range or a human string like "1.2K" is not invented into a number."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = str(value).strip().replace(",", "")
+    if text.isdigit():
+        return int(text)
+    return None
+
+
+def advertiser_matches(ad: dict, competitor: dict) -> tuple[bool, str]:
+    """Is this ad really the verified competitor's? Returns (matches, how).
+
+    A page id is compared first (competitors.facebook_page_id), then the page name.
+    When the actor gives neither, the ad cannot be proven foreign, so it is kept and
+    reported as "unidentified" rather than silently dropped.
+    """
+    page_id = normalize_text(ad.get("page_id"))
+    expected_id = normalize_text(competitor.get("facebook_page_id"))
+    if page_id and expected_id:
+        return page_id == expected_id, "page id"
+    ad_name = normalize_text(ad.get("page_name"))
+    competitor_name = normalize_text(competitor.get("name"))
+    if not ad_name:
+        return True, "unidentified"
+    if not competitor_name:
+        return True, "unidentified"
+    if ad_name == competitor_name:
+        return True, "page name"
+    if competitor_name in ad_name or ad_name in competitor_name:
+        return True, "page name"
+    return False, "page name"
+
+
+def _ad_start(ad: dict) -> str:
+    """The start date of a normalized OR raw ad item (newest-first sorting)."""
+    for key in ("start_date", "ad_delivery_start_time", "first_shown_date", "startDate"):
+        value = ad.get(key)
+        if value:
+            return str(value)[:10]
+    return ""
+
+
+def keep_latest_ads(ads: list[dict], limit: int = LATEST_ADS_PER_PLATFORM) -> list[dict]:
+    """The newest ``limit`` ads by start date (undated ads last)."""
+
+    def sort_key(ad: dict) -> tuple:
+        return (_ad_start(ad), str(ad.get("ad_archive_id") or ad.get("adArchiveID") or ""))
+
+    ordered = sorted(ads, key=sort_key, reverse=True)
+    return ordered[:limit]
+
+
+def _load_competitor_rows(db, competitor_id: str) -> list[dict]:
+    """The row that was asked for plus every other platform row of the same brand."""
+    row = db.table("competitors").select("*").eq("id", competitor_id).limit(1).execute().data
+    if not row:
+        raise ValueError(f"competitor {competitor_id} not found")
+    first = row[0]
+    rows = db.table("competitors").select("*").eq("name", first.get("name")).execute().data or []
+    return rows or [first]
+
+
+def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> str | None:
+    """Insert or refresh one ad row and return its stable id (never a new id)."""
+    archive_hint = (
+        ad.get("ad_archive_id") or ad.get("adArchiveID") or ad.get("ad_id") or ""
+    )
+    archive_id = derive_ad_archive_id({
+        **ad,
+        "ad_archive_id": archive_hint,
+        "platform": platform,
+        "competitor_name": competitor_name,
+    })
+    if not archive_id:
+        logger.warning("Skipping an ad without a usable identity (platform=%s)", platform)
+        return None
+    record = {
+        "competitor_name": competitor_name,
+        "platform": platform,
+        "ad_archive_id": archive_id,
+        "source": ad.get("source") or "meta_ad_library",
+        "ad_text": ad.get("ad_text"),
+        "ad_format": ad.get("ad_format"),
+        "cta_text": ad.get("cta_text"),
+        "publisher_platforms": ad.get("publisher_platforms") or [],
+        "is_active": ad.get("is_active"),
+        "start_date": ad.get("start_date"),
+        "end_date": ad.get("end_date"),
+        "reach_estimate": ad.get("reach_estimate"),
+        "spend_range": ad.get("spend_range"),
+        "budget_tier": ad.get("budget_tier"),
+        "country_captured": ad.get("country_captured"),
+        "creative_urls": ad.get("creative_urls") or [],
+        "ad_detail_url": ad.get("ad_detail_url"),
+        "metrics": ad.get("metrics"),
+        "raw_json": ad.get("raw_json"),
+        "last_seen_at": now,
+    }
+    db.table("competitor_ads").upsert([record], on_conflict="platform,ad_archive_id").execute()
+    found = (
+        db.table("competitor_ads")
+        .select("id")
+        .eq("platform", platform)
+        .eq("ad_archive_id", archive_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not found:
+        return None
+    return str(found[0].get("id"))
+
+
+def _insert_ad_snapshot(db, ad_id: str, capture_id: str, ad: dict, now: str) -> bool:
+    db.table("competitor_ad_snapshots").insert({
+        "ad_id": ad_id,
+        "capture_id": capture_id,
+        "captured_at": now,
+        "is_active": ad.get("is_active"),
+        "metrics": ad.get("metrics"),
+        "raw_json": ad.get("raw_json"),
+    }).execute()
+    return True
+
+
+
+def capture_ads_for_row(
+    db,
+    competitor: dict,
+    capture_id: str,
+    *,
+    country: str = DEFAULT_AD_COUNTRY,
+    limit: int = LATEST_ADS_PER_PLATFORM,
+    items: int = ITEMS_REQUESTED_PER_PLATFORM,
+    now: str | None = None,
+    fetch=None,
+) -> PlatformStatus:
+    """Ads for ONE competitor row: guard, latest N, stable ids, one snapshot each."""
+    platform = str(competitor.get("platform") or "").strip().lower()
+    ad_platform = AD_PLATFORMS.get(platform)
+    status = PlatformStatus(platform=platform, kind="ads")
+    if not ad_platform:
+        status.status = "skipped"
+        status.message = "no ad library for this platform"
+        return status
+
+    now = now or datetime.now(timezone.utc).isoformat()
+    fetch = fetch or fetch_competitor_ads
+    run_meta: dict = {}
+    handle = str(competitor.get("handle") or "")
+    page_url = competitor.get("profile_url") or (handle if platform == "facebook" else None)
+    try:
+        ads = fetch(
+            ad_platform,
+            handle,
+            items,
+            page_id=competitor.get("facebook_page_id"),
+            page_url=page_url,
+            country=country,
+            run_meta=run_meta,
+        )
+    except Exception as exc:
+        status.status = "error"
+        status.message = f"{type(exc).__name__}: {exc}"
+        logger.warning("Ad capture failed for %s: %s", platform, status.message)
+        return status
+
+    status.items = run_meta.get("items", len(ads))
+    status.cost_usd = run_meta.get("cost_usd")
+    kept = []
+    for ad in ads or []:
+        matches, how = advertiser_matches(ad, competitor)
+        if not matches:
+            status.dropped += 1
+            logger.info(
+                "Advertiser guard dropped an ad (platform=%s, matched_by=%s, ad=%s)",
+                ad_platform, how, ad.get("page_name") or "unknown",
+            )
+            continue
+        kept.append(ad)
+
+    for ad in keep_latest_ads(kept, limit):
+        ad_id = _upsert_ad(db, str(competitor.get("name") or ""), ad_platform, ad, now)
+        if not ad_id:
+            continue
+        _insert_ad_snapshot(db, ad_id, capture_id, ad, now)
+        status.kept += 1
+        status.snapshots += 1
+
+    if status.items == 0:
+        status.status = "empty"
+        status.message = status.message or "the actor returned no items"
+    return status
+
+
+def capture_profile_for_row(
+    db,
+    competitor: dict,
+    capture_id: str,
+    *,
+    now: str | None = None,
+    fetch=None,
+) -> PlatformStatus:
+    """One profile snapshot for ONE competitor row (NULL numbers when unavailable)."""
+    platform = str(competitor.get("platform") or "").strip().lower()
+    status = PlatformStatus(platform=platform, kind="profile")
+    now = now or datetime.now(timezone.utc).isoformat()
+    fetch = fetch or fetch_profile_stats
+    handle = str(competitor.get("handle") or "")
+    run_meta: dict = {}
+    try:
+        stats = fetch(platform, handle, run_meta=run_meta)
+    except TypeError:
+        # A test double or an older scraper without run_meta.
+        stats = fetch(platform, handle)
+    except Exception as exc:
+        stats = None
+        status.status = "error"
+        status.message = f"{type(exc).__name__}: {exc}"
+        logger.warning("Profile capture failed for %s: %s", platform, status.message)
+
+    stats = stats or {}
+    followers = _as_int(stats.get("followers_count"))
+    following = _as_int(stats.get("following_count"))
+    posts_count = _as_int(stats.get("post_count"))
+    likes_total = _as_int(stats.get("likes_total"))
+
+    db.table("competitor_profile_snapshots").insert({
+        "competitor_id": competitor.get("id"),
+        "platform": platform,
+        "capture_id": capture_id,
+        "captured_at": now,
+        "followers": followers,
+        "following": following,
+        "posts_count": posts_count,
+        "likes_total": likes_total,
+        "raw_json": stats.get("raw_json"),
+    }).execute()
+    status.snapshots = 1
+    status.followers = followers
+
+    if stats:
+        # verified_at is written only here: a scrape actually returned this profile.
+        db.table("competitors").update({
+            "verified_at": now,
+            "last_scraped_at": now,
+        }).eq("id", competitor.get("id")).execute()
+        if followers is None:
+            status.status = "ok"
+            status.message = "profile returned without a follower count"
+    else:
+        status.status = status.status if status.status == "error" else "empty"
+        status.message = status.message or "the scraper returned no profile data (follower count stored as NULL)"
+    return status
+
+
+
+def capture_competitor(
+    competitor_id: str,
+    *,
+    db=None,
+    country: str = DEFAULT_AD_COUNTRY,
+    limit: int = LATEST_ADS_PER_PLATFORM,
+    items: int = ITEMS_REQUESTED_PER_PLATFORM,
+    ad_fetch=None,
+    profile_fetch=None,
+) -> CaptureResult:
+    """Capture one competitor's ads and profile growth under ONE capture_id.
+
+    Every platform row of the competitor is captured with the same capture_id. A
+    failure on one platform is recorded in ``errors`` and never aborts the others.
+    """
+    db = db or get_db()
+    capture_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    rows = _load_competitor_rows(db, competitor_id)
+    name = str(rows[0].get("name") or "")
+    result = CaptureResult(capture_id=capture_id, competitor_name=name)
+
+    # Instagram and Facebook share the Meta ad library, so capture its ads from ONE
+    # row only (the one with a verified page id / link), not twice per capture.
+    ad_row_for: dict[str, str] = {}
+    for row in rows:
+        ad_platform = AD_PLATFORMS.get(str(row.get("platform") or "").strip().lower())
+        if not ad_platform:
+            continue
+        score = (
+            (2 if row.get("facebook_page_id") else 0)
+            + (1 if row.get("profile_url") else 0)
+            + (1 if str(row.get("platform")).lower() == "facebook" else 0)
+        )
+        current = ad_row_for.get(ad_platform)
+        if current is None or score > current[0]:
+            ad_row_for[ad_platform] = (score, str(row.get("id")))
+
+    for row in rows:
+        platform = str(row.get("platform") or "").strip().lower()
+        ad_platform = AD_PLATFORMS.get(platform)
+        if ad_platform and ad_row_for.get(ad_platform, (0, None))[1] != str(row.get("id")):
+            result.ads.append(PlatformStatus(
+                platform=platform, kind="ads", status="skipped",
+                message=f"{ad_platform} ads are captured once per capture, from another row",
+            ))
+        else:
+            try:
+                result.ads.append(
+                    capture_ads_for_row(
+                        db, row, capture_id, country=country, limit=limit,
+                        items=items, now=now, fetch=ad_fetch,
+                    )
+                )
+            except Exception as exc:
+                message = f"ads/{platform}: {type(exc).__name__}: {exc}"
+                result.errors.append(message)
+                result.ads.append(PlatformStatus(
+                    platform=platform, kind="ads", status="error", message=message,
+                ))
+        try:
+            result.profiles.append(
+                capture_profile_for_row(db, row, capture_id, now=now, fetch=profile_fetch)
+            )
+        except Exception as exc:
+            message = f"profile/{row.get('platform')}: {type(exc).__name__}: {exc}"
+            result.errors.append(message)
+            result.profiles.append(PlatformStatus(
+                platform=str(row.get("platform") or ""), kind="profile",
+                status="error", message=message,
+            ))
+
+    for status in result.ads + result.profiles:
+        if status.status == "error" and status.message and status.message not in result.errors:
+            result.errors.append(f"{status.kind}/{status.platform}: {status.message}")
+
+    logger.info(
+        "Capture done: capture_id=%s competitor=%s ads_kept=%d dropped=%d snapshots=%d errors=%d",
+        capture_id, name, result.ads_kept, result.ads_dropped, result.snapshots, len(result.errors),
+    )
+    return result
+
+
+def print_capture_plan(rows: list[dict], *, country: str, items: int, limit: int) -> None:
+    """What a run would do (names and counts only, no actor call)."""
+    print(f"[PLAN] country={country} items_per_platform={items} keep_latest={limit}")
+    for row in rows:
+        platform = str(row.get("platform") or "").lower()
+        ad_platform = AD_PLATFORMS.get(platform) or "none"
+        page = row.get("facebook_page_id") or "(no page id)"
+        link = row.get("profile_url") or row.get("handle") or "(no link)"
+        verified = row.get("verified_at") or "never"
+        print(
+            f"[PLAN] platform={platform} ads={ad_platform} page_id={page} "
+            f"link={link} verified_at={verified}"
+        )
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m competitors.ad_capture",
+        description="Capture one competitor's latest ads and profile growth (no schedule).",
+    )
+    parser.add_argument("--competitor-id", help="competitors.id of any platform row")
+    parser.add_argument("--name", help="competitor name (instead of an id)")
+    parser.add_argument("--country", default=DEFAULT_AD_COUNTRY, help="country the ad query is made for")
+    parser.add_argument("--items", type=int, default=ITEMS_REQUESTED_PER_PLATFORM,
+                        help="items to request per platform (max kept is --limit)")
+    parser.add_argument("--limit", type=int, default=LATEST_ADS_PER_PLATFORM,
+                        help="how many of the newest ads to keep")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the plan and call no actor and write nothing")
+    parser.add_argument("--yes", action="store_true",
+                        help=f"confirm a run over {MAX_ITEMS_WITHOUT_CONFIRMATION} items per platform")
+    args = parser.parse_args(argv)
+
+    if not args.competitor_id and not args.name:
+        parser.error("--competitor-id or --name is required")
+
+    db = get_db()
+    if args.competitor_id:
+        rows = _load_competitor_rows(db, args.competitor_id)
+    else:
+        rows = db.table("competitors").select("*").eq("name", args.name).execute().data or []
+        if not rows:
+            print(f"[FAIL] no competitor named {args.name!r}")
+            return 1
+
+    print_capture_plan(rows, country=args.country, items=args.items, limit=args.limit)
+    if args.dry_run:
+        return 0
+    if args.items > MAX_ITEMS_WITHOUT_CONFIRMATION and not args.yes:
+        print(
+            f"[STOP] {args.items} items per platform is above "
+            f"{MAX_ITEMS_WITHOUT_CONFIRMATION}; re-run with --yes to spend it"
+        )
+        return 1
+
+    result = capture_competitor(
+        str(rows[0].get("id")), db=db, country=args.country, limit=args.limit, items=args.items
+    )
+    print(f"[OK] capture_id={result.capture_id} competitor={result.competitor_name}")
+    for status in result.ads + result.profiles:
+        cost = "unknown" if status.cost_usd is None else f"${float(status.cost_usd):.4f}"
+        print(
+            f"  {status.kind:7s} platform={status.platform:10s} status={status.status:11s} "
+            f"items={status.items} kept={status.kept} dropped={status.dropped} "
+            f"snapshots={status.snapshots} followers={status.followers} cost={cost} "
+            f"{status.message or ''}"
+        )
+    if result.errors:
+        print(f"[WARN] {len(result.errors)} platform error(s)")
+        for message in result.errors:
+            print(f"  - {message}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

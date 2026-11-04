@@ -1037,4 +1037,54 @@ DO $migrate_fb_links$ DECLARE payload JSONB; entry RECORD; BEGIN
   END IF;
 END $migrate_fb_links$;
 
+-- ------------------------------------------------------------------------------
+-- 17. Ad + profile snapshots (P4.1 STEP 3/4)
+-- ------------------------------------------------------------------------------
+-- Every capture appends one snapshot row per kept ad and one per platform, so A2
+-- can show progression between two of our own checks (10 likes yesterday, 100
+-- today). competitor_ads keeps ONE row per (platform, ad_archive_id) forever; the
+-- complete actor item and the normalised numbers live next to it.
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS metrics JSONB;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS raw_json JSONB;
+
+CREATE TABLE IF NOT EXISTS competitor_ad_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ad_id UUID NOT NULL REFERENCES competitor_ads(id) ON DELETE CASCADE,
+    capture_id UUID NOT NULL,
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_active BOOLEAN,
+    metrics JSONB,
+    raw_json JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_ad_snapshots_ad
+    ON competitor_ad_snapshots(ad_id, captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_ad_snapshots_capture
+    ON competitor_ad_snapshots(capture_id);
+
+CREATE TABLE IF NOT EXISTS competitor_profile_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    competitor_id UUID NOT NULL REFERENCES competitors(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    capture_id UUID NOT NULL,
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    followers INT,
+    following INT,
+    posts_count INT,
+    likes_total INT,
+    raw_json JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_profile_snapshots_competitor
+    ON competitor_profile_snapshots(competitor_id, platform, captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_profile_snapshots_capture
+    ON competitor_profile_snapshots(capture_id);
+
+-- These two tables are created after section 11, so RLS and the grants are set
+-- here explicitly (idempotent: re-running the file keeps them locked down).
+ALTER TABLE competitor_ad_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE competitor_profile_snapshots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON competitor_ad_snapshots FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON competitor_profile_snapshots FROM PUBLIC, anon, authenticated;
+GRANT ALL ON competitor_ad_snapshots TO postgres, service_role;
+GRANT ALL ON competitor_profile_snapshots TO postgres, service_role;
+
 COMMIT;

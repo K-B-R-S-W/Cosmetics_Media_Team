@@ -94,9 +94,18 @@ def _get_client_for_token(token: str):
     return ApifyClient(token)
 
 
-def _call_actor_with_failover(workload: str, actor_id: str, run_input: dict) -> list[dict]:
+def _call_actor_with_failover(
+    workload: str,
+    actor_id: str,
+    run_input: dict,
+    run_meta: dict | None = None,
+) -> list[dict]:
     """Executes an Apify actor with automatic failover from Slot 1 to Slot 2
-    upon encountering rate limits (429), auth issues (401/403), or quota exhaustion."""
+    upon encountering rate limits (429), auth issues (401/403), or quota exhaustion.
+
+    ``run_meta`` (optional) is filled with the slot used, the item count and the
+    run cost when Apify reports one (never a made-up 0).
+    """
     slot1, slot2 = _get_tokens(workload)
     if not slot1 and not slot2:
         raise ValueError(f"No Apify token configured for workload: {workload}. Check Settings -> API Keys.")
@@ -116,8 +125,24 @@ def _call_actor_with_failover(workload: str, actor_id: str, run_input: dict) -> 
             dataset_id = getattr(run, "default_dataset_id", None) or (
                 run.get("defaultDatasetId") if isinstance(run, dict) else None
             )
+            if run_meta is not None:
+                run_meta["slot"] = slot_name
+                run_meta["workload"] = workload
+                run_meta["actor_id"] = actor_id
+                run_meta["run_id"] = getattr(run, "id", None) or (
+                    run.get("id") if isinstance(run, dict) else None
+                )
+                cost = getattr(run, "usage_total_usd", None)
+                if cost is None and isinstance(run, dict):
+                    cost = run.get("usageTotalUsd")
+                run_meta["cost_usd"] = cost
             if dataset_id:
-                return list(client.dataset(dataset_id).iterate_items())
+                items = list(client.dataset(dataset_id).iterate_items())
+                if run_meta is not None:
+                    run_meta["items"] = len(items)
+                return items
+            if run_meta is not None:
+                run_meta["items"] = 0
             return []
         except Exception as e:
             last_error = e
@@ -322,8 +347,81 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
     }
 
 
-def _normalize_meta_ad(item: dict, competitor_name: str) -> dict:
+# P4.1 STEP 3: the named numbers we want out of an ad item. A value the actor does
+# not send stays None (never 0), and the raw value is kept as the actor wrote it.
+AD_METRIC_KEYS = {
+    "likes": ("likes", "likesCount", "like_count", "reactions", "reactionsCount"),
+    "comments": ("comments", "commentsCount", "comment_count"),
+    "shares": ("shares", "sharesCount", "share_count"),
+    "views": ("views", "video_views", "videoViews", "playCount", "viewCount", "videoPlayCount"),
+    "impressions": ("impressions", "impressions_text", "impressionsText"),
+    "reach": ("reach", "reach_estimate", "reachEstimate"),
+}
+
+
+def _spend_bounds(item: dict) -> tuple:
+    """(lower, upper, currency) from whatever shape the actor uses; None when absent."""
+    raw = item.get("spend") if item.get("spend") is not None else item.get("spend_range")
+    if isinstance(raw, dict):
+        return (
+            raw.get("lower_bound") or raw.get("lower"),
+            raw.get("upper_bound") or raw.get("upper"),
+            raw.get("currency"),
+        )
+    if raw in (None, ""):
+        return None, None, None
+    return None, str(raw), item.get("currency") or None
+
+
+def ad_metrics(item: dict) -> dict:
+    """Every numeric field of one ad item, with the wanted names normalised.
+
+    A missing value is None, never 0. The complete item is stored separately as
+    raw_json, so nothing the actor sends is lost.
+    """
+    metrics: dict = {}
+    consumed: set[str] = set()
+    for name, candidates in AD_METRIC_KEYS.items():
+        metrics[name] = None
+        for key in candidates:
+            if key in item and item.get(key) not in (None, ""):
+                metrics[name] = item.get(key)
+                consumed.add(key)
+                break
+    lower, upper, currency = _spend_bounds(item)
+    metrics["spend_lower"] = lower
+    metrics["spend_upper"] = upper
+    metrics["spend_currency"] = currency
+    consumed.update({"spend", "spend_range", "currency"})
+    # Every other top-level number keeps its own name (nothing is dropped).
+    for key, value in item.items():
+        if key in consumed or isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)):
+            metrics.setdefault(key, value)
+    return metrics
+
+
+def _ad_page_identity(item: dict) -> tuple[str | None, str | None]:
+    """(page id, page name) as the ad library reports them."""
+    page_id = item.get("page_id") or item.get("pageId") or item.get("advertiser_id")
+    page_info = item.get("pageInfo") if isinstance(item.get("pageInfo"), dict) else {}
+    page_name = (
+        item.get("page_name")
+        or item.get("pageName")
+        or item.get("advertiser_name")
+        or item.get("brand_name")
+        or page_info.get("name")
+    )
+    return (
+        str(page_id).strip() if page_id not in (None, "") else None,
+        str(page_name).strip() if page_name not in (None, "") else None,
+    )
+
+
+def _normalize_meta_ad(item: dict, competitor_name: str, country: str | None = None) -> dict:
     ad_archive_id = str(item.get("adArchiveID") or item.get("id") or item.get("ad_archive_id") or "")
+    page_id, page_name = _ad_page_identity(item)
     
     # Text
     body_texts = item.get("ad_creative_bodies") or item.get("ad_creative_body") or item.get("text") or item.get("caption") or ""
@@ -373,15 +471,21 @@ def _normalize_meta_ad(item: dict, competitor_name: str) -> dict:
         "reach_estimate": reach_estimate,
         "spend_range": spend_range,
         "budget_tier": None,
-        "country_captured": str(item.get("country") or "LK"),
+        # P4.1 STEP 3: from the payload or the query, never a hard-coded country.
+        "country_captured": item.get("country") or country or None,
         "creative_urls": creative_urls[:5],
         "ad_detail_url": item.get("ad_snapshot_url") or item.get("ad_detail_url") or item.get("url"),
+        "page_id": page_id,
+        "page_name": page_name,
+        "metrics": ad_metrics(item),
+        "raw_json": item,
         "captured_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
-def _normalize_tiktok_ad(item: dict, competitor_name: str) -> dict:
+def _normalize_tiktok_ad(item: dict, competitor_name: str, country: str | None = None) -> dict:
     ad_id = str(item.get("ad_id") or item.get("id") or item.get("adArchiveID") or "")
+    page_id, page_name = _ad_page_identity(item)
     is_creative_center = (item.get("source") == "creative_center" or "budgetRange" in item)
     source = "tiktok_creative_center" if is_creative_center else "tiktok_eu_library"
 
@@ -414,9 +518,14 @@ def _normalize_tiktok_ad(item: dict, competitor_name: str) -> dict:
         "reach_estimate": reach_estimate,
         "spend_range": spend_range,
         "budget_tier": str(budget_tier) if budget_tier else None,
-        "country_captured": str(item.get("country") or item.get("region") or "LK"),
+        # P4.1 STEP 3: from the payload or the query, never a hard-coded country.
+        "country_captured": item.get("country") or item.get("region") or country or None,
         "creative_urls": creative_urls[:5],
         "ad_detail_url": item.get("ad_url") or item.get("detail_url") or item.get("web_url"),
+        "page_id": page_id,
+        "page_name": page_name,
+        "metrics": ad_metrics(item),
+        "raw_json": item,
         "captured_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -555,49 +664,97 @@ def fetch_competitor_posts(
     return _filter_by_date_range(results, from_date, to_date)
 
 
-def fetch_competitor_ads(platform: str, account: str, n: int = 25) -> list[dict]:
-    """Fetches active competitor ads from Meta Ad Library or TikTok Ad Library."""
+def meta_ads_input(page_url: str | None, page_id: str | None, n: int, country: str | None) -> dict:
+    """The Meta Ad Library input for ONE verified page (never a keyword search).
+
+    Verified against apify/facebook-ads-scraper on 2026-11-04: the actor takes
+    ``startUrls`` with a page URL or an Ad Library URL, and the country lives in
+    that Ad Library URL (``country=...``); there is no separate ``countryCode``
+    input. ``sorting`` only offers impressions/relevancy, so recency is applied by
+    us (request up to 10, keep the newest 3).
+    """
+    clean_country = (country or "").strip().upper()
+    if page_id:
+        library_url = (
+            "https://www.facebook.com/ads/library/"
+            f"?active_status=active&ad_type=all&country={clean_country or 'ALL'}"
+            f"&search_type=page&view_all_page_id={page_id}"
+        )
+        start_urls = [{"url": library_url}]
+    elif page_url:
+        start_urls = [{"url": page_url}]
+    else:
+        raise ValueError("Meta ad capture needs the competitor's Facebook page link or page id")
+    return {
+        "startUrls": start_urls,
+        "resultsLimit": n,
+        "activeStatus": "active",
+    }
+
+
+def tiktok_ads_input(handle: str, n: int, country: str | None) -> dict:
+    """The TikTok Ad Library input for one advertiser.
+
+    Verified against brilliant_gum/tiktok-ads-library-scraper on 2026-11-04: the
+    ``library`` source is EU/EEA/UK only and takes ``searchTerms``; the global
+    ``creative_center`` source is browsed by category/country, not by advertiser.
+    We send the handle the actor supports and let it report what it can return.
+    """
+    return {
+        "source": "library",
+        "searchTerms": [handle.lstrip("@")],
+        "countries": [(country or "LK").strip().upper()],
+        "maxResults": n,
+    }
+
+
+def fetch_competitor_ads(
+    platform: str,
+    account: str,
+    n: int = 25,
+    *,
+    page_id: str | None = None,
+    page_url: str | None = None,
+    country: str | None = None,
+    run_meta: dict | None = None,
+) -> list[dict]:
+    """Fetches competitor ads from the Meta Ad Library or the TikTok Ad Library.
+
+    ``page_url``/``page_id`` are the verified Facebook page link/id; ``country`` is
+    the country the ads were captured for (stored, never assumed).
+    """
     workload = "meta_ads" if platform in ("meta", "facebook", "instagram") else "tiktok_ads"
     actor_id = APIFY_ACTORS.get(workload)
     if not actor_id:
         raise ValueError(f"No Apify Actor configured for ad workload: {workload}")
 
     if workload == "meta_ads":
-        clean_name = account.lstrip("@")
-        run_input = {
-            "searchTerms": [clean_name],
-            "countryCode": "ALL",
-            "adStatus": "ACTIVE",
-            "resultsLimit": n,
-        }
+        run_input = meta_ads_input(page_url, page_id, n, country)
     else:
-        clean_name = account.lstrip("@")
-        run_input = {
-            "keyword": clean_name,
-            "source": "library",
-            "resultsPerPage": n,
-        }
+        run_input = tiktok_ads_input(account, n, country)
 
-    items = _call_actor_with_failover(workload, actor_id, run_input)
+    items = _call_actor_with_failover(workload, actor_id, run_input, run_meta=run_meta)
 
     results = []
     for item in items[:n]:
         try:
             if workload == "meta_ads":
-                results.append(_normalize_meta_ad(item, account))
+                results.append(_normalize_meta_ad(item, account, country=country))
             else:
-                results.append(_normalize_tiktok_ad(item, account))
+                results.append(_normalize_tiktok_ad(item, account, country=country))
         except Exception as e:
             print(f"  [Apify] Ad normalize error: {e}")
 
     return results
 
 
-def fetch_instagram_profile_stats(account: str) -> dict | None:
+def fetch_instagram_profile_stats(account: str, run_meta: dict | None = None) -> dict | None:
     """Fetches account-level stats using the dedicated Profile Reserve pool."""
     try:
         run_input = {"usernames": [account.lstrip("@")]}
-        items = _call_actor_with_failover("reserve", INSTAGRAM_PROFILE_ACTOR, run_input)
+        items = _call_actor_with_failover(
+            "reserve", INSTAGRAM_PROFILE_ACTOR, run_input, run_meta=run_meta
+        )
         if not items:
             return None
         item = items[0]
@@ -605,10 +762,56 @@ def fetch_instagram_profile_stats(account: str) -> dict | None:
             "followers_count": item.get("followersCount"),
             "following_count": item.get("followsCount") or item.get("followingCount"),
             "post_count": item.get("postsCount"),
+            "likes_total": None,
+            "raw_json": item,
         }
     except Exception as e:
         print(f"  [Apify] fetch_instagram_profile_stats error for @{account}: {e}")
         return None
+
+
+def fetch_tiktok_profile_stats(account: str, run_meta: dict | None = None) -> dict | None:
+    """TikTok profile stats from the same tiktok-scraper actor (authorMeta block).
+
+    No new scraper system: the organic TikTok actor already returns the author
+    block (fans / following / heart / video) with every post it scrapes.
+    """
+    try:
+        run_input = {"profiles": [account.lstrip("@")], "resultsPerPage": 1, "shouldDownloadVideos": False}
+        items = _call_actor_with_failover(
+            "tiktok", APIFY_ACTORS["tiktok"], run_input, run_meta=run_meta
+        )
+        if not items:
+            return None
+        author = items[0].get("authorMeta") if isinstance(items[0], dict) else None
+        if not isinstance(author, dict):
+            return None
+        return {
+            "followers_count": author.get("fans"),
+            "following_count": author.get("following"),
+            "post_count": author.get("video"),
+            "likes_total": author.get("heart"),
+            "raw_json": author,
+        }
+    except Exception as e:
+        print(f"  [Apify] fetch_tiktok_profile_stats error for @{account}: {e}")
+        return None
+
+
+def fetch_profile_stats(
+    platform: str, account: str, run_meta: dict | None = None
+) -> dict | None:
+    """One competitor's profile numbers from the existing per-platform scraper.
+
+    Facebook is deliberately absent: the wired Facebook actors return posts, not a
+    page follower count, so the capture stores NULL for it instead of inventing 0.
+    """
+    platform = (platform or "").strip().lower()
+    if platform == "instagram":
+        return fetch_instagram_profile_stats(account, run_meta=run_meta)
+    if platform == "tiktok":
+        return fetch_tiktok_profile_stats(account, run_meta=run_meta)
+    return None
 
 
 def fetch_own_account_posts(
