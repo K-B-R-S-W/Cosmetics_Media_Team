@@ -44,6 +44,8 @@ STAGE_MODEL_ENV = {
     "judge": "GEMINI_MODEL_JUDGE",
     "transcribe": "GEMINI_MODEL_TRANSCRIBE",
     "narrative": "GEMINI_MODEL_NARRATIVE",
+    # P5 TEXT Part 2: the on-screen text (OCR) sensor.
+    "ocr": "GEMINI_MODEL_OCR",
 }
 
 MAX_ATTEMPTS = max(2, len(GEMINI_POOL.keys) * 2)  # each key gets ~2 tries before giving up
@@ -242,9 +244,8 @@ def _as_video_part(video) -> types.Part:
     raise TypeError("video must be a types.Part or an uploaded file reference")
 
 
-def _record_usage(model: str, response, fallback_text: str | None = None) -> None:
-    if _usage_sink is None:
-        return
+def _record_usage(model: str, response, fallback_text: str | None = None) -> tuple[int, int]:
+    """Feed the usage sink and return (input_tokens, output_tokens)."""
     usage = getattr(response, "usage_metadata", None)
     input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
     output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
@@ -262,10 +263,12 @@ def _record_usage(model: str, response, fallback_text: str | None = None) -> Non
             "Gemini usage: model=%s video_tokens=%d input_tokens=%d output_tokens=%d",
             model, video_tokens, input_tokens, output_tokens,
         )
-    try:
-        _usage_sink(model, input_tokens, output_tokens)
-    except Exception:
-        pass
+    if _usage_sink is not None:
+        try:
+            _usage_sink(model, input_tokens, output_tokens)
+        except Exception:
+            pass
+    return input_tokens, output_tokens
 
 
 def _looks_like_daily_quota_error(msg: str) -> bool:
@@ -278,6 +281,23 @@ def _looks_like_rate_limit(msg: str) -> bool:
     return "429" in msg or "rate" in msg or "quota" in msg or "resourceexhausted" in msg
 
 
+def _looks_like_schema_rejection(msg: str) -> bool:
+    """True when the model/API refused the response_schema itself (not a rate limit).
+
+    P5 TEXT Part 2: a rejection is answered by falling back to the JSON-only
+    prompt, so a model without structured output still works.
+    """
+    lowered = msg.lower()
+    if _looks_like_rate_limit(lowered) or "quota" in lowered:
+        return False
+    markers = (
+        "response_schema", "response schema", "response_json_schema",
+        "invalid_argument", "invalid argument", "unsupported", "not supported",
+        "schema", "400",
+    )
+    return any(marker in lowered for marker in markers)
+
+
 def _strip_json_fence(text: str) -> str:
     text = text.strip()
     text = re.sub(r"^```(?:json)?\s*", "", text)
@@ -285,8 +305,18 @@ def _strip_json_fence(text: str) -> str:
     return text
 
 
-def _json_config() -> types.GenerateContentConfig:
-    return types.GenerateContentConfig(response_mime_type="application/json")
+def _json_config(schema: dict | None = None) -> types.GenerateContentConfig:
+    """JSON-only config; ``schema`` asks for structured output (P5 TEXT Part 2).
+
+    Structured output is supported by the models we use (see the docs); when a
+    model rejects the schema the caller falls back to the JSON-only prompt.
+    """
+    if schema is None:
+        return types.GenerateContentConfig(response_mime_type="application/json")
+    return types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=schema,
+    )
 
 
 def _response_text(response) -> str | None:
@@ -304,6 +334,8 @@ def call_gemini(
     video=None,
     model_name: str | None = None,
     stage: str | None = None,
+    response_schema: dict | None = None,
+    usage_out: dict | None = None,
 ) -> dict:
     """
     Sends a text (+ optional whole video, + optional PIL image list) prompt to
@@ -313,6 +345,10 @@ def call_gemini(
 
     ``video`` may be a ``types.Part`` (from ``video_part``) or an uploaded file
     reference; when given it is placed first in ``contents``.
+
+    ``response_schema`` (P5 TEXT Part 2, optional) asks the model for structured
+    output. A schema the model rejects is not fatal: the call is retried once with
+    the JSON-only prompt, so a plain JSON answer still works.
     """
     model_name = model_name or resolve_model(stage)
     if _prompt_sink is not None:
@@ -320,6 +356,7 @@ def call_gemini(
         _prompt_sink(prompt)
     has_quota_error = False
     has_json_error = False
+    schema = response_schema
     attempts = max(MAX_ATTEMPTS, RETRYABLE_ATTEMPTS)
     with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
         for attempt in range(attempts):
@@ -334,9 +371,12 @@ def call_gemini(
                 response = client.models.generate_content(
                     model=model_name,
                     contents=contents,
-                    config=_json_config(),
+                    config=_json_config(schema),
                 )
-                _record_usage(model_name, response)
+                input_tokens, output_tokens = _record_usage(model_name, response)
+                if usage_out is not None:
+                    usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + input_tokens
+                    usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + output_tokens
                 text = _response_text(response)
                 if text is None:
                     has_json_error = True
@@ -356,6 +396,16 @@ def call_gemini(
 
             except Exception as e:
                 msg = str(e)
+                if schema is not None and _looks_like_schema_rejection(msg):
+                    # P5 TEXT Part 2: the model does not take this schema; ask for
+                    # plain JSON instead (the prompt still demands JSON only).
+                    logger.warning(
+                        "Gemini rejected the response_schema (%s, http_status=%s, model=%s); "
+                        "falling back to a JSON-only prompt",
+                        type(e).__name__, http_status(e), model_name,
+                    )
+                    schema = None
+                    continue
                 # P3.3 A4 instrumentation: exception class, HTTP status, key count
                 # and the backoff actually slept. Never the key itself.
                 if _looks_like_daily_quota_error(msg):

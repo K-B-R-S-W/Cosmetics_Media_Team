@@ -52,6 +52,8 @@ from preprocessor.issue_gate import (
     drop_reason,
     registered_checks,
 )
+from preprocessor.ocr_facts import FAILURE_WARNING as OCR_FAILURE_WARNING
+from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import run_qc_checks
 from preprocessor.video_quality import measure_quality
@@ -84,6 +86,8 @@ class JobContext:
     motion_task: Any | None = None
     # Deterministic technical quality running in a background thread (P3.4).
     quality_task: Any | None = None
+    # On-screen text (OCR) sensor running in a background thread (P5 TEXT Part 2).
+    ocr_task: Any | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -178,6 +182,16 @@ class _StageAudit:
         self.prompts: dict[str, list[str]] = {}
         self.seconds: dict[str, float] = {}
         self.success: dict[str, bool] = {}
+        # P5 TEXT Part 2: a background sensor calls Gemini from its own thread, so
+        # the stage it belongs to is kept per thread (never the main thread's).
+        self._local = threading.local()
+
+    def bind_thread(self, stage: str) -> None:
+        """Attribute this thread's sink calls to ``stage`` (background sensors)."""
+        self._local.current = stage
+
+    def _stage(self) -> str | None:
+        return getattr(self._local, "current", None) or self.current
 
     def start(self, stage: str) -> None:
         self.current = stage
@@ -186,12 +200,14 @@ class _StageAudit:
 
     def note_model(self, model: str | None) -> None:
         """Fed by the usage recorder, so the ledger stays the only ledger."""
-        if self.current and model:
-            self.models.setdefault(self.current, str(model))
+        stage = self._stage()
+        if stage and model:
+            self.models.setdefault(stage, str(model))
 
     def note_prompt(self, prompt: str) -> None:
-        if self.current:
-            self.prompts.setdefault(self.current, []).append(str(prompt or ""))
+        stage = self._stage()
+        if stage:
+            self.prompts.setdefault(stage, []).append(str(prompt or ""))
 
     def finish(self, stage: str, seconds: float, success: bool) -> None:
         self.seconds[stage] = float(seconds or 0.0)
@@ -528,6 +544,19 @@ class QualityAnalysisTask:
         return self
 
 
+class _OcrStageTask(OcrFactsTask):
+    """The OCR sensor, reporting its own model/prompt/seconds in the audit trail."""
+
+    def __init__(self, video_path: str, audit: "_StageAudit"):
+        super().__init__(video_path)
+        self._audit = audit
+
+    def _run(self) -> None:
+        # Attribute this thread's Gemini usage and prompt to the "ocr" stage.
+        self._audit.bind_thread("ocr")
+        super()._run()
+
+
 class AnalysisOrchestrator:
     def __init__(self, cost_router: CostRouter | None = None):
         self.cost_router = cost_router or CostRouter()
@@ -592,6 +621,14 @@ class AnalysisOrchestrator:
         ctx.motion_task = MotionAnalysisTask(ctx.video_path).start()
         # P3.4: the deterministic quality pass runs beside it (no AI, no findings).
         ctx.quality_task = QualityAnalysisTask(ctx.video_path).start()
+        # P5 TEXT Part 2: the on-screen text sensor reads stills beside the other
+        # stages; it is joined right before the qc_checks stage. No file, no
+        # sensor: nothing is read and nothing is claimed.
+        ctx.ocr_task = (
+            _OcrStageTask(ctx.video_path, audit).start()
+            if Path(ctx.video_path).exists()
+            else None
+        )
 
         ctx.report_progress("preprocessing", 15)
         prep_res = run("preprocessing", self._run_preprocessing, ctx)
@@ -665,6 +702,35 @@ class AnalysisOrchestrator:
         # A8: the stage is deterministic, so it has seconds but no model and no prompt.
         audit.start("quality")
         audit.finish("quality", quality_seconds, quality_result is not None)
+
+        # P5 TEXT Part 2 STEP 1: join the OCR sensor and hand its facts to the
+        # checks. It never creates an issue and a failure only warns
+        # (ocr_failure / ocr_invalid_shape): the text checks are skipped, the job
+        # continues.
+        ocr_task = ctx.ocr_task
+        ocr_result: dict[str, Any] = {}
+        if ocr_task is not None:
+            ocr_task.join()
+            ocr_result = getattr(ocr_task, "result", None) or {}
+            if not ocr_result and getattr(ocr_task, "error", None):
+                ocr_result = {"status": "unavailable", "warnings": [{
+                    "agent": "ocr",
+                    "stage": "qc_checks",
+                    "warning_type": OCR_FAILURE_WARNING,
+                    "message": f"The on-screen text sensor did not finish: {ocr_task.error}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }]}
+            for warning in ocr_result.get("warnings") or []:
+                job_artifacts.setdefault("warnings", []).append(warning)
+            ocr_seconds = float(getattr(ocr_task, "seconds", 0.0) or 0.0)
+            audit.start("ocr")
+            audit.finish("ocr", ocr_seconds, ocr_result.get("status") == "measured")
+            logger.info(
+                "Job %s: on-screen text status=%s frames=%d texts=%d seconds=%.1f cost_usd=%s",
+                ctx.job_id, ocr_result.get("status"), len(ocr_result.get("frames") or []),
+                len(ocr_result.get("texts") or []), ocr_seconds, ocr_result.get("cost_usd"),
+            )
+        job_artifacts["ocr"] = ocr_result
 
         # P5 Part 1 STEP 0: the deterministic checks run BEFORE the judge and go
         # through the issue gate, so the verdict and the counts include them.

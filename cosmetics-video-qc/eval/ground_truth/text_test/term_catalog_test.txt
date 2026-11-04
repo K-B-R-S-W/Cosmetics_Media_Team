@@ -1,0 +1,13 @@
+"""eval/ground_truth/text_test/term_catalog_test.txt — TEST catalogue only.
+
+Used by eval/make_defect_clips.py clips and eval/ocr_eval.py; NEVER by the app
+(the app reads backend/term_catalog.txt). One entry per line, optional variants
+after a pipe.
+"""
+Rosehip | Rosehip Oil
+Firming
+Brighten | Brightens
+Fragrance Free
+Hydration
+Exfoliate
+Niacinamide
