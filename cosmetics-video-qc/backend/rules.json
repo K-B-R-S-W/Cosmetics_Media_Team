@@ -55,5 +55,26 @@
       "max_duration_sec": 60,
       "hook_window_sec": 3
     }
+  },
+  "brand": {
+    "prohibitedClaims": "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
+    "mandatoryCta": "Shop at cosmetics.lk, Link in bio, Available in all stores",
+    "transformationDisclaimer": "Individual results may vary. For external cosmetic use only."
+  },
+  "platforms": {
+    "hookWindowSec": 3,
+    "minSceneChanges": 2,
+    "targetLufs": "-14.0 LUFS",
+    "voiceMusicHeadroom": "+6.0 dB",
+    "tiktokMaxDuration": "60s max",
+    "reelsMaxDuration": "90s max",
+    "shortsMaxDuration": "60s max"
+  },
+  "cost": {
+    "dailySpendCap": 20,
+    "monthlyBudgetCeiling": 50,
+    "primaryVisionModel": "gemini-3.1-pro-preview",
+    "transcriptionProvider": "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
+    "fallbackPolicy": "Round-robin next account in pool (1..5)"
   }
 }
