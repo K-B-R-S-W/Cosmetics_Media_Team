@@ -7,6 +7,7 @@ import {
   Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
+import { checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -27,6 +28,16 @@ export default function CompetitorIntelligencePage() {
   const [message, setMessage] = useState(null);
   const [totalAds, setTotalAds] = useState(0);
   const [dataStale, setDataStale] = useState(false);
+  // P4.1 A2: one "Check progress" control replaces the old ad-scan button.
+  const [checking, setChecking] = useState(false);
+  const [checkSelection, setCheckSelection] = useState("all");
+  const [checkOptions, setCheckOptions] = useState([]);
+  const [checkRun, setCheckRun] = useState(null);
+  const [checkReportId, setCheckReportId] = useState(null);
+  const [checkMessage, setCheckMessage] = useState(null);
+  const [checkError, setCheckError] = useState(false);
+  const [checkProgress, setCheckProgress] = useState([]);
+  const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
   const topCtas = rankCtas(ads).slice(0, 2);
 
@@ -116,26 +127,84 @@ export default function CompetitorIntelligencePage() {
     }
   };
 
-  const handleRunAdScraper = async () => {
-    setTriggeringAds(true);
-    setMessage("Ad Intelligence scan launched in background...");
-    try {
-      const res = await fetch("/api/competitors/ads", { method: "POST" });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger ad scraper");
-      if (json.success) {
-        setMessage(`Ad scan queued. Currently tracking ${totalAds} ads.`);
-        setTimeout(() => {
-          fetchCompetitorAds(adPlatform, adStatus);
-        }, 3000);
-      }
-    } catch (e) {
-      setMessage(e.message || "Error connecting to ad scraper daemon");
-    } finally {
-      setTriggeringAds(false);
-      setTimeout(() => setMessage(null), 6000);
+  const stopPolling = () => {
+    if (checkTimer.current) {
+      clearInterval(checkTimer.current);
+      checkTimer.current = null;
     }
   };
+
+  const pollCheckRun = (runId) => {
+    stopPolling();
+    // Never poll faster than every 3 s (P4.1 A2).
+    checkTimer.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/competitors/check/${runId}`, { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || "Status unavailable");
+        setCheckRun(json.run);
+        setCheckProgress(summariseRun(json.run));
+        setCheckMessage(`${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`);
+        if (["completed", "failed", "refused"].includes(String(json.run.status))) {
+          stopPolling();
+          setChecking(false);
+          if (json.reportId) setCheckReportId(json.reportId);
+          await fetchCompetitorAds(adPlatform, adStatus);
+        }
+      } catch (error) {
+        stopPolling();
+        setChecking(false);
+        setCheckError(true);
+        setCheckMessage(error.message);
+      }
+    }, 3000);
+  };
+
+  const handleCheckProgress = async (force = false) => {
+    setChecking(true);
+    setCheckError(false);
+    setCheckMessage("Starting the check…");
+    setCheckProgress([]);
+    try {
+      const res = await fetch("/api/competitors/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          competitorIds: checkSelection === "all" ? [] : [checkSelection],
+          force,
+          confirmLargeRun: true,
+        }),
+      });
+      const json = await res.json();
+      if (res.status === 429) {
+        setChecking(false);
+        setCheckError(true);
+        setCheckMessage(cooldownMessage(json.cooldownMinutes || 60));
+        return;
+      }
+      if (!res.ok || json.error) throw new Error(json.error || "Failed to start the check");
+      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)…`);
+      pollCheckRun(json.runId);
+    } catch (error) {
+      setChecking(false);
+      setCheckError(true);
+      setCheckMessage(error.message);
+    }
+  };
+
+  useEffect(() => {
+    const loadOptions = async () => {
+      try {
+        const res = await fetch("/api/competitors/check", { cache: "no-store" });
+        const json = await res.json();
+        setCheckOptions(json.competitors || []);
+        const latest = (json.runs || [])[0];
+        if (latest) setCheckRun(latest);
+      } catch (_) {}
+    };
+    loadOptions();
+    return () => stopPolling();
+  }, []);
 
   const formatNumber = (val) => {
     const num = Number(val) || 0;
@@ -439,7 +508,7 @@ export default function CompetitorIntelligencePage() {
                 <Megaphone size={16} color="#38bdf8" />
               </div>
               <div style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>
-                {ads.filter(a => a.isActive).length}
+                {ads.filter(a => a.isActive !== false).length}
               </div>
               <span style={{ fontSize: "11px", color: "#10b981", marginTop: "4px", display: "block" }}>
                 Across tracked brands
@@ -465,7 +534,7 @@ export default function CompetitorIntelligencePage() {
                 <Target size={16} color="var(--accent-pink)" />
               </div>
               <div style={{ fontSize: "16px", fontWeight: "800", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "NO CTA DATA"}
+                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "CTA not provided"}
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
                 Most common conversion hooks
@@ -522,21 +591,64 @@ export default function CompetitorIntelligencePage() {
               ))}
             </div>
 
-            <button
-              onClick={handleRunAdScraper}
-              disabled={triggeringAds}
-              style={{
-                background: triggeringAds ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #0284c7, #0369a1)",
-                border: "none",
-                color: "#fff", padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                display: "flex", alignItems: "center", gap: "8px", cursor: triggeringAds ? "not-allowed" : "pointer",
-                boxShadow: triggeringAds ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
-              }}
-            >
-              <RefreshCw size={14} className={triggeringAds ? "animate-spin" : ""} />
-              <span>{triggeringAds ? "Scanning Ad Libraries..." : "Scan Competitor Ads"}</span>
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {checkReportId && (
+                <a
+                  href={`/competitors/report/${checkReportId}`}
+                  style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", textDecoration: "none" }}
+                >
+                  View report →
+                </a>
+              )}
+              <select
+                value={checkSelection}
+                onChange={(event) => setCheckSelection(event.target.value)}
+                style={{
+                  padding: "8px 10px", borderRadius: "8px", fontSize: "12px",
+                  background: "rgba(0,0,0,0.35)", color: "#fff",
+                  border: "1px solid var(--border-subtle)",
+                }}
+                title="Which competitors to check"
+              >
+                <option value="all">All competitors</option>
+                {checkOptions.map((option) => (
+                  <option key={option.id} value={option.id}>{option.name}</option>
+                ))}
+              </select>
+              <button
+                onClick={handleCheckProgress}
+                disabled={checking}
+                style={{
+                  background: checking ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #0284c7, #0369a1)",
+                  border: "none",
+                  color: "#fff", padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                  display: "flex", alignItems: "center", gap: "8px", cursor: checking ? "not-allowed" : "pointer",
+                  boxShadow: checking ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
+                }}
+              >
+                <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
+                <span>{checking ? "Checking progress…" : "Check progress"}</span>
+              </button>
+            </div>
           </div>
+
+          {checkMessage && (
+            <div style={{
+              marginBottom: "14px", padding: "9px 12px", borderRadius: "8px", fontSize: "12px",
+              background: checkError ? "rgba(239,68,68,0.12)" : "rgba(56,189,248,0.12)",
+              border: `1px solid ${checkError ? "rgba(239,68,68,0.4)" : "rgba(56,189,248,0.4)"}`,
+              color: checkError ? "#fca5a5" : "#7dd3fc",
+            }}>
+              {checkMessage}
+              {checkProgress.length > 0 && (
+                <ul style={{ margin: "6px 0 0 16px", padding: 0 }}>
+                  {checkProgress.map((item) => (
+                    <li key={item.name}>{item.name}: {item.state} · {item.adsKept} ads kept · {item.snapshots} snapshots</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {/* Ad Cards Grid */}
           {ads.length === 0 ? (
@@ -544,19 +656,19 @@ export default function CompetitorIntelligencePage() {
               <Megaphone size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Ads Captured Yet</h3>
               <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
-                Click "Scan Competitor Ads" to scrape active ad creatives, formats, and CTAs from the Meta and TikTok ad libraries.
+                Click "Check progress" to capture each competitor&apos;s latest ads and follower counts, then open the report.
               </p>
               <button
-                onClick={handleRunAdScraper}
-                disabled={triggeringAds}
+                onClick={handleCheckProgress}
+                disabled={checking}
                 style={{
                   marginTop: "20px",
                   background: "linear-gradient(135deg, #0284c7, #0369a1)", color: "#fff",
                   padding: "10px 20px", borderRadius: "10px", border: "none",
-                  fontWeight: "700", fontSize: "13px", cursor: "pointer"
+                  fontWeight: "700", fontSize: "13px", cursor: checking ? "not-allowed" : "pointer"
                 }}
               >
-                Scan Competitor Ads Now
+                Check progress now
               </button>
             </div>
           ) : (
@@ -638,13 +750,20 @@ export default function CompetitorIntelligencePage() {
 
                       {/* Badges: CTA, Budget tier, Reach */}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
-                        {ad.ctaText && (
+                        {ad.ctaText ? (
                           <span style={{
                             fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
                             background: "rgba(244, 63, 94, 0.15)", color: "var(--accent-pink)",
                             border: "1px solid rgba(244, 63, 94, 0.3)"
                           }}>
                             CTA: {ad.ctaText}
+                          </span>
+                        ) : (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(255,255,255,0.04)", color: "var(--text-muted)"
+                          }}>
+                            CTA not provided
                           </span>
                         )}
 
@@ -685,7 +804,11 @@ export default function CompetitorIntelligencePage() {
                       paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
                       fontSize: "11px", color: "var(--text-muted)"
                     }}>
-                      <span>Captured {ad.startDate || "Recent"}</span>
+                      <span>
+                        {ad.startDate
+                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
+                          : "Start date not available"}
+                      </span>
 
                       {ad.adDetailUrl && (
                         <a

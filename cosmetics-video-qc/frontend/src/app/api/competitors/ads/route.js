@@ -41,27 +41,38 @@ export async function GET(request) {
       throw new Error(`Failed to query competitor ads: ${error.message}`);
     }
 
-    const ads = (rows || []).map((r) => ({
-      id: r.id,
-      competitor: r.competitor_name,
-      platform: r.platform,
-      adArchiveId: r.ad_archive_id,
-      source: r.source,
-      adText: r.ad_text || "",
-      adFormat: r.ad_format || "image",
-      ctaText: r.cta_text || null,
-      publisherPlatforms: r.publisher_platforms || [],
-      isActive: r.is_active !== false,
-      startDate: r.start_date || null,
-      endDate: r.end_date || null,
-      reachEstimate: r.reach_estimate || null,
-      spendRange: r.spend_range || null,
-      budgetTier: r.budget_tier || null,
-      creativeUrls: r.creative_urls || [],
-      adDetailUrl: r.ad_detail_url || null,
-      capturedAt: r.captured_at,
-      lastSeenAt: r.last_seen_at,
-    }));
+    const ads = (rows || []).map((r) => {
+      // P4.1 A2: no defaulted format and a real "days running" (NULL when unknown).
+      const start = r.start_date ? new Date(`${String(r.start_date).slice(0, 10)}T00:00:00Z`) : null;
+      const end = r.end_date ? new Date(`${String(r.end_date).slice(0, 10)}T00:00:00Z`) : null;
+      const until = end && end.getTime() < Date.now() ? end : new Date();
+      const daysRunning = start && !Number.isNaN(start.getTime())
+        ? Math.max(0, Math.round((until.getTime() - start.getTime()) / 86400000))
+        : null;
+      return {
+        id: r.id,
+        competitor: r.competitor_name,
+        platform: r.platform,
+        adArchiveId: r.ad_archive_id,
+        source: r.source,
+        adText: r.ad_text || "",
+        adFormat: r.ad_format || null,
+        ctaText: r.cta_text || null,
+        publisherPlatforms: r.publisher_platforms || [],
+        isActive: r.is_active !== false,
+        startDate: r.start_date || null,
+        endDate: r.end_date || null,
+        daysRunning,
+        variants: (r.metrics || {}).collationCount ?? null,
+        reachEstimate: r.reach_estimate || null,
+        spendRange: r.spend_range || null,
+        budgetTier: r.budget_tier || null,
+        creativeUrls: r.creative_urls || [],
+        adDetailUrl: r.ad_detail_url || null,
+        capturedAt: r.captured_at,
+        lastSeenAt: r.last_seen_at,
+      };
+    });
 
     return NextResponse.json({
       totalAds: countResult.count || 0,

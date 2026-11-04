@@ -146,27 +146,44 @@ def _as_int(value) -> int | None:
     return None
 
 
+def _match_key(value) -> str:
+    """Case/punctuation/whitespace-insensitive key for page-name matching."""
+    text = normalize_text(value)
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def _link_slug(competitor: dict) -> str:
+    """The last path segment of the saved profile link (the page slug)."""
+    link = str(competitor.get("profile_url") or competitor.get("handle") or "").strip()
+    if not link:
+        return ""
+    slug = link.rstrip("/").split("/")[-1].split("?")[0]
+    return slug.lstrip("@")
+
+
 def advertiser_matches(ad: dict, competitor: dict) -> tuple[bool, str]:
     """Is this ad really the verified competitor's? Returns (matches, how).
 
-    A page id is compared first (competitors.facebook_page_id), then the page name.
-    When the actor gives neither, the ad cannot be proven foreign, so it is kept and
-    reported as "unidentified" rather than silently dropped.
+    A page id is compared first and a DIFFERENT page id is always a mismatch
+    (competitors.facebook_page_id). Without an id, the page name is compared with a
+    case/punctuation-insensitive key against the competitor name and the slug of the
+    saved link. When the actor gives neither id nor name, the ad cannot be proven
+    foreign, so it is kept and reported as "unidentified".
     """
-    page_id = normalize_text(ad.get("page_id"))
-    expected_id = normalize_text(competitor.get("facebook_page_id"))
+    page_id = _match_key(ad.get("page_id"))
+    expected_id = _match_key(competitor.get("facebook_page_id"))
     if page_id and expected_id:
         return page_id == expected_id, "page id"
-    ad_name = normalize_text(ad.get("page_name"))
-    competitor_name = normalize_text(competitor.get("name"))
+    ad_name = _match_key(ad.get("page_name"))
     if not ad_name:
         return True, "unidentified"
-    if not competitor_name:
+    candidates = {_match_key(competitor.get("name")), _match_key(_link_slug(competitor))}
+    candidates.discard("")
+    if not candidates:
         return True, "unidentified"
-    if ad_name == competitor_name:
-        return True, "page name"
-    if competitor_name in ad_name or ad_name in competitor_name:
-        return True, "page name"
+    for candidate in candidates:
+        if ad_name == candidate or candidate in ad_name or ad_name in candidate:
+            return True, "page name"
     return False, "page name"
 
 
@@ -326,6 +343,21 @@ def capture_ads_for_row(
         status.kept += 1
         status.snapshots += 1
 
+    # P4.1 A2 (STEP 0d): ads from the MATCHING page prove the link. Store the page id
+    # the payload reported and set verified_at - only here, never when a link is typed.
+    if status.kept and platform == "facebook":
+        page_ids = [str(ad.get("page_id")) for ad in kept if ad.get("page_id")]
+        if page_ids:
+            try:
+                db.table("competitors").update({
+                    "facebook_page_id": page_ids[0],
+                    "verified_at": now,
+                }).eq("id", competitor.get("id")).execute()
+                competitor["facebook_page_id"] = page_ids[0]
+                competitor["verified_at"] = now
+            except Exception as exc:  # verification is never fatal
+                logger.warning("Could not store the verified page id: %s", type(exc).__name__)
+
     if status.items == 0:
         status.status = "empty"
         status.message = status.message or "the actor returned no items"
@@ -360,6 +392,8 @@ def capture_profile_for_row(
 
     stats = stats or {}
     followers = _as_int(stats.get("followers_count"))
+
+
     following = _as_int(stats.get("following_count"))
     posts_count = _as_int(stats.get("post_count"))
     likes_total = _as_int(stats.get("likes_total"))
@@ -392,6 +426,89 @@ def capture_profile_for_row(
         status.message = status.message or "the scraper returned no profile data (follower count stored as NULL)"
     return status
 
+
+
+def diagnose_guard(
+    db,
+    competitor: dict,
+    *,
+    country: str = DEFAULT_AD_COUNTRY,
+    items: int = ITEMS_REQUESTED_PER_PLATFORM,
+    fetch=None,
+) -> dict:
+    """Run the ad query and report the page identity WITHOUT storing anything.
+
+    Used by ``--diagnose`` to explain a guard that drops every returned ad: it prints
+    the saved link, the expected page id/name and every distinct returned
+    pageId/pageName with a count and the matcher's verdict.
+    """
+    from collections import Counter
+
+    platform = str(competitor.get("platform") or "").strip().lower()
+    ad_platform = AD_PLATFORMS.get(platform)
+    fetch = fetch or fetch_competitor_ads
+    report = {
+        "competitor": competitor.get("name"),
+        "platform": platform,
+        "link": competitor.get("profile_url") or competitor.get("handle"),
+        "expected_page_id": competitor.get("facebook_page_id"),
+        "expected_name": competitor.get("name"),
+        "link_slug": _link_slug(competitor),
+        "items": 0,
+        "returned": [],
+        "matches": 0,
+        "drops": 0,
+    }
+    if not ad_platform:
+        report["error"] = "no ad library for this platform"
+        return report
+    run_meta: dict = {}
+    try:
+        ads = fetch(
+            ad_platform,
+            str(competitor.get("handle") or ""),
+            items,
+            page_id=competitor.get("facebook_page_id"),
+            page_url=competitor.get("profile_url") or competitor.get("handle"),
+            country=country,
+            run_meta=run_meta,
+        )
+    except Exception as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+        return report
+    report["items"] = run_meta.get("items", len(ads))
+    seen = Counter()
+    verdict = {}
+    for ad in ads or []:
+        key = (str(ad.get("page_id")), str(ad.get("page_name")))
+        seen[key] += 1
+        matches, how = advertiser_matches(ad, competitor)
+        verdict[key] = f"{'match' if matches else 'DROP'} ({how})"
+    report["returned"] = [
+        {"page_id": key[0], "page_name": key[1], "count": count, "verdict": verdict[key]}
+        for key, count in seen.most_common()
+    ]
+    report["matches"] = sum(count for key, count in seen.items() if verdict[key].startswith("match"))
+    report["drops"] = sum(count for key, count in seen.items() if verdict[key].startswith("DROP"))
+    return report
+
+
+def print_guard_diagnosis(report: dict) -> None:
+    """Names and counts only (no ad text, no ids beyond the page id)."""
+    print(f"[DIAG] competitor={report.get('competitor')} platform={report.get('platform')}")
+    print(f"[DIAG]   saved link        : {report.get('link')}")
+    print(f"[DIAG]   link slug         : {report.get('link_slug')}")
+    print(f"[DIAG]   expected page id  : {report.get('expected_page_id')}")
+    print(f"[DIAG]   expected name     : {report.get('expected_name')}")
+    print(f"[DIAG]   items returned    : {report.get('items')} (nothing stored)")
+    if report.get("error"):
+        print(f"[DIAG]   error             : {report['error']}")
+    for row in report.get("returned") or []:
+        print(
+            f"[DIAG]   returned pageId={row['page_id']} pageName={row['page_name']!r} "
+            f"count={row['count']} -> {row['verdict']}"
+        )
+    print(f"[DIAG]   matches={report.get('matches')} drops={report.get('drops')}")
 
 
 def capture_competitor(
@@ -506,6 +623,8 @@ def main(argv=None) -> int:
                         help="how many of the newest ads to keep")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan and call no actor and write nothing")
+    parser.add_argument("--diagnose", action="store_true",
+                        help="run the ad query once per row and explain the advertiser guard; stores nothing")
     parser.add_argument("--yes", action="store_true",
                         help=f"confirm a run over {MAX_ITEMS_WITHOUT_CONFIRMATION} items per platform")
     args = parser.parse_args(argv)
@@ -524,6 +643,12 @@ def main(argv=None) -> int:
 
     print_capture_plan(rows, country=args.country, items=args.items, limit=args.limit)
     if args.dry_run:
+        return 0
+    if args.diagnose:
+        for row in rows:
+            print_guard_diagnosis(diagnose_guard(
+                db, row, country=args.country, items=args.items,
+            ))
         return 0
     if args.items > MAX_ITEMS_WITHOUT_CONFIRMATION and not args.yes:
         print(
