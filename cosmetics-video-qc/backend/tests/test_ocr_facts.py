@@ -238,6 +238,50 @@ def test_the_background_task_joins_and_exposes_its_result(tmp_path):
     assert task.error is None
 
 
+# --------------------------------------------------------------------------- #
+# the optional OCR thinking level (P5 TEXT Part 2 diagnostic)
+# --------------------------------------------------------------------------- #
+def test_the_thinking_level_is_unset_by_default(monkeypatch):
+    monkeypatch.delenv(ocr_facts.OCR_THINKING_ENV, raising=False)
+
+    assert ocr_facts.resolve_thinking_level() is None
+    assert ocr_facts.ocr_settings(8)["thinking_level"] == "unset"
+
+
+def test_the_thinking_level_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "low")
+
+    assert ocr_facts.resolve_thinking_level() == "LOW"
+    assert ocr_facts.ocr_settings(8)["thinking_level"] == "LOW"
+
+
+def test_minimal_and_junk_values_are_rejected(monkeypatch):
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "MINIMAL")
+    assert ocr_facts.resolve_thinking_level() is None
+
+    monkeypatch.setenv(ocr_facts.OCR_THINKING_ENV, "nonsense")
+    assert ocr_facts.resolve_thinking_level() is None
+
+    assert ocr_facts.resolve_thinking_level("high") == "HIGH"
+    assert ocr_facts.resolve_thinking_level("medium") == "MEDIUM"
+
+
+def test_the_level_reaches_call_gemini_only_when_it_is_set(tmp_path):
+    stills = _stills(tmp_path, [10, 200])
+    frame = {"timestamp_sec": 0.0, "path": str(stills[0][1]), "span_sec": 1.0}
+
+    with patch("preprocessor.ocr_facts.call_gemini", return_value=_payload()) as call:
+        ocr_facts._read_frame(frame, 0, "PROMPT", "gemini-test", 576, 1024,
+                             {"input_tokens": 0}, None)
+        assert call.call_args.kwargs["thinking_level"] is None
+
+    with patch("preprocessor.ocr_facts.call_gemini", return_value=_payload()) as call:
+        ocr_facts._read_frame(frame, 0, "PROMPT", "gemini-test", 576, 1024,
+                             {"input_tokens": 0}, "LOW")
+        assert call.call_args.kwargs["thinking_level"] == "LOW"
+
+
+
 def test_the_prompt_forbids_autocorrection_and_completion():
     prompt = ocr_facts.load_prompt().lower()
 

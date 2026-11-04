@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import tempfile
 import threading
 import time
@@ -46,6 +47,11 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = BACKEND_ROOT / "prompts" / "ocr_prompt.txt"
 
 STAGE = "ocr"
+# P5 TEXT Part 2 diagnostic: an OPTIONAL thinking level for the OCR stage only.
+# Unset means "do not send a thinking_config", so the behaviour is exactly what it
+# was. MINIMAL is deliberately not accepted (this model errors on it).
+OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
+THINKING_LEVELS = ("LOW", "MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
 MAX_KEPT_FRAMES = 40
 MAX_WIDTH_PX = 1080
@@ -114,6 +120,40 @@ class OcrUnavailable(RuntimeError):
 def load_prompt() -> str:
     """The OCR prompt text (its sha256 prefix is the prompt_version)."""
     return PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def resolve_thinking_level(value: str | None = None) -> str | None:
+    """``GEMINI_OCR_THINKING_LEVEL`` -> LOW/MEDIUM/HIGH, or None when unset.
+
+    None means "send no thinking_config at all", which is the behaviour every job
+    had before this setting existed. An unusable value is ignored with a warning
+    rather than failing the job.
+    """
+    raw = value if value is not None else os.getenv(OCR_THINKING_ENV, "")
+    text = str(raw or "").strip().upper()
+    if not text:
+        return None
+    if text not in THINKING_LEVELS:
+        logger.warning(
+            "%s=%r is not one of %s; the OCR stage keeps its default thinking",
+            OCR_THINKING_ENV, raw, ", ".join(THINKING_LEVELS),
+        )
+        return None
+    return text
+
+
+def ocr_settings(max_frames: int = MAX_KEPT_FRAMES) -> dict[str, Any]:
+    """Everything that changes what the sensor reads (used by the eval fingerprint)."""
+    return {
+        "stills_per_second": STILLS_PER_SECOND,
+        "max_width_px": MAX_WIDTH_PX,
+        "thumb_px": THUMB_PX,
+        "dedupe_threshold": DEDUPE_THRESHOLD,
+        "max_span_sec": MAX_SPAN_SEC,
+        "max_workers": MAX_WORKERS,
+        "max_frames": max_frames,
+        "thinking_level": resolve_thinking_level() or "unset",
+    }
 
 
 def _warning(warning_type: str, message: str) -> dict[str, Any]:
@@ -304,6 +344,8 @@ def _read_frame(
     width: int,
     height: int,
     usage: dict[str, int],
+    thinking_level: str | None = None,
+    timing_out: dict | None = None,
 ) -> dict[str, Any]:
     """One Gemini call for one kept frame -> that frame's validated facts."""
     with Image.open(frame["path"]) as image:
@@ -314,6 +356,8 @@ def _read_frame(
             stage=STAGE,
             response_schema=OCR_SCHEMA,
             usage_out=usage,
+            thinking_level=thinking_level,
+            timing_out=timing_out,
         )
     texts, watermarks = validate_payload(payload, width=width, height=height)
     for entry in texts + watermarks:
@@ -344,6 +388,7 @@ def extract_ocr_facts(
     prompt: str | None = None,
     max_frames: int = MAX_KEPT_FRAMES,
     work_dir: Path | None = None,
+    thinking_level: str | None = None,
 ) -> dict[str, Any]:
     """Read the on-screen text of one video. Never raises; fails closed.
 
@@ -354,8 +399,11 @@ def extract_ocr_facts(
     """
     started = time.perf_counter()
     model_name = model or resolve_model(STAGE)
+    level = resolve_thinking_level(thinking_level)
     prompt_text = prompt if prompt is not None else load_prompt()
     result = _empty_result(model_name, prompt_version(prompt_text))
+    result["thinking_level"] = level or "unset"
+    result["ocr_settings"] = ocr_settings(max_frames)
     path = Path(video_path)
     if not path.exists():
         result["warnings"].append(_warning(
@@ -365,7 +413,8 @@ def extract_ocr_facts(
         result["seconds"] = round(time.perf_counter() - started, 2)
         return result
 
-    usage: dict[str, int] = {"input_tokens": 0, "output_tokens": 0}
+    usage: dict[str, int] = {"input_tokens": 0, "output_tokens": 0,
+                             "thinking_tokens": 0, "total_tokens": 0}
     tmp_dir: tempfile.TemporaryDirectory | None = None
     try:
         media = probe_media(path)
@@ -386,7 +435,7 @@ def extract_ocr_facts(
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = [
                 pool.submit(_read_frame, frame, index, prompt_text, model_name,
-                            width, height, usage)
+                            width, height, usage, level)
                 for index, frame in enumerate(frames)
             ]
             for future in futures:
@@ -432,8 +481,10 @@ def extract_ocr_facts(
     result["seconds"] = round(time.perf_counter() - started, 2)
     result["tokens_in"] = usage["input_tokens"]
     result["tokens_out"] = usage["output_tokens"]
+    result["tokens_thinking"] = usage["thinking_tokens"]
+    result["tokens_total"] = usage["total_tokens"]
     result["cost_usd"] = estimate_cost(
-        model_name, usage["input_tokens"], usage["output_tokens"],
+        model_name, usage["input_tokens"], usage["output_tokens"] + usage["thinking_tokens"],
     )
     return result
 
@@ -441,9 +492,11 @@ def extract_ocr_facts(
 class OcrFactsTask:
     """The OCR sensor as a background task (joined before run_qc_checks)."""
 
-    def __init__(self, video_path: str, model: str | None = None):
+    def __init__(self, video_path: str, model: str | None = None,
+                 thinking_level: str | None = None):
         self.video_path = str(video_path)
         self.model = model
+        self.thinking_level = thinking_level
         self.result: dict[str, Any] | None = None
         self.error: str | None = None
         self.seconds = 0.0
@@ -457,7 +510,9 @@ class OcrFactsTask:
     def _run(self) -> None:
         started = time.perf_counter()
         try:
-            self.result = extract_ocr_facts(self.video_path, model=self.model)
+            self.result = extract_ocr_facts(
+                self.video_path, model=self.model, thinking_level=self.thinking_level,
+            )
         except Exception as exc:  # noqa: BLE001 - the task never kills the job
             self.error = f"{type(exc).__name__}: {exc}"
             logger.warning("On-screen text (OCR) sensor failed: %s", self.error)

@@ -244,11 +244,15 @@ def _as_video_part(video) -> types.Part:
     raise TypeError("video must be a types.Part or an uploaded file reference")
 
 
-def _record_usage(model: str, response, fallback_text: str | None = None) -> tuple[int, int]:
-    """Feed the usage sink and return (input_tokens, output_tokens)."""
+def _record_usage(
+    model: str, response, fallback_text: str | None = None,
+) -> tuple[int, int, int, int]:
+    """Feed the usage sink and return (input, output, thoughts, total) tokens."""
     usage = getattr(response, "usage_metadata", None)
     input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
     output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    thoughts_tokens = int(getattr(usage, "thoughts_token_count", 0) or 0)
+    total_tokens = int(getattr(usage, "total_token_count", 0) or 0)
     if usage is None and fallback_text:
         # EmbedContentResponse carries no usage_metadata; estimate at ~4 chars/token.
         input_tokens = max(1, len(fallback_text) // 4)
@@ -265,10 +269,11 @@ def _record_usage(model: str, response, fallback_text: str | None = None) -> tup
         )
     if _usage_sink is not None:
         try:
-            _usage_sink(model, input_tokens, output_tokens)
+            # The ledger prices output and thinking at the output rate.
+            _usage_sink(model, input_tokens, output_tokens + thoughts_tokens)
         except Exception:
             pass
-    return input_tokens, output_tokens
+    return input_tokens, output_tokens, thoughts_tokens, total_tokens
 
 
 def _looks_like_daily_quota_error(msg: str) -> bool:
@@ -305,18 +310,25 @@ def _strip_json_fence(text: str) -> str:
     return text
 
 
-def _json_config(schema: dict | None = None) -> types.GenerateContentConfig:
+def _json_config(
+    schema: dict | None = None,
+    thinking_level: str | None = None,
+) -> types.GenerateContentConfig:
     """JSON-only config; ``schema`` asks for structured output (P5 TEXT Part 2).
 
     Structured output is supported by the models we use (see the docs); when a
     model rejects the schema the caller falls back to the JSON-only prompt.
+    ``thinking_level`` (P5 TEXT Part 2, optional) is only set when a caller asks for
+    it, so every existing stage keeps exactly the behaviour it had.
     """
-    if schema is None:
+    if schema is None and thinking_level is None:
         return types.GenerateContentConfig(response_mime_type="application/json")
-    return types.GenerateContentConfig(
-        response_mime_type="application/json",
-        response_schema=schema,
-    )
+    kwargs: dict = {"response_mime_type": "application/json"}
+    if schema is not None:
+        kwargs["response_schema"] = schema
+    if thinking_level is not None:
+        kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
+    return types.GenerateContentConfig(**kwargs)
 
 
 def _response_text(response) -> str | None:
@@ -328,6 +340,13 @@ def _response_text(response) -> str | None:
 
 
 
+def _sleep(seconds: float, timing_out: dict | None = None) -> None:
+    """Sleep between attempts, and count it when a caller asked for timings."""
+    if timing_out is not None:
+        timing_out["retry_sec"] = round(timing_out.get("retry_sec", 0.0) + seconds, 3)
+    time.sleep(seconds)
+
+
 def call_gemini(
     prompt: str,
     images: list | None = None,
@@ -336,6 +355,8 @@ def call_gemini(
     stage: str | None = None,
     response_schema: dict | None = None,
     usage_out: dict | None = None,
+    thinking_level: str | None = None,
+    timing_out: dict | None = None,
 ) -> dict:
     """
     Sends a text (+ optional whole video, + optional PIL image list) prompt to
@@ -358,9 +379,20 @@ def call_gemini(
     has_json_error = False
     schema = response_schema
     attempts = max(MAX_ATTEMPTS, RETRYABLE_ATTEMPTS)
+    # P5 TEXT Part 2 diagnostic: optional timing breakdown (lock wait / API / retry).
+    if timing_out is not None:
+        timing_out.setdefault("lock_wait_sec", 0.0)
+        timing_out.setdefault("api_sec", 0.0)
+        timing_out.setdefault("retry_sec", 0.0)
+        timing_out.setdefault("attempts", 0)
+    waited_from = time.perf_counter()
     with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
+        if timing_out is not None:
+            timing_out["lock_wait_sec"] = round(time.perf_counter() - waited_from, 3)
         for attempt in range(attempts):
             key = GEMINI_POOL.get_key()
+            if timing_out is not None:
+                timing_out["attempts"] = attempt + 1
 
             try:
                 client = genai.Client(api_key=key)
@@ -368,19 +400,28 @@ def call_gemini(
                     contents = [_as_video_part(video), prompt, *(images or [])]
                 else:
                     contents = [prompt, *(images or [])]
+                api_started = time.perf_counter()
                 response = client.models.generate_content(
                     model=model_name,
                     contents=contents,
-                    config=_json_config(schema),
+                    config=_json_config(schema, thinking_level),
                 )
-                input_tokens, output_tokens = _record_usage(model_name, response)
+                if timing_out is not None:
+                    timing_out["api_sec"] = round(
+                        timing_out["api_sec"] + time.perf_counter() - api_started, 3,
+                    )
+                tokens = _record_usage(model_name, response)
                 if usage_out is not None:
-                    usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + input_tokens
-                    usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + output_tokens
+                    usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + tokens[0]
+                    usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + tokens[1]
+                    usage_out["thinking_tokens"] = (
+                        usage_out.get("thinking_tokens", 0) + tokens[2]
+                    )
+                    usage_out["total_tokens"] = usage_out.get("total_tokens", 0) + tokens[3]
                 text = _response_text(response)
                 if text is None:
                     has_json_error = True
-                    time.sleep(1)
+                    _sleep(1, timing_out)
                     continue
                 return json.loads(_strip_json_fence(text))
 
@@ -391,7 +432,7 @@ def call_gemini(
                     "Gemini returned unparseable JSON (attempt=%d/%d, model=%s); retrying",
                     attempt + 1, attempts, model_name,
                 )
-                time.sleep(1)
+                _sleep(1, timing_out)
                 continue
 
             except Exception as e:
@@ -417,7 +458,7 @@ def call_gemini(
                         len(GEMINI_POOL.keys), _retry_backoff(attempt),
                     )
                     GEMINI_POOL.mark_daily_exhausted(key)
-                    time.sleep(_retry_backoff(attempt))
+                    _sleep(_retry_backoff(attempt), timing_out)
                 elif _looks_like_rate_limit(msg):
                     has_quota_error = True
                     logger.warning(
@@ -427,16 +468,16 @@ def call_gemini(
                         len(GEMINI_POOL.keys), _retry_backoff(attempt),
                     )
                     GEMINI_POOL.mark_rate_limited(key)
-                    time.sleep(_retry_backoff(attempt))
+                    _sleep(_retry_backoff(attempt), timing_out)
                 elif _is_retryable(e):
                     logger.warning(
                         "Gemini transient error (%s, http_status=%s, attempt=%d/%d); backoff=%.1fs",
                         type(e).__name__, http_status(e), attempt + 1, attempts,
                         _retry_backoff(attempt),
                     )
-                    time.sleep(_retry_backoff(attempt))
+                    _sleep(_retry_backoff(attempt), timing_out)
                 else:
-                    time.sleep(1)
+                    _sleep(1, timing_out)
                 continue
 
         if has_quota_error:

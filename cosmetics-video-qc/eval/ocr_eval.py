@@ -4,25 +4,28 @@ P5 TEXT Part 2 STEP 3. No full analysis: this runs ``preprocessor/ocr_facts.py``
 (stills -> Gemini facts) plus the four text checks, and nothing else. No report,
 no judge, no database.
 
-What it prints, per model:
+Run management (P5 TEXT Part 2 STEP 3, authorised rule-14 exception):
 
-* the 6 injected text defects found (check id and time, tolerance 0.5 s),
-* false positives on the 9 text controls (must be 0),
-* false positives on camera movement and blur heavy (must be 0),
-* the two real jade_roller typos found (of 2),
-* EXACTNESS: the injected string returned character for character,
-* frames sent, seconds, tokens in/out and the cost per video.
+* every run gets its own folder ``eval/out/ocr_runs/<stamp>_<tag>/`` with a durable
+  ``run.log``, a ``manifest.json`` and one ``results/<file>.json`` per clip/video;
+* a file is SKIPPED only when its stored result is completed, ``measured`` and its
+  fingerprint (model, prompt_version, catalogue hashes, contacts hash, OCR settings
+  including the thinking level, frame configuration and the eval code version)
+  equals the current one; failed, partial or interrupted results never count;
+* each run records input, output and thinking tokens for every successful call.
 
 Usage:
     python eval/make_defect_clips.py                  # once, builds the clips
     python eval/ocr_eval.py --list-models
-    python eval/ocr_eval.py --models gemini-3.1-flash-lite,gemini-3.8-flash
-    python eval/ocr_eval.py --models gemini-3.8-flash --repeat 3
+    python eval/ocr_eval.py --models gemini-3.8-flash --run-tag a
+    python eval/ocr_eval.py --models gemini-3.8-flash --run-tag winner-2 --no-clips
+    python eval/ocr_eval.py --models gemini-3.8-flash --clips-only --no-clips ...
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -48,6 +51,7 @@ CLIP_DIR = EVAL_DIR / "out" / "defect_clips"
 MANIFEST = CLIP_DIR / "manifest.json"
 TEST_INPUTS = EVAL_DIR / "ground_truth" / "text_test"
 OUT_DIR = EVAL_DIR / "out"
+RUNS_DIR = OUT_DIR / "ocr_runs"
 TIME_TOLERANCE_SEC = 0.5
 
 GOLDEN_VIDEOS = (
@@ -61,48 +65,69 @@ JADE_TYPOS = ("Flfwlass", "Roship")
 
 # The strings that must come back character for character (exactness).
 EXPECTED_TEXT = {
+    "defect_text_cutoff.mp4": "COSMETICS.LK SALE",
     "defect_text_brand_typo.mp4": "Garnnier",
     "defect_text_brand_typo_d2.mp4": "Flfwlass",
     "defect_text_term_typo.mp4": "Roship",
-    "defect_text_cutoff.mp4": "COSMETICS.LK SALE",
     "defect_text_wrong_phone.mp4": "0771234567",
     "defect_text_watermark.mp4": "CapCut",
 }
 
 TEXT_CHECK_IDS = ("text_cutoff", "spelling_catalog", "contact_mismatch", "watermark")
 
-# Verified against the official pages on 2026-11-04 (see the printed header):
+# Cost from ACTUAL token usage; thinking tokens are billed as output. Both 3.8 Flash
+# rates are reported (the official page quoted them on 2026-11-04).
+RATE_SETS = {
+    "introductory (through 2026-12-31)": {"input": 0.75, "output": 3.75},
+    "standard (from 2027-01-01)": {"input": 1.50, "output": 7.50},
+}
+
+# Verified against the official pages on 2026-11-04:
 #   https://ai.google.dev/gemini-api/docs/pricing
 #   https://ai.google.dev/gemini-api/docs/deprecations
 MODEL_NOTES = {
     "gemini-3.8-flash": (
         "released 2026-09-02, 'No shutdown date announced' (deprecations page); "
-        "$0.75 in / $3.75 out per 1M through 2026-12-31, then $1.50 / $7.50 "
-        "(repo rate table, fetched 2026-11-02)"
+        "$0.75 in / $3.75 out per 1M through 2026-12-31, then $1.50 / $7.50"
     ),
     "gemini-3.1-flash-lite": (
         "released 2026-05-07, shutdown 2027-05-07 (deprecations page; BEFORE "
         "mid-2027), replacement gemini-3.5-flash-lite; price unverified"
     ),
     "gemini-3.7-flash": (
-        "NOT benchmarked: the deprecations page says 'No shutdown date announced' "
-        "and that the endpoint 'automatically routes API requests to "
-        "gemini-3.8-flash', so the 2027-01-28 retirement you were told could not "
-        "be verified"
+        "EXCLUDED: the deprecations page says 'No shutdown date announced' and that "
+        "the endpoint 'automatically routes API requests to gemini-3.8-flash', so "
+        "the 2027-01-28 retirement could not be verified"
     ),
 }
 
 
 
 # --------------------------------------------------------------------------- #
-# configuration, one run per file
+# fingerprint, run folder, resume
 # --------------------------------------------------------------------------- #
+def _file_hash(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return "missing"
+
+
 def _imports():
     from preprocessor import ocr_facts, qc_checks
     from preprocessor.issue_gate import assemble_issues
 
     return {"ocr_facts": ocr_facts, "qc_checks": qc_checks,
             "assemble_issues": assemble_issues}
+
+
+def code_version() -> str:
+    """The eval code that produced a result (any change invalidates the cache)."""
+    digest = hashlib.sha256()
+    for name in ("ocr_facts.py", "qc_checks.py"):
+        digest.update(_file_hash(BACKEND / "preprocessor" / name).encode())
+    digest.update(_file_hash(Path(__file__)).encode())
+    return digest.hexdigest()[:12]
 
 
 def config_for(api: dict, *, test_inputs: bool) -> dict:
@@ -119,12 +144,167 @@ def config_for(api: dict, *, test_inputs: bool) -> dict:
     return config
 
 
+def fingerprint(api: dict, model: str, config: dict, max_frames: int | None,
+                thinking_level: str | None) -> dict:
+    """Everything that changes a result. Equal fingerprint + completed = skip."""
+    catalogues = config.get("catalogues") or {}
+    brand = catalogues.get("brand") or str(BACKEND / "brand_catalog.txt")
+    term = catalogues.get("term") or str(BACKEND / "term_catalog.txt")
+    settings = api["ocr_facts"].ocr_settings(
+        max_frames or api["ocr_facts"].MAX_KEPT_FRAMES,
+    )
+    settings["thinking_level"] = thinking_level or "unset"
+    return {
+        "model": model,
+        "prompt_version": api["ocr_facts"].prompt_version(api["ocr_facts"].load_prompt()),
+        "brand_catalogue": f"{Path(brand).name}:{_file_hash(Path(brand))}",
+        "term_catalogue": f"{Path(term).name}:{_file_hash(Path(term))}",
+        "allowed_contacts": hashlib.sha256(
+            json.dumps(config.get("allowed_contacts") or {}, sort_keys=True).encode()
+        ).hexdigest()[:12],
+        "ocr_settings": settings,
+        "eval_code": code_version(),
+    }
+
+
+class Run:
+    """One run folder: durable log, manifest and per-file result files."""
+
+    def __init__(self, model: str, tag: str | None, stamp: str, fp: dict):
+        name = f"{stamp}_{tag or 'run'}"
+        self.dir = RUNS_DIR / name
+        self.results = self.dir / "results"
+        self.results.mkdir(parents=True, exist_ok=True)
+        self.log_path = self.dir / "run.log"
+        self.manifest_path = self.dir / "manifest.json"
+        self.fingerprint = fp
+        self.manifest = {
+            "run": name,
+            "model": model,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "fingerprint": fp,
+            "files": {},
+        }
+        self._write_manifest()
+
+    @classmethod
+    def load(cls, folder: Path) -> "Run":
+        """Re-open an existing run folder (used by --recheck)."""
+        run = cls.__new__(cls)
+        run.dir = folder
+        run.results = folder / "results"
+        run.log_path = folder / "run.log"
+        run.manifest_path = folder / "manifest.json"
+        run.manifest = json.loads(run.manifest_path.read_text(encoding="utf-8"))
+        run.fingerprint = run.manifest.get("fingerprint") or {}
+        return run
+
+    def _write_manifest(self) -> None:
+        self.manifest_path.write_text(
+            json.dumps(self.manifest, indent=2) + "\n", encoding="utf-8",
+        )
+
+    def log(self, message: str) -> None:
+        line = f"{datetime.now(timezone.utc).strftime('%H:%M:%S')} {message}"
+        print(line, flush=True)
+        with self.log_path.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+    def result_path(self, file_name: str) -> Path:
+        return self.results / f"{file_name}.json"
+
+    def cached(self, file_name: str) -> dict | None:
+        """A completed, measured result with the same fingerprint; never a partial."""
+        path = self.result_path(file_name)
+        if not path.is_file():
+            return None
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        if not stored.get("completed"):
+            return None
+        if stored.get("fingerprint") != self.fingerprint:
+            return None
+        if (stored.get("facts") or {}).get("status") != "measured":
+            return None
+        return stored
+
+    def store(self, file_name: str, result: dict) -> dict:
+        result = dict(result)
+        result["fingerprint"] = self.fingerprint
+        result["completed"] = (result.get("facts") or {}).get("status") == "measured"
+        result["stored_at"] = datetime.now(timezone.utc).isoformat()
+        self.result_path(file_name).write_text(
+            json.dumps(result, indent=2) + "\n", encoding="utf-8",
+        )
+        facts = result.get("facts") or {}
+        self.manifest["files"][file_name] = {
+            "completed": result["completed"],
+            "status": facts.get("status"),
+            "issues": len(result.get("issues") or []),
+            "frames": len(facts.get("frames") or []),
+            "seconds": facts.get("seconds"),
+            "tokens_in": facts.get("tokens_in"),
+            "tokens_out": facts.get("tokens_out"),
+            "tokens_thinking": facts.get("tokens_thinking"),
+        }
+        self._write_manifest()
+        return result
+
+
+def recheck(run: "Run", api: dict, max_frames: int | None,
+            thinking: str | None) -> dict[str, dict]:
+    """Recompute the checks from the STORED facts (no Gemini call at all).
+
+    Used after a check change: the OCR part of the fingerprint is unchanged, only
+    the check code moved, so the stored facts are still valid evidence.
+    """
+    results: dict[str, dict] = {}
+    for path in sorted(run.results.glob("*.json")):
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        facts = stored.get("facts") or {}
+        if facts.get("status") != "measured":
+            # Keep the consumed tokens in the cost total; there is nothing to recheck.
+            stored["issues"] = []
+            results[path.stem] = stored
+            run.log(f"    {path.stem:46s} facts not measured (tokens kept in the cost)")
+            continue
+        config = config_for(api, test_inputs=path.stem.startswith(
+            ("defect_text", "control_text", "measure_text")))
+        context = api["qc_checks"]._Context(
+            str(stored.get("file") or path.stem), {"ocr": facts, "warnings": []}, config,
+        )
+        candidates: list = []
+        statuses: dict[str, str] = {}
+        for check_id in TEXT_CHECK_IDS:
+            try:
+                candidates.extend(api["qc_checks"].CHECK_FUNCTIONS[check_id](context))
+                statuses[check_id] = "measured"
+            except api["qc_checks"].CheckUnavailable as exc:
+                statuses[check_id] = f"unavailable ({exc})"
+        gate = api["assemble_issues"](candidates, config, stage="ocr_eval_recheck")
+        stored.update({
+            "issues": gate["issues"],
+            "candidates": len(candidates),
+            "dropped": gate["dropped_count"],
+            "statuses": statuses,
+        })
+        path.write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
+        run.manifest["files"].setdefault(path.stem, {})["issues"] = len(gate["issues"])
+        results[path.stem] = stored
+        run.log(f"    {path.stem:46s} issues={len(gate['issues']):2d} (rechecked)")
+    run._write_manifest()
+    return results
+
+
 def evaluate(api: dict, video_path: Path, model: str, config: dict,
-             max_frames: int | None = None) -> dict:
+             max_frames: int | None = None,
+             thinking_level: str | None = None) -> dict:
     """OCR facts + the four text checks + the issue gate, on one file."""
     started = time.perf_counter()
     facts = api["ocr_facts"].extract_ocr_facts(
-        str(video_path), model=model,
+        str(video_path), model=model, thinking_level=thinking_level,
         **({"max_frames": max_frames} if max_frames else {}),
     )
     context = api["qc_checks"]._Context(
@@ -151,38 +331,6 @@ def evaluate(api: dict, video_path: Path, model: str, config: dict,
     }
 
 
-def _issue_time(issue: dict) -> float | None:
-    for key in ("timestamp_start", "start_sec"):
-        value = issue.get(key)
-        if isinstance(value, (int, float)):
-            return float(value)
-        values = (issue.get("evidence") or {}).get("values") or {}
-        value = values.get(key)
-        if isinstance(value, (int, float)):
-            return float(value)
-    return None
-
-
-def _readings(result: dict) -> list[str]:
-    """Every reading the run saw (raw_text of the facts), for exactness."""
-    return [str(entry.get("raw_text") or "") for entry in result["facts"].get("texts") or []]
-
-
-def _hit(result: dict, check_id: str, expected_text: str) -> bool:
-    """An issue of ``check_id`` whose evidence names the injected text."""
-    for issue in result["issues"]:
-        if issue.get("check_id") != check_id:
-            continue
-        values = (issue.get("evidence") or {}).get("values") or {}
-        seen = " ".join(
-            str(values.get(key) or "")
-            for key in ("raw_text", "shown", "value", "watermark_name")
-        )
-        if expected_text.lower() in seen.lower():
-            return True
-    return False
-
-
 # --------------------------------------------------------------------------- #
 # the runs
 # --------------------------------------------------------------------------- #
@@ -201,43 +349,72 @@ def text_clips(manifest: dict) -> list[dict]:
     ]
 
 
-def evaluate_clips(api: dict, model: str, manifest: dict,
-                   max_frames: int | None = None) -> dict[str, dict]:
+def evaluate_clips(api: dict, model: str, manifest: dict, run: "Run",
+                   max_frames: int | None, thinking: str | None) -> dict[str, dict]:
     config = config_for(api, test_inputs=True)
     results: dict[str, dict] = {}
     for clip in text_clips(manifest):
-        results[clip["file"]] = {
-            "clip": clip,
-            "run": evaluate(api, CLIP_DIR / clip["file"], model, config, max_frames),
-        }
-        run = results[clip["file"]]["run"]
-        print(f"    clip {clip['file']:34s} issues={len(run['issues']):2d} "
-              f"frames={len(run['facts'].get('frames') or []):2d} "
-              f"seconds={run['facts'].get('seconds')} status={run['facts'].get('status')}",
-              flush=True)
+        name = clip["file"]
+        cached = run.cached(name)
+        if cached is not None:
+            run.log(f"    clip {name:34s} SKIPPED (completed, same fingerprint)")
+            results[name] = {"clip": clip, "run": cached}
+            continue
+        result = run.store(
+            name, evaluate(api, CLIP_DIR / name, model, config, max_frames, thinking),
+        )
+        results[name] = {"clip": clip, "run": result}
+        facts = result["facts"]
+        run.log(f"    clip {name:34s} issues={len(result['issues']):2d} "
+                f"frames={len(facts.get('frames') or []):2d} "
+                f"seconds={facts.get('seconds')} status={facts.get('status')}")
     return results
 
 
-def evaluate_golden(api: dict, model: str, repeat: int,
-                    max_frames: int | None = None) -> dict[str, dict]:
+def evaluate_golden(api: dict, model: str, repeat: int, run: "Run",
+                    max_frames: int | None, thinking: str | None) -> dict[str, dict]:
     config = config_for(api, test_inputs=False)
     results: dict[str, dict] = {}
     for name in GOLDEN_VIDEOS:
         path = VIDEO_DIR / name
         if not path.is_file():
-            print(f"    MISSING golden video: {name}", flush=True)
+            run.log(f"    MISSING golden video: {name}")
             continue
         runs = []
         for index in range(max(1, repeat)):
-            run = evaluate(api, path, model, config, max_frames)
-            runs.append(run)
-            print(f"    video {name:42s} run {index + 1}/{repeat} "
-                  f"issues={len(run['issues']):2d} "
-                  f"frames={len(run['facts'].get('frames') or []):2d} "
-                  f"seconds={run['facts'].get('seconds')} "
-                  f"status={run['facts'].get('status')}", flush=True)
+            key = name if repeat == 1 else f"{name}__r{index + 1}"
+            cached = run.cached(key)
+            if cached is not None:
+                run.log(f"    video {key:46s} SKIPPED (completed, same fingerprint)")
+                runs.append(cached)
+                continue
+            result = run.store(
+                key, evaluate(api, path, model, config, max_frames, thinking),
+            )
+            runs.append(result)
+            facts = result["facts"]
+            run.log(f"    video {key:46s} issues={len(result['issues']):2d} "
+                    f"frames={len(facts.get('frames') or []):2d} "
+                    f"seconds={facts.get('seconds')} status={facts.get('status')}")
         results[name] = {"runs": runs, "run": runs[0]}
     return results
+
+
+def _cost(tokens_in: int, tokens_out: int, tokens_thinking: int, rate: dict) -> float:
+    """Cost from actual usage; thinking tokens are billed as output."""
+    return round(
+        (tokens_in / 1_000_000.0) * rate["input"]
+        + ((tokens_out + tokens_thinking) / 1_000_000.0) * rate["output"],
+        6,
+    )
+
+
+CONTROL_GROUPS = {
+    "text_cutoff": "cutoff controls",
+    "spelling_catalog": "spelling controls",
+    "contact_mismatch": "contact controls",
+    "watermark": "watermark controls",
+}
 
 
 def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
@@ -249,11 +426,13 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
         if _hit(item["run"], item["clip"]["check_id"],
                 EXPECTED_TEXT.get(item["clip"]["file"], ""))
     ]
-    control_fps = [
-        item["clip"]["file"] for item in controls if item["run"]["issues"]
-    ]
-    exact = []
-    autocorrected = []
+    control_fps = [item["clip"]["file"] for item in controls if item["run"]["issues"]]
+    groups: dict[str, list[str]] = {label: [] for label in CONTROL_GROUPS.values()}
+    for item in controls:
+        if item["run"]["issues"]:
+            label = CONTROL_GROUPS.get(item["clip"]["check_id"], "other controls")
+            groups.setdefault(label, []).append(item["clip"]["file"])
+    exact, autocorrected = [], []
     for item in defects:
         expected = EXPECTED_TEXT.get(item["clip"]["file"], "")
         readings = _readings(item["run"])
@@ -273,23 +452,24 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
         if any(typo in reading for reading in jade_readings)
         or (jade and _hit(jade["run"], "spelling_catalog", typo))
     ]
-    frames = sum(len(item["run"]["facts"].get("frames") or []) for item in clips.values())
-    frames += sum(
-        len(entry["run"]["facts"].get("frames") or []) for entry in golden.values()
+    entries = list(clips.values()) + list(golden.values())
+    frames = sum(len(item["run"]["facts"].get("frames") or []) for item in entries)
+    seconds = sum(item["run"]["facts"].get("seconds") or 0 for item in entries)
+    tokens_in = sum(int(item["run"]["facts"].get("tokens_in") or 0) for item in entries)
+    tokens_out = sum(int(item["run"]["facts"].get("tokens_out") or 0) for item in entries)
+    tokens_thinking = sum(
+        int(item["run"]["facts"].get("tokens_thinking") or 0) for item in entries
     )
-    tokens_in = sum(int(item["run"]["facts"].get("tokens_in") or 0) for item in clips.values())
-    tokens_out = sum(int(item["run"]["facts"].get("tokens_out") or 0) for item in clips.values())
-    costs = []
-    for item in list(clips.values()) + list(golden.values()):
-        costs.append(item["run"]["facts"].get("cost_usd"))
-    known = [cost for cost in costs if isinstance(cost, (int, float))]
-    seconds = sum(item["run"]["facts"].get("seconds") or 0 for item in clips.values())
-    seconds += sum(entry["run"]["facts"].get("seconds") or 0 for entry in golden.values())
+    costs = {
+        label: _cost(tokens_in, tokens_out, tokens_thinking, rate)
+        for label, rate in RATE_SETS.items()
+    }
     return {
         "defects_found": defects_found,
         "defects_total": len(defects),
         "control_fps": control_fps,
         "controls_total": len(controls),
+        "control_groups": groups,
         "camera_fp": len(_issues("cosmetic lk camera movement video + edits.mp4")),
         "blur_fp": len(_issues("blur heavy.mp4")),
         "jade_found": jade_found,
@@ -298,13 +478,46 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
         "exact": exact,
         "autocorrected": autocorrected,
         "frames": frames,
+        "seconds": round(seconds, 1),
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
-        "cost_usd": round(sum(known), 6) if known else None,
-        "cost_known": len(known),
-        "cost_total": len(costs),
-        "seconds": round(seconds, 1),
+        "tokens_thinking": tokens_thinking,
+        "cost": costs,
+        "runs": len(entries),
     }
+
+
+def _issue_time(issue: dict) -> float | None:
+    for key in ("timestamp_start", "start_sec"):
+        value = issue.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+        values = (issue.get("evidence") or {}).get("values") or {}
+        value = values.get(key)
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _readings(result: dict) -> list[str]:
+    """Every reading the run saw (raw_text of the facts), for exactness."""
+    return [str(entry.get("raw_text") or "")
+            for entry in result["facts"].get("texts") or []]
+
+
+def _hit(result: dict, check_id: str, expected_text: str) -> bool:
+    """An issue of ``check_id`` whose evidence names the injected text."""
+    for issue in result["issues"]:
+        if issue.get("check_id") != check_id:
+            continue
+        values = (issue.get("evidence") or {}).get("values") or {}
+        seen = " ".join(
+            str(values.get(key) or "")
+            for key in ("raw_text", "shown", "value", "watermark_name")
+        )
+        if expected_text.lower() in seen.lower():
+            return True
+    return False
 
 
 
@@ -312,77 +525,74 @@ def score(clips: dict[str, dict], golden: dict[str, dict]) -> dict:
 # --------------------------------------------------------------------------- #
 # printing
 # --------------------------------------------------------------------------- #
-def print_details(clips: dict[str, dict], golden: dict[str, dict]) -> None:
-    print("  OCR issues on the 4 golden videos (time, raw_text, matched entry, "
-          "catalogue, distance):")
+def print_details(run: "Run", clips: dict[str, dict], golden: dict[str, dict]) -> None:
+    result = score(clips, golden)
+    run.log("  false positives per control group:")
+    for label, files in (result["control_groups"] or {}).items():
+        run.log(f"    {label}: {len(files)} {files}")
+    run.log("  OCR issues on the 4 golden videos (time, raw_text, matched entry, "
+            "catalogue, distance):")
     for name in GOLDEN_VIDEOS:
         entry = golden.get(name)
         if entry is None:
-            print(f"    {name}: (not run)")
+            run.log(f"    {name}: (not run)")
             continue
         issues = entry["run"]["issues"]
         if not issues:
-            print(f"    {name}: none")
+            run.log(f"    {name}: none")
             continue
         for issue in issues:
             values = (issue.get("evidence") or {}).get("values") or {}
-            print(f"    {name}: {issue['check_id']:18s} t={_issue_time(issue)} "
-                  f"raw_text={values.get('raw_text')!r} "
-                  f"entry={values.get('matched_entry')!r} "
-                  f"catalogue={values.get('catalogue')!r} "
-                  f"distance={values.get('distance')!r}")
-            print(f"        {issue['description']}")
-    print("  text-line height distribution (fraction of frame height, measure only):")
+            run.log(f"    {name}: {issue['check_id']:18s} t={_issue_time(issue)} "
+                    f"raw_text={values.get('raw_text')!r} "
+                    f"entry={values.get('matched_entry')!r} "
+                    f"catalogue={values.get('catalogue')!r} "
+                    f"distance={values.get('distance')!r}")
+            run.log(f"        {issue['description']}")
+    run.log("  text-line height distribution (fraction of frame height, measure only):")
     for name in GOLDEN_VIDEOS:
         entry = golden.get(name)
         heights = (entry["run"]["heights"] if entry else []) or []
         if heights:
-            middle = heights[len(heights) // 2]
-            print(f"    {name}: n={len(heights)} min={heights[0]} median={middle} "
-                  f"max={heights[-1]}")
+            run.log(f"    {name}: n={len(heights)} min={heights[0]} "
+                    f"median={heights[len(heights) // 2]} max={heights[-1]}")
         else:
-            print(f"    {name}: no text lines")
+            run.log(f"    {name}: no text lines")
 
 
-def print_table(rows: list[tuple[str, dict]]) -> None:
-    print("\n" + "=" * 118)
-    print("RANKING TABLE (rule order: 1 cam+blur FP = 0, 2 exactness on the "
-          "misspellings = 100%, 3 control FP = 0, 4 defects >= 5/6, 5 cost and speed)")
-    print("=" * 118)
-    print(f"{'model':24s} {'defects':>8s} {'ctrlFP':>7s} {'camFP':>6s} "
-          f"{'blurFP':>7s} {'jade':>6s} {'exact':>6s} {'frames':>7s} "
-          f"{'seconds':>8s} {'tokens':>13s} {'cost/video':>12s}")
-    print("-" * 118)
+def print_table(run: "Run", rows: list[tuple[str, dict]]) -> None:
+    run.log("=" * 132)
+    run.log("RANKING TABLE (rules: 1 cam+blur FP = 0, 2 exactness on the misspellings "
+            "= 100%, 3 control FP = 0, 4 defects >= 5/6, 5 cost and speed)")
+    run.log("=" * 132)
+    run.log(f"{'model':24s} {'def':>4s} {'ctrlFP':>6s} {'camFP':>5s} {'blurFP':>6s} "
+            f"{'jade':>5s} {'exact':>6s} {'frames':>6s} {'sec':>7s} "
+            f"{'in':>8s} {'out':>7s} {'think':>7s} {'cost@intro':>11s} {'cost@std':>10s}")
+    run.log("-" * 132)
     for model, result in rows:
-        runs = max(
-            1, result["defects_total"] + result["controls_total"] + len(GOLDEN_VIDEOS),
-        )
-        per_video = (
-            f"${result['cost_usd'] / runs:.4f}" if result["cost_usd"] is not None
-            else "price unverified"
-        )
-        print(f"{model:24s} {len(result['defects_found'])}/{result['defects_total']:<6d} "
-              f"{len(result['control_fps']):>7d} {result['camera_fp']:>6d} "
-              f"{result['blur_fp']:>7d} {len(result['jade_found'])}/2 "
-              f"{len(result['exact'])}/{result['defects_total']:<4d} "
-              f"{result['frames']:>7d} {result['seconds']:>8.1f} "
-              f"{result['tokens_in']}/{result['tokens_out']:<6d} {per_video:>12s}")
-    print("-" * 118)
+        intro = result["cost"]["introductory (through 2026-12-31)"]
+        std = result["cost"]["standard (from 2027-01-01)"]
+        run.log(f"{model:24s} {len(result['defects_found'])}/{result['defects_total']:<2d} "
+                f"{len(result['control_fps']):>6d} {result['camera_fp']:>5d} "
+                f"{result['blur_fp']:>6d} {len(result['jade_found'])}/2 "
+                f"{len(result['exact'])}/{result['defects_total']:<4d} "
+                f"{result['frames']:>6d} {result['seconds']:>7.1f} "
+                f"{result['tokens_in']:>8d} {result['tokens_out']:>7d} "
+                f"{result['tokens_thinking']:>7d} {intro:>11.4f} {std:>10.4f}")
+    run.log("-" * 132)
     for model, result in rows:
-        print(f"{model}:")
-        print(f"  defects found: {result['defects_found']}")
-        print(f"  control false positives: {result['control_fps']}")
-        print(f"  exact readings: {result['exact']}")
+        run.log(f"{model}:")
+        run.log(f"  defects found: {result['defects_found']}")
+        run.log(f"  control false positives: {result['control_fps']}")
+        run.log(f"  exact readings: {result['exact']}")
         if result["autocorrected"]:
-            print(f"  AUTOCORRECTED (not character for character): {result['autocorrected']}")
-        print(f"  jade typos found: {result['jade_found']}")
-        print(f"  extra issues on jade_roller: {len(result['jade_issues'])}")
-        print(f"  extra issues on full edited: {len(result['full_edited_issues'])}")
-        if result["cost_usd"] is not None:
-            print(f"  cost: total ${result['cost_usd']} over {result['cost_total']} runs "
-                  f"({result['cost_known']} priced)")
-        else:
-            print("  cost: price unverified")
+            run.log(f"  AUTOCORRECTED: {result['autocorrected']}")
+        run.log(f"  jade typos found: {result['jade_found']}")
+        run.log(f"  extra issues on jade_roller: {len(result['jade_issues'])}")
+        run.log(f"  extra issues on full edited: {len(result['full_edited_issues'])}")
+        for label, value in result["cost"].items():
+            run.log(f"  cost at {label}: ${value:.4f} over {result['runs']} runs")
+
 
 
 # --------------------------------------------------------------------------- #
@@ -403,6 +613,12 @@ def list_models() -> int:
     return 0
 
 
+def _has_price(model: str) -> bool:
+    from worker.cost_router import has_price
+
+    return has_price(model)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="OCR sensor + text checks only (no full analysis)",
@@ -411,63 +627,79 @@ def main(argv: list[str] | None = None) -> int:
                         help="list the model ids and the price/deprecation notes")
     parser.add_argument("--models", help="comma separated model ids to benchmark")
     parser.add_argument("--repeat", type=int, default=1,
-                        help="runs per golden video (default 1)")
+                        help="runs per golden video inside this run (default 1)")
     parser.add_argument("--no-clips", action="store_true",
                         help="skip the injected clips (golden videos only)")
     parser.add_argument("--max-frames", type=int,
-                        help="cap the kept frames per file (default: the product cap, 40)")
+                        help="cap the kept frames per file (default: the product cap)")
+    parser.add_argument("--thinking", help="OCR thinking level (LOW/MEDIUM/HIGH); "
+                                          "default: GEMINI_OCR_THINKING_LEVEL or unset")
+    parser.add_argument("--run-tag", help="name for this run folder")
+    parser.add_argument("--recheck",
+                        help="recompute the checks from an existing run folder "
+                             "(stored facts only, no Gemini call)")
     args = parser.parse_args(argv)
 
     if args.list_models:
         return list_models()
 
     models = [value.strip() for value in (args.models or "").split(",") if value.strip()]
-    if not models:
-        parser.error("--models is required (or use --list-models)")
+    if not models and not args.recheck:
+        parser.error("--models is required (or use --list-models / --recheck)")
 
     api = _imports()
     manifest = load_manifest()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    payload: dict = {
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "repeat": args.repeat,
-        "models": {},
-    }
-    rows: list[tuple[str, dict]] = []
-    for model in models:
-        print(f"\n=== model: {model} ===")
-        print(f"  docs: {MODEL_NOTES.get(model, 'no note recorded')}")
-        print(f"  price: {'known to the repo rate table' if _has_price(model) else 'price unverified'}")
-        clips = {} if args.no_clips else evaluate_clips(
-            api, model, manifest, args.max_frames)
-        golden = evaluate_golden(api, model, args.repeat, args.max_frames)
+    thinking = api["ocr_facts"].resolve_thinking_level(args.thinking)
+
+    if args.recheck:
+        run = Run.load(RUNS_DIR / args.recheck)
+        stored = recheck(run, api, args.max_frames, thinking)
+        by_file = {clip["file"]: clip for clip in text_clips(manifest)}
+        clips: dict[str, dict] = {}
+        golden: dict[str, dict] = {}
+        for name, item in stored.items():
+            if name in by_file:
+                clips[name] = {"clip": by_file[name], "run": item}
+            else:
+                base = name.split("__r")[0]
+                entry = golden.setdefault(base, {"runs": [], "run": item})
+                entry["runs"].append(item)
         result = score(clips, golden)
-        rows.append((model, result))
-        payload["models"][model] = {
-            "score": {key: value for key, value in result.items()
-                      if key not in ("jade_issues", "full_edited_issues")},
-            "golden": {
-                name: {"issues": entry["run"]["issues"],
-                       "status": entry["run"]["facts"].get("status")}
-                for name, entry in golden.items()
-            },
-        }
-        print_details(clips, golden)
+        print_details(run, clips, golden)
+        print_table(run, [(run.manifest.get("model"), result)])
+        (run.dir / "score.json").write_text(
+            json.dumps({key: value for key, value in result.items()
+                        if key not in ("jade_issues", "full_edited_issues")},
+                       indent=2) + "\n", encoding="utf-8",
+        )
+        return 0
 
-    print_table(rows)
-    out_path = OUT_DIR / f"ocr_eval_{stamp}.json"
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"\nJSON: {out_path}")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for model in models:
+        clip_config = config_for(api, test_inputs=True)
+        fp = fingerprint(api, model, clip_config, args.max_frames, thinking)
+        run = Run(model, args.run_tag, stamp, fp)
+        run.log(f"model={model} thinking={thinking or 'unset'} "
+                f"max_frames={args.max_frames or 'default'} repeat={args.repeat}")
+        run.log(f"docs: {MODEL_NOTES.get(model, 'no note recorded')}")
+        run.log(f"price: "
+                f"{'known to the repo rate table' if _has_price(model) else 'price unverified'}")
+        run.log(f"fingerprint: {json.dumps(fp, sort_keys=True)}")
+        clips = {} if args.no_clips else evaluate_clips(
+            api, model, manifest, run, args.max_frames, thinking)
+        golden = evaluate_golden(
+            api, model, args.repeat, run, args.max_frames, thinking)
+        result = score(clips, golden)
+        print_details(run, clips, golden)
+        print_table(run, [(model, result)])
+        (run.dir / "score.json").write_text(
+            json.dumps({key: value for key, value in result.items()
+                        if key not in ("jade_issues", "full_edited_issues")},
+                       indent=2) + "\n", encoding="utf-8",
+        )
+        run.log(f"run folder: {run.dir}")
     return 0
-
-
-def _has_price(model: str) -> bool:
-    from worker.cost_router import has_price
-
-    return has_price(model)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
