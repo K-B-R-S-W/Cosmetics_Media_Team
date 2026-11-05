@@ -42,6 +42,8 @@ export default function CompetitorIntelligencePage() {
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
   const [totalAds, setTotalAds] = useState(0);
+  // P4.1 A2 follow-up: the platforms that really returned data (never a hardcoded list).
+  const [adPlatforms, setAdPlatforms] = useState([]);
   const [dataStale, setDataStale] = useState(false);
   // P4.1 A2: one "Check progress" control replaces the old ad-scan button.
   const [checking, setChecking] = useState(false);
@@ -107,6 +109,7 @@ export default function CompetitorIntelligencePage() {
       recordSuccess();
       setAds(data.ads || []);
       setTotalAds(data.totalAds || 0);
+      setAdPlatforms(data.platforms || []);
     } catch (e) {
       recordFailure();
     }
@@ -552,14 +555,18 @@ export default function CompetitorIntelligencePage() {
 
             <div className="glass-panel" style={{ padding: "18px 20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>PLATFORMS MONITORED</span>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>PLATFORMS WITH DATA</span>
                 <Layers size={16} color="var(--accent-purple)" />
               </div>
               <div style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>
-                Meta only
+                {adPlatforms.length === 0
+                  ? "None yet"
+                  : adPlatforms.map((p) => (p === "meta" ? "Meta" : p === "tiktok" ? "TikTok" : p)).join(" · ")}
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
-                TikTok ads library has no LK data
+                {adPlatforms.includes("tiktok")
+                  ? "TikTok ads came from the Creative Center ranking"
+                  : "TikTok's ads library has no LK data"}
               </span>
             </div>
 
@@ -604,7 +611,7 @@ export default function CompetitorIntelligencePage() {
                     color: adPlatform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
                   }}
                 >
-                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok Ads")}
+                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok Creative Center (ranked top ads)")}
                 </button>
               ))}
 
@@ -688,7 +695,20 @@ export default function CompetitorIntelligencePage() {
           )}
 
           {/* Ad Cards Grid — grouped by competitor (P4.1 A2 follow-up) */}
-          {visibleAds.length === 0 ? (
+          {/* P4.1 A2 follow-up: the TikTok tab is an honest empty state (T1 test) */}
+          {adPlatform === "tiktok" && !ads.some((ad) => ad.platform === "tiktok") ? (
+            <div className="glass-panel" style={{ padding: "56px 32px", textAlign: "center" }}>
+              <Tv size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
+              <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+                TikTok Creative Center top ads (ranked ads only, not every ad)
+              </h3>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "8px", maxWidth: "560px", margin: "8px auto 0" }}>
+                TikTok&apos;s public ads library only covers the EU, EEA and UK, and the ranked
+                Creative Center top-ads feeds matched none of our competitors for Sri Lanka. No
+                TikTok ads are stored, so nothing is shown here rather than guessed data.
+              </p>
+            </div>
+          ) : visibleAds.length === 0 ? (
             <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
               <Megaphone size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>

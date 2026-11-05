@@ -68,7 +68,15 @@ MAX_ITEMS_WITHOUT_CONFIRMATION = 100
 # the normaliser.
 DEFAULT_AD_COUNTRY = "LK"
 # Post platform -> ad-library platform (same mapping the ingest CLI uses).
-AD_PLATFORMS = {"instagram": "meta", "facebook": "meta", "tiktok": "tiktok"}
+# P4.1 A2 follow-up (T1 test): TikTok is deliberately ABSENT. TikTok's public ad
+# library only covers the EU/EEA/UK, and the six Creative Center "top ads" actors
+# tested for Sri Lanka matched none of our competitors (see the T1 report), so a
+# progress check must not spend money on the old TikTok library actor.
+AD_PLATFORMS = {"instagram": "meta", "facebook": "meta"}
+TIKTOK_SKIP_MESSAGE = (
+    "TikTok's public ad library only covers the EU, EEA and UK; ranked Creative Center "
+    "ads matched none of our competitors, so no TikTok ad capture is attempted"
+)
 
 _backend_root = Path(__file__).resolve().parent.parent
 _env_file = _backend_root / ".env"
@@ -315,7 +323,7 @@ def capture_ads_for_row(
     status = PlatformStatus(platform=platform, kind="ads")
     if not ad_platform:
         status.status = "skipped"
-        status.message = "no ad library for this platform"
+        status.message = TIKTOK_SKIP_MESSAGE if platform == "tiktok" else "no ad library for this platform"
         return status
 
     if ads_per_competitor is None:

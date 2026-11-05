@@ -236,6 +236,20 @@ def test_a_capture_keeps_the_newest_three_when_three_are_asked_for():
     assert {row["ads_per_competitor"] for row in db.tables["competitor_ad_snapshots"]} == {3}
 
 
+def test_tiktok_ads_are_skipped_and_the_library_actor_is_never_called():
+    """P4.1 A2 follow-up T1: TikTok has no LK ad data, so no money is spent on it."""
+    from competitors.ad_capture import TIKTOK_SKIP_MESSAGE
+
+    db = FakeDb([_competitor(platform="tiktok")])
+    fetch, calls = _fake_fetch({"tiktok": []})
+    status = capture_ads_for_row(db, _competitor(platform="tiktok"), "capture-1",
+                                 fetch=fetch, ads_per_competitor=2)
+    assert status.status == "skipped"
+    assert status.message == TIKTOK_SKIP_MESSAGE
+    assert calls == [], "the TikTok ad library actor is never called"
+    assert db.tables["competitor_ads"] == []
+
+
 def test_a_blank_actor_item_is_reported_as_empty_not_ok():
     """P4.1 A2 follow-up: a page with no active ads answers with one blank item."""
     db = FakeDb([_competitor()])
@@ -302,8 +316,9 @@ def test_one_capture_id_covers_every_platform_and_a_failure_does_not_abort_the_o
         "facebook": None,
         "instagram": {"followers_count": 12345, "following_count": 200, "post_count": 900,
                       "likes_total": None, "raw_json": {"followersCount": 12345}},
-        "tiktok": {"followers_count": 5000, "following_count": 10, "post_count": 50,
-                   "likes_total": 9999, "raw_json": {"fans": 5000}},
+        # P4.1 A2 follow-up: the TikTok AD actor is never called any more, so the
+        # isolation is proven with the platform that can still fail.
+        "tiktok": RuntimeError("actor exploded"),
     })
 
     result = capture_competitor(
@@ -318,6 +333,9 @@ def test_one_capture_id_covers_every_platform_and_a_failure_does_not_abort_the_o
     # the other platforms still produced their snapshots
     assert len(db.tables["competitor_profile_snapshots"]) == 3
     assert len(db.tables["competitor_ad_snapshots"]) == 1
+    # the TikTok ad capture is skipped, never attempted
+    tiktok_ads = [status for status in result.ads if status.platform == "tiktok"]
+    assert tiktok_ads and tiktok_ads[0].status == "skipped"
 
 
 
