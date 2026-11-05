@@ -238,6 +238,8 @@ export const POSTS_RESPONSE = {
       hashtags: "#janet",
       date: "2026-11-03",
       views: 48000,
+
+
       likes: 3100,
       comments: 120,
       url: "https://www.tiktok.com/@janet/video/2",
@@ -249,3 +251,84 @@ export const POSTS_RESPONSE = {
 };
 
 export const HEALTH_RESPONSE = { status: "ok", checks: { supabase: "ok", backend: "ok" } };
+
+/** A stored report as `/api/competitors/reports/[reportId]` returns it (P4.2 STEP 5). */
+export const REPORT_RESPONSE = {
+  id: "720171ee-0000-4000-8000-000000000000",
+  createdAt: "2026-11-05T04:10:00.000Z",
+  status: "ready",
+  model: "nvidia/nemotron-3.5-lightning:free",
+  factsHash: "abc123",
+  checkRunId: "3415efc7-0000-4000-8000-000000000000",
+  hasPdf: false,
+  facts: {
+    history_state: "comparison",
+    capture_count: 2,
+    first_captured_at: "2026-11-01T03:00:00+00:00",
+    latest_captured_at: "2026-11-05T03:00:00+00:00",
+    ranking: {
+      rows: [
+        { rank: 1, name: "Spa Ceylon", values: { followers_growth_pct: 2.4, active_ads: 2, new_ads: 1, avg_days_running_active: 12 } },
+        { rank: 2, name: "Janet", values: { followers_growth_pct: null, active_ads: 2, new_ads: 0, avg_days_running_active: 8 } },
+      ],
+    },
+    competitors: [
+      {
+        competitor_id: "c-spa-fb",
+        name: "Spa Ceylon",
+        capture_count: 2,
+        history_state: "comparison",
+        followers: {
+          instagram: {
+            latest: 41200,
+            previous: 40234,
+            change_previous: { absolute: 966, percent: 2.4 },
+            likes_total: null,
+            history: [{ followers: 40000 }, { followers: 40234 }, { followers: 41200 }],
+          },
+        },
+        ads: {
+          active: 2, kept: 2, new: ["ad-1"], rotated_out: [], stopped: [],
+          avg_days_running_active: 12,
+          longest_running: { ad_id: "ad-1", days_running: 16 },
+          platforms: ["facebook"], variants: 1,
+          detail: [{
+            ad_id: "ad-1", start_date: "2026-09-08", days_running: 58, is_active: true,
+            platforms: ["facebook"], text_excerpt: "Turmeric glow serum — festive launch.",
+          }],
+        },
+      },
+      {
+        competitor_id: "c-janet-fb",
+        name: "Janet",
+        capture_count: 2,
+        history_state: "comparison",
+        followers: {},
+        ads: {
+          active: 2, kept: 2, new: [], rotated_out: ["ad-9"], stopped: [],
+          avg_days_running_active: 8, longest_running: { ad_id: "ad-2", days_running: 8 },
+          platforms: ["facebook"], variants: null, detail: [],
+        },
+      },
+    ],
+    data_limits: {
+      meta_ads_metrics: "Meta returns no likes, comments, shares, spend, reach or impressions for Sri Lanka",
+      tiktok_ads: "The TikTok ad library has no data for Sri Lanka",
+    },
+  },
+  verdict: {
+    overall_summary: "Spa Ceylon grew its Instagram audience and kept 2 active ads; Janet has no follower data.",
+    per_competitor: [
+      { competitor_id: "c-spa-fb", verdict: "Spa Ceylon holds 2 active ads.", strengths: ["966 more Instagram followers"], risks: ["no spend or reach data"] },
+      { competitor_id: "c-janet-fb", verdict: "Janet keeps 2 active ads with no follower history.", strengths: [], risks: ["no follower data"] },
+    ],
+    recommended_actions: ["Compare the next capture", "Watch the 16-day ad"],
+  },
+};
+
+export const REPORTS_LIST_RESPONSE = {
+  reports: [
+    { id: "720171ee-0000-4000-8000-000000000000", createdAt: "2026-11-05T04:10:00.000Z", status: "ready", model: "nvidia/nemotron-3.5-lightning:free" },
+    { id: "11111111-0000-4000-8000-000000000000", createdAt: "2026-11-01T03:20:00.000Z", status: "ai_unavailable", model: null },
+  ],
+};

@@ -5,6 +5,14 @@ Final version, 2026-11-01. Location: `cosmetics-video-qc/IMPLEMENTATION_PLAN.md`
 
 **How to use:** one prompt at a time, top to bottom. Each prompt in section 6 is copy-paste ready for Cline (DeepSeek). When the agent finishes, paste its report (format in section 4) to Claude for review before starting the next prompt. The agent ticks its box in section 5 and adds one line to the progress log.
 
+## 0. Agent rules (13, 14, 15)
+
+**Rule 13 — one gate, once, at the end.** A phase is not finished until the gate passes in one run: `ruff check --config ruff.toml backend scripts eval`, the whole backend suite, `npm run check` in `frontend/` (lint + unit tests + build), `npm run e2e` (Playwright) and `python eval/run_golden.py --dry-run`.
+
+**Rule 14 — one commit per numbered step, committed by name, and one progress-log line.** Never mix two steps in one commit; the commit message says what was done and what proves it (test counts, screenshots, live numbers). Add exactly one line to the progress log for the phase.
+
+**Rule 15 — a UI change is not done until Playwright proves it.** Any change to a component, page, style or copy that renders is finished only when a Playwright test has been written or updated for it AND run green. The test drives the real page in a browser, with the network mocked by fixtures, and saves a screenshot of every state touched at **1440x900, 1024x768 and 390x844** (`frontend/test-results/screens/`). Open the screenshots with an image viewer and describe in one line what is wrong or right in each; list them in the final report. "Unit tests and build pass" is not evidence that a UI works. If the page cannot be reached by Playwright without weakening production auth, STOP and say so.
+
 **Size:** 6 phases, 11 prompts. Where a prompt has Part A / Part B, the agent runs the tests after each part and stops to report if Part A fails.
 
 ---

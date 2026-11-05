@@ -190,7 +190,7 @@ export default function CompetitorReportPage({ params }) {
               </thead>
               <tbody>
                 {ranked.map((row) => (
-                  <tr key={row.competitor_id} style={{ borderTop: "1px solid var(--border-subtle)" }}>
+                  <tr key={row.competitor_id || row.name || `rank-${row.rank}`} style={{ borderTop: "1px solid var(--border-subtle)" }}>
                     <td style={{ padding: "7px 8px" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                         {row.rank} <Movement label={row.movement_label} />
