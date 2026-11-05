@@ -339,10 +339,18 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         facts["ranking"] = rank_competitors(facts, _previous_facts(db))
         hash_value = facts_hash(facts)
 
-        from intelligence.ads_verdict import generate_verdict
+        from intelligence.ads_verdict import fallback_verdict, generate_verdict
 
+        # A report is never left without verdict text: when AI is disabled the rules
+        # verdict is stored and labelled, and a failed call falls back inside
+        # generate_verdict (source="rules").
         verdict = generate_verdict(facts, facts_hash_value=hash_value, db=db) if allow_ai else {
-            "available": False, "verdict": None, "error": "AI disabled", "attempts": 0,
+            "available": False,
+            "verdict": fallback_verdict(facts),
+            "source": "rules",
+            "model": None,
+            "error": "AI disabled",
+            "attempts": 0,
         }
         report = db.table("competitor_reports").insert({
             "check_run_id": run_id,
@@ -368,6 +376,7 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             "ads_per_competitor": per_competitor,
             "facts_hash": hash_value,
             "ai": verdict.get("available"),
+            "ai_source": verdict.get("source"),
             "ai_error": verdict.get("error"),
             "competitors": [item.get("name") for item in results],
         }
