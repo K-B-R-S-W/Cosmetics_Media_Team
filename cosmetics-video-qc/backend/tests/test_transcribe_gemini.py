@@ -5,7 +5,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from agents.base import GeminiExhaustedError
+from config.api_keys import GEMINI_KEY
 from preprocessor import transcribe as tr
+
+
+@pytest.fixture(autouse=True)
+def _video_key(monkeypatch):
+    """P4.1: the single GEMINI_API_KEY_VIDEO key, independent of the developer .env."""
+    monkeypatch.setenv("GEMINI_API_KEY_VIDEO", "test-key")
+    GEMINI_KEY.reload_key()
+    yield
+    GEMINI_KEY.reload_key()
 
 
 def _wav(tmp_path, seconds: float = 3.0, rate: int = 16000):

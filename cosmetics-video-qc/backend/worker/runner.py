@@ -615,8 +615,8 @@ class WorkerService:
                 try:
                     if time.time() - _last_key_reload > 60.0:
                         try:
-                            from config.api_keys import GEMINI_POOL
-                            GEMINI_POOL.reload_keys()
+                            from config.api_keys import GEMINI_KEY
+                            GEMINI_KEY.reload_key()
                             _last_key_reload = time.time()
                         except Exception as k_err:
                             logger.warning("Periodic key reload failed: %s", k_err)

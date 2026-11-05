@@ -1,93 +1,85 @@
 """
 config/api_keys.py
 
-Multi-account fallback pools for provider API keys.
+ONE API key per provider, read from ONE named variable.
 
-Each provider can have up to 5 keys configured via env vars:
-    GEMINI_API_KEY_1 .. GEMINI_API_KEY_5
+P4.1 removed the five-slot Gemini pool (``GEMINI_API_KEY`` +
+``GEMINI_API_KEY_1..5`` with round-robin rotation and cooldown parking). Every
+video-analysis stage — vision, events, judge, transcription, embeddings and the
+on-screen-text (OCR) sensor — now uses the single ``GEMINI_API_KEY_VIDEO`` key.
+Hosting scales on demand, so there is nothing to spread across accounts.
 
-The pool round-robins across keys. On a 429 / rate-limit error, the failing
-key is put on a short cooldown so the pool skips it for a while. On what
-looks like a *daily* quota error, the key is parked for ~24h instead.
-
-This does not guarantee a key is available (if all 5 accounts are truly
-exhausted for the day, get_key() still returns the one that resets soonest —
-callers should treat repeated failures as "no capacity left today" and
-surface that to the user rather than looping forever).
+There is no silent fallback to the old names: a missing key raises
+:class:`MissingProviderKeyError` that names the exact variable to set. 429 and
+daily-quota handling still exists, but it is per call (retry with backoff in
+``agents/base.py``), not a second key.
 """
 
 import logging
-import os
-import threading
-import time
 
-from config.provider_settings import resolve_provider_slots
+from config.provider_settings import resolve_provider_value
 
 logger = logging.getLogger(__name__)
 
 
-class KeyPool:
-    def __init__(self, keys: list[str], name: str):
-        self.name = name
-        self.keys = [k.strip() for k in keys if k and k.strip()]
-        self._exhausted_until: dict[str, float] = {}
-        self._idx = 0
-        self._lock = threading.Lock()
+class MissingProviderKeyError(RuntimeError):
+    """Raised when a provider's single key variable is not configured."""
+
+
+class ProviderKey:
+    """One provider credential, resolved from a single variable name.
+
+    Resolution order is the existing one (``config.provider_settings``): the
+    value saved from Settings > API Keys & Secrets wins, then the environment.
+    """
+
+    def __init__(self, variable: str):
+        self.variable = variable
+        self._value = ""
 
     @property
-    def has_keys(self) -> bool:
-        return bool(self.keys)
+    def has_key(self) -> bool:
+        return bool(self.get_key(raise_on_missing=False))
 
-    def reload_keys(self) -> None:
-        prefix = f"{self.name.upper()}_API_KEY"
-        merged = resolve_provider_slots(prefix, 5, force=True)
-        with self._lock:
-            self.keys = [k.strip() for k in merged if k and k.strip()]
+    @property
+    def keys(self) -> list[str]:
+        """The configured key list (always empty or exactly one item)."""
+        value = self.get_key(raise_on_missing=False)
+        return [value] if value else []
 
-    def get_key(self) -> str:
-        """Return the next usable key. If every key is currently cooling
-        down / exhausted, returns whichever one resets soonest anyway —
-        the caller's retry loop will surface the failure."""
-        if not self.keys:
-            self.reload_keys()
-        if not self.keys:
-            raise ValueError(
-                f"No API keys configured for '{self.name}'. "
-                f"Set at least one of the {self.name.upper()}_API_KEY or {self.name.upper()}_API_KEY_1..5 env vars."
+    def reload_key(self) -> None:
+        """Drop the cached value so the next read hits the settings store again."""
+        self._value = ""
+
+    def get_key(self, *, raise_on_missing: bool = True) -> str:
+        value = (self._value or resolve_provider_value(self.variable)).strip()
+        if not value:
+            if not raise_on_missing:
+                return ""
+            raise MissingProviderKeyError(
+                f"{self.variable} is not set. Add it to the backend .env file or to "
+                f"Settings > API Keys & Secrets; no other variable name is read."
             )
-        with self._lock:
-            now = time.time()
-            for _ in range(len(self.keys)):
-                key = self.keys[self._idx]
-                self._idx = (self._idx + 1) % len(self.keys)
-                if self._exhausted_until.get(key, 0) <= now:
-                    if key in self._exhausted_until:
-                        logger.info("[%s] provider key returned to rotation after cooldown", self.name)
-                        del self._exhausted_until[key]
-                    return key
-            # everything is on cooldown — return the soonest-to-reset key
-            return min(self.keys, key=lambda k: self._exhausted_until.get(k, 0))
+        self._value = value
+        return value
 
-    def mark_rate_limited(self, key: str, cooldown_sec: int = 65):
-        """Short cooldown — used for per-minute (RPM) 429s."""
-        with self._lock:
-            self._exhausted_until[key] = time.time() + cooldown_sec
-        logger.warning("[%s] provider key rate-limited; cooldown_sec=%d", self.name, cooldown_sec)
+    def mark_rate_limited(self, key: str, cooldown_sec: int = 65) -> None:
+        """A per-minute 429. One key means no rotation; the caller backs off."""
+        logger.warning(
+            "[%s] provider key rate-limited; cooldown_sec=%d", self.variable, cooldown_sec
+        )
 
-    def mark_daily_exhausted(self, key: str, cooldown_sec: int = 24 * 3600):
-        """Long cooldown — used when the error indicates a daily (RPD) cap."""
-        with self._lock:
-            self._exhausted_until[key] = time.time() + cooldown_sec
-        logger.warning("[%s] provider daily quota exhausted; cooldown_sec=%d", self.name, cooldown_sec)
+    def mark_daily_exhausted(self, key: str, cooldown_sec: int = 24 * 3600) -> None:
+        """A daily quota error. Recorded for the caller's message; never logged with the key."""
+        logger.warning(
+            "[%s] provider daily quota exhausted; cooldown_sec=%d", self.variable, cooldown_sec
+        )
 
 
-def _load_keys(prefix: str, count: int = 5) -> list[str]:
-    keys = [os.getenv(f"{prefix}_{i}", "") for i in range(1, count + 1)]
-    base_key = os.getenv(prefix, "")
-    if base_key and base_key not in keys:
-        keys.insert(0, base_key)
-    return keys
+# The one key every video-analysis stage uses (video, embeddings, OCR, transcription).
+GEMINI_KEY = ProviderKey("GEMINI_API_KEY_VIDEO")
 
-
-# Singleton pools, built once at import time from environment variables.
-GEMINI_POOL = KeyPool(_load_keys("GEMINI_API_KEY"), name="gemini")
+# Backwards-compatible name for callers that cannot be edited right now
+# (the frozen eval/ harness and scripts/smoke_gemini.py). It is ONE key: they only
+# call get_key() and read len(keys), so the single-key object serves them as is.
+GEMINI_POOL = GEMINI_KEY

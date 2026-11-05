@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSupabaseCompetitorStore } from "@/lib/competitorStore";
+import { createSupabaseCompetitorStore, firstInvalidCompetitorLink } from "@/lib/competitorStore";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -75,25 +75,32 @@ export async function GET() {
     const brands = {};
     for (const r of rows || []) {
       const name = r.name;
+      const link = r.profile_url || r.handle || "";
       if (!brands[name]) {
         brands[name] = {
           id: r.id,
           name,
           instagram_handle: "",
           tiktok_handle: "",
-          facebook_url: r.facebook_url || fbFallback[name] || "",
+          facebook_url: r.platform === "facebook" ? link : (r.facebook_url || fbFallback[name] || ""),
+          // P4.1 STEP 2: the saved, validated link and when a scrape last proved it.
+          profile_url: link,
+          verified_at: r.verified_at || null,
           active: r.is_active ? 1 : 0,
         };
       }
       if (r.platform === "instagram") {
-        brands[name].instagram_handle = r.handle || "";
+        brands[name].instagram_handle = link;
       } else if (r.platform === "tiktok") {
-        brands[name].tiktok_handle = r.handle || "";
+        brands[name].tiktok_handle = link;
       } else if (r.platform === "facebook") {
-        brands[name].facebook_url = r.handle || "";
+        brands[name].facebook_url = link;
       }
       if (!brands[name].facebook_url) {
         brands[name].facebook_url = r.facebook_url || fbFallback[name] || "";
+      }
+      if (r.verified_at && !brands[name].verified_at) {
+        brands[name].verified_at = r.verified_at;
       }
       if (!r.is_active) {
         brands[name].active = 0;
@@ -115,6 +122,14 @@ export async function POST(request) {
 
     // P4.4: upsert-only. Removing a row is the explicit DELETE route; posting a
     // stale page must never delete rows that were added elsewhere.
+    // P4.1 STEP 2: a link for the wrong platform is a 400, not a 500.
+    const invalid = firstInvalidCompetitorLink(competitors);
+    if (invalid) {
+      return NextResponse.json(
+        { error: `${invalid.name}: ${invalid.message}`, field: invalid.field, platform: invalid.platform },
+        { status: 400 },
+      );
+    }
     const store = createSupabaseCompetitorStore(getServerSupabase());
     const result = await store.save(competitors);
 

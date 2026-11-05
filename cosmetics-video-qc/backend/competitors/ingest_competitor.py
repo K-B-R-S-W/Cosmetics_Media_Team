@@ -155,9 +155,12 @@ def _insert_ads(ads: list[dict]) -> int:
             "reach_estimate": ad.get("reach_estimate"),
             "spend_range": ad.get("spend_range"),
             "budget_tier": ad.get("budget_tier"),
-            "country_captured": ad.get("country_captured", "LK"),
+            # P4.1 STEP 3: only what the payload/query said, never a default country.
+            "country_captured": ad.get("country_captured"),
             "creative_urls": ad.get("creative_urls") or [],
             "ad_detail_url": ad.get("ad_detail_url"),
+            "metrics": ad.get("metrics"),
+            "raw_json": ad.get("raw_json"),
             "last_seen_at": now,
         }
         records_by_identity[(normalize_text(competitor_name), platform, archive_id)] = rec

@@ -991,4 +991,158 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'compl
 -- the PDF was not generated (an old report, or a "pdf_unavailable" warning).
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS pdf_key TEXT;
 
+-- ------------------------------------------------------------------------------
+-- 15. Usage stage tag (P4.1)
+-- ------------------------------------------------------------------------------
+-- Which caller spent the tokens, for example "ads_report". The video stages leave
+-- it NULL (their job_id identifies them). Additive and idempotent.
+ALTER TABLE usage_events ADD COLUMN IF NOT EXISTS stage TEXT;
+
+-- ------------------------------------------------------------------------------
+-- 16. Verified competitor links (P4.1 STEP 2)
+-- ------------------------------------------------------------------------------
+-- The profile link the user saved per platform row, the Facebook page id used to
+-- query the Meta ad library, and verified_at: set ONLY after a scrape of that link
+-- actually returned that profile/page (never when the user types).
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS profile_url TEXT;
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS facebook_page_id TEXT;
+ALTER TABLE competitors ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_competitors_profile_url ON competitors(profile_url);
+
+-- Migrate the Facebook URLs that lived in the settings key "facebook_urls" (and in
+-- the older competitors.facebook_url column when the live database still has it)
+-- into profile_url. Idempotent, additive, and the old setting stays readable.
+DO $migrate_fb_links$ DECLARE payload JSONB; entry RECORD; BEGIN
+  SELECT value INTO payload FROM settings WHERE key = 'facebook_urls';
+  IF payload IS NOT NULL AND jsonb_typeof(payload) = 'object' THEN
+    FOR entry IN SELECT key AS name, value #>> '{}' AS url FROM jsonb_each(payload) LOOP
+      IF coalesce(entry.url, '') <> '' THEN
+        UPDATE competitors
+        SET profile_url = entry.url
+        WHERE platform = 'facebook'
+          AND lower(trim(name)) = lower(trim(entry.name))
+          AND (profile_url IS NULL OR profile_url = '');
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'competitors' AND column_name = 'facebook_url'
+  ) THEN
+    EXECUTE 'UPDATE competitors SET profile_url = facebook_url '
+         || 'WHERE platform = ''facebook'' '
+         || 'AND (profile_url IS NULL OR profile_url = '''') '
+         || 'AND coalesce(facebook_url, '''') <> ''''';
+  END IF;
+END $migrate_fb_links$;
+
+-- ------------------------------------------------------------------------------
+-- 17. Ad + profile snapshots (P4.1 STEP 3/4)
+-- ------------------------------------------------------------------------------
+-- Every capture appends one snapshot row per kept ad and one per platform, so A2
+-- can show progression between two of our own checks (10 likes yesterday, 100
+-- today). competitor_ads keeps ONE row per (platform, ad_archive_id) forever; the
+-- complete actor item and the normalised numbers live next to it.
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS metrics JSONB;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS raw_json JSONB;
+
+CREATE TABLE IF NOT EXISTS competitor_ad_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ad_id UUID NOT NULL REFERENCES competitor_ads(id) ON DELETE CASCADE,
+    capture_id UUID NOT NULL,
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_active BOOLEAN,
+    metrics JSONB,
+    raw_json JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_ad_snapshots_ad
+    ON competitor_ad_snapshots(ad_id, captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_ad_snapshots_capture
+    ON competitor_ad_snapshots(capture_id);
+
+CREATE TABLE IF NOT EXISTS competitor_profile_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    competitor_id UUID NOT NULL REFERENCES competitors(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    capture_id UUID NOT NULL,
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    followers INT,
+    following INT,
+    posts_count INT,
+    likes_total INT,
+    raw_json JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_profile_snapshots_competitor
+    ON competitor_profile_snapshots(competitor_id, platform, captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_profile_snapshots_capture
+    ON competitor_profile_snapshots(capture_id);
+
+-- These two tables are created after section 11, so RLS and the grants are set
+-- here explicitly (idempotent: re-running the file keeps them locked down).
+ALTER TABLE competitor_ad_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE competitor_profile_snapshots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON competitor_ad_snapshots FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON competitor_profile_snapshots FROM PUBLIC, anon, authenticated;
+GRANT ALL ON competitor_ad_snapshots TO postgres, service_role;
+GRANT ALL ON competitor_profile_snapshots TO postgres, service_role;
+
+-- ------------------------------------------------------------------------------
+-- 18. Competitor progress checks and reports (P4.1 A2)
+-- ------------------------------------------------------------------------------
+-- One row per "Check progress" click: the job, its per-competitor result and cost.
+-- The report stores the code-computed facts and the (optional) AI verdict, keyed by
+-- facts_hash so a re-click with no new data reuses the verdict instead of calling.
+CREATE TABLE IF NOT EXISTS competitor_check_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'completed', 'failed', 'refused')),
+    requested_by TEXT,
+    competitor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    per_competitor_results JSONB NOT NULL DEFAULT '[]'::jsonb,
+    cost_usd NUMERIC(10, 6),
+    error_message TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_check_runs_started
+    ON competitor_check_runs(started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_check_runs_status
+    ON competitor_check_runs(status, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS competitor_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    check_run_id UUID REFERENCES competitor_check_runs(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    facts_json JSONB NOT NULL,
+    verdict_json JSONB,
+    facts_hash TEXT NOT NULL,
+    model TEXT,
+    status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('ready', 'ai_unavailable')),
+    pdf_key TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_competitor_reports_created
+    ON competitor_reports(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_competitor_reports_hash
+    ON competitor_reports(facts_hash);
+
+ALTER TABLE competitor_check_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE competitor_reports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON competitor_check_runs FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON competitor_reports FROM PUBLIC, anon, authenticated;
+GRANT ALL ON competitor_check_runs TO postgres, service_role;
+GRANT ALL ON competitor_reports TO postgres, service_role;
+
+-- ------------------------------------------------------------------------------
+-- 19. Ads per competitor chosen at click time (P4.1 A2 follow-up)
+-- ------------------------------------------------------------------------------
+-- "Check progress" lets the user pick how many of each competitor's newest ads a
+-- check keeps (1-10, default 2). The value is stored on the run and on every snapshot
+-- row that run wrote, so history shows what limit was used and the progress engine
+-- can compare two captures that used different limits without inventing a rotation.
+-- Additive and idempotent; existing rows keep NULL ("limit not recorded").
+ALTER TABLE competitor_check_runs ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+ALTER TABLE competitor_ad_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+
 COMMIT;

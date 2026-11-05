@@ -5,6 +5,7 @@ import {
   buildCompetitorRecords,
   createHttpCompetitorStore,
   createSupabaseCompetitorStore,
+  firstInvalidCompetitorLink,
   importCompetitors,
   mergeImportedCompetitors,
   normalizeFacebookUrl,
@@ -13,6 +14,7 @@ import {
   parseCompetitorImport,
   reconcileCompetitors,
   savedCompetitorsMessage,
+  validateProfileLink,
 } from "../src/lib/competitorStore.js";
 
 /** A Supabase double that records every call; `.delete()` is tracked separately. */
@@ -98,6 +100,43 @@ test("buildCompetitorRecords maps a row to one record per platform", () => {
   );
   assert.deepEqual(built.activeIg, ["https://www.instagram.com/spacelyon"]);
   assert.deepEqual(built.activeFb, ["https://facebook.com/spacelyon"]);
+  // P4.1 STEP 2: the saved link is stored on the row, the handle is derived from it.
+  assert.equal(built.records[0].profile_url, "https://www.instagram.com/spacelyon");
+  assert.equal(built.records[0].handle, built.records[0].profile_url);
+});
+
+test("a link is validated by pattern and platform", () => {
+  assert.deepEqual(validateProfileLink("instagram", "https://www.instagram.com/spacelyon/"), {
+    ok: true,
+    url: "https://www.instagram.com/spacelyon",
+    handle: "spacelyon",
+    error: null,
+  });
+  assert.equal(validateProfileLink("tiktok", "tiktok.com/@spacelyon").url, "https://www.tiktok.com/@spacelyon");
+  assert.equal(validateProfileLink("facebook", "facebook.com/spacelyon").url, "https://facebook.com/spacelyon");
+  // an empty field is allowed (it clears the link)
+  assert.deepEqual(validateProfileLink("instagram", "  "), { ok: true, url: "", handle: "", error: null });
+});
+
+test("a TikTok link in the Instagram field is rejected", () => {
+  const result = validateProfileLink("instagram", "https://www.tiktok.com/@spacelyon");
+  assert.equal(result.ok, false);
+  assert.match(result.error, /TikTok link/);
+  const invalid = firstInvalidCompetitorLink([
+    { name: "Spa Ceylon", instagram_handle: "https://www.tiktok.com/@spacelyon" },
+  ]);
+  assert.equal(invalid.platform, "instagram");
+  assert.equal(invalid.field, "instagram_handle");
+});
+
+test("the store refuses a wrong-platform link before writing anything", async () => {
+  const supabase = fakeSupabase();
+  const store = createSupabaseCompetitorStore(supabase);
+  await assert.rejects(
+    () => store.save([{ name: "Spa Ceylon", instagram_handle: "https://www.tiktok.com/@spacelyon" }]),
+    /TikTok link/,
+  );
+  assert.equal(supabase.calls.length, 0);
 });
 
 test("the route's upsert never deletes a competitor row", async () => {

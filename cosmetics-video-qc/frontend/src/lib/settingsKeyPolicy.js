@@ -1,7 +1,10 @@
 export const MASKED_SECRET = "••••••••";
 
 export const KEY_GROUPS = Object.freeze({
-  gemini: ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4", "GEMINI_API_KEY_5"],
+  // P4.1: ONE Gemini key for every video stage (the 1..5 pool is gone).
+  gemini: ["GEMINI_API_KEY_VIDEO"],
+  // P4.1: competitor ad/reporting text provider (never Gemini).
+  openrouter: ["OPENROUTER_API_KEY"],
   acrcloud: ["ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET"],
   facepp: ["FACEPP_API_KEY", "FACEPP_API_SECRET", "FACEPP_API_URL"],
   rapidapi: ["RAPIDAPI_KEY"],

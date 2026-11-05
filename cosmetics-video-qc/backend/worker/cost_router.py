@@ -60,6 +60,9 @@ class UsageRecord:
     queries_count: int = 1
     estimated_cost_usd: float = 0.0
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    # P4.1: which caller spent the tokens (for example "ads_report"). NULL for the
+    # video stages, which are identified by their job id.
+    stage: str | None = None
 
 
 class CostRouter:
@@ -128,6 +131,8 @@ class CostRouter:
         frames_processed: int = 0,
         audio_sec: float = 0.0,
         queries_count: int = 1,
+        stage: str | None = None,
+        cost_usd: float | None = None,
     ) -> UsageRecord:
         cost = self.calculate_cost(
             provider=provider,
@@ -137,6 +142,10 @@ class CostRouter:
             audio_sec=audio_sec,
             queries_count=queries_count,
         )
+        if cost_usd is not None:
+            # A provider that reports its own cost (OpenRouter) is authoritative;
+            # an unpriced model would otherwise be recorded as free.
+            cost = round(float(cost_usd), 6)
         record = UsageRecord(
             job_id=job_id,
             provider=provider,
@@ -147,12 +156,14 @@ class CostRouter:
             audio_sec=audio_sec,
             queries_count=queries_count,
             estimated_cost_usd=cost,
+            stage=stage,
         )
         self.records.append(record)
         self._persist(record)
         logger.info(
-            "Usage logged: job=%s provider=%s model=%s input_tokens=%d output_tokens=%d cost=$%.6f",
-            job_id, provider, model, input_tokens, output_tokens, cost
+            "Usage logged: job=%s provider=%s model=%s stage=%s input_tokens=%d "
+            "output_tokens=%d cost=$%.6f",
+            job_id, provider, model, stage or "-", input_tokens, output_tokens, cost
         )
         return record
 
@@ -201,6 +212,7 @@ class CostRouter:
                 "job_id": record.job_id,
                 "provider": record.provider,
                 "model": record.model,
+                "stage": record.stage,
                 "input_tokens": record.input_tokens,
                 "output_tokens": record.output_tokens,
                 "frames_processed": record.frames_processed,

@@ -38,7 +38,7 @@ JS_PATTERNS = (
 
 # Built with f-strings, so the literal scan cannot see them.
 # Kept in step with backend/agents/base.py (STAGE_MODEL_ENV),
-# backend/config/api_keys.py (5 Gemini slots) and
+# backend/config/api_keys.py (ONE GEMINI_API_KEY_VIDEO, P4.1) and
 # backend/competitors/apify_client.py (APIFY_ACTORS + the _1/_2 token slots).
 BACKEND_DYNAMIC_NAMES = {
     "GEMINI_MODEL_VISION",
@@ -46,8 +46,11 @@ BACKEND_DYNAMIC_NAMES = {
     "GEMINI_MODEL_JUDGE",
     "GEMINI_MODEL_TRANSCRIBE",
     "GEMINI_MODEL_NARRATIVE",
-    "GEMINI_API_KEY",
-    *(f"GEMINI_API_KEY_{index}" for index in range(1, 6)),
+    # Resolved through config.provider_settings.resolve_provider_value(), so the
+    # literal os.getenv scan cannot see them.
+    "GEMINI_API_KEY_VIDEO",
+    "OPENROUTER_API_KEY",
+    "OPENROUTER_MODEL_ADS",
     *(
         f"APIFY_API_TOKEN_{workload}{suffix}"
         for workload in (
@@ -66,11 +69,8 @@ BACKEND_DYNAMIC_NAMES = {
 # The Settings page saves these through process.env[keyName] (a dynamic lookup);
 # the list lives in frontend/src/lib/settingsKeyPolicy.js KEY_GROUPS.
 FRONTEND_DYNAMIC_NAMES = {
-    "GEMINI_API_KEY_1",
-    "GEMINI_API_KEY_2",
-    "GEMINI_API_KEY_3",
-    "GEMINI_API_KEY_4",
-    "GEMINI_API_KEY_5",
+    "GEMINI_API_KEY_VIDEO",
+    "OPENROUTER_API_KEY",
     "ACRCLOUD_HOST",
     "ACRCLOUD_ACCESS_KEY",
     "ACRCLOUD_ACCESS_SECRET",

@@ -32,7 +32,7 @@ from google import genai  # noqa: E402
 from google.genai import types  # noqa: E402
 
 from agents.base import call_gemini, call_gemini_embedding, resolve_model, set_usage_sink  # noqa: E402
-from config.api_keys import GEMINI_POOL  # noqa: E402
+from config.api_keys import GEMINI_KEY  # noqa: E402
 from worker.cost_router import CostRouter  # noqa: E402
 
 DEFAULT_VIDEO = REPO_ROOT.parent / "Test" / "ALL VIDEOS" / "jade_roller.mp4"
@@ -74,10 +74,10 @@ def main() -> int:
 
     router = CostRouter(persist=False)
     model = resolve_model()
-    print(f"Gemini smoke test — default model: {model} (keys in pool: {len(GEMINI_POOL.keys)})")
+    print(f"Gemini smoke test — default model: {model} (key: {GEMINI_KEY.variable})")
     total = 0.0
 
-    key = GEMINI_POOL.get_key()
+    key = GEMINI_KEY.get_key()
     client = genai.Client(api_key=key)
 
     print("\n[1/4] plain text")

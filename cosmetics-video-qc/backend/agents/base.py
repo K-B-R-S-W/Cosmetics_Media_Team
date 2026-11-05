@@ -5,13 +5,15 @@ Shared Gemini call wrapper used by classifier.py, visual.py, audio.py, brand.py.
 
 Two things stacked together:
 1. Sequential execution lock (spec 02 "Execution model" decision) — only one
-   Gemini call in flight at a time, regardless of how many keys we have.
-   This is still about not blowing past per-project RPM safely; the key
-   pool below is about surviving 429s and stretching total daily capacity
-   across multiple free-tier accounts, not about going parallel.
-2. Multi-account fallback — on a rate-limit / quota error, rotate to the
-   next configured Gemini account and retry, instead of failing the
-   pipeline outright.
+   Gemini call in flight at a time. This is about not blowing past the
+   per-project RPM safely, not about going parallel.
+2. Per-call retry — on a 429 / 5xx / quota error the same call is retried with
+   backoff, instead of failing the pipeline outright.
+
+P4.1: there is ONE Gemini key (``GEMINI_API_KEY_VIDEO``, see
+``config/api_keys.py``). The old five-account pool and its rotation are gone;
+``GEMINI_KEY.get_key()`` raises a clear error naming the variable when it is
+missing.
 """
 
 import hashlib
@@ -27,7 +29,7 @@ from typing import Callable
 from google import genai
 from google.genai import types
 
-from config.api_keys import GEMINI_POOL
+from config.api_keys import GEMINI_KEY
 
 _GEMINI_LOCK = threading.Lock()
 logger = logging.getLogger("agents.base")
@@ -48,7 +50,7 @@ STAGE_MODEL_ENV = {
     "ocr": "GEMINI_MODEL_OCR",
 }
 
-MAX_ATTEMPTS = max(2, len(GEMINI_POOL.keys) * 2)  # each key gets ~2 tries before giving up
+MAX_ATTEMPTS = 3  # one key: three tries total, never a second account
 # Transient failures (429 / 500 / 503) get 3 attempts total with 2 s then 6 s
 # backoff. Every other error keeps the previous behaviour.
 RETRYABLE_ATTEMPTS = 3
@@ -171,7 +173,7 @@ def upload_video(video_path: str) -> types.File:
     if not path.exists():
         raise GeminiVideoError(f"Video file not found: {path.name}")
 
-    client = genai.Client(api_key=GEMINI_POOL.get_key())
+    client = genai.Client(api_key=GEMINI_KEY.get_key())
     try:
         uploaded = client.files.upload(
             file=str(path),
@@ -213,7 +215,7 @@ def delete_video(file_ref) -> bool:
     if not name:
         return False
     try:
-        client = genai.Client(api_key=GEMINI_POOL.get_key())
+        client = genai.Client(api_key=GEMINI_KEY.get_key())
         client.files.delete(name=name)
         return True
     except Exception as exc:
@@ -360,9 +362,12 @@ def call_gemini(
 ) -> dict:
     """
     Sends a text (+ optional whole video, + optional PIL image list) prompt to
-    Gemini and returns parsed JSON. Rotates across GEMINI_API_KEY_1..5 on
-    failure. Raises GeminiExhaustedError if every account is out of capacity,
-    or GeminiResponseError if retries are exhausted without returning valid JSON.
+    Gemini and returns parsed JSON. Every attempt uses the single
+    GEMINI_API_KEY_VIDEO key (P4.1; the old 1..5 rotation is gone) and a
+    rate-limit/quota error is retried with backoff. Raises
+    MissingProviderKeyError when the key is not configured,
+    GeminiExhaustedError when the key is out of capacity, or
+    GeminiResponseError if retries are exhausted without returning valid JSON.
 
     ``video`` may be a ``types.Part`` (from ``video_part``) or an uploaded file
     reference; when given it is placed first in ``contents``.
@@ -392,7 +397,7 @@ def call_gemini(
                 timing_out.get("lock_wait_sec", 0.0) + time.perf_counter() - waited_from, 3,
             )
         for attempt in range(attempts):
-            key = GEMINI_POOL.get_key()
+            key = GEMINI_KEY.get_key()
             if timing_out is not None:
                 timing_out["attempts"] = attempt + 1
 
@@ -449,27 +454,27 @@ def call_gemini(
                     )
                     schema = None
                     continue
-                # P3.3 A4 instrumentation: exception class, HTTP status, key count
-                # and the backoff actually slept. Never the key itself.
+                # P3.3 A4 instrumentation: exception class, HTTP status and the
+                # backoff actually slept. Never the key itself.
                 if _looks_like_daily_quota_error(msg):
                     has_quota_error = True
                     logger.warning(
                         "Gemini daily quota exhausted (%s, http_status=%s, attempt=%d/%d, "
-                        "keys=%d); marking key exhausted, backoff=%.1fs",
+                        "key=%s); backoff=%.1fs",
                         type(e).__name__, http_status(e), attempt + 1, attempts,
-                        len(GEMINI_POOL.keys), _retry_backoff(attempt),
+                        GEMINI_KEY.variable, _retry_backoff(attempt),
                     )
-                    GEMINI_POOL.mark_daily_exhausted(key)
+                    GEMINI_KEY.mark_daily_exhausted(key)
                     _sleep(_retry_backoff(attempt), timing_out)
                 elif _looks_like_rate_limit(msg):
                     has_quota_error = True
                     logger.warning(
-                        "Gemini rate limited (%s, http_status=%s, attempt=%d/%d, keys=%d); "
+                        "Gemini rate limited (%s, http_status=%s, attempt=%d/%d, key=%s); "
                         "backoff=%.1fs",
                         type(e).__name__, http_status(e), attempt + 1, attempts,
-                        len(GEMINI_POOL.keys), _retry_backoff(attempt),
+                        GEMINI_KEY.variable, _retry_backoff(attempt),
                     )
-                    GEMINI_POOL.mark_rate_limited(key)
+                    GEMINI_KEY.mark_rate_limited(key)
                     _sleep(_retry_backoff(attempt), timing_out)
                 elif _is_retryable(e):
                     logger.warning(
@@ -483,7 +488,9 @@ def call_gemini(
                 continue
 
         if has_quota_error:
-            raise GeminiExhaustedError("Gemini capacity exhausted across configured accounts.")
+            raise GeminiExhaustedError(
+                f"Gemini capacity exhausted for {GEMINI_KEY.variable} (rate limit or quota)."
+            )
         if has_json_error:
             raise GeminiResponseError("Gemini failed to return valid JSON after retries.")
         raise GeminiResponseError("Gemini call failed after exhausting retry attempts.")
@@ -504,7 +511,7 @@ def call_gemini_embedding(
 
     with _GEMINI_LOCK:
         for attempt in range(MAX_ATTEMPTS):
-            key = GEMINI_POOL.get_key()
+            key = GEMINI_KEY.get_key()
 
             try:
                 client = genai.Client(api_key=key)
@@ -530,16 +537,16 @@ def call_gemini_embedding(
             except Exception as e:
                 msg = str(e)
                 if _looks_like_daily_quota_error(msg):
-                    GEMINI_POOL.mark_daily_exhausted(key)
+                    GEMINI_KEY.mark_daily_exhausted(key)
                 elif _looks_like_rate_limit(msg):
-                    GEMINI_POOL.mark_rate_limited(key)
+                    GEMINI_KEY.mark_rate_limited(key)
                 else:
                     time.sleep(1)
                 last_error = e
                 continue
 
     raise GeminiExhaustedError(
-        f"All {len(GEMINI_POOL.keys)} Gemini accounts failed or are out of quota for embeddings. "
+        f"Gemini embeddings failed for {GEMINI_KEY.variable} (out of quota or repeated errors). "
         f"Last error: {last_error}"
     )
 
