@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "node --test tests/*.test.mjs",
+    "check": "npm run lint && npm run test && npm run build",
     "test:integration": "node tests/nextStart.integration.mjs"
   },
   "dependencies": {
@@ -20,5 +21,13 @@
     "next": "^14.2.25",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/react": "^16.1.0",
+    "esbuild": "^0.24.0",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.25",
+    "jsdom": "^25.0.1"
   }
 }

@@ -8,6 +8,7 @@ import {
   stepAdsPerCompetitor,
 } from "@/lib/adsPerCompetitor";
 import { useDialogBehaviour } from "./useDialogBehaviour";
+import { CHECK_COOLDOWN_MINUTES } from "@/lib/competitorCheck";
 
 const panelStyle = {
   width: "min(520px, calc(100vw - 32px))",
@@ -151,7 +152,7 @@ export default function CheckProgressDialog({
   open,
   competitorNames = [],
   adsPerCompetitor,
-  cooldownMinutes = 60,
+  cooldownMinutes = CHECK_COOLDOWN_MINUTES,
   busy = false,
   error = null,
   onAdsPerCompetitorChange,

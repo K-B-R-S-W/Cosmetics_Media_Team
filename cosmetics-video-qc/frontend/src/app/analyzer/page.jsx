@@ -681,7 +681,7 @@ export default function AnalyzerPage() {
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
-            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click "Run Deep Analysis" to check safe zones, audio levels, and view predictions.
+            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions.
           </p>
         </div>
       )}
@@ -722,7 +722,7 @@ export default function AnalyzerPage() {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
-                    {["DATE", "FILE", "CREATED BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
+                    {["DATE", "FILE", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
                       <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
                         {label}
                       </th>
@@ -747,7 +747,6 @@ export default function AnalyzerPage() {
                           <span style={{ color: "var(--text-muted)", fontSize: "10px" }}> · PDF not generated</span>
                         )}
                       </td>
-                      <td style={{ padding: "9px 10px" }}>{job.createdByEmail}</td>
                       <td style={{ padding: "9px 10px" }}>
                         <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
                           {job.status}

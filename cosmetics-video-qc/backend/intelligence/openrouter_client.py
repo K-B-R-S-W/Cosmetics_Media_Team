@@ -168,6 +168,8 @@ class OpenRouterClient:
         self.cost_router = cost_router or CostRouter()
         self._transport = transport
         self._sleep = sleep
+        # The last parsed response, so a caller can report token usage without another call.
+        self.last_result = None
 
     @property
     def api_key(self) -> str:
@@ -246,6 +248,7 @@ class OpenRouterClient:
                         f"{_error_message(response)}"
                     )
                 result = self._parse_response(response.json())
+                self.last_result = result
                 self._record_usage(result, stage)
                 if not result.content.strip():
                     raise OpenRouterEmptyContentError(

@@ -1,0 +1,18 @@
+{
+  "root": true,
+  "extends": ["next/core-web-vitals"],
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2022": true
+  },
+  "globals": {
+    "React": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "react/jsx-no-undef": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "no-unused-vars": ["warn", { "args": "after-used", "argsIgnorePattern": "^_", "ignoreRestSiblings": true }]
+  }
+}
