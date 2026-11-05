@@ -385,6 +385,18 @@ def capture_ads_for_row(
     if status.items == 0:
         status.status = "empty"
         status.message = status.message or "the actor returned no items"
+    elif status.kept == 0 and status.status == "ok":
+        # P4.1 A2 follow-up (found by the coverage run): the Meta actor answers a page
+        # with no active ads with ONE blank item (no ad id, no page id, no text). Saying
+        # "ok" there hides why nothing was kept, so name the actual reason.
+        status.status = "empty"
+        if status.dropped:
+            status.message = f"the advertiser guard dropped all {status.dropped} returned ad(s)"
+        else:
+            status.message = (
+                "no usable ad in the response (the actor returned a blank item: "
+                "no ad id and no page id - normally a page with no active ads)"
+            )
     return status
 
 

@@ -236,6 +236,33 @@ def test_a_capture_keeps_the_newest_three_when_three_are_asked_for():
     assert {row["ads_per_competitor"] for row in db.tables["competitor_ad_snapshots"]} == {3}
 
 
+def test_a_blank_actor_item_is_reported_as_empty_not_ok():
+    """P4.1 A2 follow-up: a page with no active ads answers with one blank item."""
+    db = FakeDb([_competitor()])
+    blank = _normalize_meta_ad({}, "Spa Ceylon", country="LK")
+    fetch, _calls = _fake_fetch({"meta": [blank]})
+    status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
+                                 ads_per_competitor=2, now="2026-11-04T00:00:00+00:00")
+    assert status.kept == 0
+    assert status.dropped == 0
+    assert status.status == "empty", "never 'ok' when nothing was stored"
+    assert "blank item" in status.message
+    assert db.tables["competitor_ads"] == []
+
+
+def test_a_guard_that_drops_everything_says_so():
+    db = FakeDb([_competitor()])
+    fetch, _calls = _fake_fetch({"meta": [
+        _ad(ad_id="ad-x", page_id="999", page_name="Someone Else Ltd"),
+    ]})
+    status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
+                                 ads_per_competitor=2, now="2026-11-04T00:00:00+00:00")
+    assert status.kept == 0
+    assert status.dropped == 1
+    assert status.status == "empty"
+    assert "advertiser guard dropped all 1" in status.message
+
+
 def test_a_second_capture_reuses_the_same_ad_id_and_appends_a_snapshot():
     db = FakeDb([_competitor()])
     fetch, _calls = _fake_fetch({"meta": [_ad(ad_id="ad-1")]})
