@@ -48,8 +48,8 @@ test.describe("no mojibake anywhere", () => {
     await expectCleanText(page, "the ads tab");
     await shotAtAllViewports(page, "step1", "ads-tab");
 
-    await page.getByRole("button", { name: /TikTok Creative Center \(ranked top ads\)/i }).click();
-    await expect(page.getByText(/ranked ads only, not every ad/i)).toBeVisible();
+    await page.getByRole("button", { name: /TikTok ads \(partial\)/i }).click();
+    await expect(page.getByText(/No TikTok ads found for our competitors/i)).toBeVisible();
     await expectCleanText(page, "the tiktok tab");
     await shotAtAllViewports(page, "step1", "tiktok-tab");
 

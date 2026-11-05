@@ -76,10 +76,11 @@ test("the Ad Intelligence tab renders its empty state", async () => {
 test("the TikTok filter shows the labelled empty state", async () => {
   mountPage();
   await openAdsTab();
-  fireEvent.click(screen.getByRole("button", { name: /TikTok Creative Center \(ranked top ads\)/i }));
+  fireEvent.click(screen.getByRole("button", { name: /TikTok ads \(partial\)/i }));
   await waitFor(() =>
-    assert.ok(screen.getByText(/TikTok Creative Center top ads \(ranked ads only, not every ad\)/i)),
+    assert.ok(screen.getByText(/No TikTok ads found for our competitors/i)),
   );
+  assert.ok(screen.getAllByText(/does not publish a full ad list for Sri Lanka/i).length >= 1);
   assertNoUndefinedErrors();
 });
 
