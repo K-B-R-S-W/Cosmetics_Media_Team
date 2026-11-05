@@ -77,14 +77,23 @@ function urlsFrom(list) {
   return out;
 }
 
-/** Every image of the ad, de-duplicated, for the thumbnail gallery. */
+/** Every image of the ad, de-duplicated, for the thumbnail gallery.
+ *  A video URL is never an image (P4.2 STEP 2): it would render as a black square. */
 export function adImages(rawJson = {}, ad = {}) {
   const raw = rawJson && typeof rawJson === "object" ? rawJson : {};
   const snapshot = raw.snapshot && typeof raw.snapshot === "object" ? raw.snapshot : {};
+  const videos = [
+    ...(Array.isArray(snapshot.videos) ? snapshot.videos : []),
+    ...(Array.isArray(snapshot.extraVideos) ? snapshot.extraVideos : []),
+  ];
   const images = [
+    // A video's own cover image is the first real image of that ad.
+    ...videos.map(videoPoster).filter(isHttp),
     ...urlsFrom(snapshot.images),
     ...urlsFrom(snapshot.extraImages),
-    ...(Array.isArray(ad.creativeUrls) ? ad.creativeUrls.filter(isHttp) : []),
+    ...(Array.isArray(ad.creativeUrls)
+      ? ad.creativeUrls.filter((url) => isHttp(url) && !isVideoUrl(url))
+      : []),
   ];
   return [...new Set(images)];
 }
@@ -94,6 +103,103 @@ export function adVideos(rawJson = {}) {
   const raw = rawJson && typeof rawJson === "object" ? rawJson : {};
   const snapshot = raw.snapshot && typeof raw.snapshot === "object" ? raw.snapshot : {};
   return [...new Set([...urlsFrom(snapshot.videos), ...urlsFrom(snapshot.extraVideos)])];
+}
+
+/**
+ * Is this URL a video file (never valid as an <img> src)?
+ *
+ * Meta puts the MP4 (videoHdUrl / videoSdUrl) next to the images, so every list of
+ * "images" has to filter these out or the card renders a black box.
+ */
+export function isVideoUrl(url) {
+  const value = text(url);
+  if (!value) return false;
+  if (/\.(mp4|m4v|mov|webm)(\?|#|$)/i.test(value)) return true;
+  if (/\/video\//i.test(value)) return true;
+  if (/video\/(mp4|webm|quicktime)/i.test(value)) return true;
+  return false;
+}
+
+function cardImageUrl(card) {
+  if (!card || typeof card !== "object") return "";
+  return card.resizableImageUrl || card.resizedImageUrl || card.originalImageUrl
+    || card.image_url || card.imageUrl || card.url || "";
+}
+
+function videoPoster(video) {
+  if (!video || typeof video !== "object") return "";
+  return video.videoPreviewImageUrl || video.previewImageUrl || video.thumbnailUrl
+    || video.videoPreviewImageURL || "";
+}
+
+function videoUrl(video) {
+  if (!video || typeof video !== "object") return "";
+  return video.videoHdUrl || video.videoSdUrl || video.videoUrl || video.url || "";
+}
+
+function uniqueHttp(values) {
+  const out = [];
+  for (const value of values) {
+    if (isHttp(value) && !out.includes(value)) out.push(value);
+  }
+  return out;
+}
+
+/**
+ * What the card and the dialog should show for one ad (P4.2 STEP 2a).
+ *
+ * - ``kind``: "video" | "image" | "carousel" | "none"
+ * - ``posterUrl``: the cached copy first (our storage, so it cannot expire), then the
+ *   video's own cover image, then the first real image, else null
+ * - ``imageUrls``: real images only — a video URL is NEVER in this list
+ * - ``videoUrls``: the video files (opened as links, never embedded as an image)
+ */
+export function adPreview(rawJson = {}, ad = {}) {
+  const raw = rawJson && typeof rawJson === "object" ? rawJson : {};
+  const snapshot = raw.snapshot && typeof raw.snapshot === "object" ? raw.snapshot : {};
+  const videos = [
+    ...(Array.isArray(snapshot.videos) ? snapshot.videos : []),
+    ...(Array.isArray(snapshot.extraVideos) ? snapshot.extraVideos : []),
+  ];
+  const cards = [
+    ...(Array.isArray(snapshot.cards) ? snapshot.cards : []),
+    ...(Array.isArray(raw.cards) ? raw.cards : []),
+  ];
+
+  const videoUrls = uniqueHttp([
+    ...videos.map(videoUrl),
+    ...(Array.isArray(ad.creativeUrls) ? ad.creativeUrls.filter(isVideoUrl) : []),
+    ...(Array.isArray(ad.videoUrls) ? ad.videoUrls : []),
+    raw.videoHdUrl,
+    raw.videoSdUrl,
+    raw.video_hd_url,
+    raw.video_sd_url,
+  ]);
+
+  const imageUrls = uniqueHttp([
+    ad.previewCacheUrl,
+    ...videos.map(videoPoster),
+    ...cards.map(cardImageUrl),
+    ...urlsFrom(snapshot.images),
+    ...urlsFrom(snapshot.extraImages),
+    ...(Array.isArray(ad.creativeUrls) ? ad.creativeUrls.filter((url) => !isVideoUrl(url)) : []),
+    raw.resizedImageUrl,
+    raw.originalImageUrl,
+    raw.image_url,
+  ].filter((url) => !isVideoUrl(url)));
+
+  const posterUrl = ad.previewCacheUrl && isHttp(ad.previewCacheUrl)
+    ? ad.previewCacheUrl
+    : (imageUrls.find((url) => url !== ad.previewCacheUrl) || null);
+
+  // A video ad stays a video however many stills it carries: its poster strip is not a
+  // carousel. The cached copy of the poster never counts as a second image.
+  let kind = "none";
+  if (videoUrls.length) kind = "video";
+  else if (imageUrls.length > 1) kind = "carousel";
+  else if (imageUrls.length === 1) kind = "image";
+
+  return { kind, posterUrl, imageUrls, videoUrls };
 }
 
 /**
@@ -176,6 +282,7 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
     groups,
     images: adImages(raw, ad),
     videos,
+    preview: adPreview(raw, ad),
     isActive,
     adLibraryUrl: metaAdLibraryUrl(ad.adArchiveId || raw.adArchiveId || raw.adArchiveID),
     notProvided: [...NOT_PROVIDED_FOR_LK],

@@ -73,14 +73,14 @@ export async function installApiMocks(page, overrides = {}) {
   const reports = overrides.reports || { reports: [] };
   const report = overrides.report || null;
 
-  // Images first: the most specific patterns must win, and Playwright tries the
-  // handlers in reverse registration order.
-  await page.route("**/e2e-assets/expired-404.png", (route) => route.fulfill({ status: 404, body: "" }));
+  // Images: Playwright tries the handlers in reverse registration order, so the generic
+  // asset route goes first and the deliberate 404 wins for its own path.
   await page.route("**/e2e-assets/**", (route) => route.fulfill({
     status: 200,
     contentType: "image/png",
     body: PNG,
   }));
+  await page.route("**/e2e-assets/expired-404.png", (route) => route.fulfill({ status: 404, body: "" }));
 
   await page.route(/\/api\/competitors\/check\/[^/?]+/, (route) => route.fulfill(json({
     run: { id: "run-1", status: "completed", cost_usd: 0.044161, per_competitor_results: [] },

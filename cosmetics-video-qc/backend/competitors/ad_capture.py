@@ -47,6 +47,7 @@ from dotenv import load_dotenv
 
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
 from competitors.apify_client import fetch_competitor_ads, fetch_profile_stats
+from competitors.preview_cache import cache_preview_image
 from config.competitor_check import (
     DEFAULT_ADS_PER_COMPETITOR,
     items_to_request,
@@ -247,6 +248,12 @@ def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> s
     if not archive_id:
         logger.warning("Skipping an ad without a usable identity (platform=%s)", platform)
         return None
+    # P4.2 STEP 2c: keep the poster image now, because the Meta CDN link expires. This
+    # never raises and never touches the ad identity (platform + ad_archive_id).
+    metrics = dict(ad.get("metrics") or {})
+    cached_preview = cache_preview_image(ad)
+    if cached_preview:
+        metrics.update(cached_preview)
     record = {
         "competitor_name": competitor_name,
         "platform": platform,
@@ -265,7 +272,7 @@ def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> s
         "country_captured": ad.get("country_captured"),
         "creative_urls": ad.get("creative_urls") or [],
         "ad_detail_url": ad.get("ad_detail_url"),
-        "metrics": ad.get("metrics"),
+        "metrics": metrics or None,
         "raw_json": ad.get("raw_json"),
         "last_seen_at": now,
     }

@@ -15,6 +15,7 @@ import {
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
+import AdMediaTile from "./AdMediaTile";
 import CompetitorPicker from "./CompetitorPicker";
 import {
   allSelection,
@@ -799,20 +800,8 @@ export default function CompetitorIntelligencePage() {
                         {ad.competitor}
                       </h4>
 
-                      {/* Creative preview image if available */}
-                      {ad.creativeUrls && ad.creativeUrls.length > 0 && (
-                        <div style={{
-                          marginBottom: "12px", borderRadius: "8px", overflow: "hidden",
-                          maxHeight: "180px", background: "rgba(0,0,0,0.4)", border: "1px solid var(--border-subtle)"
-                        }}>
-                          <img
-                            src={ad.creativeUrls[0]}
-                            alt="Ad Creative"
-                            style={{ width: "100%", height: "180px", objectFit: "cover" }}
-                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                          />
-                        </div>
-                      )}
+                      {/* P4.2 STEP 2: media by kind (image, video poster, placeholder) */}
+                      <AdMediaTile ad={ad} onOpen={() => setDetailsAd(ad)} />
 
                       {/* Ad text / Copy */}
                       <p style={{

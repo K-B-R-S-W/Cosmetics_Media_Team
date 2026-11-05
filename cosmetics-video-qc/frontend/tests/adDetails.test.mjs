@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {
   NOT_PROVIDED_FOR_LK,
   adImages,
+  adPreview,
+  isVideoUrl,
   adVideos,
   buildAdDetails,
   isUrlValue,
@@ -131,6 +133,86 @@ test("the gaps are listed once, not hidden", () => {
   assert.ok(details.notProvided.includes("spend"));
   assert.ok(details.notProvided.includes("impressions"));
 });
+
+// ---------------------------------------------------------------- P4.2 STEP 2 ---
+
+const MP4 = "https://video.xx.fbcdn.net/v/t42.1790-2/abc_n.mp4?efg=eyJ2IjoxfQ";
+
+test("a video URL is recognised and never listed as an image", () => {
+  assert.equal(isVideoUrl(MP4), true);
+  assert.equal(isVideoUrl("https://scontent.xx.fbcdn.net/v/t39/poster.jpg"), false);
+  assert.equal(isVideoUrl(""), false);
+  const preview = adPreview({}, { creativeUrls: [MP4] });
+  assert.deepEqual(preview.imageUrls, []);
+  assert.deepEqual(preview.videoUrls, [MP4]);
+  assert.equal(preview.kind, "video");
+  assert.equal(preview.posterUrl, null);
+});
+
+test("a video ad uses videoPreviewImageUrl as its poster", () => {
+  const raw = {
+    snapshot: {
+      videos: [{ videoHdUrl: MP4, videoPreviewImageUrl: "https://scontent.xx.fbcdn.net/v/poster.jpg" }],
+    },
+  };
+  const preview = adPreview(raw, { creativeUrls: [MP4] });
+  assert.equal(preview.kind, "video");
+  assert.equal(preview.posterUrl, "https://scontent.xx.fbcdn.net/v/poster.jpg");
+  assert.deepEqual(preview.imageUrls, ["https://scontent.xx.fbcdn.net/v/poster.jpg"]);
+  assert.deepEqual(preview.videoUrls, [MP4]);
+  // adImages (the dialog gallery) must not contain the MP4 either.
+  assert.deepEqual(adImages(raw, { creativeUrls: [MP4] }), ["https://scontent.xx.fbcdn.net/v/poster.jpg"]);
+});
+
+test("a carousel ad reports every card image", () => {
+  const raw = {
+    snapshot: {
+      cards: [
+        { resizedImageUrl: "https://scontent.xx.fbcdn.net/v/card1.jpg" },
+        { originalImageUrl: "https://scontent.xx.fbcdn.net/v/card2.jpg" },
+      ],
+    },
+  };
+  const preview = adPreview(raw, {});
+  assert.equal(preview.kind, "carousel");
+  assert.equal(preview.imageUrls.length, 2);
+  assert.equal(preview.posterUrl, "https://scontent.xx.fbcdn.net/v/card1.jpg");
+});
+
+test("the cached poster wins over the live Meta URL", () => {
+  const raw = {
+    snapshot: { videos: [{ videoHdUrl: MP4, videoPreviewImageUrl: "https://scontent.xx.fbcdn.net/v/live.jpg" }] },
+  };
+  const preview = adPreview(raw, {
+    creativeUrls: [MP4],
+    previewCacheUrl: "https://bucket.t3.storage.dev/competitor-ads/previews/abc.jpg?X-Amz-Signature=1",
+  });
+  assert.equal(
+    preview.posterUrl,
+    "https://bucket.t3.storage.dev/competitor-ads/previews/abc.jpg?X-Amz-Signature=1",
+  );
+  assert.equal(preview.kind, "video");
+});
+
+test("an ad with no media at all is kind none", () => {
+  const preview = adPreview({}, {});
+  assert.deepEqual(preview, { kind: "none", posterUrl: null, imageUrls: [], videoUrls: [] });
+});
+
+test("a resizedImageUrl on the item itself is still an image", () => {
+  const preview = adPreview({ resizedImageUrl: "https://scontent.xx.fbcdn.net/v/r.jpg" }, {});
+  assert.equal(preview.kind, "image");
+  assert.equal(preview.posterUrl, "https://scontent.xx.fbcdn.net/v/r.jpg");
+});
+
+test("buildAdDetails carries the same preview object for the dialog", () => {
+  const raw = { snapshot: { videos: [{ videoHdUrl: MP4, videoPreviewImageUrl: "https://scontent.xx.fbcdn.net/v/p.jpg" }] } };
+  const details = buildAdDetails(raw, { creativeUrls: [MP4], isActive: true });
+  assert.equal(details.preview.kind, "video");
+  assert.equal(details.preview.posterUrl, "https://scontent.xx.fbcdn.net/v/p.jpg");
+  assert.equal(details.images.includes(MP4), false);
+});
+
 
 test("an empty payload still returns a usable shape", () => {
   const details = buildAdDetails({}, { adArchiveId: "1" });

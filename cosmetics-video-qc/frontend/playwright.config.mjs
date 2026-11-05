@@ -38,7 +38,11 @@ export default defineConfig({
     { name: "setup", testMatch: /auth\.setup\.mjs/ },
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], storageState: ".auth/state.json" },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        storageState: ".auth/state.json",
+      },
       dependencies: ["setup"],
     },
   ],
