@@ -10,7 +10,8 @@
     "lint": "next lint",
     "test": "node --test tests/*.test.mjs",
     "check": "npm run lint && npm run test && npm run build",
-    "test:integration": "node tests/nextStart.integration.mjs"
+    "test:integration": "node tests/nextStart.integration.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
@@ -23,6 +24,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.1.0",
     "esbuild": "^0.24.0",

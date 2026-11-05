@@ -125,6 +125,22 @@ def upload_file(path: str | Path, key: str, content_type: str | None = None) -> 
     return safe_key
 
 
+def is_configured() -> bool:
+    """True when every S3_* value needed to store or sign an object is present."""
+    try:
+        return bool(endpoint_url() and bucket_name() and all(_credentials()))
+    except StorageConfigError:
+        return False
+
+
+def upload_bytes(data: bytes, key: str, content_type: str | None = None) -> str:
+    """Upload raw bytes (P4.2: the cached poster of a competitor ad). Returns the key."""
+    safe_key = _safe_key(key)
+    extra = {"ContentType": content_type} if content_type else {}
+    get_client().put_object(Bucket=bucket_name(), Key=safe_key, Body=data, **extra)
+    return safe_key
+
+
 def download_file(key: str, dest_path: str | Path) -> Path:
     """Download an object to ``dest_path`` (written atomically). Returns the path."""
     safe_key = _safe_key(key)

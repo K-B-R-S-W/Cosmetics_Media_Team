@@ -1,0 +1,4 @@
+# Playwright artifacts (P4.2 STEP 0)
+test-results/
+playwright-report/
+.auth/

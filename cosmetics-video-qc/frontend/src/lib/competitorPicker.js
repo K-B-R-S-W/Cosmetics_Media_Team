@@ -107,6 +107,49 @@ export function filterOptions(options = [], query = "") {
 }
 
 /**
+ * ONE option list for the picker (P4.2 STEP 3).
+ *
+ * `/api/competitors/check` returns one row per platform profile, so a brand with a
+ * Facebook and an Instagram row appears twice (16 rows for 14 brands) and ticking a
+ * duplicated brand looked like it did nothing. The check options and the brands seen in
+ * the ads are merged here by NAME (case-insensitive), keeping one id per brand (the
+ * check row wins, because the check route expands a brand to all of its platform rows)
+ * and the number of ads each brand has.
+ */
+export function mergeCompetitorOptions(checkOptions = [], adOptions = []) {
+  const merged = new Map();
+  const upsert = (option, source) => {
+    const name = String(option?.name || "").trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    const ads = Number(option?.ads) || 0;
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, { id: String(option?.id ?? name), name, ads, fromCheck: source === "check" });
+      return;
+    }
+    existing.ads = Math.max(existing.ads, ads);
+    if (source === "check" && !existing.fromCheck) {
+      existing.id = String(option?.id ?? existing.id);
+      existing.fromCheck = true;
+    }
+  };
+  for (const option of checkOptions) upsert(option, "check");
+  for (const option of adOptions) upsert(option, "ads");
+  return [...merged.values()]
+    .map(({ id, name, ads }) => ({ id, name, ads }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The label of the Check progress button: the count of the current selection. */
+export function checkButtonLabel(selection, options = []) {
+  if (isAllSelected(selection)) return `Check progress (all ${options.length})`;
+  const count = selectedCount(selection, options);
+  if (count === 0) return "Check progress (none)";
+  return `Check progress (${count})`;
+}
+
+/**
  * Ads grouped by competitor for the ads view: one heading per brand with its ad count,
  * brands in name order, ads newest first inside each group.
  */

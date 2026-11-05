@@ -36,9 +36,9 @@ function CompetitorSummary({ names, extra, total }) {
         Competitors ({total})
       </div>
       <div style={{ marginTop: "6px", display: "flex", flexWrap: "wrap", gap: "6px" }}>
-        {names.map((name) => (
+        {names.map((name, index) => (
           <span
-            key={name}
+            key={`${name}-${index}`}
             style={{
               fontSize: "11px", padding: "3px 8px", borderRadius: "999px",
               background: "rgba(56,189,248,0.12)", color: "#7dd3fc",

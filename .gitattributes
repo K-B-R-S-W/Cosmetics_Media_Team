@@ -1,0 +1,15 @@
+# Keep every text file UTF-8 and LF, so a UI string can never be re-garbled by a
+# Windows editor writing the file back in the ANSI code page (P4.2 STEP 1).
+* text=auto eol=lf
+*.jsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.sql text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.ttf binary

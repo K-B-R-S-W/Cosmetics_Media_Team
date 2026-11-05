@@ -132,7 +132,9 @@ function PopoverBody({
       onKeyDown={onListKeyDown}
       style={{
         position: "absolute", zIndex: 40, right: 0, marginTop: "6px",
-        width: "min(300px, calc(100vw - 32px))",
+        // P4.2 STEP 3: never wider than the screen, even at 390px.
+        width: "min(300px, calc(100vw - 24px))",
+        maxWidth: "calc(100vw - 24px)",
         background: "rgba(11,14,20,0.99)", border: "1px solid var(--border-subtle)",
         borderRadius: "10px", boxShadow: "0 18px 40px rgba(0,0,0,0.55)", padding: "8px",
       }}
@@ -187,6 +189,7 @@ function PopoverBody({
               key={option.id}
               type="button"
               role="option"
+              data-name={option.name}
               aria-selected={checked}
               onClick={() => tick(option.id)}
               onMouseEnter={() => setHighlight(index)}
@@ -205,7 +208,22 @@ function PopoverBody({
               }}>
                 {checked && <Check size={10} color="#7dd3fc" />}
               </span>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{option.name}</span>
+              <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {option.name}
+              </span>
+              {/* P4.2 STEP 3: how many ads this brand has in the current view. */}
+              {Number(option.ads) > 0 && (
+                <span
+                  title={`${option.ads} ad${Number(option.ads) === 1 ? "" : "s"}`}
+                  style={{
+                    fontSize: "10px", fontWeight: "800", padding: "1px 6px", borderRadius: "999px",
+                    background: "rgba(56,189,248,0.15)", color: "#7dd3fc",
+                    border: "1px solid rgba(56,189,248,0.3)",
+                  }}
+                >
+                  {option.ads}
+                </span>
+              )}
             </button>
           );
         })}

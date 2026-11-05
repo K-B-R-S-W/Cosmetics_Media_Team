@@ -86,7 +86,7 @@ test("the TikTok filter shows the labelled empty state", async () => {
 test("the Check progress popup opens with the cooldown from the shared constant", async () => {
   mountPage();
   await openAdsTab();
-  fireEvent.click(screen.getByRole("button", { name: /^Check progress$/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^Check progress \(all \d+\)$/i }));
   await waitFor(() => assert.ok(screen.getByText(/Ads per competitor/i)));
   // 60 minutes comes from lib/competitorCheck.js — the value the crash replaced.
   assert.ok(screen.getByText(/a competitor checked in the last 60 minutes is refused/i));
@@ -100,7 +100,11 @@ test("the Details modal opens for an ad and closes again", async () => {
   fireEvent.click(screen.getAllByRole("button", { name: /^Details$/i })[0]);
   const dialog = await screen.findByRole("dialog");
   assert.ok(within(dialog).getByText(/Not provided for Sri Lanka/i));
-  assert.ok(within(dialog).getByText(/Page id/i));
+  // P4.2 STEP 4: the technical rows are collapsed by default; the header and the copy
+  // card are what the dialog opens with.
+  assert.ok(within(dialog).getByRole("heading", { level: 2 }));
+  assert.ok(within(dialog).getByRole("button", { name: /Technical details/i }));
+  assert.equal(within(dialog).queryByText(/Page id/i), null);
   fireEvent.click(screen.getByLabelText(/Close details/i));
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   assertNoUndefinedErrors();
@@ -110,7 +114,7 @@ test("the competitor picker opens and lists the options", async () => {
   mountPage();
   await openAdsTab();
   await waitFor(() => assert.ok(screen.getByText(/Turmeric glow serum — festive launch/i)));
-  fireEvent.click(screen.getByLabelText(/Competitors to check/i));
+  fireEvent.click(screen.getByLabelText(/^Competitors: /i));
   await waitFor(() => assert.ok(screen.getAllByRole("option").length >= 2));
   // "All competitors" is the default, so the bulk action offers to clear the selection.
   assert.ok(screen.getByRole("button", { name: /^Clear$/i }));

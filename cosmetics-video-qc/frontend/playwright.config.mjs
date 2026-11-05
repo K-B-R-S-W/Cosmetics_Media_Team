@@ -1,0 +1,64 @@
+/**
+ * P4.2 STEP 0 — Playwright configuration.
+ *
+ * Chromium only. The dev server runs on a free port with the Supabase URL pointed at the
+ * local fake identity provider (e2e/support/fakeSupabase.mjs), so the real login flow is
+ * exercised without weakening production auth and without any live Supabase data.
+ * Screenshots and traces land in frontend/test-results (gitignored).
+ */
+import { defineConfig, devices } from "@playwright/test";
+import { ensureFakeSupabase, FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupabase.mjs";
+
+const PORT = 3100;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const FAKE_SUPABASE_URL = `http://127.0.0.1:${FAKE_SUPABASE_PORT}`;
+
+// Started here (and again per worker) so the identity provider is up before the web
+// server answers its first request. EADDRINUSE is swallowed inside the helper.
+ensureFakeSupabase();
+
+export default defineConfig({
+  testDir: "./e2e",
+  outputDir: "test-results",
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
+  use: {
+    baseURL: BASE_URL,
+    trace: "on-first-retry",
+    screenshot: "only-on-failure",
+    video: "off",
+    viewport: { width: 1440, height: 900 },
+    actionTimeout: 15_000,
+  },
+  projects: [
+    { name: "setup", testMatch: /auth\.setup\.mjs/ },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        storageState: ".auth/state.json",
+      },
+      dependencies: ["setup"],
+    },
+  ],
+  webServer: {
+    command: `npx next dev -p ${PORT}`,
+    url: BASE_URL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 180_000,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: FAKE_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
+      SUPABASE_URL: FAKE_SUPABASE_URL,
+      SUPABASE_ANON_KEY: "e2e-anon-key",
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+  },
+});

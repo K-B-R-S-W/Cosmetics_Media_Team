@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { buildAdDetails } from "@/lib/adDetails";
+import { adPreview, buildAdDetails } from "@/lib/adDetails";
+import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -105,7 +106,21 @@ export async function GET(request) {
       return entry !== undefined || !captureByCompetitor.has(competitor);
     });
 
-    const ads = visibleRows.map((r) => {
+    const previewUrls = new Map();
+    const presignPreview = async (key) => {
+      if (!key || !isStorageConfigured()) return null;
+      if (!previewUrls.has(key)) {
+        try {
+          previewUrls.set(key, await presignGet(key));
+        } catch (_) {
+          // Storage unreachable: the UI simply falls back to the live Meta URL.
+          previewUrls.set(key, null);
+        }
+      }
+      return previewUrls.get(key);
+    };
+
+    const ads = await Promise.all(visibleRows.map(async (r) => {
       // P4.1 A2: no defaulted format and a real "days running" (NULL when unknown).
       const start = r.start_date ? new Date(`${String(r.start_date).slice(0, 10)}T00:00:00Z`) : null;
       const end = r.end_date ? new Date(`${String(r.end_date).slice(0, 10)}T00:00:00Z`) : null;
@@ -116,6 +131,14 @@ export async function GET(request) {
       const capture = latestCaptureByAd.get(String(r.id))
         || captureByCompetitor.get(String(r.competitor_name || ""))
         || null;
+      // P4.2 STEP 2: the preview is decided once, by kind, so a video never becomes an
+      // <img> src. The cached poster (our storage) is preferred over the live Meta URL.
+      const previewCacheUrl = await presignPreview((r.metrics || {}).preview_cache_key || null);
+      const preview = adPreview(r.raw_json || {}, {
+        creativeUrls: r.creative_urls || [],
+        adArchiveId: r.ad_archive_id,
+        previewCacheUrl,
+      });
       return {
         id: r.id,
         competitor: r.competitor_name,
@@ -142,22 +165,30 @@ export async function GET(request) {
         captureId: capture?.captureId ?? null,
         capturedAtCapture: capture?.capturedAt ?? null,
         adsPerCompetitor: capture?.adsPerCompetitor ?? null,
+        // P4.2 STEP 2c: the cached poster (our storage) wins over the live Meta URL,
+        // because a Meta CDN link expires.
+        previewCacheUrl,
+        preview,
         // P4.1 A2 follow-up: every non-empty stored field, grouped for the dialog.
-        details: buildAdDetails(r.raw_json || {}, {
-          adArchiveId: r.ad_archive_id,
-          adText: r.ad_text,
-          adFormat: r.ad_format,
-          ctaText: r.cta_text,
-          publisherPlatforms: r.publisher_platforms || [],
-          isActive: r.is_active !== false,
-          startDate: r.start_date,
-          endDate: r.end_date,
-          daysRunning,
-          countryCaptured: r.country_captured,
-          creativeUrls: r.creative_urls || [],
-        }),
+        details: {
+          ...buildAdDetails(r.raw_json || {}, {
+            adArchiveId: r.ad_archive_id,
+            adText: r.ad_text,
+            adFormat: r.ad_format,
+            ctaText: r.cta_text,
+            publisherPlatforms: r.publisher_platforms || [],
+            isActive: r.is_active !== false,
+            startDate: r.start_date,
+            endDate: r.end_date,
+            daysRunning,
+            countryCaptured: r.country_captured,
+            creativeUrls: r.creative_urls || [],
+            previewCacheUrl,
+          }),
+          preview,
+        },
       };
-    });
+    }));
 
     return NextResponse.json({
       // The badge counts what is actually shown (the latest captures), not history.
