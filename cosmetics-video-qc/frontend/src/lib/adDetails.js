@@ -376,7 +376,12 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
     videos,
     preview: adPreview(raw, ad),
     isActive,
-    adLibraryUrl: metaAdLibraryUrl(ad.adArchiveId || raw.adArchiveId || raw.adArchiveID),
+    // P5 STEP 3e: TikTok ads have no Meta Ad Library page; the dialog offers the TikTok
+    // post/landing URL instead and labels the button "Open on TikTok".
+    platform: ad.platform || "meta",
+    adLibraryUrl: (ad.platform === "tiktok")
+      ? (ad.adDetailUrl || ad.landingUrl || null)
+      : metaAdLibraryUrl(ad.adArchiveId || raw.adArchiveId || raw.adArchiveID),
     notProvided: [...NOT_PROVIDED_FOR_LK],
   };
 }

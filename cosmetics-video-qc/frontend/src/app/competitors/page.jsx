@@ -186,7 +186,14 @@ export default function CompetitorIntelligencePage() {
         if (!res.ok || json.error) throw new Error(json.error || "Status unavailable");
         setCheckRun(json.run);
         setCheckProgress(summariseRun(json.run));
-        setCheckMessage(`${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`);
+        // P5 STEP 3d: the per-source TikTok status, straight from the stored run.
+        const tiktokLines = (json.run?.per_competitor_results || [])
+          .map((row) => row?.tiktok_ads?.lines)
+          .find((lines) => Array.isArray(lines) && lines.length);
+        setCheckMessage(
+          `${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`
+          + (tiktokLines ? ` · ${tiktokLines.join(" · ")}` : ""),
+        );
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
@@ -575,8 +582,8 @@ export default function CompetitorIntelligencePage() {
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
                 {adPlatforms.includes("tiktok")
-                  ? "TikTok ads came from the Creative Center ranking"
-                  : "TikTok's ads library has no LK data"}
+                  ? "TikTok shows only competitor ads we could find"
+                  : "TikTok ads are partial: no full ad list for Sri Lanka"}
               </span>
             </div>
 
@@ -624,7 +631,7 @@ export default function CompetitorIntelligencePage() {
                     color: adPlatform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
                   }}
                 >
-                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok Creative Center (ranked top ads)")}
+                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok ads (partial)")}
                 </button>
               ))}
 
@@ -707,18 +714,29 @@ export default function CompetitorIntelligencePage() {
             </div>
           )}
 
+          {/* P5 STEP 3e: one honest line, shown with the TikTok filter. */}
+          {adPlatform === "tiktok" && (
+            <p
+              data-testid="tiktok-partial-note"
+              style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px" }}
+            >
+              TikTok does not publish a full ad list for Sri Lanka. We show competitor ads we could find.
+            </p>
+          )}
+
           {/* Ad Cards Grid — grouped by competitor (P4.1 A2 follow-up) */}
-          {/* P4.1 A2 follow-up: the TikTok tab is an honest empty state (T1 test) */}
+          {/* P5 STEP 3e: the TikTok tab explains what it can and cannot show. */}
           {adPlatform === "tiktok" && !ads.some((ad) => ad.platform === "tiktok") ? (
             <div className="glass-panel" style={{ padding: "56px 32px", textAlign: "center" }}>
               <Tv size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
-                TikTok Creative Center top ads (ranked ads only, not every ad)
+                No TikTok ads found for our competitors
               </h3>
               <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "8px", maxWidth: "560px", margin: "8px auto 0" }}>
-                TikTok&apos;s public ads library only covers the EU, EEA and UK, and the ranked
-                Creative Center top-ads feeds matched none of our competitors for Sri Lanka. No
-                TikTok ads are stored, so nothing is shown here rather than guessed data.
+                TikTok does not publish a full ad list for Sri Lanka. We sweep the Creative Center
+                top-ads ranking and ask Adyntel for each competitor&apos;s own Spark ads, then keep
+                ONLY the ads that match a competitor. Nothing matched in the last check, so nothing
+                is shown here rather than guessed data.
               </p>
             </div>
           ) : visibleAds.length === 0 ? (
@@ -786,7 +804,11 @@ export default function CompetitorIntelligencePage() {
                             color: isMeta ? "#38bdf8" : "var(--accent-cyan)",
                             border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : "rgba(0, 242, 234, 0.3)"}`
                           }}>
-                            {isMeta ? "Meta Ad Library" : "TikTok Creative"}
+                            {isMeta
+                              ? "Meta Ad Library"
+                              : ad.source === "tiktok_spark"
+                                ? "TikTok Spark ad"
+                                : "TikTok top ad"}
                           </span>
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
