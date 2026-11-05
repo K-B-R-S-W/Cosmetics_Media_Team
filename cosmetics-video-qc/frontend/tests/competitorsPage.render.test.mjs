@@ -86,7 +86,7 @@ test("the TikTok filter shows the labelled empty state", async () => {
 test("the Check progress popup opens with the cooldown from the shared constant", async () => {
   mountPage();
   await openAdsTab();
-  fireEvent.click(screen.getByRole("button", { name: /^Check progress$/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^Check progress \(all \d+\)$/i }));
   await waitFor(() => assert.ok(screen.getByText(/Ads per competitor/i)));
   // 60 minutes comes from lib/competitorCheck.js — the value the crash replaced.
   assert.ok(screen.getByText(/a competitor checked in the last 60 minutes is refused/i));
@@ -110,7 +110,7 @@ test("the competitor picker opens and lists the options", async () => {
   mountPage();
   await openAdsTab();
   await waitFor(() => assert.ok(screen.getByText(/Turmeric glow serum — festive launch/i)));
-  fireEvent.click(screen.getByLabelText(/Competitors to check/i));
+  fireEvent.click(screen.getByLabelText(/^Competitors: /i));
   await waitFor(() => assert.ok(screen.getAllByRole("option").length >= 2));
   // "All competitors" is the default, so the bulk action offers to clear the selection.
   assert.ok(screen.getByRole("button", { name: /^Clear$/i }));
