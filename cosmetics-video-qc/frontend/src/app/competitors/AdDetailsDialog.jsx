@@ -176,7 +176,9 @@ function Hero({ preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex }) {
           }}>
             {isVideo ? <Film size={28} /> : <ImageOff size={28} />}
             <span style={{ fontSize: "11px", fontWeight: "600" }}>
-              {isVideo ? "Video ad - preview unavailable" : "No preview captured"}
+              {failed
+                ? "Preview expired - open in Ad Library"
+                : (isVideo ? "Video ad - preview unavailable" : "No preview captured")}
             </span>
             {adLibraryUrl && (
               <a

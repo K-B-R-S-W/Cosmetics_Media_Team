@@ -111,6 +111,14 @@ test.describe("ad details dialog", () => {
     await shot(page, "step4", "sinhala-expanded");
   });
 
+  test("an expired image in the dialog says so", async ({ page }) => {
+    await openAdsTab(page);
+    await openDialog(page, "ad-expired");
+    await expect(page.getByRole("dialog")).toContainText("Preview expired - open in Ad Library");
+    // Both the hero placeholder and the sticky footer offer the Ad Library link.
+    await expect(page.getByRole("dialog").getByRole("link", { name: /Open in Ad Library/i }).first()).toBeVisible();
+  });
+
   test("an inactive ad is labelled Stopped and the dialog has no console error", async ({ page }) => {
     const errors = watchErrors(page);
     await openAdsTab(page);
