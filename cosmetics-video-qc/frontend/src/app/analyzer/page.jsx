@@ -722,7 +722,7 @@ export default function AnalyzerPage() {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
-                    {["DATE", "FILE", "CREATED BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
+                    {["DATE", "FILE", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
                       <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
                         {label}
                       </th>
@@ -747,7 +747,6 @@ export default function AnalyzerPage() {
                           <span style={{ color: "var(--text-muted)", fontSize: "10px" }}> · PDF not generated</span>
                         )}
                       </td>
-                      <td style={{ padding: "9px 10px" }}>{job.createdByEmail}</td>
                       <td style={{ padding: "9px 10px" }}>
                         <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
                           {job.status}

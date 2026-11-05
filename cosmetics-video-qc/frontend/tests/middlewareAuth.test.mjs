@@ -112,7 +112,9 @@ test("the login page and sidebar expose sign-in and sign-out", () => {
   const nav = fs.readFileSync(new URL("../src/app/components/NavLinks.jsx", import.meta.url), "utf8");
   assert.match(nav, /signOut\(\)/);
   assert.match(nav, /Sign out/);
-  assert.match(nav, /data\?\.user\?\.email/);
+  // P4.1 guards: the sidebar never renders the signed-in user's email or name.
+  assert.doesNotMatch(nav, /user\?\.email|user\.email/);
+  assert.doesNotMatch(nav, /full_name/);
 });
 
 test("created_by is taken from the server session, never from the request body", () => {

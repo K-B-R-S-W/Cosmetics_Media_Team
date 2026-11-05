@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Sparkles, TrendingUp, Settings, LogOut } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 
+/**
+ * The sidebar navigation (P4.1 guards).
+ *
+ * The signed-in user's email and name are never rendered: the sidebar shows the links,
+ * the system status card and a Sign out button only. The session itself still lives in
+ * the auth layer (middleware, server helpers, the login page).
+ */
 export default function NavLinks() {
   const pathname = usePathname();
   const router = useRouter();
-  const [email, setEmail] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
 
   const links = [
@@ -18,21 +24,6 @@ export default function NavLinks() {
     { href: "/competitors", label: "Competitor Intel", icon: TrendingUp },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
-
-  useEffect(() => {
-    let cancelled = false;
-    const supabase = getBrowserSupabase();
-    if (!supabase) return undefined;
-    supabase.auth
-      .getUser()
-      .then(({ data }) => {
-        if (!cancelled) setEmail(data?.user?.email || null);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -81,20 +72,6 @@ export default function NavLinks() {
           gap: "8px",
         }}
       >
-        {email ? (
-          <p
-            title={email}
-            style={{
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {email}
-          </p>
-        ) : null}
         <button
           type="button"
           onClick={handleSignOut}
