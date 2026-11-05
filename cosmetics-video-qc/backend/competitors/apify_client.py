@@ -250,6 +250,17 @@ def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
     duration = _parse_duration_to_seconds(
         item.get("videoMeta", {}).get("duration") if isinstance(item.get("videoMeta"), dict) else item.get("duration")
     )
+    # P5 STEP 2: the actor returns the caption in `text`; `desc` was the wrong field, so
+    # every TikTok caption used to be stored empty.
+    caption = item.get("text") or item.get("desc") or item.get("title") or ""
+    tags = []
+    for tag in item.get("hashtags") or item.get("challenges") or item.get("textExtra") or []:
+        if isinstance(tag, dict):
+            name = tag.get("hashtagName") or tag.get("title") or tag.get("name")
+            if name:
+                tags.append(str(name))
+        elif tag:
+            tags.append(str(tag))
     return {
         "id": str(uuid.uuid4()),
         "platform": "tiktok",
@@ -264,11 +275,8 @@ def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
         "comments": stats.get("commentCount") or stats.get("comment_count"),
         "shares": stats.get("shareCount") or stats.get("share_count"),
         "saves": stats.get("collectCount") or stats.get("collect_count"),
-        "caption": str(item.get("desc", ""))[:500],
-        "hashtags": json.dumps([
-            t.get("title", "") for t in item.get("video_tag", item.get("textExtra", []))
-            if isinstance(t, dict)
-        ]),
+        "caption": str(caption)[:500],
+        "hashtags": json.dumps(tags),
     }
 
 
@@ -673,10 +681,18 @@ def fetch_competitor_posts(
     n: int = 25,
     from_date: date | None = None,
     to_date: date | None = None,
+    competitor_name: str | None = None,
 ) -> list[dict]:
+    """Fetch a competitor's recent posts.
+
+    ``competitor_name`` is the brand the posts belong to (P5 STEP 2). Without it the
+    account string was stored as ``competitor_posts.competitor_name``, so the Organic Feed
+    showed a URL instead of a brand.
+    """
     actor_id = APIFY_ACTORS.get(platform)
     if not actor_id:
         raise ValueError(f"No Apify Actor configured for platform: {platform}")
+    label = str(competitor_name or "").strip() or account
 
     results = []
 
@@ -757,9 +773,9 @@ def fetch_competitor_posts(
             if platform == "instagram":
                 results.append(_normalize_instagram(item, account))
             elif platform == "tiktok":
-                results.append(_normalize_tiktok(item, account))
+                results.append(_normalize_tiktok(item, label))
             elif platform == "youtube":
-                results.append(_normalize_youtube(item, account))
+                results.append(_normalize_youtube(item, label))
         except Exception as e:
             print(f"  [Apify] normalize error: {e}")
 

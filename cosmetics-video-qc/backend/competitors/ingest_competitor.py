@@ -266,11 +266,25 @@ def _log_run(platform: str, account: str, posts_added: int, status: str, error_m
         raise
     return run_id
 
-def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = False, worker_id: str | None = None) -> dict:
+def ingest_competitor(
+    platform: str,
+    account: str,
+    n: int = 25,
+    force: bool = False,
+    worker_id: str | None = None,
+    competitor_name: str | None = None,
+) -> dict:
+    """Scrape one competitor account and store its posts.
+
+    ``competitor_name`` is the brand the posts belong to (P5 STEP 2). It used to be the
+    account string, so ``competitor_posts.competitor_name`` held a URL and the Organic Feed
+    showed the URL instead of the brand.
+    """
     worker_id = worker_id or make_worker_id()
     posts = []
     error_msg = None
     profile_stats = None
+    label = str(competitor_name or "").strip() or account
 
     # P4.4: never call a scraper for the brand's own accounts (user decision).
     if _is_own_target(platform, account):
@@ -304,7 +318,7 @@ def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = Fa
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = fetch_competitor_posts(platform, account, n)
+            posts = fetch_competitor_posts(platform, account, n, competitor_name=label)
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
@@ -365,37 +379,62 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
     logger.info("Competitor ad ingestion finished", extra={"platform": platform, "account": account, "ads_added": added, "status": status})
     return {"added": added, "error": error_msg, "run_id": run_id}
 
-def _active_targets() -> list[tuple[str, str]]:
+def _active_targets() -> list[dict]:
+    """One target per brand per platform, from the competitors table.
+
+    P5 STEP 2: a brand can have more than one row for the same platform (two legacy rows
+    kept a bare handle such as ``janetsl``/``spaceylon`` next to the real profile link).
+    Scraping both produced empty runs and duplicate attribution, so only the BEST row per
+    brand+platform is used: a real platform URL first, then a bare handle.
+    """
     db = get_db()
-    targets = []
-    rows = db.table("competitors").select("platform, handle").eq("is_active", True).execute().data or []
+    targets: list[dict] = []
+    rows = (
+        db.table("competitors")
+        .select("name,platform,handle,profile_url,is_active")
+        .eq("is_active", True)
+        .execute()
+        .data
+        or []
+    )
+
+    def rank(row: dict) -> int:
+        link = str(row.get("profile_url") or "")
+        return 2 if link.startswith("http") else (1 if link else 0)
+
+    best: dict[tuple[str, str], dict] = {}
     for r in rows:
-        p = r.get("platform")
-        h = r.get("handle")
-        if p and h:
-            targets.append((p, h))
+        p = str(r.get("platform") or "").strip().lower()
+        h = str(r.get("profile_url") or r.get("handle") or "").strip()
+        name = str(r.get("name") or "").strip()
+        if not p or not h:
+            continue
+        key = (name.lower(), p)
+        current = best.get(key)
+        if current is None or rank(r) > rank(current["row"]):
+            best[key] = {"row": r, "platform": p, "handle": h, "name": name}
+
+    for entry in best.values():
+        targets.append({"platform": entry["platform"], "handle": entry["handle"], "name": entry["name"]})
 
     if not targets:
         ig_env = os.getenv("COMPETITOR_ACCOUNTS_INSTAGRAM", "")
         tt_env = os.getenv("COMPETITOR_ACCOUNTS_TIKTOK", "")
         fb_env = os.getenv("COMPETITOR_ACCOUNTS_FACEBOOK", "")
-        for h in [x.strip() for x in ig_env.split(",") if x.strip()]:
-            targets.append(("instagram", h))
-        for h in [x.strip() for x in tt_env.split(",") if x.strip()]:
-            targets.append(("tiktok", h))
-        for h in [x.strip() for x in fb_env.split(",") if x.strip()]:
-            targets.append(("facebook", h))
+        for p, env in (("instagram", ig_env), ("tiktok", tt_env), ("facebook", fb_env)):
+            for h in [x.strip() for x in env.split(",") if x.strip()]:
+                targets.append({"platform": p, "handle": h, "name": h})
 
     return _without_own_accounts(targets)
 
 
-def _without_own_accounts(targets: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def _without_own_accounts(targets: list[dict]) -> list[dict]:
     """P4.4: the brand's own accounts are never scraped (user decision)."""
     try:
         from scrapers.config import is_own_account, own_account_handles
 
         own = own_account_handles()
-        return [(p, h) for (p, h) in targets if not is_own_account(p, h, own)]
+        return [t for t in targets if not is_own_account(t["platform"], t["handle"], own)]
     except Exception:
         return targets
 
@@ -448,10 +487,15 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
     last_run_id = None
 
     try:
-        for platform, handle in targets:
+        for target in targets:
+            platform = target["platform"]
+            handle = target["handle"]
+            name = target.get("name") or handle
             try:
                 try:
-                    r = ingest_competitor(platform, handle, n, force=force, worker_id=worker_id)
+                    r = ingest_competitor(
+                        platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
+                    )
                     if r.get("skipped"):
                         results["skipped"] += 1
                     results["posts_added"] += r.get("added", 0)
@@ -519,11 +563,14 @@ def build_scrape_plan(
     include_ads: bool = False,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
-    targets = _active_targets() if all_active else _without_own_accounts([(platform, account)])
+    targets = _active_targets() if all_active else _without_own_accounts(
+        [{"platform": platform, "handle": account, "name": account}]
+    )
 
 
     plan = []
-    for target_platform, handle in targets:
+    for target in targets:
+        target_platform, handle = target["platform"], target["handle"]
         if not target_platform or not handle:
             continue
         entry = {
@@ -602,6 +649,11 @@ def main():
     parser.add_argument("--platform", choices=["instagram", "tiktok", "youtube", "facebook", "meta"])
     parser.add_argument("--account", default="", help="Account handle (Instagram/TikTok) or channel ID (YouTube)")
     parser.add_argument("--channel", default="", help="YouTube channel ID (alias for --account)")
+    parser.add_argument(
+        "--name",
+        default="",
+        help="Brand name the posts belong to (P5 STEP 2); defaults to the account string",
+    )
     parser.add_argument("--n", type=int, default=25)
     parser.add_argument("--force", action="store_true", help="Re-scrape even if already snapshotted today")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
@@ -638,7 +690,11 @@ def main():
     if args.ads:
         ingest_competitor_ads(args.platform, account, args.n)
     else:
-        ingest_competitor(args.platform, account, args.n, force=args.force)
+        result = ingest_competitor(
+            args.platform, account, args.n, force=args.force, competitor_name=args.name or None,
+        )
+        print(f"[OK] {result.get('added', 0)} posts added (run {result.get('run_id')}) "
+              f"error={result.get('error')}")
 
 if __name__ == "__main__":
     main()

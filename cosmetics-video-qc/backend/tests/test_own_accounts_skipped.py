@@ -40,14 +40,19 @@ def test_is_own_account_matches_urls_at_signs_and_the_brand_label():
 
 def test_ingest_all_active_competitors_never_targets_an_own_account():
     competitor_rows = [
-        {"platform": "instagram", "handle": "https://www.instagram.com/cosmetics.lk"},
-        {"platform": "instagram", "handle": "https://www.instagram.com/spacelyon"},
+        {"name": "cosmetics.lk", "platform": "instagram", "handle": "https://www.instagram.com/cosmetics.lk"},
+        {"name": "Spa Ceylon", "platform": "instagram", "handle": "https://www.instagram.com/spacelyon"},
     ]
     with patch.object(ingest_competitor, "get_db", return_value=FakeDb({"competitors": competitor_rows})), \
             patch("scrapers.config.get_db", return_value=FakeDb(OWN_TABLES)):
         targets = ingest_competitor._active_targets()
 
-    assert targets == [("instagram", "https://www.instagram.com/spacelyon")]
+    # P5 STEP 2: targets are dicts that carry the brand name, one per brand+platform.
+    assert targets == [{
+        "platform": "instagram",
+        "handle": "https://www.instagram.com/spacelyon",
+        "name": "Spa Ceylon",
+    }]
 
 
 def test_the_dry_run_plan_skips_an_own_account():
