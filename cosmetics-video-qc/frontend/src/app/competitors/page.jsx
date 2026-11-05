@@ -213,7 +213,7 @@ export default function CompetitorIntelligencePage() {
       if (res.status === 429) {
         setChecking(false);
         setCheckError(true);
-        setCheckMessage(cooldownMessage(json.cooldownMinutes || 60));
+        setCheckMessage(cooldownMessage(json.cooldownMinutes || CHECK_COOLDOWN_MINUTES));
         return;
       }
       if (!res.ok || json.error) throw new Error(json.error || "Failed to start the check");
@@ -410,7 +410,7 @@ export default function CompetitorIntelligencePage() {
               <Inbox size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Posts Found Yet</h3>
               <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
-                Click "Scan Trends Now" above to retrieve the latest viral reels, shorts, and beauty trends from competing brands.
+                Click &quot;Scan Trends Now&quot; above to retrieve the latest viral reels, shorts, and beauty trends from competing brands.
               </p>
             </div>
           ) : (
@@ -928,7 +928,7 @@ export default function CompetitorIntelligencePage() {
             open={confirmOpen}
             competitorNames={selectedCompetitorNames}
             adsPerCompetitor={adsPerCompetitor}
-            cooldownMinutes={checkCooldownMinutes}
+            cooldownMinutes={CHECK_COOLDOWN_MINUTES}
             busy={checking}
             error={checkError ? checkMessage : null}
             onAdsPerCompetitorChange={(value) => {
