@@ -45,6 +45,9 @@ class _Query:
         self._limit = count
         return self
 
+    def order(self, *_args, **_kwargs):
+        return self
+
     def upsert(self, records, on_conflict=None):
         self.op, self.pending_many, self.conflict = "upsert", list(records), on_conflict
         self.db._upsert(self.name, self.pending_many, self.conflict)
@@ -287,6 +290,54 @@ def test_one_capture_id_covers_every_platform_and_a_failure_does_not_abort_the_o
     assert len(db.tables["competitor_profile_snapshots"]) == 3
     assert len(db.tables["competitor_ad_snapshots"]) == 1
 
+
+
+def test_page_likes_come_from_the_stored_ad_payload_when_the_actor_has_no_token():
+    """P4.1 A2 follow-up: Facebook page numbers without the extra page-info token."""
+    from competitors.ad_capture import facebook_stats_from_ads
+
+    db = FakeDb([_competitor()])
+    db.tables["competitor_ads"] = [{
+        "id": "ad-1",
+        "competitor_name": "Spa Ceylon",
+        "platform": "meta",
+        "raw_json": {"pageName": "Spa Ceylon", "snapshot": {"pageLikeCount": 682499,
+                                                            "pageCategories": ["Health/beauty"]}},
+        "last_seen_at": "2026-11-04T10:00:00+00:00",
+    }]
+    stats = facebook_stats_from_ads(db, "Spa Ceylon")
+    assert stats["likes_total"] == 682499
+    assert stats["followers_count"] is None, "the payload has no follower count - never invented"
+    assert stats["raw_json"]["source"] == "meta_ad_payload"
+
+
+def test_no_page_likes_anywhere_returns_none():
+    from competitors.ad_capture import facebook_stats_from_ads
+
+    db = FakeDb([_competitor()])
+    db.tables["competitor_ads"] = [{
+        "id": "ad-1", "competitor_name": "Spa Ceylon", "platform": "meta",
+        "raw_json": {"snapshot": {"body": {"text": "no likes here"}}},
+        "last_seen_at": "2026-11-04T10:00:00+00:00",
+    }]
+    assert facebook_stats_from_ads(db, "Spa Ceylon") is None
+
+
+def test_the_facebook_profile_row_stores_page_likes_and_a_null_follower_count():
+    db = FakeDb([_competitor()])
+    db.tables["competitor_ads"] = [{
+        "id": "ad-1", "competitor_name": "Spa Ceylon", "platform": "meta",
+        "raw_json": {"snapshot": {"pageLikeCount": 20482}},
+        "last_seen_at": "2026-11-04T10:00:00+00:00",
+    }]
+    status = capture_profile_for_row(
+        db, _competitor(), "capture-1", fetch=_fake_profile({"facebook": None}),
+    )
+    snapshot = db.tables["competitor_profile_snapshots"][0]
+    assert snapshot["likes_total"] == 20482
+    assert snapshot["followers"] is None
+    assert status.followers is None
+    assert "page likes" in (status.message or "")
 
 
 def test_a_profile_snapshot_is_appended_with_null_for_a_missing_follower_count():

@@ -520,11 +520,11 @@ export default function CompetitorIntelligencePage() {
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>PLATFORMS MONITORED</span>
                 <Layers size={16} color="var(--accent-purple)" />
               </div>
-              <div style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>
-                Meta & TikTok
+              <div style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>
+                Meta only
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
-                Ad Library & Creative Center
+                TikTok ads library has no LK data
               </span>
             </div>
 
@@ -543,14 +543,14 @@ export default function CompetitorIntelligencePage() {
 
             <div className="glass-panel" style={{ padding: "18px 20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>ESTIMATE DISCLOSURES</span>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>SPEND AND REACH</span>
                 <ShieldCheck size={16} color="#10b981" />
               </div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#10b981" }}>
-                Platform Disclosed
+              <div style={{ fontSize: "13px", fontWeight: "800", color: "#10b981", lineHeight: 1.35 }}>
+                Not provided for Sri Lanka
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                Strictly non-synthetic metrics
+                No spend, reach or impressions in the Meta payload
               </span>
             </div>
           </div>
@@ -796,6 +796,45 @@ export default function CompetitorIntelligencePage() {
                           </span>
                         )}
                       </div>
+
+                      {/* P4.1 A2 follow-up: every non-empty field, grouped */}
+                      {ad.details && (
+                        <details style={{ marginTop: "10px", borderTop: "1px solid var(--border-subtle)", paddingTop: "10px" }}>
+                          <summary style={{ cursor: "pointer", fontSize: "11px", fontWeight: "700", color: "#38bdf8" }}>
+                            Details
+                          </summary>
+                          <div style={{ marginTop: "10px", display: "grid", gap: "10px" }}>
+                            {(ad.details.groups || []).map((group) => (
+                              <div key={group.title}>
+                                <div style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "4px" }}>
+                                  {group.title}
+                                </div>
+                                <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "96px 1fr", gap: "2px 8px", fontSize: "11px" }}>
+                                  {group.fields.map((field) => (
+                                    <div key={field.label} style={{ display: "contents" }}>
+                                      <dt style={{ color: "var(--text-muted)" }}>{field.label}</dt>
+                                      <dd style={{ margin: 0, color: "#fff", wordBreak: "break-word" }}>{field.value}</dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              </div>
+                            ))}
+                            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                              Not provided for Sri Lanka: {(ad.details.notProvided || []).join(", ")}
+                            </div>
+                            {ad.details.adLibraryUrl && (
+                              <a
+                                href={ad.details.adLibraryUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ fontSize: "11px", fontWeight: "700", color: "#38bdf8", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                              >
+                                Open in Meta Ad Library <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </div>
+                        </details>
+                      )}
                     </div>
 
                     {/* Footer bar */}

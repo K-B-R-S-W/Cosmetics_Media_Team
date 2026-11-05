@@ -364,6 +364,49 @@ def capture_ads_for_row(
     return status
 
 
+def facebook_stats_from_ads(db, competitor_name: str) -> dict | None:
+    """Page numbers the Meta ad payload already carries (no extra actor, no token).
+
+    The stored ``raw_json`` of a brand's ads contains ``snapshot.pageLikeCount`` and
+    ``snapshot.pageCategories``. There is NO follower count anywhere in that payload,
+    so ``followers_count`` stays None and only the page likes are returned.
+    """
+    try:
+        rows = (
+            db.table("competitor_ads")
+            .select("raw_json,last_seen_at")
+            .eq("competitor_name", competitor_name)
+            .eq("platform", "meta")
+            .order("last_seen_at", desc=True)
+            .limit(5)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        logger.warning("Could not read stored ad payloads: %s", type(exc).__name__)
+        return None
+    for row in rows:
+        raw = row.get("raw_json") or {}
+        snapshot = raw.get("snapshot") if isinstance(raw.get("snapshot"), dict) else {}
+        likes = _as_int(snapshot.get("pageLikeCount"))
+        if likes is None:
+            continue
+        return {
+            "followers_count": None,
+            "following_count": None,
+            "post_count": None,
+            "likes_total": likes,
+            "raw_json": {
+                "source": "meta_ad_payload",
+                "pageLikeCount": likes,
+                "pageCategories": snapshot.get("pageCategories"),
+                "pageName": raw.get("pageName") or snapshot.get("pageName"),
+            },
+        }
+    return None
+
+
 def capture_profile_for_row(
     db,
     competitor: dict,
@@ -391,6 +434,14 @@ def capture_profile_for_row(
         logger.warning("Profile capture failed for %s: %s", platform, status.message)
 
     stats = stats or {}
+    source_note = None
+    if platform == "facebook" and _as_int(stats.get("likes_total")) is None:
+        # P4.1 A2 follow-up: the Meta ad payload already carries the page likes, so
+        # Facebook page numbers work without the extra page-info actor or its token.
+        fallback = facebook_stats_from_ads(db, str(competitor.get("name") or ""))
+        if fallback:
+            stats = fallback
+            source_note = "page likes from the stored Meta ad payload (no follower count in it)"
     followers = _as_int(stats.get("followers_count"))
 
 
@@ -420,7 +471,7 @@ def capture_profile_for_row(
         }).eq("id", competitor.get("id")).execute()
         if followers is None:
             status.status = "ok"
-            status.message = "profile returned without a follower count"
+            status.message = source_note or "profile returned without a follower count"
     else:
         status.status = status.status if status.status == "error" else "empty"
         status.message = status.message or "the scraper returned no profile data (follower count stored as NULL)"

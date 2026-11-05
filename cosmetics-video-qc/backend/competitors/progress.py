@@ -121,6 +121,8 @@ def _followers_facts(profile_snapshots: list[dict], captures: list[dict]) -> dic
         latest = (by_capture.get(latest_id) or {}).get("followers")
         previous = (by_capture.get(previous_id) or {}).get("followers") if previous_id else None
         first = (by_capture.get(first_id) or {}).get("followers") if first_id else None
+        latest_likes = (by_capture.get(latest_id) or {}).get("likes_total")
+        previous_likes = (by_capture.get(previous_id) or {}).get("likes_total") if previous_id else None
         result[platform] = {
             "latest": latest,
             "previous": previous,
@@ -128,7 +130,18 @@ def _followers_facts(profile_snapshots: list[dict], captures: list[dict]) -> dic
             "change_previous": _delta(latest, previous) if previous_id else None,
             "change_first": _delta(latest, first) if first_id and first_id != latest_id else None,
             "posts_count": (by_capture.get(latest_id) or {}).get("posts_count"),
-            "likes_total": (by_capture.get(latest_id) or {}).get("likes_total"),
+            "likes_total": latest_likes,
+            # P4.1 A2 follow-up: page likes come from the Meta ad payload, so Facebook
+            # still shows growth when the payload has no follower count at all.
+            "likes_change_previous": _delta(latest_likes, previous_likes) if previous_id else None,
+            "likes_history": [
+                {
+                    "capture_id": capture["capture_id"],
+                    "captured_at": capture["captured_at"],
+                    "likes_total": (by_capture.get(capture["capture_id"]) or {}).get("likes_total"),
+                }
+                for capture in captures
+            ],
             "history": [
                 {
                     "capture_id": capture["capture_id"],

@@ -233,6 +233,11 @@ export default function CompetitorReportPage({ params }) {
                   <div style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>{platform}</div>
                   <div style={{ fontSize: "18px", fontWeight: "800", color: "#fff" }}>{formatValue(data.latest)}</div>
                   <div style={{ fontSize: "11px", color: "var(--text-secondary)" }}>change {formatChange(data.change_previous)}</div>
+                  {data.latest === null && data.likes_total !== null && data.likes_total !== undefined && (
+                    <div style={{ fontSize: "11px", color: "var(--text-secondary)" }}>
+                      page likes {formatValue(data.likes_total)} · change {formatChange(data.likes_change_previous)}
+                    </div>
+                  )}
                   <Trend history={data.history} />
                 </div>
               ))}

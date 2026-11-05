@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { buildAdDetails } from "@/lib/adDetails";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -71,6 +72,19 @@ export async function GET(request) {
         adDetailUrl: r.ad_detail_url || null,
         capturedAt: r.captured_at,
         lastSeenAt: r.last_seen_at,
+        // P4.1 A2 follow-up: every non-empty stored field, grouped for the expander.
+        details: buildAdDetails(r.raw_json || {}, {
+          adArchiveId: r.ad_archive_id,
+          adText: r.ad_text,
+          adFormat: r.ad_format,
+          ctaText: r.cta_text,
+          publisherPlatforms: r.publisher_platforms || [],
+          isActive: r.is_active !== false,
+          startDate: r.start_date,
+          endDate: r.end_date,
+          daysRunning,
+          countryCaptured: r.country_captured,
+        }),
       };
     });
 
