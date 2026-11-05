@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef } from "react";
 import {
@@ -176,7 +176,7 @@ export default function CompetitorIntelligencePage() {
         if (!res.ok || json.error) throw new Error(json.error || "Status unavailable");
         setCheckRun(json.run);
         setCheckProgress(summariseRun(json.run));
-        setCheckMessage(`${checkStatusLabel(json.run)} Â· cost ${formatCost(json.run.cost_usd)}`);
+        setCheckMessage(`${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`);
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
@@ -196,7 +196,7 @@ export default function CompetitorIntelligencePage() {
     setChecking(true);
     setConfirmOpen(false);
     setCheckError(false);
-    setCheckMessage("Starting the checkâ€¦");
+    setCheckMessage("Starting the check…");
     setCheckProgress([]);
     try {
       const res = await fetch("/api/competitors/check", {
@@ -217,7 +217,7 @@ export default function CompetitorIntelligencePage() {
         return;
       }
       if (!res.ok || json.error) throw new Error(json.error || "Failed to start the check");
-      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)â€¦`);
+      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)…`);
       pollCheckRun(json.runId);
     } catch (error) {
       setChecking(false);
@@ -451,7 +451,7 @@ export default function CompetitorIntelligencePage() {
                               display: "flex", alignItems: "center", gap: "3px"
                             }}>
                               <span>âš¡ SHORT</span>
-                              {post.durationSeconds ? <span>â€¢ {post.durationSeconds}s</span> : null}
+                              {post.durationSeconds ? <span>• {post.durationSeconds}s</span> : null}
                             </span>
                           )}
                           {!post.isShort && post.durationSeconds ? (
@@ -576,7 +576,7 @@ export default function CompetitorIntelligencePage() {
                 <Target size={16} color="var(--accent-pink)" />
               </div>
               <div style={{ fontSize: "16px", fontWeight: "800", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" â€¢ ") : "CTA not provided"}
+                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "CTA not provided"}
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
                 Most common conversion hooks
@@ -650,7 +650,7 @@ export default function CompetitorIntelligencePage() {
                   href={`/competitors/report/${checkReportId}`}
                   style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", textDecoration: "none" }}
                 >
-                  View report â†’
+                  View report →
                 </a>
               )}
               <CompetitorPicker
@@ -671,7 +671,7 @@ export default function CompetitorIntelligencePage() {
                 }}
               >
                 <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
-                <span>{checking ? "Checking progressâ€¦" : "Check progress"}</span>
+                <span>{checking ? "Checking progress…" : "Check progress"}</span>
               </button>
             </div>
           </div>
@@ -687,7 +687,7 @@ export default function CompetitorIntelligencePage() {
               {checkProgress.length > 0 && (
                 <ul style={{ margin: "6px 0 0 16px", padding: 0 }}>
                   {checkProgress.map((item) => (
-                    <li key={item.name}>{item.name}: {item.state} Â· {item.adsKept} ads kept Â· {item.snapshots} snapshots</li>
+                    <li key={item.name}>{item.name}: {item.state} · {item.adsKept} ads kept · {item.snapshots} snapshots</li>
                   ))}
                 </ul>
               )}
@@ -896,7 +896,7 @@ export default function CompetitorIntelligencePage() {
                     }}>
                       <span>
                         {ad.startDate
-                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` Â· Running ${ad.daysRunning} days` : ""}`
+                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
                           : "Start date not available"}
                       </span>
 

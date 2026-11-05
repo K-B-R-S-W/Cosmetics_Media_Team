@@ -6,14 +6,59 @@
  * fixtures are served from /e2e-assets/* (one of them answers 404 on purpose, to model
  * an expired Meta CDN link).
  */
+import zlib from "node:zlib";
 import { ADS_RESPONSE, CHECK_RESPONSE, HEALTH_RESPONSE, POSTS_RESPONSE } from "./fixtures.mjs";
 
-// A 8x8 dark PNG, so an <img> actually decodes and has real dimensions.
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAHElEQVQoz2NkYPjPwMDAwMDAxMDAwMDAAAAaAAH/"
-  + "0w1eAAAAAElFTkSuQmCC",
-  "base64",
-);
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+
+function crc32(buffer) {
+  let crc = -1;
+  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ -1) >>> 0;
+}
+
+/** A real PNG (so <img> decodes it and the card has a genuine picture to show). */
+function makePng(size = 24, rgb = [196, 154, 108]) {
+  const stride = size * 3 + 1;
+  const raw = Buffer.alloc(stride * size);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = y * stride + 1 + x * 3;
+      raw[offset] = rgb[0];
+      raw[offset + 1] = rgb[1];
+      raw[offset + 2] = rgb[2];
+    }
+  }
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // truecolour
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const PNG = makePng();
 
 const json = (body, status = 200) => ({
   status,
