@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef } from "react";
 import {
@@ -14,6 +14,7 @@ import {
   rememberAdsPerCompetitor,
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
+import AdDetailsDialog from "./AdDetailsDialog";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -46,6 +47,8 @@ export default function CompetitorIntelligencePage() {
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // P4.1 A2 follow-up: the ad whose Details dialog is open (null = closed).
+  const [detailsAd, setDetailsAd] = useState(null);
   const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
   const topCtas = rankCtas(ads).slice(0, 2);
@@ -157,7 +160,7 @@ export default function CompetitorIntelligencePage() {
         if (!res.ok || json.error) throw new Error(json.error || "Status unavailable");
         setCheckRun(json.run);
         setCheckProgress(summariseRun(json.run));
-        setCheckMessage(`${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`);
+        setCheckMessage(`${checkStatusLabel(json.run)} Â· cost ${formatCost(json.run.cost_usd)}`);
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
@@ -177,7 +180,7 @@ export default function CompetitorIntelligencePage() {
     setChecking(true);
     setConfirmOpen(false);
     setCheckError(false);
-    setCheckMessage("Starting the check…");
+    setCheckMessage("Starting the checkâ€¦");
     setCheckProgress([]);
     try {
       const res = await fetch("/api/competitors/check", {
@@ -198,7 +201,7 @@ export default function CompetitorIntelligencePage() {
         return;
       }
       if (!res.ok || json.error) throw new Error(json.error || "Failed to start the check");
-      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)…`);
+      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)â€¦`);
       pollCheckRun(json.runId);
     } catch (error) {
       setChecking(false);
@@ -431,8 +434,8 @@ export default function CompetitorIntelligencePage() {
                               border: "1px solid rgba(245, 158, 11, 0.35)",
                               display: "flex", alignItems: "center", gap: "3px"
                             }}>
-                              <span>⚡ SHORT</span>
-                              {post.durationSeconds ? <span>• {post.durationSeconds}s</span> : null}
+                              <span>âš¡ SHORT</span>
+                              {post.durationSeconds ? <span>â€¢ {post.durationSeconds}s</span> : null}
                             </span>
                           )}
                           {!post.isShort && post.durationSeconds ? (
@@ -553,7 +556,7 @@ export default function CompetitorIntelligencePage() {
                 <Target size={16} color="var(--accent-pink)" />
               </div>
               <div style={{ fontSize: "16px", fontWeight: "800", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "CTA not provided"}
+                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" â€¢ ") : "CTA not provided"}
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
                 Most common conversion hooks
@@ -616,7 +619,7 @@ export default function CompetitorIntelligencePage() {
                   href={`/competitors/report/${checkReportId}`}
                   style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", textDecoration: "none" }}
                 >
-                  View report →
+                  View report â†’
                 </a>
               )}
               <select
@@ -646,7 +649,7 @@ export default function CompetitorIntelligencePage() {
                 }}
               >
                 <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
-                <span>{checking ? "Checking progress…" : "Check progress"}</span>
+                <span>{checking ? "Checking progressâ€¦" : "Check progress"}</span>
               </button>
             </div>
           </div>
@@ -662,7 +665,7 @@ export default function CompetitorIntelligencePage() {
               {checkProgress.length > 0 && (
                 <ul style={{ margin: "6px 0 0 16px", padding: 0 }}>
                   {checkProgress.map((item) => (
-                    <li key={item.name}>{item.name}: {item.state} · {item.adsKept} ads kept · {item.snapshots} snapshots</li>
+                    <li key={item.name}>{item.name}: {item.state} Â· {item.adsKept} ads kept Â· {item.snapshots} snapshots</li>
                   ))}
                 </ul>
               )}
@@ -816,44 +819,20 @@ export default function CompetitorIntelligencePage() {
                         )}
                       </div>
 
-                      {/* P4.1 A2 follow-up: every non-empty field, grouped */}
-                      {ad.details && (
-                        <details style={{ marginTop: "10px", borderTop: "1px solid var(--border-subtle)", paddingTop: "10px" }}>
-                          <summary style={{ cursor: "pointer", fontSize: "11px", fontWeight: "700", color: "#38bdf8" }}>
-                            Details
-                          </summary>
-                          <div style={{ marginTop: "10px", display: "grid", gap: "10px" }}>
-                            {(ad.details.groups || []).map((group) => (
-                              <div key={group.title}>
-                                <div style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "4px" }}>
-                                  {group.title}
-                                </div>
-                                <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "96px 1fr", gap: "2px 8px", fontSize: "11px" }}>
-                                  {group.fields.map((field) => (
-                                    <div key={field.label} style={{ display: "contents" }}>
-                                      <dt style={{ color: "var(--text-muted)" }}>{field.label}</dt>
-                                      <dd style={{ margin: 0, color: "#fff", wordBreak: "break-word" }}>{field.value}</dd>
-                                    </div>
-                                  ))}
-                                </dl>
-                              </div>
-                            ))}
-                            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                              Not provided for Sri Lanka: {(ad.details.notProvided || []).join(", ")}
-                            </div>
-                            {ad.details.adLibraryUrl && (
-                              <a
-                                href={ad.details.adLibraryUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{ fontSize: "11px", fontWeight: "700", color: "#38bdf8", display: "inline-flex", alignItems: "center", gap: "4px" }}
-                              >
-                                Open in Meta Ad Library <ExternalLink size={11} />
-                              </a>
-                            )}
-                          </div>
-                        </details>
-                      )}
+
+                      {/* P4.1 A2 follow-up: the grouped details open in a modal dialog */}
+                      <button
+                        type="button"
+                        onClick={() => setDetailsAd(ad)}
+                        style={{
+                          marginTop: "10px", width: "100%", padding: "7px 10px", borderRadius: "8px",
+                          border: "1px solid var(--border-subtle)", background: "rgba(56,189,248,0.10)",
+                          color: "#7dd3fc", fontSize: "11px", fontWeight: "700", cursor: "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                        }}
+                      >
+                        Details
+                      </button>
                     </div>
 
                     {/* Footer bar */}
@@ -864,7 +843,7 @@ export default function CompetitorIntelligencePage() {
                     }}>
                       <span>
                         {ad.startDate
-                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
+                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` Â· Running ${ad.daysRunning} days` : ""}`
                           : "Start date not available"}
                       </span>
 
@@ -888,6 +867,7 @@ export default function CompetitorIntelligencePage() {
               })}
             </div>
           )}
+          <AdDetailsDialog ad={detailsAd} onClose={() => setDetailsAd(null)} />
           <CheckProgressDialog
             open={confirmOpen}
             competitorNames={selectedCompetitorNames}

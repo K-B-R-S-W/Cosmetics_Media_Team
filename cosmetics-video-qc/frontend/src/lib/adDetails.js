@@ -1,9 +1,9 @@
 /**
  * Ad card details (P4.1 A2 follow-up).
  *
- * Turns one stored Meta ad payload into readable, grouped rows for the card's
- * "Details" expander. Pure functions so the grouping is unit-testable and the card
- * never decides what counts as "provided".
+ * Turns one stored ad payload into readable, grouped rows for the ad Details dialog.
+ * Pure functions so the grouping, the truncation and the "Last shown" rule are
+ * unit-testable and the card never decides what counts as "provided".
  */
 
 export const NOT_PROVIDED_FOR_LK = Object.freeze([
@@ -15,6 +15,9 @@ export const NOT_PROVIDED_FOR_LK = Object.freeze([
   "shares",
 ]);
 
+/** URLs longer than this are truncated in the dialog (the full value stays copyable). */
+export const URL_DISPLAY_LIMIT = 56;
+
 function text(value) {
   if (value === null || value === undefined) return "";
   if (Array.isArray(value)) return value.filter(Boolean).join(", ");
@@ -24,6 +27,35 @@ function text(value) {
 function number(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isHttp(value) {
+  return typeof value === "string" && value.startsWith("http");
+}
+
+/**
+ * Shorten a long URL for display: host plus the head and tail of the path, with an
+ * ellipsis in the middle. The full URL is always available for the copy button.
+ */
+export function truncateUrl(url, limit = URL_DISPLAY_LIMIT) {
+  const value = text(url);
+  if (!value) return "";
+  const max = Number(limit) > 8 ? Math.trunc(Number(limit)) : URL_DISPLAY_LIMIT;
+  if (value.length <= max) return value;
+  let host = "";
+  try {
+    host = new URL(value).host;
+  } catch (_) {
+    host = "";
+  }
+  const head = Math.max(8, Math.ceil((max - host.length) / 2));
+  const tail = Math.max(6, max - host.length - head - 1);
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
+}
+
+/** Is this field a URL (so the dialog shows copy + open controls)? */
+export function isUrlValue(value) {
+  return isHttp(text(value));
 }
 
 /** The public Ad Library link for one ad (works for every ad id). */
@@ -40,9 +72,28 @@ function urlsFrom(list) {
     const value = typeof item === "string"
       ? item
       : item?.originalImageUrl || item?.videoHdUrl || item?.videoSdUrl || item?.url || "";
-    if (typeof value === "string" && value.startsWith("http")) out.push(value);
+    if (isHttp(value)) out.push(value);
   }
   return out;
+}
+
+/** Every image of the ad, de-duplicated, for the thumbnail gallery. */
+export function adImages(rawJson = {}, ad = {}) {
+  const raw = rawJson && typeof rawJson === "object" ? rawJson : {};
+  const snapshot = raw.snapshot && typeof raw.snapshot === "object" ? raw.snapshot : {};
+  const images = [
+    ...urlsFrom(snapshot.images),
+    ...urlsFrom(snapshot.extraImages),
+    ...(Array.isArray(ad.creativeUrls) ? ad.creativeUrls.filter(isHttp) : []),
+  ];
+  return [...new Set(images)];
+}
+
+/** Every video URL of the ad (opened in a new tab, never embedded). */
+export function adVideos(rawJson = {}) {
+  const raw = rawJson && typeof rawJson === "object" ? rawJson : {};
+  const snapshot = raw.snapshot && typeof raw.snapshot === "object" ? raw.snapshot : {};
+  return [...new Set([...urlsFrom(snapshot.videos), ...urlsFrom(snapshot.extraVideos)])];
 }
 
 /**
@@ -55,6 +106,7 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
   const pageInfo = raw.pageInfo && typeof raw.pageInfo === "object" ? raw.pageInfo : {};
   const page = pageInfo.page && typeof pageInfo.page === "object" ? pageInfo.page : {};
   const adLibraryPageInfo = pageInfo.adLibraryPageInfo?.pageInfo || {};
+  const isActive = ad.isActive !== false;
 
   const who = [
     { label: "Page", value: text(raw.pageName || snapshot.pageName || page.name) },
@@ -66,9 +118,11 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
 
   const when = [
     { label: "Start", value: text(ad.startDate || raw.startDateFormatted) },
-    { label: "End", value: text(ad.endDate || raw.endDateFormatted) },
+    // On an ACTIVE ad Meta's endDate is only the last day it was shown, so it is not
+    // an end date. "End" is shown for an inactive ad only.
+    { label: isActive ? "Last shown" : "End", value: text(ad.endDate || raw.endDateFormatted) },
     { label: "Running", value: number(ad.daysRunning) === null ? "" : `${ad.daysRunning} days` },
-    { label: "Status", value: ad.isActive === false ? "stopped" : "active" },
+    { label: "Status", value: isActive ? "active" : "stopped" },
   ];
 
   const where = [
@@ -77,6 +131,7 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
     { label: "Country captured", value: text(ad.countryCaptured) },
   ];
 
+  const videos = adVideos(raw);
   const creative = [
     { label: "Title", value: text(snapshot.title) },
     { label: "Ad text", value: text(snapshot.body?.text || ad.adText) },
@@ -84,10 +139,14 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
     { label: "CTA", value: text(snapshot.ctaText || snapshot.ctaType || ad.ctaText) },
     { label: "Format", value: text(snapshot.displayFormat || ad.adFormat) },
     { label: "Variants", value: text(raw.collationCount) },
-    { label: "Landing link", value: text(snapshot.linkUrl) },
+    { label: "Landing link", value: text(snapshot.linkUrl), kind: "url" },
     { label: "Link description", value: text(snapshot.linkDescription) },
-    { label: "Images", value: text(urlsFrom(snapshot.images).concat(urlsFrom(snapshot.extraImages))) },
-    { label: "Videos", value: text(urlsFrom(snapshot.videos).concat(urlsFrom(snapshot.extraVideos))) },
+    // Images are shown as a thumbnail gallery instead of a URL row.
+    ...videos.map((url, index) => ({
+      label: videos.length > 1 ? `Video ${index + 1}` : "Video",
+      value: url,
+      kind: "url",
+    })),
   ];
 
   const meta = [
@@ -115,6 +174,9 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
 
   return {
     groups,
+    images: adImages(raw, ad),
+    videos,
+    isActive,
     adLibraryUrl: metaAdLibraryUrl(ad.adArchiveId || raw.adArchiveId || raw.adArchiveID),
     notProvided: [...NOT_PROVIDED_FOR_LK],
   };

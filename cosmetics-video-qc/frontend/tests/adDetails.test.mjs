@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildAdDetails, metaAdLibraryUrl, NOT_PROVIDED_FOR_LK } from "../src/lib/adDetails.js";
+import {
+  NOT_PROVIDED_FOR_LK,
+  adImages,
+  adVideos,
+  buildAdDetails,
+  isUrlValue,
+  metaAdLibraryUrl,
+  truncateUrl,
+} from "../src/lib/adDetails.js";
 
 const RAW = {
   adArchiveId: "1724242532471804",
@@ -59,12 +67,62 @@ test("every non-empty field is grouped and empty ones are dropped", () => {
   const titles = details.groups.map((group) => group.title);
   assert.deepEqual(titles, ["Who", "When", "Where it runs", "Creative", "Meta labels"]);
   const flat = details.groups.flatMap((group) => group.fields.map((field) => field.label));
-  for (const label of ["Page", "Page likes", "Start", "Running", "Platforms", "Title", "Landing link", "Images", "Gated type"]) {
+  for (const label of ["Page", "Page likes", "Start", "Running", "Platforms", "Title", "Landing link", "Gated type"]) {
     assert.ok(flat.includes(label), `${label} should be shown`);
   }
   // "Countries" is NULL in the payload, so it is not rendered as an empty row.
   assert.ok(!flat.includes("Countries"));
-  assert.ok(!flat.some((label) => label === "Videos"));
+  // Images are a gallery, not a URL row; a video row only appears when there is one.
+  assert.ok(!flat.includes("Images"));
+  assert.ok(!flat.includes("Video"));
+});
+
+test("an active ad shows Last shown, an inactive one shows End", () => {
+  const active = buildAdDetails(RAW, { ...AD, isActive: true, endDate: "2026-11-04" });
+  const whenActive = active.groups.find((group) => group.title === "When");
+  assert.deepEqual(whenActive.fields.map((field) => field.label), ["Start", "Last shown", "Running", "Status"]);
+  assert.equal(whenActive.fields.find((field) => field.label === "Last shown").value, "2026-11-04");
+
+  const stopped = buildAdDetails(RAW, { ...AD, isActive: false, endDate: "2026-11-02" });
+  const whenStopped = stopped.groups.find((group) => group.title === "When");
+  assert.deepEqual(whenStopped.fields.map((field) => field.label), ["Start", "End", "Running", "Status"]);
+  assert.equal(stopped.isActive, false);
+});
+
+test("long URLs are truncated for display and the full value is kept", () => {
+  const long = "https://cosmetics.lk/products/serum?utm_source=facebook&utm_medium=paid&utm_campaign=november-glow-sale";
+  const short = truncateUrl(long);
+  assert.ok(short.length <= 56, `expected <= 56 chars, got ${short.length}`);
+  assert.ok(short.includes("…"));
+  assert.ok(short.startsWith("https://cosmetics.lk/"));
+  assert.equal(truncateUrl("https://cosmetics.lk/serum"), "https://cosmetics.lk/serum");
+  assert.equal(truncateUrl(""), "");
+  assert.equal(isUrlValue(long), true);
+  assert.equal(isUrlValue("Glow serum"), false);
+});
+
+test("the landing link is marked as a URL so the dialog offers copy and open", () => {
+  const details = buildAdDetails(RAW, AD);
+  const creative = details.groups.find((group) => group.title === "Creative");
+  const landing = creative.fields.find((field) => field.label === "Landing link");
+  assert.equal(landing.kind, "url");
+});
+
+test("the image gallery and the video links come from the payload", () => {
+  const raw = {
+    ...RAW,
+    snapshot: {
+      ...RAW.snapshot,
+      images: [{ originalImageUrl: "https://img.example/a.jpg" }, { originalImageUrl: "https://img.example/b.jpg" }],
+      videos: [{ videoHdUrl: "https://vid.example/a.mp4", videoSdUrl: "https://vid.example/a-sd.mp4" }],
+    },
+  };
+  assert.deepEqual(adImages(raw), ["https://img.example/a.jpg", "https://img.example/b.jpg"]);
+  assert.deepEqual(adVideos(raw), ["https://vid.example/a.mp4"]);
+  const details = buildAdDetails(raw, AD);
+  assert.equal(details.images.length, 2);
+  const creative = details.groups.find((group) => group.title === "Creative");
+  assert.ok(creative.fields.some((field) => field.label === "Video" && field.kind === "url"));
 });
 
 test("the gaps are listed once, not hidden", () => {
