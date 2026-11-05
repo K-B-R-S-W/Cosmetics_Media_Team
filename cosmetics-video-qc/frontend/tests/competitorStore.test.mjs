@@ -224,7 +224,7 @@ test("mergeImportedCompetitors matches brands case-insensitively and keeps ids",
   assert.equal(merged[0].instagram_handle, "new");
 });
 
-test("reconcileCompetitors keeps unsaved drafts and in-flight rows", () => {
+test("reconcileCompetitors keeps unsaved drafts and merges in-flight rows in place", () => {
   const local = [
     { id: "db-1", name: "Spa Ceylon", instagram_handle: "typed but not saved yet" },
     { id: "draft-1", name: "", instagram_handle: "" },
@@ -232,7 +232,9 @@ test("reconcileCompetitors keeps unsaved drafts and in-flight rows", () => {
 
   const reconciled = reconcileCompetitors([{ id: "db-1", name: "Spa Ceylon" }], local, new Set(["db-1"]));
 
-  assert.deepEqual(reconciled.map((row) => row.id), ["db-1", "db-1", "draft-1"]);
+  // P5 STEP 1: the in-flight row wins in place, so the same id is never rendered twice.
+  assert.deepEqual(reconciled.map((row) => row.id), ["db-1", "draft-1"]);
+  assert.equal(reconciled[0].instagram_handle, "typed but not saved yet");
 });
 
 test("savedCompetitorsMessage pluralises like the UI notice", () => {

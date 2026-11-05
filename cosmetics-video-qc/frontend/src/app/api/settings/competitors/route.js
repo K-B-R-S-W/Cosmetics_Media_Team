@@ -85,9 +85,18 @@ export async function GET() {
           facebook_url: r.platform === "facebook" ? link : (r.facebook_url || fbFallback[name] || ""),
           // P4.1 STEP 2: the saved, validated link and when a scrape last proved it.
           profile_url: link,
+          // P5 STEP 1: the brand's own website, separate from the platform link.
+          website_domain: r.website_domain || "",
+          alternate_domains: Array.isArray(r.alternate_domains) ? r.alternate_domains : [],
           verified_at: r.verified_at || null,
           active: r.is_active ? 1 : 0,
         };
+      }
+      if (r.website_domain && !brands[name].website_domain) {
+        brands[name].website_domain = r.website_domain;
+      }
+      if (Array.isArray(r.alternate_domains) && r.alternate_domains.length && !brands[name].alternate_domains.length) {
+        brands[name].alternate_domains = r.alternate_domains;
       }
       if (r.platform === "instagram") {
         brands[name].instagram_handle = link;

@@ -102,7 +102,11 @@ def test_export_writes_the_same_json_shape_the_settings_page_exports(tmp_path):
 
     assert [row["name"] for row in exported] == ["Spa Ceylon", "Beauty Harbour"]
     first = exported[0]
-    assert set(first) == {"name", "instagram_handle", "tiktok_handle", "facebook_url", "active"}
+    # P5 STEP 1: the website is exported next to the platform links (additive).
+    assert set(first) == {
+        "name", "instagram_handle", "tiktok_handle", "facebook_url", "active",
+        "website_domain", "alternate_domains",
+    }
     assert "id" not in first
     assert first["instagram_handle"] == "https://www.instagram.com/spacelyon"
     assert first["tiktok_handle"] == "https://www.tiktok.com/@spacelyon"
@@ -157,6 +161,8 @@ def test_import_upserts_and_never_deletes(tmp_path):
         # P4.1 STEP 2: the saved link is stored next to the derived handle.
         "profile_url": "https://www.instagram.com/spacelyon",
         "is_active": True,
+        # P5 STEP 1: alternate_domains is NOT NULL, so it is always sent.
+        "alternate_domains": [],
     } in records
 
 

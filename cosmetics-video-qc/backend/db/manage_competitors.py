@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from db.client import get_db
+from competitors.domains import MAX_ALTERNATE_DOMAINS, normalize_domain, normalize_domains
 
 FACEBOOK_SETTINGS_KEY = "facebook_urls"
 
@@ -81,6 +82,24 @@ def _platform_url(platform, raw):
     return handle
 
 
+def website_fields(entry: dict) -> tuple[str | None, list[str]]:
+    """The brand's website domain and alternates from one import entry (P5 STEP 1).
+
+    Accepts BOTH shapes:
+      * the current shape: ``website_domain`` (+ optional ``alternate_domains``);
+      * the file the user exported before this change: ``profile_url`` holding a bare
+        domain. That value is a website, NOT a platform link, so it never overwrites the
+        platform link of any row.
+    """
+    domain = normalize_domain(entry.get("website_domain"))
+    if not domain:
+        # Old export shape: profile_url carried the domain.
+        domain = normalize_domain(entry.get("profile_url"))
+    alternates = normalize_domains(entry.get("alternate_domains"))
+    alternates = [value for value in alternates if value != domain][:MAX_ALTERNATE_DOMAINS]
+    return domain, alternates
+
+
 def build_records(competitors):
     """Turn the UI export shape into upsert rows (no deletes, ever)."""
     records = []
@@ -105,26 +124,32 @@ def build_records(competitors):
         instagram = _platform_url("instagram", entry.get("instagram_handle"))
         tiktok = _platform_url("tiktok", entry.get("tiktok_handle"))
         facebook = _platform_url("facebook", entry.get("facebook_url"))
+        website_domain, alternate_domains = website_fields(entry)
+
+        def row(platform: str, link: str) -> dict:
+            record = {
+                "name": name, "platform": platform, "handle": link,
+                "profile_url": link, "is_active": is_active,
+                # P5 STEP 1: the website lives on every row of the brand, so the
+                # per-brand view is identical whichever platform row is read first.
+                # `alternate_domains` is NOT NULL, so it is always sent (an empty list
+                # when the brand has none) - PostgREST fills a missing key with null.
+                "alternate_domains": alternate_domains,
+            }
+            if website_domain:
+                record["website_domain"] = website_domain
+            return record
 
         if instagram:
-            records.append({
-                "name": name, "platform": "instagram", "handle": instagram,
-                "profile_url": instagram, "is_active": is_active,
-            })
+            records.append(row("instagram", instagram))
             if is_active:
                 active_ig.append(instagram)
         if tiktok:
-            records.append({
-                "name": name, "platform": "tiktok", "handle": tiktok,
-                "profile_url": tiktok, "is_active": is_active,
-            })
+            records.append(row("tiktok", tiktok))
             if is_active:
                 active_tt.append(tiktok)
         if facebook:
-            records.append({
-                "name": name, "platform": "facebook", "handle": facebook,
-                "profile_url": facebook, "is_active": is_active,
-            })
+            records.append(row("facebook", facebook))
             facebook_urls[name] = facebook
             if is_active:
                 active_fb.append(facebook)
@@ -156,6 +181,9 @@ def collect_competitors(include_id=True):
                 "tiktok_handle": "",
                 # P4.1 STEP 2: the facebook link comes from the facebook row only.
                 "facebook_url": row.get("facebook_url") or "",
+                # P5 STEP 1: the brand's own website, exported next to the platform links.
+                "website_domain": "",
+                "alternate_domains": [],
                 "active": 1 if row.get("is_active", True) else 0,
             }
             if include_id:
@@ -163,6 +191,16 @@ def collect_competitors(include_id=True):
             brands[name] = brand
         platform = row.get("platform")
         link = row.get("profile_url") or row.get("handle") or ""
+        if row.get("website_domain"):
+            brands[name]["website_domain"] = row.get("website_domain")
+        alternates = row.get("alternate_domains")
+        if isinstance(alternates, str):
+            try:
+                alternates = json.loads(alternates)
+            except ValueError:
+                alternates = []
+        if isinstance(alternates, list) and alternates:
+            brands[name]["alternate_domains"] = alternates
         if platform == "instagram":
             brands[name]["instagram_handle"] = link
         elif platform == "tiktok":

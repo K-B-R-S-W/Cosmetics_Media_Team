@@ -6,6 +6,7 @@ import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
 import {
   createHttpCompetitorStore,
   importCompetitors,
+  normalizeDomain,
   reconcileCompetitors,
   validateProfileLink,
 } from "@/lib/competitorStore";
@@ -338,6 +339,19 @@ export default function SettingsPage() {
           setCompetitorRowState(merged.id, "error", result.error);
           return next;
         }
+      }
+      // P5 STEP 1: the website is its own field and is normalised before it is saved.
+      if (Object.prototype.hasOwnProperty.call(patch, "website_domain")) {
+        const raw = String(patch.website_domain ?? "").trim();
+        if (raw && !normalizeDomain(raw)) {
+          setCompetitorRowState(
+            merged.id,
+            "error",
+            "Enter a website domain like brand.lk (no https://, no /path)",
+          );
+          return next;
+        }
+        merged.website_domain = normalizeDomain(raw) || "";
       }
       scheduleCompetitorSave(merged);
       return next;
@@ -1806,7 +1820,7 @@ export default function SettingsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", active: 1 }])}
+                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", website_domain: "", active: 1 }])}
                         style={{
                           display: "flex", alignItems: "center", gap: "6px",
                           padding: "7px 14px", borderRadius: "8px",
@@ -1845,11 +1859,12 @@ export default function SettingsPage() {
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1.1fr 1.1fr 1.3fr 1.1fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px" }}>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Website</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
                         <span />
                       </div>
@@ -1860,7 +1875,7 @@ export default function SettingsPage() {
                         <div
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px",
+                            gridTemplateColumns: "1.1fr 1.1fr 1.1fr 1.3fr 1.1fr 50px 40px",
                             gap: "8px",
                             alignItems: "center",
                             padding: "8px 4px",
@@ -1922,6 +1937,23 @@ export default function SettingsPage() {
                             value={comp.facebook_url || ""}
                             onChange={(e) => updateCompetitorRow(idx, { facebook_url: e.target.value })}
                             placeholder="facebook.com/pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.website_domain || ""}
+                            onChange={(e) => updateCompetitorRow(idx, { website_domain: e.target.value })}
+                            placeholder="brand.lk"
+                            data-testid={`competitor-website-${idx}`}
                             style={{
                               width: "100%",
                               padding: "8px 10px",
