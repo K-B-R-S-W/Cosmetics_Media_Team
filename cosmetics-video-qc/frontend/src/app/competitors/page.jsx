@@ -15,6 +15,14 @@ import {
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
+import CompetitorPicker from "./CompetitorPicker";
+import {
+  allSelection,
+  filterAdsBySelection,
+  groupAdsByCompetitor,
+  selectedNames,
+  selectionPayload,
+} from "@/lib/competitorPicker";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -37,7 +45,9 @@ export default function CompetitorIntelligencePage() {
   const [dataStale, setDataStale] = useState(false);
   // P4.1 A2: one "Check progress" control replaces the old ad-scan button.
   const [checking, setChecking] = useState(false);
-  const [checkSelection, setCheckSelection] = useState("all");
+  const [checkSelection, setCheckSelection] = useState(allSelection());
+  // P4.1 A2 follow-up: the same picker filters the ads view by competitor.
+  const [adSelection, setAdSelection] = useState(allSelection());
   const [checkOptions, setCheckOptions] = useState([]);
   const [checkRun, setCheckRun] = useState(null);
   const [checkReportId, setCheckReportId] = useState(null);
@@ -52,10 +62,13 @@ export default function CompetitorIntelligencePage() {
   const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
   const topCtas = rankCtas(ads).slice(0, 2);
-  // P4.1 A2 follow-up: the confirm popup names exactly what will be captured.
-  const selectedCompetitorNames = checkSelection === "all"
-    ? checkOptions.map((option) => option.name)
-    : checkOptions.filter((option) => option.id === checkSelection).map((option) => option.name);
+  // P4.1 A2 follow-up: the confirm popup names exactly what will be captured, and the
+  // ads view shows the same brands grouped with a count each.
+  const selectedCompetitorNames = selectedNames(checkSelection, checkOptions);
+  const adCompetitorOptions = [...new Map(ads.map((ad) => [ad.competitor, { id: ad.competitor, name: ad.competitor }])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const visibleAds = filterAdsBySelection(ads, adSelection, adCompetitorOptions);
+  const adGroups = groupAdsByCompetitor(visibleAds);
 
   const recordSuccess = () => {
     consecutiveFailures.current = 0;
@@ -187,7 +200,7 @@ export default function CompetitorIntelligencePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          competitorIds: checkSelection === "all" ? [] : [checkSelection],
+          competitorIds: selectionPayload(checkSelection),
           force,
           confirmLargeRun: true,
           adsPerCompetitor,
@@ -611,6 +624,17 @@ export default function CompetitorIntelligencePage() {
                   {st === "active" ? "Active Only" : "All Historical"}
                 </button>
               ))}
+
+              <div style={{ width: "1px", height: "20px", background: "var(--border-subtle)", margin: "0 4px" }} />
+
+              {/* P4.1 A2 follow-up: the same picker filters the ads by competitor */}
+              <CompetitorPicker
+                options={adCompetitorOptions}
+                selection={adSelection}
+                onChange={setAdSelection}
+                label="Filter ads by competitor"
+                compact
+              />
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -622,21 +646,12 @@ export default function CompetitorIntelligencePage() {
                   View report â†’
                 </a>
               )}
-              <select
-                value={checkSelection}
-                onChange={(event) => setCheckSelection(event.target.value)}
-                style={{
-                  padding: "8px 10px", borderRadius: "8px", fontSize: "12px",
-                  background: "rgba(0,0,0,0.35)", color: "#fff",
-                  border: "1px solid var(--border-subtle)",
-                }}
-                title="Which competitors to check"
-              >
-                <option value="all">All competitors</option>
-                {checkOptions.map((option) => (
-                  <option key={option.id} value={option.id}>{option.name}</option>
-                ))}
-              </select>
+              <CompetitorPicker
+                options={checkOptions}
+                selection={checkSelection}
+                onChange={setCheckSelection}
+                label="Competitors to check"
+              />
               <button
                 onClick={() => setConfirmOpen(true)}
                 disabled={checking}
@@ -672,13 +687,17 @@ export default function CompetitorIntelligencePage() {
             </div>
           )}
 
-          {/* Ad Cards Grid */}
-          {ads.length === 0 ? (
+          {/* Ad Cards Grid — grouped by competitor (P4.1 A2 follow-up) */}
+          {visibleAds.length === 0 ? (
             <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
               <Megaphone size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
-              <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Ads Captured Yet</h3>
+              <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+                {ads.length === 0 ? "No Competitor Ads Captured Yet" : "No ads for the selected competitors"}
+              </h3>
               <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
-                Click "Check progress" to capture each competitor&apos;s latest ads and follower counts, then open the report.
+                {ads.length === 0
+                  ? "Click \"Check progress\" to capture each competitor's latest ads and follower counts, then open the report."
+                  : "The filter hides every captured ad. Choose \"All competitors\" in the filter to see them again."}
               </p>
               <button
                 onClick={() => setConfirmOpen(true)}
@@ -694,8 +713,22 @@ export default function CompetitorIntelligencePage() {
               </button>
             </div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
-              {ads.map((ad) => {
+
+            <div style={{ display: "grid", gap: "24px" }}>
+              {adGroups.map((group) => (
+                <div key={group.competitor}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
+                    <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
+                      background: "rgba(56,189,248,0.15)", color: "#7dd3fc",
+                      border: "1px solid rgba(56,189,248,0.3)",
+                    }}>
+                      {group.count} ad{group.count === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
+                    {group.ads.map((ad) => {
                 const isMeta = ad.platform === "meta";
                 const activeDuration = computeActiveDuration(ad.startDate, ad.endDate);
 
@@ -864,7 +897,10 @@ export default function CompetitorIntelligencePage() {
                     </div>
                   </div>
                 );
-              })}
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
           <AdDetailsDialog ad={detailsAd} onClose={() => setDetailsAd(null)} />
