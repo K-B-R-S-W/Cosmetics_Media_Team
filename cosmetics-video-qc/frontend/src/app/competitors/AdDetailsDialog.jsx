@@ -428,7 +428,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
           )}
 
           {ad.adText && (
-            <Card title="Ad copy" action={<CopyButton value={ad.adText} label="Copy ad copy" />}>
+            <Card title="Ad copy" action={<CopyButton value={ad.adText} label="Copy AD" />}>
               <p
                 className={`ad-copy-text${showAllText ? "" : " ad-copy-clamped"}`}
                 style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0, whiteSpace: "pre-wrap" }}

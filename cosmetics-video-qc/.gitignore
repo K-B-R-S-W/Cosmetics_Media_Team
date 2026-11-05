@@ -44,3 +44,5 @@ eval/_*.err
 eval/_*.txt
 # keyframes and evidence frames written by the pipeline/harness (never committed)
 backend/data/frames/
+# T1 read-only probe scratch (raw provider payloads, never committed)
+backend/data/scratch/

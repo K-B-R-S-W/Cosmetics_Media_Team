@@ -90,7 +90,7 @@ test.describe("ad details dialog", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await openAdsTab(page);
     await openDialog(page, "ad-image");
-    await page.getByRole("button", { name: "Copy ad copy" }).click();
+    await page.getByRole("button", { name: "Copy AD" }).click();
     await expect(page.getByRole("button", { name: "Copied" }).first()).toBeVisible();
     await page.getByRole("button", { name: /^Copy ad id$/ }).click();
     const footer = page.locator(".ad-dialog-footer");
