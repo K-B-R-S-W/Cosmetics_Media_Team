@@ -11,3 +11,51 @@ CHECK_COOLDOWN_MINUTES = 60
 MAX_PARALLEL_CAPTURES = 3
 # The frontend may not poll faster than this.
 STATUS_POLL_SECONDS = 3
+
+# How many of a competitor's newest ads one check keeps, per competitor, chosen at
+# click time (P4.1 A2 follow-up). 2 is the default because it is enough to see change
+# and cheap to run; 10 is the hard cap (the Meta actor is asked for max(10, N) items).
+DEFAULT_ADS_PER_COMPETITOR = 2
+MIN_ADS_PER_COMPETITOR = 1
+MAX_ADS_PER_COMPETITOR = 10
+# The Meta actor cannot sort by recency, so it is always asked for at least this many.
+ITEMS_REQUESTED_PER_PLATFORM = 10
+
+
+class AdsPerCompetitorError(ValueError):
+    """ads_per_competitor is not a whole number inside the allowed range."""
+
+
+def validate_ads_per_competitor(value, *, default: int | None = None) -> int:
+    """The ads-per-competitor limit as an int in 1..10, or a clear error.
+
+    ``None`` (or an empty string) means "not given" and returns ``default`` when one
+    was supplied, so a caller can keep the documented default without re-checking.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if default is not None:
+            return int(default)
+        raise AdsPerCompetitorError(
+            f"ads_per_competitor is required ({MIN_ADS_PER_COMPETITOR}-{MAX_ADS_PER_COMPETITOR})"
+        )
+    if isinstance(value, bool):
+        raise AdsPerCompetitorError("ads_per_competitor must be a whole number, not a boolean")
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise AdsPerCompetitorError(
+            f"ads_per_competitor must be a whole number ({MIN_ADS_PER_COMPETITOR}-"
+            f"{MAX_ADS_PER_COMPETITOR}), got {value!r}"
+        ) from None
+    if number < MIN_ADS_PER_COMPETITOR or number > MAX_ADS_PER_COMPETITOR:
+        raise AdsPerCompetitorError(
+            f"ads_per_competitor must be between {MIN_ADS_PER_COMPETITOR} and "
+            f"{MAX_ADS_PER_COMPETITOR}, got {number}"
+        )
+    return number
+
+
+def items_to_request(ads_per_competitor: int) -> int:
+    """Items to ask the actor for: never fewer than it needs to sort by recency."""
+    return max(ITEMS_REQUESTED_PER_PLATFORM, int(ads_per_competitor))
+

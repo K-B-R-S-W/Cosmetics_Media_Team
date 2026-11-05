@@ -26,7 +26,12 @@ from dotenv import load_dotenv
 
 from competitors.ad_capture import capture_competitor
 from competitors.progress import build_facts, facts_hash, rank_competitors
-from config.competitor_check import CHECK_COOLDOWN_MINUTES, MAX_PARALLEL_CAPTURES
+from config.competitor_check import (
+    CHECK_COOLDOWN_MINUTES,
+    DEFAULT_ADS_PER_COMPETITOR,
+    MAX_PARALLEL_CAPTURES,
+    validate_ads_per_competitor,
+)
 from db.client import get_db
 
 logger = logging.getLogger("competitors.check_run")
@@ -104,10 +109,18 @@ def start_check_run(
     *,
     requested_by: str | None = None,
     force: bool = False,
+    ads_per_competitor: int | None = DEFAULT_ADS_PER_COMPETITOR,
 ) -> dict:
-    """Create the queued run row. Raises CooldownError when a check is too recent."""
+    """Create the queued run row. Raises CooldownError when a check is too recent.
+
+    ``ads_per_competitor`` (1-10, default 2) is chosen at click time and stored on the
+    run row, so history shows which limit every check used.
+    """
     if not competitor_ids:
         raise ValueError("select at least one competitor")
+    per_competitor = validate_ads_per_competitor(
+        ads_per_competitor, default=DEFAULT_ADS_PER_COMPETITOR
+    )
     if not force:
         blocked = cooldown_block(db, competitor_ids)
         if blocked:
@@ -124,8 +137,13 @@ def start_check_run(
         "requested_by": requested_by or "unknown",
         "competitor_ids": competitor_ids,
         "per_competitor_results": [],
+        "ads_per_competitor": per_competitor,
     }).execute()
-    return {"run_id": run_id, "status": "queued"}
+    return {
+        "run_id": run_id,
+        "status": "queued",
+        "ads_per_competitor": per_competitor,
+    }
 
 
 def claim_run(db, run_id: str) -> bool:
@@ -179,12 +197,19 @@ def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
     return list(brands.values())
 
 
-def capture_brands(db, brands: list[dict], *, on_done=None) -> list[dict]:
+def capture_brands(db, brands: list[dict], *, on_done=None,
+                   ads_per_competitor: int | None = DEFAULT_ADS_PER_COMPETITOR) -> list[dict]:
     """Capture each brand (max 3 at a time); a failure is recorded, never fatal."""
+    per_competitor = validate_ads_per_competitor(
+        ads_per_competitor, default=DEFAULT_ADS_PER_COMPETITOR
+    )
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL_CAPTURES) as pool:
         futures = {
-            pool.submit(capture_competitor, brand["competitor_id"], db=db): brand
+            pool.submit(
+                capture_competitor, brand["competitor_id"], db=db,
+                ads_per_competitor=per_competitor,
+            ): brand
             for brand in brands
         }
         for future in as_completed(futures):
@@ -248,7 +273,7 @@ def _load_snapshots(db, brands: list[dict]) -> tuple[list[dict], list[dict], dic
     for ad_id in ads_by_id:
         ad_snapshots.extend(
             db.table("competitor_ad_snapshots")
-            .select("ad_id,capture_id,captured_at,is_active,metrics")
+            .select("ad_id,capture_id,captured_at,is_active,metrics,ads_per_competitor")
             .eq("ad_id", ad_id)
             .execute()
             .data
@@ -287,6 +312,9 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
     if not run_rows:
         raise RuntimeError(f"run {run_id} not found")
     competitor_ids = [str(value) for value in run_rows[0].get("competitor_ids") or []]
+    per_competitor = validate_ads_per_competitor(
+        run_rows[0].get("ads_per_competitor"), default=DEFAULT_ADS_PER_COMPETITOR
+    )
     brands = load_competitors(db, competitor_ids)
     if not brands:
         db.table("competitor_check_runs").update({
@@ -299,6 +327,7 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
     try:
         results = capture_brands(
             db, brands,
+            ads_per_competitor=per_competitor,
             on_done=lambda partial: db.table("competitor_check_runs").update({
                 "per_competitor_results": partial,
             }).eq("id", run_id).execute(),
@@ -336,6 +365,7 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             "run_id": run_id,
             "report_id": report_id,
             "cost_usd": cost,
+            "ads_per_competitor": per_competitor,
             "facts_hash": hash_value,
             "ai": verdict.get("available"),
             "ai_error": verdict.get("error"),
@@ -372,6 +402,8 @@ def main(argv=None) -> int:
     parser.add_argument("--competitors", help="comma-separated competitor ids")
     parser.add_argument("--all", action="store_true", help="every active competitor")
     parser.add_argument("--force", action="store_true", help="ignore the 60 minute cooldown")
+    parser.add_argument("--ads-per-competitor", type=int, default=DEFAULT_ADS_PER_COMPETITOR,
+                        help="how many of the newest ads to keep per competitor (1-10, default 2)")
     parser.add_argument("--no-ai", action="store_true", help="skip the AI verdict (code facts only)")
     args = parser.parse_args(argv)
 
@@ -389,7 +421,10 @@ def main(argv=None) -> int:
         parser.error("--run-id, --competitors or --all is required")
 
     try:
-        started = start_check_run(db, competitor_ids, requested_by="cli", force=args.force)
+        started = start_check_run(
+            db, competitor_ids, requested_by="cli", force=args.force,
+            ads_per_competitor=args.ads_per_competitor,
+        )
     except CooldownError as exc:
         print(json.dumps({"status": "refused", "error": str(exc),
                           "retry_after_seconds": exc.retry_after_seconds}))

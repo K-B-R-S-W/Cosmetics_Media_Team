@@ -1133,4 +1133,16 @@ REVOKE ALL ON competitor_reports FROM PUBLIC, anon, authenticated;
 GRANT ALL ON competitor_check_runs TO postgres, service_role;
 GRANT ALL ON competitor_reports TO postgres, service_role;
 
+-- ------------------------------------------------------------------------------
+-- 19. Ads per competitor chosen at click time (P4.1 A2 follow-up)
+-- ------------------------------------------------------------------------------
+-- "Check progress" lets the user pick how many of each competitor's newest ads a
+-- check keeps (1-10, default 2). The value is stored on the run and on every snapshot
+-- row that run wrote, so history shows what limit was used and the progress engine
+-- can compare two captures that used different limits without inventing a rotation.
+-- Additive and idempotent; existing rows keep NULL ("limit not recorded").
+ALTER TABLE competitor_check_runs ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+ALTER TABLE competitor_ad_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+
 COMMIT;

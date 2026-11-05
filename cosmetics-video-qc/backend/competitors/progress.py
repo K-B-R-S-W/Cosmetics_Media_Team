@@ -167,6 +167,47 @@ def _ad_snapshots_by_capture(ad_snapshots: list[dict], ads_by_id: dict) -> dict:
 
 
 
+def _kept_limit(rows: list[dict]) -> int | None:
+    """The ads-per-competitor limit a capture recorded on its own snapshot rows."""
+    values = []
+    for row in rows:
+        value = row.get("ads_per_competitor")
+        if isinstance(value, bool) or value is None:
+            continue
+        try:
+            values.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return max(values) if values else None
+
+
+def cap_previous_kept(previous: list[dict], current: list[dict]) -> list[dict]:
+    """The previous capture's kept set, capped to min(previous N, current N).
+
+    N is chosen at click time, so a check that keeps 2 ads after a check that kept 3
+    must not label the 3rd previous ad "rotated out" - it was simply never in scope
+    this time. The cap keeps the newest ads by start date, the same order the capture
+    itself used, so the comparison is like for like.
+    """
+    if not previous:
+        return []
+    previous_limit = _kept_limit(previous) or len(previous)
+    current_limit = _kept_limit(current)
+    effective = previous_limit if current_limit is None else min(previous_limit, current_limit)
+    if effective >= len(previous):
+        return list(previous)
+    ordered = sorted(previous, key=_ad_sort_key, reverse=True)
+    return ordered[:max(0, effective)]
+
+
+def _ad_sort_key(row: dict) -> tuple:
+    """Newest-first ordering of a stored ad row (undated ads last)."""
+    return (
+        _parse_date(row.get("start_date")) or date.min,
+        str(row.get("ad_archive_id") or row.get("ad_id") or ""),
+    )
+
+
 def _ads_facts(ad_snapshots: list[dict], ads_by_id: dict, captures: list[dict],
                *, now: datetime | None = None) -> dict:
     """Ads in the latest capture versus the previous one, plus running time."""
@@ -177,6 +218,10 @@ def _ads_facts(ad_snapshots: list[dict], ads_by_id: dict, captures: list[dict],
     previous = grouped.get(previous_id, []) if previous_id else []
     latest_ids = {row["ad_id"] for row in latest}
     previous_ids = {row["ad_id"] for row in previous}
+    # P4.1 A2 follow-up: changing N between two checks must never invent a rotation.
+    compared_previous_ids = {
+        row["ad_id"] for row in cap_previous_kept(previous, latest)
+    } if previous_id else set()
 
     detail = []
     for row in latest:
@@ -218,8 +263,12 @@ def _ads_facts(ad_snapshots: list[dict], ads_by_id: dict, captures: list[dict],
         "kept": len(detail),
         "active": len(active),
         "new": sorted(latest_ids - previous_ids) if previous_id else [],
-        "rotated_out": sorted(previous_ids - latest_ids) if previous_id else [],
+        "rotated_out": sorted(compared_previous_ids - latest_ids) if previous_id else [],
         "stopped": sorted(stopped),
+        # P4.1 A2 follow-up: which limit this capture used (NULL for an older capture
+        # that predates the column, so nothing is claimed about it).
+        "ads_per_competitor": _kept_limit(latest),
+        "previous_ads_per_competitor": _kept_limit(previous) if previous_id else None,
         "longest_running": longest,
         "platforms": platforms,
         "variants": sum(item["variants"] or 0 for item in detail if item["variants"]),

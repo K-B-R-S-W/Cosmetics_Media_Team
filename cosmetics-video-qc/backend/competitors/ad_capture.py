@@ -15,8 +15,9 @@ What it does, per platform row of the competitor:
 * profile capture (follower numbers) through the existing per-platform scrapers;
 * an advertiser guard that drops a returned ad whose page id/name is not the
   verified competitor, and counts the drops;
-* keeps the LATEST 3 ads per competitor per platform (the actor is asked for up to
-  10, because it cannot sort by recency);
+* keeps the newest N ads per competitor per platform (N is chosen at click time,
+  default 2, hard cap 10; the actor is asked for max(10, N) items because it cannot
+  sort by recency), and records that N on every snapshot of the capture;
 * a stable internal ad id: (platform, ad_archive_id) never changes on a re-capture,
   and when the actor returns no id the existing ``ad_fingerprint`` builds a
   deterministic one;
@@ -46,14 +47,20 @@ from dotenv import load_dotenv
 
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
 from competitors.apify_client import fetch_competitor_ads, fetch_profile_stats
+from config.competitor_check import (
+    DEFAULT_ADS_PER_COMPETITOR,
+    items_to_request,
+    validate_ads_per_competitor,
+)
 from db.client import get_db
 
 logger = logging.getLogger("competitors.ad_capture")
 
-# The latest N ads are kept per competitor per platform.
-LATEST_ADS_PER_PLATFORM = 3
+# The latest N ads are kept per competitor per platform (N is chosen at click time,
+# this is only the default for a direct call).
+LATEST_ADS_PER_PLATFORM = DEFAULT_ADS_PER_COMPETITOR
 # The actor cannot sort by recency, so ask for more than we keep.
-ITEMS_REQUESTED_PER_PLATFORM = 10
+ITEMS_REQUESTED_PER_PLATFORM = items_to_request(DEFAULT_ADS_PER_COMPETITOR)
 # Above this many requested items the CLI asks before spending money.
 MAX_ITEMS_WITHOUT_CONFIRMATION = 100
 # The country the ad query is made for. It is stored as country_captured, so the
@@ -103,6 +110,7 @@ class PlatformStatus:
 class CaptureResult:
     capture_id: str
     competitor_name: str
+    ads_per_competitor: int = DEFAULT_ADS_PER_COMPETITOR
     ads: list[PlatformStatus] = field(default_factory=list)
     profiles: list[PlatformStatus] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -123,6 +131,7 @@ class CaptureResult:
         return {
             "capture_id": self.capture_id,
             "competitor_name": self.competitor_name,
+            "ads_per_competitor": self.ads_per_competitor,
             "ads_kept": self.ads_kept,
             "ads_dropped": self.ads_dropped,
             "snapshots": self.snapshots,
@@ -267,7 +276,8 @@ def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> s
     return str(found[0].get("id"))
 
 
-def _insert_ad_snapshot(db, ad_id: str, capture_id: str, ad: dict, now: str) -> bool:
+def _insert_ad_snapshot(db, ad_id: str, capture_id: str, ad: dict, now: str,
+                        ads_per_competitor: int | None = None) -> bool:
     db.table("competitor_ad_snapshots").insert({
         "ad_id": ad_id,
         "capture_id": capture_id,
@@ -275,6 +285,8 @@ def _insert_ad_snapshot(db, ad_id: str, capture_id: str, ad: dict, now: str) -> 
         "is_active": ad.get("is_active"),
         "metrics": ad.get("metrics"),
         "raw_json": ad.get("raw_json"),
+        # P4.1 A2 follow-up: history records which limit this capture used.
+        "ads_per_competitor": ads_per_competitor,
     }).execute()
     return True
 
@@ -287,11 +299,17 @@ def capture_ads_for_row(
     *,
     country: str = DEFAULT_AD_COUNTRY,
     limit: int = LATEST_ADS_PER_PLATFORM,
-    items: int = ITEMS_REQUESTED_PER_PLATFORM,
+    items: int | None = None,
     now: str | None = None,
     fetch=None,
+    ads_per_competitor: int | None = None,
 ) -> PlatformStatus:
-    """Ads for ONE competitor row: guard, latest N, stable ids, one snapshot each."""
+    """Ads for ONE competitor row: guard, newest N, stable ids, one snapshot each.
+
+    ``ads_per_competitor`` (1-10, default 2) is the N chosen at click time: it is the
+    number of newest ads kept AND it is stored on every snapshot of this capture, so
+    the progress engine can compare two captures that used different limits.
+    """
     platform = str(competitor.get("platform") or "").strip().lower()
     ad_platform = AD_PLATFORMS.get(platform)
     status = PlatformStatus(platform=platform, kind="ads")
@@ -299,6 +317,12 @@ def capture_ads_for_row(
         status.status = "skipped"
         status.message = "no ad library for this platform"
         return status
+
+    if ads_per_competitor is None:
+        keep = validate_ads_per_competitor(limit)
+    else:
+        keep = validate_ads_per_competitor(ads_per_competitor)
+    items = items if items is not None else items_to_request(keep)
 
     now = now or datetime.now(timezone.utc).isoformat()
     fetch = fetch or fetch_competitor_ads
@@ -335,11 +359,11 @@ def capture_ads_for_row(
             continue
         kept.append(ad)
 
-    for ad in keep_latest_ads(kept, limit):
+    for ad in keep_latest_ads(kept, keep):
         ad_id = _upsert_ad(db, str(competitor.get("name") or ""), ad_platform, ad, now)
         if not ad_id:
             continue
-        _insert_ad_snapshot(db, ad_id, capture_id, ad, now)
+        _insert_ad_snapshot(db, ad_id, capture_id, ad, now, ads_per_competitor=keep)
         status.kept += 1
         status.snapshots += 1
 
@@ -414,6 +438,7 @@ def capture_profile_for_row(
     *,
     now: str | None = None,
     fetch=None,
+    ads_per_competitor: int | None = None,
 ) -> PlatformStatus:
     """One profile snapshot for ONE competitor row (NULL numbers when unavailable)."""
     platform = str(competitor.get("platform") or "").strip().lower()
@@ -459,6 +484,8 @@ def capture_profile_for_row(
         "posts_count": posts_count,
         "likes_total": likes_total,
         "raw_json": stats.get("raw_json"),
+        # P4.1 A2 follow-up: the same limit the ads of this capture were kept with.
+        "ads_per_competitor": ads_per_competitor,
     }).execute()
     status.snapshots = 1
     status.followers = followers
@@ -567,22 +594,34 @@ def capture_competitor(
     *,
     db=None,
     country: str = DEFAULT_AD_COUNTRY,
-    limit: int = LATEST_ADS_PER_PLATFORM,
-    items: int = ITEMS_REQUESTED_PER_PLATFORM,
+    limit: int | None = None,
+    items: int | None = None,
     ad_fetch=None,
     profile_fetch=None,
+    ads_per_competitor: int | None = None,
 ) -> CaptureResult:
     """Capture one competitor's ads and profile growth under ONE capture_id.
 
     Every platform row of the competitor is captured with the same capture_id. A
     failure on one platform is recorded in ``errors`` and never aborts the others.
+
+    ``ads_per_competitor`` is the N chosen at click time (1-10, default 2). It is kept
+    on every ad snapshot and profile snapshot of this capture, so a later check that
+    uses a different N can still compare like with like.
     """
     db = db or get_db()
+    per_competitor = validate_ads_per_competitor(
+        ads_per_competitor if ads_per_competitor is not None else limit,
+        default=DEFAULT_ADS_PER_COMPETITOR,
+    )
+    items = items if items is not None else items_to_request(per_competitor)
     capture_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
     rows = _load_competitor_rows(db, competitor_id)
     name = str(rows[0].get("name") or "")
-    result = CaptureResult(capture_id=capture_id, competitor_name=name)
+    result = CaptureResult(
+        capture_id=capture_id, competitor_name=name, ads_per_competitor=per_competitor,
+    )
 
     # Instagram and Facebook share the Meta ad library, so capture its ads from ONE
     # row only (the one with a verified page id / link), not twice per capture.
@@ -612,8 +651,9 @@ def capture_competitor(
             try:
                 result.ads.append(
                     capture_ads_for_row(
-                        db, row, capture_id, country=country, limit=limit,
+                        db, row, capture_id, country=country, limit=per_competitor,
                         items=items, now=now, fetch=ad_fetch,
+                        ads_per_competitor=per_competitor,
                     )
                 )
             except Exception as exc:
@@ -624,7 +664,10 @@ def capture_competitor(
                 ))
         try:
             result.profiles.append(
-                capture_profile_for_row(db, row, capture_id, now=now, fetch=profile_fetch)
+                capture_profile_for_row(
+                    db, row, capture_id, now=now, fetch=profile_fetch,
+                    ads_per_competitor=per_competitor,
+                )
             )
         except Exception as exc:
             message = f"profile/{row.get('platform')}: {type(exc).__name__}: {exc}"
@@ -645,9 +688,10 @@ def capture_competitor(
     return result
 
 
-def print_capture_plan(rows: list[dict], *, country: str, items: int, limit: int) -> None:
+def print_capture_plan(rows: list[dict], *, country: str, items: int | None, limit: int) -> None:
     """What a run would do (names and counts only, no actor call)."""
-    print(f"[PLAN] country={country} items_per_platform={items} keep_latest={limit}")
+    items = items or items_to_request(limit)
+    print(f"[PLAN] country={country} items_per_platform={items} keep_newest={limit}")
     for row in rows:
         platform = str(row.get("platform") or "").lower()
         ad_platform = AD_PLATFORMS.get(platform) or "none"
@@ -668,10 +712,11 @@ def main(argv=None) -> int:
     parser.add_argument("--competitor-id", help="competitors.id of any platform row")
     parser.add_argument("--name", help="competitor name (instead of an id)")
     parser.add_argument("--country", default=DEFAULT_AD_COUNTRY, help="country the ad query is made for")
-    parser.add_argument("--items", type=int, default=ITEMS_REQUESTED_PER_PLATFORM,
-                        help="items to request per platform (max kept is --limit)")
-    parser.add_argument("--limit", type=int, default=LATEST_ADS_PER_PLATFORM,
-                        help="how many of the newest ads to keep")
+    parser.add_argument("--items", type=int, default=None,
+                        help="items to request per platform (default max(10, --ads-per-competitor))")
+    parser.add_argument("--ads-per-competitor", "--limit", dest="ads_per_competitor", type=int,
+                        default=DEFAULT_ADS_PER_COMPETITOR,
+                        help="how many of the newest ads to keep per competitor (1-10, default 2)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan and call no actor and write nothing")
     parser.add_argument("--diagnose", action="store_true",
@@ -692,26 +737,31 @@ def main(argv=None) -> int:
             print(f"[FAIL] no competitor named {args.name!r}")
             return 1
 
-    print_capture_plan(rows, country=args.country, items=args.items, limit=args.limit)
+    print_capture_plan(rows, country=args.country, items=args.items, limit=args.ads_per_competitor)
     if args.dry_run:
         return 0
     if args.diagnose:
         for row in rows:
             print_guard_diagnosis(diagnose_guard(
-                db, row, country=args.country, items=args.items,
+                db, row, country=args.country, items=args.items or items_to_request(args.ads_per_competitor),
             ))
         return 0
-    if args.items > MAX_ITEMS_WITHOUT_CONFIRMATION and not args.yes:
+    requested_items = args.items or items_to_request(args.ads_per_competitor)
+    if requested_items > MAX_ITEMS_WITHOUT_CONFIRMATION and not args.yes:
         print(
-            f"[STOP] {args.items} items per platform is above "
+            f"[STOP] {requested_items} items per platform is above "
             f"{MAX_ITEMS_WITHOUT_CONFIRMATION}; re-run with --yes to spend it"
         )
         return 1
 
     result = capture_competitor(
-        str(rows[0].get("id")), db=db, country=args.country, limit=args.limit, items=args.items
+        str(rows[0].get("id")), db=db, country=args.country,
+        ads_per_competitor=args.ads_per_competitor, items=args.items,
     )
-    print(f"[OK] capture_id={result.capture_id} competitor={result.competitor_name}")
+    print(
+        f"[OK] capture_id={result.capture_id} competitor={result.competitor_name} "
+        f"ads_per_competitor={result.ads_per_competitor}"
+    )
     for status in result.ads + result.profiles:
         cost = "unknown" if status.cost_usd is None else f"${float(status.cost_usd):.4f}"
         print(

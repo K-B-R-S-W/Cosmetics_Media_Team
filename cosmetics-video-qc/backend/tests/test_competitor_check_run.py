@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from competitors import check_run as cr
+from config.competitor_check import DEFAULT_ADS_PER_COMPETITOR
 from export.competitor_report_pdf import build_competitor_report_pdf, latin_or_placeholder
 
 
@@ -96,11 +97,63 @@ def test_an_old_check_does_not_block():
     assert cr.cooldown_block(db, ["c1"]) is None
 
 
+def test_ads_per_competitor_is_validated_and_stored_on_the_run():
+    """P4.1 A2 follow-up: N is chosen at click time, 1-10, default 2."""
+    db = FakeDb({"competitor_check_runs": []})
+    started = cr.start_check_run(db, ["c1"], ads_per_competitor=5)
+    assert started["ads_per_competitor"] == 5
+    assert db.inserted["competitor_check_runs"][0]["ads_per_competitor"] == 5
+
+    default_run = cr.start_check_run(db, ["c1"])
+    assert default_run["ads_per_competitor"] == DEFAULT_ADS_PER_COMPETITOR == 2
+    assert db.inserted["competitor_check_runs"][1]["ads_per_competitor"] == 2
+
+
+@pytest.mark.parametrize("value", [0, 11, -1, 100, 2.5, "two", True, [2]])
+def test_an_invalid_ads_per_competitor_is_rejected_before_anything_is_queued(value):
+    db = FakeDb({"competitor_check_runs": []})
+    with pytest.raises(ValueError) as excinfo:
+        cr.start_check_run(db, ["c1"], ads_per_competitor=value)
+    assert "ads_per_competitor" in str(excinfo.value)
+    assert "competitor_check_runs" not in db.inserted, "a rejected value queues nothing"
+
+
+def test_the_cap_is_ten_per_competitor():
+    db = FakeDb({"competitor_check_runs": []})
+    assert cr.start_check_run(db, ["c1"], ads_per_competitor=10)["ads_per_competitor"] == 10
+    with pytest.raises(ValueError):
+        cr.start_check_run(db, ["c1"], ads_per_competitor=11)
+
+
+def test_the_capture_gets_the_stored_limit(monkeypatch):
+    """run_check reads N from the run row, so the button and the CLI share one path."""
+    seen: dict = {}
+
+    def fake_capture_brands(db, brands, on_done=None, ads_per_competitor=None):
+        seen["ads_per_competitor"] = ads_per_competitor
+        return []
+
+    monkeypatch.setattr(cr, "capture_brands", fake_capture_brands)
+    monkeypatch.setattr(cr, "load_competitors", lambda db, ids: [{"competitor_id": "c1", "name": "A"}])
+    monkeypatch.setattr(cr, "_load_snapshots", lambda db, brands: ([], [], {}))
+    monkeypatch.setattr(cr, "_previous_facts", lambda db: None)
+
+    db = FakeDb({
+        "competitor_check_runs": [{
+            "id": "run-1", "status": "queued", "competitor_ids": ["c1"], "ads_per_competitor": 7,
+        }],
+        "competitor_reports": [],
+    })
+    result = cr.run_check(db, "run-1", allow_ai=False)
+    assert seen["ads_per_competitor"] == 7
+    assert result["ads_per_competitor"] == 7
+
+
 def test_one_competitor_failing_does_not_abort_the_others(monkeypatch):
     db = FakeDb({"competitors": []})
     brands = [{"competitor_id": "c1", "name": "A"}, {"competitor_id": "c2", "name": "B"}]
 
-    def fake_capture(competitor_id, db=None):
+    def fake_capture(competitor_id, db=None, ads_per_competitor=None):
         if competitor_id == "c1":
             raise RuntimeError("actor exploded")
         return type("R", (), {"to_dict": lambda self: {

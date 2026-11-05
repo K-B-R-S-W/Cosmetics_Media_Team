@@ -7,7 +7,13 @@ import {
   Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
-import { checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
+import { CHECK_COOLDOWN_MINUTES, checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
+import {
+  DEFAULT_ADS_PER_COMPETITOR,
+  rememberedAdsPerCompetitor,
+  rememberAdsPerCompetitor,
+} from "@/lib/adsPerCompetitor";
+import CheckProgressDialog from "./CheckProgressDialog";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -37,9 +43,16 @@ export default function CompetitorIntelligencePage() {
   const [checkMessage, setCheckMessage] = useState(null);
   const [checkError, setCheckError] = useState(false);
   const [checkProgress, setCheckProgress] = useState([]);
+  // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
+  const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
   const topCtas = rankCtas(ads).slice(0, 2);
+  // P4.1 A2 follow-up: the confirm popup names exactly what will be captured.
+  const selectedCompetitorNames = checkSelection === "all"
+    ? checkOptions.map((option) => option.name)
+    : checkOptions.filter((option) => option.id === checkSelection).map((option) => option.name);
 
   const recordSuccess = () => {
     consecutiveFailures.current = 0;
@@ -162,6 +175,7 @@ export default function CompetitorIntelligencePage() {
 
   const handleCheckProgress = async (force = false) => {
     setChecking(true);
+    setConfirmOpen(false);
     setCheckError(false);
     setCheckMessage("Starting the check…");
     setCheckProgress([]);
@@ -173,6 +187,7 @@ export default function CompetitorIntelligencePage() {
           competitorIds: checkSelection === "all" ? [] : [checkSelection],
           force,
           confirmLargeRun: true,
+          adsPerCompetitor,
         }),
       });
       const json = await res.json();
@@ -193,6 +208,10 @@ export default function CompetitorIntelligencePage() {
   };
 
   useEffect(() => {
+    // The last "ads per competitor" choice is remembered in this browser.
+    setAdsPerCompetitor(rememberedAdsPerCompetitor(
+      typeof window === "undefined" ? null : window.localStorage,
+    ));
     const loadOptions = async () => {
       try {
         const res = await fetch("/api/competitors/check", { cache: "no-store" });
@@ -616,7 +635,7 @@ export default function CompetitorIntelligencePage() {
                 ))}
               </select>
               <button
-                onClick={handleCheckProgress}
+                onClick={() => setConfirmOpen(true)}
                 disabled={checking}
                 style={{
                   background: checking ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #0284c7, #0369a1)",
@@ -659,7 +678,7 @@ export default function CompetitorIntelligencePage() {
                 Click "Check progress" to capture each competitor&apos;s latest ads and follower counts, then open the report.
               </p>
               <button
-                onClick={handleCheckProgress}
+                onClick={() => setConfirmOpen(true)}
                 disabled={checking}
                 style={{
                   marginTop: "20px",
@@ -869,6 +888,23 @@ export default function CompetitorIntelligencePage() {
               })}
             </div>
           )}
+          <CheckProgressDialog
+            open={confirmOpen}
+            competitorNames={selectedCompetitorNames}
+            adsPerCompetitor={adsPerCompetitor}
+            cooldownMinutes={checkCooldownMinutes}
+            busy={checking}
+            error={checkError ? checkMessage : null}
+            onAdsPerCompetitorChange={(value) => {
+              setAdsPerCompetitor(rememberAdsPerCompetitor(
+                typeof window === "undefined" ? null : window.localStorage,
+                value,
+              ));
+            }}
+            onStart={() => handleCheckProgress()}
+            onCancel={() => setConfirmOpen(false)}
+          />
+
         </>
       )}
     </div>

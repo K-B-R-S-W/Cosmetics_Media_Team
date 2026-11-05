@@ -43,9 +43,12 @@ def _ad_row(ad_id, start, end=None, active=True, metrics=None):
     }
 
 
-def _snapshot(ad_id, capture, active=True, metrics=None):
-    return {"ad_id": ad_id, "capture_id": capture, "captured_at": "2026-11-10",
-            "is_active": active, "metrics": metrics or {}}
+def _snapshot(ad_id, capture, active=True, metrics=None, ads_per_competitor=None):
+    row = {"ad_id": ad_id, "capture_id": capture, "captured_at": "2026-11-10",
+           "is_active": active, "metrics": metrics or {}}
+    if ads_per_competitor is not None:
+        row["ads_per_competitor"] = ads_per_competitor
+    return row
 
 
 COMPETITOR = {"competitor_id": "c1", "name": "Spa Ceylon", "platform_rows": []}
@@ -101,6 +104,98 @@ def test_days_running_uses_the_end_date_or_today():
     assert days_running("2026-11-01", "2026-11-05", now=NOW) == 4
     assert days_running("2026-11-01", None, now=NOW) == 9
     assert days_running(None, None, now=NOW) is None
+
+
+def test_a_lower_limit_never_invents_a_rotation():
+    """P4.1 A2 follow-up: 3 ads kept, then the same run with N=2 must not rotate one out."""
+    ads = {
+        "a1": _ad_row("a1", "2026-10-01"),
+        "a2": _ad_row("a2", "2026-10-05"),
+        "a3": _ad_row("a3", "2026-10-09"),
+    }
+    profiles = [_profile("cap1", "instagram", 10, 4), _profile("cap2", "instagram", 10, 9)]
+    snapshots = [
+        _snapshot("a1", "cap1", ads_per_competitor=3),
+        _snapshot("a2", "cap1", ads_per_competitor=3),
+        _snapshot("a3", "cap1", ads_per_competitor=3),
+        _snapshot("a2", "cap2", ads_per_competitor=2),
+        _snapshot("a3", "cap2", ads_per_competitor=2),
+    ]
+    facts = build_facts([COMPETITOR], profiles, snapshots, ads, now=NOW)
+    row = facts["competitors"][0]["ads"]
+    assert row["kept"] == 2
+    assert row["new"] == []
+    assert row["rotated_out"] == [], "a1 was outside the new limit, it did not rotate out"
+    assert row["ads_per_competitor"] == 2
+    assert row["previous_ads_per_competitor"] == 3
+
+
+def test_a_lower_limit_still_reports_a_real_rotation():
+    """The cap is min(previous N, current N), so a real rotation is still visible."""
+    ads = {
+        "a1": _ad_row("a1", "2026-10-01"),
+        "a2": _ad_row("a2", "2026-10-05"),
+        "a3": _ad_row("a3", "2026-10-09"),
+    }
+    profiles = [_profile("cap1", "instagram", 10, 4), _profile("cap2", "instagram", 10, 9)]
+    snapshots = [
+        _snapshot("a1", "cap1", ads_per_competitor=3),
+        _snapshot("a2", "cap1", ads_per_competitor=3),
+        _snapshot("a3", "cap1", ads_per_competitor=3),
+        # The same two newest ads came back: nothing rotated out.
+        _snapshot("a2", "cap2", ads_per_competitor=3),
+        _snapshot("a3", "cap2", ads_per_competitor=3),
+    ]
+    facts = build_facts([COMPETITOR], profiles, snapshots, ads, now=NOW)
+    assert facts["competitors"][0]["ads"]["rotated_out"] == ["a1"], "same N, so a1 really went"
+
+    snapshots[-2:] = [
+        _snapshot("a2", "cap2", ads_per_competitor=2),
+        _snapshot("a4", "cap2", ads_per_competitor=2),
+    ]
+    ads["a4"] = _ad_row("a4", "2026-11-08")
+    facts = build_facts([COMPETITOR], profiles, snapshots, ads, now=NOW)
+    row = facts["competitors"][0]["ads"]
+    assert row["new"] == ["a4"]
+    # At N=2 the previous scope was its two newest ads (a3, a2); a3 is gone, so it
+    # really rotated out. a1 was never in scope at N=2 and is not reported.
+    assert row["rotated_out"] == ["a3"]
+    assert "a1" not in row["rotated_out"]
+
+
+def test_a_higher_limit_keeps_the_previous_set_intact():
+    """P4.1 A2 follow-up: 2 ads kept, then N=5 finds three more - nothing rotated out."""
+    ads = {f"a{index}": _ad_row(f"a{index}", f"2026-10-{index:02d}") for index in range(1, 6)}
+    profiles = [_profile("cap1", "instagram", 10, 4), _profile("cap2", "instagram", 10, 9)]
+    snapshots = [
+        _snapshot("a4", "cap1", ads_per_competitor=2),
+        _snapshot("a5", "cap1", ads_per_competitor=2),
+        _snapshot("a1", "cap2", ads_per_competitor=5),
+        _snapshot("a2", "cap2", ads_per_competitor=5),
+        _snapshot("a3", "cap2", ads_per_competitor=5),
+        _snapshot("a4", "cap2", ads_per_competitor=5),
+        _snapshot("a5", "cap2", ads_per_competitor=5),
+    ]
+    facts = build_facts([COMPETITOR], profiles, snapshots, ads, now=NOW)
+    row = facts["competitors"][0]["ads"]
+    assert row["kept"] == 5
+    assert row["new"] == ["a1", "a2", "a3"]
+    assert row["rotated_out"] == []
+    assert row["ads_per_competitor"] == 5
+    assert row["previous_ads_per_competitor"] == 2
+
+
+def test_an_older_capture_without_a_recorded_limit_still_compares():
+    ads = {"a1": _ad_row("a1", "2026-10-01"), "a2": _ad_row("a2", "2026-10-05")}
+    profiles = [_profile("cap1", "instagram", 10, 4), _profile("cap2", "instagram", 10, 9)]
+    snapshots = [
+        _snapshot("a1", "cap1"),  # predates the ads_per_competitor column
+        _snapshot("a2", "cap2", ads_per_competitor=2),
+    ]
+    facts = build_facts([COMPETITOR], profiles, snapshots, ads, now=NOW)
+    row = facts["competitors"][0]["ads"]
+    assert row["previous_ads_per_competitor"] is None
+    assert row["rotated_out"] == ["a1"], "no recorded limit means the whole set is compared"
 
 
 def test_a_numeric_metric_delta_is_computed_when_both_sides_have_it():

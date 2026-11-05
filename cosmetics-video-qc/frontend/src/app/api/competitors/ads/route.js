@@ -5,6 +5,57 @@ import { buildAdDetails } from "@/lib/adDetails";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+/**
+ * Which capture each ad row belongs to, and which capture is the LATEST for each
+ * competitor (P4.1 A2 follow-up).
+ *
+ * `competitor_ad_snapshots` is the only table that records "this ad was kept in this
+ * capture", so the latest capture per competitor comes from there. A competitor with
+ * no snapshot rows at all is absent from both maps, and the caller then shows its ads
+ * unchanged (older data is history, not something to hide).
+ */
+async function latestCaptureIndex(supabase, rows) {
+  const latestCaptureByAd = new Map();
+  const captureByCompetitor = new Map();
+  const adIds = rows.map((row) => row.id).filter(Boolean);
+  if (!adIds.length) return { latestCaptureByAd, captureByCompetitor };
+
+  const { data: snapshots, error } = await supabase
+    .from("competitor_ad_snapshots")
+    .select("ad_id,capture_id,captured_at,ads_per_competitor")
+    .in("ad_id", adIds)
+    .order("captured_at", { ascending: false });
+  if (error) {
+    // History is a nice-to-have: without it, show the rows rather than fail the page.
+    return { latestCaptureByAd, captureByCompetitor };
+  }
+
+  const nameByAdId = new Map(rows.map((row) => [String(row.id), String(row.competitor_name || "")]));
+  const newest = new Map(); // competitor -> { captureId, capturedAt, adsPerCompetitor }
+  for (const snapshot of snapshots || []) {
+    const competitor = nameByAdId.get(String(snapshot.ad_id));
+    if (competitor === undefined) continue;
+    const capturedAt = String(snapshot.captured_at || "");
+    const current = newest.get(competitor);
+    if (!current || capturedAt > current.capturedAt) {
+      newest.set(competitor, {
+        captureId: snapshot.capture_id,
+        capturedAt,
+        adsPerCompetitor: snapshot.ads_per_competitor ?? null,
+      });
+    }
+  }
+  for (const [competitor, entry] of newest) captureByCompetitor.set(competitor, entry);
+  for (const snapshot of snapshots || []) {
+    const competitor = nameByAdId.get(String(snapshot.ad_id));
+    const entry = competitor === undefined ? null : newest.get(competitor);
+    if (entry && snapshot.capture_id === entry.captureId) {
+      latestCaptureByAd.set(String(snapshot.ad_id), entry);
+    }
+  }
+  return { latestCaptureByAd, captureByCompetitor };
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -35,14 +86,26 @@ export async function GET(request) {
       .select("*"))
       .order("last_seen_at", { ascending: false })
       .order("captured_at", { ascending: false })
-      .limit(60);
+      .limit(300);
 
     const { data: rows, error } = await query;
     if (error) {
       throw new Error(`Failed to query competitor ads: ${error.message}`);
     }
 
-    const ads = (rows || []).map((r) => {
+    // P4.1 A2 follow-up: the view shows each competitor's LATEST capture, not every
+    // ad ever stored. Older rows stay in the database as history.
+    const allRows = rows || [];
+    const { latestCaptureByAd, captureByCompetitor } = await latestCaptureIndex(supabase, allRows);
+    const visibleRows = allRows.filter((row) => {
+      const competitor = String(row.competitor_name || "");
+      const entry = latestCaptureByAd.get(String(row.id));
+      // A competitor with no snapshot rows at all (older data) still shows its ads:
+      // nothing is known about its captures, so nothing is hidden.
+      return entry !== undefined || !captureByCompetitor.has(competitor);
+    });
+
+    const ads = visibleRows.map((r) => {
       // P4.1 A2: no defaulted format and a real "days running" (NULL when unknown).
       const start = r.start_date ? new Date(`${String(r.start_date).slice(0, 10)}T00:00:00Z`) : null;
       const end = r.end_date ? new Date(`${String(r.end_date).slice(0, 10)}T00:00:00Z`) : null;
@@ -50,6 +113,9 @@ export async function GET(request) {
       const daysRunning = start && !Number.isNaN(start.getTime())
         ? Math.max(0, Math.round((until.getTime() - start.getTime()) / 86400000))
         : null;
+      const capture = latestCaptureByAd.get(String(r.id))
+        || captureByCompetitor.get(String(r.competitor_name || ""))
+        || null;
       return {
         id: r.id,
         competitor: r.competitor_name,
@@ -72,7 +138,11 @@ export async function GET(request) {
         adDetailUrl: r.ad_detail_url || null,
         capturedAt: r.captured_at,
         lastSeenAt: r.last_seen_at,
-        // P4.1 A2 follow-up: every non-empty stored field, grouped for the expander.
+        // Which capture this ad was kept in and the limit that capture used.
+        captureId: capture?.captureId ?? null,
+        capturedAtCapture: capture?.capturedAt ?? null,
+        adsPerCompetitor: capture?.adsPerCompetitor ?? null,
+        // P4.1 A2 follow-up: every non-empty stored field, grouped for the dialog.
         details: buildAdDetails(r.raw_json || {}, {
           adArchiveId: r.ad_archive_id,
           adText: r.ad_text,
@@ -84,12 +154,16 @@ export async function GET(request) {
           endDate: r.end_date,
           daysRunning,
           countryCaptured: r.country_captured,
+          creativeUrls: r.creative_urls || [],
         }),
       };
     });
 
     return NextResponse.json({
-      totalAds: countResult.count || 0,
+      // The badge counts what is actually shown (the latest captures), not history.
+      totalAds: ads.length,
+      totalStored: countResult.count || 0,
+      platforms: [...new Set(ads.map((ad) => ad.platform))].sort(),
       ads,
     });
   } catch (err) {

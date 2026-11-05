@@ -4,6 +4,12 @@ import path from "path";
 import fs from "fs";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { CHECK_COOLDOWN_MINUTES, MAX_ITEMS_BEFORE_CONFIRMATION } from "@/lib/competitorCheck";
+import {
+  DEFAULT_ADS_PER_COMPETITOR,
+  MAX_ADS_PER_COMPETITOR,
+  MIN_ADS_PER_COMPETITOR,
+  isAdsPerCompetitorValid,
+} from "@/lib/adsPerCompetitor";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -41,7 +47,7 @@ export async function GET() {
     const [{ data, error }, { data: competitors }] = await Promise.all([
       supabase
         .from("competitor_check_runs")
-        .select("id,started_at,finished_at,status,competitor_ids,per_competitor_results,cost_usd,error_message")
+        .select("id,started_at,finished_at,status,competitor_ids,per_competitor_results,cost_usd,error_message,ads_per_competitor")
         .order("started_at", { ascending: false })
         .limit(20),
       supabase.from("competitors").select("id,name,platform,is_active").eq("is_active", true),
@@ -53,6 +59,8 @@ export async function GET() {
       runs: data || [],
       competitors: options,
       cooldownMinutes: CHECK_COOLDOWN_MINUTES,
+      defaultAdsPerCompetitor: DEFAULT_ADS_PER_COMPETITOR,
+      maxAdsPerCompetitor: MAX_ADS_PER_COMPETITOR,
     });
   } catch (error) {
     return NextResponse.json({ runs: [], competitors: [], error: error.message }, { status: 500 });
@@ -64,6 +72,20 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const requested = Array.isArray(body.competitorIds) ? body.competitorIds.filter(Boolean) : [];
     const force = body.force === true;
+    // P4.1 A2 follow-up: the limit is chosen at click time, validated here as well as
+    // in the UI, and stored on the run so history shows what was used.
+    const adsPerCompetitor = body.adsPerCompetitor === undefined || body.adsPerCompetitor === null
+      ? DEFAULT_ADS_PER_COMPETITOR
+      : body.adsPerCompetitor;
+    if (!isAdsPerCompetitorValid(adsPerCompetitor)) {
+      return NextResponse.json(
+        {
+          error: `Ads per competitor must be a whole number from ${MIN_ADS_PER_COMPETITOR} to ${MAX_ADS_PER_COMPETITOR}`,
+          adsPerCompetitor: null,
+        },
+        { status: 400 },
+      );
+    }
     const supabase = getServerSupabase();
 
     const { data: rows, error: rowsError } = await supabase
@@ -115,11 +137,18 @@ export async function POST(request) {
       requested_by: "ui",
       competitor_ids: ids,
       per_competitor_results: [],
+      ads_per_competitor: adsPerCompetitor,
     });
     if (insertError) throw new Error(`Failed to queue the check: ${insertError.message}`);
 
     const launched = launchBackend(runId);
-    return NextResponse.json({ runId, status: "queued", competitorCount: ids.length, ...launched });
+    return NextResponse.json({
+      runId,
+      status: "queued",
+      competitorCount: ids.length,
+      adsPerCompetitor,
+      ...launched,
+    });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

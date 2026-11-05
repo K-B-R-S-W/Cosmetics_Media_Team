@@ -209,7 +209,7 @@ def test_metrics_keep_missing_values_null_and_read_the_spend_bounds():
     assert metrics["extra_number"] == 7
 
 
-def test_a_capture_keeps_the_latest_three_and_stores_raw_json_and_metrics():
+def test_a_capture_keeps_the_newest_three_when_three_are_asked_for():
     db = FakeDb([_competitor()])
     fetch, calls = _fake_fetch({"meta": [
         _ad(ad_id="ad-1", start="2026-10-01"),
@@ -218,7 +218,8 @@ def test_a_capture_keeps_the_latest_three_and_stores_raw_json_and_metrics():
         _ad(ad_id="ad-4", start="2026-10-04"),
         _ad(ad_id="ad-9", start="2026-10-09", page_id="999", page_name="Someone Else"),
     ]})
-    status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch, now="2026-11-04T00:00:00+00:00")
+    status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
+                                 ads_per_competitor=3, now="2026-11-04T00:00:00+00:00")
 
     assert calls[0]["n"] == 10, "the actor is asked for up to 10 because it cannot sort by recency"
     assert calls[0]["page_id"] == "15087023444"
@@ -232,6 +233,7 @@ def test_a_capture_keeps_the_latest_three_and_stores_raw_json_and_metrics():
     assert rows[0]["metrics"]["shares"] is None
     assert rows[0]["country_captured"] == "LK", "from the query, never a constant in the normaliser"
     assert len(db.tables["competitor_ad_snapshots"]) == 3
+    assert {row["ads_per_competitor"] for row in db.tables["competitor_ad_snapshots"]} == {3}
 
 
 def test_a_second_capture_reuses_the_same_ad_id_and_appends_a_snapshot():
