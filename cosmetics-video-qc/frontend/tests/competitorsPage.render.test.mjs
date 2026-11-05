@@ -100,7 +100,11 @@ test("the Details modal opens for an ad and closes again", async () => {
   fireEvent.click(screen.getAllByRole("button", { name: /^Details$/i })[0]);
   const dialog = await screen.findByRole("dialog");
   assert.ok(within(dialog).getByText(/Not provided for Sri Lanka/i));
-  assert.ok(within(dialog).getByText(/Page id/i));
+  // P4.2 STEP 4: the technical rows are collapsed by default; the header and the copy
+  // card are what the dialog opens with.
+  assert.ok(within(dialog).getByRole("heading", { level: 2 }));
+  assert.ok(within(dialog).getByRole("button", { name: /Technical details/i }));
+  assert.equal(within(dialog).queryByText(/Page id/i), null);
   fireEvent.click(screen.getByLabelText(/Close details/i));
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   assertNoUndefinedErrors();

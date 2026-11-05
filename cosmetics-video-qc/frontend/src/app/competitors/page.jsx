@@ -924,7 +924,12 @@ export default function CompetitorIntelligencePage() {
               ))}
             </div>
           )}
-          <AdDetailsDialog ad={detailsAd} onClose={() => setDetailsAd(null)} />
+          <AdDetailsDialog
+            ad={detailsAd}
+            siblings={detailsAd ? visibleAds.filter((item) => item.competitor === detailsAd.competitor) : []}
+            onNavigate={(next) => setDetailsAd(next)}
+            onClose={() => setDetailsAd(null)}
+          />
           <CheckProgressDialog
             open={confirmOpen}
             competitorNames={selectedCompetitorNames}

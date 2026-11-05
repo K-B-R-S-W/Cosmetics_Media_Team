@@ -203,6 +203,98 @@ export function adPreview(rawJson = {}, ad = {}) {
 }
 
 /**
+ * The platform chips of the dialog header (P4.2 STEP 4).
+ * Unknown platform strings are shown capitalised rather than dropped.
+ */
+export const PLATFORM_LABELS = Object.freeze({
+  facebook: "Facebook",
+  instagram: "Instagram",
+  threads: "Threads",
+  whatsapp: "WhatsApp",
+  messenger: "Messenger",
+  audience_network: "Audience Network",
+  tiktok: "TikTok",
+});
+
+export function platformChips(values = []) {
+  const out = [];
+  for (const value of Array.isArray(values) ? values : []) {
+    const key = String(value || "").trim().toLowerCase();
+    if (!key || out.some((chip) => chip.key === key)) continue;
+    const label = PLATFORM_LABELS[key] || key.charAt(0).toUpperCase() + key.slice(1);
+    out.push({ key, label });
+  }
+  return out;
+}
+
+/**
+ * The four stat tiles under the hero. A missing value is ABSENT, never "0" or
+ * "undefined" (P4.2 STEP 4).
+ */
+export function adStatTiles(ad = {}) {
+  const tiles = [];
+  const start = text(ad.startDate);
+  if (start) tiles.push({ label: "Started", value: start });
+  const end = text(ad.endDate);
+  if (end) tiles.push({ label: ad.isActive === false ? "End" : "Last shown", value: end });
+  // Number(null) is 0, so null/"" must be rejected before the numeric check: a missing
+  // value is absent, never "0 days".
+  const days = ad.daysRunning === null || ad.daysRunning === undefined || ad.daysRunning === ""
+    ? null
+    : number(ad.daysRunning);
+  if (days !== null) tiles.push({ label: "Running", value: `${days} days` });
+  const variants = ad.variants === null || ad.variants === undefined || ad.variants === ""
+    ? null
+    : number(ad.variants);
+  if (variants !== null && variants > 0) tiles.push({ label: "Variants", value: String(variants) });
+  return tiles;
+}
+
+const TECHNICAL_LABELS = new Set([
+  "Page id", "Page category", "Page likes", "Hidden ads", "Ad archive id", "Collation id",
+  "Gated type", "Data status", "Sensitive content", "AI-created media", "AAA eligible",
+  "Reported by users", "Impressions index", "System status",
+]);
+
+/** The collapsed "Technical details" rows, taken from the built groups. */
+export function adTechnicalRows(details = {}) {
+  const rows = [];
+  for (const group of details.groups || []) {
+    for (const field of group.fields || []) {
+      if (TECHNICAL_LABELS.has(field.label) && text(field.value)) {
+        rows.push({ label: field.label, value: field.value, kind: field.kind || null });
+      }
+    }
+  }
+  return rows;
+}
+
+/** "Where it runs": the platforms and the countries actually captured. */
+export function adWhere(details = {}) {
+  const rows = [];
+  for (const group of details.groups || []) {
+    if (group.title !== "Where it runs") continue;
+    for (const field of group.fields || []) {
+      if (text(field.value)) rows.push({ label: field.label, value: field.value });
+    }
+  }
+  return rows;
+}
+
+/** The landing link and the CTA pill of the "Call to action and landing link" card. */
+export function adCallToAction(ad = {}, details = {}) {
+  let landing = "";
+  let cta = text(ad.ctaText);
+  for (const group of details.groups || []) {
+    for (const field of group.fields || []) {
+      if (field.label === "Landing link" && text(field.value)) landing = text(field.value);
+      if (field.label === "CTA" && !cta && text(field.value)) cta = text(field.value);
+    }
+  }
+  return { cta: cta || null, landingUrl: landing || null };
+}
+
+/**
  * Groups: Who, When, Where it runs, Creative, Meta labels.
  * A field with no value is simply absent here; the card lists the known gaps once.
  */
