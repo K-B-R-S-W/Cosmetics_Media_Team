@@ -681,7 +681,7 @@ export default function AnalyzerPage() {
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
-            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click "Run Deep Analysis" to check safe zones, audio levels, and view predictions.
+            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions.
           </p>
         </div>
       )}

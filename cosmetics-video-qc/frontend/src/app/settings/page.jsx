@@ -1841,7 +1841,7 @@ export default function SettingsPage() {
 
                   {competitors.length === 0 ? (
                     <div style={{ padding: "24px", textAlign: "center", color: "var(--text-muted)", fontSize: "13px", borderRadius: "8px", border: "1px dashed var(--border-subtle)" }}>
-                      No competitors configured yet. Click "+ Add Competitor" to start tracking.
+                      No competitors configured yet. Click &quot;+ Add Competitor&quot; to start tracking.
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
