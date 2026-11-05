@@ -103,10 +103,12 @@ def test_export_writes_the_same_json_shape_the_settings_page_exports(tmp_path):
     assert [row["name"] for row in exported] == ["Spa Ceylon", "Beauty Harbour"]
     first = exported[0]
     # P5 STEP 1: the website is exported next to the platform links (additive).
+    # P5.2 STEP 1: the optional search keywords are exported too.
     assert set(first) == {
         "name", "instagram_handle", "tiktok_handle", "facebook_url", "active",
-        "website_domain", "alternate_domains",
+        "website_domain", "alternate_domains", "search_keywords",
     }
+    assert first["search_keywords"] == []
     assert "id" not in first
     assert first["instagram_handle"] == "https://www.instagram.com/spacelyon"
     assert first["tiktok_handle"] == "https://www.tiktok.com/@spacelyon"
@@ -146,6 +148,23 @@ def test_export_prefers_the_saved_profile_link(tmp_path):
     assert exported[0]["instagram_handle"] == "https://www.instagram.com/saved.link"
 
 
+def test_search_keywords_round_trip_through_export_and_import(tmp_path):
+    """P5.2 STEP 1: the optional keywords survive the file and are normalised on import."""
+    rows = [dict(ROWS[0], search_keywords=["Glow Booster Facial Kit"])]
+    exported = _run_export(tmp_path, rows)
+    assert exported[0]["search_keywords"] == ["Glow Booster Facial Kit"]
+
+    db, _result = _run_import(
+        tmp_path,
+        [{"name": "Spa Ceylon", "instagram_handle": "@spacelyon",
+          "search_keywords": "Glow Booster,  lk , glow booster"}],
+        existing_rows=ROWS,
+    )
+    records = next(r for name, r, _k in db.upserts if name == "competitors")
+    # "lk" is too short and the duplicate is dropped.
+    assert records[0]["search_keywords"] == ["Glow Booster"]
+
+
 def test_import_upserts_and_never_deletes(tmp_path):
     payload = _run_export(tmp_path, ROWS)
     db, result = _run_import(tmp_path, payload, existing_rows=ROWS)
@@ -163,6 +182,8 @@ def test_import_upserts_and_never_deletes(tmp_path):
         "is_active": True,
         # P5 STEP 1: alternate_domains is NOT NULL, so it is always sent.
         "alternate_domains": [],
+        # P5.2 STEP 1: same for the search keywords (empty by default).
+        "search_keywords": [],
     } in records
 
 

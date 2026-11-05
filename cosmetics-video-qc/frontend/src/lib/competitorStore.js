@@ -87,6 +87,51 @@ export function normalizeDomains(values) {
   return cleaned;
 }
 
+
+/**
+ * P5.2 STEP 1: how many extra search keywords one competitor may carry.
+ * Mirrors MAX_SEARCH_KEYWORDS in backend/competitors/search_keywords.py.
+ */
+export const MAX_SEARCH_KEYWORDS = 5;
+const MIN_SEARCH_KEYWORD_LEN = 4;
+
+/** The comparison key of a keyword: lowercase, letters and digits only (Python twin). */
+export function searchKeywordKey(value) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Normalise the optional extra TikTok search keywords (a comma separated string or a list).
+ *
+ * "Janet skincare, glow booster" -> ["Janet skincare", "glow booster"]. Duplicates are
+ * dropped after lowercasing and removing spaces and punctuation, and a keyword shorter
+ * than four characters is dropped because it finds noise, not ads. Empty stays empty.
+ */
+export function normalizeSearchKeywords(values) {
+  let candidates = [];
+  if (typeof values === "string") candidates = values.split(/[,;\n]+/);
+  else if (Array.isArray(values)) candidates = values;
+  else return [];
+  const kept = [];
+  const seen = new Set();
+  for (const raw of candidates) {
+    const text = String(raw ?? "").trim().replace(/\s+/g, " ");
+    const key = searchKeywordKey(text);
+    if (key.length < MIN_SEARCH_KEYWORD_LEN || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(text);
+    if (kept.length >= MAX_SEARCH_KEYWORDS) break;
+  }
+  return kept;
+}
+
+/** The keywords as the settings field shows them (comma separated). */
+export function searchKeywordsText(values) {
+  return normalizeSearchKeywords(values).join(", ");
+}
+
+
+
 /** The primary domain first, then the alternates (deduplicated). */
 export function competitorDomains(record) {
   if (!record || typeof record !== "object") return [];
@@ -288,6 +333,8 @@ export function buildCompetitorRecords(competitors) {
     const tiktok = normalizeTikTokUrl(entry?.tiktok_handle);
     const facebook = normalizeFacebookUrl(entry?.facebook_url);
     const { websiteDomain, alternateDomains } = websiteFields(entry);
+    // P5.2 STEP 1: the optional extra TikTok search keywords for this competitor.
+    const searchKeywords = normalizeSearchKeywords(entry?.search_keywords);
 
     if (facebook) facebookUrlMap.set(name, facebook);
 
@@ -295,6 +342,8 @@ export function buildCompetitorRecords(competitors) {
       if (websiteDomain) record.website_domain = websiteDomain;
       // `alternate_domains` is NOT NULL in the table, so it is always sent.
       record.alternate_domains = alternateDomains;
+      // P5.2 STEP 1: `search_keywords` is NOT NULL too, so it is always sent.
+      record.search_keywords = searchKeywords;
       return record;
     };
 
@@ -434,6 +483,10 @@ export function parseCompetitorImport(text) {
     const next = { ...entry };
     if (websiteDomain) next.website_domain = websiteDomain;
     if (alternateDomains.length) next.alternate_domains = alternateDomains;
+    // P5.2 STEP 1: an imported keyword list is normalised the same way as a typed one.
+    if (entry.search_keywords !== undefined) {
+      next.search_keywords = normalizeSearchKeywords(entry.search_keywords);
+    }
     return next;
   });
 }

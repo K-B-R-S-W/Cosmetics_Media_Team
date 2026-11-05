@@ -132,7 +132,12 @@ test.describe("TikTok competitor ads", () => {
               name: "Spa Ceylon",
               ads_kept: 1,
               tiktok_ads: {
-                lines: ["SilentFlow: 3 runs, 1 matched", "Adyntel: 2 resolved, 3 not resolved or no ads, 5 credits"],
+                // P5.2: the brand search replaced the three-list sweep, so the line names
+                // the keywords, the competitors with ads and the spend.
+                lines: [
+                  "TikTok brand search: 31 keywords, 3 competitors with ads, $0.42 spent",
+                  "Adyntel: 2 resolved, 3 not resolved or no ads, 5 credits",
+                ],
               },
             }],
           },
@@ -144,8 +149,13 @@ test.describe("TikTok competitor ads", () => {
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
     await page.getByRole("button", { name: /Check progress/i }).click();
     await page.getByRole("button", { name: /^Start check$/i }).click();
-    await expect(page.getByText(/SilentFlow: 3 runs, 1 matched/)).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(/TikTok brand search: 31 keywords, 3 competitors with ads, \$0\.42 spent/),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Adyntel: 2 resolved/)).toBeVisible();
-    await shot(page, "step3", "check-tiktok-status");
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await shot(page, "step3", "check-tiktok-status");
+    }
   });
 });

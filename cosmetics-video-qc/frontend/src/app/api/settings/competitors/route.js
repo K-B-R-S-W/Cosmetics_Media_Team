@@ -88,6 +88,8 @@ export async function GET() {
           // P5 STEP 1: the brand's own website, separate from the platform link.
           website_domain: r.website_domain || "",
           alternate_domains: Array.isArray(r.alternate_domains) ? r.alternate_domains : [],
+          // P5.2 STEP 1: the optional extra TikTok search keywords (empty by default).
+          search_keywords: Array.isArray(r.search_keywords) ? r.search_keywords : [],
           verified_at: r.verified_at || null,
           active: r.is_active ? 1 : 0,
         };
@@ -97,6 +99,9 @@ export async function GET() {
       }
       if (Array.isArray(r.alternate_domains) && r.alternate_domains.length && !brands[name].alternate_domains.length) {
         brands[name].alternate_domains = r.alternate_domains;
+      }
+      if (Array.isArray(r.search_keywords) && r.search_keywords.length && !brands[name].search_keywords.length) {
+        brands[name].search_keywords = r.search_keywords;
       }
       if (r.platform === "instagram") {
         brands[name].instagram_handle = link;

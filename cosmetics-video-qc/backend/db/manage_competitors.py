@@ -19,6 +19,7 @@ from pathlib import Path
 
 from db.client import get_db
 from competitors.domains import MAX_ALTERNATE_DOMAINS, normalize_domain, normalize_domains
+from competitors.search_keywords import normalize_search_keywords
 
 FACEBOOK_SETTINGS_KEY = "facebook_urls"
 
@@ -125,6 +126,8 @@ def build_records(competitors):
         tiktok = _platform_url("tiktok", entry.get("tiktok_handle"))
         facebook = _platform_url("facebook", entry.get("facebook_url"))
         website_domain, alternate_domains = website_fields(entry)
+        # P5.2 STEP 1: the optional extra TikTok search keywords, comma separated in the UI.
+        search_keywords = normalize_search_keywords(entry.get("search_keywords"))
 
         def row(platform: str, link: str) -> dict:
             record = {
@@ -135,6 +138,8 @@ def build_records(competitors):
                 # `alternate_domains` is NOT NULL, so it is always sent (an empty list
                 # when the brand has none) - PostgREST fills a missing key with null.
                 "alternate_domains": alternate_domains,
+                # P5.2 STEP 1: same rule for the search keywords (NOT NULL, always sent).
+                "search_keywords": search_keywords,
             }
             if website_domain:
                 record["website_domain"] = website_domain
@@ -184,6 +189,8 @@ def collect_competitors(include_id=True):
                 # P5 STEP 1: the brand's own website, exported next to the platform links.
                 "website_domain": "",
                 "alternate_domains": [],
+                # P5.2 STEP 1: the optional extra search keywords (empty by default).
+                "search_keywords": [],
                 "active": 1 if row.get("is_active", True) else 0,
             }
             if include_id:
@@ -201,6 +208,14 @@ def collect_competitors(include_id=True):
                 alternates = []
         if isinstance(alternates, list) and alternates:
             brands[name]["alternate_domains"] = alternates
+        keywords = row.get("search_keywords")
+        if isinstance(keywords, str):
+            try:
+                keywords = json.loads(keywords)
+            except ValueError:
+                keywords = []
+        if isinstance(keywords, list) and keywords:
+            brands[name]["search_keywords"] = keywords
         if platform == "instagram":
             brands[name]["instagram_handle"] = link
         elif platform == "tiktok":

@@ -7,13 +7,16 @@ import {
   createSupabaseCompetitorStore,
   firstInvalidCompetitorLink,
   importCompetitors,
+  MAX_SEARCH_KEYWORDS,
   mergeImportedCompetitors,
   normalizeFacebookUrl,
   normalizeInstagramUrl,
+  normalizeSearchKeywords,
   normalizeTikTokUrl,
   parseCompetitorImport,
   reconcileCompetitors,
   savedCompetitorsMessage,
+  searchKeywordsText,
   validateProfileLink,
 } from "../src/lib/competitorStore.js";
 
@@ -85,6 +88,44 @@ test("handle normalisation keeps the existing rules", () => {
   assert.equal(normalizeTikTokUrl("tiktok.com/@spacelyon"), "https://www.tiktok.com/@spacelyon");
   assert.equal(normalizeFacebookUrl("facebook.com/spacelyon"), "https://facebook.com/spacelyon");
   assert.equal(normalizeFacebookUrl(""), "");
+});
+
+test("P5.2: search keywords are normalised, deduplicated and capped", () => {
+  assert.deepEqual(normalizeSearchKeywords("Janet skincare, glow booster"), [
+    "Janet skincare",
+    "glow booster",
+  ]);
+  // Duplicates after lowercasing/removing punctuation, and anything under 4 characters.
+  assert.deepEqual(normalizeSearchKeywords(["Janet", " JANET ", "janet.skincare", "lk"]), [
+    "Janet",
+    "janet.skincare",
+  ]);
+  assert.deepEqual(normalizeSearchKeywords(""), []);
+  assert.deepEqual(normalizeSearchKeywords(null), []);
+  assert.deepEqual(normalizeSearchKeywords([1, 2, 3, 4]), []);
+  assert.equal(
+    normalizeSearchKeywords("dddd, eeeee, ffffff, ggggggg, hhhhhhhh, iiiiiiiii, jjjjjjjjjj").length,
+    MAX_SEARCH_KEYWORDS,
+  );
+  assert.equal(searchKeywordsText(["Janet", "glow booster"]), "Janet, glow booster");
+});
+
+test("P5.2: buildCompetitorRecords always sends search_keywords (NOT NULL column)", () => {
+  const built = buildCompetitorRecords([
+    { name: "Janet", tiktok_handle: "https://www.tiktok.com/@janetsrilanka", search_keywords: "glow booster" },
+    { name: "Blushme", instagram_handle: "https://www.instagram.com/blushme.lk" },
+  ]);
+  const janet = built.records.find((record) => record.name === "Janet");
+  const blushme = built.records.find((record) => record.name === "Blushme");
+  assert.deepEqual(janet.search_keywords, ["glow booster"]);
+  assert.deepEqual(blushme.search_keywords, []);
+});
+
+test("P5.2: an imported keyword list is normalised like a typed one", () => {
+  const parsed = parseCompetitorImport(
+    JSON.stringify([{ name: "Janet", tiktok_handle: "@janetsrilanka", search_keywords: "Janet, glow booster" }]),
+  );
+  assert.deepEqual(parsed[0].search_keywords, ["Janet", "glow booster"]);
 });
 
 test("buildCompetitorRecords maps a row to one record per platform", () => {

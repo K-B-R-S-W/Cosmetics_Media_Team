@@ -18,6 +18,7 @@ const ROWS = [
     profile_url: "https://www.tiktok.com/@blushme.lk",
     website_domain: "",
     alternate_domains: [],
+    search_keywords: [],
     verified_at: null,
     active: 1,
   },
@@ -30,6 +31,7 @@ const ROWS = [
     profile_url: "https://facebook.com/JanetSriLanka",
     website_domain: "janet.lk",
     alternate_domains: [],
+    search_keywords: [],
     verified_at: null,
     active: 1,
   },
@@ -139,6 +141,30 @@ test.describe("settings: competitor website domain", () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await shot(page, "step1", "settings-website-invalid");
     }
+  });
+
+  test("P5.2: the Search keywords input saves a normalised list at every viewport", async ({ page }) => {
+    const errors = watchErrors(page);
+    const saved = await openSettings(page);
+    const input = page.getByTestId("competitor-keywords-0");
+    await expect(input).toHaveValue("");
+
+    await input.fill("Glow Booster Facial Kit,  glow booster ,lk");
+    await input.blur();
+    await expect(input).toHaveValue("Glow Booster Facial Kit, glow booster");
+    await expect.poll(() => saved.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    const posted = saved[saved.length - 1][0];
+    // The list is normalised on blur: "lk" is too short and is dropped.
+    expect(posted.search_keywords).toEqual(["Glow Booster Facial Kit", "glow booster"]);
+    // The website and the platform links are untouched by the new field.
+    expect(posted.tiktok_handle).toBe("https://www.tiktok.com/@blushme.lk");
+
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await input.scrollIntoViewIfNeeded();
+      await shot(page, "step1", "settings-search-keywords");
+    }
+    await assertNoErrors(errors);
   });
 
   test("imports the OLD shape (a domain in profile_url) as a website", async ({ page }) => {
