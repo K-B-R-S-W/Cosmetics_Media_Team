@@ -12,8 +12,23 @@ import {
   adStatTiles,
   adTechnicalRows,
   adWhere,
+  decodeLanguage,
+  formatDuration,
   isUrlValue,
   platformChips,
+  tiktokEngagement,
+  tiktokFootnote,
+  tiktokLinks,
+  tiktokMatchNote,
+  tiktokObjectiveIndustry,
+  tiktokPerformance,
+  tiktokRetention,
+  tiktokSourceLabel,
+  tiktokStatTiles,
+  tiktokStatusLabel,
+  tiktokTechnicalRows,
+  tiktokWhere,
+  truncateText,
   truncateUrl,
 } from "@/lib/adDetails";
 import { useDialogBehaviour } from "./useDialogBehaviour";
@@ -110,12 +125,15 @@ function CopyButton({ value, label = "Copy" }) {
   );
 }
 
-function StatTile({ label, value }) {
+function StatTile({ label, value, title }) {
   return (
-    <div style={{
-      padding: "9px 11px", borderRadius: "10px",
-      background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
-    }}>
+    <div
+      title={title || undefined}
+      style={{
+        padding: "9px 11px", borderRadius: "10px",
+        background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
+      }}
+    >
       <div style={{ fontSize: "9px", fontWeight: "800", letterSpacing: "0.06em", color: "var(--text-muted)", textTransform: "uppercase" }}>
         {label}
       </div>
@@ -148,11 +166,16 @@ function PlatformChip({ chip }) {
 }
 
 /** The hero: poster/image at its natural ratio, a play badge for video, thumbnails. */
-function Hero({ preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex }) {
+function Hero({
+  preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex,
+  videoMode = false, fallbackText, fallbackUrl, fallbackLinkLabel, durationLabel,
+}) {
   const [failed, setFailed] = useState(false);
   const images = preview.imageUrls || [];
   const poster = images[imageIndex] || preview.posterUrl || null;
   const isVideo = preview.kind === "video" || (preview.videoUrls || []).length > 0;
+  const fallbackLink = fallbackUrl || adLibraryUrl;
+  const failedMessage = fallbackText || "Preview expired - open in Ad Library";
 
   return (
     <div style={{ marginBottom: "14px" }}>
@@ -161,7 +184,16 @@ function Hero({ preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex }) {
         borderRadius: "12px", overflow: "hidden", background: "rgba(0,0,0,0.45)",
         border: "1px solid var(--border-subtle)",
       }}>
-        {poster && !failed ? (
+        {videoMode && videoUrl && poster && !failed ? (
+          <video
+            controls
+            preload="none"
+            poster={poster}
+            src={videoUrl}
+            onError={() => setFailed(true)}
+            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", background: "#000" }}
+          />
+        ) : poster && !failed ? (
           <img
             src={poster}
             alt={isVideo ? "Video preview" : "Ad creative"}
@@ -175,25 +207,25 @@ function Hero({ preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex }) {
             background: "linear-gradient(135deg, rgba(56,189,248,0.06), rgba(168,85,247,0.06))",
           }}>
             {isVideo ? <Film size={28} /> : <ImageOff size={28} />}
-            <span style={{ fontSize: "11px", fontWeight: "600" }}>
+            <span style={{ fontSize: "11px", fontWeight: "600", textAlign: "center", padding: "0 14px" }}>
               {failed
-                ? "Preview expired - open in Ad Library"
+                ? failedMessage
                 : (isVideo ? "Video ad - preview unavailable" : "No preview captured")}
             </span>
-            {adLibraryUrl && (
+            {fallbackLink && (
               <a
-                href={adLibraryUrl}
+                href={fallbackLink}
                 target="_blank"
                 rel="noreferrer"
                 style={{ fontSize: "11px", fontWeight: "700", color: "#38bdf8" }}
               >
-                Open in Ad Library
+                {fallbackLinkLabel || "Open in Ad Library"}
               </a>
             )}
           </div>
         )}
 
-        {isVideo && videoUrl && poster && !failed && (
+        {isVideo && videoUrl && poster && !failed && !videoMode && (
           <a
             href={videoUrl}
             target="_blank"
@@ -212,6 +244,16 @@ function Hero({ preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex }) {
               <Play size={22} color="#fff" fill="#fff" />
             </span>
           </a>
+        )}
+
+        {durationLabel && (
+          <span style={{
+            position: "absolute", bottom: "8px", left: "8px",
+            fontSize: "10px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px",
+            background: "rgba(0,0,0,0.72)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)",
+          }}>
+            {durationLabel}
+          </span>
         )}
       </div>
 
@@ -266,6 +308,12 @@ const thumbnailButtonStyle = {
   display: "grid", placeItems: "center", width: "26px", height: "26px", flex: "0 0 auto",
 };
 
+const pillStyle = {
+  fontSize: "11px", fontWeight: "700", padding: "3px 9px", borderRadius: "999px",
+  background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+  color: "var(--text-secondary)",
+};
+
 /** A small titled card used by the body sections. */
 function Card({ title, action, children }) {
   return (
@@ -281,6 +329,46 @@ function Card({ title, action, children }) {
       </div>
       {children}
     </section>
+  );
+}
+
+/** A landing/post link row: domain emphasised, path truncated, copy + open. */
+function LinkRow({ label, url }) {
+  let host = "";
+  let path = String(url || "");
+  try {
+    const parsed = new URL(url);
+    host = parsed.host;
+    path = `${parsed.pathname}${parsed.search}`;
+  } catch (_) {
+    // Keep the raw value when it is not a parseable URL.
+  }
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flexWrap: "wrap" }}>
+      <span style={{
+        fontSize: "10px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase",
+        letterSpacing: "0.05em", minWidth: "72px",
+      }}>
+        {label}
+      </span>
+      <span
+        title={url}
+        style={{ fontSize: "12px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+      >
+        {host && <strong style={{ color: "#7dd3fc" }}>{host}</strong>}
+        <span style={{ color: "var(--text-secondary)" }}>{truncateText(path, 56)}</span>
+      </span>
+      <CopyButton value={url} label="Copy link" />
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Open ${label}`}
+        style={{ color: "#38bdf8", display: "inline-flex" }}
+      >
+        <ExternalLink size={12} />
+      </a>
+    </div>
   );
 }
 
@@ -325,21 +413,65 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
   }, []);
 
   const details = ad?.details || { groups: [], notProvided: [], images: [] };
+  const isTikTok = ad?.platform === "tiktok";
   // P4.2 STEP 4: the API's own preview wins (it already applied the cached poster),
   // then the copy inside the details payload, then a local recomputation.
   const preview = useMemo(
     () => ad?.preview || details.preview || adPreview({}, ad || {}),
     [ad, details],
   );
-  const tiles = useMemo(() => adStatTiles(ad || {}), [ad]);
+  const metaTiles = useMemo(() => adStatTiles(ad || {}), [ad]);
   const chips = useMemo(() => platformChips(ad?.publisherPlatforms || []), [ad]);
   const technical = useMemo(() => adTechnicalRows(details), [details]);
   const where = useMemo(() => adWhere(details), [details]);
   const { cta, landingUrl } = useMemo(() => adCallToAction(ad || {}, details), [ad, details]);
+  // P5.1: the TikTok view model is built from the stored metrics/raw_json, never from
+  // a guess. Missing values are simply absent from the tiles and groups.
+  const tiktokView = useMemo(() => {
+    if (!isTikTok) return null;
+    const data = ad?.tiktok || {};
+    const tiles = [...tiktokStatTiles(ad || {})];
+    for (const item of tiktokEngagement(ad || {})) {
+      tiles.push({
+        label: item.label,
+        value: item.value,
+        title: item.exact ? `${item.exact} ${item.label.toLowerCase()}` : undefined,
+      });
+    }
+    const performance = tiktokPerformance(ad || {});
+    if (performance.ctr) {
+      tiles.push({
+        label: "CTR rank",
+        value: `Top ${performance.ctr.topPercent}% CTR`,
+        title: performance.ctr.rank !== null
+          ? `CTR rank ${performance.ctr.rank} · relative ranking, not actual CTR`
+          : "Relative ranking, not actual CTR",
+      });
+    }
+    if (performance.likesRank !== null) {
+      tiles.push({ label: "Likes rank", value: String(performance.likesRank) });
+    }
+    return {
+      tiles,
+      performance,
+      pills: tiktokObjectiveIndustry(ad || {}),
+      bars: tiktokRetention(ad || {}),
+      places: tiktokWhere(ad || {}),
+      links: tiktokLinks(ad || {}),
+      technical: tiktokTechnicalRows(ad || {}),
+      language: decodeLanguage(data.adLanguage || (data.raw && data.raw.adLanguage)),
+      matchNote: tiktokMatchNote(data.matchMethod),
+      duration: formatDuration(data.durationSeconds),
+    };
+  }, [ad, isTikTok]);
+  const tiles = isTikTok ? (tiktokView?.tiles || []) : metaTiles;
 
   if (!ad) return null;
 
   const isActive = ad.isActive !== false;
+  const tiktokBoosted = ad.source === "tiktok_spark";
+  const tiktokStatus = tiktokStatusLabel(ad.source);
+  const tiktokSource = tiktokSourceLabel(ad.source);
   const adId = String(ad.adArchiveId || ad.id || "");
   const copyAdId = async () => {
     try {
@@ -351,7 +483,15 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
     if (copyTimer.current) clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopiedId(false), 1500);
   };
-  const running = tiles.find((tile) => tile.label === "Running");
+  const running = metaTiles.find((tile) => tile.label === "Running");
+  const placeRows = isTikTok ? (tiktokView?.places || []) : where;
+  const techRows = isTikTok ? (tiktokView?.technical || []) : technical;
+  const footerLink = isTikTok
+    ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+    : details.adLibraryUrl;
+  const footerLabel = isTikTok
+    ? (tiktokBoosted ? "Open on TikTok" : "Open in TikTok Creative Center")
+    : "Open in Ad Library";
 
   // P4.2 STEP 4: render into <body>, so `position: fixed` really means the viewport.
   // Inside .main-content the overlay was confined to the content column (the sidebar was
@@ -378,21 +518,49 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 {ad.competitor || "Ad"}
               </h2>
               <div style={{ display: "flex", alignItems: "center", gap: "7px", marginTop: "6px", flexWrap: "wrap" }}>
-                <span style={{
-                  fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
-                  borderRadius: "999px",
-                  background: isActive ? "rgba(16,185,129,0.15)" : "rgba(107,114,128,0.18)",
-                  color: isActive ? "#10b981" : "#9ca3af",
-                  border: `1px solid ${isActive ? "rgba(16,185,129,0.35)" : "rgba(107,114,128,0.35)"}`,
-                }}>
-                  {isActive ? "Active" : "Stopped"}
-                </span>
-                {running && (
-                  <span style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-secondary)" }}>
-                    {running.value} running
-                  </span>
+                {isTikTok ? (
+                  <>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
+                      borderRadius: "999px",
+                      background: tiktokBoosted ? "rgba(168,85,247,0.16)" : "rgba(56,189,248,0.16)",
+                      color: tiktokBoosted ? "#c084fc" : "#7dd3fc",
+                      border: `1px solid ${tiktokBoosted ? "rgba(168,85,247,0.38)" : "rgba(56,189,248,0.38)"}`,
+                    }}>
+                      {tiktokStatus || "TikTok ad"}
+                    </span>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "999px",
+                      background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}>
+                      {tiktokSource}
+                    </span>
+                    {tiktokView?.matchNote && (
+                      <span style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-muted)" }}>
+                        {tiktokView.matchNote}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
+                      borderRadius: "999px",
+                      background: isActive ? "rgba(16,185,129,0.15)" : "rgba(107,114,128,0.18)",
+                      color: isActive ? "#10b981" : "#9ca3af",
+                      border: `1px solid ${isActive ? "rgba(16,185,129,0.35)" : "rgba(107,114,128,0.35)"}`,
+                    }}>
+                      {isActive ? "Active" : "Stopped"}
+                    </span>
+                    {running && (
+                      <span style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-secondary)" }}>
+                        {running.value} running
+                      </span>
+                    )}
+                    {chips.map((chip) => <PlatformChip key={chip.key} chip={chip} />)}
+                  </>
                 )}
-                {chips.map((chip) => <PlatformChip key={chip.key} chip={chip} />)}
               </div>
             </div>
             <button
@@ -413,22 +581,102 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
           <Hero
             preview={preview}
             videoUrl={(preview.videoUrls || [])[0] || null}
-            adLibraryUrl={details.adLibraryUrl}
+            adLibraryUrl={isTikTok
+              ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+              : details.adLibraryUrl}
             imageIndex={Math.min(imageIndex, Math.max((preview.imageUrls || []).length - 1, 0))}
             onImageIndex={setImageIndex}
+            videoMode={isTikTok}
+            fallbackText={isTikTok ? "Video link expired - open on TikTok" : undefined}
+            fallbackUrl={isTikTok
+              ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+              : undefined}
+            fallbackLinkLabel={isTikTok ? (tiktokBoosted ? "Open on TikTok" : "Open in Creative Center") : undefined}
+            durationLabel={isTikTok ? tiktokView?.duration : null}
           />
+
+          {isTikTok && tiktokBoosted && tiktokView?.links?.postUrl && (
+            <a
+              href={tiktokView.links.postUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex", alignItems: "center", gap: "6px", marginBottom: "14px",
+                padding: "8px 13px", borderRadius: "9px",
+                background: "linear-gradient(135deg, #db2777, #7c3aed)",
+                color: "#fff", fontSize: "12px", fontWeight: "700", textDecoration: "none",
+              }}
+            >
+              Open on TikTok <ExternalLink size={12} />
+            </a>
+          )}
 
           {tiles.length > 0 && (
             <div style={{
               display: "grid", gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`,
-              gap: "8px", marginBottom: "14px",
+              gap: "8px", marginBottom: "10px",
             }}>
-              {tiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={tile.value} />)}
+              {tiles.map((tile) => (
+                <StatTile key={tile.label} label={tile.label} value={tile.value} title={tile.title} />
+              ))}
             </div>
           )}
 
+          {isTikTok && tiktokView?.performance?.ctr && (
+            <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "0 0 12px" }}>
+              CTR is a relative ranking, not actual CTR.
+            </p>
+          )}
+
+          {isTikTok && (tiktokView?.performance?.budgetLevel || tiktokView?.pills?.objective || tiktokView?.pills?.industry) && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
+              {tiktokView.performance?.budgetLevel && (
+                <span style={pillStyle}>Budget tier: {tiktokView.performance.budgetLevel}</span>
+              )}
+              {tiktokView.pills?.objective && (
+                <span style={pillStyle}>Objective: {tiktokView.pills.objective.label}</span>
+              )}
+              {tiktokView.pills?.industry && (
+                <span style={pillStyle}>Industry: {tiktokView.pills.industry.label}</span>
+              )}
+            </div>
+          )}
+
+          {isTikTok && tiktokView?.bars?.length > 0 && (
+            <Card title="Video retention">
+              {tiktokView.bars.map((bar) => (
+                <div key={bar.key} style={{ marginBottom: "9px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-secondary)" }}>
+                    <span>{bar.label}</span>
+                    <span style={{ color: "#fff", fontWeight: "700" }}>{bar.percent}</span>
+                  </div>
+                  <div style={{
+                    height: "6px", marginTop: "4px", borderRadius: "999px", overflow: "hidden",
+                    background: "rgba(255,255,255,0.06)",
+                  }}>
+                    <div style={{
+                      width: `${bar.width}%`, height: "100%",
+                      background: "linear-gradient(90deg, #38bdf8, #a855f7)",
+                    }} />
+                  </div>
+                </div>
+              ))}
+              <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "4px 0 0" }}>
+                Share of viewers still watching at each point.
+              </p>
+            </Card>
+          )}
+
           {ad.adText && (
-            <Card title="Ad copy" action={<CopyButton value={ad.adText} label="Copy AD" />}>
+            <Card
+              title="Ad copy"
+              action={(
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  {isTikTok && tiktokView?.language && <span style={pillStyle}>{tiktokView.language}</span>}
+                  <CopyButton value={ad.adText} label="Copy AD" />
+                </span>
+              )}
+            >
               <p
                 className={`ad-copy-text${showAllText ? "" : " ad-copy-clamped"}`}
                 style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0, whiteSpace: "pre-wrap" }}
@@ -450,7 +698,23 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {(cta || landingUrl) && (
+          {isTikTok && (tiktokView?.links?.landingUrl || tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl) && (
+            <Card title="Links">
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {tiktokView.links.landingUrl && (
+                  <LinkRow label="Landing page" url={tiktokView.links.landingUrl} />
+                )}
+                {tiktokView.links.postUrl && (
+                  <LinkRow label="TikTok post" url={tiktokView.links.postUrl} />
+                )}
+                {tiktokView.links.creativeCenterUrl && (
+                  <LinkRow label="Creative Center" url={tiktokView.links.creativeCenterUrl} />
+                )}
+              </div>
+            </Card>
+          )}
+
+          {!isTikTok && (cta || landingUrl) && (
             <Card title="Call to action and landing link">
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 {cta && (
@@ -486,10 +750,10 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {where.length > 0 && (
+          {placeRows.length > 0 && (
             <Card title="Where it runs">
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                {where.map((row) => (
+                {placeRows.map((row) => (
                   <span
                     key={row.label}
                     style={{
@@ -506,7 +770,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {technical.length > 0 && (
+          {techRows.length > 0 && (
             <section style={{
               borderRadius: "12px", marginBottom: "12px",
               background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)",
@@ -533,11 +797,17 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                   margin: 0, padding: "0 14px 12px", display: "grid",
                   gridTemplateColumns: "minmax(96px, 140px) 1fr", gap: "5px 12px", fontSize: "12px",
                 }}>
-                  {technical.map((row) => (
+                  {techRows.map((row) => (
                     <div key={row.label} style={{ display: "contents" }}>
                       <dt style={{ color: "var(--text-muted)" }}>{row.label}</dt>
-                      <dd style={{ margin: 0, color: "#fff", wordBreak: "break-word" }}>
-                        {row.kind === "url" || isUrlValue(row.value) ? truncateUrl(row.value) : row.value}
+                      <dd style={{
+                        margin: 0, color: "#fff", wordBreak: "break-word",
+                        display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap",
+                      }}>
+                        <span>{row.kind === "url" || isUrlValue(row.value) ? truncateUrl(row.value) : row.value}</span>
+                        {isTikTok && row.copy && (
+                          <CopyButton value={row.full || row.value} label="Copy value" />
+                        )}
                       </dd>
                     </div>
                   ))}
@@ -546,18 +816,22 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </section>
           )}
 
-          <p style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.6, margin: 0 }}>
-            Not provided for Sri Lanka:{" "}
-            {(details.notProvided || []).join(", ") || "spend, reach, impressions, likes, comments, shares"}.
+          <p data-testid="ad-footnote" style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.6, margin: 0 }}>
+            {isTikTok ? tiktokFootnote() : (
+              <>
+                Not provided for Sri Lanka:{" "}
+                {(details.notProvided || []).join(", ") || "spend, reach, impressions, likes, comments, shares"}.
+              </>
+            )}
           </p>
         </div>
 
         <div className="ad-dialog-footer" style={{
           padding: "10px 14px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap",
         }}>
-          {details.adLibraryUrl ? (
+          {footerLink ? (
             <a
-              href={details.adLibraryUrl}
+              href={footerLink}
               target="_blank"
               rel="noreferrer"
               style={{
@@ -566,7 +840,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 color: "#fff", fontSize: "12px", fontWeight: "700", textDecoration: "none",
               }}
             >
-              Open {details.platform === "tiktok" ? "on TikTok" : "in Ad Library"} <ExternalLink size={12} />
+              {footerLabel} <ExternalLink size={12} />
             </a>
           ) : null}
           <button
