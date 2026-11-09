@@ -16,6 +16,8 @@ import {
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
+import DismissibleNotice from "./DismissibleNotice";
+import { dismissKeyFor } from "@/lib/bannerDismissal";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import CompetitorPicker from "./CompetitorPicker";
@@ -492,30 +494,28 @@ export default function CompetitorIntelligencePage() {
           </div>
 
           {staleSync && (
-            <div
-              data-testid="stale-sync-note"
+            <DismissibleNotice
+              kind="stale-sync"
+              testId="stale-sync-note"
+              dismissKey={dismissKeyFor({ finishedAt: lastSync })}
               style={{
-                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
                 background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.45)",
-                color: "#fbbf24", fontSize: "12px",
+                color: "#fbbf24", marginBottom: "16px",
               }}
             >
               No sync for {syncAge} days: the scheduler may not be running.
-            </div>
+            </DismissibleNotice>
           )}
 
           {scan?.results?.length > 0 && !["RUNNING", "QUEUED"].includes(scraperStatus.status) && (
-            <div
-              data-testid="scan-summary"
-              style={{
-                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
-                background: "rgba(56,189,248,0.10)", border: "1px solid rgba(56,189,248,0.35)",
-                color: "#7dd3fc", fontSize: "12px",
-              }}
+            <DismissibleNotice
+              kind="scan"
+              testId="scan-summary"
+              dismissKey={dismissKeyFor({ runId: scan.runId, finishedAt: scan.finishedAt })}
             >
               <strong>{scanSummaryLine(scan.results)}</strong>
               {scan.error ? ` · ${scan.error}` : ""}
-            </div>
+            </DismissibleNotice>
           )}
 
           {/* Feed Filters */}
@@ -883,12 +883,16 @@ export default function CompetitorIntelligencePage() {
           </div>
 
           {checkMessage && (
-            <div style={{
-              marginBottom: "14px", padding: "9px 12px", borderRadius: "8px", fontSize: "12px",
-              background: checkError ? "rgba(239,68,68,0.12)" : "rgba(56,189,248,0.12)",
-              border: `1px solid ${checkError ? "rgba(239,68,68,0.4)" : "rgba(56,189,248,0.4)"}`,
-              color: checkError ? "#fca5a5" : "#7dd3fc",
-            }}>
+            <DismissibleNotice
+              kind="check"
+              testId="check-message"
+              error={checkError}
+              dismissKey={dismissKeyFor({
+                runId: checkRun?.id,
+                finishedAt: checkRun?.finished_at,
+                message: checkMessage,
+              })}
+            >
               {checkMessage}
               {checkProgress.length > 0 && (
                 <ul style={{ margin: "6px 0 0 16px", padding: 0 }}>
@@ -897,7 +901,7 @@ export default function CompetitorIntelligencePage() {
                   ))}
                 </ul>
               )}
-            </div>
+            </DismissibleNotice>
           )}
 
           {/* P5 STEP 3e: one honest line, shown with the TikTok filter. */}
