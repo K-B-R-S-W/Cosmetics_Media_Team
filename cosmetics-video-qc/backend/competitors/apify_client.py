@@ -250,9 +250,52 @@ def _count_or_none(value) -> int | None:
     return number if number >= 0 else None
 
 
+def _http_urls(values) -> list[str]:
+    """Ordered, de-duplicated http(s) URLs from a list of strings/objects."""
+    out: list[str] = []
+    for value in values or []:
+        if isinstance(value, dict):
+            value = value.get("url") or value.get("src") or value.get("uri")
+        text = str(value or "").strip()
+        if text.startswith("http") and text not in out:
+            out.append(text)
+    return out
+
+
+def _caption_hashtags(caption) -> list[str]:
+    return [tag.strip("#") for tag in str(caption or "").split() if tag.startswith("#")]
+
+
 def _normalize_instagram(item: dict, competitor_name: str) -> dict:
     timestamp = item.get("timestamp")
+    type_raw = str(item.get("type") or "")
+    product_type = str(item.get("productType") or "")
+    images = _http_urls(item.get("images") or [])
+    child_images = _http_urls([
+        child.get("displayUrl") for child in (item.get("childPosts") or []) if isinstance(child, dict)
+    ])
+    ordered = images or child_images
+    is_video = type_raw == "Video" or product_type == "clips" or bool(item.get("videoUrl")) or bool(item.get("isVideo"))
+    if type_raw == "Sidecar" or product_type == "carousel_container" or len(ordered) > 1:
+        media_type = "carousel"
+    elif is_video:
+        media_type = "reel"
+    elif type_raw == "Image" or item.get("displayUrl"):
+        media_type = "photo"
+    else:
+        media_type = "post"
+    thumbnail = item.get("displayUrl") or (ordered[0] if ordered else None)
+    media_urls = ordered if media_type in ("carousel", "photo") else []
+    if media_type == "photo" and not media_urls and thumbnail:
+        media_urls = [thumbnail]
     duration = _parse_duration_to_seconds(item.get("videoDuration"))
+    if media_type in ("photo", "carousel", "post"):
+        duration = None
+    caption = str(item.get("caption") or "")
+    tags = [str(tag).strip("#") for tag in (item.get("hashtags") or []) if str(tag).strip("#")]
+    for tag in _caption_hashtags(caption):
+        if tag not in tags:
+            tags.append(tag)
     return {
         "id": str(uuid.uuid4()),
         "platform": "instagram",
@@ -260,18 +303,21 @@ def _normalize_instagram(item: dict, competitor_name: str) -> dict:
         "post_url": item.get("url") or f"https://www.instagram.com/p/{item.get('shortCode', '')}/",
         "post_date": str(timestamp or "")[:10],
         "posted_at": timestamp or None,
-        "content_type": "reel" if item.get("isVideo") else "post",
+        # The classifier owns content_type; the media tile uses media_type.
+        "content_type": None,
+        "media_type": media_type,
+        "thumbnail_url": thumbnail,
+        "media_urls": media_urls,
+        "preview_cache_key": None,
+        "preview_cache_url": None,
         "duration_seconds": duration,
         "views": _count_or_none(_first_present(item, ("videoViewCount", "videoPlayCount", "viewsCount", "playCount"))),
         "likes": _count_or_none(item.get("likesCount")),
         "comments": _count_or_none(item.get("commentsCount")),
         "shares": None,
         "saves": None,
-        "caption": str(item.get("caption") or "")[:500],
-        "hashtags": json.dumps([
-            tag.strip("#") for tag in str(item.get("caption") or "").split()
-            if tag.startswith("#")
-        ]),
+        "caption": caption[:500],
+        "hashtags": json.dumps(tags),
     }
 
 
@@ -291,11 +337,24 @@ def _parse_tiktok_timestamp(item: dict) -> str | None:
 def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
     stats = item.get("stats") or item.get("statistics") or item
     posted_at = _parse_tiktok_timestamp(item)
-    duration = _parse_duration_to_seconds(
-        item.get("videoMeta", {}).get("duration") if isinstance(item.get("videoMeta"), dict) else item.get("duration")
-    )
-    # P5 STEP 2: the actor returns the caption in `text`; `desc` was the wrong field, so
-    # every TikTok caption used to be stored empty.
+    video_meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
+    slides = _http_urls([
+        (entry.get("downloadLink") or entry.get("tiktokLink"))
+        for entry in (item.get("slideshowImageLinks") or [])
+        if isinstance(entry, dict)
+    ])
+    is_slideshow = bool(item.get("isSlideshow"))
+    if is_slideshow:
+        media_type = "carousel" if len(slides) > 1 else "photo"
+        media_urls = slides
+        thumbnail = slides[0] if slides else (video_meta.get("coverUrl") or video_meta.get("originalCoverUrl"))
+        duration = None
+    else:
+        media_type = "reel"
+        media_urls = []
+        thumbnail = video_meta.get("coverUrl") or video_meta.get("originalCoverUrl")
+        duration = _parse_duration_to_seconds(video_meta.get("duration") or item.get("duration"))
+    # P5 STEP 2: the actor returns the caption in `text`; `desc` was the wrong field.
     caption = item.get("text") or item.get("desc") or item.get("title") or ""
     tags = []
     for tag in item.get("hashtags") or item.get("challenges") or item.get("textExtra") or []:
@@ -305,6 +364,9 @@ def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
                 tags.append(str(name))
         elif tag:
             tags.append(str(tag))
+    for tag in _caption_hashtags(caption):
+        if tag not in tags:
+            tags.append(tag)
     return {
         "id": str(uuid.uuid4()),
         "platform": "tiktok",
@@ -312,7 +374,12 @@ def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
         "post_url": item.get("webVideoUrl") or item.get("shareUrl"),
         "post_date": (posted_at or "")[:10],
         "posted_at": posted_at,
-        "content_type": "reel",
+        "content_type": None,
+        "media_type": media_type,
+        "thumbnail_url": thumbnail,
+        "media_urls": media_urls,
+        "preview_cache_key": None,
+        "preview_cache_url": None,
         "duration_seconds": duration,
         "views": _count_or_none(_first_present(stats, ("playCount", "play_count"))),
         "likes": _count_or_none(_first_present(stats, ("diggCount", "digg_count"))),
@@ -342,6 +409,21 @@ def _normalize_youtube(item: dict, competitor_name: str) -> dict:
     title = str(item.get("title") or "")
     desc = str(item.get("description") or item.get("text") or "")
     caption = f"{title}\n{desc}".strip()[:500] if title or desc else ""
+    url_text = str(url or "")
+    is_short = bool(item.get("isShort")) or "/shorts/" in url_text
+    is_stream = (
+        bool(item.get("isLive"))
+        or str(item.get("liveBroadcastContent") or "").lower() == "live"
+        or str(item.get("type") or "").lower() == "stream"
+    )
+    media_type = "short" if is_short else ("stream" if is_stream else "video")
+    thumbnails = item.get("thumbnails") if isinstance(item.get("thumbnails"), dict) else {}
+    thumbnail = (
+        item.get("thumbnailUrl")
+        or item.get("thumbnail")
+        or ((thumbnails.get("high") or {}).get("url") if isinstance(thumbnails.get("high"), dict) else None)
+        or ((thumbnails.get("default") or {}).get("url") if isinstance(thumbnails.get("default"), dict) else None)
+    )
 
     return {
         "id": str(uuid.uuid4()),
@@ -351,6 +433,11 @@ def _normalize_youtube(item: dict, competitor_name: str) -> dict:
         "post_date": str(posted_at or "")[:10] if posted_at else None,
         "posted_at": str(posted_at) if posted_at else None,
         "content_type": None,
+        "media_type": media_type,
+        "thumbnail_url": thumbnail,
+        "media_urls": [],
+        "preview_cache_key": None,
+        "preview_cache_url": None,
         "duration_seconds": duration,
         "views": _count_or_none(_first_present(item, ("viewCount", "views"))),
         "likes": _count_or_none(_first_present(item, ("likesCount", "likes", "likeCount"))),
@@ -390,13 +477,43 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
         or item.get("shareable_url")
         or top_level_url
     )
-    is_reel = bool(
-        item.get("reelUrl")
-        or item.get("topLevelReelUrl")
-        or item.get("playCount")
-        or item.get("videoPlayCount")
-        or duration
+    media = item.get("media") if isinstance(item.get("media"), list) else []
+    media_thumbs = _http_urls([
+        (entry.get("thumbnail") or ((entry.get("thumbnailImage") or {}).get("uri")))
+        for entry in media if isinstance(entry, dict)
+    ])
+    video_obj = item.get("video") if isinstance(item.get("video"), dict) else {}
+    thumbnail = (
+        (media_thumbs[0] if media_thumbs else None)
+        or video_obj.get("first_frame_thumbnail")
+        or item.get("coverUrl")
+        or item.get("image_url")
     )
+    is_video = bool(item.get("isVideo")) or bool(video_obj) or any(
+        str((entry or {}).get("__typename") or "") == "Video" for entry in media if isinstance(entry, dict)
+    )
+    if "/reel/" in str(url or ""):
+        media_type = "reel"
+    elif is_video:
+        media_type = "video"
+    elif len(media_thumbs) > 1:
+        media_type = "carousel"
+    elif media_thumbs or thumbnail:
+        media_type = "photo"
+    else:
+        media_type = "post"
+    media_urls = media_thumbs if media_type in ("photo", "carousel") else []
+    if media_type == "photo" and not media_urls and thumbnail:
+        media_urls = [thumbnail]
+    ms = video_obj.get("playable_duration_in_ms")
+    if ms is None and media:
+        first_media = media[0] if isinstance(media[0], dict) else {}
+        ms = first_media.get("playable_duration_in_ms")
+    if ms is not None:
+        try:
+            duration = max(0, round(int(ms) / 1000))
+        except (TypeError, ValueError):
+            pass
 
     return {
         "id": str(uuid.uuid4()),
@@ -405,23 +522,26 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
         "post_url": url,
         "post_date": (posted_at or "")[:10],
         "posted_at": posted_at,
-        "content_type": "reel" if is_reel else "post",
+        "content_type": None,
+        "media_type": media_type,
+        "thumbnail_url": thumbnail,
+        "media_urls": media_urls,
+        "preview_cache_key": None,
+        "preview_cache_url": None,
         "duration_seconds": duration,
         "views": _count_or_none(_first_present(item, (
+            "viewsCount", "videoPostViewCount", "playCountRounded", "play_count_reduced",
             "playCount", "viewCount", "views", "videoPlayCount",
-            "videoPostViewCount", "viewsCount", "playCountRounded", "play_count_reduced",
         ))),
         "likes": _count_or_none(_first_present(item, (
-            "likesCount", "likes", "reactions", "reactionsCount",
-            "reactionLikeCount", "topReactionsCount",
+            "likes", "reactionLikeCount", "likesCount", "reactions", "reactionsCount",
+            "topReactionsCount",
         ))),
-        "comments": _count_or_none(_first_present(item, ("commentsCount", "comments"))),
-        "shares": _count_or_none(_first_present(item, ("sharesCount", "shares"))),
+        "comments": _count_or_none(_first_present(item, ("comments", "commentsCount"))),
+        "shares": _count_or_none(_first_present(item, ("shares", "sharesCount"))),
         "saves": None,
         "caption": text[:500],
-        "hashtags": json.dumps([
-            tag.strip("#") for tag in text.split() if tag.startswith("#")
-        ]),
+        "hashtags": json.dumps(_caption_hashtags(text)),
     }
 
 
@@ -809,12 +929,14 @@ def fetch_competitor_posts(
             "resultsLimit": n,
         }
         try:
-            items = _call_actor_with_failover("facebook", APIFY_ACTORS["facebook"], run_input)
-            if not items:
-                raise ValueError("Reels scraper returned 0 items, trying Posts scraper")
-        except Exception as primary_err:
-            print(f"  [Facebook Reels] Primary actor failed ({primary_err}), falling back to Posts scraper...")
+            # P7 STEP 1: the Posts actor is the one that returns the caption, likes,
+            # comments and shares for reels; the Reels actor only returns views/cover.
             items = _call_actor_with_failover("facebook", APIFY_ACTORS["facebook_fallback"], run_input)
+            if not items:
+                raise ValueError("Posts scraper returned 0 items, trying Reels scraper")
+        except Exception as primary_err:
+            print(f"  [Facebook Posts] Primary actor failed ({primary_err}), falling back to Reels scraper...")
+            items = _call_actor_with_failover("facebook", APIFY_ACTORS["facebook"], run_input)
         for item in items[:n]:
             try:
                 if _is_provider_error(item):

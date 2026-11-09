@@ -45,7 +45,8 @@ def test_apify_instagram_normalization():
     norm = _normalize_instagram(sample_raw, competitor_name="competitor_a")
     assert norm["platform"] == "instagram"
     assert norm["competitor_name"] == "competitor_a"
-    assert norm["content_type"] == "reel"
+    assert norm["media_type"] == "reel"
+    assert norm["content_type"] is None
     assert norm["views"] == 45000
     assert norm["likes"] == 1200
     assert norm["post_date"] == "2026-09-10"

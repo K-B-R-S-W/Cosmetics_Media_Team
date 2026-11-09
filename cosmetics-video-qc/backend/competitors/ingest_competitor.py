@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from db.client import get_db
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
 from competitors.apify_client import _count_or_none
+from competitors.preview_cache import cache_post_thumbnail
 from worker.identity import make_worker_id
 
 logger = logging.getLogger("competitors.ingest")
@@ -78,25 +79,85 @@ def _clean_timestamp(value) -> str | None:
     return raw or None
 
 
-def _existing_post_urls(db, urls: list[str]) -> set[str]:
-    """The post URLs already stored, in chunks, so a re-scan never duplicates a row."""
-    existing: set[str] = set()
+def _existing_posts(db, urls: list[str]) -> dict[str, dict]:
+    """The stored rows for these URLs, in chunks, so a re-scan can fill empty values."""
+    existing: dict[str, dict] = {}
+    columns = (
+        "id,post_url,thumbnail_url,media_urls,media_type,preview_cache_key,preview_cache_url,"
+        "caption,likes,comments,shares,views,saves,duration_seconds,content_type,"
+        "product_category,hashtags"
+    )
     for start in range(0, len(urls), 100):
         chunk = urls[start:start + 100]
         try:
             rows = (
                 db.table("competitor_posts")
-                .select("post_url")
+                .select(columns)
                 .in_("post_url", chunk)
                 .execute()
                 .data
                 or []
             )
-            existing.update(str(row.get("post_url")) for row in rows if row.get("post_url"))
         except Exception:
-            # A read failure must not block a scan; the caller still gets its write path.
-            logger.exception("Could not check existing post URLs", extra={"stage": "insert_posts"})
+            # Safe fallback for a database that has not received the additive P7 columns.
+            logger.exception("Could not read the full existing post row", extra={"stage": "insert_posts"})
+            try:
+                rows = (
+                    db.table("competitor_posts")
+                    .select("id,post_url,caption,likes,comments,shares")
+                    .in_("post_url", chunk)
+                    .execute()
+                    .data
+                    or []
+                )
+            except Exception:
+                logger.exception("Could not check existing post URLs", extra={"stage": "insert_posts"})
+                continue
+        for row in rows:
+            if row.get("post_url"):
+                existing[str(row["post_url"])] = row
     return existing
+
+
+def _empty_value(value) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str) and not value.strip():
+        return True
+    if isinstance(value, (list, dict)) and not value:
+        return True
+    if isinstance(value, (int, float)) and value == 0:
+        return True
+    return False
+
+
+def _merge_existing_post(db, existing: dict, post: dict, post_url: str) -> bool:
+    """Fill ONLY empty fields on an existing row; never overwrite a non-empty value."""
+    patch = {}
+    for field in ("thumbnail_url", "media_type", "preview_cache_key", "preview_cache_url"):
+        if _empty_value(existing.get(field)) and not _empty_value(post.get(field)):
+            patch[field] = post.get(field)
+    if _empty_value(existing.get("media_urls")) and not _empty_value(post.get("media_urls")):
+        patch["media_urls"] = post.get("media_urls")
+    if _empty_value(existing.get("caption")) and not _empty_value(post.get("caption")):
+        patch["caption"] = post.get("caption")
+    for field in ("likes", "comments", "shares", "views", "saves", "duration_seconds"):
+        if _empty_value(existing.get(field)) and post.get(field) is not None:
+            patch[field] = post.get(field)
+    for field in ("content_type", "product_category"):
+        if _empty_value(existing.get(field)) and not _empty_value(post.get(field)):
+            patch[field] = post.get(field)
+    if _empty_value(existing.get("hashtags")) and not _empty_value(post.get("hashtags")):
+        patch["hashtags"] = _normalize_hashtags(post.get("hashtags"))
+    if _empty_value(existing.get("preview_cache_key")) and post.get("thumbnail_url"):
+        cached = cache_post_thumbnail({**post, "post_url": post_url})
+        if cached.get("preview_cache_key"):
+            patch["preview_cache_key"] = cached["preview_cache_key"]
+            patch["preview_cache_url"] = cached.get("preview_cache_url")
+    if not patch:
+        return False
+    db.table("competitor_posts").update(patch).eq("id", existing["id"]).execute()
+    return True
 
 
 def _insert_posts(posts: list[dict]) -> int:
@@ -107,7 +168,7 @@ def _insert_posts(posts: list[dict]) -> int:
     failures = []
     skipped = 0
     urls = [str(p.get("post_url") or "").strip() for p in posts if str(p.get("post_url") or "").strip()]
-    existing_urls = _existing_post_urls(db, list(dict.fromkeys(urls)))
+    existing_posts = _existing_posts(db, list(dict.fromkeys(urls)))
     for p in posts:
         post_id = p.get("id") or str(uuid.uuid4())
         post_url = str(p.get("post_url") or "").strip()
@@ -118,10 +179,15 @@ def _insert_posts(posts: list[dict]) -> int:
                 extra={"post_id": str(post_id), "platform": p.get("platform", "unknown"), "stage": "insert_posts"},
             )
             continue
-        if post_url in existing_urls:
-            # P6 STEP 4: a re-scan skips a post that is already stored; it never rewrites it.
+        existing = existing_posts.get(post_url)
+        if existing:
+            try:
+                _merge_existing_post(db, existing, p, post_url)
+            except Exception:
+                logger.exception("Competitor post merge failed", extra={"post_url": post_url, "stage": "insert_posts"})
             skipped += 1
             continue
+        cached = cache_post_thumbnail({**p, "post_url": post_url})
         rec = {
             "id": str(post_id),
             "platform": p.get("platform", "unknown"),
@@ -130,6 +196,11 @@ def _insert_posts(posts: list[dict]) -> int:
             "post_date": _clean_date(p.get("post_date")),
             "posted_at": _clean_timestamp(p.get("posted_at")),
             "content_type": p.get("content_type"),
+            "media_type": p.get("media_type"),
+            "thumbnail_url": p.get("thumbnail_url"),
+            "media_urls": p.get("media_urls") or [],
+            "preview_cache_key": cached.get("preview_cache_key"),
+            "preview_cache_url": cached.get("preview_cache_url"),
             "duration_seconds": p.get("duration_seconds"),
             "product_category": p.get("product_category"),
             "caption": p.get("caption") or "",
@@ -150,7 +221,7 @@ def _insert_posts(posts: list[dict]) -> int:
     if failures:
         raise PartialWriteError("insert_posts", count, failures)
     if skipped:
-        logger.info("Competitor ingest skipped non-post items", extra={"skipped": skipped, "stage": "insert_posts"})
+        logger.info("Competitor ingest skipped or merged existing items", extra={"skipped": skipped, "stage": "insert_posts"})
     return count
 
 def _insert_ads(ads: list[dict]) -> int:

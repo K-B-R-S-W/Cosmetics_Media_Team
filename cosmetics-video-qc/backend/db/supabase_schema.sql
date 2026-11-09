@@ -340,6 +340,11 @@ CREATE TABLE IF NOT EXISTS competitor_posts (
     duration_seconds INTEGER,
     caption TEXT,
     hashtags JSONB DEFAULT '[]'::jsonb,
+    thumbnail_url TEXT,
+    media_urls JSONB DEFAULT '[]'::jsonb,
+    media_type TEXT,
+    preview_cache_key TEXT,
+    preview_cache_url TEXT,
     views BIGINT DEFAULT 0,
     likes BIGINT DEFAULT 0,
     comments BIGINT DEFAULT 0,
@@ -1157,5 +1162,17 @@ ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_compet
 -- the error text, so the Organic Feed can explain an empty tab instead of guessing.
 -- Additive and idempotent; older runs keep NULL ("no per-target detail recorded").
 ALTER TABLE scraper_runs ADD COLUMN IF NOT EXISTS details JSONB;
+
+-- ------------------------------------------------------------------------------
+-- 21. Post media (P7 STEP 1)
+-- ------------------------------------------------------------------------------
+-- Additive and idempotent: the media tile needs a durable thumbnail, the ordered
+-- carousel images and the media type. Existing rows keep NULL/[] until a scan or
+-- `python -m db.backfill_post_media --apply` fills the empty values.
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_urls JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_type TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_key TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_url TEXT;
 
 COMMIT;
