@@ -38,6 +38,11 @@ import {
   tiktokLinks,
   tiktokTechnicalRows,
   tiktokCardStats,
+  googleSourceLabel,
+  googleFormatLabel,
+  googleStatusLabel,
+  googleFootnote,
+  googleTechnicalRows,
 } from "../src/lib/adDetails.js";
 
 const RAW = {
@@ -593,4 +598,107 @@ test("P5.1 the card stats line only includes present values", () => {
     ["likes", "0"],
   ]);
   assert.deepEqual(tiktokCardStats({}), []);
+});
+
+// ---------------------------------------------------------------- P8 Google ---
+
+const GOOGLE_AD = {
+  platform: "google",
+  source: "google_ads_transparency",
+  adArchiveId: "CR10244899032904237057",
+  adFormat: "video",
+  surface: "youtube",
+  headline: "Visit Our Store",
+  description: "Premium Ayurveda beauty",
+  landingUrl: "https://spaceylon.com/festive",
+  adDetailUrl: "https://adstransparency.google.com/advertiser/AR1/creative/CR1?region=LK",
+  youtubeVideoId: "8fU7PxWSE3I",
+  youtubeDurationSeconds: 17,
+  imageUrls: ["https://i.ytimg.com/vi/8fU7PxWSE3I/hqdefault.jpg"],
+  advertiserId: "AR1",
+  advertiserName: "Spa Ceylon Ayurveda (PVT) Ltd",
+  regions: ["LK"],
+  firstShown: "2025-02-18",
+  lastShown: "2026-11-09",
+  variationsCount: 4,
+  matchMethod: "landing_domain=spaceylon.com",
+  google: {
+    metrics: {
+      days_shown: 599,
+      is_verified: true,
+      preview_url: "https://displayads-formats.googleusercontent.com/preview.js",
+      preview_cache_key: "competitor-posts/previews/google.jpg",
+    },
+    raw: {
+      advertiserId: "AR1",
+      advertiserName: "Spa Ceylon Ayurveda (PVT) Ltd",
+      creativeId: "CR10244899032904237057",
+      adFormat: "Video",
+      firstShown: "2025-02-18",
+      lastShown: "2026-11-09",
+      daysShown: 599,
+      landingDomain: "spaceylon.com",
+      adUrl: "https://adstransparency.google.com/advertiser/AR1/creative/CR1?region=LK",
+      headline: "Visit Our Store",
+      body: "Premium Ayurveda beauty",
+      callToAction: null,
+      destinationUrl: null,
+      mediaUrls: [],
+      imageUrl: null,
+      platform: "YOUTUBE",
+      region: "LK",
+      shownCountries: ["LK"],
+      isVerified: true,
+      previewUrl: "https://displayads-formats.googleusercontent.com/preview.js",
+      impressionsMin: null,
+      impressionsMax: null,
+      variationsCount: 4,
+      video_detail: { videoUrl: "https://www.youtube.com/watch?v=8fU7PxWSE3I", videoDuration: "0:17" },
+    },
+  },
+};
+
+test("P8 Google labels, format, status and footnote", () => {
+  assert.equal(googleSourceLabel({ surface: "search" }), "Google Search ad");
+  assert.equal(googleSourceLabel({ surface: "display" }), "Google Display ad");
+  assert.equal(googleSourceLabel({ surface: "youtube" }), "YouTube ad");
+  assert.equal(googleSourceLabel({ adFormat: "video" }), "YouTube ad");
+  assert.equal(googleFormatLabel({ adFormat: "text" }), "Text");
+  assert.equal(googleFormatLabel({ adFormat: "image" }), "Image");
+  assert.equal(googleFormatLabel({ adFormat: "video" }), "Video");
+  assert.match(googleStatusLabel({ lastShown: "2026-11-09" }), /^Last shown 9 Nov 2026$/);
+  assert.equal(googleStatusLabel({}), "Google ad");
+  assert.equal(googleFootnote(), "Google does not publish spend or impressions for Sri Lanka.");
+});
+
+test("P8 Google technical rows reach every stored field and skip impressions", () => {
+  const rows = googleTechnicalRows(GOOGLE_AD);
+  const labels = rows.map((row) => row.label);
+  for (const label of [
+    "Ad id", "Advertiser id", "Advertiser name", "Headline", "Description", "Format",
+    "Surface", "Landing page", "YouTube video id", "YouTube duration (s)", "Image URLs",
+    "Regions", "First shown", "Last shown", "Variations", "Match method",
+    "Transparency Center", "Days shown", "Verified advertiser", "Preview URL",
+    "Platform", "Region", "Shown countries", "Video detail",
+  ]) {
+    assert.ok(labels.includes(label), `${label} should be in Technical details`);
+  }
+  assert.equal(labels.some((label) => /impression|spend|reach/i.test(label)), false);
+  assert.equal(rows.find((row) => row.label === "Transparency Center").copy, true);
+  assert.equal(rows.find((row) => row.label === "Video detail").copy, true);
+});
+
+test("P8 Google no-media ad still has a technical row set", () => {
+  const rows = googleTechnicalRows({
+    adArchiveId: "CR2",
+    adFormat: "text",
+    surface: "search",
+    headline: "Text only",
+    description: "No image",
+    landingUrl: "https://janet.lk",
+    google: { metrics: {}, raw: { creativeId: "CR2", adFormat: "Text", landingDomain: "janet.lk" } },
+  });
+  assert.ok(rows.some((row) => row.label === "Headline" && row.value === "Text only"));
+  assert.ok(rows.some((row) => row.label === "Landing page"));
+  assert.equal(rows.some((row) => row.label === "YouTube video id"), false);
 });

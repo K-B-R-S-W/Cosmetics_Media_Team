@@ -12,7 +12,13 @@ import {
   adTechnicalRows,
   adWhere,
   decodeLanguage,
+  formatAdDate,
   formatDuration,
+  googleFootnote,
+  googleFormatLabel,
+  googleSourceLabel,
+  googleStatusLabel,
+  googleTechnicalRows,
   isUrlValue,
   platformChips,
   tiktokEngagement,
@@ -86,6 +92,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
 
   const details = ad?.details || { groups: [], notProvided: [], images: [] };
   const isTikTok = ad?.platform === "tiktok";
+  const isGoogle = ad?.platform === "google";
   // P4.2 STEP 4: the API's own preview wins (it already applied the cached poster),
   // then the copy inside the details payload, then a local recomputation.
   const preview = useMemo(
@@ -137,6 +144,23 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
     };
   }, [ad, isTikTok]);
   const tiles = isTikTok ? (tiktokView?.tiles || []) : metaTiles;
+  const googleTiles = useMemo(() => {
+    if (!isGoogle) return [];
+    const rows = [];
+    if (ad?.firstShown) rows.push({ label: "First shown", value: formatAdDate(ad.firstShown) });
+    if (ad?.lastShown) rows.push({ label: "Last shown", value: formatAdDate(ad.lastShown) });
+    if (ad?.variationsCount !== null && ad?.variationsCount !== undefined) {
+      rows.push({ label: "Variations", value: String(ad.variationsCount) });
+    }
+    if (Array.isArray(ad?.regions) && ad.regions.length) {
+      rows.push({ label: "Regions", value: ad.regions.join(", ") });
+    }
+    return rows;
+  }, [ad, isGoogle]);
+  const activeTiles = isGoogle ? googleTiles : tiles;
+  const adCopyText = isGoogle
+    ? [ad?.headline, ad?.description].filter(Boolean).join("\n\n")
+    : (ad?.adText || "");
 
   if (!ad) return null;
 
@@ -157,13 +181,19 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
   };
   const running = metaTiles.find((tile) => tile.label === "Running");
   const placeRows = isTikTok ? (tiktokView?.places || []) : where;
-  const techRows = isTikTok ? (tiktokView?.technical || []) : technical;
-  const footerLink = isTikTok
-    ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
-    : details.adLibraryUrl;
-  const footerLabel = isTikTok
-    ? (tiktokBoosted ? "Open on TikTok" : "Open in TikTok Creative Center")
-    : "Open in Ad Library";
+  const techRows = isGoogle
+    ? googleTechnicalRows(ad || {})
+    : (isTikTok ? (tiktokView?.technical || []) : technical);
+  const footerLink = isGoogle
+    ? (ad?.adDetailUrl || null)
+    : (isTikTok
+      ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+      : details.adLibraryUrl);
+  const footerLabel = isGoogle
+    ? "Open in Ads Transparency Center"
+    : (isTikTok
+      ? (tiktokBoosted ? "Open on TikTok" : "Open in TikTok Creative Center")
+      : "Open in Ad Library");
 
   // P4.2 STEP 4: render into <body>, so `position: fixed` really means the viewport.
   // Inside .main-content the overlay was confined to the content column (the sidebar was
@@ -190,7 +220,30 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 {ad.competitor || "Ad"}
               </h2>
               <div style={{ display: "flex", alignItems: "center", gap: "7px", marginTop: "6px", flexWrap: "wrap" }}>
-                {isTikTok ? (
+                {isGoogle ? (
+                  <>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
+                      borderRadius: "999px",
+                      background: "rgba(168,85,247,0.16)", color: "#c084fc",
+                      border: "1px solid rgba(168,85,247,0.38)",
+                    }}>
+                      {googleStatusLabel(ad)}
+                    </span>
+                    <span style={{
+                      fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "999px",
+                      background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}>
+                      {googleSourceLabel(ad)}
+                    </span>
+                    {ad.matchMethod && (
+                      <span style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-muted)" }}>
+                        {`Matched by ${ad.matchMethod.replace("=", " ")}`}
+                      </span>
+                    )}
+                  </>
+                ) : isTikTok ? (
                   <>
                     <span style={{
                       fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
@@ -250,23 +303,61 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
         </div>
 
         <div className="ad-dialog-body">
-          <Hero
-            preview={preview}
-            videoUrl={(preview.videoUrls || [])[0] || null}
-            adLibraryUrl={isTikTok
-              ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
-              : details.adLibraryUrl}
-            imageIndex={Math.min(imageIndex, Math.max((preview.imageUrls || []).length - 1, 0))}
-            onImageIndex={setImageIndex}
-            videoMode={isTikTok}
-            fallbackUrl={isTikTok
-              ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
-              : undefined}
-            fallbackLinkLabel={isTikTok ? (tiktokBoosted ? "Open on TikTok" : "Open in Creative Center") : undefined}
-            failureText={isTikTok ? "Video ad" : undefined}
-            videoUnavailableText={isTikTok ? "Video ad" : undefined}
-            durationLabel={isTikTok ? tiktokView?.duration : null}
-          />
+          {isGoogle && (ad.surface === "search" || !preview.posterUrl) ? (
+            <div style={{
+              padding: "18px", marginBottom: "14px", borderRadius: "12px",
+              background: "linear-gradient(135deg, rgba(56,189,248,0.09), rgba(168,85,247,0.09))",
+              border: "1px solid var(--border-subtle)",
+            }}>
+              <span style={pillStyle}>{googleSourceLabel(ad)}</span>
+              <h3 style={{ fontSize: "17px", fontWeight: "800", color: "#fff", margin: "10px 0 6px" }}>
+                {ad.headline || ad.adText || "Google ad"}
+              </h3>
+              {ad.description && (
+                <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, margin: 0 }}>
+                  {ad.description}
+                </p>
+              )}
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
+                {ad.landingUrl && (
+                  <a href={ad.landingUrl} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", fontSize: "12px", fontWeight: "700" }}>
+                    {ad.landingUrl.replace(/^https?:\/\//, "").split("/")[0]}
+                  </a>
+                )}
+                {ad.youtubeVideoId && (
+                  <a href={`https://www.youtube.com/watch?v=${ad.youtubeVideoId}`} target="_blank" rel="noreferrer" style={{ color: "#f472b6", fontSize: "12px", fontWeight: "700" }}>
+                    Open on YouTube
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <Hero
+              preview={preview}
+              videoUrl={(preview.videoUrls || [])[0] || null}
+              adLibraryUrl={isGoogle
+                ? ad.adDetailUrl
+                : (isTikTok
+                  ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+                  : details.adLibraryUrl)}
+              imageIndex={Math.min(imageIndex, Math.max((preview.imageUrls || []).length - 1, 0))}
+              onImageIndex={setImageIndex}
+              videoMode={isTikTok}
+              fallbackUrl={isGoogle
+                ? ad.adDetailUrl
+                : (isTikTok
+                  ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
+                  : undefined)}
+              fallbackLinkLabel={isGoogle
+                ? "Open in Ads Transparency Center"
+                : (isTikTok ? (tiktokBoosted ? "Open on TikTok" : "Open in Creative Center") : undefined)}
+              failureText={isGoogle ? "Image unavailable" : (isTikTok ? "Video ad" : undefined)}
+              videoUnavailableText={isGoogle ? "YouTube ad" : (isTikTok ? "Video ad" : undefined)}
+              durationLabel={isGoogle
+                ? (ad.youtubeDurationSeconds ? formatDuration(ad.youtubeDurationSeconds) : null)
+                : (isTikTok ? tiktokView?.duration : null)}
+            />
+          )}
 
           {isTikTok && tiktokBoosted && tiktokView?.links?.postUrl && (
             <a
@@ -284,12 +375,12 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </a>
           )}
 
-          {tiles.length > 0 && (
+          {activeTiles.length > 0 && (
             <div style={{
-              display: "grid", gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`,
+              display: "grid", gridTemplateColumns: `repeat(${Math.min(activeTiles.length, 4)}, minmax(0, 1fr))`,
               gap: "8px", marginBottom: "10px",
             }}>
-              {tiles.map((tile) => (
+              {activeTiles.map((tile) => (
                 <StatTile key={tile.label} label={tile.label} value={tile.value} title={tile.title} />
               ))}
             </div>
@@ -340,13 +431,14 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {ad.adText && (
+          {adCopyText && (
             <Card
               title="Ad copy"
               action={(
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                   {isTikTok && tiktokView?.language && <span style={pillStyle}>{tiktokView.language}</span>}
-                  <CopyButton value={ad.adText} label="Copy AD" />
+                  {isGoogle && <span style={pillStyle}>{googleFormatLabel(ad)}</span>}
+                  <CopyButton value={adCopyText} label="Copy AD" />
                 </span>
               )}
             >
@@ -354,9 +446,9 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 className={`ad-copy-text${showAllText ? "" : " ad-copy-clamped"}`}
                 style={{ fontSize: "13px", color: "var(--text-secondary)", margin: 0, whiteSpace: "pre-wrap" }}
               >
-                {ad.adText}
+                {adCopyText}
               </p>
-              {ad.adText.length > 220 && (
+              {adCopyText.length > 220 && (
                 <button
                   type="button"
                   onClick={() => setShowAllText((value) => !value)}
@@ -387,7 +479,13 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {!isTikTok && (cta || landingUrl) && (
+          {isGoogle && ad.landingUrl && (
+            <Card title="Landing page">
+              <LinkRow label="Landing page" url={ad.landingUrl} />
+            </Card>
+          )}
+
+          {!isTikTok && !isGoogle && (cta || landingUrl) && (
             <Card title="Call to action and landing link">
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 {cta && (
@@ -423,7 +521,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             </Card>
           )}
 
-          {placeRows.length > 0 && (
+          {!isGoogle && placeRows.length > 0 && (
             <Card title="Where it runs">
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {placeRows.map((row) => (
@@ -478,7 +576,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                         display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap",
                       }}>
                         <span>{row.kind === "url" || isUrlValue(row.value) ? truncateUrl(row.value) : row.value}</span>
-                        {isTikTok && row.copy && (
+                        {(isTikTok || isGoogle) && row.copy && (
                           <CopyButton value={row.full || row.value} label="Copy value" />
                         )}
                       </dd>
@@ -490,7 +588,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
           )}
 
           <p data-testid="ad-footnote" style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.6, margin: 0 }}>
-            {isTikTok ? tiktokFootnote() : (
+            {isGoogle ? googleFootnote() : isTikTok ? tiktokFootnote() : (
               <>
                 Not provided for Sri Lanka:{" "}
                 {(details.notProvided || []).join(", ") || "spend, reach, impressions, likes, comments, shares"}.

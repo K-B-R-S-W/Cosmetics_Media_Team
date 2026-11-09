@@ -143,6 +143,18 @@ export async function GET(request) {
       const raw = r.raw_json && typeof r.raw_json === "object" ? r.raw_json : {};
       const metrics = r.metrics && typeof r.metrics === "object" ? r.metrics : {};
       const isTikTok = r.platform === "tiktok";
+      const isGoogle = r.platform === "google";
+      const googleImageUrls = Array.isArray(r.image_urls) ? r.image_urls : [];
+      const youtubeId = r.youtube_video_id || null;
+      const googlePoster = youtubeId
+        ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`
+        : (googleImageUrls[0] || null);
+      const previewForAd = isGoogle ? {
+        kind: youtubeId ? "video" : (googlePoster ? "image" : "none"),
+        posterUrl: googlePoster,
+        imageUrls: youtubeId ? [googlePoster] : googleImageUrls,
+        videoUrls: youtubeId ? [`https://www.youtube.com/watch?v=${youtubeId}`] : [],
+      } : preview;
       // P5.1: the TikTok dialog/card needs the stored metrics and raw payload; the
       // Meta-shaped `details` groups do not carry them, so they used to be dropped here.
       const tiktok = isTikTok ? {
@@ -207,8 +219,23 @@ export async function GET(request) {
         // P4.2 STEP 2c: the cached poster (our storage) wins over the live Meta URL,
         // because a Meta CDN link expires.
         previewCacheUrl,
-        preview,
+        preview: previewForAd,
         tiktok,
+        headline: r.headline || null,
+        description: r.description || null,
+        landingUrl: r.landing_url || null,
+        youtubeVideoId: youtubeId,
+        youtubeDurationSeconds: r.youtube_duration_seconds ?? null,
+        imageUrls: googleImageUrls,
+        advertiserId: r.advertiser_id || null,
+        advertiserName: r.advertiser_name || null,
+        regions: r.regions || [],
+        firstShown: r.first_shown || null,
+        lastShown: r.last_shown || null,
+        variationsCount: r.variations_count ?? null,
+        surface: r.surface || null,
+        matchMethod: r.match_method || null,
+        google: isGoogle ? { metrics, raw } : null,
         // P4.1 A2 follow-up: every non-empty stored field, grouped for the dialog.
         details: {
           ...buildAdDetails(r.raw_json || {}, {
@@ -226,7 +253,7 @@ export async function GET(request) {
             creativeUrls: r.creative_urls || [],
             previewCacheUrl,
           }),
-          preview,
+          preview: previewForAd,
         },
       };
     }));

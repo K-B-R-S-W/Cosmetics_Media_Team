@@ -915,3 +915,101 @@ export function tiktokCardStats(ad = {}) {
   return stats;
 }
 
+
+// ---------------------------------------------------------------- P8 Google ---
+
+/** "Google Search ad" / "Google Display ad" / "YouTube ad". */
+export function googleSourceLabel(ad = {}) {
+  const surface = String(ad.surface || "").toLowerCase();
+  if (surface === "youtube") return "YouTube ad";
+  if (surface === "search") return "Google Search ad";
+  if (surface === "display") return "Google Display ad";
+  const format = String(ad.adFormat || "").toLowerCase();
+  if (format === "video") return "YouTube ad";
+  if (format === "text") return "Google Search ad";
+  return "Google Display ad";
+}
+
+export function googleFormatLabel(ad = {}) {
+  const format = String(ad.adFormat || "").toLowerCase();
+  if (format === "text") return "Text";
+  if (format === "image") return "Image";
+  if (format === "video") return "Video";
+  return format ? format[0].toUpperCase() + format.slice(1) : "Ad";
+}
+
+export function googleStatusLabel(ad = {}) {
+  const date = formatAdDate(ad.lastShown || ad.endDate);
+  return date ? `Last shown ${date}` : "Google ad";
+}
+
+export function googleFootnote() {
+  return "Google does not publish spend or impressions for Sri Lanka.";
+}
+
+/** Every non-empty Google field, as readable Technical-details rows. */
+export function googleTechnicalRows(ad = {}) {
+  const google = ad.google && typeof ad.google === "object" ? ad.google : {};
+  const metrics = google.metrics && typeof google.metrics === "object" ? google.metrics : {};
+  const raw = google.raw && typeof google.raw === "object" ? google.raw : {};
+  const rows = [];
+  const seen = new Set();
+  const add = (label, value, kind = "text") => {
+    const full = technicalValue(value);
+    if (full === null) return;
+    if (/impression|spend|reach/i.test(label)) return;
+    let finalLabel = label;
+    if (seen.has(finalLabel)) finalLabel = `${label} (raw)`;
+    let counter = 2;
+    while (seen.has(finalLabel)) {
+      finalLabel = `${label} (raw ${counter})`;
+      counter += 1;
+    }
+    seen.add(finalLabel);
+    const isUrl = kind === "url" || isHttp(full);
+    rows.push({
+      label: finalLabel,
+      value: isUrl ? truncateUrl(full) : truncateText(full, 120),
+      full,
+      kind: isUrl ? "url" : "text",
+      copy: isUrl || full.length > 40,
+    });
+  };
+
+  add("Ad id", ad.adArchiveId);
+  add("Advertiser id", ad.advertiserId || raw.advertiserId);
+  add("Advertiser name", ad.advertiserName || raw.advertiserName);
+  add("Headline", ad.headline || raw.headline);
+  add("Description", ad.description || raw.description || raw.body || raw.adText);
+  add("Format", googleFormatLabel(ad));
+  add("Surface", ad.surface || raw.platform);
+  add("Landing page", ad.landingUrl || raw.destinationUrl || raw.landingDomain, "url");
+  add("YouTube video id", ad.youtubeVideoId || raw.youtubeVideoId);
+  add("YouTube duration (s)", ad.youtubeDurationSeconds ?? raw.youtubeDuration);
+  add("Image URLs", Array.isArray(ad.imageUrls) && ad.imageUrls.length ? ad.imageUrls.join(", ") : raw.mediaUrls, "url");
+  add("Regions", Array.isArray(ad.regions) && ad.regions.length ? ad.regions.join(", ") : raw.shownCountries);
+  add("First shown", ad.firstShown || raw.firstShown);
+  add("Last shown", ad.lastShown || raw.lastShown);
+  add("Variations", ad.variationsCount ?? raw.variationsCount);
+  add("Match method", ad.matchMethod || raw.matchMethod);
+  add("Transparency Center", ad.adDetailUrl, "url");
+  add("Days shown", raw.daysShown);
+  add("Verified advertiser", raw.isVerified);
+  add("Preview URL", raw.previewUrl, "url");
+  add("Media URLs", raw.mediaUrls, "url");
+  add("Call to action", raw.callToAction);
+  add("Destination URL", raw.destinationUrl, "url");
+  add("Platform", raw.platform);
+  add("Region", raw.region);
+  add("Shown countries", raw.shownCountries);
+  add("Video detail", raw.video_detail);
+  for (const [key, value] of Object.entries(metrics)) {
+    add(humanKey(key), value);
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "video_detail") continue;
+    add(humanKey(key), value);
+  }
+  return rows;
+}
+

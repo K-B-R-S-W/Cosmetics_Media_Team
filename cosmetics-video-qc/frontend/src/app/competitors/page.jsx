@@ -18,6 +18,7 @@ import AdDetailsDialog from "./AdDetailsDialog";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import CompetitorPicker from "./CompetitorPicker";
+import GoogleTextAdTile from "./GoogleTextAdTile";
 import OrganicMediaTile from "./OrganicMediaTile";
 import PostDetailsDialog from "./PostDetailsDialog";
 import {
@@ -40,6 +41,10 @@ import {
   summariseScanResults,
 } from "@/lib/competitorPosts";
 import {
+  formatAdDate,
+  googleFormatLabel,
+  googleSourceLabel,
+  googleStatusLabel,
   tiktokCardStats,
   tiktokFirstSeen,
   tiktokSourceLabel,
@@ -277,9 +282,13 @@ export default function CompetitorIntelligencePage() {
         const tiktokLines = (json.run?.per_competitor_results || [])
           .map((row) => row?.tiktok_ads?.lines)
           .find((lines) => Array.isArray(lines) && lines.length);
+        const googleLines = (json.run?.per_competitor_results || [])
+          .map((row) => row?.google_ads?.lines)
+          .find((lines) => Array.isArray(lines) && lines.length);
         setCheckMessage(
           `${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`
-          + (tiktokLines ? ` · ${tiktokLines.join(" · ")}` : ""),
+          + (tiktokLines ? ` · ${tiktokLines.join(" · ")}` : "")
+          + (googleLines ? ` · ${googleLines.join(" · ")}` : ""),
         );
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
@@ -745,13 +754,18 @@ export default function CompetitorIntelligencePage() {
               <div style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>
                 {adPlatforms.length === 0
                   ? "None yet"
-                  : adPlatforms.map((p) => (p === "meta" ? "Meta" : p === "tiktok" ? "TikTok" : p)).join(" · ")}
+                  : adPlatforms.map((p) => (p === "meta" ? "Meta" : p === "tiktok" ? "TikTok" : p === "google" ? "Google" : p)).join(" · ")}
               </div>
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
                 {adPlatforms.includes("tiktok")
                   ? "TikTok shows only competitor ads we could find"
                   : "TikTok ads are partial: no full ad list for Sri Lanka"}
               </span>
+              {adPlatforms.includes("google") && (
+                <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
+                  Google ads: Ads Transparency Center; no spend or impressions for Sri Lanka
+                </span>
+              )}
             </div>
 
             <div className="glass-panel" style={{ padding: "18px 20px" }}>
@@ -787,7 +801,7 @@ export default function CompetitorIntelligencePage() {
             alignItems: "center", gap: "10px", marginBottom: "20px",
           }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-              {["all", "meta", "tiktok"].map(p => (
+              {["all", "meta", "tiktok", "google"].map(p => (
                 <button
                   key={p}
                   onClick={() => setAdPlatform(p)}
@@ -798,7 +812,11 @@ export default function CompetitorIntelligencePage() {
                     color: adPlatform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
                   }}
                 >
-                  {p === "all" ? "All Ad Networks" : (p === "meta" ? "Meta (FB & IG)" : "TikTok ads (partial)")}
+                  {p === "all"
+                    ? "All Ad Networks"
+                    : (p === "meta"
+                      ? "Meta (FB & IG)"
+                      : (p === "google" ? "Google & YouTube ads" : "TikTok ads (partial)"))}
                 </button>
               ))}
 
@@ -951,22 +969,33 @@ export default function CompetitorIntelligencePage() {
                     renderAd={(ad) => {
                 const isMeta = ad.platform === "meta";
                 const isTikTok = ad.platform === "tiktok";
-                const activeDuration = isTikTok ? null : computeActiveDuration(ad.startDate, ad.endDate);
+                const isGoogle = ad.platform === "google";
+                const activeDuration = (isTikTok || isGoogle) ? null : computeActiveDuration(ad.startDate, ad.endDate);
                 const firstSeen = isTikTok ? tiktokFirstSeen(ad) : null;
                 const cardStats = isTikTok ? tiktokCardStats(ad) : [];
                 const tiktokBoosted = isTikTok && ad.source === "tiktok_spark";
-                const statusLabel = isTikTok
-                  ? (tiktokStatusLabel(ad.source) || "TikTok ad")
-                  : (ad.isActive ? "ACTIVE" : "INACTIVE");
-                const statusColor = isTikTok
-                  ? (tiktokBoosted ? "#c084fc" : "#7dd3fc")
-                  : (ad.isActive ? "#10b981" : "#9ca3af");
-                const statusBg = isTikTok
-                  ? (tiktokBoosted ? "rgba(168,85,247,0.15)" : "rgba(56,189,248,0.15)")
-                  : (ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)");
-                const statusBorder = isTikTok
-                  ? (tiktokBoosted ? "rgba(168,85,247,0.35)" : "rgba(56,189,248,0.35)")
-                  : (ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)");
+                const googleSource = isGoogle ? googleSourceLabel(ad) : null;
+                const googleStatus = isGoogle ? googleStatusLabel(ad) : null;
+                const statusLabel = isGoogle
+                  ? googleStatus
+                  : (isTikTok
+                    ? (tiktokStatusLabel(ad.source) || "TikTok ad")
+                    : (ad.isActive ? "ACTIVE" : "INACTIVE"));
+                const statusColor = isGoogle
+                  ? "#c084fc"
+                  : (isTikTok
+                    ? (tiktokBoosted ? "#c084fc" : "#7dd3fc")
+                    : (ad.isActive ? "#10b981" : "#9ca3af"));
+                const statusBg = isGoogle
+                  ? "rgba(168,85,247,0.14)"
+                  : (isTikTok
+                    ? (tiktokBoosted ? "rgba(168,85,247,0.15)" : "rgba(56,189,248,0.15)")
+                    : (ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)"));
+                const statusBorder = isGoogle
+                  ? "rgba(168,85,247,0.3)"
+                  : (isTikTok
+                    ? (tiktokBoosted ? "rgba(168,85,247,0.35)" : "rgba(56,189,248,0.35)")
+                    : (ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)"));
 
                 return (
                   <div
@@ -985,13 +1014,13 @@ export default function CompetitorIntelligencePage() {
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
                             padding: "4px 8px", borderRadius: "6px",
-                            background: isMeta ? "rgba(56, 189, 248, 0.15)" : "rgba(0, 242, 234, 0.15)",
-                            color: isMeta ? "#38bdf8" : "var(--accent-cyan)",
-                            border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : "rgba(0, 242, 234, 0.3)"}`
+                            background: isMeta ? "rgba(56, 189, 248, 0.15)" : (isGoogle ? "rgba(168,85,247,0.15)" : "rgba(0, 242, 234, 0.15)"),
+                            color: isMeta ? "#38bdf8" : (isGoogle ? "#c084fc" : "var(--accent-cyan)"),
+                            border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : (isGoogle ? "rgba(168,85,247,0.3)" : "rgba(0, 242, 234, 0.3)")}`
                           }}>
                             {isMeta
                               ? "Meta Ad Library"
-                              : tiktokSourceLabel(ad.source)}
+                              : (isTikTok ? tiktokSourceLabel(ad.source) : googleSource)}
                           </span>
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
@@ -1018,16 +1047,33 @@ export default function CompetitorIntelligencePage() {
                       </h4>
 
                       {/* P4.2 STEP 2: media by kind (image, video poster, placeholder) */}
-                      <AdMediaTile ad={ad} onOpen={() => setDetailsAd(ad)} />
+                      {isGoogle && ad.surface === "search" ? (
+                        <GoogleTextAdTile ad={ad} onOpen={() => setDetailsAd(ad)} />
+                      ) : (
+                        <AdMediaTile ad={ad} onOpen={() => setDetailsAd(ad)} />
+                      )}
 
                       {/* Ad text / Copy */}
-                      <p style={{
-                        fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5,
-                        display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden",
-                        marginBottom: "12px"
-                      }}>
-                        {ad.adText || "No ad text captured"}
-                      </p>
+                      {isGoogle ? (
+                        <div style={{ marginBottom: "12px" }}>
+                          <strong style={{ fontSize: "13px", color: "#fff", lineHeight: 1.45 }}>
+                            {ad.headline || ad.adText || "Google ad"}
+                          </strong>
+                          {ad.description && (
+                            <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5, margin: "4px 0 0" }}>
+                              {ad.description}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p style={{
+                          fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5,
+                          display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden",
+                          marginBottom: "12px"
+                        }}>
+                          {ad.adText || "No ad text captured"}
+                        </p>
+                      )}
 
                       {/* P5.1: one compact stats line for TikTok, never more than one row. */}
                       {isTikTok && cardStats.length > 0 && (
@@ -1050,7 +1096,7 @@ export default function CompetitorIntelligencePage() {
 
                       {/* Badges: CTA, Budget tier, Reach */}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
-                        {ad.ctaText ? (
+                        {!isGoogle && (ad.ctaText ? (
                           <span style={{
                             fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
                             background: "rgba(244, 63, 94, 0.15)", color: "var(--accent-pink)",
@@ -1065,7 +1111,7 @@ export default function CompetitorIntelligencePage() {
                           }}>
                             CTA not provided
                           </span>
-                        ) : null}
+                        ) : null)}
 
                         {ad.adFormat && (
                           <span style={{
@@ -1073,11 +1119,30 @@ export default function CompetitorIntelligencePage() {
                             background: "rgba(255, 255, 255, 0.05)", color: "var(--text-muted)",
                             textTransform: "capitalize"
                           }}>
-                            Format: {ad.adFormat}
+                            Format: {isGoogle ? googleFormatLabel(ad) : ad.adFormat}
                           </span>
                         )}
 
-                        {ad.budgetTier && (
+                        {isGoogle && Array.isArray(ad.regions) && ad.regions.length > 0 && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(56,189,248,0.08)", color: "#7dd3fc",
+                            border: "1px solid rgba(56,189,248,0.22)",
+                          }}>
+                            Regions: {ad.regions.join(", ")}
+                          </span>
+                        )}
+
+                        {isGoogle && ad.variationsCount != null && (
+                          <span style={{
+                            fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
+                            background: "rgba(255,255,255,0.04)", color: "var(--text-muted)",
+                          }}>
+                            Variations: {ad.variationsCount}
+                          </span>
+                        )}
+
+                        {!isGoogle && ad.budgetTier && (
                           <span style={{
                             fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
                             background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
@@ -1087,7 +1152,7 @@ export default function CompetitorIntelligencePage() {
                           </span>
                         )}
 
-                        {ad.reachEstimate && (
+                        {!isGoogle && ad.reachEstimate && (
                           <span style={{
                             fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
                             background: "rgba(16, 185, 129, 0.15)", color: "#10b981",
@@ -1120,11 +1185,15 @@ export default function CompetitorIntelligencePage() {
                       fontSize: "11px", color: "var(--text-muted)"
                     }}>
                       <span>
-                        {isTikTok
-                          ? (firstSeen ? `First seen ${firstSeen.value}` : "First seen date not available")
-                          : (ad.startDate
-                            ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
-                            : "Start date not available")}
+                        {isGoogle
+                          ? (ad.firstShown || ad.lastShown
+                            ? `First shown ${formatAdDate(ad.firstShown) || "unknown"} · Last shown ${formatAdDate(ad.lastShown) || "unknown"}`
+                            : "Google dates not available")
+                          : (isTikTok
+                            ? (firstSeen ? `First seen ${firstSeen.value}` : "First seen date not available")
+                            : (ad.startDate
+                              ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
+                              : "Start date not available"))}
                       </span>
 
                       {ad.adDetailUrl && (
@@ -1137,7 +1206,7 @@ export default function CompetitorIntelligencePage() {
                             textDecoration: "none", fontWeight: "700"
                           }}
                         >
-                          <span>{isTikTok ? (tiktokBoosted ? "TikTok" : "Creative Center") : "Ad Library"}</span>
+                          <span>{isGoogle ? "Ads Transparency Center" : (isTikTok ? (tiktokBoosted ? "TikTok" : "Creative Center") : "Ad Library")}</span>
                           <ExternalLink size={12} />
                         </a>
                       )}
