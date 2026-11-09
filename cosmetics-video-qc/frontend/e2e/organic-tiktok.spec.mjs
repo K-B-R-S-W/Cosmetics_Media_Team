@@ -93,7 +93,7 @@ test.describe("organic feed: TikTok posts", () => {
   test("the TikTok filter on an Instagram-only feed shows the empty state", async ({ page }) => {
     await installApiMocks(page, { posts: INSTAGRAM_ONLY });
     await page.goto("/competitors");
-    await page.getByRole("button", { name: /^TIKTOK$/ }).click();
+    await page.getByRole("button", { name: /^TIKTOK\b/i }).click();
     await expect(page.getByText(/No Competitor Posts Found Yet/i)).toBeVisible();
     await shot(page, "step2", "organic-tiktok-empty-filter");
   });

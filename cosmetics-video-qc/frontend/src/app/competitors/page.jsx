@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
@@ -27,6 +27,15 @@ import {
   selectedNames,
   selectionPayload,
 } from "@/lib/competitorPicker";
+import {
+  daysSince,
+  formatCount,
+  formatLastSync,
+  isStaleSync,
+  mapPostForDisplay,
+  scanSummaryLine,
+  summariseScanResults,
+} from "@/lib/competitorPosts";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -38,10 +47,16 @@ export default function CompetitorIntelligencePage() {
   const [triggeringAds, setTriggeringAds] = useState(false);
   const [scraperStatus, setScraperStatus] = useState({
     status: "STANDBY",
-    lastRun: "Not run yet",
     postsIngested: 0,
-    nextRun: "Nightly at 03:00 UTC",
   });
+  // P6: the real schedule and the last successful organic sync come from the API.
+  const [schedule, setSchedule] = useState({ weekday: "sunday", hour: 3, text: "" });
+  const [lastSync, setLastSync] = useState(null);
+  const [scan, setScan] = useState(null);
+  const [platformCounts, setPlatformCounts] = useState({});
+  const [platformRows, setPlatformRows] = useState({});
+  // P6 STEP 2g: the organic tab reuses the ONE shared competitor picker.
+  const [organicSelection, setOrganicSelection] = useState(allSelection());
   const [posts, setPosts] = useState([]);
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
@@ -81,6 +96,44 @@ export default function CompetitorIntelligencePage() {
   const selectedCompetitorCount = selectedCount(selection, competitorOptions);
   const visibleAds = filterAdsBySelection(ads, selection, competitorOptions);
   const adGroups = groupAdsByCompetitor(visibleAds);
+  // P6: the organic feed has its own picker and shows only the brands it selects.
+  const displayPosts = useMemo(() => (posts || []).map((post) => mapPostForDisplay(post)), [posts]);
+  const organicOptions = useMemo(() => mergeCompetitorOptions(
+    checkOptions,
+    groupAdsByCompetitor(displayPosts).map((group) => ({
+      id: group.competitor,
+      name: group.competitor,
+      ads: group.count,
+    })),
+  ), [checkOptions, displayPosts]);
+  const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
+  const scanSummary = scan?.results?.length ? summariseScanResults(scan.results) : null;
+  const syncAge = daysSince(lastSync);
+  const staleSync = isStaleSync(lastSync);
+  const platformLabel = (value) => {
+    if (value === "all") return "All Platforms";
+    if (value === "facebook") return "Facebook";
+    return value.toUpperCase();
+  };
+  const activePlatform = platform === "all" ? null : platform;
+  const platformScan = activePlatform && scanSummary ? scanSummary[activePlatform] : null;
+  const emptyReason = (() => {
+    if (!activePlatform) {
+      return scanSummary
+        ? "Scanned, no posts."
+        : "No posts have been captured yet. Run Scan Trends Now.";
+    }
+    const label = platformLabel(activePlatform);
+    const hasRows = (platformRows[activePlatform] || 0) > 0;
+    if (!hasRows) {
+      return activePlatform === "youtube"
+        ? "No YouTube channels configured yet. Add a YouTube link in Settings."
+        : `No ${label} profiles configured yet.`;
+    }
+    if (platformScan?.errors?.length) return `Scan failed: ${platformScan.errors[0]}`;
+    if (scanSummary) return "Scanned, no posts.";
+    return `No ${label} posts scanned yet. Run Scan Trends Now.`;
+  })();
 
   const recordSuccess = () => {
     consecutiveFailures.current = 0;
@@ -100,9 +153,13 @@ export default function CompetitorIntelligencePage() {
         setScraperStatus(prev => ({
           ...prev,
           status: data.status || "STANDBY",
-          lastRun: data.lastRun || "Not run yet",
           postsIngested: data.postsIngested || 0,
         }));
+        setSchedule(data.schedule || { weekday: "sunday", hour: 3, text: "" });
+        setLastSync(data.lastSync || null);
+        setScan(data.scan || null);
+        setPlatformCounts(data.platformCounts || {});
+        setPlatformRows(data.platformRows || {});
         setPosts(data.posts || []);
     } catch (e) {
       recordFailure();
@@ -261,13 +318,6 @@ export default function CompetitorIntelligencePage() {
     return () => stopPolling();
   }, []);
 
-  const formatNumber = (val) => {
-    const num = Number(val) || 0;
-    if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
-    if (num >= 1000) return (num / 1000).toFixed(1) + "K";
-    return num.toString();
-  };
-
   const computeActiveDuration = (startDate, endDate) => {
     if (!startDate) return null;
     const start = new Date(startDate);
@@ -369,7 +419,7 @@ export default function CompetitorIntelligencePage() {
 
               <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>LAST SYNC</span>
-                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{scraperStatus.lastRun}</p>
+                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{formatLastSync(lastSync)}</p>
               </div>
 
               <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
@@ -379,7 +429,11 @@ export default function CompetitorIntelligencePage() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Scheduled: {scraperStatus.nextRun}</span>
+              <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                {staleSync
+                  ? `No sync for ${syncAge} days: the scheduler may not be running`
+                  : (schedule.text || "Schedule unavailable")}
+              </span>
               <button
                 onClick={handleRunScraper}
                 disabled={triggering}
@@ -397,48 +451,105 @@ export default function CompetitorIntelligencePage() {
             </div>
           </div>
 
-          {/* Feed Filters */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-            <div style={{ display: "flex", gap: "8px" }}>
-              {["all", "instagram", "tiktok", "youtube", "facebook"].map(p => (
-                <button
-                  key={p}
-                  onClick={() => setPlatform(p)}
-                  style={{
-                    padding: "8px 18px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                    background: platform === p ? "rgba(244, 63, 94, 0.18)" : "rgba(255,255,255,0.03)",
-                    border: platform === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-                    color: platform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
-                    transition: "all 0.2s ease"
-                  }}
-                >
-                  {p === "all" ? "All Platforms" : p === "facebook" ? "Facebook" : p.toUpperCase()}
-                </button>
-              ))}
+          {staleSync && (
+            <div
+              data-testid="stale-sync-note"
+              style={{
+                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
+                background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.45)",
+                color: "#fbbf24", fontSize: "12px",
+              }}
+            >
+              No sync for {syncAge} days: the scheduler may not be running.
             </div>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-              Showing {posts.length} tracked items
-            </span>
+          )}
+
+          {scan?.results?.length > 0 && !["RUNNING", "QUEUED"].includes(scraperStatus.status) && (
+            <div
+              data-testid="scan-summary"
+              style={{
+                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
+                background: "rgba(56,189,248,0.10)", border: "1px solid rgba(56,189,248,0.35)",
+                color: "#7dd3fc", fontSize: "12px",
+              }}
+            >
+              <strong>{scanSummaryLine(scan.results)}</strong>
+              {scan.error ? ` · ${scan.error}` : ""}
+            </div>
+          )}
+
+          {/* Feed Filters */}
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "20px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {["all", "instagram", "tiktok", "youtube", "facebook"].map((p) => {
+                const count = p === "all"
+                  ? (platformCounts.instagram || 0) + (platformCounts.tiktok || 0) + (platformCounts.youtube || 0) + (platformCounts.facebook || 0)
+                  : (platformCounts[p] || 0);
+                return (
+                  <button
+                    key={p}
+                    onClick={() => setPlatform(p)}
+                    style={{
+                      padding: "8px 14px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                      background: platform === p ? "rgba(244, 63, 94, 0.18)" : "rgba(255,255,255,0.03)",
+                      border: platform === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                      color: platform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
+                      transition: "all 0.2s ease", display: "flex", alignItems: "center", gap: "6px",
+                    }}
+                  >
+                    <span>{platformLabel(p)}</span>
+                    <span
+                      data-testid={`platform-count-${p}`}
+                      style={{
+                        fontSize: "10px", fontWeight: "800", padding: "1px 6px", borderRadius: "999px",
+                        background: "rgba(255,255,255,0.08)", color: "var(--text-muted)",
+                      }}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+              <CompetitorPicker
+                options={organicOptions}
+                selection={organicSelection}
+                onChange={setOrganicSelection}
+                label="Competitors"
+                compact
+                countUnit="post"
+              />
+              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                Showing {visiblePosts.length} tracked items
+              </span>
+            </div>
           </div>
 
           {/* Posts Grid */}
-          {posts.length === 0 ? (
+          {visiblePosts.length === 0 ? (
             <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
               <Inbox size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Posts Found Yet</h3>
-              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "480px", margin: "6px auto 0" }}>
-                Click &quot;Scan Trends Now&quot; above to retrieve the latest viral reels, shorts, and beauty trends from competing brands.
+              <p data-testid="empty-reason" style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
+                {emptyReason}
+              </p>
+              <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "8px", maxWidth: "480px", margin: "8px auto 0" }}>
+                Scan Trends Now retrieves the latest reels, shorts and posts from the configured competitor accounts.
               </p>
             </div>
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "20px" }}>
-              {posts.map((post) => {
+              {visiblePosts.map((post) => {
                 const isIG = post.platform === "instagram";
                 const isTT = post.platform === "tiktok";
-                const isYT = post.platform === "youtube";
                 const isFB = post.platform === "facebook";
                 const badgeColor = isIG ? "#e1306c" : (isTT ? "var(--accent-cyan)" : (isFB ? "#1877f2" : "#ff0000"));
                 const badgeBg = isIG ? "rgba(225, 48, 108, 0.15)" : (isTT ? "rgba(0, 242, 234, 0.15)" : (isFB ? "rgba(24, 119, 242, 0.15)" : "rgba(255, 0, 0, 0.15))"));
+                const viewsLabel = formatCount(post.views);
+                const likesLabel = formatCount(post.likes);
+                const commentsLabel = formatCount(post.comments);
+                const hasMetrics = viewsLabel !== null || likesLabel !== null || commentsLabel !== null;
 
                 return (
                   <div
@@ -467,7 +578,7 @@ export default function CompetitorIntelligencePage() {
                               border: "1px solid rgba(245, 158, 11, 0.35)",
                               display: "flex", alignItems: "center", gap: "3px"
                             }}>
-                              <span>âš¡ SHORT</span>
+                              <span>{"\u26A1"} SHORT</span>
                               {post.durationSeconds ? <span>• {post.durationSeconds}s</span> : null}
                             </span>
                           )}
@@ -482,7 +593,7 @@ export default function CompetitorIntelligencePage() {
                             </span>
                           )}
                         </div>
-                        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{post.date}</span>
+                        <span title={post.dateTitle} style={{ fontSize: "11px", color: "var(--text-muted)" }}>{post.dateLabel}</span>
                       </div>
 
                       <h4 style={{ fontSize: "15px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
@@ -497,12 +608,12 @@ export default function CompetitorIntelligencePage() {
                         {post.caption || "No caption provided"}
                       </p>
 
-                      {post.hashtags && (
+                      {post.hashtagsLabel && (
                         <p style={{
                           fontSize: "11px", color: "var(--accent-pink)", marginBottom: "14px",
                           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
                         }}>
-                          {post.hashtags}
+                          {post.hashtagsLabel}
                         </p>
                       )}
                     </div>
@@ -513,19 +624,30 @@ export default function CompetitorIntelligencePage() {
                         paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
                         fontSize: "12px", color: "var(--text-secondary)"
                       }}>
-                        <div style={{ display: "flex", gap: "12px" }}>
-                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                            <Eye size={13} color="var(--text-muted)" />
-                            {formatNumber(post.views)}
-                          </span>
-                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                            <Heart size={13} color="#f43f5e" />
-                            {formatNumber(post.likes)}
-                          </span>
-                          <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                            <MessageCircle size={13} color="var(--accent-cyan)" />
-                            {formatNumber(post.comments)}
-                          </span>
+                        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                          {viewsLabel !== null && (
+                            <span data-testid="post-views" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                              <Eye size={13} color="var(--text-muted)" />
+                              {viewsLabel}
+                            </span>
+                          )}
+                          {likesLabel !== null && (
+                            <span data-testid="post-likes" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                              <Heart size={13} color="#f43f5e" />
+                              {likesLabel}
+                            </span>
+                          )}
+                          {commentsLabel !== null && (
+                            <span data-testid="post-comments" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                              <MessageCircle size={13} color="var(--accent-cyan)" />
+                              {commentsLabel}
+                            </span>
+                          )}
+                          {!hasMetrics && (
+                            <span data-testid="post-no-metrics" style={{ color: "var(--text-muted)", fontSize: "11px" }}>
+                              No public metrics
+                            </span>
+                          )}
                         </div>
 
                         {post.url && post.url !== "#" && (
