@@ -215,8 +215,13 @@ def _legacy_main(args) -> int:
     for platform, row in sorted(by_platform.items()):
         print(f"  {platform:10s} targets={row['targets']:2d} posts={row['posts']:3d} est=${row['usd']:.3f}")
     if not args.apply:
+        if total > args.budget_usd:
+            print(f"STOP: estimate ${total:.3f} exceeds the ${args.budget_usd:.2f} cap; nothing was run.")
+            return 2
         print("Dry run only. Add --apply to re-scan these latest posts.")
         return 0
+    if total > args.budget_usd:
+        print(f"WARNING: estimate ${total:.3f} exceeds the ${args.budget_usd:.2f} cap; the loop stops at the cap.")
     spent = 0.0
     results = []
     for target in targets:
