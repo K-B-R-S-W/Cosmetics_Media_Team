@@ -146,6 +146,36 @@ test("buildCompetitorRecords maps a row to one record per platform", () => {
   assert.equal(built.records[0].handle, built.records[0].profile_url);
 });
 
+test("P6: a YouTube link or @handle becomes one additive platform row", () => {
+  const built = buildCompetitorRecords([
+    { name: "Spa Ceylon", youtube_url: "@spacelyon", active: 1 },
+    { name: "Janet", youtube_url: "https://www.youtube.com/@janetsrilanka", active: 1 },
+  ]);
+  assert.deepEqual(
+    built.records.map((record) => record.platform),
+    ["youtube", "youtube"],
+  );
+  assert.equal(built.records[0].profile_url, "https://www.youtube.com/@spacelyon");
+  assert.equal(built.records[1].profile_url, "https://www.youtube.com/@janetsrilanka");
+
+  assert.deepEqual(validateProfileLink("youtube", "@spacelyon"), {
+    ok: true,
+    url: "https://www.youtube.com/@spacelyon",
+    handle: "https://www.youtube.com/@spacelyon",
+    error: null,
+  });
+  assert.equal(validateProfileLink("youtube", "https://youtu.be/abc").ok, true);
+  assert.equal(validateProfileLink("youtube", "https://www.instagram.com/spacelyon").ok, false);
+});
+
+test("P6: a YouTube link in the Instagram field is rejected", () => {
+  const invalid = firstInvalidCompetitorLink([
+    { name: "Spa Ceylon", instagram_handle: "https://www.youtube.com/@spacelyon" },
+  ]);
+  assert.equal(invalid.platform, "instagram");
+  assert.equal(invalid.field, "instagram_handle");
+});
+
 test("a link is validated by pattern and platform", () => {
   assert.deepEqual(validateProfileLink("instagram", "https://www.instagram.com/spacelyon/"), {
     ok: true,

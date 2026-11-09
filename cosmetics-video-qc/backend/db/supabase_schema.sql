@@ -1150,4 +1150,12 @@ ALTER TABLE competitor_check_runs ADD COLUMN IF NOT EXISTS ads_per_competitor IN
 ALTER TABLE competitor_ad_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
 ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
 
+-- ------------------------------------------------------------------------------
+-- 20. Per-target organic scan results (P6 STEP 1e)
+-- ------------------------------------------------------------------------------
+-- One row per competitor+platform for the last scan: posts added, posts skipped and
+-- the error text, so the Organic Feed can explain an empty tab instead of guessing.
+-- Additive and idempotent; older runs keep NULL ("no per-target detail recorded").
+ALTER TABLE scraper_runs ADD COLUMN IF NOT EXISTS details JSONB;
+
 COMMIT;

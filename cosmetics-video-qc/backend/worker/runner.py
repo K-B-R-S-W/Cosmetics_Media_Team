@@ -478,18 +478,30 @@ class WorkerService:
             include_ads = (run_type == "competitor_ads" or run_type == "ads")
             scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
             with HardDeadline(scraper_timeout):
-                res = ingest_all_active_competitors(n=25, force=True, include_ads=include_ads, worker_id=self.claim_manager.worker_id)
+                res = ingest_all_active_competitors(
+                    n=25,
+                    force=True,
+                    include_ads=include_ads,
+                    worker_id=self.claim_manager.worker_id,
+                    batch_run_id=run_id,
+                )
 
             total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
             status = "success" if not res.get("errors") else ("partial" if total_added > 0 else "error")
             err_msg = "; ".join(res.get("errors", [])[:3]) if res.get("errors") else None
 
-            db.table("scraper_runs").update({
+            payload = {
                 "posts_added": total_added,
                 "status": status,
                 "error_msg": err_msg,
                 "finished_at": datetime.now(timezone.utc).isoformat(),
-            }).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
+                "details": {"per_target": res.get("per_target", [])},
+            }
+            try:
+                db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
+            except Exception:
+                payload.pop("details", None)
+                db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
             logger.info("Finished scraper run %s with status %s", run_id, status)
         except Exception as e:
             logger.exception("Error processing queued scraper: %s", e)

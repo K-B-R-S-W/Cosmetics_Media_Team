@@ -65,6 +65,14 @@ def _get_tokens(workload: str) -> tuple[str, str]:
     slot2_name = f"APIFY_API_TOKEN_{w_key}_2"
     base_name = f"APIFY_API_TOKEN_{w_key}"
     names = [slot1_name, slot2_name, base_name]
+    if workload == "facebook":
+        # P6 STEP 1c: the organic Facebook actor uses the same Apify account as the
+        # Facebook Pages actor, and the environment only defines the *_PAGES key.
+        names.extend([
+            "APIFY_API_TOKEN_FACEBOOK_PAGES_1",
+            "APIFY_API_TOKEN_FACEBOOK_PAGES_2",
+            "APIFY_API_TOKEN_FACEBOOK_PAGES",
+        ])
     if workload in ("profile_reserve", "reserve"):
         names.extend([
             "APIFY_API_TOKEN_RESERVE_1",
@@ -76,6 +84,14 @@ def _get_tokens(workload: str) -> tuple[str, str]:
     resolved = resolve_provider_values(names, force=True)
     slot1 = resolved[slot1_name] or resolved[base_name]
     slot2 = resolved[slot2_name]
+
+    if not slot1 and workload == "facebook":
+        slot1 = (
+            resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES_1")
+            or resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES")
+            or ""
+        )
+        slot2 = resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES_2") or ""
 
     # Workload alias fallbacks
     if not slot1 and workload in ("profile_reserve", "reserve"):
@@ -206,6 +222,34 @@ def _parse_duration_to_seconds(raw) -> int | None:
         return None
 
 
+def _first_present(item: dict, keys: tuple[str, ...]):
+    """The first key that is actually present, so a real 0 is not skipped."""
+    if not isinstance(item, dict):
+        return None
+    for key in keys:
+        if key in item and item.get(key) is not None:
+            return item.get(key)
+    return None
+
+
+def _count_or_none(value) -> int | None:
+    """A public count as an int, or None when it is missing or negative (P6 STEP 1b).
+
+    Instagram sends -1 for hidden likes and disabled comments. A missing count is
+    unknown, not zero, so both become None; a real 0 stays 0.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        try:
+            number = int(float(value))
+        except (TypeError, ValueError):
+            return None
+    return number if number >= 0 else None
+
+
 def _normalize_instagram(item: dict, competitor_name: str) -> dict:
     timestamp = item.get("timestamp")
     duration = _parse_duration_to_seconds(item.get("videoDuration"))
@@ -218,9 +262,9 @@ def _normalize_instagram(item: dict, competitor_name: str) -> dict:
         "posted_at": timestamp or None,
         "content_type": "reel" if item.get("isVideo") else "post",
         "duration_seconds": duration,
-        "views": item.get("videoViewCount") or item.get("videoPlayCount") or item.get("viewsCount") or item.get("playCount"),
-        "likes": item.get("likesCount"),
-        "comments": item.get("commentsCount"),
+        "views": _count_or_none(_first_present(item, ("videoViewCount", "videoPlayCount", "viewsCount", "playCount"))),
+        "likes": _count_or_none(item.get("likesCount")),
+        "comments": _count_or_none(item.get("commentsCount")),
         "shares": None,
         "saves": None,
         "caption": str(item.get("caption") or "")[:500],
@@ -270,11 +314,11 @@ def _normalize_tiktok(item: dict, competitor_name: str) -> dict:
         "posted_at": posted_at,
         "content_type": "reel",
         "duration_seconds": duration,
-        "views": stats.get("playCount") or stats.get("play_count"),
-        "likes": stats.get("diggCount") or stats.get("digg_count"),
-        "comments": stats.get("commentCount") or stats.get("comment_count"),
-        "shares": stats.get("shareCount") or stats.get("share_count"),
-        "saves": stats.get("collectCount") or stats.get("collect_count"),
+        "views": _count_or_none(_first_present(stats, ("playCount", "play_count"))),
+        "likes": _count_or_none(_first_present(stats, ("diggCount", "digg_count"))),
+        "comments": _count_or_none(_first_present(stats, ("commentCount", "comment_count"))),
+        "shares": _count_or_none(_first_present(stats, ("shareCount", "share_count"))),
+        "saves": _count_or_none(_first_present(stats, ("collectCount", "collect_count"))),
         "caption": str(caption)[:500],
         "hashtags": json.dumps(tags),
     }
@@ -308,9 +352,9 @@ def _normalize_youtube(item: dict, competitor_name: str) -> dict:
         "posted_at": str(posted_at) if posted_at else None,
         "content_type": None,
         "duration_seconds": duration,
-        "views": int(item.get("viewCount") or item.get("views") or 0) if (item.get("viewCount") or item.get("views")) else None,
-        "likes": int(item.get("likesCount") or item.get("likes") or item.get("likeCount") or 0) if (item.get("likesCount") or item.get("likes") or item.get("likeCount")) else None,
-        "comments": int(item.get("commentsCount") or item.get("comments") or 0) if (item.get("commentsCount") or item.get("comments")) else None,
+        "views": _count_or_none(_first_present(item, ("viewCount", "views"))),
+        "likes": _count_or_none(_first_present(item, ("likesCount", "likes", "likeCount"))),
+        "comments": _count_or_none(_first_present(item, ("commentsCount", "comments"))),
         "shares": None,
         "saves": None,
         "caption": caption,
@@ -332,12 +376,27 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
 
     duration = _parse_duration_to_seconds(item.get("duration") or item.get("videoDuration"))
     text = str(item.get("text") or item.get("message") or item.get("caption") or item.get("description") or "")
-    url = item.get("url") or item.get("postUrl") or item.get("videoUrl") or item.get("link")
-    views = item.get("playCount") or item.get("viewCount") or item.get("views") or item.get("videoPlayCount")
-    likes = item.get("likesCount") or item.get("likes") or item.get("reactions") or item.get("reactionsCount")
-    comments = item.get("commentsCount") or item.get("comments")
-    shares = item.get("sharesCount") or item.get("shares")
-    is_reel = bool(item.get("reelUrl") or item.get("playCount") or item.get("videoPlayCount") or duration)
+    # P6 STEP 1c: the Reels actor reports the reel URL as topLevelReelUrl/shareable_url;
+    # its topLevelUrl can be a collection URL ending in /posts/undefined/ and is not a post.
+    top_level_url = str(item.get("topLevelUrl") or "")
+    if "/posts/undefined" in top_level_url:
+        top_level_url = ""
+    url = (
+        item.get("url")
+        or item.get("postUrl")
+        or item.get("videoUrl")
+        or item.get("link")
+        or item.get("topLevelReelUrl")
+        or item.get("shareable_url")
+        or top_level_url
+    )
+    is_reel = bool(
+        item.get("reelUrl")
+        or item.get("topLevelReelUrl")
+        or item.get("playCount")
+        or item.get("videoPlayCount")
+        or duration
+    )
 
     return {
         "id": str(uuid.uuid4()),
@@ -348,10 +407,16 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
         "posted_at": posted_at,
         "content_type": "reel" if is_reel else "post",
         "duration_seconds": duration,
-        "views": int(views) if views is not None else None,
-        "likes": int(likes) if likes is not None else None,
-        "comments": int(comments) if comments is not None else None,
-        "shares": int(shares) if shares is not None else None,
+        "views": _count_or_none(_first_present(item, (
+            "playCount", "viewCount", "views", "videoPlayCount",
+            "videoPostViewCount", "viewsCount", "playCountRounded", "play_count_reduced",
+        ))),
+        "likes": _count_or_none(_first_present(item, (
+            "likesCount", "likes", "reactions", "reactionsCount",
+            "reactionLikeCount", "topReactionsCount",
+        ))),
+        "comments": _count_or_none(_first_present(item, ("commentsCount", "comments"))),
+        "shares": _count_or_none(_first_present(item, ("sharesCount", "shares"))),
         "saves": None,
         "caption": text[:500],
         "hashtags": json.dumps([
@@ -755,7 +820,7 @@ def fetch_competitor_posts(
                 if _is_provider_error(item):
                     print(f"  [Apify] Skipping provider error item for facebook: {str(item.get('errorDescription') or item.get('error'))[:120]}")
                     continue
-                results.append(_normalize_facebook(item, account))
+                results.append(_normalize_facebook(item, label))
             except Exception as norm_err:
                 print(f"  [Apify] Facebook normalize error: {norm_err}")
         return _filter_by_date_range(results, from_date, to_date)
@@ -771,7 +836,7 @@ def fetch_competitor_posts(
                 print(f"  [Apify] Skipping provider error item for {platform}: {str(item.get('errorDescription') or item.get('error'))[:120]}")
                 continue
             if platform == "instagram":
-                results.append(_normalize_instagram(item, account))
+                results.append(_normalize_instagram(item, label))
             elif platform == "tiktok":
                 results.append(_normalize_tiktok(item, label))
             elif platform == "youtube":

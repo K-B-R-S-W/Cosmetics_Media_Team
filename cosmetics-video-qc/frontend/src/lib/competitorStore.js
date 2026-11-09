@@ -149,21 +149,29 @@ export const PLATFORM_LINK_FIELDS = Object.freeze({
   instagram: "instagram_handle",
   tiktok: "tiktok_handle",
   facebook: "facebook_url",
+  youtube: "youtube_url",
 });
 
 const PLATFORM_HOSTS = {
   instagram: "instagram.com",
   tiktok: "tiktok.com",
   facebook: "facebook.com",
+  youtube: "youtube.com",
 };
 
 const PLATFORM_HOST_PATTERNS = {
   instagram: /(^|\.)instagram\.com$/i,
   tiktok: /(^|\.)tiktok\.com$/i,
   facebook: /(^|\.)facebook\.com$/i,
+  youtube: /(^|\.)(youtube\.com|youtu\.be)$/i,
 };
 
-const PLATFORM_LABELS = { instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook" };
+const PLATFORM_LABELS = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  facebook: "Facebook",
+  youtube: "YouTube",
+};
 
 function cleanRaw(raw) {
   return String(raw ?? "").trim().replace(/\/+$/, "");
@@ -204,7 +212,48 @@ function handleFromPath(value) {
  * field). A link for another platform is rejected, so a TikTok URL cannot be
  * saved in the Instagram field.
  */
+/**
+ * P6 STEP 1d: a YouTube channel link or an @handle.
+ *
+ * A youtube.com / youtu.be link is kept as entered; a bare @handle becomes the canonical
+ * channel URL. The URL is stored in `handle` as well, like the other platform rows.
+ */
+export function validateYouTubeLink(raw) {
+  const value = cleanRaw(raw);
+  if (!value) return { ok: true, url: "", handle: "", error: null };
+
+  const looksLikeLink = /^https?:\/\//i.test(value)
+    || /^(www\.)?(youtube\.com|youtu\.be)\//i.test(value)
+    || value.includes("/");
+  if (looksLikeLink) {
+    const host = hostOf(value);
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/i.test(host)) {
+      return {
+        ok: false,
+        url: "",
+        handle: "",
+        error: "Enter a youtube.com channel link or an @handle",
+      };
+    }
+    const url = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+    return { ok: true, url, handle: url, error: null };
+  }
+
+  const handle = value.replace(/^@/, "");
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(handle)) {
+    return {
+      ok: false,
+      url: "",
+      handle: "",
+      error: "Enter a YouTube channel link or an @handle",
+    };
+  }
+  const url = `https://www.youtube.com/@${handle}`;
+  return { ok: true, url, handle: url, error: null };
+}
+
 export function validateProfileLink(platform, raw) {
+  if (platform === "youtube") return validateYouTubeLink(raw);
   const value = cleanRaw(raw).replace(/^@/, "");
   if (!value) return { ok: true, url: "", handle: "", error: null };
 
@@ -299,6 +348,12 @@ export function normalizeFacebookUrl(raw) {
   return `https://facebook.com/${cleaned}`;
 }
 
+/** P6 STEP 1d: the canonical YouTube channel URL, or "" when the field is empty/invalid. */
+export function normalizeYouTubeUrl(raw) {
+  const result = validateYouTubeLink(raw);
+  return result.ok ? result.url : "";
+}
+
 /**
  * The brand's website domain and alternates from one import/export entry (P5 STEP 1).
  *
@@ -332,6 +387,7 @@ export function buildCompetitorRecords(competitors) {
     const instagram = normalizeInstagramUrl(entry?.instagram_handle);
     const tiktok = normalizeTikTokUrl(entry?.tiktok_handle);
     const facebook = normalizeFacebookUrl(entry?.facebook_url);
+    const youtube = normalizeYouTubeUrl(entry?.youtube_url ?? entry?.youtube_handle);
     const { websiteDomain, alternateDomains } = websiteFields(entry);
     // P5.2 STEP 1: the optional extra TikTok search keywords for this competitor.
     const searchKeywords = normalizeSearchKeywords(entry?.search_keywords);
@@ -361,6 +417,10 @@ export function buildCompetitorRecords(competitors) {
       records.push(withWebsite({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive }));
       keys.add(`facebook:${facebook}`);
       if (isActive) activeFb.push(facebook);
+    }
+    if (youtube) {
+      records.push(withWebsite({ name, platform: "youtube", handle: youtube, profile_url: youtube, is_active: isActive }));
+      keys.add(`youtube:${youtube}`);
     }
   }
 
@@ -473,7 +533,7 @@ export function parseCompetitorImport(text) {
     (entry) =>
       entry &&
       typeof entry === "object" &&
-      (entry.name || entry.instagram_handle || entry.tiktok_handle || entry.facebook_url),
+      (entry.name || entry.instagram_handle || entry.tiktok_handle || entry.facebook_url || entry.youtube_url),
   );
   if (valid.length === 0) throw new Error("No valid competitor entries found");
   // P5 STEP 1: both file shapes are accepted. A bare domain in profile_url becomes

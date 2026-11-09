@@ -25,14 +25,16 @@ FACEBOOK_SETTINGS_KEY = "facebook_urls"
 
 # P4.1 STEP 2: a link must belong to the platform whose field it is saved in.
 PLATFORM_HOSTS = {
-    "instagram": "instagram.com",
-    "tiktok": "tiktok.com",
-    "facebook": "facebook.com",
+    "instagram": ("instagram.com",),
+    "tiktok": ("tiktok.com",),
+    "facebook": ("facebook.com", "fb.com"),
+    "youtube": ("youtube.com", "youtu.be"),
 }
 PLATFORM_FIELDS = {
     "instagram": "instagram_handle",
     "tiktok": "tiktok_handle",
     "facebook": "facebook_url",
+    "youtube": "youtube_url",
 }
 
 
@@ -42,11 +44,15 @@ def _check_platform_link(platform: str, raw) -> None:
     if not cleaned:
         return
     lowered = cleaned.lower()
-    for other, host in PLATFORM_HOSTS.items():
-        if other != platform and host in lowered:
+    for other, hosts in PLATFORM_HOSTS.items():
+        if other != platform and any(host in lowered for host in hosts):
             raise ValueError(
                 f"a {other} link cannot be saved in the {platform} field: {cleaned}"
             )
+    if platform == "youtube" and re.match(r"^https?://", lowered) and not any(
+        host in lowered for host in PLATFORM_HOSTS["youtube"]
+    ):
+        raise ValueError(f"a YouTube field needs a youtube.com link or @handle: {cleaned}")
 
 
 def _normalize_handle(raw):
@@ -67,6 +73,11 @@ def _platform_url(platform, raw):
     cleaned = str(raw or "").strip().rstrip("/")
     if not cleaned:
         return ""
+    if platform == "youtube":
+        if cleaned.lower().startswith(("http://", "https://")):
+            return cleaned
+        handle = cleaned.lstrip("@").strip()
+        return f"https://www.youtube.com/@{handle}" if handle else ""
     if platform == "facebook":
         if cleaned.lower().startswith(("http://", "https://")):
             return cleaned
@@ -125,6 +136,9 @@ def build_records(competitors):
         instagram = _platform_url("instagram", entry.get("instagram_handle"))
         tiktok = _platform_url("tiktok", entry.get("tiktok_handle"))
         facebook = _platform_url("facebook", entry.get("facebook_url"))
+        youtube = _platform_url(
+            "youtube", entry.get("youtube_url") or entry.get("youtube_handle")
+        )
         website_domain, alternate_domains = website_fields(entry)
         # P5.2 STEP 1: the optional extra TikTok search keywords, comma separated in the UI.
         search_keywords = normalize_search_keywords(entry.get("search_keywords"))
@@ -158,6 +172,8 @@ def build_records(competitors):
             facebook_urls[name] = facebook
             if is_active:
                 active_fb.append(facebook)
+        if youtube:
+            records.append(row("youtube", youtube))
 
     return {
         "records": records,
@@ -186,6 +202,8 @@ def collect_competitors(include_id=True):
                 "tiktok_handle": "",
                 # P4.1 STEP 2: the facebook link comes from the facebook row only.
                 "facebook_url": row.get("facebook_url") or "",
+                # P6 STEP 1d: optional YouTube channel link (empty by default).
+                "youtube_url": "",
                 # P5 STEP 1: the brand's own website, exported next to the platform links.
                 "website_domain": "",
                 "alternate_domains": [],
@@ -223,6 +241,8 @@ def collect_competitors(include_id=True):
         elif platform == "facebook":
             brands[name]["facebook_handle"] = link
             brands[name]["facebook_url"] = link
+        elif platform == "youtube":
+            brands[name]["youtube_url"] = link
         if not row.get("is_active", True):
             brands[name]["active"] = 0
 

@@ -17,6 +17,7 @@ const LINK_FIELD_PLATFORMS = {
   instagram_handle: "instagram",
   tiktok_handle: "tiktok",
   facebook_url: "facebook",
+  youtube_url: "youtube",
 };
 
 
@@ -352,6 +353,8 @@ export default function SettingsPage() {
           setCompetitorRowState(merged.id, "error", result.error);
           return next;
         }
+        // P6 STEP 1d: a bare YouTube @handle is stored as its canonical channel URL.
+        if (linkField === "youtube_url") merged.youtube_url = result.url;
       }
       // P5 STEP 1: the website is its own field and is normalised before it is saved.
       if (Object.prototype.hasOwnProperty.call(patch, "website_domain")) {
@@ -1833,7 +1836,7 @@ export default function SettingsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", website_domain: "", search_keywords: [], active: 1 }])}
+                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", youtube_url: "", website_domain: "", search_keywords: [], active: 1 }])}
                         style={{
                           display: "flex", alignItems: "center", gap: "6px",
                           padding: "7px 14px", borderRadius: "8px",
@@ -1871,11 +1874,12 @@ export default function SettingsPage() {
                       No competitors configured yet. Click &quot;+ Add Competitor&quot; to start tracking.
                     </div>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", overflowX: "auto" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px", minWidth: "1040px" }}>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>YouTube</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Website</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Search keywords</span>
@@ -1889,7 +1893,7 @@ export default function SettingsPage() {
                         <div
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px",
+                            gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px",
                             gap: "8px",
                             alignItems: "center",
                             padding: "8px 4px",
@@ -1897,6 +1901,7 @@ export default function SettingsPage() {
                             background: comp.active ? "rgba(255,255,255,0.015)" : "rgba(255,255,255,0.005)",
                             opacity: comp.active ? 1 : 0.5,
                             transition: "all 0.2s ease",
+                            minWidth: "1040px",
                           }}
                         >
                           <input
@@ -1935,6 +1940,23 @@ export default function SettingsPage() {
                             value={comp.tiktok_handle || ""}
                             onChange={(e) => updateCompetitorRow(idx, { tiktok_handle: e.target.value })}
                             placeholder="tiktok.com/@pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.youtube_url || ""}
+                            onChange={(e) => updateCompetitorRow(idx, { youtube_url: e.target.value })}
+                            placeholder="youtube.com/@pagename"
+                            data-testid={`competitor-youtube-${idx}`}
                             style={{
                               width: "100%",
                               padding: "8px 10px",

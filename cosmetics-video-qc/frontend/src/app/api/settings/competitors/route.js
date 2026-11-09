@@ -83,6 +83,8 @@ export async function GET() {
           instagram_handle: "",
           tiktok_handle: "",
           facebook_url: r.platform === "facebook" ? link : (r.facebook_url || fbFallback[name] || ""),
+          // P6 STEP 1d: optional YouTube channel link (empty by default).
+          youtube_url: r.platform === "youtube" ? link : "",
           // P4.1 STEP 2: the saved, validated link and when a scrape last proved it.
           profile_url: link,
           // P5 STEP 1: the brand's own website, separate from the platform link.
@@ -109,6 +111,8 @@ export async function GET() {
         brands[name].tiktok_handle = link;
       } else if (r.platform === "facebook") {
         brands[name].facebook_url = link;
+      } else if (r.platform === "youtube") {
+        brands[name].youtube_url = link;
       }
       if (!brands[name].facebook_url) {
         brands[name].facebook_url = r.facebook_url || fbFallback[name] || "";

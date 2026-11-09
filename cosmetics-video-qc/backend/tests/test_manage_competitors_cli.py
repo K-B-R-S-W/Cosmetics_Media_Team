@@ -104,10 +104,12 @@ def test_export_writes_the_same_json_shape_the_settings_page_exports(tmp_path):
     first = exported[0]
     # P5 STEP 1: the website is exported next to the platform links (additive).
     # P5.2 STEP 1: the optional search keywords are exported too.
+    # P6 STEP 1d: the optional YouTube link is exported too (empty by default).
     assert set(first) == {
-        "name", "instagram_handle", "tiktok_handle", "facebook_url", "active",
-        "website_domain", "alternate_domains", "search_keywords",
+        "name", "instagram_handle", "tiktok_handle", "facebook_url", "youtube_url",
+        "active", "website_domain", "alternate_domains", "search_keywords",
     }
+    assert first["youtube_url"] == ""
     assert first["search_keywords"] == []
     assert "id" not in first
     assert first["instagram_handle"] == "https://www.instagram.com/spacelyon"
@@ -115,6 +117,18 @@ def test_export_writes_the_same_json_shape_the_settings_page_exports(tmp_path):
     assert first["facebook_url"] == "https://facebook.com/spacelyon"
     assert exported[1]["active"] == 0
 
+
+
+def test_youtube_url_is_saved_as_an_additive_platform_row():
+    built = cli.build_records([{
+        "name": "Spa Ceylon",
+        "youtube_url": "@spacelyon",
+        "active": 1,
+    }])
+    youtube = [row for row in built["records"] if row["platform"] == "youtube"]
+    assert len(youtube) == 1
+    assert youtube[0]["profile_url"] == "https://www.youtube.com/@spacelyon"
+    assert youtube[0]["handle"] == "https://www.youtube.com/@spacelyon"
 
 
 def test_the_saved_link_is_written_as_profile_url_and_the_handle_is_derived():
