@@ -96,7 +96,7 @@ test.describe("TikTok competitor ads", () => {
       /does not publish a full ad list for Sri Lanka/i,
     );
     await expect(page.getByText("TikTok top ad")).toBeVisible();
-    await expect(page.getByText("TikTok Spark ad")).toBeVisible();
+    await expect(page.getByText("TikTok boosted post")).toBeVisible();
     await expect(page.getByText(/Spa Ceylon/).first()).toBeVisible();
     await expect(page.getByText(/Blushme/).first()).toBeVisible();
 
@@ -112,7 +112,7 @@ test.describe("TikTok competitor ads", () => {
     await page.locator('[data-testid="ad-media"][data-ad-id="tt-spark"]').click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    const link = dialog.getByRole("link", { name: /Open on TikTok/i });
+    const link = dialog.getByRole("link", { name: /Open on TikTok/i }).first();
     await expect(link).toHaveAttribute("href", "https://www.tiktok.com/@blushme.lk/video/7702032852698926343");
     await shot(page, "step3", "tiktok-popup");
   });
