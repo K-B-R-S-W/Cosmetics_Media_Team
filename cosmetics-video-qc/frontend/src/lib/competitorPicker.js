@@ -12,6 +12,8 @@
  * already means by "no selection".
  */
 
+import { perSourceCounts, platformRank } from "./adVisibility.js";
+
 export const ALL_COMPETITORS_LABEL = "All competitors";
 export const SEARCH_THRESHOLD = 8;
 
@@ -151,7 +153,8 @@ export function checkButtonLabel(selection, options = []) {
 
 /**
  * Ads grouped by competitor for the ads view: one heading per brand with its ad count,
- * brands in name order, ads newest first inside each group.
+ * brands in name order, ads grouped by source in the fixed Meta -> TikTok -> Google order
+ * (P9 STEP 1) and newest first inside each source, so the "n / N" slider reaches every ad.
  */
 export function groupAdsByCompetitor(ads = []) {
   const groups = new Map();
@@ -164,7 +167,12 @@ export function groupAdsByCompetitor(ads = []) {
     .map(([competitor, items]) => ({
       competitor,
       count: items.length,
-      ads: [...items].sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || ""))),
+      sources: perSourceCounts(items),
+      ads: [...items].sort((a, b) => {
+        const bySource = platformRank(a.platform) - platformRank(b.platform);
+        if (bySource !== 0) return bySource;
+        return String(b.startDate || b.firstShown || "").localeCompare(String(a.startDate || a.firstShown || ""));
+      }),
     }))
     .sort((a, b) => a.competitor.localeCompare(b.competitor));
 }

@@ -15,6 +15,7 @@ import {
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
+import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import CompetitorPicker from "./CompetitorPicker";
@@ -953,7 +954,7 @@ export default function CompetitorIntelligencePage() {
             <div style={{ display: "grid", gap: "24px" }}>
               {adGroups.map((group) => (
                 <div key={group.competitor}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
                     <span style={{
                       fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
@@ -962,6 +963,15 @@ export default function CompetitorIntelligencePage() {
                     }}>
                       {group.count} ad{group.count === 1 ? "" : "s"}
                     </span>
+                    {/* P9 STEP 1: "Meta 4 · TikTok 3 · Google 2" next to the competitor name. */}
+                    {(group.sources || []).length > 0 && (
+                      <span
+                        data-testid={`competitor-sources-${slugifyCompetitor(group.competitor)}`}
+                        style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}
+                      >
+                        {perSourceCountLabel(group.ads)}
+                      </span>
+                    )}
                   </div>
                   <AdRail
                     ads={group.ads}

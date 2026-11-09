@@ -90,7 +90,18 @@ export async function installApiMocks(page, overrides = {}) {
   await page.route(/\/api\/competitors\/reports\/[^/?]+$/, (route) => route.fulfill(
     report ? json(report) : json({ error: "Report not found" }, 404),
   ));
-  await page.route(/\/api\/competitors\/ads(\?.*)?$/, (route) => route.fulfill(json(ads)));
+  await page.route(/\/api\/competitors\/ads(\?.*)?$/, (route) => {
+    // P9: the real route filters server-side by ?platform=, so the fake does too.
+    const url = new URL(route.request().url());
+    const platform = (url.searchParams.get("platform") || "all").toLowerCase();
+    const list = ads.ads || [];
+    if (platform === "all" || !list.length) return route.fulfill(json(ads));
+    return route.fulfill(json({
+      ...ads,
+      totalAds: list.filter((item) => String(item.platform || "").toLowerCase() === platform).length,
+      ads: list.filter((item) => String(item.platform || "").toLowerCase() === platform),
+    }));
+  });
   await page.route(/\/api\/competitors\/check(\?.*)?$/, (route) => route.fulfill(json(check)));
   await page.route(/\/api\/competitors(\?.*)?$/, (route) => {
     // The real route filters server-side by ?platform=, so the fake does too.

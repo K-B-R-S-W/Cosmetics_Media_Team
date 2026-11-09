@@ -1,60 +1,89 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { adPreview, buildAdDetails } from "@/lib/adDetails";
+import {
+  applyPerSourceLimit,
+  latestCaptureBySource,
+  perSourceCounts,
+  sourceKey,
+} from "@/lib/adVisibility";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+/** Newest rows kept per (competitor, source) before the per-source visible rule runs. */
+const PER_SOURCE_LIMIT = 300;
+
 /**
- * Which capture each ad row belongs to, and which capture is the LATEST for each
- * competitor (P4.1 A2 follow-up).
+ * P9 STEP 1 — the snapshot rows of these ads.
  *
  * `competitor_ad_snapshots` is the only table that records "this ad was kept in this
- * capture", so the latest capture per competitor comes from there. A competitor with
- * no snapshot rows at all is absent from both maps, and the caller then shows its ads
- * unchanged (older data is history, not something to hide).
+ * capture". The newest capture is chosen per (competitor, platform/source) in
+ * `lib/adVisibility`, because each source writes its own capture for the same competitor
+ * and a newer TikTok/Google run used to hide every Meta ad.
  */
-async function latestCaptureIndex(supabase, rows) {
-  const latestCaptureByAd = new Map();
-  const captureByCompetitor = new Map();
+async function snapshotRows(supabase, rows) {
   const adIds = rows.map((row) => row.id).filter(Boolean);
-  if (!adIds.length) return { latestCaptureByAd, captureByCompetitor };
-
-  const { data: snapshots, error } = await supabase
+  if (!adIds.length) return [];
+  const { data, error } = await supabase
     .from("competitor_ad_snapshots")
     .select("ad_id,capture_id,captured_at,ads_per_competitor")
     .in("ad_id", adIds)
     .order("captured_at", { ascending: false });
-  if (error) {
-    // History is a nice-to-have: without it, show the rows rather than fail the page.
-    return { latestCaptureByAd, captureByCompetitor };
-  }
+  // History is a nice-to-have: without it, show the rows rather than fail the page.
+  return error ? [] : (data || []);
+}
 
-  const nameByAdId = new Map(rows.map((row) => [String(row.id), String(row.competitor_name || "")]));
-  const newest = new Map(); // competitor -> { captureId, capturedAt, adsPerCompetitor }
-  for (const snapshot of snapshots || []) {
-    const competitor = nameByAdId.get(String(snapshot.ad_id));
-    if (competitor === undefined) continue;
-    const capturedAt = String(snapshot.captured_at || "");
-    const current = newest.get(competitor);
-    if (!current || capturedAt > current.capturedAt) {
-      newest.set(competitor, {
-        captureId: snapshot.capture_id,
-        capturedAt,
-        adsPerCompetitor: snapshot.ads_per_competitor ?? null,
-      });
+/**
+ * P9 STEP 1 — the rows to show.
+ *
+ * 1. read the newest rows over all sources;
+ * 2. fill every (competitor, source) group with its own newest PER_SOURCE_LIMIT rows;
+ * 3. keep an ad only when it belongs to the newest capture OF ITS OWN SOURCE.
+ * The old rule compared captures across the whole competitor, so the newer TikTok/Google
+ * capture hid every Meta ad (Janet lost 5 of 5 Meta ads).
+ */
+async function selectVisibleRows(supabase, applyFilters) {
+  const initial = await applyFilters(supabase.from("competitor_ads").select("*"))
+    .order("last_seen_at", { ascending: false })
+    .order("captured_at", { ascending: false })
+    .limit(PER_SOURCE_LIMIT);
+  const { error } = initial;
+  if (error) throw new Error(`Failed to query competitor ads: ${error.message}`);
+  const rows = await fillSourceGroups(supabase, applyFilters, initial.data || []);
+  const limited = applyPerSourceLimit(rows, PER_SOURCE_LIMIT);
+  const snapshots = await snapshotRows(supabase, limited.rows);
+  return latestCaptureBySource(limited.rows, snapshots);
+}
+
+/** Fetch the rest of every (competitor, source) group in one request per group. */
+async function fillSourceGroups(supabase, applyFilters, rows) {
+  const groups = [...new Set(rows.map((row) => `${row.competitor_name}::${sourceKey(row)}`))];
+  if (!groups.length) return rows;
+  const seen = new Set(rows.map((row) => String(row.id)));
+  const extra = [];
+  for (const group of groups) {
+    const split = group.indexOf("::");
+    const competitorName = group.slice(0, split);
+    const key = group.slice(split + 2);
+    const [platform, source] = key.split(":");
+    if (!competitorName) continue;
+    let builder = applyFilters(supabase.from("competitor_ads").select("*"))
+      .eq("competitor_name", competitorName)
+      .eq("platform", platform);
+    builder = source ? builder.eq("source", source) : builder.is("source", null);
+    const { data } = await builder
+      .order("last_seen_at", { ascending: false })
+      .order("captured_at", { ascending: false })
+      .limit(PER_SOURCE_LIMIT);
+    for (const row of data || []) {
+      if (seen.has(String(row.id))) continue;
+      seen.add(String(row.id));
+      extra.push(row);
     }
   }
-  for (const [competitor, entry] of newest) captureByCompetitor.set(competitor, entry);
-  for (const snapshot of snapshots || []) {
-    const competitor = nameByAdId.get(String(snapshot.ad_id));
-    const entry = competitor === undefined ? null : newest.get(competitor);
-    if (entry && snapshot.capture_id === entry.captureId) {
-      latestCaptureByAd.set(String(snapshot.ad_id), entry);
-    }
-  }
-  return { latestCaptureByAd, captureByCompetitor };
+  return [...rows, ...extra];
 }
 
 export async function GET(request) {
@@ -82,29 +111,8 @@ export async function GET(request) {
     );
     if (countResult.error) throw new Error(`Failed to count competitor ads: ${countResult.error.message}`);
 
-    let query = applyFilters(supabase
-      .from("competitor_ads")
-      .select("*"))
-      .order("last_seen_at", { ascending: false })
-      .order("captured_at", { ascending: false })
-      .limit(300);
-
-    const { data: rows, error } = await query;
-    if (error) {
-      throw new Error(`Failed to query competitor ads: ${error.message}`);
-    }
-
-    // P4.1 A2 follow-up: the view shows each competitor's LATEST capture, not every
-    // ad ever stored. Older rows stay in the database as history.
-    const allRows = rows || [];
-    const { latestCaptureByAd, captureByCompetitor } = await latestCaptureIndex(supabase, allRows);
-    const visibleRows = allRows.filter((row) => {
-      const competitor = String(row.competitor_name || "");
-      const entry = latestCaptureByAd.get(String(row.id));
-      // A competitor with no snapshot rows at all (older data) still shows its ads:
-      // nothing is known about its captures, so nothing is hidden.
-      return entry !== undefined || !captureByCompetitor.has(competitor);
-    });
+    // P9 STEP 1: latest capture PER SOURCE, not per competitor name.
+    const { visible: visibleRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
 
     const previewUrls = new Map();
     const presignPreview = async (key) => {
@@ -128,8 +136,8 @@ export async function GET(request) {
       const daysRunning = start && !Number.isNaN(start.getTime())
         ? Math.max(0, Math.round((until.getTime() - start.getTime()) / 86400000))
         : null;
-      const capture = latestCaptureByAd.get(String(r.id))
-        || captureByCompetitor.get(String(r.competitor_name || ""))
+      const capture = captureByAd.get(String(r.id))
+        || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`)
         || null;
       // P4.2 STEP 2: the preview is decided once, by kind, so a video never becomes an
       // <img> src. The cached poster (our storage) is preferred over the live Meta URL.
@@ -259,10 +267,15 @@ export async function GET(request) {
     }));
 
     return NextResponse.json({
-      // The badge counts what is actually shown (the latest captures), not history.
+      // The badge counts what is actually shown (each source's latest capture).
       totalAds: ads.length,
       totalStored: countResult.count || 0,
       platforms: [...new Set(ads.map((ad) => ad.platform))].sort(),
+      // P9 STEP 1: "Meta 4 · TikTok 3 · Google 2" next to the competitor name.
+      competitorCounts: [...new Set(ads.map((ad) => ad.competitor))].sort().map((name) => ({
+        competitor: name,
+        sources: perSourceCounts(ads.filter((ad) => ad.competitor === name)),
+      })),
       ads,
     });
   } catch (err) {
