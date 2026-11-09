@@ -43,6 +43,7 @@ import {
   scanSummaryLine,
   summariseScanResults,
 } from "@/lib/competitorPosts";
+import { engagementRateLabel } from "@/lib/postMedia";
 import {
   formatAdDate,
   googleFormatLabel,
@@ -590,6 +591,7 @@ export default function CompetitorIntelligencePage() {
                 const likesLabel = formatCount(post.likes);
                 const commentsLabel = formatCount(post.comments);
                 const hasMetrics = viewsLabel !== null || likesLabel !== null || commentsLabel !== null;
+                const engagementLabel = engagementRateLabel(post);
 
                 return (
                   <div
@@ -665,7 +667,7 @@ export default function CompetitorIntelligencePage() {
                         paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
                         fontSize: "12px", color: "var(--text-secondary)"
                       }}>
-                        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", minWidth: 0 }}>
                           {viewsLabel !== null && (
                             <span data-testid="post-views" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                               <Eye size={13} color="var(--text-muted)" />
@@ -687,6 +689,19 @@ export default function CompetitorIntelligencePage() {
                           {!hasMetrics && (
                             <span data-testid="post-no-metrics" style={{ color: "var(--text-muted)", fontSize: "11px" }}>
                               No public metrics
+                            </span>
+                          )}
+                          {/* P9 STEP 4: only when views are known and above zero. */}
+                          {engagementLabel && (
+                            <span
+                              data-testid="post-engagement"
+                              style={{
+                                color: "#34d399", fontWeight: "700", fontSize: "11px", whiteSpace: "nowrap",
+                                padding: "2px 7px", borderRadius: "999px",
+                                background: "rgba(52,211,153,0.10)", border: "1px solid rgba(52,211,153,0.3)",
+                              }}
+                            >
+                              {engagementLabel}
                             </span>
                           )}
                         </div>

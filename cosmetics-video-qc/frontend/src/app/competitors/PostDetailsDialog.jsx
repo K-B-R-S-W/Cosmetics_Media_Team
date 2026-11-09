@@ -17,6 +17,7 @@ import {
   postImages,
   postOpenLabel,
   postStatTiles,
+  engagementRateLabel,
 } from "@/lib/postMedia";
 import { Card, CopyButton, DIALOG_CSS, Hero, LinkRow, StatTile, pillStyle } from "./AdDialogParts";
 import { useDialogBehaviour } from "./useDialogBehaviour";
@@ -43,6 +44,7 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
 
   if (!post) return null;
   const tiles = postStatTiles(post);
+  const engagement = engagementRateLabel(post);
   const category = postCategory(post);
   const mediaLabel = mediaTypeLabel(post);
   const caption = String(post.caption || "");
@@ -129,6 +131,13 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
                 <StatTile key={tile.key} label={tile.label} value={tile.value} title={tile.title} />
               ))}
             </div>
+          )}
+
+          {/* P9 STEP 4: one plain line, only when views are known and above zero. */}
+          {engagement && (
+            <p data-testid="post-dialog-engagement" style={{ fontSize: "12px", fontWeight: "700", color: "#34d399", margin: "0 0 12px" }}>
+              {engagement}
+            </p>
           )}
 
           {caption && (

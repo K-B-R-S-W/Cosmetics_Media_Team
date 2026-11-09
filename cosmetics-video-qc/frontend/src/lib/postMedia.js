@@ -150,6 +150,32 @@ export function postStatTiles(post = {}) {
   return tiles;
 }
 
+/**
+ * P9 STEP 4 — "Engagement rate 3.4%".
+ *
+ * (likes + comments + shares) / views, only counting the parts that exist, one decimal.
+ * Hidden when views are missing or zero (unknown counts never become a 0 or a -1).
+ */
+export function engagementRate(post = {}) {
+  const views = Number(post.views);
+  if (!Number.isFinite(views) || views <= 0) return null;
+  let interactions = 0;
+  let known = 0;
+  for (const key of ["likes", "comments", "shares"]) {
+    const value = Number(post[key]);
+    if (Number.isFinite(value) && value >= 0 && post[key] !== null && post[key] !== "") {
+      interactions += value;
+      known += 1;
+    }
+  }
+  if (!known) return null;
+  return (interactions / views) * 100;
+}
+
+export function engagementRateLabel(post = {}) {
+  const rate = engagementRate(post);
+  return rate === null ? null : `Engagement rate ${rate.toFixed(1)}%`;
+}
 export function postDurationLabel(post = {}) {
   return formatDuration(post.durationSeconds);
 }

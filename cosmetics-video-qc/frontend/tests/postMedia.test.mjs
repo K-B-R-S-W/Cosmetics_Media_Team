@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   categoryLabel,
+  engagementRate,
+  engagementRateLabel,
   isVideoMedia,
   mediaTypeLabel,
   photoCountLabel,
@@ -91,4 +93,18 @@ test("P7 duration, platform and open labels", () => {
   assert.equal(postOpenLabel({ platform: "tiktok" }), "Open on TikTok");
   assert.equal(isVideoMedia("reel"), true);
   assert.equal(isVideoMedia("carousel"), false);
+});
+
+test("P9 engagement rate follows the formula and hides unknown views", () => {
+  assert.equal(engagementRate({ views: 1000, likes: 20, comments: 5, shares: 5 }), 3);
+  assert.equal(engagementRateLabel({ views: 12000, likes: 400, comments: 8, shares: 0 }), "Engagement rate 3.4%");
+  // Only the parts that exist count.
+  assert.equal(engagementRateLabel({ views: 1000, likes: 10, comments: null, shares: null }), "Engagement rate 1.0%");
+  // Views missing or zero: nothing is shown.
+  assert.equal(engagementRate({ views: null, likes: 10 }), null);
+  assert.equal(engagementRate({ views: 0, likes: 10 }), null);
+  assert.equal(engagementRateLabel({ views: 500 }), null);
+  // Large numbers keep one decimal and never become exponent notation.
+  assert.equal(engagementRateLabel({ views: 3500000, likes: 89200, comments: 303, shares: 1401 }), "Engagement rate 2.6%");
+  assert.ok(!engagementRateLabel({ views: 1e9, likes: 1e7 }).includes("e+"));
 });
