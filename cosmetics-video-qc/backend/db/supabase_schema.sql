@@ -758,9 +758,9 @@ CREATE TABLE IF NOT EXISTS presenter_performance (
 CREATE TABLE IF NOT EXISTS competitor_ads (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     competitor_name TEXT NOT NULL,
-    platform TEXT NOT NULL CHECK (platform IN ('meta', 'tiktok')),
+    platform TEXT NOT NULL CHECK (platform IN ('meta', 'tiktok', 'google')),
     ad_archive_id TEXT,
-    source TEXT NOT NULL CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center')),
+    source TEXT NOT NULL CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center', 'tiktok_spark', 'google_ads_transparency')),
     ad_text TEXT,
     ad_format TEXT,
     cta_text TEXT,
@@ -1174,5 +1174,31 @@ ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_urls JSONB DEFAULT '
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_type TEXT;
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_key TEXT;
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_url TEXT;
+
+-- ------------------------------------------------------------------------------
+-- 22. Google Ads Transparency (P8 STEP 2b)
+-- ------------------------------------------------------------------------------
+-- Additive and idempotent. Existing Meta/TikTok rows and identities are untouched;
+-- the unique (platform, ad_archive_id) index keeps Google's CR... creative ids stable.
+ALTER TABLE competitor_ads DROP CONSTRAINT IF EXISTS competitor_ads_platform_check;
+ALTER TABLE competitor_ads ADD CONSTRAINT competitor_ads_platform_check
+    CHECK (platform IN ('meta', 'tiktok', 'google'));
+ALTER TABLE competitor_ads DROP CONSTRAINT IF EXISTS competitor_ads_source_check;
+ALTER TABLE competitor_ads ADD CONSTRAINT competitor_ads_source_check
+    CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center', 'tiktok_spark', 'google_ads_transparency'));
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS headline TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS landing_url TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS youtube_video_id TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS youtube_duration_seconds INTEGER;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS image_urls JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS advertiser_id TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS advertiser_name TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS regions JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS first_shown DATE;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS last_shown DATE;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS variations_count INTEGER;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS surface TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS match_method TEXT;
 
 COMMIT;

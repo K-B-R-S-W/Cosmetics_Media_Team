@@ -337,8 +337,11 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         # P5 STEP 3d: the TikTok ads step runs after the captures, behind a clear name,
         # and never blocks the report (a failure is recorded, not raised).
         tiktok_status = run_tiktok_ads_step(db)
+        # P8: the Google Ads Transparency step, behind GOOGLE_ADS_ENABLED (default off).
+        google_status = run_google_ads_step(db, competitor_ids)
         for item in results:
             item["tiktok_ads"] = tiktok_status
+            item["google_ads"] = google_status
 
         facts = build_facts(
             brands, profile_snapshots, ad_snapshots, ads_by_id, check_run_id=run_id
@@ -371,7 +374,8 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
 
         cost = round(
             sum(float(item.get("cost_usd") or 0) for item in results)
-            + float(tiktok_status.get("cost_usd") or 0.0),
+            + float(tiktok_status.get("cost_usd") or 0.0)
+            + float(google_status.get("spend_usd") or 0.0),
             6,
         )
         db.table("competitor_check_runs").update({
@@ -391,6 +395,7 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             "ai_error": verdict.get("error"),
             "competitors": [item.get("name") for item in results],
             "tiktok_ads": tiktok_status,
+            "google_ads": google_status,
         }
     except Exception as exc:
         db.table("competitor_check_runs").update({
@@ -435,6 +440,22 @@ def run_tiktok_ads_step(db) -> dict:
         "adyntel": adyntel,
         "cost_usd": round(float(silentflow.get("cost_usd") or 0.0), 6),
     }
+
+
+def run_google_ads_step(db, competitor_ids: list[str] | None = None) -> dict:
+    """The "Google ads" step: Ads Transparency Center sweep, default off."""
+    try:
+        from competitors import google_ads
+        return google_ads.sweep(db, competitor_ids=competitor_ids)
+    except Exception as exc:  # noqa: BLE001 - a failed source must not block the report
+        return {
+            "source": "Google Ads",
+            "error": f"{type(exc).__name__}: {exc}",
+            "lines": [f"Google ads: failed ({type(exc).__name__})"],
+            "competitors_searched": 0,
+            "with_ads": 0,
+            "spend_usd": 0.0,
+        }
 
 
 def all_competitor_ids(db) -> list[str]:

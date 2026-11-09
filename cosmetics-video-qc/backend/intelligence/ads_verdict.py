@@ -54,6 +54,8 @@ SYSTEM_PROMPT = (
     "a number, and never claim progress when history_state is 'baseline'. "
     "Meta ad metrics (likes, comments, shares, spend, reach, impressions) are NOT available for "
     "Sri Lanka and TikTok ads are not covered - say so when it matters. "
+    "Google ads come from the Ads Transparency Center and have no spend or impressions for "
+    "Sri Lanka - say so when it matters. "
     "Be brief: short, specific sentences, no preamble, no restating the input."
 )
 
