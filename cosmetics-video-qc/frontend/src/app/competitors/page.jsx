@@ -36,6 +36,12 @@ import {
   scanSummaryLine,
   summariseScanResults,
 } from "@/lib/competitorPosts";
+import {
+  tiktokCardStats,
+  tiktokFirstSeen,
+  tiktokSourceLabel,
+  tiktokStatusLabel,
+} from "@/lib/adDetails";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -903,7 +909,23 @@ export default function CompetitorIntelligencePage() {
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
                     {group.ads.map((ad) => {
                 const isMeta = ad.platform === "meta";
-                const activeDuration = computeActiveDuration(ad.startDate, ad.endDate);
+                const isTikTok = ad.platform === "tiktok";
+                const activeDuration = isTikTok ? null : computeActiveDuration(ad.startDate, ad.endDate);
+                const firstSeen = isTikTok ? tiktokFirstSeen(ad) : null;
+                const cardStats = isTikTok ? tiktokCardStats(ad) : [];
+                const tiktokBoosted = isTikTok && ad.source === "tiktok_spark";
+                const statusLabel = isTikTok
+                  ? (tiktokStatusLabel(ad.source) || "TikTok ad")
+                  : (ad.isActive ? "ACTIVE" : "INACTIVE");
+                const statusColor = isTikTok
+                  ? (tiktokBoosted ? "#c084fc" : "#7dd3fc")
+                  : (ad.isActive ? "#10b981" : "#9ca3af");
+                const statusBg = isTikTok
+                  ? (tiktokBoosted ? "rgba(168,85,247,0.15)" : "rgba(56,189,248,0.15)")
+                  : (ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)");
+                const statusBorder = isTikTok
+                  ? (tiktokBoosted ? "rgba(168,85,247,0.35)" : "rgba(56,189,248,0.35)")
+                  : (ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)");
 
                 return (
                   <div
@@ -928,18 +950,16 @@ export default function CompetitorIntelligencePage() {
                           }}>
                             {isMeta
                               ? "Meta Ad Library"
-                              : ad.source === "tiktok_spark"
-                                ? "TikTok Spark ad"
-                                : "TikTok top ad"}
+                              : tiktokSourceLabel(ad.source)}
                           </span>
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
                             padding: "4px 7px", borderRadius: "6px",
-                            background: ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)",
-                            color: ad.isActive ? "#10b981" : "#9ca3af",
-                            border: `1px solid ${ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)"}`
+                            background: statusBg,
+                            color: statusColor,
+                            border: `1px solid ${statusBorder}`
                           }}>
-                            {ad.isActive ? "ACTIVE" : "INACTIVE"}
+                            {statusLabel}
                           </span>
                         </div>
 
@@ -968,6 +988,25 @@ export default function CompetitorIntelligencePage() {
                         {ad.adText || "No ad text captured"}
                       </p>
 
+                      {/* P5.1: one compact stats line for TikTok, never more than one row. */}
+                      {isTikTok && cardStats.length > 0 && (
+                        <div
+                          data-testid="tiktok-card-stats"
+                          title={cardStats.map((stat) => stat.exact).filter(Boolean).join(" · ")}
+                          style={{
+                            display: "flex", alignItems: "center", gap: "10px", minHeight: "18px",
+                            marginBottom: "10px", fontSize: "11px", color: "var(--text-secondary)",
+                            whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                          }}
+                        >
+                          {cardStats.map((stat) => (
+                            <span key={stat.key}>
+                              {stat.key === "ctr" ? stat.value : `${stat.value} ${stat.label}`}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       {/* Badges: CTA, Budget tier, Reach */}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
                         {ad.ctaText ? (
@@ -978,14 +1017,14 @@ export default function CompetitorIntelligencePage() {
                           }}>
                             CTA: {ad.ctaText}
                           </span>
-                        ) : (
+                        ) : !isTikTok ? (
                           <span style={{
                             fontSize: "10px", fontWeight: "600", padding: "3px 8px", borderRadius: "4px",
                             background: "rgba(255,255,255,0.04)", color: "var(--text-muted)"
                           }}>
                             CTA not provided
                           </span>
-                        )}
+                        ) : null}
 
                         {ad.adFormat && (
                           <span style={{
@@ -1003,7 +1042,7 @@ export default function CompetitorIntelligencePage() {
                             background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
                             border: "1px solid rgba(245, 158, 11, 0.3)"
                           }}>
-                            Tier: {ad.budgetTier}
+                            {isTikTok ? "Budget tier" : "Tier"}: {ad.budgetTier}
                           </span>
                         )}
 
@@ -1040,9 +1079,11 @@ export default function CompetitorIntelligencePage() {
                       fontSize: "11px", color: "var(--text-muted)"
                     }}>
                       <span>
-                        {ad.startDate
-                          ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
-                          : "Start date not available"}
+                        {isTikTok
+                          ? (firstSeen ? `First seen ${firstSeen.value}` : "First seen date not available")
+                          : (ad.startDate
+                            ? `Started ${ad.startDate}${ad.daysRunning !== null && ad.daysRunning !== undefined ? ` · Running ${ad.daysRunning} days` : ""}`
+                            : "Start date not available")}
                       </span>
 
                       {ad.adDetailUrl && (
@@ -1055,7 +1096,7 @@ export default function CompetitorIntelligencePage() {
                             textDecoration: "none", fontWeight: "700"
                           }}
                         >
-                          <span>Ad Library</span>
+                          <span>{isTikTok ? (tiktokBoosted ? "TikTok" : "Creative Center") : "Ad Library"}</span>
                           <ExternalLink size={12} />
                         </a>
                       )}
