@@ -49,3 +49,12 @@ P4.2-ads-ui-fixes-prompt.md, T1-tiktok-sources-test-prompt.md, P5-tiktok-competi
 
 ## TikTok "Budget level" (Low / Medium / High)
 A relative spend band TikTok's Creative Center puts on an ad compared with other ads. It is not an amount of money and TikTok does not publish the thresholds. Treat High as "in the bigger spend group", nothing more precise.
+
+## UPDATE (2026-11-09, later): P6 result and next prompts
+- P6 done and gated (backend 745 passed, frontend 195, e2e 60). Root cause of the 10-post feed: the batch ingest had never run (no scheduler process, "Scan Trends Now" only queued a row). Also fixed: Facebook token name alias and Reels URL key, brand attribution, counts, dates, hashtags, schedule text, YouTube settings field. Live scan cost 1.364 USD; now 290 posts (IG 102, TikTok 98, Facebook 90, YouTube 0).
+- NOT applied yet: P5.1 (TikTok cards still show ACTIVE / Started / Running N days in screenshots). Run P5.1 before P7.
+- Remaining gaps seen in screenshots: organic cards have no media/thumbnails; TikTok photo posts and Facebook reels show "Other" / "No caption provided" and no likes (Facebook reels normaliser reads the wrong keys); no slider to browse all ads of one competitor; broken second thumbnail and "Preview expired" text in the TikTok ad popup.
+- Next prompts (in order): P5.1-tiktok-ad-details-prompt.md, P7-organic-media-and-ads-ui-prompt.md, P8-google-youtube-ads-prompt.md.
+- YouTube: organic videos/Shorts use the already-wired streamers/youtube-scraper (token APIFY_API_TOKEN_YOUTUBE_1, none set yet; competitors have no YouTube links yet, add them in Settings). YouTube ads come from Google Ads Transparency Center via an Apify actor (probe first in P8, needs token APIFY_API_TOKEN_GOOGLE_ADS_1).
+- TikTok spend: not available. Only a relative budget band; never show invented money figures.
+- Still open: merge p4-1-ads and p5-tiktok-ads; preview-cache backfill on the real bucket; scheduler process (weekly Sunday 03:00 default) still not running anywhere; Adyntel credits; GEMINI_API_KEY_VIDEO empty (post classification skipped, which is why cards show "Other").
