@@ -7,13 +7,16 @@ import {
   createSupabaseCompetitorStore,
   firstInvalidCompetitorLink,
   importCompetitors,
+  MAX_SEARCH_KEYWORDS,
   mergeImportedCompetitors,
   normalizeFacebookUrl,
   normalizeInstagramUrl,
+  normalizeSearchKeywords,
   normalizeTikTokUrl,
   parseCompetitorImport,
   reconcileCompetitors,
   savedCompetitorsMessage,
+  searchKeywordsText,
   validateProfileLink,
 } from "../src/lib/competitorStore.js";
 
@@ -87,6 +90,44 @@ test("handle normalisation keeps the existing rules", () => {
   assert.equal(normalizeFacebookUrl(""), "");
 });
 
+test("P5.2: search keywords are normalised, deduplicated and capped", () => {
+  assert.deepEqual(normalizeSearchKeywords("Janet skincare, glow booster"), [
+    "Janet skincare",
+    "glow booster",
+  ]);
+  // Duplicates after lowercasing/removing punctuation, and anything under 4 characters.
+  assert.deepEqual(normalizeSearchKeywords(["Janet", " JANET ", "janet.skincare", "lk"]), [
+    "Janet",
+    "janet.skincare",
+  ]);
+  assert.deepEqual(normalizeSearchKeywords(""), []);
+  assert.deepEqual(normalizeSearchKeywords(null), []);
+  assert.deepEqual(normalizeSearchKeywords([1, 2, 3, 4]), []);
+  assert.equal(
+    normalizeSearchKeywords("dddd, eeeee, ffffff, ggggggg, hhhhhhhh, iiiiiiiii, jjjjjjjjjj").length,
+    MAX_SEARCH_KEYWORDS,
+  );
+  assert.equal(searchKeywordsText(["Janet", "glow booster"]), "Janet, glow booster");
+});
+
+test("P5.2: buildCompetitorRecords always sends search_keywords (NOT NULL column)", () => {
+  const built = buildCompetitorRecords([
+    { name: "Janet", tiktok_handle: "https://www.tiktok.com/@janetsrilanka", search_keywords: "glow booster" },
+    { name: "Blushme", instagram_handle: "https://www.instagram.com/blushme.lk" },
+  ]);
+  const janet = built.records.find((record) => record.name === "Janet");
+  const blushme = built.records.find((record) => record.name === "Blushme");
+  assert.deepEqual(janet.search_keywords, ["glow booster"]);
+  assert.deepEqual(blushme.search_keywords, []);
+});
+
+test("P5.2: an imported keyword list is normalised like a typed one", () => {
+  const parsed = parseCompetitorImport(
+    JSON.stringify([{ name: "Janet", tiktok_handle: "@janetsrilanka", search_keywords: "Janet, glow booster" }]),
+  );
+  assert.deepEqual(parsed[0].search_keywords, ["Janet", "glow booster"]);
+});
+
 test("buildCompetitorRecords maps a row to one record per platform", () => {
   const built = buildCompetitorRecords([
     { name: "Spa Ceylon", instagram_handle: "@spacelyon", tiktok_handle: "spacelyon", facebook_url: "facebook.com/spacelyon", active: 1 },
@@ -103,6 +144,36 @@ test("buildCompetitorRecords maps a row to one record per platform", () => {
   // P4.1 STEP 2: the saved link is stored on the row, the handle is derived from it.
   assert.equal(built.records[0].profile_url, "https://www.instagram.com/spacelyon");
   assert.equal(built.records[0].handle, built.records[0].profile_url);
+});
+
+test("P6: a YouTube link or @handle becomes one additive platform row", () => {
+  const built = buildCompetitorRecords([
+    { name: "Spa Ceylon", youtube_url: "@spacelyon", active: 1 },
+    { name: "Janet", youtube_url: "https://www.youtube.com/@janetsrilanka", active: 1 },
+  ]);
+  assert.deepEqual(
+    built.records.map((record) => record.platform),
+    ["youtube", "youtube"],
+  );
+  assert.equal(built.records[0].profile_url, "https://www.youtube.com/@spacelyon");
+  assert.equal(built.records[1].profile_url, "https://www.youtube.com/@janetsrilanka");
+
+  assert.deepEqual(validateProfileLink("youtube", "@spacelyon"), {
+    ok: true,
+    url: "https://www.youtube.com/@spacelyon",
+    handle: "https://www.youtube.com/@spacelyon",
+    error: null,
+  });
+  assert.equal(validateProfileLink("youtube", "https://youtu.be/abc").ok, true);
+  assert.equal(validateProfileLink("youtube", "https://www.instagram.com/spacelyon").ok, false);
+});
+
+test("P6: a YouTube link in the Instagram field is rejected", () => {
+  const invalid = firstInvalidCompetitorLink([
+    { name: "Spa Ceylon", instagram_handle: "https://www.youtube.com/@spacelyon" },
+  ]);
+  assert.equal(invalid.platform, "instagram");
+  assert.equal(invalid.field, "instagram_handle");
 });
 
 test("a link is validated by pattern and platform", () => {
@@ -224,7 +295,7 @@ test("mergeImportedCompetitors matches brands case-insensitively and keeps ids",
   assert.equal(merged[0].instagram_handle, "new");
 });
 
-test("reconcileCompetitors keeps unsaved drafts and in-flight rows", () => {
+test("reconcileCompetitors keeps unsaved drafts and merges in-flight rows in place", () => {
   const local = [
     { id: "db-1", name: "Spa Ceylon", instagram_handle: "typed but not saved yet" },
     { id: "draft-1", name: "", instagram_handle: "" },
@@ -232,7 +303,9 @@ test("reconcileCompetitors keeps unsaved drafts and in-flight rows", () => {
 
   const reconciled = reconcileCompetitors([{ id: "db-1", name: "Spa Ceylon" }], local, new Set(["db-1"]));
 
-  assert.deepEqual(reconciled.map((row) => row.id), ["db-1", "db-1", "draft-1"]);
+  // P5 STEP 1: the in-flight row wins in place, so the same id is never rendered twice.
+  assert.deepEqual(reconciled.map((row) => row.id), ["db-1", "draft-1"]);
+  assert.equal(reconciled[0].instagram_handle, "typed but not saved yet");
 });
 
 test("savedCompetitorsMessage pluralises like the UI notice", () => {

@@ -566,7 +566,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 color: "#fff", fontSize: "12px", fontWeight: "700", textDecoration: "none",
               }}
             >
-              Open in Ad Library <ExternalLink size={12} />
+              Open {details.platform === "tiktok" ? "on TikTok" : "in Ad Library"} <ExternalLink size={12} />
             </a>
           ) : null}
           <button

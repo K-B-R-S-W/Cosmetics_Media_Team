@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { spawn } from "child_process";
-import path from "path";
-import fs from "fs";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { launchBackend } from "@/lib/backendLauncher";
 import { CHECK_COOLDOWN_MINUTES, MAX_ITEMS_BEFORE_CONFIRMATION } from "@/lib/competitorCheck";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
@@ -13,33 +11,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-function backendDir() {
-  const candidates = [
-    path.resolve(process.cwd(), "../backend"),
-    path.resolve(process.cwd(), "backend"),
-  ];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
-}
-
-/** Start the queued run in a detached backend process (never on Vercel). */
-function launchBackend(runId) {
-  if (process.env.VERCEL) {
-    return { launched: false, reason: "The local backend is required to run a check" };
-  }
-  try {
-    const python = process.env.BACKEND_PYTHON || "python";
-    const child = spawn(python, ["-m", "competitors.check_run", "--run-id", runId], {
-      cwd: backendDir(),
-      detached: true,
-      stdio: "ignore",
-    });
-    child.unref();
-    return { launched: true, pid: child.pid ?? null };
-  } catch (error) {
-    return { launched: false, reason: error.message };
-  }
-}
 
 export async function GET() {
   try {
@@ -141,7 +112,7 @@ export async function POST(request) {
     });
     if (insertError) throw new Error(`Failed to queue the check: ${insertError.message}`);
 
-    const launched = launchBackend(runId);
+    const launched = launchBackend("competitors.check_run", ["--run-id", runId]);
     return NextResponse.json({
       runId,
       status: "queued",

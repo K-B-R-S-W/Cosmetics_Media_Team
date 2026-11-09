@@ -10,6 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from db.client import get_db
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
+from competitors.apify_client import _count_or_none
 from worker.identity import make_worker_id
 
 logger = logging.getLogger("competitors.ingest")
@@ -77,6 +78,27 @@ def _clean_timestamp(value) -> str | None:
     return raw or None
 
 
+def _existing_post_urls(db, urls: list[str]) -> set[str]:
+    """The post URLs already stored, in chunks, so a re-scan never duplicates a row."""
+    existing: set[str] = set()
+    for start in range(0, len(urls), 100):
+        chunk = urls[start:start + 100]
+        try:
+            rows = (
+                db.table("competitor_posts")
+                .select("post_url")
+                .in_("post_url", chunk)
+                .execute()
+                .data
+                or []
+            )
+            existing.update(str(row.get("post_url")) for row in rows if row.get("post_url"))
+        except Exception:
+            # A read failure must not block a scan; the caller still gets its write path.
+            logger.exception("Could not check existing post URLs", extra={"stage": "insert_posts"})
+    return existing
+
+
 def _insert_posts(posts: list[dict]) -> int:
     if not posts:
         return 0
@@ -84,6 +106,8 @@ def _insert_posts(posts: list[dict]) -> int:
     count = 0
     failures = []
     skipped = 0
+    urls = [str(p.get("post_url") or "").strip() for p in posts if str(p.get("post_url") or "").strip()]
+    existing_urls = _existing_post_urls(db, list(dict.fromkeys(urls)))
     for p in posts:
         post_id = p.get("id") or str(uuid.uuid4())
         post_url = str(p.get("post_url") or "").strip()
@@ -93,6 +117,10 @@ def _insert_posts(posts: list[dict]) -> int:
                 "Skipping competitor item without a post URL",
                 extra={"post_id": str(post_id), "platform": p.get("platform", "unknown"), "stage": "insert_posts"},
             )
+            continue
+        if post_url in existing_urls:
+            # P6 STEP 4: a re-scan skips a post that is already stored; it never rewrites it.
+            skipped += 1
             continue
         rec = {
             "id": str(post_id),
@@ -106,11 +134,12 @@ def _insert_posts(posts: list[dict]) -> int:
             "product_category": p.get("product_category"),
             "caption": p.get("caption") or "",
             "hashtags": _normalize_hashtags(p.get("hashtags")),
-            "views": int(p.get("views") or 0),
-            "likes": int(p.get("likes") or 0),
-            "comments": int(p.get("comments") or 0),
-            "shares": int(p.get("shares") or 0),
-            "saves": int(p.get("saves") or 0),
+            # P6 STEP 1b: a missing or negative count is unknown (NULL), never 0 or -1.
+            "views": _count_or_none(p.get("views")),
+            "likes": _count_or_none(p.get("likes")),
+            "comments": _count_or_none(p.get("comments")),
+            "shares": _count_or_none(p.get("shares")),
+            "saves": _count_or_none(p.get("saves")),
         }
         try:
             db.table("competitor_posts").upsert(rec, on_conflict="id").execute()
@@ -266,16 +295,30 @@ def _log_run(platform: str, account: str, posts_added: int, status: str, error_m
         raise
     return run_id
 
-def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = False, worker_id: str | None = None) -> dict:
+def ingest_competitor(
+    platform: str,
+    account: str,
+    n: int = 25,
+    force: bool = False,
+    worker_id: str | None = None,
+    competitor_name: str | None = None,
+) -> dict:
+    """Scrape one competitor account and store its posts.
+
+    ``competitor_name`` is the brand the posts belong to (P5 STEP 2). It used to be the
+    account string, so ``competitor_posts.competitor_name`` held a URL and the Organic Feed
+    showed the URL instead of the brand.
+    """
     worker_id = worker_id or make_worker_id()
     posts = []
     error_msg = None
     profile_stats = None
+    label = str(competitor_name or "").strip() or account
 
     # P4.4: never call a scraper for the brand's own accounts (user decision).
     if _is_own_target(platform, account):
         logger.info("Skipping own account", extra={"platform": platform, "account": account})
-        return {"added": 0, "error": None, "skipped": True, "run_id": None}
+        return {"added": 0, "error": None, "skipped": True, "run_id": None, "fetched": 0, "skipped_items": 0}
 
     logger.info("Fetching competitor data", extra={"platform": platform, "account": account, "limit": n})
 
@@ -286,25 +329,25 @@ def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = Fa
         except Exception as exc:
             error_msg = f"snapshot preflight failed: {type(exc).__name__}"
             run_id = _log_run(platform, account, 0, "error", error_msg, worker_id=worker_id)
-            return {"added": 0, "error": error_msg, "skipped": False, "run_id": run_id}
+            return {"added": 0, "error": error_msg, "skipped": False, "run_id": run_id, "fetched": 0, "skipped_items": 0}
         if already_snapshotted:
             logger.info("Skipping account already snapshotted today", extra={"platform": platform, "account": account})
-            return {"added": 0, "error": None, "skipped": True, "run_id": None}
+            return {"added": 0, "error": None, "skipped": True, "run_id": None, "fetched": 0, "skipped_items": 0}
 
     try:
         if platform == "youtube":
             try:
                 from competitors.apify_client import fetch_competitor_posts
-                posts = fetch_competitor_posts(platform, account, n)
+                posts = fetch_competitor_posts(platform, account, n, competitor_name=label)
             except Exception as apify_err:
                 logger.warning("YouTube Apify failed; using Data API fallback", extra={"platform": platform, "account": account, "error_type": type(apify_err).__name__})
                 from scrapers.youtube.api import fetch_channel_videos
                 raw = fetch_channel_videos(account, n)
-                posts = [{**p, "competitor_name": account} for p in raw]
+                posts = [{**p, "competitor_name": label} for p in raw]
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = fetch_competitor_posts(platform, account, n)
+            posts = fetch_competitor_posts(platform, account, n, competitor_name=label)
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
@@ -320,6 +363,8 @@ def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = Fa
     except PartialWriteError as exc:
         added = exc.succeeded
         error_msg = error_msg or str(exc)
+    fetched = len(posts)
+    skipped_items = max(0, fetched - added)
     status = "success" if not error_msg else ("partial" if added else "error")
     run_id = _log_run(platform, account, added, status, error_msg, worker_id=worker_id)
     if not error_msg:
@@ -335,7 +380,14 @@ def ingest_competitor(platform: str, account: str, n: int = 25, force: bool = Fa
             }).eq("id", run_id).execute()
 
     logger.info("Competitor ingestion finished", extra={"platform": platform, "account": account, "posts_added": added, "status": status})
-    return {"added": added, "error": error_msg, "run_id": run_id}
+    return {
+        "added": added,
+        "error": error_msg,
+        "run_id": run_id,
+        "skipped": False,
+        "fetched": fetched,
+        "skipped_items": skipped_items,
+    }
 
 def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None) -> dict:
     worker_id = worker_id or make_worker_id()
@@ -365,37 +417,62 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
     logger.info("Competitor ad ingestion finished", extra={"platform": platform, "account": account, "ads_added": added, "status": status})
     return {"added": added, "error": error_msg, "run_id": run_id}
 
-def _active_targets() -> list[tuple[str, str]]:
+def _active_targets() -> list[dict]:
+    """One target per brand per platform, from the competitors table.
+
+    P5 STEP 2: a brand can have more than one row for the same platform (two legacy rows
+    kept a bare handle such as ``janetsl``/``spaceylon`` next to the real profile link).
+    Scraping both produced empty runs and duplicate attribution, so only the BEST row per
+    brand+platform is used: a real platform URL first, then a bare handle.
+    """
     db = get_db()
-    targets = []
-    rows = db.table("competitors").select("platform, handle").eq("is_active", True).execute().data or []
+    targets: list[dict] = []
+    rows = (
+        db.table("competitors")
+        .select("name,platform,handle,profile_url,is_active")
+        .eq("is_active", True)
+        .execute()
+        .data
+        or []
+    )
+
+    def rank(row: dict) -> int:
+        link = str(row.get("profile_url") or "")
+        return 2 if link.startswith("http") else (1 if link else 0)
+
+    best: dict[tuple[str, str], dict] = {}
     for r in rows:
-        p = r.get("platform")
-        h = r.get("handle")
-        if p and h:
-            targets.append((p, h))
+        p = str(r.get("platform") or "").strip().lower()
+        h = str(r.get("profile_url") or r.get("handle") or "").strip()
+        name = str(r.get("name") or "").strip()
+        if not p or not h:
+            continue
+        key = (name.lower(), p)
+        current = best.get(key)
+        if current is None or rank(r) > rank(current["row"]):
+            best[key] = {"row": r, "platform": p, "handle": h, "name": name}
+
+    for entry in best.values():
+        targets.append({"platform": entry["platform"], "handle": entry["handle"], "name": entry["name"]})
 
     if not targets:
         ig_env = os.getenv("COMPETITOR_ACCOUNTS_INSTAGRAM", "")
         tt_env = os.getenv("COMPETITOR_ACCOUNTS_TIKTOK", "")
         fb_env = os.getenv("COMPETITOR_ACCOUNTS_FACEBOOK", "")
-        for h in [x.strip() for x in ig_env.split(",") if x.strip()]:
-            targets.append(("instagram", h))
-        for h in [x.strip() for x in tt_env.split(",") if x.strip()]:
-            targets.append(("tiktok", h))
-        for h in [x.strip() for x in fb_env.split(",") if x.strip()]:
-            targets.append(("facebook", h))
+        for p, env in (("instagram", ig_env), ("tiktok", tt_env), ("facebook", fb_env)):
+            for h in [x.strip() for x in env.split(",") if x.strip()]:
+                targets.append({"platform": p, "handle": h, "name": h})
 
     return _without_own_accounts(targets)
 
 
-def _without_own_accounts(targets: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def _without_own_accounts(targets: list[dict]) -> list[dict]:
     """P4.4: the brand's own accounts are never scraped (user decision)."""
     try:
         from scrapers.config import is_own_account, own_account_handles
 
         own = own_account_handles()
-        return [(p, h) for (p, h) in targets if not is_own_account(p, h, own)]
+        return [t for t in targets if not is_own_account(t["platform"], t["handle"], own)]
     except Exception:
         return targets
 
@@ -410,20 +487,33 @@ def _is_own_target(platform: str, account: str) -> bool:
 
 
 
-def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads: bool = False, worker_id: str | None = None) -> dict:
+def ingest_all_active_competitors(
+    n: int = 25,
+    force: bool = False,
+    include_ads: bool = False,
+    worker_id: str | None = None,
+    batch_run_id: str | None = None,
+) -> dict:
+    """Scrape every active target once.
+
+    ``batch_run_id`` lets a caller reuse a queued ``scraper_runs`` row (the worker and
+    the on-demand runner do this) instead of creating a second row for the same run.
+    """
     worker_id = worker_id or make_worker_id()
-    batch_run_id = str(uuid.uuid4())
+    owns_run_row = batch_run_id is None
+    batch_run_id = batch_run_id or str(uuid.uuid4())
     db = get_db()
-    db.table("scraper_runs").insert({
-        "id": batch_run_id,
-        "platform": "all",
-        "run_type": "competitor",
-        "source": "active targets pending",
-        "posts_added": 0,
-        "status": "running",
-        "worker_id": worker_id,
-        "started_at": datetime.now(timezone.utc).isoformat(),
-    }).execute()
+    if owns_run_row:
+        db.table("scraper_runs").insert({
+            "id": batch_run_id,
+            "platform": "all",
+            "run_type": "competitor",
+            "source": "active targets pending",
+            "posts_added": 0,
+            "status": "running",
+            "worker_id": worker_id,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+        }).execute()
     try:
         targets = _active_targets()
     except Exception as exc:
@@ -436,6 +526,7 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
         return {
             "accounts": 0, "posts_added": 0, "ads_added": 0, "skipped": 0,
             "errors": [error_msg], "analysis_error": None, "run_id": batch_run_id,
+            "per_target": [],
         }
     results = {
         "accounts": len(targets),
@@ -444,34 +535,59 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
         "skipped": 0,
         "errors": [],
         "analysis_error": None,
+        "per_target": [],
     }
     last_run_id = None
 
     try:
-        for platform, handle in targets:
+        for target in targets:
+            platform = target["platform"]
+            handle = target["handle"]
+            name = target.get("name") or handle
+            detail = {
+                "competitor": name,
+                "platform": platform,
+                "account": handle,
+                "posts_added": 0,
+                "posts_skipped": 0,
+                "ads_added": 0,
+                "skipped": False,
+                "error": None,
+            }
             try:
                 try:
-                    r = ingest_competitor(platform, handle, n, force=force, worker_id=worker_id)
+                    r = ingest_competitor(
+                        platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
+                    )
                     if r.get("skipped"):
                         results["skipped"] += 1
+                        detail["skipped"] = True
                     results["posts_added"] += r.get("added", 0)
+                    detail["posts_added"] = r.get("added", 0)
+                    detail["posts_skipped"] = r.get("skipped_items", 0)
                     if r.get("error"):
                         results["errors"].append(f"{platform}/@{handle}: {r['error']}")
+                        detail["error"] = r["error"]
                     if r.get("run_id"):
                         last_run_id = r["run_id"]
                 except Exception as e:
                     results["errors"].append(f"{platform}/@{handle}: {e}")
+                    detail["error"] = str(e)
 
                 ad_platform = ad_platform_for(platform) if include_ads else None
                 if ad_platform:
                     try:
                         ad_res = ingest_competitor_ads(ad_platform, handle, n, worker_id=worker_id)
                         results["ads_added"] += ad_res.get("added", 0)
+                        detail["ads_added"] = ad_res.get("added", 0)
                         if ad_res.get("error"):
                             results["errors"].append(f"ads:{platform}/@{handle}: {ad_res['error']}")
+                            detail["error"] = detail["error"] or ad_res["error"]
                     except Exception as e:
                         results["errors"].append(f"ads:{platform}/@{handle}: {e}")
+                        detail["error"] = detail["error"] or str(e)
             finally:
+                results["per_target"].append(detail)
                 _ping_account_progress()
 
         if last_run_id:
@@ -486,13 +602,22 @@ def ingest_all_active_competitors(n: int = 25, force: bool = False, include_ads:
         total_added = results["posts_added"] + results["ads_added"]
         status = "success" if not results["errors"] else ("partial" if total_added > 0 else "error")
         err_msg = "; ".join(results["errors"][:3]) if results["errors"] else None
-        db.table("scraper_runs").update({
-            "source": f"{len(targets)} accounts",
+        payload = {
             "posts_added": total_added,
             "status": status,
             "error_msg": err_msg,
             "finished_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", batch_run_id).execute()
+            "details": {"per_target": results["per_target"]},
+        }
+        if owns_run_row:
+            payload["source"] = f"{len(targets)} accounts"
+        try:
+            db.table("scraper_runs").update(payload).eq("id", batch_run_id).execute()
+        except Exception:
+            # Safe fallback for a database that has not received the additive details
+            # column yet: the run still finishes with its aggregate numbers.
+            payload.pop("details", None)
+            db.table("scraper_runs").update(payload).eq("id", batch_run_id).execute()
 
     return results
 
@@ -519,11 +644,14 @@ def build_scrape_plan(
     include_ads: bool = False,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
-    targets = _active_targets() if all_active else _without_own_accounts([(platform, account)])
+    targets = _active_targets() if all_active else _without_own_accounts(
+        [{"platform": platform, "handle": account, "name": account}]
+    )
 
 
     plan = []
-    for target_platform, handle in targets:
+    for target in targets:
+        target_platform, handle = target["platform"], target["handle"]
         if not target_platform or not handle:
             continue
         entry = {
@@ -597,21 +725,94 @@ def print_scrape_plan(plan: list[dict]) -> None:
     print(f"[DRY-RUN] planned ads per platform: {ads_by_platform} total={sum(ads_by_platform.values())}")
 
 
+def _posts_per_account() -> int:
+    try:
+        return max(1, int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "25")))
+    except (TypeError, ValueError):
+        return 25
+
+
+def run_scraper_run(run_id: str) -> dict:
+    """Claim ONE queued ``scraper_runs`` row and run the organic scan for it.
+
+    This is the on-demand path behind "Scan Trends Now": the frontend queues the row and
+    launches this module detached, exactly like the ad check. The worker's
+    ``claim_next_scraper_run`` RPC and this update are both guarded by ``status='queued'``,
+    so whichever process claims first wins and the other exits without work.
+    """
+    db = get_db()
+    worker_id = make_worker_id()
+    now = datetime.now(timezone.utc).isoformat()
+    db.table("scraper_runs").update({
+        "status": "running",
+        "started_at": now,
+        "worker_id": worker_id,
+    }).eq("id", run_id).eq("status", "queued").execute()
+
+    rows = (
+        db.table("scraper_runs")
+        .select("id,status,worker_id,run_type")
+        .eq("id", run_id)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    if not rows or rows[0].get("status") != "running" or rows[0].get("worker_id") != worker_id:
+        return {"claimed": False, "run_id": run_id}
+
+    run_type = str(rows[0].get("run_type") or "competitor_posts")
+    include_ads = run_type in ("competitor_ads", "ads")
+    try:
+        result = ingest_all_active_competitors(
+            n=_posts_per_account(),
+            force=True,
+            include_ads=include_ads,
+            worker_id=worker_id,
+            batch_run_id=run_id,
+        )
+        return {"claimed": True, **result}
+    except Exception as exc:
+        try:
+            db.table("scraper_runs").update({
+                "status": "error",
+                "error_msg": f"{type(exc).__name__}: {exc}",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", run_id).execute()
+        except Exception:
+            logger.exception("Failed to record the on-demand scan failure", extra={"run_id": run_id})
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description="Ingest competitor post and ad data.")
     parser.add_argument("--platform", choices=["instagram", "tiktok", "youtube", "facebook", "meta"])
     parser.add_argument("--account", default="", help="Account handle (Instagram/TikTok) or channel ID (YouTube)")
     parser.add_argument("--channel", default="", help="YouTube channel ID (alias for --account)")
+    parser.add_argument(
+        "--name",
+        default="",
+        help="Brand name the posts belong to (P5 STEP 2); defaults to the account string",
+    )
     parser.add_argument("--n", type=int, default=25)
     parser.add_argument("--force", action="store_true", help="Re-scrape even if already snapshotted today")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
+    parser.add_argument(
+        "--run-id",
+        default="",
+        help="Claim and run one queued scraper_runs row (the on-demand Scan Trends Now path)",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print what would be scraped (counts and key names only) and exit; calls no Apify actor and writes nothing",
     )
     args = parser.parse_args()
+
+    if args.run_id:
+        print(json.dumps(run_scraper_run(args.run_id), default=str))
+        return
 
     if args.all:
         if args.dry_run:
@@ -638,7 +839,11 @@ def main():
     if args.ads:
         ingest_competitor_ads(args.platform, account, args.n)
     else:
-        ingest_competitor(args.platform, account, args.n, force=args.force)
+        result = ingest_competitor(
+            args.platform, account, args.n, force=args.force, competitor_name=args.name or None,
+        )
+        print(f"[OK] {result.get('added', 0)} posts added (run {result.get('run_id')}) "
+              f"error={result.get('error')}")
 
 if __name__ == "__main__":
     main()

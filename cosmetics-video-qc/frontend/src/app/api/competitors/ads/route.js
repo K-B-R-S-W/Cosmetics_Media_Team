@@ -172,6 +172,7 @@ export async function GET(request) {
         // P4.1 A2 follow-up: every non-empty stored field, grouped for the dialog.
         details: {
           ...buildAdDetails(r.raw_json || {}, {
+            platform: r.platform,
             adArchiveId: r.ad_archive_id,
             adText: r.ad_text,
             adFormat: r.ad_format,

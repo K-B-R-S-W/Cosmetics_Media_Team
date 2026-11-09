@@ -92,7 +92,17 @@ export async function installApiMocks(page, overrides = {}) {
   ));
   await page.route(/\/api\/competitors\/ads(\?.*)?$/, (route) => route.fulfill(json(ads)));
   await page.route(/\/api\/competitors\/check(\?.*)?$/, (route) => route.fulfill(json(check)));
-  await page.route(/\/api\/competitors(\?.*)?$/, (route) => route.fulfill(json(posts)));
+  await page.route(/\/api\/competitors(\?.*)?$/, (route) => {
+    // The real route filters server-side by ?platform=, so the fake does too.
+    const url = new URL(route.request().url());
+    const platform = (url.searchParams.get("platform") || "all").toLowerCase();
+    if (platform === "all") return route.fulfill(json(posts));
+    const filtered = {
+      ...posts,
+      posts: (posts.posts || []).filter((post) => String(post.platform || "").toLowerCase() === platform),
+    };
+    return route.fulfill(json(filtered));
+  });
   await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill(json(HEALTH_RESPONSE)));
   await page.route(/\/api\/settings(\?.*)?$/, (route) => route.fulfill(json({ competitors: [], keys: {} })));
   await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json({ recent: [], stats: {} })));

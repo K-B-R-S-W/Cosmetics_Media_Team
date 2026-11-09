@@ -26,6 +26,7 @@ export default function CompetitorPicker({
   onChange,
   label = "Competitors",
   compact = false,
+  countUnit = "ad",
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -113,6 +114,7 @@ export default function CompetitorPicker({
           tick={tick}
           onListKeyDown={onListKeyDown}
           label={label}
+          countUnit={countUnit}
         />
       )}
     </div>
@@ -121,7 +123,7 @@ export default function CompetitorPicker({
 
 function PopoverBody({
   options, visible, query, setQuery, highlight, setHighlight, count,
-  selection, picked, onChange, tick, onListKeyDown, label,
+  selection, picked, onChange, tick, onListKeyDown, label, countUnit = "ad",
 }) {
   return (
     <div
@@ -214,7 +216,7 @@ function PopoverBody({
               {/* P4.2 STEP 3: how many ads this brand has in the current view. */}
               {Number(option.ads) > 0 && (
                 <span
-                  title={`${option.ads} ad${Number(option.ads) === 1 ? "" : "s"}`}
+                  title={`${option.ads} ${countUnit}${Number(option.ads) === 1 ? "" : "s"}`}
                   style={{
                     fontSize: "10px", fontWeight: "800", padding: "1px 6px", borderRadius: "999px",
                     background: "rgba(56,189,248,0.15)", color: "#7dd3fc",

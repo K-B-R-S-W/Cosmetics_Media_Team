@@ -333,6 +333,13 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             }).eq("id", run_id).execute(),
         )
         profile_snapshots, ad_snapshots, ads_by_id = _load_snapshots(db, brands)
+
+        # P5 STEP 3d: the TikTok ads step runs after the captures, behind a clear name,
+        # and never blocks the report (a failure is recorded, not raised).
+        tiktok_status = run_tiktok_ads_step(db)
+        for item in results:
+            item["tiktok_ads"] = tiktok_status
+
         facts = build_facts(
             brands, profile_snapshots, ad_snapshots, ads_by_id, check_run_id=run_id
         )
@@ -362,7 +369,11 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         }).execute().data or []
         report_id = str(report[0]["id"]) if report else None
 
-        cost = round(sum(float(item.get("cost_usd") or 0) for item in results), 6)
+        cost = round(
+            sum(float(item.get("cost_usd") or 0) for item in results)
+            + float(tiktok_status.get("cost_usd") or 0.0),
+            6,
+        )
         db.table("competitor_check_runs").update({
             "status": "completed",
             "finished_at": _now().isoformat(),
@@ -379,6 +390,7 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             "ai_source": verdict.get("source"),
             "ai_error": verdict.get("error"),
             "competitors": [item.get("name") for item in results],
+            "tiktok_ads": tiktok_status,
         }
     except Exception as exc:
         db.table("competitor_check_runs").update({
@@ -388,6 +400,41 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         }).eq("id", run_id).execute()
         raise
 
+
+
+def run_tiktok_ads_step(db) -> dict:
+    """The "TikTok ads" step: SilentFlow sweep + Adyntel, each behind its own switch.
+
+    Never raises: a provider failure is reported in ``lines`` so the check still completes
+    and the report still builds.
+    """
+    from competitors import adyntel_tiktok, tiktok_ads
+
+    lines: list[str] = []
+    silentflow: dict = {}
+    adyntel: dict = {}
+    try:
+        silentflow = tiktok_ads.sweep_for_check(db)
+        lines.append(tiktok_ads.status_line(silentflow))
+    except Exception as exc:
+        silentflow = {"source": "SilentFlow", "error": f"{type(exc).__name__}: {exc}"}
+        lines.append(f"SilentFlow: error ({type(exc).__name__})")
+    try:
+        if adyntel_tiktok.enabled():
+            adyntel = adyntel_tiktok.run(db)
+        else:
+            adyntel = {"source": "Adyntel", "skipped": "ADYNTEL_ENABLED is not 1 or a credential is missing",
+                       "credits": 0, "resolved": 0, "not_resolved": 0, "matched": 0}
+        lines.append(adyntel_tiktok.status_line(adyntel))
+    except Exception as exc:
+        adyntel = {"source": "Adyntel", "error": f"{type(exc).__name__}: {exc}"}
+        lines.append(f"Adyntel: error ({type(exc).__name__})")
+    return {
+        "lines": lines,
+        "silentflow": silentflow,
+        "adyntel": adyntel,
+        "cost_usd": round(float(silentflow.get("cost_usd") or 0.0), 6),
+    }
 
 
 def all_competitor_ids(db) -> list[str]:

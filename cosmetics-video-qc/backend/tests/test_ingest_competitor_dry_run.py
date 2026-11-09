@@ -11,7 +11,11 @@ SECRET = "apify-secret-value-should-never-be-printed"
 
 
 def test_plan_reports_counts_and_ad_platform_without_scraping():
-    with patch("competitors.ingest_competitor._active_targets", return_value=[("instagram", "brand_a"), ("tiktok", "brand_b")]), \
+    targets = [
+        {"platform": "instagram", "handle": "brand_a", "name": "Brand A"},
+        {"platform": "tiktok", "handle": "brand_b", "name": "Brand B"},
+    ]
+    with patch("competitors.ingest_competitor._active_targets", return_value=targets), \
          patch("competitors.ingest_competitor._token_state", return_value=("APIFY_API_TOKEN_INSTAGRAM", True)), \
          patch("competitors.ingest_competitor._already_snapshotted_today", return_value=False), \
          patch("competitors.ingest_competitor.get_db") as get_db:
@@ -92,7 +96,9 @@ def test_main_dry_run_prints_plan_and_calls_no_scraper(capsys):
 
 def test_main_dry_run_all_uses_active_targets(capsys):
     with patch.object(sys, "argv", ["ingest_competitor", "--all", "--n", "10", "--dry-run", "--ads"]), \
-         patch("competitors.ingest_competitor._active_targets", return_value=[("instagram", "brand_a")]), \
+         patch("competitors.ingest_competitor._active_targets", return_value=[
+             {"platform": "instagram", "handle": "brand_a", "name": "Brand A"},
+         ]), \
          patch("competitors.ingest_competitor._token_state", return_value=("APIFY_API_TOKEN_X", True)), \
          patch("competitors.ingest_competitor._already_snapshotted_today", return_value=False), \
          patch("competitors.ingest_competitor.ingest_all_active_competitors") as batch:

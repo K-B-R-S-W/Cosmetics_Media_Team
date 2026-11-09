@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -46,6 +47,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
+from competitors.domains import normalize_domain
 from competitors.apify_client import fetch_competitor_ads, fetch_profile_stats
 from competitors.preview_cache import cache_preview_image
 from config.competitor_check import (
@@ -177,6 +179,37 @@ def _link_slug(competitor: dict) -> str:
         return ""
     slug = link.rstrip("/").split("/")[-1].split("?")[0]
     return slug.lstrip("@")
+
+
+def is_facebook_url(value) -> bool:
+    """True only when the value is an http(s) URL on facebook.com (P5 STEP 1)."""
+    text = str(value or "").strip()
+    if not re.match(r"^https?://", text, re.I):
+        return False
+    host = re.sub(r"^https?://", "", text, flags=re.I).split("/", 1)[0].lower()
+    return host == "facebook.com" or host.endswith(".facebook.com")
+
+
+def meta_page_url(competitor: dict, platform: str) -> str:
+    """The page URL handed to the Meta ad library, or "" when there is none.
+
+    P5 STEP 1: a Facebook row's ``profile_url`` is only a page link when it really parses
+    as a facebook.com URL; otherwise the row's ``facebook_url``/``handle`` is tried, and a
+    Facebook row with nothing usable returns "" so the caller can skip it with a clear
+    status instead of handing a domain (or a TikTok link) to Meta. Instagram rows keep
+    the behaviour they had before this change.
+    """
+    for value in (competitor.get("profile_url"), competitor.get("facebook_url"), competitor.get("handle")):
+        if is_facebook_url(value):
+            return str(value).strip()
+    if str(platform or "").lower() == "facebook":
+        # A bare handle/slug is what a Facebook row has always accepted; a domain is
+        # not a page link, so a row whose handle is the domain returns "".
+        handle = str(competitor.get("handle") or "").strip()
+        if handle and normalize_domain(handle):
+            return ""
+        return handle
+    return str(competitor.get("profile_url") or "").strip()
 
 
 def advertiser_matches(ad: dict, competitor: dict) -> tuple[bool, str]:
@@ -343,7 +376,15 @@ def capture_ads_for_row(
     fetch = fetch or fetch_competitor_ads
     run_meta: dict = {}
     handle = str(competitor.get("handle") or "")
-    page_url = competitor.get("profile_url") or (handle if platform == "facebook" else None)
+    # P5 STEP 1: only a real facebook.com URL is used as the Meta page link.
+    page_url = meta_page_url(competitor, platform) or None
+    if platform == "facebook" and not page_url and not competitor.get("facebook_page_id"):
+        status.status = "skipped"
+        status.message = (
+            "no Facebook link: profile_url is not a facebook.com URL and the row has no "
+            "facebook_url/handle or page id, so the Meta ad library was not called"
+        )
+        return status
     try:
         ads = fetch(
             ad_platform,

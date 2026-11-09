@@ -278,6 +278,11 @@ CREATE TABLE IF NOT EXISTS competitors (
     is_active BOOLEAN NOT NULL DEFAULT true,
     last_scraped_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- P5 STEP 1: the brand's own website (profile_url stays the platform link).
+    website_domain TEXT,
+    alternate_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+    -- P5.2 STEP 1: extra TikTok search keywords for this competitor (empty by default).
+    search_keywords JSONB NOT NULL DEFAULT '[]'::jsonb,
     UNIQUE(platform, handle)
 );
 
@@ -1144,5 +1149,13 @@ GRANT ALL ON competitor_reports TO postgres, service_role;
 ALTER TABLE competitor_check_runs ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
 ALTER TABLE competitor_ad_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
 ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_competitor INT;
+
+-- ------------------------------------------------------------------------------
+-- 20. Per-target organic scan results (P6 STEP 1e)
+-- ------------------------------------------------------------------------------
+-- One row per competitor+platform for the last scan: posts added, posts skipped and
+-- the error text, so the Organic Feed can explain an empty tab instead of guessing.
+-- Additive and idempotent; older runs keep NULL ("no per-target detail recorded").
+ALTER TABLE scraper_runs ADD COLUMN IF NOT EXISTS details JSONB;
 
 COMMIT;

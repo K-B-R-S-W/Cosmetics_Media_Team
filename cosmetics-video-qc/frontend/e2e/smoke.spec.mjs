@@ -27,8 +27,8 @@ test.describe("regression smoke", () => {
     await installApiMocks(page);
     await page.goto("/competitors");
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
-    await page.getByRole("button", { name: /TikTok Creative Center \(ranked top ads\)/i }).click();
-    await expect(page.getByText(/ranked ads only, not every ad/i)).toBeVisible();
+    await page.getByRole("button", { name: /TikTok ads \(partial\)/i }).click();
+    await expect(page.getByText(/No TikTok ads found for our competitors/i)).toBeVisible();
     await shotAtAllViewports(page, "step5", "tiktok-empty");
     // The ads tab renders one deliberately expired fixture image (a 404); nothing else.
     await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));

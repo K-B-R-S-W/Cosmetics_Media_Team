@@ -83,11 +83,27 @@ export async function GET() {
           instagram_handle: "",
           tiktok_handle: "",
           facebook_url: r.platform === "facebook" ? link : (r.facebook_url || fbFallback[name] || ""),
+          // P6 STEP 1d: optional YouTube channel link (empty by default).
+          youtube_url: r.platform === "youtube" ? link : "",
           // P4.1 STEP 2: the saved, validated link and when a scrape last proved it.
           profile_url: link,
+          // P5 STEP 1: the brand's own website, separate from the platform link.
+          website_domain: r.website_domain || "",
+          alternate_domains: Array.isArray(r.alternate_domains) ? r.alternate_domains : [],
+          // P5.2 STEP 1: the optional extra TikTok search keywords (empty by default).
+          search_keywords: Array.isArray(r.search_keywords) ? r.search_keywords : [],
           verified_at: r.verified_at || null,
           active: r.is_active ? 1 : 0,
         };
+      }
+      if (r.website_domain && !brands[name].website_domain) {
+        brands[name].website_domain = r.website_domain;
+      }
+      if (Array.isArray(r.alternate_domains) && r.alternate_domains.length && !brands[name].alternate_domains.length) {
+        brands[name].alternate_domains = r.alternate_domains;
+      }
+      if (Array.isArray(r.search_keywords) && r.search_keywords.length && !brands[name].search_keywords.length) {
+        brands[name].search_keywords = r.search_keywords;
       }
       if (r.platform === "instagram") {
         brands[name].instagram_handle = link;
@@ -95,6 +111,8 @@ export async function GET() {
         brands[name].tiktok_handle = link;
       } else if (r.platform === "facebook") {
         brands[name].facebook_url = link;
+      } else if (r.platform === "youtube") {
+        brands[name].youtube_url = link;
       }
       if (!brands[name].facebook_url) {
         brands[name].facebook_url = r.facebook_url || fbFallback[name] || "";

@@ -18,19 +18,23 @@ import sys
 from pathlib import Path
 
 from db.client import get_db
+from competitors.domains import MAX_ALTERNATE_DOMAINS, normalize_domain, normalize_domains
+from competitors.search_keywords import normalize_search_keywords
 
 FACEBOOK_SETTINGS_KEY = "facebook_urls"
 
 # P4.1 STEP 2: a link must belong to the platform whose field it is saved in.
 PLATFORM_HOSTS = {
-    "instagram": "instagram.com",
-    "tiktok": "tiktok.com",
-    "facebook": "facebook.com",
+    "instagram": ("instagram.com",),
+    "tiktok": ("tiktok.com",),
+    "facebook": ("facebook.com", "fb.com"),
+    "youtube": ("youtube.com", "youtu.be"),
 }
 PLATFORM_FIELDS = {
     "instagram": "instagram_handle",
     "tiktok": "tiktok_handle",
     "facebook": "facebook_url",
+    "youtube": "youtube_url",
 }
 
 
@@ -40,11 +44,15 @@ def _check_platform_link(platform: str, raw) -> None:
     if not cleaned:
         return
     lowered = cleaned.lower()
-    for other, host in PLATFORM_HOSTS.items():
-        if other != platform and host in lowered:
+    for other, hosts in PLATFORM_HOSTS.items():
+        if other != platform and any(host in lowered for host in hosts):
             raise ValueError(
                 f"a {other} link cannot be saved in the {platform} field: {cleaned}"
             )
+    if platform == "youtube" and re.match(r"^https?://", lowered) and not any(
+        host in lowered for host in PLATFORM_HOSTS["youtube"]
+    ):
+        raise ValueError(f"a YouTube field needs a youtube.com link or @handle: {cleaned}")
 
 
 def _normalize_handle(raw):
@@ -65,6 +73,11 @@ def _platform_url(platform, raw):
     cleaned = str(raw or "").strip().rstrip("/")
     if not cleaned:
         return ""
+    if platform == "youtube":
+        if cleaned.lower().startswith(("http://", "https://")):
+            return cleaned
+        handle = cleaned.lstrip("@").strip()
+        return f"https://www.youtube.com/@{handle}" if handle else ""
     if platform == "facebook":
         if cleaned.lower().startswith(("http://", "https://")):
             return cleaned
@@ -79,6 +92,24 @@ def _platform_url(platform, raw):
     if platform == "tiktok":
         return f"https://www.tiktok.com/@{handle}"
     return handle
+
+
+def website_fields(entry: dict) -> tuple[str | None, list[str]]:
+    """The brand's website domain and alternates from one import entry (P5 STEP 1).
+
+    Accepts BOTH shapes:
+      * the current shape: ``website_domain`` (+ optional ``alternate_domains``);
+      * the file the user exported before this change: ``profile_url`` holding a bare
+        domain. That value is a website, NOT a platform link, so it never overwrites the
+        platform link of any row.
+    """
+    domain = normalize_domain(entry.get("website_domain"))
+    if not domain:
+        # Old export shape: profile_url carried the domain.
+        domain = normalize_domain(entry.get("profile_url"))
+    alternates = normalize_domains(entry.get("alternate_domains"))
+    alternates = [value for value in alternates if value != domain][:MAX_ALTERNATE_DOMAINS]
+    return domain, alternates
 
 
 def build_records(competitors):
@@ -105,29 +136,44 @@ def build_records(competitors):
         instagram = _platform_url("instagram", entry.get("instagram_handle"))
         tiktok = _platform_url("tiktok", entry.get("tiktok_handle"))
         facebook = _platform_url("facebook", entry.get("facebook_url"))
+        youtube = _platform_url(
+            "youtube", entry.get("youtube_url") or entry.get("youtube_handle")
+        )
+        website_domain, alternate_domains = website_fields(entry)
+        # P5.2 STEP 1: the optional extra TikTok search keywords, comma separated in the UI.
+        search_keywords = normalize_search_keywords(entry.get("search_keywords"))
+
+        def row(platform: str, link: str) -> dict:
+            record = {
+                "name": name, "platform": platform, "handle": link,
+                "profile_url": link, "is_active": is_active,
+                # P5 STEP 1: the website lives on every row of the brand, so the
+                # per-brand view is identical whichever platform row is read first.
+                # `alternate_domains` is NOT NULL, so it is always sent (an empty list
+                # when the brand has none) - PostgREST fills a missing key with null.
+                "alternate_domains": alternate_domains,
+                # P5.2 STEP 1: same rule for the search keywords (NOT NULL, always sent).
+                "search_keywords": search_keywords,
+            }
+            if website_domain:
+                record["website_domain"] = website_domain
+            return record
 
         if instagram:
-            records.append({
-                "name": name, "platform": "instagram", "handle": instagram,
-                "profile_url": instagram, "is_active": is_active,
-            })
+            records.append(row("instagram", instagram))
             if is_active:
                 active_ig.append(instagram)
         if tiktok:
-            records.append({
-                "name": name, "platform": "tiktok", "handle": tiktok,
-                "profile_url": tiktok, "is_active": is_active,
-            })
+            records.append(row("tiktok", tiktok))
             if is_active:
                 active_tt.append(tiktok)
         if facebook:
-            records.append({
-                "name": name, "platform": "facebook", "handle": facebook,
-                "profile_url": facebook, "is_active": is_active,
-            })
+            records.append(row("facebook", facebook))
             facebook_urls[name] = facebook
             if is_active:
                 active_fb.append(facebook)
+        if youtube:
+            records.append(row("youtube", youtube))
 
     return {
         "records": records,
@@ -156,6 +202,13 @@ def collect_competitors(include_id=True):
                 "tiktok_handle": "",
                 # P4.1 STEP 2: the facebook link comes from the facebook row only.
                 "facebook_url": row.get("facebook_url") or "",
+                # P6 STEP 1d: optional YouTube channel link (empty by default).
+                "youtube_url": "",
+                # P5 STEP 1: the brand's own website, exported next to the platform links.
+                "website_domain": "",
+                "alternate_domains": [],
+                # P5.2 STEP 1: the optional extra search keywords (empty by default).
+                "search_keywords": [],
                 "active": 1 if row.get("is_active", True) else 0,
             }
             if include_id:
@@ -163,6 +216,24 @@ def collect_competitors(include_id=True):
             brands[name] = brand
         platform = row.get("platform")
         link = row.get("profile_url") or row.get("handle") or ""
+        if row.get("website_domain"):
+            brands[name]["website_domain"] = row.get("website_domain")
+        alternates = row.get("alternate_domains")
+        if isinstance(alternates, str):
+            try:
+                alternates = json.loads(alternates)
+            except ValueError:
+                alternates = []
+        if isinstance(alternates, list) and alternates:
+            brands[name]["alternate_domains"] = alternates
+        keywords = row.get("search_keywords")
+        if isinstance(keywords, str):
+            try:
+                keywords = json.loads(keywords)
+            except ValueError:
+                keywords = []
+        if isinstance(keywords, list) and keywords:
+            brands[name]["search_keywords"] = keywords
         if platform == "instagram":
             brands[name]["instagram_handle"] = link
         elif platform == "tiktok":
@@ -170,6 +241,8 @@ def collect_competitors(include_id=True):
         elif platform == "facebook":
             brands[name]["facebook_handle"] = link
             brands[name]["facebook_url"] = link
+        elif platform == "youtube":
+            brands[name]["youtube_url"] = link
         if not row.get("is_active", True):
             brands[name]["active"] = 0
 

@@ -12,27 +12,166 @@
 
 export const COMPETITOR_TABLE = "competitors";
 export const FACEBOOK_SETTINGS_KEY = "facebook_urls";
+/** P5 STEP 1: at most this many alternate domains per competitor. */
+export const MAX_ALTERNATE_DOMAINS = 3;
+
+/**
+ * Hosts that are never a brand's own website (they are platform links or shorteners).
+ * Mirrors REJECTED_HOSTS in backend/competitors/domains.py.
+ */
+const REJECTED_DOMAIN_HOSTS = [
+  "instagram.com",
+  "tiktok.com",
+  "facebook.com",
+  "fb.com",
+  "fb.watch",
+  "linktr.ee",
+  "linktree.com",
+  "wa.me",
+  "whatsapp.com",
+  "youtube.com",
+  "youtu.be",
+  "twitter.com",
+  "x.com",
+  "t.me",
+  "bit.ly",
+  "google.com",
+  "tiktokcdn.com",
+];
+
+const DOMAIN_LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
+const DOMAIN_PATTERN = new RegExp(`^${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})+$`);
+const TLD_PATTERN = /^[a-z]{2,24}$|^xn--[a-z0-9-]+$/;
+
+/**
+ * The bare lowercase host of a brand website, or null when it is not one.
+ *
+ * Twin of `normalize_domain` in backend/competitors/domains.py: the same cases are
+ * covered on both sides so the settings page and the backend cannot drift.
+ * "beautyharbour.lk/en" -> "beautyharbour.lk", "blushme.lk/" -> "blushme.lk",
+ * "https://www.Spaceylon.com/x" -> "spaceylon.com".
+ */
+export function normalizeDomain(raw) {
+  let text = String(raw ?? "").trim().toLowerCase();
+  if (!text) return null;
+  text = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
+  text = text.split("#")[0].split("?")[0].split("/")[0];
+  text = text.replace(/^\.+|\.+$/g, "");
+  if (text.startsWith("www.")) text = text.slice(4);
+  text = text.replace(/\.+$/, "");
+  if (!text || text.includes("@") || text.includes(" ")) return null;
+  if (!DOMAIN_PATTERN.test(text)) return null;
+  const labels = text.split(".");
+  if (labels.length < 2 || !TLD_PATTERN.test(labels[labels.length - 1])) return null;
+  if (labels.every((label) => /^\d+$/.test(label))) return null;
+  for (const host of REJECTED_DOMAIN_HOSTS) {
+    if (text === host || text.endsWith(`.${host}`)) return null;
+  }
+  return text;
+}
+
+/** Normalise up to `MAX_ALTERNATE_DOMAINS` alternates (list or comma/space string). */
+export function normalizeDomains(values) {
+  if (values === null || values === undefined) return [];
+  const candidates = Array.isArray(values)
+    ? values
+    : typeof values === "string"
+      ? values.split(/[,\s]+/)
+      : [];
+  const cleaned = [];
+  for (const value of candidates) {
+    const domain = normalizeDomain(value);
+    if (domain && !cleaned.includes(domain)) cleaned.push(domain);
+    if (cleaned.length >= MAX_ALTERNATE_DOMAINS) break;
+  }
+  return cleaned;
+}
+
+
+/**
+ * P5.2 STEP 1: how many extra search keywords one competitor may carry.
+ * Mirrors MAX_SEARCH_KEYWORDS in backend/competitors/search_keywords.py.
+ */
+export const MAX_SEARCH_KEYWORDS = 5;
+const MIN_SEARCH_KEYWORD_LEN = 4;
+
+/** The comparison key of a keyword: lowercase, letters and digits only (Python twin). */
+export function searchKeywordKey(value) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Normalise the optional extra TikTok search keywords (a comma separated string or a list).
+ *
+ * "Janet skincare, glow booster" -> ["Janet skincare", "glow booster"]. Duplicates are
+ * dropped after lowercasing and removing spaces and punctuation, and a keyword shorter
+ * than four characters is dropped because it finds noise, not ads. Empty stays empty.
+ */
+export function normalizeSearchKeywords(values) {
+  let candidates = [];
+  if (typeof values === "string") candidates = values.split(/[,;\n]+/);
+  else if (Array.isArray(values)) candidates = values;
+  else return [];
+  const kept = [];
+  const seen = new Set();
+  for (const raw of candidates) {
+    const text = String(raw ?? "").trim().replace(/\s+/g, " ");
+    const key = searchKeywordKey(text);
+    if (key.length < MIN_SEARCH_KEYWORD_LEN || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(text);
+    if (kept.length >= MAX_SEARCH_KEYWORDS) break;
+  }
+  return kept;
+}
+
+/** The keywords as the settings field shows them (comma separated). */
+export function searchKeywordsText(values) {
+  return normalizeSearchKeywords(values).join(", ");
+}
+
+
+
+/** The primary domain first, then the alternates (deduplicated). */
+export function competitorDomains(record) {
+  if (!record || typeof record !== "object") return [];
+  const primary = normalizeDomain(record.website_domain);
+  const ordered = [];
+  for (const domain of [...(primary ? [primary] : []), ...normalizeDomains(record.alternate_domains)]) {
+    if (domain && !ordered.includes(domain)) ordered.push(domain);
+  }
+  return ordered;
+}
+
 
 /** P4.1 STEP 2: the link field per platform, validated by pattern AND platform. */
 export const PLATFORM_LINK_FIELDS = Object.freeze({
   instagram: "instagram_handle",
   tiktok: "tiktok_handle",
   facebook: "facebook_url",
+  youtube: "youtube_url",
 });
 
 const PLATFORM_HOSTS = {
   instagram: "instagram.com",
   tiktok: "tiktok.com",
   facebook: "facebook.com",
+  youtube: "youtube.com",
 };
 
 const PLATFORM_HOST_PATTERNS = {
   instagram: /(^|\.)instagram\.com$/i,
   tiktok: /(^|\.)tiktok\.com$/i,
   facebook: /(^|\.)facebook\.com$/i,
+  youtube: /(^|\.)(youtube\.com|youtu\.be)$/i,
 };
 
-const PLATFORM_LABELS = { instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook" };
+const PLATFORM_LABELS = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  facebook: "Facebook",
+  youtube: "YouTube",
+};
 
 function cleanRaw(raw) {
   return String(raw ?? "").trim().replace(/\/+$/, "");
@@ -73,7 +212,48 @@ function handleFromPath(value) {
  * field). A link for another platform is rejected, so a TikTok URL cannot be
  * saved in the Instagram field.
  */
+/**
+ * P6 STEP 1d: a YouTube channel link or an @handle.
+ *
+ * A youtube.com / youtu.be link is kept as entered; a bare @handle becomes the canonical
+ * channel URL. The URL is stored in `handle` as well, like the other platform rows.
+ */
+export function validateYouTubeLink(raw) {
+  const value = cleanRaw(raw);
+  if (!value) return { ok: true, url: "", handle: "", error: null };
+
+  const looksLikeLink = /^https?:\/\//i.test(value)
+    || /^(www\.)?(youtube\.com|youtu\.be)\//i.test(value)
+    || value.includes("/");
+  if (looksLikeLink) {
+    const host = hostOf(value);
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/i.test(host)) {
+      return {
+        ok: false,
+        url: "",
+        handle: "",
+        error: "Enter a youtube.com channel link or an @handle",
+      };
+    }
+    const url = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+    return { ok: true, url, handle: url, error: null };
+  }
+
+  const handle = value.replace(/^@/, "");
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(handle)) {
+    return {
+      ok: false,
+      url: "",
+      handle: "",
+      error: "Enter a YouTube channel link or an @handle",
+    };
+  }
+  const url = `https://www.youtube.com/@${handle}`;
+  return { ok: true, url, handle: url, error: null };
+}
+
 export function validateProfileLink(platform, raw) {
+  if (platform === "youtube") return validateYouTubeLink(raw);
   const value = cleanRaw(raw).replace(/^@/, "");
   if (!value) return { ok: true, url: "", handle: "", error: null };
 
@@ -168,6 +348,26 @@ export function normalizeFacebookUrl(raw) {
   return `https://facebook.com/${cleaned}`;
 }
 
+/** P6 STEP 1d: the canonical YouTube channel URL, or "" when the field is empty/invalid. */
+export function normalizeYouTubeUrl(raw) {
+  const result = validateYouTubeLink(raw);
+  return result.ok ? result.url : "";
+}
+
+/**
+ * The brand's website domain and alternates from one import/export entry (P5 STEP 1).
+ *
+ * Accepts both shapes: the current one (`website_domain` + `alternate_domains`) and the
+ * file exported before P5, where `profile_url` held a bare domain. That value is a
+ * website, never a platform link, so it never overwrites one.
+ */
+export function websiteFields(entry) {
+  const source = entry && typeof entry === "object" ? entry : {};
+  const domain = normalizeDomain(source.website_domain) || normalizeDomain(source.profile_url);
+  const alternates = normalizeDomains(source.alternate_domains).filter((value) => value !== domain);
+  return { websiteDomain: domain, alternateDomains: alternates };
+}
+
 /** The competitor row shape the UI exports and imports (same JSON either way). */
 export function buildCompetitorRecords(competitors) {
   const records = [];
@@ -187,23 +387,40 @@ export function buildCompetitorRecords(competitors) {
     const instagram = normalizeInstagramUrl(entry?.instagram_handle);
     const tiktok = normalizeTikTokUrl(entry?.tiktok_handle);
     const facebook = normalizeFacebookUrl(entry?.facebook_url);
+    const youtube = normalizeYouTubeUrl(entry?.youtube_url ?? entry?.youtube_handle);
+    const { websiteDomain, alternateDomains } = websiteFields(entry);
+    // P5.2 STEP 1: the optional extra TikTok search keywords for this competitor.
+    const searchKeywords = normalizeSearchKeywords(entry?.search_keywords);
 
     if (facebook) facebookUrlMap.set(name, facebook);
 
+    const withWebsite = (record) => {
+      if (websiteDomain) record.website_domain = websiteDomain;
+      // `alternate_domains` is NOT NULL in the table, so it is always sent.
+      record.alternate_domains = alternateDomains;
+      // P5.2 STEP 1: `search_keywords` is NOT NULL too, so it is always sent.
+      record.search_keywords = searchKeywords;
+      return record;
+    };
+
     if (instagram) {
-      records.push({ name, platform: "instagram", handle: instagram, profile_url: instagram, is_active: isActive });
+      records.push(withWebsite({ name, platform: "instagram", handle: instagram, profile_url: instagram, is_active: isActive }));
       keys.add(`instagram:${instagram}`);
       if (isActive) activeIg.push(instagram);
     }
     if (tiktok) {
-      records.push({ name, platform: "tiktok", handle: tiktok, profile_url: tiktok, is_active: isActive });
+      records.push(withWebsite({ name, platform: "tiktok", handle: tiktok, profile_url: tiktok, is_active: isActive }));
       keys.add(`tiktok:${tiktok}`);
       if (isActive) activeTt.push(tiktok);
     }
     if (facebook) {
-      records.push({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive });
+      records.push(withWebsite({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive }));
       keys.add(`facebook:${facebook}`);
       if (isActive) activeFb.push(facebook);
+    }
+    if (youtube) {
+      records.push(withWebsite({ name, platform: "youtube", handle: youtube, profile_url: youtube, is_active: isActive }));
+      keys.add(`youtube:${youtube}`);
     }
   }
 
@@ -316,10 +533,22 @@ export function parseCompetitorImport(text) {
     (entry) =>
       entry &&
       typeof entry === "object" &&
-      (entry.name || entry.instagram_handle || entry.tiktok_handle || entry.facebook_url),
+      (entry.name || entry.instagram_handle || entry.tiktok_handle || entry.facebook_url || entry.youtube_url),
   );
   if (valid.length === 0) throw new Error("No valid competitor entries found");
-  return valid;
+  // P5 STEP 1: both file shapes are accepted. A bare domain in profile_url becomes
+  // website_domain and never a platform link.
+  return valid.map((entry) => {
+    const { websiteDomain, alternateDomains } = websiteFields(entry);
+    const next = { ...entry };
+    if (websiteDomain) next.website_domain = websiteDomain;
+    if (alternateDomains.length) next.alternate_domains = alternateDomains;
+    // P5.2 STEP 1: an imported keyword list is normalised the same way as a typed one.
+    if (entry.search_keywords !== undefined) {
+      next.search_keywords = normalizeSearchKeywords(entry.search_keywords);
+    }
+    return next;
+  });
 }
 
 /** Merge imported rows into the current list, matching on the brand name. */
@@ -341,16 +570,31 @@ export function mergeImportedCompetitors(current, incoming) {
 }
 
 /**
- * Server rows are authoritative; keep the local rows the user is still editing
- * (a blank name is a draft that was never saved) and the ones with a save in
- * flight.
+ * Server rows are authoritative; a row the user is still editing (or with a save in
+ * flight) keeps the LOCAL version, and a blank-name draft is kept as-is.
+ *
+ * P5 STEP 1: an in-flight row that the server already returned is merged in place
+ * instead of being appended, so it can never be rendered twice (React logs a
+ * duplicate-key error and the user sees the same competitor twice after a save).
  */
 export function reconcileCompetitors(serverRows, localRows = [], protectedIds = new Set()) {
   const server = Array.isArray(serverRows) ? serverRows : [];
-  const keep = (Array.isArray(localRows) ? localRows : []).filter(
-    (row) => !String(row?.name ?? "").trim() || protectedIds.has(row.id),
+  const local = Array.isArray(localRows) ? localRows : [];
+  const localById = new Map(
+    local.filter((row) => row && row.id).map((row) => [String(row.id), row]),
   );
-  return [...server, ...keep];
+  const merged = server.map((row) => {
+    const id = String(row?.id ?? "");
+    const localRow = id ? localById.get(id) : null;
+    return localRow && protectedIds.has(id) ? { ...row, ...localRow } : row;
+  });
+  const serverIds = new Set(merged.map((row) => String(row?.id ?? "")));
+  const keep = local.filter(
+    (row) =>
+      !serverIds.has(String(row?.id ?? "")) &&
+      (!String(row?.name ?? "").trim() || protectedIds.has(row.id)),
+  );
+  return [...merged, ...keep];
 }
 
 export function savedCompetitorsMessage(count) {

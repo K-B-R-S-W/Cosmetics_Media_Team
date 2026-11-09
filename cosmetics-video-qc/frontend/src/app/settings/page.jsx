@@ -6,6 +6,8 @@ import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
 import {
   createHttpCompetitorStore,
   importCompetitors,
+  normalizeDomain,
+  normalizeSearchKeywords,
   reconcileCompetitors,
   validateProfileLink,
 } from "@/lib/competitorStore";
@@ -15,6 +17,7 @@ const LINK_FIELD_PLATFORMS = {
   instagram_handle: "instagram",
   tiktok_handle: "tiktok",
   facebook_url: "facebook",
+  youtube_url: "youtube",
 };
 
 
@@ -63,6 +66,18 @@ const EMPTY_KEYS = {
     APIFY_API_TOKEN_RESERVE_2: "",
   },
 };
+/**
+ * P5.2 STEP 1: what the "Search keywords" field shows.
+ *
+ * A saved list is joined for display, and a value the user is still typing is shown exactly
+ * as typed (normalising on every keystroke would delete a word before it is finished).
+ */
+function searchKeywordsValue(value) {
+  if (Array.isArray(value)) return value.join(", ");
+  return String(value ?? "");
+}
+
+
 
 export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState("brand");
@@ -338,6 +353,21 @@ export default function SettingsPage() {
           setCompetitorRowState(merged.id, "error", result.error);
           return next;
         }
+        // P6 STEP 1d: a bare YouTube @handle is stored as its canonical channel URL.
+        if (linkField === "youtube_url") merged.youtube_url = result.url;
+      }
+      // P5 STEP 1: the website is its own field and is normalised before it is saved.
+      if (Object.prototype.hasOwnProperty.call(patch, "website_domain")) {
+        const raw = String(patch.website_domain ?? "").trim();
+        if (raw && !normalizeDomain(raw)) {
+          setCompetitorRowState(
+            merged.id,
+            "error",
+            "Enter a website domain like brand.lk (no https://, no /path)",
+          );
+          return next;
+        }
+        merged.website_domain = normalizeDomain(raw) || "";
       }
       scheduleCompetitorSave(merged);
       return next;
@@ -1806,7 +1836,7 @@ export default function SettingsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", active: 1 }])}
+                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", youtube_url: "", website_domain: "", search_keywords: [], active: 1 }])}
                         style={{
                           display: "flex", alignItems: "center", gap: "6px",
                           padding: "7px 14px", borderRadius: "8px",
@@ -1844,12 +1874,15 @@ export default function SettingsPage() {
                       No competitors configured yet. Click &quot;+ Add Competitor&quot; to start tracking.
                     </div>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", overflowX: "auto" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px", minWidth: "1040px" }}>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>YouTube</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Website</span>
+                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Search keywords</span>
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
                         <span />
                       </div>
@@ -1860,7 +1893,7 @@ export default function SettingsPage() {
                         <div
                           style={{
                             display: "grid",
-                            gridTemplateColumns: "1.2fr 1.2fr 1.2fr 1.5fr 50px 40px",
+                            gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px",
                             gap: "8px",
                             alignItems: "center",
                             padding: "8px 4px",
@@ -1868,6 +1901,7 @@ export default function SettingsPage() {
                             background: comp.active ? "rgba(255,255,255,0.015)" : "rgba(255,255,255,0.005)",
                             opacity: comp.active ? 1 : 0.5,
                             transition: "all 0.2s ease",
+                            minWidth: "1040px",
                           }}
                         >
                           <input
@@ -1919,9 +1953,69 @@ export default function SettingsPage() {
                           />
                           <input
                             type="text"
+                            value={comp.youtube_url || ""}
+                            onChange={(e) => updateCompetitorRow(idx, { youtube_url: e.target.value })}
+                            placeholder="youtube.com/@pagename"
+                            data-testid={`competitor-youtube-${idx}`}
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
                             value={comp.facebook_url || ""}
                             onChange={(e) => updateCompetitorRow(idx, { facebook_url: e.target.value })}
                             placeholder="facebook.com/pagename"
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={comp.website_domain || ""}
+                            onChange={(e) => updateCompetitorRow(idx, { website_domain: e.target.value })}
+                            placeholder="brand.lk"
+                            data-testid={`competitor-website-${idx}`}
+                            style={{
+                              width: "100%",
+                              padding: "8px 10px",
+                              borderRadius: "6px",
+                              background: "rgba(0,0,0,0.3)",
+                              border: "1px solid var(--border-subtle)",
+                              color: "#fff",
+                              fontSize: "12px",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          />
+                          <input
+                            type="text"
+                            value={searchKeywordsValue(comp.search_keywords)}
+                            onChange={(e) => updateCompetitorRow(idx, { search_keywords: e.target.value })}
+                            onBlur={() => {
+                              // P5.2: the field is typed freely and cleaned when it loses
+                              // focus, so a half-typed word is never deleted mid-keystroke.
+                              const cleaned = normalizeSearchKeywords(comp.search_keywords);
+                              if (searchKeywordsValue(comp.search_keywords) !== cleaned.join(", ")) {
+                                updateCompetitorRow(idx, { search_keywords: cleaned });
+                              }
+                            }}
+                            placeholder="extra keywords, comma separated"
+                            title="Extra TikTok search keywords for this competitor (optional)"
+                            data-testid={`competitor-keywords-${idx}`}
                             style={{
                               width: "100%",
                               padding: "8px 10px",

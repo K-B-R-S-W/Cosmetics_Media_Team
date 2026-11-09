@@ -403,7 +403,12 @@ def build_facts(
                 "Meta returns no likes, comments, shares, views, spend, reach or impressions "
                 "for Sri Lanka"
             ),
-            "tiktok_ads": "The TikTok ad library has no data for Sri Lanka, so TikTok ads are not covered",
+            # P5 STEP 3f: TikTok is partial, never "not covered".
+            "tiktok_ads": (
+                "TikTok publishes no full ad list for Sri Lanka: only competitor ads found in "
+                "the Creative Center ranking or through Adyntel are included, and no spend, reach "
+                "or impression figures exist for them"
+            ),
         },
     }
 
