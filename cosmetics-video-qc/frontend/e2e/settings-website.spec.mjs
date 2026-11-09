@@ -15,6 +15,7 @@ const ROWS = [
     instagram_handle: "https://www.instagram.com/blushme.lk",
     tiktok_handle: "https://www.tiktok.com/@blushme.lk",
     facebook_url: "https://facebook.com/blushme.lk",
+    youtube_url: "",
     profile_url: "https://www.tiktok.com/@blushme.lk",
     website_domain: "",
     alternate_domains: [],
@@ -28,6 +29,7 @@ const ROWS = [
     instagram_handle: "https://www.instagram.com/janetsrilanka",
     tiktok_handle: "https://www.tiktok.com/@janetsrilanka",
     facebook_url: "https://facebook.com/JanetSriLanka",
+    youtube_url: "https://www.youtube.com/@janetsrilanka",
     profile_url: "https://facebook.com/JanetSriLanka",
     website_domain: "janet.lk",
     alternate_domains: [],
@@ -216,6 +218,37 @@ test.describe("settings: competitor website domain", () => {
     expect(posted.alternate_domains).toEqual(["spaceylon.com"]);
     await expect(page.getByText(/Saved 1 competitor/i)).toBeVisible();
     await shot(page, "step1", "settings-import-new-shape");
+  });
+
+  test("P6: the YouTube input saves a canonical channel URL at every viewport", async ({ page }) => {
+    const errors = watchErrors(page);
+    const saved = await openSettings(page);
+    const input = page.getByTestId("competitor-youtube-0");
+    await expect(input).toHaveValue("");
+
+    await input.fill("@blushmelk");
+    await input.blur();
+    await expect(input).toHaveValue("https://www.youtube.com/@blushmelk");
+    await expect.poll(() => saved.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    const posted = saved[saved.length - 1][0];
+    expect(posted.youtube_url).toBe("https://www.youtube.com/@blushmelk");
+
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await input.scrollIntoViewIfNeeded();
+      await shot(page, "step1", "settings-youtube");
+    }
+    await assertNoErrors(errors);
+  });
+
+  test("P6: a YouTube link in the Instagram field is refused", async ({ page }) => {
+    const saved = await openSettings(page);
+    const instagram = page.getByPlaceholder("instagram.com/pagename").first();
+    await instagram.fill("https://www.youtube.com/@blushmelk");
+    await expect(page.getByText(/YouTube link; the Instagram field needs a Instagram link/i)).toBeVisible();
+    expect(saved.length).toBe(0);
+    await page.getByTestId("competitor-website-0").scrollIntoViewIfNeeded();
+    await shot(page, "step1", "settings-youtube-wrong-field");
   });
 
   test("the export includes website_domain and never an id", async ({ page }) => {
