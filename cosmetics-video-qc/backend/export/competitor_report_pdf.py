@@ -28,6 +28,11 @@ logger = logging.getLogger("export.competitor_report_pdf")
 PAGE_MARGIN = 15
 LATIN_RE = re.compile(r"^[\x00-\x7F\u00A0-\u024F\u2000-\u206F]*$")
 SINHALA_PLACEHOLDER = "[Sinhala text]"
+PLATFORM_LABELS = {"meta": "Meta", "tiktok": "TikTok", "google": "Google"}
+
+
+def _platforms(values) -> str:
+    return ", ".join(PLATFORM_LABELS.get(str(value).lower(), str(value)) for value in (values or []))
 
 
 def _hex(color: str) -> tuple[int, int, int]:
@@ -256,7 +261,7 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
                    f"rotated out: {len(ads.get('rotated_out') or [])}   ·   stopped: "
                    f"{len(ads.get('stopped') or [])}")
         _body(pdf, f"Longest-running active ad: {longest.get('days_running', 'not available')} days"
-                   f"   ·   platforms: {', '.join(ads.get('platforms') or []) or 'not available'}"
+                   f"   ·   platforms: {_platforms(ads.get('platforms')) or 'not available'}"
                    f"   ·   variants: {_value(ads.get('variants'))}")
         entry = verdict_rows.get(competitor.get("competitor_id"))
         if entry:
@@ -278,7 +283,7 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
                     (str(ad.get("start_date") or "not available"), 22),
                     (_value(ad.get("days_running")), 12),
                     ("active" if ad.get("is_active") is not False else "stopped", 18),
-                    (", ".join(ad.get("platforms") or [])[:30] or "not available", 34),
+                    (_platforms(ad.get("platforms"))[:30] or "not available", 34),
                     (latin_or_placeholder(ad.get("text_excerpt"), 70), 82),
                 ], fill=index % 2 == 1)
             if len(detail) > 8:
@@ -295,6 +300,9 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     _body(pdf, "TikTok ads: " + str(limits.get(
         "tiktok_ads",
         "the TikTok ad library has no data for Sri Lanka, so TikTok ads are not covered")))
+    _body(pdf, "Google ads: " + str(limits.get(
+        "google_ads",
+        "Ads Transparency Center; no spend or impressions are published for Sri Lanka")))
     _muted(pdf, "Method: every number comes from our own repeated captures. A capture stores one "
                 "snapshot per ad and per platform; progress compares the latest capture with the "
                 "previous one and with the first one. Missing values are shown as 'not available', "

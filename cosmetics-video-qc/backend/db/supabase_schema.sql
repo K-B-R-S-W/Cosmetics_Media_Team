@@ -340,6 +340,11 @@ CREATE TABLE IF NOT EXISTS competitor_posts (
     duration_seconds INTEGER,
     caption TEXT,
     hashtags JSONB DEFAULT '[]'::jsonb,
+    thumbnail_url TEXT,
+    media_urls JSONB DEFAULT '[]'::jsonb,
+    media_type TEXT,
+    preview_cache_key TEXT,
+    preview_cache_url TEXT,
     views BIGINT DEFAULT 0,
     likes BIGINT DEFAULT 0,
     comments BIGINT DEFAULT 0,
@@ -753,9 +758,9 @@ CREATE TABLE IF NOT EXISTS presenter_performance (
 CREATE TABLE IF NOT EXISTS competitor_ads (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     competitor_name TEXT NOT NULL,
-    platform TEXT NOT NULL CHECK (platform IN ('meta', 'tiktok')),
+    platform TEXT NOT NULL CHECK (platform IN ('meta', 'tiktok', 'google')),
     ad_archive_id TEXT,
-    source TEXT NOT NULL CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center')),
+    source TEXT NOT NULL CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center', 'tiktok_spark', 'google_ads_transparency')),
     ad_text TEXT,
     ad_format TEXT,
     cta_text TEXT,
@@ -1157,5 +1162,43 @@ ALTER TABLE competitor_profile_snapshots ADD COLUMN IF NOT EXISTS ads_per_compet
 -- the error text, so the Organic Feed can explain an empty tab instead of guessing.
 -- Additive and idempotent; older runs keep NULL ("no per-target detail recorded").
 ALTER TABLE scraper_runs ADD COLUMN IF NOT EXISTS details JSONB;
+
+-- ------------------------------------------------------------------------------
+-- 21. Post media (P7 STEP 1)
+-- ------------------------------------------------------------------------------
+-- Additive and idempotent: the media tile needs a durable thumbnail, the ordered
+-- carousel images and the media type. Existing rows keep NULL/[] until a scan or
+-- `python -m db.backfill_post_media --apply` fills the empty values.
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_urls JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_type TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_key TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_url TEXT;
+
+-- ------------------------------------------------------------------------------
+-- 22. Google Ads Transparency (P8 STEP 2b)
+-- ------------------------------------------------------------------------------
+-- Additive and idempotent. Existing Meta/TikTok rows and identities are untouched;
+-- the unique (platform, ad_archive_id) index keeps Google's CR... creative ids stable.
+ALTER TABLE competitor_ads DROP CONSTRAINT IF EXISTS competitor_ads_platform_check;
+ALTER TABLE competitor_ads ADD CONSTRAINT competitor_ads_platform_check
+    CHECK (platform IN ('meta', 'tiktok', 'google'));
+ALTER TABLE competitor_ads DROP CONSTRAINT IF EXISTS competitor_ads_source_check;
+ALTER TABLE competitor_ads ADD CONSTRAINT competitor_ads_source_check
+    CHECK (source IN ('meta_ad_library', 'tiktok_eu_library', 'tiktok_creative_center', 'tiktok_spark', 'google_ads_transparency'));
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS headline TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS landing_url TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS youtube_video_id TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS youtube_duration_seconds INTEGER;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS image_urls JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS advertiser_id TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS advertiser_name TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS regions JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS first_shown DATE;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS last_shown DATE;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS variations_count INTEGER;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS surface TEXT;
+ALTER TABLE competitor_ads ADD COLUMN IF NOT EXISTS match_method TEXT;
 
 COMMIT;

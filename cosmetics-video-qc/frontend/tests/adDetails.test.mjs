@@ -16,6 +16,33 @@ import {
   isUrlValue,
   metaAdLibraryUrl,
   truncateUrl,
+  compactNumber,
+  exactNumber,
+  formatDuration,
+  retentionPercent,
+  retentionWidth,
+  decodeObjective,
+  decodeIndustry,
+  decodeLanguage,
+  tiktokSourceLabel,
+  tiktokStatusLabel,
+  tiktokFootnote,
+  tiktokMatchNote,
+  tiktokFirstSeen,
+  tiktokStatTiles,
+  tiktokEngagement,
+  tiktokPerformance,
+  tiktokRetention,
+  tiktokObjectiveIndustry,
+  tiktokWhere,
+  tiktokLinks,
+  tiktokTechnicalRows,
+  tiktokCardStats,
+  googleSourceLabel,
+  googleFormatLabel,
+  googleStatusLabel,
+  googleFootnote,
+  googleTechnicalRows,
 } from "../src/lib/adDetails.js";
 
 const RAW = {
@@ -279,4 +306,399 @@ test("where it runs and the call to action come from the built groups", () => {
   const cta = adCallToAction({ ctaText: "SHOP_NOW" }, details);
   assert.equal(cta.cta, "SHOP_NOW");
   assert.equal(cta.landingUrl, "https://cosmetics.lk/x");
+});
+
+// ---------------------------------------------------------------- P5.1 TikTok ---
+
+const TIKTOK_AD = {
+  id: "tt-top",
+  platform: "tiktok",
+  source: "tiktok_creative_center",
+  adArchiveId: "7599993209763168272",
+  startDate: "2026-11-05",
+  capturedAt: "2026-11-05T19:45:19Z",
+  lastSeenAt: "2026-11-09T10:00:00Z",
+  budgetTier: "Medium",
+  adDetailUrl: "https://ads.tiktok.com/business/creativecenter/topads/7599993209763168272/pc/en",
+  tiktok: {
+    metrics: {
+      likes: 2314,
+      comments: 6,
+      shares: 8,
+      ctr_rank: 7,
+      ctr_top_percent: 68,
+      reach_rank: 5,
+      likes_rank: 5,
+      budget_level: "Medium",
+      retention_2s: 0.1675,
+      retention_6s: 0.0746,
+      retention_end: 0.0513,
+      countries_count: 1,
+      tiktok_ad_id: "7599993209763168272",
+      match_method: "landing domain janet.lk",
+      preview_cache_key: "competitor-ads/previews/x.jpg",
+      preview_source_url: "https://p16-sign.tiktokcdn.com/cover.jpg",
+    },
+    raw: {
+      durationSeconds: 10.167,
+      landingPageUrl: "https://janet.lk/search?q=FACIAL+KIT",
+      landingDomain: "janet.lk",
+      countries: ["LK"],
+      countryCode: "LK",
+      objective: "Video Views",
+      objectives: ["Video Views", "Conversions"],
+      industry: "Skincare",
+      industryId: "14103000000",
+      industryGroup: "Beauty & Personal Care",
+      adLanguage: "si",
+      period: 180,
+      rank: 5,
+      rankedAmong: 8,
+      sortBy: "for_you",
+      source: "Others",
+      view2sRateRank: 7,
+      view6sRateRank: 7,
+      width: 576,
+      height: 1024,
+      videoUrl720p: "https://v16m-default.tiktokcdn.com/49c8/video/tos/alisg/clip.mp4",
+      retentionCurve: [{ second: 0, value: 1 }, { second: 1, value: 0.2866 }],
+      hasVoiceOver: false,
+      isSearchAd: false,
+      isSparkAd: true,
+      scrapedAt: "2026-11-05T19:45:19Z",
+      searchQuery: "Janet",
+      cvrRank: 7,
+      coverUrl: "https://p16-sign.tiktokcdn.com/cover.jpg",
+      brandName: null,
+      music: null,
+    },
+    firstSeen: "2026-11-05T19:45:19Z",
+    lastSeen: "2026-11-09T10:00:00Z",
+    source: "tiktok_creative_center",
+    matchMethod: "landing domain janet.lk",
+    countryCaptured: "LK",
+    countries: ["LK"],
+    landingUrl: "https://janet.lk/search?q=FACIAL+KIT",
+    landingDomain: "janet.lk",
+    postUrl: null,
+    creativeCenterUrl: "https://ads.tiktok.com/business/creativecenter/topads/7599993209763168272/pc/en",
+    durationSeconds: 10.167,
+    objective: "Video Views",
+    objectives: ["Video Views", "Conversions"],
+    industry: "Skincare",
+    industryId: "14103000000",
+    industryGroup: "Beauty & Personal Care",
+    adLanguage: "si",
+    budgetLevel: "Medium",
+    brandName: null,
+    music: null,
+    coverUrl: "https://p16-sign.tiktokcdn.com/cover.jpg",
+    videoUrls: ["https://v16m-default.tiktokcdn.com/49c8/video/tos/alisg/clip.mp4"],
+  },
+};
+
+const BOOSTED_AD = {
+  ...TIKTOK_AD,
+  id: "tt-boosted",
+  source: "tiktok_spark",
+  startDate: "2026-10-28",
+  adArchiveId: "7702032852698926343",
+  adDetailUrl: "https://www.tiktok.com/@blushme.lk/video/7702032852698926343",
+  tiktok: {
+    ...TIKTOK_AD.tiktok,
+    metrics: {
+      likes: 11307,
+      comments: 19,
+      shares: 654,
+      views: 733211,
+      saves: 4095,
+      downloads: 73,
+      region: "LK",
+      music: "original sound - blushme.lk",
+      match_method: "Adyntel resolved @blushme.lk",
+    },
+    raw: {
+      aweme_id: "7702032852698926343",
+      is_ad: true,
+      desc: "Blackheads, be gone!",
+      posted_at: 1793173410,
+      region: "LK",
+      url: "https://www.tiktok.com/@blushme.lk/video/7702032852698926343",
+      stats: { play_count: 733211, digg_count: 11307 },
+      music: { title: "original sound - blushme.lk" },
+    },
+    firstSeen: "2026-11-05T19:45:19Z",
+    matchMethod: "Adyntel resolved @blushme.lk",
+    countries: [],
+    region: "LK",
+    landingUrl: null,
+    landingDomain: null,
+    postUrl: "https://www.tiktok.com/@blushme.lk/video/7702032852698926343",
+    creativeCenterUrl: null,
+    durationSeconds: null,
+    objective: null,
+    objectives: [],
+    industry: null,
+    industryId: null,
+    industryGroup: null,
+    adLanguage: null,
+    budgetLevel: null,
+    music: "original sound - blushme.lk",
+    coverUrl: null,
+    videoUrls: [],
+  },
+};
+
+test("P5.1 compact numbers, exact numbers and durations", () => {
+  assert.equal(compactNumber(2314), "2.3K");
+  assert.equal(compactNumber(11307), "11.3K");
+  assert.equal(compactNumber(733211), "733.2K");
+  assert.equal(compactNumber(1200000), "1.2M");
+  assert.equal(compactNumber(0), "0");
+  assert.equal(compactNumber(null), null);
+  assert.equal(compactNumber(-1), null);
+  assert.equal(exactNumber(2314), "2,314");
+  assert.equal(exactNumber(0), "0");
+  assert.equal(exactNumber(null), null);
+  assert.equal(formatDuration(10.167), "0:10");
+  assert.equal(formatDuration(55.38), "0:55");
+  assert.equal(formatDuration(null), null);
+});
+
+test("P5.1 retention accepts the stored 0-1 values and 0-100 values", () => {
+  assert.equal(retentionPercent(0.1675), "16.8%");
+  assert.equal(retentionPercent(16.75), "16.8%");
+  assert.equal(retentionPercent(0), "0%");
+  assert.equal(retentionPercent(1), "100%");
+  assert.equal(retentionPercent(null), null);
+  assert.equal(retentionPercent(150), null);
+  assert.equal(retentionWidth(0.1675), 16.75);
+  assert.equal(retentionWidth(16.75), 16.75);
+});
+
+test("P5.1 objective, industry and language decode with a raw fallback", () => {
+  assert.equal(decodeObjective("campaign_objective_traffic"), "Traffic");
+  assert.equal(decodeObjective("Video Views"), "Video Views");
+  assert.equal(decodeObjective("weird_code"), "weird_code");
+  assert.equal(decodeIndustry("label_14103000000"), "Skincare");
+  assert.equal(decodeIndustry(null, "14103000000"), "Skincare");
+  assert.equal(decodeIndustry("Skincare"), "Skincare");
+  assert.equal(decodeIndustry("weird"), "weird");
+  assert.equal(decodeLanguage("si"), "Sinhala");
+  assert.equal(decodeLanguage("en"), "English");
+  assert.equal(decodeLanguage(null), null);
+});
+
+test("P5.1 source, status, footnote and match note are honest", () => {
+  assert.equal(tiktokSourceLabel("tiktok_creative_center"), "TikTok top ad");
+  assert.equal(tiktokSourceLabel("tiktok_spark"), "TikTok boosted post");
+  assert.equal(tiktokStatusLabel("tiktok_creative_center"), "Ranked top ad");
+  assert.equal(tiktokStatusLabel("tiktok_spark"), "Boosted post");
+  assert.equal(tiktokFootnote(), "TikTok does not publish spend, reach or audience size for Sri Lanka.");
+  assert.equal(tiktokMatchNote("landing domain janet.lk"), "Matched by landing domain (janet.lk)");
+  assert.equal(tiktokMatchNote("Adyntel resolved @blushme.lk"), "Matched by TikTok handle (@blushme.lk)");
+  assert.equal(tiktokMatchNote("brand name Janet (LK)"), "Matched by brand name (Janet (LK))");
+  assert.equal(tiktokMatchNote("caption @janet mention"), "Matched by @mention");
+});
+
+test("P5.1 First seen is the capture date for a top ad and the posted date for a boosted post", () => {
+  assert.deepEqual(tiktokFirstSeen(TIKTOK_AD), { label: "First seen", value: "5 Nov 2026" });
+  assert.deepEqual(tiktokFirstSeen(BOOSTED_AD), { label: "First seen", value: "28 Oct 2026" });
+  assert.deepEqual(tiktokStatTiles(TIKTOK_AD), [{ label: "First seen", value: "5 Nov 2026" }]);
+  assert.equal(JSON.stringify(tiktokStatTiles(TIKTOK_AD)).includes("0 days"), false);
+});
+
+test("P5.1 engagement shows only values that exist, including a real zero", () => {
+  const top = tiktokEngagement(TIKTOK_AD);
+  assert.deepEqual(top.map((item) => [item.label, item.value]), [
+    ["Likes", "2.3K"], ["Comments", "6"], ["Shares", "8"],
+  ]);
+  assert.equal(top[0].exact, "2,314");
+  assert.equal(top.some((item) => item.label === "Plays"), false);
+
+  const boosted = tiktokEngagement(BOOSTED_AD);
+  assert.deepEqual(boosted.map((item) => [item.label, item.value]), [
+    ["Likes", "11.3K"], ["Comments", "19"], ["Shares", "654"], ["Plays", "733.2K"],
+  ]);
+
+  const zero = tiktokEngagement({ tiktok: { metrics: { likes: 0 } } });
+  assert.deepEqual(zero.map((item) => [item.label, item.value]), [["Likes", "0"]]);
+});
+
+test("P5.1 performance carries CTR top percent, raw rank and budget tier", () => {
+  const performance = tiktokPerformance(TIKTOK_AD);
+  assert.deepEqual(performance.ctr, { topPercent: 68, rank: 7 });
+  assert.equal(performance.likesRank, 5);
+  assert.equal(performance.budgetLevel, "Medium");
+  assert.deepEqual(tiktokPerformance({}), { ctr: null, likesRank: null, budgetLevel: null });
+});
+
+test("P5.1 retention bars use the stored values and hide when absent", () => {
+  const bars = tiktokRetention(TIKTOK_AD);
+  assert.deepEqual(bars.map((bar) => [bar.label, bar.percent]), [
+    ["Still watching at 2s", "16.8%"],
+    ["Still watching at 6s", "7.5%"],
+    ["Still watching at the end", "5.1%"],
+  ]);
+  assert.deepEqual(tiktokRetention({}), []);
+});
+
+test("P5.1 objective and industry pills", () => {
+  const pills = tiktokObjectiveIndustry(TIKTOK_AD);
+  assert.equal(pills.objective.label, "Video Views");
+  assert.equal(pills.industry.label, "Skincare");
+  assert.deepEqual(pills.objectives, ["Video Views", "Conversions"]);
+  assert.deepEqual(tiktokObjectiveIndustry({}), { objective: null, industry: null, objectives: [] });
+});
+
+test("P5.1 where it runs shows the countries, never the word tiktok", () => {
+  assert.deepEqual(tiktokWhere(TIKTOK_AD), [{ label: "Countries", value: "LK" }]);
+  assert.deepEqual(tiktokWhere(BOOSTED_AD), [{ label: "Region", value: "LK" }]);
+  assert.deepEqual(tiktokWhere({}), []);
+});
+
+test("P5.1 links use the stored landing, post and Creative Center URLs", () => {
+  const top = tiktokLinks(TIKTOK_AD);
+  assert.equal(top.landingUrl, "https://janet.lk/search?q=FACIAL+KIT");
+  assert.equal(top.creativeCenterUrl, TIKTOK_AD.adDetailUrl);
+  assert.equal(top.postUrl, null);
+
+  const boosted = tiktokLinks(BOOSTED_AD);
+  assert.equal(boosted.postUrl, BOOSTED_AD.adDetailUrl);
+  assert.equal(boosted.creativeCenterUrl, null);
+});
+
+test("P5.1 technical rows reach every non-empty stored field and skip empty ones", () => {
+  const rows = tiktokTechnicalRows(TIKTOK_AD);
+  const labels = rows.map((row) => row.label);
+  for (const label of [
+    "Ad id", "First seen", "Last seen", "Source", "Match method", "Region", "Countries",
+    "Video quality", "Cover URL host", "Landing page", "Duration", "Ad language",
+    "Budget tier", "Objective", "Objectives", "Industry", "Industry ID", "Industry group",
+    "Rank", "Ranked among", "Period (days)", "Sort by", "CVR rank", "Retention curve",
+    "Preview cache key", "Reach rank", "Countries count", "Width", "Height",
+    "2s view rate rank", "6s view rate rank", "Has voice over", "Is search ad",
+    "Is Spark ad (raw)", "Scraped at", "Search query", "Video URL (720p)", "Cover URL",
+  ]) {
+    assert.ok(labels.includes(label), `${label} should be reachable in Technical details`);
+  }
+  assert.equal(labels.includes("Brand name (TikTok)"), false);
+  assert.equal(labels.includes("Music"), false);
+
+  const long = rows.find((row) => row.label === "Retention curve");
+  assert.equal(long.copy, true);
+  assert.ok(long.full.includes("second"));
+});
+
+test("P5.1 the card stats line only includes present values", () => {
+  assert.deepEqual(tiktokCardStats(TIKTOK_AD).map((stat) => [stat.key, stat.value]), [
+    ["likes", "2.3K"], ["comments", "6"], ["shares", "8"], ["ctr", "Top 68% CTR"],
+  ]);
+  assert.deepEqual(tiktokCardStats({ tiktok: { metrics: { likes: 0 } } }).map((stat) => [stat.key, stat.value]), [
+    ["likes", "0"],
+  ]);
+  assert.deepEqual(tiktokCardStats({}), []);
+});
+
+// ---------------------------------------------------------------- P8 Google ---
+
+const GOOGLE_AD = {
+  platform: "google",
+  source: "google_ads_transparency",
+  adArchiveId: "CR10244899032904237057",
+  adFormat: "video",
+  surface: "youtube",
+  headline: "Visit Our Store",
+  description: "Premium Ayurveda beauty",
+  landingUrl: "https://spaceylon.com/festive",
+  adDetailUrl: "https://adstransparency.google.com/advertiser/AR1/creative/CR1?region=LK",
+  youtubeVideoId: "8fU7PxWSE3I",
+  youtubeDurationSeconds: 17,
+  imageUrls: ["https://i.ytimg.com/vi/8fU7PxWSE3I/hqdefault.jpg"],
+  advertiserId: "AR1",
+  advertiserName: "Spa Ceylon Ayurveda (PVT) Ltd",
+  regions: ["LK"],
+  firstShown: "2025-02-18",
+  lastShown: "2026-11-09",
+  variationsCount: 4,
+  matchMethod: "landing_domain=spaceylon.com",
+  google: {
+    metrics: {
+      days_shown: 599,
+      is_verified: true,
+      preview_url: "https://displayads-formats.googleusercontent.com/preview.js",
+      preview_cache_key: "competitor-posts/previews/google.jpg",
+    },
+    raw: {
+      advertiserId: "AR1",
+      advertiserName: "Spa Ceylon Ayurveda (PVT) Ltd",
+      creativeId: "CR10244899032904237057",
+      adFormat: "Video",
+      firstShown: "2025-02-18",
+      lastShown: "2026-11-09",
+      daysShown: 599,
+      landingDomain: "spaceylon.com",
+      adUrl: "https://adstransparency.google.com/advertiser/AR1/creative/CR1?region=LK",
+      headline: "Visit Our Store",
+      body: "Premium Ayurveda beauty",
+      callToAction: null,
+      destinationUrl: null,
+      mediaUrls: [],
+      imageUrl: null,
+      platform: "YOUTUBE",
+      region: "LK",
+      shownCountries: ["LK"],
+      isVerified: true,
+      previewUrl: "https://displayads-formats.googleusercontent.com/preview.js",
+      impressionsMin: null,
+      impressionsMax: null,
+      variationsCount: 4,
+      video_detail: { videoUrl: "https://www.youtube.com/watch?v=8fU7PxWSE3I", videoDuration: "0:17" },
+    },
+  },
+};
+
+test("P8 Google labels, format, status and footnote", () => {
+  assert.equal(googleSourceLabel({ surface: "search" }), "Google Search ad");
+  assert.equal(googleSourceLabel({ surface: "display" }), "Google Display ad");
+  assert.equal(googleSourceLabel({ surface: "youtube" }), "YouTube ad");
+  assert.equal(googleSourceLabel({ adFormat: "video" }), "YouTube ad");
+  assert.equal(googleFormatLabel({ adFormat: "text" }), "Text");
+  assert.equal(googleFormatLabel({ adFormat: "image" }), "Image");
+  assert.equal(googleFormatLabel({ adFormat: "video" }), "Video");
+  assert.match(googleStatusLabel({ lastShown: "2026-11-09" }), /^Last shown 9 Nov 2026$/);
+  assert.equal(googleStatusLabel({}), "Google ad");
+  assert.equal(googleFootnote(), "Google does not publish spend or impressions for Sri Lanka.");
+});
+
+test("P8 Google technical rows reach every stored field and skip impressions", () => {
+  const rows = googleTechnicalRows(GOOGLE_AD);
+  const labels = rows.map((row) => row.label);
+  for (const label of [
+    "Ad id", "Advertiser id", "Advertiser name", "Headline", "Description", "Format",
+    "Surface", "Landing page", "YouTube video id", "YouTube duration (s)", "Image URLs",
+    "Regions", "First shown", "Last shown", "Variations", "Match method",
+    "Transparency Center", "Days shown", "Verified advertiser", "Preview URL",
+    "Platform", "Region", "Shown countries", "Video detail",
+  ]) {
+    assert.ok(labels.includes(label), `${label} should be in Technical details`);
+  }
+  assert.equal(labels.some((label) => /impression|spend|reach/i.test(label)), false);
+  assert.equal(rows.find((row) => row.label === "Transparency Center").copy, true);
+  assert.equal(rows.find((row) => row.label === "Video detail").copy, true);
+});
+
+test("P8 Google no-media ad still has a technical row set", () => {
+  const rows = googleTechnicalRows({
+    adArchiveId: "CR2",
+    adFormat: "text",
+    surface: "search",
+    headline: "Text only",
+    description: "No image",
+    landingUrl: "https://janet.lk",
+    google: { metrics: {}, raw: { creativeId: "CR2", adFormat: "Text", landingDomain: "janet.lk" } },
+  });
+  assert.ok(rows.some((row) => row.label === "Headline" && row.value === "Text only"));
+  assert.ok(rows.some((row) => row.label === "Landing page"));
+  assert.equal(rows.some((row) => row.label === "YouTube video id"), false);
 });

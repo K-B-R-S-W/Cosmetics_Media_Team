@@ -101,7 +101,8 @@ def test_facebook_reels_item_uses_the_reel_url_not_the_collection_url():
     }, "Spa Ceylon")
     assert post["post_url"] == "https://facebook.com/reel/4708084539515286/"
     assert post["posted_at"] == "2026-10-22T15:37:19.000Z"
-    assert post["content_type"] == "reel"
+    assert post["media_type"] == "reel"
+    assert post["content_type"] is None
 
 
 def test_facebook_posts_item_uses_the_post_url():

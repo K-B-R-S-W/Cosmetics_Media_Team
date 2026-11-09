@@ -17,7 +17,7 @@ test.describe("regression smoke", () => {
     await page.goto("/competitors");
     await expect(page.getByText("New turmeric glow serum for the festive season")).toBeVisible();
     await expect(page.getByText(/SOCIAL FEED MONITOR/i)).toBeVisible();
-    await expect(page.getByText(/SHORT/).first()).toBeVisible();
+    await expect(page.getByTestId("post-media-type").first()).toBeVisible();
     await shotAtAllViewports(page, "step5", "organic-tab");
     await assertNoErrors(errors);
   });

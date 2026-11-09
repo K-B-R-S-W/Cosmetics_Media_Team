@@ -157,3 +157,52 @@ def cache_preview_image(
     except Exception as exc:  # noqa: BLE001 - the capture must keep going
         logger.warning("Preview cache skipped for %s: %s", ad.get("ad_archive_id"), type(exc).__name__)
         return {}
+
+
+# ------------------------------------------------------------------ P7 post media ---
+
+POST_PREVIEW_PREFIX = "competitor-posts/previews"
+
+
+def post_preview_key(post: dict, url: str) -> str:
+    """A stable key for one post thumbnail: platform+post URL identity + URL hash."""
+    identity = hashlib.sha1(
+        f"{_text(post.get('platform'))}:{_text(post.get('post_url'))}".encode("utf-8")
+    ).hexdigest()[:16]
+    digest = hashlib.sha1(_text(url).encode("utf-8")).hexdigest()[:10]
+    lowered = _text(url).lower()
+    extension = ".png" if ".png" in lowered else (".webp" if ".webp" in lowered else ".jpg")
+    return f"{POST_PREVIEW_PREFIX}/{identity}-{digest}{extension}"
+
+
+def cache_post_thumbnail(
+    post: dict,
+    *,
+    download: Callable[[str], tuple[bytes, str] | None] | None = None,
+    store: Callable[[bytes, str, str], dict | None] | None = None,
+) -> dict:
+    """Download and store one post thumbnail (never a video). Returns {} on any failure."""
+    url = _text(post.get("thumbnail_url"))
+    if not is_http(url) or is_video_url(url):
+        return {}
+    fetch = download or _default_download
+    put = store or _default_store
+    if store is None:
+        from storage import s3
+
+        if not s3.is_configured():
+            return {}
+    try:
+        fetched = fetch(url)
+        if not fetched:
+            return {}
+        data, content_type = fetched
+        if not data or len(data) > MAX_PREVIEW_BYTES:
+            return {}
+        stored = put(data, post_preview_key(post, url), content_type)
+        if not stored:
+            return {}
+        return {**stored, "preview_source_url": url}
+    except Exception as exc:  # noqa: BLE001 - a capture must keep going
+        logger.warning("Post thumbnail cache skipped for %s: %s", post.get("post_url"), type(exc).__name__)
+        return {}

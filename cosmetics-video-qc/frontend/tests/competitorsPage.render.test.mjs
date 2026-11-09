@@ -162,7 +162,7 @@ test("P6: an empty YouTube tab explains that no channel is configured", async ()
   });
   await waitFor(() => assert.ok(screen.getByText(/New turmeric glow serum/i)));
   fireEvent.click(screen.getByRole("button", { name: /YOUTUBE/i }));
-  await waitFor(() => assert.match(screen.getByTestId("empty-reason").textContent, /No YouTube channels configured/i));
+  await waitFor(() => assert.match(screen.getByTestId("empty-reason").textContent, /No YouTube channel link configured/i));
   assertNoUndefinedErrors();
 });
 
