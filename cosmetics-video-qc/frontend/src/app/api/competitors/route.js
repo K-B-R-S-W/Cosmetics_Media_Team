@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 import { readBackendEnv } from "@/lib/backendEnv";
+import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,24 @@ function realSchedule() {
     weekday,
     hour: Number.isInteger(hour) ? hour : 3,
     text: scheduleText(weekday, hour),
+  };
+}
+
+/** P7: the YouTube tab must say which of the two inputs is missing. */
+function youtubeInputs() {
+  const env = readBackendEnv([
+    "APIFY_API_TOKEN_YOUTUBE_1",
+    "APIFY_API_TOKEN_YOUTUBE_2",
+    "APIFY_API_TOKEN_YOUTUBE",
+    "YOUTUBE_API_KEY",
+  ]);
+  return {
+    token: Boolean(
+      env.APIFY_API_TOKEN_YOUTUBE_1
+      || env.APIFY_API_TOKEN_YOUTUBE_2
+      || env.APIFY_API_TOKEN_YOUTUBE,
+    ),
+    dataApiKey: Boolean(env.YOUTUBE_API_KEY),
   };
 }
 
@@ -122,7 +141,7 @@ export async function GET(request) {
 
     let dataQuery = supabase
       .from("competitor_posts")
-      .select("id, platform, competitor_name, post_url, posted_at, post_date, content_type, duration_seconds, views, likes, comments, shares, caption, hashtags");
+      .select("id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags");
 
     if (platform !== "all") {
       dataQuery = dataQuery.eq("platform", platform);
@@ -137,8 +156,27 @@ export async function GET(request) {
     }
 
     const alias = buildBrandAlias(competitorRows.data || []);
+    const presignCache = new Map();
+    const presignPostPreview = async (key) => {
+      if (!key || !isStorageConfigured()) return null;
+      if (presignCache.has(key)) return presignCache.get(key);
+      try {
+        const url = await presignGet(key);
+        presignCache.set(key, url);
+        return url;
+      } catch (_) {
+        return null;
+      }
+    };
+    const previewKeys = [...new Set((rows || []).map((row) => row.preview_cache_key).filter(Boolean))];
+    const previewUrls = new Map(await Promise.all(
+      previewKeys.map(async (key) => [key, await presignPostPreview(key)]),
+    ));
     const posts = (rows || []).map((r) => {
       const dur = r.duration_seconds ? Number(r.duration_seconds) : null;
+      const mediaType = r.media_type || null;
+      const isShort = mediaType === "short"
+        || (["reel", "video", "stream"].includes(mediaType) && Boolean(dur && dur <= 180));
       return {
         id: r.id,
         platform: r.platform,
@@ -147,12 +185,20 @@ export async function GET(request) {
         url: r.post_url || "#",
         date: r.posted_at || r.post_date || null,
         contentType: r.content_type || null,
+        productCategory: r.product_category || null,
+        mediaType,
+        thumbnailUrl: r.thumbnail_url || null,
+        mediaUrls: Array.isArray(r.media_urls) ? r.media_urls : [],
+        previewCacheUrl: r.preview_cache_key
+          ? (previewUrls.get(r.preview_cache_key) || r.preview_cache_url || null)
+          : (r.preview_cache_url || null),
         durationSeconds: dur,
-        isShort: Boolean(dur && dur <= 180),
+        isShort,
         views: knownCount(r.views),
         likes: knownCount(r.likes),
         comments: knownCount(r.comments),
         shares: knownCount(r.shares),
+        saves: knownCount(r.saves),
         caption: r.caption || "",
         hashtags: r.hashtags ?? [],
       };
@@ -165,6 +211,7 @@ export async function GET(request) {
       postsIngested: totalPosts,
       platformCounts,
       platformRows,
+      youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule: realSchedule(),
       scan: {
         runId: scanRow?.id || null,
@@ -185,6 +232,7 @@ export async function GET(request) {
         postsIngested: 0,
         platformCounts: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         platformRows: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
+        youtube: { rows: 0, ...youtubeInputs() },
         schedule: realSchedule(),
         scan: { runId: null, status: null, results: [] },
         posts: [],

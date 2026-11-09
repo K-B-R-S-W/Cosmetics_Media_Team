@@ -26,9 +26,12 @@ export default function AdMediaTile({ ad, onOpen, height = 180 }) {
     ? `Open the details of this ${isVideo ? "video" : "image"} ad`
     : "Open the details of this ad";
 
-  let message = "No preview captured";
-  if (isVideo) message = "Video ad - preview unavailable";
-  if (failed) message = "Preview expired - open in Ad Library";
+  const isTikTok = ad.platform === "tiktok";
+  let message = isTikTok ? (isVideo ? "Video ad" : "Image unavailable") : "No preview captured";
+  if (isVideo) message = isTikTok ? "Video ad" : "Video ad - preview unavailable";
+  if (failed) message = isTikTok
+    ? (isVideo ? "Video ad" : "Image unavailable")
+    : "Preview expired - open in Ad Library";
 
   return (
     <button

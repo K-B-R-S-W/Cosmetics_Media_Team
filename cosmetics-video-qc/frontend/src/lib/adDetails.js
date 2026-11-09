@@ -186,7 +186,9 @@ export function adPreview(rawJson = {}, ad = {}) {
     raw.resizedImageUrl,
     raw.originalImageUrl,
     raw.image_url,
-  ].filter((url) => !isVideoUrl(url)));
+  ].filter((url) => !isVideoUrl(url) && !(
+    ad.previewCacheUrl && ad.previewSourceUrl && url === ad.previewSourceUrl
+  )));
 
   const posterUrl = ad.previewCacheUrl && isHttp(ad.previewCacheUrl)
     ? ad.previewCacheUrl

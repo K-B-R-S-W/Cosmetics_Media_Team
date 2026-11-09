@@ -138,6 +138,7 @@ export async function GET(request) {
         creativeUrls: r.creative_urls || [],
         adArchiveId: r.ad_archive_id,
         previewCacheUrl,
+        previewSourceUrl: (r.metrics || {}).preview_source_url || null,
       });
       const raw = r.raw_json && typeof r.raw_json === "object" ? r.raw_json : {};
       const metrics = r.metrics && typeof r.metrics === "object" ? r.metrics : {};

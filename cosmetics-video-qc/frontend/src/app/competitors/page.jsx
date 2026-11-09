@@ -16,7 +16,10 @@ import {
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
 import AdMediaTile from "./AdMediaTile";
+import AdRail from "./AdRail";
 import CompetitorPicker from "./CompetitorPicker";
+import OrganicMediaTile from "./OrganicMediaTile";
+import PostDetailsDialog from "./PostDetailsDialog";
 import {
   allSelection,
   checkButtonLabel,
@@ -42,6 +45,12 @@ import {
   tiktokSourceLabel,
   tiktokStatusLabel,
 } from "@/lib/adDetails";
+import {
+  mediaTypeLabel,
+  platformLabel,
+  postCategory,
+  postOpenLabel,
+} from "@/lib/postMedia";
 
 export default function CompetitorIntelligencePage() {
   const [activeTab, setActiveTab] = useState("organic"); // 'organic' | 'ads'
@@ -61,6 +70,9 @@ export default function CompetitorIntelligencePage() {
   const [scan, setScan] = useState(null);
   const [platformCounts, setPlatformCounts] = useState({});
   const [platformRows, setPlatformRows] = useState({});
+  const [youtube, setYoutube] = useState({ rows: 0, token: false, dataApiKey: false });
+  // P7: the organic media tile / Details button opens this post popup.
+  const [detailsPost, setDetailsPost] = useState(null);
   // P6 STEP 2g: the organic tab reuses the ONE shared competitor picker.
   const [organicSelection, setOrganicSelection] = useState(allSelection());
   const [posts, setPosts] = useState([]);
@@ -113,10 +125,14 @@ export default function CompetitorIntelligencePage() {
     })),
   ), [checkOptions, displayPosts]);
   const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
+  const detailsSiblings = useMemo(() => {
+    if (!detailsPost) return [];
+    return displayPosts.filter((post) => post.competitor === detailsPost.competitor);
+  }, [displayPosts, detailsPost]);
   const scanSummary = scan?.results?.length ? summariseScanResults(scan.results) : null;
   const syncAge = daysSince(lastSync);
   const staleSync = isStaleSync(lastSync);
-  const platformLabel = (value) => {
+  const platformTabLabel = (value) => {
     if (value === "all") return "All Platforms";
     if (value === "facebook") return "Facebook";
     return value.toUpperCase();
@@ -129,12 +145,19 @@ export default function CompetitorIntelligencePage() {
         ? "Scanned, no posts."
         : "No posts have been captured yet. Run Scan Trends Now.";
     }
-    const label = platformLabel(activePlatform);
+    const label = platformTabLabel(activePlatform);
     const hasRows = (platformRows[activePlatform] || 0) > 0;
     if (!hasRows) {
-      return activePlatform === "youtube"
-        ? "No YouTube channels configured yet. Add a YouTube link in Settings."
-        : `No ${label} profiles configured yet.`;
+      if (activePlatform === "youtube") {
+        if (!youtube?.token && !youtube?.dataApiKey) {
+          return "No YouTube channel link configured, and APIFY_API_TOKEN_YOUTUBE_1 is not set.";
+        }
+        return "No YouTube channel link configured yet. Add a YouTube link in Settings.";
+      }
+      return `No ${label} profiles configured yet.`;
+    }
+    if (activePlatform === "youtube" && !youtube?.token && !youtube?.dataApiKey) {
+      return "YouTube channels are configured, but APIFY_API_TOKEN_YOUTUBE_1 is not set.";
     }
     if (platformScan?.errors?.length) return `Scan failed: ${platformScan.errors[0]}`;
     if (scanSummary) return "Scanned, no posts.";
@@ -166,6 +189,7 @@ export default function CompetitorIntelligencePage() {
         setScan(data.scan || null);
         setPlatformCounts(data.platformCounts || {});
         setPlatformRows(data.platformRows || {});
+        setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
         setPosts(data.posts || []);
     } catch (e) {
       recordFailure();
@@ -503,7 +527,7 @@ export default function CompetitorIntelligencePage() {
                       transition: "all 0.2s ease", display: "flex", alignItems: "center", gap: "6px",
                     }}
                   >
-                    <span>{platformLabel(p)}</span>
+                    <span>{platformTabLabel(p)}</span>
                     <span
                       data-testid={`platform-count-${p}`}
                       style={{
@@ -567,35 +591,36 @@ export default function CompetitorIntelligencePage() {
                     }}
                   >
                     <div>
+                      <OrganicMediaTile post={post} onOpen={() => setDetailsPost(post)} />
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
                             padding: "4px 8px", borderRadius: "6px",
                             background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}40`
                           }}>
-                            {post.platform}
+                            {platformLabel(post.platform)}
                           </span>
-                          {post.isShort && (
-                            <span style={{
-                              fontSize: "10px", fontWeight: "800",
-                              padding: "4px 7px", borderRadius: "6px",
-                              background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
-                              border: "1px solid rgba(245, 158, 11, 0.35)",
-                              display: "flex", alignItems: "center", gap: "3px"
-                            }}>
-                              <span>{"\u26A1"} SHORT</span>
-                              {post.durationSeconds ? <span>• {post.durationSeconds}s</span> : null}
-                            </span>
-                          )}
-                          {!post.isShort && post.durationSeconds ? (
-                            <span style={{ fontSize: "10px", color: "var(--text-muted)", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.05)" }}>
-                              {Math.floor(post.durationSeconds / 60)}m {post.durationSeconds % 60}s
-                            </span>
-                          ) : null}
-                          {post.contentType && (
-                            <span style={{ fontSize: "10px", color: "var(--text-secondary)", textTransform: "capitalize", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.04)" }}>
-                              {post.contentType}
+                          <span
+                            data-testid="post-media-type"
+                            style={{
+                              fontSize: "10px", fontWeight: "700", padding: "4px 7px", borderRadius: "6px",
+                              background: "rgba(255,255,255,0.04)", color: "var(--text-secondary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          >
+                            {mediaTypeLabel(post)}
+                          </span>
+                          {postCategory(post) && (
+                            <span
+                              data-testid="post-category"
+                              style={{
+                                fontSize: "10px", fontWeight: "700", padding: "4px 7px", borderRadius: "6px",
+                                background: "rgba(56,189,248,0.08)", color: "#7dd3fc",
+                                border: "1px solid rgba(56,189,248,0.22)",
+                              }}
+                            >
+                              {postCategory(post)}
                             </span>
                           )}
                         </div>
@@ -656,20 +681,34 @@ export default function CompetitorIntelligencePage() {
                           )}
                         </div>
 
-                        {post.url && post.url !== "#" && (
-                          <a
-                            href={post.url}
-                            target="_blank"
-                            rel="noreferrer"
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <button
+                            type="button"
+                            onClick={() => setDetailsPost(post)}
+                            data-testid="post-details-button"
                             style={{
-                              color: "var(--accent-pink)", display: "flex", alignItems: "center", gap: "4px",
-                              textDecoration: "none", fontSize: "11px", fontWeight: "700"
+                              padding: "4px 9px", borderRadius: "6px", cursor: "pointer",
+                              background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                              color: "var(--text-secondary)", fontSize: "11px", fontWeight: "700",
                             }}
                           >
-                            <span>View</span>
-                            <ExternalLink size={12} />
-                          </a>
-                        )}
+                            Details
+                          </button>
+                          {post.url && post.url !== "#" && (
+                            <a
+                              href={post.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{
+                                color: "var(--accent-pink)", display: "flex", alignItems: "center", gap: "4px",
+                                textDecoration: "none", fontSize: "11px", fontWeight: "700"
+                              }}
+                            >
+                              <span>{postOpenLabel(post)}</span>
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -906,8 +945,10 @@ export default function CompetitorIntelligencePage() {
                       {group.count} ad{group.count === 1 ? "" : "s"}
                     </span>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
-                    {group.ads.map((ad) => {
+                  <AdRail
+                    ads={group.ads}
+                    label="ads"
+                    renderAd={(ad) => {
                 const isMeta = ad.platform === "meta";
                 const isTikTok = ad.platform === "tiktok";
                 const activeDuration = isTikTok ? null : computeActiveDuration(ad.startDate, ad.endDate);
@@ -1103,8 +1144,8 @@ export default function CompetitorIntelligencePage() {
                     </div>
                   </div>
                 );
-                    })}
-                  </div>
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -1133,6 +1174,15 @@ export default function CompetitorIntelligencePage() {
           />
 
         </>
+      )}
+
+      {detailsPost && (
+        <PostDetailsDialog
+          post={detailsPost}
+          siblings={detailsSiblings}
+          onNavigate={(next) => setDetailsPost(next)}
+          onClose={() => setDetailsPost(null)}
+        />
       )}
     </div>
   );
