@@ -1166,3 +1166,58 @@ export const P9_THREE_SOURCE_RESPONSE = {
   ],
   ads: P9_THREE_SOURCE_ADS,
 };
+
+// ------------------------------------------------------------------ P9 STEP 3e ---
+// Four reels in the four states the tile must handle: a cached poster, only a live
+// thumbnail, a cache URL whose object no longer loads, and no image at all.
+
+const reel = ({ id, competitor, thumbnailUrl, previewCacheUrl, caption }) => ({
+  id,
+  platform: "tiktok",
+  competitor,
+  mediaType: "reel",
+  thumbnailUrl,
+  previewCacheUrl,
+  mediaUrls: [],
+  caption,
+  hashtags: [],
+  date: "2026-11-08T09:00:00+00:00",
+  views: 12000,
+  likes: 800,
+  comments: 12,
+  shares: 40,
+  saves: null,
+  durationSeconds: 34,
+  url: `https://www.tiktok.com/@x/video/${id}`,
+});
+
+export const P9_REEL_POSTS = [
+  reel({
+    id: "reel-cached", competitor: "orion xo",
+    thumbnailUrl: ASSET.poster, previewCacheUrl: ASSET.image1,
+    caption: "Cached poster reel",
+  }),
+  reel({
+    id: "reel-live", competitor: "orion xo",
+    thumbnailUrl: ASSET.image2, previewCacheUrl: null,
+    caption: "Live thumbnail only",
+  }),
+  reel({
+    id: "reel-gone", competitor: "Kiki beauty",
+    thumbnailUrl: ASSET.image1, previewCacheUrl: ASSET.expired,
+    caption: "Cache object deleted by the lifecycle",
+  }),
+  reel({
+    id: "reel-none", competitor: "Kiki beauty",
+    thumbnailUrl: null, previewCacheUrl: null,
+    caption: "No media anywhere",
+  }),
+];
+
+export const P9_REEL_POSTS_RESPONSE = {
+  ...POSTS_RESPONSE,
+  postsIngested: P9_REEL_POSTS.length,
+  platformCounts: { tiktok: 4 },
+  scan: { runId: "scan-p9", status: "completed", startedAt: "2026-11-09T08:00:00Z", finishedAt: "2026-11-09T08:05:00Z", error: null, results: [] },
+  posts: P9_REEL_POSTS,
+};

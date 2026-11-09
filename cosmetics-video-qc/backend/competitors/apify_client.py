@@ -250,6 +250,25 @@ def _count_or_none(value) -> int | None:
     return number if number >= 0 else None
 
 
+def _canonical_post_url(url: str) -> str:
+    """P9 STEP 3c: one URL per post, or a re-scan cannot match the stored row.
+
+    The Facebook Reels actor returns the same reel as ``facebook.com/reel/<id>/`` on one
+    run and ``www.facebook.com/reel/<id>/`` (no trailing slash) on the next. Keyed by the
+    exact string, that wrote a second row: the 67 in-window Facebook reels with no media
+    were all these duplicates. Only Facebook is touched; other platforms keep their URL.
+    """
+    text = str(url or "").strip()
+    if not text:
+        return text
+    lowered = text.lower()
+    if "facebook.com/" not in lowered:
+        return text
+    text = re.sub(r"^https?://(?:www\.|m\.|web\.)?facebook\.com", "https://www.facebook.com", text, flags=re.I)
+    if "?" in text:
+        text = text.split("?", 1)[0]
+    return text.rstrip("/") + "/"
+
 def _http_urls(values) -> list[str]:
     """Ordered, de-duplicated http(s) URLs from a list of strings/objects."""
     out: list[str] = []
@@ -519,7 +538,7 @@ def _normalize_facebook(item: dict, competitor_name: str) -> dict:
         "id": str(uuid.uuid4()),
         "platform": "facebook",
         "competitor_name": competitor_name,
-        "post_url": url,
+        "post_url": _canonical_post_url(url),
         "post_date": (posted_at or "")[:10],
         "posted_at": posted_at,
         "content_type": None,

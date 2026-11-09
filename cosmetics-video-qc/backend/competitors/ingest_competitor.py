@@ -85,7 +85,7 @@ def _existing_posts(db, urls: list[str]) -> dict[str, dict]:
     columns = (
         "id,post_url,thumbnail_url,media_urls,media_type,preview_cache_key,preview_cache_url,"
         "caption,likes,comments,shares,views,saves,duration_seconds,content_type,"
-        "product_category,hashtags"
+        "product_category,hashtags,posted_at,post_date,thumbnail_cache_status"
     )
     for start in range(0, len(urls), 100):
         chunk = urls[start:start + 100]
@@ -149,11 +149,28 @@ def _merge_existing_post(db, existing: dict, post: dict, post_url: str) -> bool:
             patch[field] = post.get(field)
     if _empty_value(existing.get("hashtags")) and not _empty_value(post.get("hashtags")):
         patch["hashtags"] = _normalize_hashtags(post.get("hashtags"))
-    if _empty_value(existing.get("preview_cache_key")) and post.get("thumbnail_url"):
+    # P9 STEP 3c: a null posted_at is filled from the post date (the Real Cosmetics TikTok
+    # row had a date but no timestamp, which sorted it to the bottom of the feed).
+    if _empty_value(existing.get("posted_at")):
+        fill = _clean_timestamp(post.get("posted_at")) or _clean_timestamp(post.get("post_date"))
+        if fill:
+            patch["posted_at"] = fill
+    # P9 STEP 3a: only a row whose cache download failed is retried; a cached one is kept.
+    if existing.get("thumbnail_cache_status") == "failed" and post.get("thumbnail_url"):
         cached = cache_post_thumbnail({**post, "post_url": post_url})
         if cached.get("preview_cache_key"):
             patch["preview_cache_key"] = cached["preview_cache_key"]
             patch["preview_cache_url"] = cached.get("preview_cache_url")
+            patch["thumbnail_cache_status"] = cached.get("thumbnail_cache_status")
+    if ("thumbnail_cache_status" not in patch
+            and _empty_value(existing.get("preview_cache_key")) and post.get("thumbnail_url")):
+        cached = cache_post_thumbnail({**post, "post_url": post_url})
+        if cached.get("preview_cache_key"):
+            patch["preview_cache_key"] = cached["preview_cache_key"]
+            patch["preview_cache_url"] = cached.get("preview_cache_url")
+        patch["thumbnail_cache_status"] = cached.get("thumbnail_cache_status")
+        if cached.get("thumbnail_retry_at"):
+            patch["thumbnail_retry_at"] = cached["thumbnail_retry_at"]
     if not patch:
         return False
     db.table("competitor_posts").update(patch).eq("id", existing["id"]).execute()
@@ -201,6 +218,8 @@ def _insert_posts(posts: list[dict]) -> int:
             "media_urls": p.get("media_urls") or [],
             "preview_cache_key": cached.get("preview_cache_key"),
             "preview_cache_url": cached.get("preview_cache_url"),
+            "thumbnail_cache_status": cached.get("thumbnail_cache_status"),
+            "thumbnail_retry_at": cached.get("thumbnail_retry_at"),
             "duration_seconds": p.get("duration_seconds"),
             "product_category": p.get("product_category"),
             "caption": p.get("caption") or "",

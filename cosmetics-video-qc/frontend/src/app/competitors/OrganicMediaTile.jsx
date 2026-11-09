@@ -7,31 +7,59 @@ import {
   mediaTypeLabel,
   photoCountLabel,
   postDurationLabel,
-  postImages,
+  postImageCandidates,
 } from "@/lib/postMedia";
 
 /**
- * P7 organic media tile.
+ * P7 organic media tile (P9 STEP 3e).
  *
  * Reserved aspect ratio, a designed placeholder when the source has no usable image,
  * a play badge + duration for video/reel/short/stream, and left/right arrows plus
  * swipe/keyboard for a photo carousel. It never prints "Preview expired".
+ *
+ * P9: each WebPReel tries its candidates in order — the cached poster first, then the live
+ * platform thumbnail — so a cache object deleted by the bucket lifecycle still shows the
+ * reel. The placeholder appears only when NO candidate is usable.
  */
 export default function OrganicMediaTile({ post, onOpen }) {
-  const images = postImages(post);
+  const candidates = postImageCandidates(post);
   const isVideo = isVideoMedia(post.mediaType);
   const [index, setIndex] = useState(0);
+  // The candidate list position per image slot, so a broken cache URL falls through.
   const [failed, setFailed] = useState([]);
   const [touchStart, setTouchStart] = useState(null);
   const swipeRef = useRef(false);
-  const usable = images.filter((url) => !failed.includes(url));
+  // A photo carousel has one candidate list; a reel lists cache first, live second, so a
+  // failed cache URL still shows the live thumbnail.
+  const isCarousel = !isVideo && candidates.length > 1;
+  const slots = isVideo ? [candidates] : candidates.map((entry) => [entry]);
+  const usable = [];
+  const usableSources = [];
+  for (const slot of slots) {
+    const candidate = slot.find((entry) => !failed.includes(entry.url));
+    if (candidate) {
+      usable.push(candidate.url);
+      usableSources.push(candidate.source);
+    }
+  }
   const current = usable.length ? usable[index % usable.length] : null;
+  // P9 STEP 3e test hook: "cache", "live", "media" or "placeholder".
+  const currentIndex = current ? usable.indexOf(current) : -1;
+  const sourceKind = currentIndex >= 0 ? (usableSources[currentIndex] || "live") : "placeholder";
   const countLabel = photoCountLabel(post);
   const duration = postDurationLabel(post);
   const label = mediaTypeLabel(post);
 
   const markFailed = (url) => {
-    setFailed((previous) => (previous.includes(url) ? previous : [...previous, url]));
+    setFailed((previous) => {
+      if (previous.includes(url)) return previous;
+      const next = [...previous, url];
+      // P9 STEP 3e: when a REEL's first candidate 404s (a deleted cache object), try the
+      // live thumbnail next instead of dropping straight to the placeholder.
+      // (The tile already lists every video candidate as "usable", so removing the broken
+      // one is enough; a reel with no other candidate falls straight to the placeholder.)
+      return next;
+    });
     setIndex(0);
   };
   const go = (delta) => {
@@ -84,6 +112,7 @@ export default function OrganicMediaTile({ post, onOpen }) {
       data-testid="post-media"
       data-post-id={post.id}
       data-media-kind={post.mediaType || "unknown"}
+      data-media-source={sourceKind}
       style={{
         position: "relative", width: "100%",
         aspectRatio: isVideo ? "16 / 10" : "4 / 3",

@@ -1174,6 +1174,10 @@ ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_urls JSONB DEFAULT '
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS media_type TEXT;
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_key TEXT;
 ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS preview_cache_url TEXT;
+-- P9 STEP 3a: so a failed thumbnail download is retried by the next scan/backfill and a
+-- successful one is never downloaded again.
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS thumbnail_cache_status TEXT;
+ALTER TABLE competitor_posts ADD COLUMN IF NOT EXISTS thumbnail_retry_at TIMESTAMPTZ;
 
 -- ------------------------------------------------------------------------------
 -- 22. Google Ads Transparency (P8 STEP 2b)
