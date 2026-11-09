@@ -80,7 +80,7 @@ test.describe("P6 organic feed", () => {
     await installApiMocks(page, { posts: noYoutube });
     await page.goto("/competitors");
     await page.getByRole("button", { name: /^YOUTUBE\b/i }).click();
-    await expect(page.getByTestId("empty-reason")).toContainText(/No YouTube channels configured/i);
+    await expect(page.getByTestId("empty-reason")).toContainText(/No YouTube channel link configured/i);
     await shotAll(page, "organic-feed-empty-youtube");
     await assertNoErrors(errors, "the empty YouTube tab");
   });

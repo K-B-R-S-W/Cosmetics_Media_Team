@@ -81,8 +81,7 @@ test("the competitors page renders the real bullet, middle dot and arrow", () =>
   assert.match(source, /\u2026/); // ellipsis
 });
 
-test("the short badge uses a Unicode escape, not a literal emoji", () => {
+test("the competitors source never contains a literal lightning emoji", () => {
   const source = fs.readFileSync(path.join(SRC, "app", "competitors", "page.jsx"), "utf8");
-  assert.match(source, /\\u26A1/);
   assert.doesNotMatch(source, /\u26a1/);
 });

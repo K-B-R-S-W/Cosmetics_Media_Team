@@ -174,8 +174,9 @@ test.describe("P5.1 TikTok ad details", () => {
     await openDialog(page, "tt-expired");
     const dialog = page.getByRole("dialog");
     await dialog.locator("video").dispatchEvent("error");
-    await expect(dialog).toContainText("Video link expired - open on TikTok");
     await expect(dialog.getByRole("link", { name: /Open in Creative Center/i }).first()).toBeVisible();
+    await expect(dialog).not.toContainText("Preview expired");
+    await expect(dialog).not.toContainText("Video link expired");
     await captureDialog(page, "tiktok-expired");
     await assertNoErrors(
       errors.filter((message) => !/expired\.mp4|Failed to load resource|ERR_NAME_NOT_RESOLVED/i.test(message)),
