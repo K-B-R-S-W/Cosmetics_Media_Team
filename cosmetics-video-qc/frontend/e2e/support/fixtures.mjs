@@ -6,6 +6,8 @@
  * mockApi.mjs from /e2e-assets/* so nothing leaves the machine.
  */
 
+import { aggregateByAccount, statsSnapshot, summariseGroup } from "../../src/lib/leaderboard.js";
+
 export const ASSET = {
   image1: "/e2e-assets/image-1.png",
   image2: "/e2e-assets/image-2.png",
@@ -1385,48 +1387,104 @@ export const P13_DASHBOARD_RESPONSE = {
   },
 };
 
-// P15 — 12 accounts so "Show all" appears, one per account (platform "all") with its
-// per-platform rows attached, exactly like /api/dashboard now returns.
-const P15_PLATFORM_ROW = (account, platform, extra = {}) => ({
-  account, platform, platformLabel: platform.charAt(0).toUpperCase() + platform.slice(1),
-  isOwn: false, reels: 3, reels30d: 3, reelsTotal: 12, medianViews: 8000, avgViews: 9000,
-  medianLikes: 300, avgLikes: 320, avgComments: 5, avgShares: 2, engagementPerView: 0.036,
-  engagementPerFollower: 0.004, followers: 40000, followersPrevious: 38000, followerGrowth: 2000,
-  postsPerWeek: 0.7, observedDays: 30,
-  topReels: [{ url: `https://example.com/${account}/${platform}/1`, views: 9000, caption: "A perfectly fine caption for this reel" }],
-  ...extra,
+// P15/P16 — 12 accounts so "Show all" appears. The fixture is built the way the API builds
+// it: PER-PLATFORM rows first (3 platforms each, real posts with dates), then
+// aggregateByAccount() collapses them. The previous fixture supplied pre-aggregated "All"
+// rows, which hid the missing tabs/chips and the "All platforms" top-reel bug.
+const P16_NOW = new Date("2026-11-10T00:00:00Z").getTime();
+const p16DaysAgo = (days) => new Date(P16_NOW - days * 24 * 3600 * 1000).toISOString();
+
+const P16_PLATFORM_SPECS = {
+  tiktok: {
+    followers: 30000, previousFollowers: 29000,
+    posts: [
+      { days: 2, views: 30000, likes: 900, comments: 12, shares: 3 },
+      { days: 12, views: 12000, likes: 700, comments: 8, shares: 2 },
+      { days: 45, views: 9000, likes: 400, comments: 4, shares: 1 },
+      { days: 60, views: 5000, likes: 200, comments: 2, shares: 1 },
+    ],
+  },
+  instagram: {
+    followers: 22000, previousFollowers: 21500,
+    // Unknown comments and shares on every Instagram row (the P15 NULL case).
+    posts: [
+      { days: 3, views: 12000, likes: 300, comments: null, shares: null },
+      { days: 14, views: 7000, likes: 250, comments: null, shares: null },
+      { days: 40, views: 5000, likes: 180, comments: null, shares: null },
+      { days: 70, views: 4000, likes: 120, comments: null, shares: null },
+    ],
+  },
+  facebook: {
+    followers: 9000, previousFollowers: 8800,
+    posts: [
+      { days: 1, views: 5000, likes: 120, comments: 5, shares: 2 },
+      { days: 10, views: 2000, likes: 80, comments: 3, shares: 1 },
+      { days: 44, views: 1500, likes: 60, comments: 2, shares: 1 },
+      { days: 80, views: 900, likes: 40, comments: 1, shares: 0 },
+    ],
+  },
+};
+
+const P16_POST = (account, platform, spec, index) => ({
+  id: `${account}-${platform}-${index}`,
+  competitor_name: account,
+  platform,
+  post_url: `https://example.com/${encodeURIComponent(account)}/${platform}/${index}`,
+  caption: `${platform} reel ${index} for ${account}`,
+  posted_at: p16DaysAgo(spec.days),
+  post_date: p16DaysAgo(spec.days),
+  views: spec.views,
+  likes: spec.likes,
+  comments: spec.comments,
+  shares: spec.shares,
+  saves: null,
 });
 
-export const P15_ACCOUNT = (name, index, extra = {}) => {
-  const tiktok = P15_PLATFORM_ROW(name, "tiktok", { followers: 30000, medianViews: 12000, avgLikes: 900 });
-  // The Instagram platform row is the one with unknown comments and shares.
-  const instagram = P15_PLATFORM_ROW(name, "instagram", { followers: 22000, medianViews: 7000, avgLikes: 300, avgComments: null, avgShares: null });
+const P16_PLATFORM_ROW = (account, platform, isOwn, index) => {
+  const spec = P16_PLATFORM_SPECS[platform];
+  const posts = spec.posts.map((post, postIndex) => P16_POST(account, platform, post, postIndex + 1));
+  const followers = spec.followers + index * 1000;
+  const previousFollowers = spec.previousFollowers + index * 1000;
+  const options = { now: P16_NOW, followers, previousFollowers };
   return {
-    account: name, platform: "all", platformLabel: "All platforms", isOwn: index === 0,
-    platforms: [tiktok, instagram],
-    reels: 6, reels30d: 6, reelsTotal: 24, medianViews: 6000 + index * 500, avgViews: 8000,
-    medianLikes: 400, avgLikes: 500, avgComments: null, avgShares: null,
-    engagementPerView: 0.03, engagementPerFollower: 0.005,
-    followers: 52000 + index * 1000, followersPrevious: 50000 + index * 1000,
-    followerGrowth: 2000, postsPerWeek: 1.4, observedDays: 30,
-    topReels: [
-      { url: `https://example.com/${name}/1`, views: 40000, caption: "Festive turmeric serum unboxing" },
-      { url: `https://example.com/${name}/2`, views: 25000, caption: "Night routine in 30 seconds" },
-      { url: `https://example.com/${name}/3`, views: 9000, caption: "Customer review" },
-    ],
-    ...extra,
+    account,
+    platform,
+    platformLabel: platform.charAt(0).toUpperCase() + platform.slice(1),
+    isOwn,
+    postsForAggregate: posts,
+    ...summariseGroup(posts, options),
+    stats30d: statsSnapshot(summariseGroup(posts, { ...options, statsWindow: "30d" })),
   };
 };
+
+const P16_ACCOUNTS = [
+  "Cosmetics.lk",
+  "Janet",
+  "Kiki beauty",
+  "Blushme",
+  "Glow Skin",
+  "orion xo",
+  "hibeauty.lk",
+  "libertystore.lk",
+  "angel beauty",
+  "essential.lk",
+  "runrabbit",
+  "watsan.lk",
+];
+
+export const P16_PLATFORM_ROWS = P16_ACCOUNTS.flatMap((name, index) =>
+  Object.keys(P16_PLATFORM_SPECS).map((platform) => P16_PLATFORM_ROW(name, platform, index === 0, index)),
+);
+
+export const P16_ACCOUNT_ROWS = aggregateByAccount(P16_PLATFORM_ROWS, { now: P16_NOW });
 
 export const P15_DASHBOARD_RESPONSE = {
   ...P13_DASHBOARD_RESPONSE,
   leaderboard: {
     metric: "followers", requestedMetric: "followers", metricLabel: "Followers", metricNotice: null,
-    platform: "all", total: 12, accounts: 12,
-    rows: [
-      P15_ACCOUNT("Cosmetics.lk", 0),
-      ...["Janet", "Kiki beauty", "Blushme", "Glow Skin", "orion xo", "hibeauty.lk", "libertystore.lk", "angel beauty", "essential.lk", "runrabbit", "watsan.lk"]
-        .map((name, index) => P15_ACCOUNT(name, index + 1)),
-    ],
+    platform: "all", total: P16_ACCOUNT_ROWS.length, accounts: P16_ACCOUNT_ROWS.length,
+    rows: P16_ACCOUNT_ROWS,
   },
 };
+
+export const P16_DASHBOARD_RESPONSE = P15_DASHBOARD_RESPONSE;

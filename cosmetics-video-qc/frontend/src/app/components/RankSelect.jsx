@@ -22,6 +22,9 @@ export default function RankSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  // P16: the listbox is ~380px wide on desktop, but it must never run past the viewport
+  // (at 390px the hints would be clipped instead of wrapping).
+  const [listWidth, setListWidth] = useState(380);
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
   const listId = useId();
@@ -55,6 +58,9 @@ export default function RankSelect({
   const openList = () => {
     const index = options.findIndex((option) => option.value === value);
     setActive(index >= 0 ? index : 0);
+    const left = rootRef.current?.getBoundingClientRect().left ?? 0;
+    const available = typeof window === "undefined" ? 380 : Math.min(380, window.innerWidth - left - 12);
+    setListWidth(Math.max(220, available));
     setOpen(true);
   };
 
@@ -90,7 +96,7 @@ export default function RankSelect({
 
   return (
     <div ref={rootRef} style={{ position: "relative", display: "inline-block" }} data-testid={testId ? `${testId}-root` : undefined}>
-      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginRight: "6px" }}>{label}</span>
+      <span style={{ display: "inline-block", fontSize: "11px", color: "var(--text-muted)", marginRight: "6px", whiteSpace: "nowrap", minWidth: "max-content" }}>{label}</span>
       <button
         type="button"
         ref={buttonRef}
@@ -119,7 +125,7 @@ export default function RankSelect({
           data-testid={buttonTestId || "rank-listbox"}
           tabIndex={-1}
           style={{
-            position: "absolute", zIndex: 40, top: "calc(100% + 4px)", left: 0, minWidth: "290px", maxHeight: "300px", overflowY: "auto",
+            position: "absolute", zIndex: 40, top: "calc(100% + 4px)", left: 0, width: `${listWidth}px`, maxWidth: "92vw", maxHeight: "300px", overflowY: "auto",
             margin: 0, padding: "4px", listStyle: "none",
             background: "var(--bg-tertiary)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)",
             borderRadius: "8px", boxShadow: "var(--glass-shadow)",
@@ -142,8 +148,8 @@ export default function RankSelect({
                 display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px",
               }}
             >
-              <span style={{ fontWeight: option.value === value ? 800 : 600 }}>{option.label}</span>
-              {option.hint && <span style={{ color: "var(--text-muted)", fontSize: "10px", textAlign: "right" }}>{option.hint}</span>}
+              <span style={{ fontWeight: option.value === value ? 800 : 600, whiteSpace: "nowrap", flexShrink: 0 }}>{option.label}</span>
+              {option.hint && <span style={{ color: "var(--text-muted)", fontSize: "10px", textAlign: "right", minWidth: 0, whiteSpace: "normal" }}>{option.hint}</span>}
             </li>
           ))}
         </ul>

@@ -400,6 +400,21 @@ option {
 }
 
 /* P15: the "Show all" leaderboard dialog is a full sheet on a phone. */
+.leaderboard-modal-panel {
+  min-width: 0;
+}
+
+/* P16: the ranked table is a horizontal scroller, so the header can never overlap. */
+[data-testid="leaderboard-table-scroll"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+[data-testid="leaderboard-table-head"] > span {
+  line-height: 1.5;
+}
+
 @media (max-width: 640px) {
   /* The sheet covers the whole viewport, whatever the card it lives in. */
   [data-testid="leaderboard-modal"] {

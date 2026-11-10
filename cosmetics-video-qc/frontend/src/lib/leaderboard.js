@@ -87,18 +87,22 @@ export function postAgeDays(post, now) {
  * @param {Array} posts   competitor_posts rows for this account+platform
  * @param {object} options  { now, windowDays, followers, previousFollowers }
  */
-export function summariseGroup(posts = [], { now = Date.now(), windowDays = WINDOW_DAYS, followers = null, previousFollowers = null } = {}) {
+export function summariseGroup(posts = [], { now = Date.now(), windowDays = WINDOW_DAYS, followers = null, previousFollowers = null, statsWindow = "all" } = {}) {
   const cutoff = windowDays * DAY_MS;
   const inWindow = posts.filter((post) => {
     const age = postAgeDays(post, now);
     // A post with no date cannot be placed in the last 30 days, so it is not counted there.
     return age !== null && age >= 0 && age * DAY_MS <= cutoff;
   });
-  const views = knownList(posts.map((post) => post.views));
-  const likes = knownList(posts.map((post) => post.likes));
-  const comments = knownList(posts.map((post) => post.comments));
-  const shares = knownList(posts.map((post) => post.shares));
-  const saves = knownList(posts.map((post) => post.saves));
+  // The stats window the operator picked. The default is the historical behaviour: medians,
+  // averages and engagement over every tracked post. "30d" limits them to the same window
+  // the reels headline uses.
+  const statsPosts = statsWindow === "30d" ? inWindow : posts;
+  const views = knownList(statsPosts.map((post) => post.views));
+  const likes = knownList(statsPosts.map((post) => post.likes));
+  const comments = knownList(statsPosts.map((post) => post.comments));
+  const shares = knownList(statsPosts.map((post) => post.shares));
+  const saves = knownList(statsPosts.map((post) => post.saves));
 
   const totalViews = views.length ? views.reduce((total, value) => total + value, 0) : null;
   const totalEngagement = likes.length || comments.length || shares.length
@@ -120,7 +124,7 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
   const postsPerWeek = windowDaysObserved > 0 ? (inWindow.length / windowDaysObserved) * 7 : null;
 
   const followerPrevious = knownCount(previousFollowers);
-  const best = [...posts]
+  const best = [...statsPosts]
     .filter((post) => knownCount(post.views) !== null && post.post_url)
     .sort((a, b) => knownCount(b.views) - knownCount(a.views))[0] || null;
 
@@ -130,12 +134,12 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
     reels: inWindow.length,
     reels30d: inWindow.length,
     reelsTotal: posts.length,
-    medianViews: median(posts.map((post) => post.views)),
-    avgViews: mean(posts.map((post) => post.views)),
-    medianLikes: median(posts.map((post) => post.likes)),
-    avgLikes: mean(posts.map((post) => post.likes)),
-    avgComments: mean(posts.map((post) => post.comments)),
-    avgShares: mean(posts.map((post) => post.shares)),
+    medianViews: median(statsPosts.map((post) => post.views)),
+    avgViews: mean(statsPosts.map((post) => post.views)),
+    medianLikes: median(statsPosts.map((post) => post.likes)),
+    avgLikes: mean(statsPosts.map((post) => post.likes)),
+    avgComments: mean(statsPosts.map((post) => post.comments)),
+    avgShares: mean(statsPosts.map((post) => post.shares)),
     totalSaves: saves.length ? saves.reduce((t, v) => t + v, 0) : null,
     engagementPerView,
     engagementPerFollower,
@@ -144,12 +148,43 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
     followerGrowth: followerCount !== null && followerPrevious !== null ? followerCount - followerPrevious : null,
     postsPerWeek: round(postsPerWeek, 2),
     observedDays: round(windowDaysObserved, 1),
-    topReel: best ? { url: best.post_url, views: knownCount(best.views) } : null,
-    topReels: [...posts]
+    n: statsPosts.length,
+    lowSample: statsPosts.length < 5,
+    topReel: best ? { url: best.post_url, views: knownCount(best.views), platform: platformOf(best) } : null,
+    topReels: [...statsPosts]
       .filter((post) => post.post_url)
       .sort((a, b) => (knownCount(b.views) ?? -1) - (knownCount(a.views) ?? -1))
       .slice(0, 3)
-      .map((post) => ({ url: post.post_url, views: knownCount(post.views), caption: post.caption || null })),
+      .map((post) => ({ url: post.post_url, views: knownCount(post.views), caption: post.caption || null, platform: platformOf(post) })),
+  };
+}
+
+function platformOf(post) {
+  const platform = String(post?.platform || "").toLowerCase();
+  return PLATFORMS.includes(platform) ? platform : null;
+}
+
+/**
+ * The stat subset the expanded panel and the window switch read. It is computed for one
+ * window at a time, so the row can carry "all tracked posts" and "last 30 days" side by
+ * side without the UI recomputing anything.
+ */
+export function statsSnapshot(summary = {}) {
+  const n = Number.isFinite(Number(summary.n)) ? Number(summary.n) : 0;
+  return {
+    medianViews: summary.medianViews ?? null,
+    avgViews: summary.avgViews ?? null,
+    medianLikes: summary.medianLikes ?? null,
+    avgLikes: summary.avgLikes ?? null,
+    avgComments: summary.avgComments ?? null,
+    avgShares: summary.avgShares ?? null,
+    engagementPerView: summary.engagementPerView ?? null,
+    engagementPerFollower: summary.engagementPerFollower ?? null,
+    postsPerWeek: summary.postsPerWeek ?? null,
+    observedDays: summary.observedDays ?? null,
+    topReels: summary.topReels || [],
+    n,
+    lowSample: typeof summary.lowSample === "boolean" ? summary.lowSample : n < 5,
   };
 }
 
@@ -219,6 +254,19 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
   for (const { account, platform: groupPlatform, posts: groupPosts } of groups.values()) {
     const lookup = followerLookup(snapshotsByCompetitor.get(account) || []);
     const followers = lookup.get(groupPlatform) || { latest: null, previous: null };
+    const base = summariseGroup(groupPosts, {
+      now,
+      followers: followers.latest,
+      previousFollowers: followers.previous,
+    });
+    // P16: both windows travel with the row, so the "Stats" switch is instant and the
+    // numbers never have to be fetched again (and never silently change).
+    const thirty = summariseGroup(groupPosts, {
+      now,
+      followers: followers.latest,
+      previousFollowers: followers.previous,
+      statsWindow: "30d",
+    });
     platformRows.push({
       account,
       platform: groupPlatform,
@@ -226,11 +274,8 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
       isOwn: ownByName.get(account.toLowerCase()) === true,
       // Kept for the "All" aggregation, so medians are recomputed over real posts.
       postsForAggregate: groupPosts,
-      ...summariseGroup(groupPosts, {
-        now,
-        followers: followers.latest,
-        previousFollowers: followers.previous,
-      }),
+      ...base,
+      stats30d: statsSnapshot(thirty),
     });
   }
 
@@ -288,11 +333,19 @@ export function aggregateByAccount(platformRows = [], { now = Date.now() } = {})
     // raw post lists (the API does); otherwise fall back to null rather than a fake mean.
     const posts = list.flatMap((row) => row.postsForAggregate || []);
     const summary = posts.length ? summariseGroup(posts, { now, followers, previousFollowers: followersPrevious }) : {};
+    const summary30 = posts.length ? summariseGroup(posts, { now, followers, previousFollowers: followersPrevious, statsWindow: "30d" }) : null;
+    // The expanded panel gets the REAL platform rows (account, reels, top reels, both
+    // windows), not a stripped summary: the old shape dropped `account`, which is why the
+    // "All" row showed no tabs and no chips.
+    const platforms = list.map(({ postsForAggregate, ...rest }) => ({
+      ...rest,
+      platformLabel: PLATFORM_LABELS[rest.platform] || rest.platformLabel,
+    }));
     out.push({
       ...first,
       platform: "all",
       platformLabel: "All platforms",
-      platforms: list.map((row) => ({ platform: row.platform, platformLabel: PLATFORM_LABELS[row.platform] || row.platformLabel, reels: row.reels, reelsTotal: row.reelsTotal, followers: row.followers })),
+      platforms,
       followers,
       followersPrevious,
       followerGrowth: followers !== null && followersPrevious !== null ? followers - followersPrevious : sumKnown(list.map((row) => row.followerGrowth)),
@@ -309,14 +362,44 @@ export function aggregateByAccount(platformRows = [], { now = Date.now() } = {})
       engagementPerFollower: summary.engagementPerFollower ?? mean(list.map((row) => row.engagementPerFollower)),
       postsPerWeek: summary.postsPerWeek ?? null,
       observedDays: summary.observedDays ?? null,
+      n: summary.n ?? null,
+      lowSample: summary.lowSample ?? (posts.length > 0 ? posts.length < 5 : null),
       topReels: posts.length
         ? summary.topReels
-        : list.flatMap((row) => row.topReels || []).sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, 3),
+        : list.flatMap((row) => (row.topReels || []).map((reel) => ({ ...reel, platform: reel.platform || row.platform })))
+          .sort((a, b) => (b.views ?? -1) - (a.views ?? -1))
+          .slice(0, 3),
+      stats30d: summary30 ? statsSnapshot(summary30) : fallbackStats30(list),
       totalPostsForAggregate: totalPosts,
       aggregated: true,
     });
   }
   return out;
+}
+
+/** Last-30-days stats when the caller only supplied pre-computed platform rows. */
+function fallbackStats30(list = []) {
+  const stats = list.map((row) => row.stats30d).filter(Boolean);
+  if (!stats.length) return null;
+  const n = stats.reduce((total, entry) => total + (Number(entry.n) || 0), 0);
+  return {
+    medianViews: median(stats.map((entry) => entry.medianViews)),
+    avgViews: mean(stats.map((entry) => entry.avgViews)),
+    medianLikes: median(stats.map((entry) => entry.medianLikes)),
+    avgLikes: mean(stats.map((entry) => entry.avgLikes)),
+    avgComments: mean(stats.map((entry) => entry.avgComments)),
+    avgShares: mean(stats.map((entry) => entry.avgShares)),
+    engagementPerView: null,
+    engagementPerFollower: mean(stats.map((entry) => entry.engagementPerFollower)),
+    postsPerWeek: null,
+    observedDays: null,
+    topReels: list
+      .flatMap((row) => (row.stats30d?.topReels || row.topReels || []).map((reel) => ({ ...reel, platform: reel.platform || row.platform })))
+      .sort((a, b) => (b.views ?? -1) - (a.views ?? -1))
+      .slice(0, 3),
+    n,
+    lowSample: n < 5,
+  };
 }
 
 /**
@@ -378,4 +461,61 @@ export function formatCompact(value) {
 export function formatRate(ratio, digits = 2) {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return "--";
   return `${round(ratio * 100, digits).toFixed(digits)}%`;
+}
+
+// --------------------------------------------------------------- P16 table ---
+
+/** The gap between two leaderboard columns; also used to size the scroll container. */
+export const LEADERBOARD_COLUMN_GAP = 12;
+
+/**
+ * The one definition of the "All ranked accounts" columns. The header and every row read
+ * this list, so a label can never appear twice and the two can never drift apart.
+ * `metricKey` is the metric a fixed column already displays; `active` marks the column the
+ * board is currently ranked by.
+ */
+export const LEADERBOARD_TABLE_COLUMNS = [
+  { key: "rank", label: "Rank", width: "30px", numeric: true },
+  { key: "account", label: "Account", width: "minmax(120px, 1.6fr)", numeric: false },
+  { key: "platform", label: "Platform", width: "100px", numeric: false },
+  { key: "reels", label: "Reels 30d", width: "68px", numeric: true, metricKey: "reels" },
+  { key: "medianViews", label: "Median views", width: "88px", numeric: true, metricKey: "medianViews" },
+  { key: "avgLikes", label: "Avg likes", width: "70px", numeric: true, metricKey: "avgLikes" },
+  { key: "engagementPerView", label: "Engagement", width: "86px", numeric: true, metricKey: "engagementPerView" },
+  { key: "followers", label: "Followers", width: "74px", numeric: true, metricKey: "followers" },
+  { key: "followerGrowth", label: "Growth", width: "64px", numeric: true, metricKey: "followerGrowth" },
+];
+
+/**
+ * The columns for the selected metric. A metric that already has a fixed column keeps that
+ * column (it is only highlighted); a metric that does not (avg comments, avg shares, posts
+ * per week) is inserted ONCE after Platforms.
+ */
+export function buildLeaderboardColumns(metricKey = "followers") {
+  const metric = LEADERBOARD_METRICS.find((entry) => entry.key === metricKey) || LEADERBOARD_METRICS[0];
+  const columns = LEADERBOARD_TABLE_COLUMNS.map((column) => ({
+    ...column,
+    active: column.metricKey === metric.key,
+  }));
+  if (columns.some((column) => column.metricKey === metric.key)) return columns;
+  const platformIndex = columns.findIndex((column) => column.key === "platform");
+  columns.splice(platformIndex + 1, 0, {
+    key: "selected",
+    label: metric.label,
+    width: "112px",
+    numeric: true,
+    metricKey: metric.key,
+    active: true,
+    extra: true,
+  });
+  return columns;
+}
+
+/** The grid's minimum width, so the modal scrolls horizontally instead of overlapping. */
+export function leaderboardTableMinWidth(columns = []) {
+  const fixed = columns.reduce(
+    (total, column) => total + (column.key === "account" ? 120 : Number.parseFloat(column.width) || 0),
+    0,
+  );
+  return Math.round(fixed + LEADERBOARD_COLUMN_GAP * Math.max(0, columns.length - 1));
 }

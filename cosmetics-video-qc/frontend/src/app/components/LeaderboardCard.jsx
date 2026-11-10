@@ -5,36 +5,54 @@ import { createPortal } from "react-dom";
 import { ChevronDown, ExternalLink, Search, Users, X } from "lucide-react";
 
 import {
+  LEADERBOARD_COLUMN_GAP,
   LEADERBOARD_METRICS,
   PLATFORMS,
   PLATFORM_LABELS,
+  buildLeaderboardColumns,
   formatCompact,
   formatRate,
+  leaderboardTableMinWidth,
   rankRows,
 } from "@/lib/leaderboard";
 import RankSelect from "@/app/components/RankSelect";
 
 /**
- * P15 — Presenter & Talent leaderboard, ranked by ACCOUNT.
+ * P16 — Presenter & Talent leaderboard, ranked by ACCOUNT.
  *
- * P15 fixes:
- *   * "Rank by" is a custom listbox (the native popup was white-on-white);
- *   * the card only ever shows the top 10 and its list has a fixed height, so one open row
- *     cannot stretch the card or shove the Forecast card beside it down;
- *   * "Show all" opens a real modal with a table, a search box and the same accordion;
- *   * the expanded panel is a labelled stat grid, then platform chips, then the top 3 reels.
+ * P16 fixes:
+ *   * the expanded "All" row keeps its real per-platform rows, so tabs and chips render;
+ *   * every top reel carries its own platform instead of "All platforms";
+ *   * the "Show all" table has ONE column definition for header and rows (no duplicate
+ *     "Median views"), platform chips instead of "All platforms", and scrolls sideways
+ *     inside the modal instead of overlapping;
+ *   * the stats window is explicit (all tracked posts, the historical behaviour, or the
+ *     last 30 days) and the hints follow it;
+ *   * the sample size is visible and rows under 5 posts are marked "low sample".
  */
-const HINTS = {
-  followers: "Audience size, from the last profile snapshot",
-  medianViews: "Typical post, ignores viral outliers",
-  avgLikes: "Average likes per post this month",
-  avgComments: "Average comments per post",
-  avgShares: "Average shares per post",
-  engagementPerView: "(likes + comments + shares) / views",
-  followerGrowth: "Followers now minus the previous snapshot",
-  reels: "Posts in the last 30 days",
-  postsPerWeek: "Posting cadence, weighted by the observed window",
-};
+const PLATFORM_ABBR = { instagram: "IG", tiktok: "TT", facebook: "FB", youtube: "YT" };
+
+const STATS_WINDOWS = [
+  { key: "30d", label: "Last 30 days" },
+  { key: "all", label: "All tracked posts" },
+];
+
+function hintsFor(statsWindow) {
+  const scope = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
+  return {
+    followers: "Audience size, from the last profile snapshot",
+    medianViews: statsWindow === "30d"
+      ? "Typical post, last 30 days, ignores viral outliers"
+      : "Typical post, ignores viral outliers",
+    avgLikes: `Average likes per post, ${scope}`,
+    avgComments: `Average comments per post, ${scope}`,
+    avgShares: `Average shares per post, ${scope}`,
+    engagementPerView: `(likes + comments + shares) / views, ${scope}`,
+    followerGrowth: "Followers now minus the previous snapshot",
+    reels: "Posts in the last 30 days",
+    postsPerWeek: "Posts per week, last 30 days (observed window)",
+  };
+}
 
 const UNKNOWN_TITLE = "Not reported by the platform or not captured yet";
 
@@ -53,6 +71,23 @@ function metricCell(row, metric) {
   }
 }
 
+function columnText(row, column, metric) {
+  if (column.key === "selected") return metricCell(row, metric);
+  if (column.active && column.metricKey) return metricCell(row, metric);
+  switch (column.metricKey) {
+    case "reels":
+      return row.reels === null || row.reels === undefined ? "--" : String(row.reels);
+    case "engagementPerView":
+      return formatRate(row.engagementPerView);
+    case "followerGrowth":
+      return row.followerGrowth === null || row.followerGrowth === undefined
+        ? "--"
+        : `${row.followerGrowth > 0 ? "+" : ""}${formatCompact(row.followerGrowth)}`;
+    default:
+      return formatCompact(row[column.metricKey]);
+  }
+}
+
 function StatCell({ label, value, format = formatCompact }) {
   const unknown = value === null || value === undefined;
   return (
@@ -68,17 +103,54 @@ function StatCell({ label, value, format = formatCompact }) {
   );
 }
 
-/** The expanded panel: labelled grid, platform chips, then the top 3 reels as rows. */
-function ExpandedRow({ row, platformRows }) {
+/** Small IG / TT / FB badges for the platforms the account actually has. */
+function PlatformBadges({ row }) {
+  const raw = row.platforms?.length ? row.platforms.map((entry) => entry.platform) : [row.platform];
+  const platforms = [...new Set(raw.filter((platform) => PLATFORMS.includes(platform)))];
+  if (!platforms.length) return <span style={{ color: "var(--text-muted)" }}>--</span>;
+  return (
+    <span data-testid="leaderboard-platform-badges" style={{ display: "inline-flex", gap: "3px", flexWrap: "nowrap" }}>
+      {platforms.map((platform) => (
+        <span
+          key={platform}
+          data-platform={platform}
+          title={PLATFORM_LABELS[platform] || platform}
+          style={{
+            fontSize: "8px", fontWeight: "800", letterSpacing: "0.2px", padding: "1px 4px",
+            borderRadius: "4px", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)",
+          }}
+        >
+          {PLATFORM_ABBR[platform] || platform}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The expanded panel: tabs, labelled grid, platform chips, then the top 3 reels. */
+function ExpandedRow({ row, platformRows, statsWindow }) {
+  const siblings = row.platforms?.length
+    ? row.platforms
+    : (platformRows || []).filter((entry) => entry.account === row.account);
+  const tabs = siblings.length > 1 ? [{ platform: "all", platformLabel: "All platforms" }, ...siblings] : siblings;
   const [tab, setTab] = useState(row.platform);
-  const siblings = (platformRows || []).filter((entry) => entry.account === row.account);
-  const view = siblings.find((entry) => entry.platform === tab) || row;
+  const view = tab === "all" ? row : siblings.find((entry) => entry.platform === tab) || row;
+  // The switch only chooses which pre-computed window is displayed; the numbers themselves
+  // are never recalculated or changed here.
+  const stats = statsWindow === "30d" && view.stats30d ? view.stats30d : view;
+  const sample = Number.isFinite(Number(stats.n)) ? Number(stats.n) : null;
+  const lowSample = typeof stats.lowSample === "boolean" ? stats.lowSample : sample !== null && sample < 5;
+  const reels = stats.topReels || view.topReels || [];
 
   return (
-    <div data-testid="leaderboard-detail" style={{ padding: "10px 12px 12px" }}>
-      {siblings.length > 1 && (
+    <div
+      data-testid="leaderboard-detail"
+      data-low-sample={lowSample ? "true" : "false"}
+      style={{ padding: "10px 12px 12px" }}
+    >
+      {tabs.length > 1 && (
         <div style={{ display: "flex", gap: "4px", marginBottom: "8px", flexWrap: "wrap" }} role="tablist" aria-label="Platform breakdown">
-          {siblings.map((entry) => (
+          {tabs.map((entry) => (
             <button
               key={entry.platform}
               type="button"
@@ -93,7 +165,7 @@ function ExpandedRow({ row, platformRows }) {
                 color: tab === entry.platform ? "#e9d5ff" : "var(--text-muted)",
               }}
             >
-              {entry.platformLabel}
+              {entry.platformLabel || PLATFORM_LABELS[entry.platform]}
             </button>
           ))}
         </div>
@@ -103,18 +175,25 @@ function ExpandedRow({ row, platformRows }) {
         data-testid="leaderboard-stats"
         style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))", gap: "8px 10px" }}
       >
-        <StatCell label="Median views" value={view.medianViews} />
-        <StatCell label="Avg views" value={view.avgViews} />
-        <StatCell label="Avg likes" value={view.avgLikes} />
-        <StatCell label="Avg comments" value={view.avgComments} />
-        <StatCell label="Avg shares" value={view.avgShares} />
-        <StatCell label="Engagement / view" value={view.engagementPerView} format={(value) => formatRate(value)} />
-        <StatCell label="Engagement / follower" value={view.engagementPerFollower} format={(value) => formatRate(value)} />
-        <StatCell label="Posts / week" value={view.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
+        <StatCell label="Median views" value={stats.medianViews} />
+        <StatCell label="Avg views" value={stats.avgViews} />
+        <StatCell label="Avg likes" value={stats.avgLikes} />
+        <StatCell label="Avg comments" value={stats.avgComments} />
+        <StatCell label="Avg shares" value={stats.avgShares} />
+        <StatCell label="Engagement / view" value={stats.engagementPerView} format={(value) => formatRate(value)} />
+        <StatCell label="Engagement / follower" value={stats.engagementPerFollower} format={(value) => formatRate(value)} />
+        <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
         <StatCell label="Followers" value={view.followers} />
         <StatCell label="Follower growth" value={view.followerGrowth} format={(value) => `${value > 0 ? "+" : ""}${formatCompact(value)}`} />
         <StatCell label="Reels (total)" value={view.reelsTotal} />
+        <StatCell label="n posts" value={sample} format={(value) => String(value)} />
       </div>
+
+      {lowSample && (
+        <p data-testid="leaderboard-low-sample" style={{ marginTop: "8px", fontSize: "10px", fontWeight: "700", color: "#fbbf24" }}>
+          Low sample · {sample === null ? "unknown" : sample} post{sample === 1 ? "" : "s"}
+        </p>
+      )}
 
       {siblings.length > 1 && (
         <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginTop: "10px" }} data-testid="leaderboard-platform-chips">
@@ -126,24 +205,35 @@ function ExpandedRow({ row, platformRows }) {
         </div>
       )}
 
-      {(view.topReels || []).length > 0 && (
+      {reels.length > 0 && (
         <div style={{ marginTop: "10px" }} data-testid="leaderboard-top-reels">
-          {view.topReels.slice(0, 3).map((reel, index) => (
-            <div key={reel.url} style={{ display: "grid", gridTemplateColumns: "16px minmax(0, 1fr) auto 70px 22px", alignItems: "center", gap: "8px", padding: "3px 0", borderTop: index ? "1px solid var(--border-subtle)" : "none" }}>
-              <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "700" }}>{index + 1}</span>
-              <span
-                title={reel.caption || ""}
-                style={{ fontSize: "11px", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          {reels.slice(0, 3).map((reel, index) => {
+            const reelPlatform = reel.platform || (view.platform !== "all" ? view.platform : null);
+            const reelLabel = reelPlatform
+              ? PLATFORM_LABELS[reelPlatform] || reelPlatform
+              : view.platformLabel || "All platforms";
+            return (
+              <div
+                key={reel.url}
+                data-testid="leaderboard-top-reel"
+                data-platform={reelPlatform || "all"}
+                style={{ display: "grid", gridTemplateColumns: "16px minmax(0, 1fr) auto 70px 22px", alignItems: "center", gap: "8px", padding: "3px 0", borderTop: index ? "1px solid var(--border-subtle)" : "none" }}
               >
-                {reel.caption || "No caption"}
-              </span>
-              <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{reel.views === null || reel.views === undefined ? "--" : `${formatCompact(reel.views)} views`}</span>
-              <span style={{ fontSize: "9px", color: "var(--text-muted)" }}>{view.platformLabel}</span>
-              <a href={reel.url} target="_blank" rel="noreferrer" aria-label={`Open this ${view.platformLabel} reel`} style={{ color: "#a5f3fc", display: "grid", placeItems: "center" }}>
-                <ExternalLink size={12} />
-              </a>
-            </div>
-          ))}
+                <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "700" }}>{index + 1}</span>
+                <span
+                  title={reel.caption || ""}
+                  style={{ fontSize: "11px", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                >
+                  {reel.caption || "No caption"}
+                </span>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{reel.views === null || reel.views === undefined ? "--" : `${formatCompact(reel.views)} views`}</span>
+                <span data-testid="leaderboard-top-reel-platform" style={{ fontSize: "9px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{reelLabel}</span>
+                <a href={reel.url} target="_blank" rel="noreferrer" aria-label={`Open this ${reelLabel} reel`} style={{ color: "#a5f3fc", display: "grid", placeItems: "center" }}>
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -151,7 +241,7 @@ function ExpandedRow({ row, platformRows }) {
 }
 
 /** One row of the list: a button (accordion header) and, when open, the expanded panel. */
-function LeaderboardRow({ row, metric, open, onToggle, platformRows }) {
+function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow }) {
   return (
     <div style={{ borderRadius: "8px", background: row.isOwn ? "rgba(244,63,94,0.07)" : "rgba(255,255,255,0.03)", border: `1px solid ${row.isOwn ? "rgba(244,63,94,0.3)" : "var(--border-subtle)"}` }}>
       <button
@@ -174,13 +264,13 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows }) {
         <span style={{ fontSize: "12px", fontWeight: "700", color: "#a5f3fc", textAlign: "right", whiteSpace: "nowrap" }}>{metricCell(row, metric)}</span>
         <ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s ease", color: "var(--text-muted)" }} />
       </button>
-      {open && <ExpandedRow row={row} platformRows={platformRows} />}
+      {open && <ExpandedRow row={row} platformRows={platformRows} statsWindow={statsWindow} />}
     </div>
   );
 }
 
 /** The "Show all" dialog: same ranking, a table, a search box and the same accordion. */
-function AllRowsDialog({ rows, platformRows, metric, metricLabel, onClose }) {
+function AllRowsDialog({ rows, platformRows, metric, metricLabel, statsWindow, onClose }) {
   const [query, setQuery] = useState("");
   const [openKey, setOpenKey] = useState(null);
   const panelRef = useRef(null);
@@ -222,6 +312,11 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, onClose }) {
     return needle ? rows.filter((row) => row.account.toLowerCase().includes(needle)) : rows;
   }, [rows, query]);
 
+  const columns = useMemo(() => buildLeaderboardColumns(metric), [metric]);
+  const template = columns.map((column) => column.width).join(" ");
+  const minWidth = leaderboardTableMinWidth(columns);
+  const gridStyle = { display: "grid", gridTemplateColumns: template, columnGap: `${LEADERBOARD_COLUMN_GAP}px`, alignItems: "center" };
+
   const dialog = (
     <div
       role="dialog"
@@ -229,7 +324,7 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, onClose }) {
       aria-label="All ranked accounts"
       data-testid="leaderboard-modal"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      style={{ position: "fixed", inset: 0, zIndex: 70, display: "grid", placeItems: "center", background: "rgba(2,6,23,0.76)", padding: "20px" }}
+      style={{ position: "fixed", inset: 0, zIndex: 120, display: "grid", placeItems: "center", background: "rgba(2,6,23,0.76)", padding: "20px" }}
     >
       <div
         ref={panelRef}
@@ -265,35 +360,83 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, onClose }) {
           </label>
         </div>
 
-        <div style={{ position: "sticky", top: "78px", zIndex: 1, display: "grid", whiteSpace: "nowrap", gridTemplateColumns: "26px minmax(96px,1.5fr) 72px 60px 50px 62px 54px 58px 56px 50px", gap: "6px", padding: "6px 16px", background: "var(--bg-tertiary)", fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.4px", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }} data-testid="leaderboard-table-head" className="leaderboard-table-head">
-          <span>Rank</span><span>Account</span><span>Platform</span><span>{metricLabel}</span><span>Reels 30d</span>
-          <span>Median views</span><span>Avg likes</span><span>Engagement</span><span>Followers</span><span>Growth</span>
-        </div>
+        {/* One horizontal scroll container for the header AND the rows, so a narrow modal
+            scrolls sideways instead of letting the header cells overlap. */}
+        <div style={{ overflowX: "auto" }} data-testid="leaderboard-table-scroll">
+          <div style={{ minWidth }}>
+            <div
+              style={{ ...gridStyle, padding: "6px 16px", background: "var(--bg-tertiary)", fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.4px", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}
+              data-testid="leaderboard-table-head"
+            >
+              {columns.map((column) => (
+                <span
+                  key={column.key}
+                  data-testid="leaderboard-table-head-cell"
+                  data-column={column.key}
+                  data-active={column.active ? "true" : "false"}
+                  title={column.label}
+                  style={{
+                    minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    textAlign: column.numeric ? "right" : "left",
+                    color: column.active ? "#e9d5ff" : undefined,
+                    fontWeight: column.active ? 800 : undefined,
+                  }}
+                >
+                  {column.label}{column.active ? <ChevronDown size={9} aria-label="sorted" style={{ display: "inline-block", marginLeft: "2px", verticalAlign: "middle" }} /> : null}
+                </span>
+              ))}
+            </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "4px", padding: "8px 16px 16px" }} data-testid="leaderboard-all-rows">
-          {filtered.map((row) => {
-            const key = `${row.account}::${row.platform}`;
-            return (
-              <div key={key}>
-                <div style={{ display: "grid", gridTemplateColumns: "26px minmax(96px,1.5fr) 72px 60px 50px 62px 54px 58px 56px 50px", gap: "6px", alignItems: "center", padding: "5px 0", fontSize: "11px", color: "var(--text-secondary)" }}>
-                  <span style={{ fontWeight: "800", color: "#fff" }}>{row.rank ?? "--"}</span>
-                  <button type="button" onClick={() => setOpenKey(openKey === key ? null : key)} aria-expanded={openKey === key} data-testid="leaderboard-all-row" style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", color: "#fff", fontWeight: "700", cursor: "pointer", padding: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px" }}>
-                    {row.account}{row.isOwn ? " (us)" : ""}
-                  </button>
-                  <span>{row.platformLabel || PLATFORM_LABELS[row.platform]}</span>
-                  <span style={{ color: "#a5f3fc", fontWeight: "700" }}>{metricCell(row, metric)}</span>
-                  <span>{row.reels ?? "--"}</span>
-                  <span>{row.medianViews === null || row.medianViews === undefined ? "--" : formatCompact(row.medianViews)}</span>
-                  <span>{row.avgLikes === null || row.avgLikes === undefined ? "--" : formatCompact(row.avgLikes)}</span>
-                  <span>{formatRate(row.engagementPerView)}</span>
-                  <span>{row.followers === null || row.followers === undefined ? "--" : formatCompact(row.followers)}</span>
-                  <span>{row.followerGrowth === null || row.followerGrowth === undefined ? "--" : `${row.followerGrowth > 0 ? "+" : ""}${formatCompact(row.followerGrowth)}`}</span>
-                </div>
-                {openKey === key && <ExpandedRow row={row} platformRows={platformRows} />}
-              </div>
-            );
-          })}
-          {filtered.length === 0 && <p style={{ fontSize: "11px", color: "var(--text-muted)", padding: "12px 0" }}>No account matches “{query}”.</p>}
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px", padding: "8px 16px 16px" }} data-testid="leaderboard-all-rows">
+              {filtered.map((row) => {
+                const key = `${row.account}::${row.platform}`;
+                return (
+                  <div key={key}>
+                    <div style={{ ...gridStyle, padding: "5px 0", fontSize: "11px", color: "var(--text-secondary)" }} data-testid="leaderboard-all-row-grid">
+                      {columns.map((column) => {
+                        if (column.key === "rank") {
+                          return <span key={column.key} style={{ fontWeight: "800", color: "#fff", textAlign: "right" }}>{row.rank ?? "--"}</span>;
+                        }
+                        if (column.key === "account") {
+                          return (
+                            <button
+                              key={column.key}
+                              type="button"
+                              onClick={() => setOpenKey(openKey === key ? null : key)}
+                              aria-expanded={openKey === key}
+                              data-testid="leaderboard-all-row"
+                              title={row.account}
+                              style={{ display: "block", minWidth: 0, width: "100%", textAlign: "left", background: "transparent", border: "none", color: "#fff", fontWeight: "700", cursor: "pointer", padding: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px" }}
+                            >
+                              {row.account}{row.isOwn ? " (us)" : ""}
+                            </button>
+                          );
+                        }
+                        if (column.key === "platform") {
+                          return <span key={column.key} style={{ minWidth: 0, whiteSpace: "nowrap" }}><PlatformBadges row={row} /></span>;
+                        }
+                        return (
+                          <span
+                            key={column.key}
+                            data-column={column.key}
+                            style={{
+                              minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                              textAlign: column.numeric ? "right" : "left", fontVariantNumeric: "tabular-nums",
+                              color: column.active ? "#a5f3fc" : undefined, fontWeight: column.active ? 700 : undefined,
+                            }}
+                          >
+                            {columnText(row, column, metric)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {openKey === key && <ExpandedRow row={row} platformRows={platformRows} statsWindow={statsWindow} />}
+                  </div>
+                );
+              })}
+              {filtered.length === 0 && <p style={{ fontSize: "11px", color: "var(--text-muted)", padding: "12px 0" }}>No account matches “{query}”.</p>}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -305,6 +448,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const rows = leaderboard?.rows || [];
   const [metric, setMetric] = useState(leaderboard?.requestedMetric || leaderboard?.metric || "followers");
   const [platform, setPlatform] = useState("all");
+  const [statsWindow, setStatsWindow] = useState("all");
   const [expanded, setExpanded] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const showAllRef = useRef(null);
@@ -318,6 +462,8 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
   const metricLabel = (LEADERBOARD_METRICS.find((entry) => entry.key === metric) || {}).label || "Followers";
   const notice = leaderboard?.metricNotice || null;
+  const hints = hintsFor(statsWindow);
+  const windowLabel = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
 
   const closeModal = () => {
     setModalOpen(false);
@@ -326,7 +472,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   };
 
   return (
-    <div className="glass-panel" style={{ padding: "24px" }} data-testid="leaderboard-card">
+    <div className="glass-panel" style={{ padding: "24px", position: "relative", zIndex: 1 }} data-testid="leaderboard-card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px", flexWrap: "wrap", gap: "8px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <Users size={18} color="var(--accent-purple)" />
@@ -336,8 +482,8 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           {asOfText ? `as of ${asOfText}, Sri Lanka time` : "no scan yet"}
         </span>
       </div>
-      <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "12px" }}>
-        Creator / Account{leaderboard?.accounts ? ` · ${leaderboard.accounts} accounts` : ""}
+      <p data-testid="leaderboard-subtitle" style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "12px" }}>
+        Creator / Account{leaderboard?.accounts ? ` · ${leaderboard.accounts} accounts` : ""} · Stats: {windowLabel}
       </p>
 
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "12px", alignItems: "center" }}>
@@ -346,7 +492,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           value={metric}
           testId="leaderboard-metric"
           buttonTestId="leaderboard-metric-listbox"
-          options={LEADERBOARD_METRICS.map((entry) => ({ value: entry.key, label: entry.label, hint: HINTS[entry.key] }))}
+          options={LEADERBOARD_METRICS.map((entry) => ({ value: entry.key, label: entry.label, hint: hints[entry.key] }))}
           onChange={setMetric}
         />
         <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
@@ -365,6 +511,27 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
               }}
             >
               {key === "all" ? "All" : PLATFORM_LABELS[key]}
+            </button>
+          ))}
+        </div>
+        <div data-testid="leaderboard-stats-window" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Stats:</span>
+          {STATS_WINDOWS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => setStatsWindow(option.key)}
+              aria-pressed={statsWindow === option.key}
+              data-testid={`leaderboard-stats-window-${option.key}`}
+              style={{
+                fontSize: "10px", fontWeight: "700", padding: "4px 8px", borderRadius: "6px", cursor: "pointer",
+                background: statsWindow === option.key ? "rgba(56,189,248,0.16)" : "transparent",
+                border: `1px solid ${statsWindow === option.key ? "rgba(56,189,248,0.45)" : "var(--border-subtle)"}`,
+                color: statsWindow === option.key ? "#bae6fd" : "var(--text-muted)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {option.label}
             </button>
           ))}
         </div>
@@ -395,6 +562,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
                 row={row}
                 metric={metric}
                 platformRows={platformRows}
+                statsWindow={statsWindow}
                 open={expanded === key}
                 onToggle={() => setExpanded(expanded === key ? null : key)}
               />
@@ -421,6 +589,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           platformRows={platformRows}
           metric={metric}
           metricLabel={metricLabel}
+          statsWindow={statsWindow}
           onClose={closeModal}
         />
       )}
