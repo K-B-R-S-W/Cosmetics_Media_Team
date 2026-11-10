@@ -1094,3 +1094,130 @@ export const GOOGLE_ADS_RESPONSE = {
   ads: GOOGLE_ADS,
 };
 
+
+// ------------------------------------------------------------------ P9 STEP 1 ---
+// One Janet-like competitor whose ads come from THREE sources, the exact shape the
+// API returns after the per-source latest-capture rule: Meta 2, TikTok 2, Google 2.
+
+export const P9_THREE_SOURCE_ADS = [
+  {
+    ...ADS[0],
+    id: "p9-meta-1",
+    competitor: "Janet",
+    adArchiveId: "9001",
+    platform: "meta",
+    source: "meta_ad_library",
+    adText: "Meta ad one: rice water cleanser restock.",
+  },
+  {
+    ...ADS[1],
+    id: "p9-meta-2",
+    competitor: "Janet",
+    adArchiveId: "9002",
+    platform: "meta",
+    source: "meta_ad_library",
+    adText: "Meta ad two: night routine bundle.",
+  },
+  {
+    ...P51_TIKTOK_ADS[0],
+    id: "p9-tiktok-1",
+    competitor: "Janet",
+    adArchiveId: "7599993209763168001",
+    adText: "TikTok ad one: glow facial kit.",
+  },
+  {
+    ...P51_TIKTOK_ADS[0],
+    id: "p9-tiktok-2",
+    competitor: "Janet",
+    adArchiveId: "7599993209763168002",
+    adText: "TikTok ad two: night serum routine.",
+  },
+  {
+    ...GOOGLE_ADS[0],
+    id: "p9-google-1",
+    competitor: "Janet",
+    adArchiveId: "CR10000000000000009001",
+    headline: "Google ad one: hydrating skincare",
+  },
+  {
+    ...GOOGLE_ADS[1],
+    id: "p9-google-2",
+    competitor: "Janet",
+    adArchiveId: "CR10000000000000009002",
+    surface: "display",
+    headline: "Google ad two: festive range",
+    adText: "Google ad two: festive range\n15 surprises inside",
+  },
+];
+
+export const P9_THREE_SOURCE_RESPONSE = {
+  totalAds: P9_THREE_SOURCE_ADS.length,
+  totalStored: P9_THREE_SOURCE_ADS.length,
+  platforms: ["google", "meta", "tiktok"],
+  competitorCounts: [
+    {
+      competitor: "Janet",
+      sources: [
+        { platform: "meta", count: 2 },
+        { platform: "tiktok", count: 2 },
+        { platform: "google", count: 2 },
+      ],
+    },
+  ],
+  ads: P9_THREE_SOURCE_ADS,
+};
+
+// ------------------------------------------------------------------ P9 STEP 3e ---
+// Four reels in the four states the tile must handle: a cached poster, only a live
+// thumbnail, a cache URL whose object no longer loads, and no image at all.
+
+const reel = ({ id, competitor, thumbnailUrl, previewCacheUrl, caption }) => ({
+  id,
+  platform: "tiktok",
+  competitor,
+  mediaType: "reel",
+  thumbnailUrl,
+  previewCacheUrl,
+  mediaUrls: [],
+  caption,
+  hashtags: [],
+  date: "2026-11-08T09:00:00+00:00",
+  views: 12000,
+  likes: 800,
+  comments: 12,
+  shares: 40,
+  saves: null,
+  durationSeconds: 34,
+  url: `https://www.tiktok.com/@x/video/${id}`,
+});
+
+export const P9_REEL_POSTS = [
+  reel({
+    id: "reel-cached", competitor: "orion xo",
+    thumbnailUrl: ASSET.poster, previewCacheUrl: ASSET.image1,
+    caption: "Cached poster reel",
+  }),
+  reel({
+    id: "reel-live", competitor: "orion xo",
+    thumbnailUrl: ASSET.image2, previewCacheUrl: null,
+    caption: "Live thumbnail only",
+  }),
+  reel({
+    id: "reel-gone", competitor: "Kiki beauty",
+    thumbnailUrl: ASSET.image1, previewCacheUrl: ASSET.expired,
+    caption: "Cache object deleted by the lifecycle",
+  }),
+  reel({
+    id: "reel-none", competitor: "Kiki beauty",
+    thumbnailUrl: null, previewCacheUrl: null,
+    caption: "No media anywhere",
+  }),
+];
+
+export const P9_REEL_POSTS_RESPONSE = {
+  ...POSTS_RESPONSE,
+  postsIngested: P9_REEL_POSTS.length,
+  platformCounts: { tiktok: 4 },
+  scan: { runId: "scan-p9", status: "completed", startedAt: "2026-11-09T08:00:00Z", finishedAt: "2026-11-09T08:05:00Z", error: null, results: [] },
+  posts: P9_REEL_POSTS,
+};

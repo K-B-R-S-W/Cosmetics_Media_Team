@@ -22,7 +22,7 @@ def test_estimate_groups_by_platform():
 def test_dry_run_does_not_call_ingest(monkeypatch, capsys):
     targets = [{"platform": "facebook", "handle": "https://facebook.com/x", "name": "X"}]
     monkeypatch.setattr(backfill, "_targets", lambda _platform: targets)
-    monkeypatch.setattr(sys, "argv", ["backfill_post_media", "--limit", "2", "--cap-usd", "1.00"])
+    monkeypatch.setattr(sys, "argv", ["backfill_post_media", "--legacy", "--limit", "2", "--cap-usd", "1.00"])
     with patch.object(backfill, "ingest_competitor") as ingest:
         assert backfill.main() == 0
         ingest.assert_not_called()
@@ -32,7 +32,7 @@ def test_dry_run_does_not_call_ingest(monkeypatch, capsys):
 def test_cap_stops_before_the_estimate_exceeds_it(monkeypatch, capsys):
     targets = [{"platform": "facebook", "handle": "https://facebook.com/x", "name": "X"}]
     monkeypatch.setattr(backfill, "_targets", lambda _platform: targets)
-    monkeypatch.setattr(sys, "argv", ["backfill_post_media", "--limit", "10", "--cap-usd", "0.001"])
+    monkeypatch.setattr(sys, "argv", ["backfill_post_media", "--legacy", "--limit", "10", "--cap-usd", "0.001"])
     assert backfill.main() == 2
     assert "exceeds" in capsys.readouterr().out
 
@@ -46,7 +46,7 @@ def test_apply_calls_ingest_and_stops_at_the_cap(monkeypatch, capsys):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["backfill_post_media", "--apply", "--limit", "1", "--cap-usd", "0.006"],
+        ["backfill_post_media", "--legacy", "--apply", "--limit", "1", "--cap-usd", "0.006"],
     )
     with patch.object(backfill, "ingest_competitor", return_value={"added": 1, "error": None}) as ingest:
         assert backfill.main() == 0

@@ -99,7 +99,8 @@ def test_facebook_reels_item_uses_the_reel_url_not_the_collection_url():
         "time": "2026-10-22T15:37:19.000Z",
         "playCountRounded": 1200,
     }, "Spa Ceylon")
-    assert post["post_url"] == "https://facebook.com/reel/4708084539515286/"
+    # P9 STEP 3c: both spellings now collapse to ONE URL, so a re-scan merges the row.
+    assert post["post_url"] == "https://www.facebook.com/reel/4708084539515286/"
     assert post["posted_at"] == "2026-10-22T15:37:19.000Z"
     assert post["media_type"] == "reel"
     assert post["content_type"] is None

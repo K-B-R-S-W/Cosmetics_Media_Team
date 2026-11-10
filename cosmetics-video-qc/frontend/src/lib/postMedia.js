@@ -78,17 +78,45 @@ function httpImages(values) {
 
 /** The ordered media images for the tile/popup; the cached first image wins. */
 export function postImages(post = {}) {
+  return postImageCandidates(post).map((entry) => entry.url);
+}
+
+/**
+ * P9 STEP 3e: every candidate URL, best first, with where it comes from.
+ *
+ * 1. the cached poster (our bucket),
+ * 2. the live platform thumbnail,
+ * 3. the stored carousel/media images.
+ *
+ * A Reel whose cache object was deleted by the bucket lifecycle therefore falls back to
+ * the live URL, and only when BOTH fail does the tile show the designed placeholder —
+ * never an empty box.
+ */
+export function postImageCandidates(post = {}) {
   const mediaType = String(post.mediaType || "").toLowerCase();
-  const thumbnail = String(post.previewCacheUrl || post.thumbnailUrl || "").trim();
+  const cached = String(post.previewCacheUrl || "").trim();
+  const live = String(post.thumbnailUrl || "").trim();
+  const candidates = [];
+  const push = (url, source) => {
+    if (!isImageUrl(url)) return;
+    if (candidates.some((entry) => entry.url === url)) return;
+    candidates.push({ url, source });
+  };
   if (isVideoMedia(mediaType)) {
-    return isImageUrl(thumbnail) ? [thumbnail] : [];
+    push(cached, "cache");
+    push(live, "live");
+    return candidates;
   }
   const stored = httpImages(post.mediaUrls);
-  if (!stored.length && isImageUrl(thumbnail)) stored.push(thumbnail);
-  if (stored.length && post.previewCacheUrl && isImageUrl(post.previewCacheUrl)) {
-    stored[0] = post.previewCacheUrl;
+  if (stored.length) {
+    // The cache replaces the FIRST carousel image (it is that same image), not the order.
+    const ordered = isImageUrl(cached) ? [cached, ...stored.slice(1)] : stored;
+    for (const url of ordered) push(url, url === cached ? "cache" : "media");
+    return candidates;
   }
-  return [...new Set(stored)];
+  if (isImageUrl(cached)) return [{ url: cached, source: "cache" }];
+  push(live, "live");
+  return candidates;
 }
 
 /** "3 photos" for a carousel; null for one image/video. */
@@ -122,6 +150,32 @@ export function postStatTiles(post = {}) {
   return tiles;
 }
 
+/**
+ * P9 STEP 4 — "Engagement rate 3.4%".
+ *
+ * (likes + comments + shares) / views, only counting the parts that exist, one decimal.
+ * Hidden when views are missing or zero (unknown counts never become a 0 or a -1).
+ */
+export function engagementRate(post = {}) {
+  const views = Number(post.views);
+  if (!Number.isFinite(views) || views <= 0) return null;
+  let interactions = 0;
+  let known = 0;
+  for (const key of ["likes", "comments", "shares"]) {
+    const value = Number(post[key]);
+    if (Number.isFinite(value) && value >= 0 && post[key] !== null && post[key] !== "") {
+      interactions += value;
+      known += 1;
+    }
+  }
+  if (!known) return null;
+  return (interactions / views) * 100;
+}
+
+export function engagementRateLabel(post = {}) {
+  const rate = engagementRate(post);
+  return rate === null ? null : `Engagement rate ${rate.toFixed(1)}%`;
+}
 export function postDurationLabel(post = {}) {
   return formatDuration(post.durationSeconds);
 }

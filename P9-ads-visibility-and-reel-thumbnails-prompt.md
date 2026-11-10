@@ -1,0 +1,45 @@
+# P9 ADS VISIBILITY + REEL THUMBNAILS: agent prompt
+
+Paste everything below the line into the coding agent (after the project intro).
+
+---
+
+P9 (ads of every source visible together, dismissible scan banner, reel thumbnails for existing posts, engagement rate). Continue on branch p5-tiktok-ads (tell me if it is unmerged or the tree is dirty). Follow rules 13, 14 and 15 (Playwright for every UI change, screenshots at 1440x900, 1024x768 and 390x844, opened and described). Before writing code, list every file you will change and why. Never print key values. Do NOT edit any real .env or .env.local. Do not touch eval/, scheduler.py, Face++, ad ids or fingerprints. No existing rows are deleted or rewritten except by the fill-empty rules below. Schema changes (if any) are additive and idempotent. Do not start any other phase. Live spend: cap 1.50 USD in total for this prompt, checked before each run.
+
+WHAT I SEE
+1. Ad Intelligence, "All Ad Networks": Janet shows only her 3 TikTok ads in the slider, and I cannot slide to her Facebook/Instagram ads. My suspicion (verify, do not assume): frontend/src/app/api/competitors/ads/route.js keeps, per competitor NAME, only the ads that belong to the latest capture (`competitor_ad_snapshots`, newest `captured_at`). The TikTok sweep and the Google sweep write their own capture_id for the same competitor name through `_insert_ad_snapshot`, so whichever source ran LAST becomes the "latest capture" and the ads of the other sources (Meta, TikTok, Google) are filtered out of the response.
+2. The banner "Scan finished: Instagram +1, TikTok +2, YouTube +0, Facebook +90" never goes away. It needs a close button.
+3. Organic Feed: images are good now, but REELS (TikTok, Facebook, Instagram) show the grey "Reel" placeholder tile instead of a thumbnail (orion xo, Kiki beauty and others). Likely causes to verify: posts captured before P7 never got thumbnail/preview_cache values (a normal scan only re-reads the latest posts per account), the P7 backfill dry-run stopped at the 0.60 USD cap so it never ran, a few cache downloads failed with ConnectError, and the bucket lifecycle deletes cached previews after 14 days.
+4. I asked for the video-retention bars (the "Still watching at 2s / 6s / at the end" block) on Facebook and Instagram ads. That data exists only for TikTok Creative Center ads: Meta's Ad Library does not publish retention and Instagram/Facebook post retention is visible only to the page owner. Do NOT invent retention for Meta. Show nothing for it and add no note about it.
+
+STEP 0. READ-ONLY AUDIT (print before changing anything)
+a. For every competitor: ads in competitor_ads per platform/source (meta, tiktok_creative_center, tiktok_spark, google_ads_transparency), how many snapshot rows per capture_id and source, the newest captured_at per source, and how many of its ads the current API response would HIDE because they are not in the newest capture. Print the Janet case in full and the table for all 16 competitors. Say plainly whether my suspicion is right.
+b. For competitor_posts: counts per platform and media_type of rows with thumbnail_url NULL, preview_cache_url NULL, posted_at NULL. For the Reel tiles in my screenshots (orion xo, Kiki beauty) say which of the causes in item 3 applies, with evidence (for example the row has no thumbnail_url at all, or has one that no longer loads, or has a cache key whose object is gone).
+c. Bucket lifecycle: read (read-only) the lifecycle/expiry configuration of the preview bucket or prefix and report whether cached previews expire and after how many days. Do NOT change any bucket setting.
+d. Find every other banner/notice in the competitors UI that stays on screen after an action (the ads check result, the TikTok/Google check status) so the same dismiss behaviour can be applied consistently.
+
+STEP 1. ADS OF EVERY SOURCE VISIBLE (API, no capture or schema change)
+- Change the "latest capture" rule from per competitor name to per (competitor, platform/source): an ad is shown when it belongs to the newest capture OF ITS OWN SOURCE for that competitor. Meta, TikTok top ads, TikTok boosted posts and Google ads each keep their own latest set, so a newer TikTok or Google run never hides Meta ads and vice versa. Competitors or sources with no snapshot rows keep showing all their ads as today.
+- The 300-ad limit must not cut one source off: if more than 300 ads exist, take the limit per source or raise it so every competitor shows its latest ads from every source (state which, and the resulting max).
+- Slider order inside a competitor: by source in a fixed order (Meta, TikTok, Google) and by recency inside each source; next to the competitor name show per-source counts ("Meta 4 · TikTok 3 · Google 2"); the "n / N" indicator counts all ads of that competitor. The source filter chips still narrow the list. The "All Ad Networks" slider must reach every ad by arrows, swipe and keyboard.
+- Tests: unit tests for the new rule with fixtures where TikTok/Google captures are NEWER than the Meta capture (Meta must stay visible), a source with no snapshots, a source with two captures (only the newest of that source shows), and the limit behaviour. Playwright fixture with one competitor that has Meta, TikTok and Google ads: all of them reachable in the slider, counts correct, source filters work, and the same at 390px.
+
+STEP 2. DISMISSIBLE BANNERS
+- Add a close (X) button to the scan-finished banner (and to every similar persistent banner found in step 0d). Keyboard accessible, aria-label "Dismiss". A dismissed banner stays dismissed until the next scan or check produces a new result (key the dismissal to the run id or timestamp), also after a page reload within the same session. Error banners may keep an extra "Details" link but also get the X.
+- Playwright: banner appears after a scan fixture, X hides it, a new scan shows it again, mobile layout.
+
+STEP 3. REEL THUMBNAILS FOR EXISTING POSTS
+a. Robust cache: retry the thumbnail download 2 more times with short backoff and a sensible timeout; when a cache download still fails keep the live thumbnail_url and mark the row so the next scan or backfill retries only the failures. Rows with a cache key whose object no longer exists must fall back to the live URL and then to the designed placeholder (never an empty box).
+b. Backfill existing posts (`python -m db.backfill_post_media`): extend it to cover the posts that are missing thumbnails or captions, newest first, restricted by `--since-days N` (default 120) and a hard `--budget-usd` cap, dry-run by default with a cost estimate per platform and per target BEFORE anything runs. I approve up to 1.50 USD in total for this prompt: run it for real with that cap after the dry run, newest posts first, and report posts fixed per platform, posts still missing media, and the exact spend. Old posts beyond the window keep the placeholder; say how many.
+c. Fill-empty-only rule stays (never overwrite non-empty values). Fix the Real Cosmetics TikTok row with a null posted_at by filling it from post_date, and the one old row (2026-10-06) that kept no media because its URL did not match, if the re-scan can match it by id.
+d. Lifecycle: do not change the bucket. Write the exact, minimal steps (and the CLI command for the storage provider in use) to exempt the previews/cache prefix from the 14-day expiry, add a read-only `python -m competitors.preview_cache --check-lifecycle` that reports whether the prefix is still exposed, and show that status in the final report.
+e. UI: a Reel tile with no thumbnail anywhere keeps the designed placeholder tile; a Reel tile with a thumbnail shows it with the play badge and duration. Playwright with fixtures: reel with cache url, reel with only live url, reel whose cache object is gone, reel with nothing.
+
+STEP 4. ENGAGEMENT RATE FOR ORGANIC POSTS
+Show "Engagement rate N.N%" on organic cards and in the post popup when views are known and greater than zero: (likes + comments + shares) divided by views, only counting the parts that exist, one decimal. Hide it when views are missing or zero. No tooltip, no explanation text. Meta ad cards get nothing new (no retention, no invented metrics). Unit tests for the formula (missing parts, zero views, large numbers) and a Playwright check.
+
+STEP 5. TESTS AND GATE
+All new Playwright tests with screenshots at three viewports, opened and described: Janet-like competitor with three sources in the slider, per-source counts, banner dismiss, reel tiles in the four states, engagement rate. Assert: no console errors, no "Preview expired", no "-1", no garbled text, no empty media boxes. Rule 13 checks once (ruff, backend suite, frontend unit tests, `npm run check`, `npm run e2e`, run_golden --dry-run).
+
+FINISH
+One commit per step, committed by name, one progress-log line. Final report max 30 lines: the step 0 findings (whether the hidden-ads suspicion was right, the Janet numbers, the reel-thumbnail cause per platform, the lifecycle status), what changed, the screenshots list, test counts, backfill results and spend, and what you could not do. STOP after the report.
