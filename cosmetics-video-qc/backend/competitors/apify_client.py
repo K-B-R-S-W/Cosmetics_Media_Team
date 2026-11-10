@@ -10,6 +10,7 @@ and normalized ingestion for:
 """
 
 import json
+import os
 import re
 import uuid
 from datetime import date, datetime, time, timezone
@@ -36,6 +37,28 @@ APIFY_ACTORS = {
 }
 
 INSTAGRAM_PROFILE_ACTOR = "apify/instagram-profile-scraper"
+
+# P15: the actors the watchlist refresh uses to re-read KNOWN post URLs. These are separate
+# from APIFY_ACTORS, so no existing scan changes behaviour. Each is env-overridable.
+REFRESH_ACTORS = {
+    "instagram": "patient_discovery/instagram-reel-analytics-by-url",
+    "facebook": "chronometrica/facebook-metrics-scraper",
+    "tiktok": "clockworks/tiktok-scraper",
+}
+REFRESH_ACTOR_ENV = {
+    "instagram": "POST_REFRESH_ACTOR_INSTAGRAM",
+    "facebook": "POST_REFRESH_ACTOR_FACEBOOK",
+    "tiktok": "POST_REFRESH_ACTOR_TIKTOK",
+}
+
+
+def refresh_actor_for(platform: str) -> str:
+    """The refresh actor id for a platform: env override, else the documented default."""
+    key = str(platform or "").lower()
+    if key not in REFRESH_ACTORS:
+        raise ValueError(f"No refresh actor configured for platform {platform}")
+    override = str(os.getenv(REFRESH_ACTOR_ENV[key], "") or "").strip()
+    return override or REFRESH_ACTORS[key]
 
 
 def _parse_env_file(filepath: Path) -> dict[str, str]:

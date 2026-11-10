@@ -1,0 +1,212 @@
+[
+ {
+  "statusReason": null,
+  "profileMetricStatus": [
+   {
+    "metric": "profileFollowers",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_profile"
+   },
+   {
+    "metric": "profilePageLikes",
+    "status": "unavailable",
+    "precision": "unavailable",
+    "source": null,
+    "statusReason": null
+   }
+  ],
+  "status": "ok",
+  "reactions": 53,
+  "plays": 9597,
+  "contentMetricStatus": [
+   {
+    "metric": "views",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "plays",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "reactions",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "likes",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "comments",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "shares",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_content"
+   }
+  ],
+  "inputUrl": "https://www.facebook.com/reel/1306716041547798/",
+  "contentId": "1306716041547798",
+  "profileName": "Janet Sri Lanka",
+  "shares": 2,
+  "views": 3515,
+  "profilePageLikes": null,
+  "profileFollowers": 648133,
+  "publishedAt": "2026-11-01T04:21:01.000Z",
+  "contentUrl": "https://www.facebook.com/JanetSriLanka/videos/%E0%B6%94%E0%B6%BA%E0%B7%8F%E0%B6%9C%E0%B7%99%E0%B6%AD%E0%B7%8A-underarms-dark-%E0%B7%80%E0%B7%99%E0%B6%BD%E0%B7%8F-%E0%B6%B1%E0%B6%B8%E0%B7%8A-%E0%B6%B8%E0%B7%9A-video-%E0%B6%91%E0%B6%9A-%E0%B6%89%E0%B7%80%E0%B6%BB-%E0%B7%80%E0%B7%99%E0%B6%B1%E0%B6%9A%E0%B6%BD%E0%B7%8A-%E0%B6%B6%E0%B6%BD%E0%B6%B1%E0%B7%8A%E0%B6%B1janetsrilanka-undera/1306716041547798/",
+  "likes": 51,
+  "comments": 3
+ },
+ {
+  "statusReason": null,
+  "profileMetricStatus": [
+   {
+    "metric": "profileFollowers",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_profile"
+   },
+   {
+    "metric": "profilePageLikes",
+    "status": "unavailable",
+    "precision": "unavailable",
+    "source": null,
+    "statusReason": null
+   }
+  ],
+  "status": "ok",
+  "reactions": 9,
+  "plays": 1830,
+  "contentMetricStatus": [
+   {
+    "metric": "views",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "plays",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "reactions",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "likes",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "comments",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "shares",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_content"
+   }
+  ],
+  "inputUrl": "https://www.facebook.com/reel/1553630049907952/",
+  "contentId": "1553630049907952",
+  "profileName": "Janet Sri Lanka",
+  "shares": 0,
+  "views": 474,
+  "profilePageLikes": null,
+  "profileFollowers": 648133,
+  "publishedAt": "2026-11-09T04:00:32.000Z",
+  "contentUrl": "https://www.facebook.com/JanetSriLanka/videos/1553630049907952/",
+  "likes": 9,
+  "comments": 0
+ },
+ {
+  "statusReason": null,
+  "profileMetricStatus": [
+   {
+    "metric": "profileFollowers",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_profile"
+   },
+   {
+    "metric": "profilePageLikes",
+    "status": "unavailable",
+    "precision": "unavailable",
+    "source": null,
+    "statusReason": null
+   }
+  ],
+  "status": "ok",
+  "reactions": 41,
+  "plays": 7718,
+  "contentMetricStatus": [
+   {
+    "metric": "views",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "plays",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "reactions",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "likes",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "comments",
+    "status": "present",
+    "precision": "exact",
+    "source": "public_content"
+   },
+   {
+    "metric": "shares",
+    "status": "present",
+    "precision": "exact_or_displayed",
+    "source": "public_content"
+   }
+  ],
+  "inputUrl": "https://www.facebook.com/reel/1439504797538123/",
+  "contentId": "1439504797538123",
+  "profileName": "Janet Sri Lanka",
+  "shares": 1,
+  "views": 2542,
+  "profilePageLikes": null,
+  "profileFollowers": 648133,
+  "publishedAt": "2026-10-30T05:18:45.000Z",
+  "contentUrl": "https://www.facebook.com/JanetSriLanka/videos/1439504797538123/",
+  "likes": 38,
+  "comments": 0
+ }
+]

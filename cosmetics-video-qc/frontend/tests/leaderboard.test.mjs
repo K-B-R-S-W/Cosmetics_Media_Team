@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  aggregateByAccount,
   buildLeaderboard,
+  defaultMetricFor,
   followerLookup,
   formatCompact,
   formatRate,
@@ -71,13 +73,14 @@ test("P13 ties share a rank and unknowns sort last with no rank", () => {
   assert.equal(board.rows[3].rankValue, null);
 });
 
-test("P13 the platform filter narrows the board and 'all' keeps every platform", () => {
+test("P15 the platform filter narrows the board and 'all' gives ONE row per account", () => {
   const posts = [
     post("alpha", "tiktok"),
     post("alpha", "instagram"),
     post("beta", "facebook"),
   ];
-  assert.equal(buildLeaderboard(posts, [], [], { now: NOW }).rows.length, 3);
+  // Accounts: alpha (2 platforms) and beta -> 2 rows, not 3.
+  assert.equal(buildLeaderboard(posts, [], [], { now: NOW }).rows.length, 2);
   const onlyInstagram = buildLeaderboard(posts, [], [], { platform: "instagram", now: NOW });
   assert.deepEqual(onlyInstagram.rows.map((row) => row.account), ["alpha"]);
   assert.equal(onlyInstagram.accounts, 1);
@@ -120,7 +123,9 @@ test("P13 reels count 30 days and in total, and posts per week uses the observed
     post("a", "tiktok", { posted_at: daysAgo(45) }),
   ];
   const summary = summariseGroup(posts, { now: NOW });
-  assert.equal(summary.reels, 3);
+  // P15: "reels" is the 30-day count; the total moved to reelsTotal.
+  assert.equal(summary.reels, 2);
+  assert.equal(summary.reelsTotal, 3);
   assert.equal(summary.reels30d, 2);
   // Observed window = 9 days, so 2 posts/week, not 2 posts over a full month.
   assert.equal(summary.postsPerWeek, Math.round((2 / 9) * 7 * 100) / 100);
@@ -153,4 +158,91 @@ test("P13 compact formatting for the growth strings", () => {
   assert.equal(formatCompact(null), "--");
   assert.equal(formatRate(0.034), "3.40%");
   assert.equal(formatRate(null), "--");
+});
+
+// ------------------------------------------------------------------- P15 ---
+
+test("P15 NULL stays unknown: avg comments/shares are not 0", () => {
+  const posts = [
+    { competitor_name: "angel beauty", platform: "tiktok", posted_at: daysAgo(3), likes: 40, comments: null, shares: null, views: 1000 },
+    { competitor_name: "angel beauty", platform: "tiktok", posted_at: daysAgo(5), likes: 60, comments: null, shares: null, views: 2000 },
+  ];
+  const summary = summariseGroup(posts, { now: NOW });
+  assert.equal(summary.avgComments, null);
+  assert.equal(summary.avgShares, null);
+  assert.equal(summary.avgLikes, 50);
+  // The formatter the card uses prints "--" for null, never "0".
+  assert.equal(mean([null, null]), null);
+});
+
+test("P15 a metric nobody has falls back to median views, with a notice", () => {
+  const rows = [
+    { account: "a", platform: "tiktok", followers: null, medianViews: 900 },
+    { account: "b", platform: "tiktok", followers: null, medianViews: 400 },
+    { account: "c", platform: "tiktok", followers: null, medianViews: 100 },
+  ];
+  const chosen = defaultMetricFor(rows, "followers");
+  assert.equal(chosen.key, "medianViews");
+  assert.equal(chosen.mostlyUnknown, true);
+  assert.equal(chosen.notice, "Followers not captured yet. Run Scan Trends to fill.");
+  // Half or more known is fine: the chosen metric stays.
+  const half = defaultMetricFor([{ followers: 10 }, { followers: null }], "followers");
+  assert.equal(half.key, "followers");
+  assert.equal(half.mostlyUnknown, false);
+  assert.equal(half.notice, null);
+});
+
+test("P15 buildLeaderboard records the requested and the usable metric", () => {
+  const posts = [post("a", "tiktok", { views: 500 }), post("b", "tiktok", { views: 900 })];
+  const board = buildLeaderboard(posts, [], [], { metric: "followers", now: NOW });
+  assert.equal(board.requestedMetric, "followers");
+  assert.equal(board.metric, "medianViews");
+  assert.ok(board.metricNotice.includes("Followers not captured yet"));
+  // Every row still has a real rank once the fallback is used.
+  assert.deepEqual(board.rows.map((row) => row.rank), [1, 2]);
+});
+
+test("P15 the headline reels count is the last 30 days, the total is kept separately", () => {
+  const posts = [
+    post("a", "instagram", { posted_at: daysAgo(2) }),
+    post("a", "instagram", { posted_at: daysAgo(20) }),
+    post("a", "instagram", { posted_at: daysAgo(40) }),
+    post("a", "instagram", { posted_at: daysAgo(90) }),
+  ];
+  const row = buildLeaderboard(posts, [], [], { platform: "instagram", now: NOW }).rows[0];
+  assert.equal(row.reels, 2);
+  assert.equal(row.reelsTotal, 4);
+});
+
+test("P15 account aggregation sums the known platforms and ignores the missing one", () => {
+  const platformRows = [
+    {
+      account: "Janet", platform: "tiktok", platformLabel: "TikTok", followers: 1000, followersPrevious: 900,
+      followerGrowth: 100, reels: 4, reels30d: 4, reelsTotal: 20, medianViews: 5000, avgLikes: 100,
+      avgComments: null, avgShares: null, engagementPerView: 0.02, postsForAggregate: [post("Janet", "tiktok", { posted_at: daysAgo(1), views: 5000 })],
+    },
+    {
+      account: "Janet", platform: "instagram", platformLabel: "Instagram", followers: 500, followersPrevious: 400,
+      followerGrowth: 100, reels: 2, reels30d: 2, reelsTotal: 10, medianViews: 1000, avgLikes: 20,
+      avgComments: null, avgShares: null, engagementPerView: 0.01, postsForAggregate: [post("Janet", "instagram", { posted_at: daysAgo(2), views: 1000 })],
+    },
+  ];
+  const [row] = aggregateByAccount(platformRows, { now: NOW });
+  assert.equal(row.followers, 1500, "the missing platforms contribute nothing");
+  assert.equal(row.followerGrowth, 200);
+  assert.equal(row.reels, 6);
+  assert.equal(row.reelsTotal, 30);
+  assert.equal(row.platform, "all");
+  assert.deepEqual(row.platforms.map((entry) => entry.platform), ["tiktok", "instagram"]);
+  // The median comes from the raw posts of BOTH platforms: median(1000, 5000) = 3000,
+  // which a median of the two per-platform medians (median(5000, 1000)) would not give either.
+  assert.equal(row.medianViews, 3000);
+});
+
+test("P15 an account with no follower data anywhere keeps followers unknown", () => {
+  const [row] = aggregateByAccount([
+    { account: "x", platform: "tiktok", followers: null, followersPrevious: null, followerGrowth: null, reels: 1, postsForAggregate: [] },
+  ], { now: NOW });
+  assert.equal(row.followers, null);
+  assert.equal(row.followerGrowth, null);
 });

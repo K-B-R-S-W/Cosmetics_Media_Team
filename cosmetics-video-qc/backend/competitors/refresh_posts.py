@@ -149,91 +149,128 @@ def estimate_cost(targets: list[dict], max_usd: float) -> dict:
     }
 
 
-def _refetch(posts: list[dict], *, timeout_sec: int) -> dict[str, dict]:
-    """Re-read the posts through the existing per-account fetch, never more than the cap.
+def fetch_platforms(posts: list[dict], *, caps: dict, fetch_platform=None) -> dict:
+    """Run ONE actor per platform and map its rows back to our posts.
 
-    One fetch per (competitor, platform) asks for the newest N posts of that account; only
-    rows matching a target URL are kept, so the numbers written are the platform's own.
+    Returns {platform: {status, actor, cost_usd, matched: [(post, mapped)], missing: [post],
+    error}}. A refused or failed platform simply contributes nothing; it never writes a 0.
     """
-    from competitors.apify_client import fetch_competitor_posts
+    from competitors import refresh_actors, refresh_mapping
 
-    groups: dict[tuple[str, str], list[dict]] = {}
-    for post in posts:
-        groups.setdefault((str(post.get("competitor_name") or ""), str(post.get("platform") or "")), []).append(post)
-
-    fresh: dict[str, dict] = {}
-    for (competitor_name, platform), targets in groups.items():
-        wanted = {str(post.get("post_url")) for post in targets}
-        account = ""
-        for post in targets:
-            url = str(post.get("post_url") or "")
-            if url:
-                account = url
-                break
-        try:
-            fetched = fetch_competitor_posts(
-                platform,
-                account,
-                LATEST_PER_PLATFORM * 2,
-                competitor_name=competitor_name,
-                timeout_sec=timeout_sec,
-            )
-        except Exception as exc:  # noqa: BLE001 - one account must not stop the rest
-            logger.warning("Post refresh fetch failed for %s: %s", competitor_name, type(exc).__name__)
+    plan = refresh_actors.plan(posts, max_items=caps["max_items"], max_usd=caps["max_usd"])
+    results: dict[str, dict] = {}
+    for entry in plan["platforms"]:
+        platform = entry["platform"]
+        if entry["status"] == "refused_cap":
+            logger.warning("Refresh for %s refused: $%.4f would exceed the remaining cap", platform, entry["estimate_usd"])
+            results[platform] = {
+                "platform": platform, "status": "refused_cap", "actor": refresh_actors.actor_for(platform),
+                "cost_usd": None, "estimate_usd": entry["estimate_usd"], "matched": [], "missing": entry["posts"],
+                "error": f"${entry['estimate_usd']:.4f} would exceed the remaining cap",
+            }
             continue
-        for row in fetched or []:
-            if str(row.get("post_url")) in wanted:
-                fresh[str(row["post_url"])] = row
-    return fresh
+        call = fetch_platform or refresh_actors.fetch_platform
+        try:
+            outcome = call(platform, entry["posts"], timeout_sec=caps["timeout_sec"])
+        except Exception as exc:  # noqa: BLE001 - this platform only
+            logger.warning("Refresh failed for %s: %s", platform, type(exc).__name__)
+            outcome = {
+                "platform": platform, "actor": entry.get("actor"), "status": "failed",
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}", "rows": [], "cost_usd": None, "items": 0,
+            }
+        if outcome.get("status") != "ok":
+            results[platform] = {**outcome, "matched": [], "missing": entry["posts"]}
+            continue
+        pairing = refresh_mapping.match_posts(platform, entry["posts"], outcome.get("rows") or [])
+        matched = []
+        for post, row in pairing["matched"]:
+            mapped = refresh_mapping.map_row(platform, row)
+            if refresh_mapping.is_empty(mapped):
+                # The actor answered but reported no usable count: no snapshot, never a 0.
+                pairing["missing"].append(post)
+                continue
+            matched.append((post, mapped))
+        results[platform] = {**outcome, "matched": matched, "missing": pairing["missing"]}
+    return {"platforms": [results[key] for key in results], "plan": plan}
 
 
-def run_refresh(db, run_id: str, *, refetch=None) -> dict:
-    """Claim the run, re-read the watchlist, snapshot + update counters, finish the row."""
+def run_refresh(db, run_id: str, *, fetch_platform=None) -> dict:
+    """Claim the run, re-read the watchlist with the real actors, snapshot, finish the row."""
     if not claim_run(db, run_id):
         return {"claimed": False, "run_id": run_id}
     caps = refresh_caps()
     try:
         targets = _watchlist_targets(db, max_items=caps["max_items"])
-        plan = estimate_cost(targets, caps["max_usd"])
-        targets = targets[: plan["planned"]]
-        fetch = refetch or _refetch
-        fresh = fetch(targets, timeout_sec=caps["timeout_sec"]) if targets else {}
+        outcome = fetch_platforms(targets, caps=caps, fetch_platform=fetch_platform)
 
         from competitors.post_metrics import append_post_snapshots, counter_patch
 
-        refreshed = []
-        spent_posts = 0
-        for post in targets:
-            row = fresh.get(str(post.get("post_url")))
-            if not row:
-                continue
-            spent_posts += 1
-            patch = counter_patch(post, row)
-            if patch:
-                db.table("competitor_posts").update(patch).eq("id", str(post["id"])).execute()
-            refreshed.append({**row, "post_url": str(post.get("post_url"))})
+        from competitors.refresh_mapping import COUNTER_FIELDS
 
-        written = append_post_snapshots(
-            db,
-            refreshed,
-            ids_by_url={str(post.get("post_url")): str(post["id"]) for post in targets},
-            source="manual_refresh",
-            run_id=run_id,
-        )
+        written = 0
+        for entry in outcome["platforms"]:
+            if not entry.get("matched"):
+                continue
+            rows = []
+            ids_by_url = {}
+            precision = {}
+            raw = {}
+            followers = {}
+            for post, mapped in entry["matched"]:
+                values = {field: mapped.get(field) for field in COUNTER_FIELDS}
+                # The live counters follow the newest reported value (never positive -> 0).
+                patch = counter_patch({field: post.get(field) for field in COUNTER_FIELDS}, values)
+                if patch:
+                    db.table("competitor_posts").update(patch).eq("id", str(post["id"])).execute()
+                url = str(post.get("post_url"))
+                rows.append({**values, "post_url": url, "platform": entry["platform"], "competitor_name": post.get("competitor_name")})
+                ids_by_url[url] = str(post["id"])
+                precision[url] = mapped.get("precision")
+                raw[url] = mapped.get("raw")
+                followers[url] = mapped.get("followers")
+            written += append_post_snapshots(
+                db,
+                rows,
+                ids_by_url=ids_by_url,
+                source="manual_refresh",
+                run_id=run_id,
+                source_actor=entry.get("actor"),
+                precision=precision,
+                raw=raw,
+                followers=followers,
+            )
+
+        platform_status = [
+            {
+                "platform": entry["platform"],
+                "status": entry.get("status"),
+                "actor": entry.get("actor"),
+                "cost_usd": entry.get("cost_usd"),
+                "estimate_usd": entry.get("estimate_usd"),
+                "matched": len(entry.get("matched") or []),
+                "missing": len(entry.get("missing") or []),
+                "error": entry.get("error"),
+            }
+            for entry in outcome["platforms"]
+        ]
+        reported_cost = sum(float(entry.get("cost_usd") or 0) for entry in outcome["platforms"])
+        failed = all(entry["status"] in ("failed", "refused_cap") for entry in platform_status) if platform_status else False
         result = {
             "claimed": True,
             "run_id": run_id,
             "targets": len(targets),
-            "refreshed": len(refreshed),
+            "refreshed": sum(entry["matched"] for entry in platform_status),
             "snapshots": written,
-            "estimated_usd": round(spent_posts * USD_PER_POST, 4),
+            "estimated_usd": round(reported_cost, 4),
             "caps": caps,
+            "platforms": platform_status,
         }
         db.table(RUN_TABLE).update({
-            "status": "completed",
+            "status": "failed" if failed else "completed",
             "finished_at": _now(),
             "cost_usd": result["estimated_usd"],
             "per_competitor_results": [result],
+            "error_message": None if not failed else "every platform was refused or failed",
         }).eq("id", run_id).execute()
         return result
     except Exception as exc:  # noqa: BLE001 - always leave a readable status
@@ -246,7 +283,6 @@ def run_refresh(db, run_id: str, *, refetch=None) -> dict:
         except Exception:
             logger.exception("Failed to record the refresh failure", extra={"run_id": run_id})
         raise
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Re-fetch the post watchlist and record metric snapshots.")

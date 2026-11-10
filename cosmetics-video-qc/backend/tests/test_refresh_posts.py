@@ -139,24 +139,28 @@ def test_a_run_claims_then_snapshots_only_what_it_fetched(monkeypatch):
     rows = [_row(1), _row(2)]
     db = _Db({"competitor_posts": rows, "post_watchlist": []})
 
-    def fake_refetch(targets, *, timeout_sec):
-        # Only the first post came back with a newer count.
+    def fake_fetch(platform, batch, *, timeout_sec):
         return {
-            targets[0]["post_url"]: {**targets[0], "likes": 1_000_000},
+            "platform": platform, "actor": "clockworks/tiktok-scraper", "status": "ok", "cost_usd": 0.01,
+            "items": 1,
+            "rows": [{"id": "1", "playCount": 1_000_000, "diggCount": 5, "commentCount": 1, "shareCount": 0,
+                      "collectCount": 2, "authorMeta": {"fans": 99}}],
         }
 
-    result = refresh.run_refresh(db, "run-1", refetch=fake_refetch)
+    result = refresh.run_refresh(db, "run-1", fetch_platform=fake_fetch)
     assert result["claimed"] is True
     assert result["refreshed"] == 1
     assert result["snapshots"] == 1
     assert db.run_status == "completed"
     # The live counter followed the newest value; the untouched post was not written.
     counter_updates = [payload for name, payload in db.updates if name == "competitor_posts"]
-    assert counter_updates == [{"likes": 1_000_000}]
+    # Only the counters that really changed: comments stayed 1 and a positive stored
+    # shares value is not replaced by a reported 0.
+    assert counter_updates == [{"views": 1_000_000, "likes": 5, "saves": 2}]
     snapshot = db.inserted[post_metrics.SNAPSHOT_TABLE][0]
     assert snapshot["source"] == "manual_refresh"
     assert snapshot["scraper_run_id"] == "run-1"
-
+    assert snapshot["source_actor"] == "clockworks/tiktok-scraper"
 
 def test_a_run_that_cannot_claim_does_nothing():
     db = _Db({"competitor_posts": [], "post_watchlist": []})
@@ -168,14 +172,12 @@ def test_a_run_that_cannot_claim_does_nothing():
     assert result == {"claimed": False, "run_id": "run-1"}
 
 
-def test_a_failure_is_recorded_as_failed(monkeypatch):
+def test_every_platform_failing_marks_the_run_failed(monkeypatch):
     db = _Db({"competitor_posts": [_row(1)], "post_watchlist": []})
 
     def boom(*_a, **_k):
         raise RuntimeError("actor down")
 
-    try:
-        refresh.run_refresh(db, "run-1", refetch=boom)
-    except RuntimeError:
-        pass
+    result = refresh.run_refresh(db, "run-1", fetch_platform=boom)
+    assert result["refreshed"] == 0
     assert db.run_status == "failed"

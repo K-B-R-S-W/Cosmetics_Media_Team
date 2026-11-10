@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   CHECKPOINTS,
+  comparableWindow,
   formatDelta,
   formatPercent,
   growthFor,
@@ -176,4 +177,63 @@ test("P13 top movers for 30 days measure from the snapshot nearest that window",
   const month = topMovers(posts, { metric: "likes", windowDays: 30 });
   assert.equal(week[0].from, 500);
   assert.equal(month[0].from, 10);
+});
+
+// ------------------------------------------------------------- P15 re-baseline ---
+
+const snap = (iso, views, source_actor, precision = "exact") => ({
+  captured_at: iso,
+  views,
+  source_actor,
+  precision: { views: precision },
+});
+
+test("P15 a rounded baseline from another actor is a boundary, not growth", () => {
+  const history = [
+    snap("2026-10-01T00:00:00Z", 9300, null, "compact_rounded"),
+    snap("2026-11-01T00:00:00Z", 9597, "chronometrica/facebook-metrics-scraper"),
+  ];
+  const growth = growthFor("views", history);
+  assert.equal(growth.rebaselinedOn, "2026-10-01T00:00:00Z");
+  assert.equal(growth.absolute, null, "no growth is claimed across the boundary");
+  assert.equal(growth.needsTwoSnapshots, true, "the post needs its second comparable capture");
+  assert.equal(growth.approx, false);
+});
+
+test("P15 after a second comparable capture growth starts at the re-baseline", () => {
+  const history = [
+    snap("2026-10-01T00:00:00Z", 9300, null, "compact_rounded"),
+    snap("2026-11-01T00:00:00Z", 9597, "chronometrica/facebook-metrics-scraper"),
+    snap("2026-11-10T00:00:00Z", 12000, "chronometrica/facebook-metrics-scraper"),
+  ];
+  const growth = growthFor("views", history);
+  assert.equal(growth.from, 9597);
+  assert.equal(growth.to, 12000);
+  assert.equal(growth.absolute, 2403);
+  assert.equal(growth.rebaselinedOn, "2026-10-01T00:00:00Z");
+  assert.equal(growth.approx, false);
+});
+
+test("P15 a whole run of one actor is compared normally", () => {
+  const actor = "patient_discovery/instagram-reel-analytics-by-url";
+  const history = [snap("2026-11-01T00:00:00Z", 1000, actor), snap("2026-11-05T00:00:00Z", 1500, actor)];
+  const growth = growthFor("views", history);
+  assert.equal(growth.absolute, 500);
+  assert.equal(growth.rebaselinedOn, null);
+  assert.equal(growth.needsTwoSnapshots, false);
+});
+
+test("P15 approx is true when the compared later reading is rounded", () => {
+  // Same actor, but the later reading is a displayed value: flagged, not silently trusted.
+  const history = [snap("2026-11-01T00:00:00Z", 1000, "a"), snap("2026-11-02T00:00:00Z", 1200, "a", "compact_rounded")];
+  assert.equal(growthFor("views", history).approx, true);
+  const window = comparableWindow(history, "views");
+  assert.ok(window.latest.precision.views === "compact_rounded");
+});
+
+test("P15 a baseline-only post still says it needs a second capture", () => {
+  const history = [snap("2026-11-01T00:00:00Z", 9300, null, "compact_rounded")];
+  const growth = growthFor("views", history);
+  assert.equal(growth.needsTwoSnapshots, true);
+  assert.equal(growth.absolute, null);
 });

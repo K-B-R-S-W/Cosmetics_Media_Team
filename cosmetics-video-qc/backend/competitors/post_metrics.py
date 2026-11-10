@@ -101,6 +101,10 @@ def append_post_snapshots(
     source: str = "scan",
     run_id: str | None = None,
     followers_by_name: dict[str, int] | None = None,
+    source_actor: str | None = None,
+    precision: dict[str, dict] | None = None,
+    raw: dict[str, dict] | None = None,
+    followers: dict[str, int | None] | None = None,
 ) -> int:
     """Write one snapshot per post. Never raises: history must not break a capture.
 
@@ -117,13 +121,21 @@ def append_post_snapshots(
         if not post_id:
             skipped += 1
             continue
-        rows.append(snapshot_row(
+        row = snapshot_row(
             post,
             post_id=str(post_id),
             source=source,
             run_id=run_id,
-            followers=followers.get(str(post.get("competitor_name") or "")),
-        ))
+            followers=(followers or {}).get(url) if followers is not None else followers_by_name.get(str(post.get("competitor_name") or "")),
+        )
+        # P15: which actor produced it, how exact each number is, and a small extra dict.
+        if source_actor:
+            row["source_actor"] = source_actor
+        if precision and precision.get(url):
+            row["precision"] = precision[url]
+        if raw and raw.get(url):
+            row["raw"] = raw[url]
+        rows.append(row)
     if rows:
         try:
             db.table(SNAPSHOT_TABLE).upsert(
@@ -197,6 +209,10 @@ def write_baseline(db, *, captured_at: str | None = None) -> dict:
             "post_url": row["id"],
         })
         snapshot = snapshot_row(payload, post_id=str(row["id"]), source="baseline", captured_at=stamp)
+        # P15: the old Facebook scraper only returned ROUNDED plays ("9.3K"), so a baseline
+        # Facebook view count is compact_rounded and growth must not start from it silently.
+        if str(row.get("platform") or "").lower() == "facebook":
+            snapshot["precision"] = {"views": "compact_rounded"}
         db.table(SNAPSHOT_TABLE).insert(snapshot).execute()
         written += 1
     return {"posts": len(rows), "written": written, "already": len(existing), "captured_at": stamp}

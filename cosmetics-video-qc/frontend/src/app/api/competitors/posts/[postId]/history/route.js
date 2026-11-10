@@ -27,7 +27,7 @@ export async function GET(_request, { params }) {
         .maybeSingle(),
       supabase
         .from("post_metric_snapshots")
-        .select("id,captured_at,source,views,likes,comments,shares,saves,followers_at_capture,scraper_run_id")
+        .select("id,captured_at,source,views,likes,comments,shares,saves,followers_at_capture,scraper_run_id,precision,source_actor")
         .eq("post_id", postId)
         .order("captured_at", { ascending: true })
         .limit(500),
@@ -44,13 +44,19 @@ export async function GET(_request, { params }) {
       );
     }
 
+    // `raw` is intentionally NOT returned: it only holds extra fields the UI never shows.
     const snapshots = historyRes.data || [];
+    const latest = snapshots[snapshots.length - 1] || null;
+    // P15: a rounded reading anywhere in this history means growth is approximate.
+    const approx = snapshots.some((row) => String(row.precision?.views || "") === "compact_rounded");
     return NextResponse.json({
       post,
       snapshots,
       // The current counters are the newest reading; the history explains where they came from.
-      latest: snapshots[snapshots.length - 1] || null,
+      latest,
       count: snapshots.length,
+      approx,
+      sourceActor: latest?.source_actor || null,
     });
   } catch (error) {
     return NextResponse.json({ error: error.message, snapshots: [] }, { status: 500 });
