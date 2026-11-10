@@ -1270,11 +1270,18 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         item = items[0] if isinstance(items[0], dict) else {}
         followers = item.get("followers") or item.get("followersCount")
         likes = item.get("likes") or item.get("pageLikes")
+        # P18 STEP 3: the page actor returns the page id under one of these keys. It is
+        # persisted on the competitors row so a later Meta ads check can query by id.
+        page_id = (
+            item.get("pageId") or item.get("page_id")
+            or item.get("facebookId") or item.get("id")
+        )
         return {
             "followers_count": followers,
             "following_count": None,
             "post_count": None,
             "likes_total": likes,
+            "page_id": str(page_id).strip() if page_id not in (None, "") else None,
             "raw_json": item,
         }
     except Exception as e:

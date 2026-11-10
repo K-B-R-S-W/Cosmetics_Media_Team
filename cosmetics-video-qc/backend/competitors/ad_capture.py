@@ -567,6 +567,18 @@ def capture_profile_for_row(
             "verified_at": now,
             "last_scraped_at": now,
         }).eq("id", competitor.get("id")).execute()
+        page_id = stats.get("page_id")
+        if platform == "facebook" and page_id and not competitor.get("facebook_page_id"):
+            # P18 STEP 3: the page actor already returns the page id, so keep it for the
+            # next Meta ads check (queried by id instead of by name/link). Additive: an
+            # existing id is never overwritten.
+            try:
+                db.table("competitors").update({
+                    "facebook_page_id": str(page_id),
+                }).eq("id", competitor.get("id")).execute()
+                competitor["facebook_page_id"] = str(page_id)
+            except Exception as exc:  # persistence of the id is never fatal
+                logger.warning("Could not store the Facebook page id: %s", type(exc).__name__)
         if followers is None:
             status.status = "ok"
             status.message = source_note or "profile returned without a follower count"
