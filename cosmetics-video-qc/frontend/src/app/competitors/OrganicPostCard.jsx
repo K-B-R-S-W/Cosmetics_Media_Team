@@ -4,6 +4,7 @@ import { ExternalLink, Eye, Heart, MessageCircle } from "lucide-react";
 
 import {
   engagementRateLabel,
+  engagementRate as engagementRateValue,
   mediaTypeLabel,
   platformLabel,
   postCategory,
@@ -25,7 +26,7 @@ import OrganicMediaTile from "./OrganicMediaTile";
  *
  * Every existing test id, label and text is kept.
  */
-export default function OrganicPostCard({ post, onOpen }) {
+export default function OrganicPostCard({ post, onOpen, tracked = false, onToggleTrack = null }) {
   const isIG = post.platform === "instagram";
   const isTT = post.platform === "tiktok";
   const isFB = post.platform === "facebook";
@@ -35,7 +36,12 @@ export default function OrganicPostCard({ post, onOpen }) {
   const likesLabel = formatCount(post.likes);
   const commentsLabel = formatCount(post.comments);
   const hasMetrics = viewsLabel !== null || likesLabel !== null || commentsLabel !== null;
-  const engagementLabel = engagementRateLabel(post);
+  // P13: a rate above 100% means the view count is unreliable, so it is not printed.
+  const engagementRate = engagementRateValue(post);
+  const engagementUnreliable = engagementRate !== null && engagementRate > 100;
+  const engagementLabel = engagementUnreliable
+    ? "Engagement n/a (views unreliable)"
+    : engagementRateLabel(post);
   const openLabel = postOpenLabel(post);
   const platformName = platformLabel(post.platform);
 
@@ -151,7 +157,9 @@ export default function OrganicPostCard({ post, onOpen }) {
             <div style={{ display: "flex", minWidth: 0 }}>
               <span
                 data-testid="post-engagement"
-                title="(likes + comments + shares) / views. Instagram does not report shares, so its rate is a little lower."
+                title={engagementUnreliable
+                  ? "(likes + comments + shares) / views. Instagram does not report shares, so its rate is a little lower. Above 100% means the view count is unreliable."
+                  : "(likes + comments + shares) / views. Instagram does not report shares, so its rate is a little lower."}
                 style={{
                   display: "inline-block", flexShrink: 0, whiteSpace: "nowrap",
                   maxWidth: "none", overflow: "visible", textOverflow: "clip",
@@ -166,7 +174,27 @@ export default function OrganicPostCard({ post, onOpen }) {
           )}
 
           {/* P12 row 3: both actions share a two-column grid, same 32px height, no wrap. */}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
+          {/* P13: "Track growth" is optional, so the grid adapts to two or three actions. */}
+          <div style={{ display: "grid", gridTemplateColumns: onToggleTrack ? "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
+            {onToggleTrack && (
+              <button
+                type="button"
+                onClick={onToggleTrack}
+                aria-pressed={tracked}
+                data-testid="post-track-growth"
+                title={tracked ? "Stop tracking this post's growth" : "Track this post's growth"}
+                style={{
+                  height: "32px", padding: "0 8px", borderRadius: "6px", cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  background: tracked ? "rgba(34,211,238,0.14)" : "rgba(255,255,255,0.05)",
+                  border: `1px solid ${tracked ? "rgba(34,211,238,0.45)" : "var(--border-subtle)"}`,
+                  color: tracked ? "#a5f3fc" : "var(--text-secondary)", fontSize: "11px", fontWeight: "700",
+                  whiteSpace: "nowrap", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
+                }}
+              >
+                {tracked ? "Tracking" : "Track growth"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpen}

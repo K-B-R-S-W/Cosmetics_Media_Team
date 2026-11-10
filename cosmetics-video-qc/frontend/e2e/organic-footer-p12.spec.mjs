@@ -94,7 +94,8 @@ test.describe("P12 organic footer", () => {
           expect(card.pill.scrollWidth, `pill width @${viewport.width}`).toBeLessThanOrEqual(card.pill.clientWidth + 1);
           expect(card.pill.scrollHeight, `pill height @${viewport.width}`).toBeLessThanOrEqual(card.pill.clientHeight + 1);
           expect(card.pill.title).toContain("Instagram does not report shares");
-          expect(card.pill.text).toMatch(/^Engagement rate \d+\.\d%$/);
+          // P13: a rate above 100% is replaced by the honest "views unreliable" label.
+          expect(card.pill.text).toMatch(/^Engagement (rate \d+\.\d%|n\/a \(views unreliable\))$/);
         }
         // Both actions: same row, same 32px height, no clipped label.
         if (card.details && card.open) {

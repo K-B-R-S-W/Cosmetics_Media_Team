@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { topMovers } from "@/lib/postGrowth";
+import { snapshotAtCheckpoint, topMovers } from "@/lib/postGrowth";
+import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -27,7 +28,7 @@ export async function GET(request) {
     const since = new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString();
     const { data, error } = await supabase
       .from("post_metric_snapshots")
-      .select("post_id,platform,competitor_name,captured_at,views,likes,comments,shares,saves")
+      .select("post_id,platform,competitor_name,captured_at,views,likes,comments,shares,saves,competitor_posts!inner(thumbnail_url,preview_cache_key,post_url,caption)")
       .gte("captured_at", since)
       .order("captured_at", { ascending: true })
       .limit(5000);
@@ -39,14 +40,34 @@ export async function GET(request) {
       );
     }
 
+    // Small thumbnails for the rows: presigned cache objects, one presign per key.
+    const previewCache = new Map();
+    const thumbnailFor = async (key) => {
+      if (!key || !isStorageConfigured()) return null;
+      if (!previewCache.has(key)) {
+        try {
+          previewCache.set(key, await presignGet(key));
+        } catch (_) {
+          previewCache.set(key, null);
+        }
+      }
+      return previewCache.get(key);
+    };
+
     const byPost = new Map();
     for (const row of data || []) {
       const key = String(row.post_id);
+      const post = row.competitor_posts || {};
       if (!byPost.has(key)) {
         byPost.set(key, {
           postId: key,
           competitor: row.competitor_name,
           platform: row.platform,
+          postUrl: post.post_url || null,
+          caption: post.caption || null,
+          thumbnailUrl: (post.thumbnail_url && /^https?:/i.test(post.thumbnail_url))
+            ? post.thumbnail_url
+            : await thumbnailFor(post.preview_cache_key),
           snapshots: [],
         });
       }
@@ -54,8 +75,26 @@ export async function GET(request) {
     }
     const posts = [...byPost.values()].filter((post) => post.snapshots.length >= 2).slice(0, MAX_POSTS);
 
+    const snapshotsByPost = new Map(posts.map((post) => [post.postId, post.snapshots]));
+    const percentOrNull = (mover) => mover.percent;
     const windows = Object.fromEntries(
-      WINDOWS.map((days) => [String(days), topMovers(posts, { metric, windowDays: days }).slice(0, 10)]),
+      WINDOWS.map((days) => [
+        String(days),
+        topMovers(posts, { metric, windowDays: days }).slice(0, 10).map((mover) => {
+          const history = snapshotsByPost.get(mover.postId) || [];
+          return {
+            ...mover,
+            // The four checkpoint chips: the value measured at 24h/72h/7d/30d, or null.
+            checkpoints: Object.fromEntries(
+              ["24h", "72h", "7d", "30d"].map((key) => {
+                const point = snapshotAtCheckpoint(history, key, metric);
+                return [key, point.status === "captured" ? point.value : null];
+              }),
+            ),
+            percent: percentOrNull(mover),
+          };
+        }),
+      ]),
     );
     return NextResponse.json({
       metric,

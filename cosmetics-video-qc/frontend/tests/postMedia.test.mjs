@@ -108,3 +108,13 @@ test("P9 engagement rate follows the formula and hides unknown views", () => {
   assert.equal(engagementRateLabel({ views: 3500000, likes: 89200, comments: 303, shares: 1401 }), "Engagement rate 2.6%");
   assert.ok(!engagementRateLabel({ views: 1e9, likes: 1e7 }).includes("e+"));
 });
+
+test("P13 a rate above 100% means the view count is unreliable, so it is not printed", () => {
+  // 600 interactions on 120 views is mathematically 500%: the views are wrong, not the growth.
+  const unreliable = { views: 120, likes: 550, comments: 30, shares: 20 };
+  assert.equal(engagementRate(unreliable), 500);
+  assert.equal(engagementRateLabel(unreliable), "Engagement rate 500.0%");
+  // The card swaps the label for this text instead of printing 500%.
+  const reliable = { views: 12000, likes: 400, comments: 8, shares: 0 };
+  assert.ok(engagementRate(reliable) <= 100);
+});

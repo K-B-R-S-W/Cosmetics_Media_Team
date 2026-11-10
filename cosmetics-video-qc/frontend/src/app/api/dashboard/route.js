@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { buildLeaderboard } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -69,25 +70,37 @@ export async function GET() {
       };
     });
 
+    // P13: the talent board ranks ACCOUNTS (Face++ is gone), so it is built from the public
+    // post counters plus the follower snapshots. raw_json is never selected.
+    let leaderboard = { rows: [], total: 0, accounts: 0, metric: "followers" };
     let presenters = [];
+    let asOf = null;
     try {
-      const { data: postsData } = await supabase
-        .from("competitor_posts")
-        .select("competitor_name");
-
-      if (postsData && postsData.length > 0) {
-        const counts = {};
-        for (const p of postsData) {
-          const name = p.competitor_name;
-          if (name) {
-            counts[name] = (counts[name] || 0) + 1;
-          }
-        }
-        presenters = Object.entries(counts)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([name, count]) => ({ name, count }));
-      }
+      const [{ data: postsData }, { data: competitorsData }, { data: profileData }] = await Promise.all([
+        supabase
+          .from("competitor_posts")
+          .select("id,competitor_name,platform,post_url,caption,posted_at,post_date,views,likes,comments,shares,saves")
+          .order("posted_at", { ascending: false })
+          .limit(5000),
+        supabase.from("competitors").select("id,name,is_own"),
+        supabase
+          .from("competitor_profile_snapshots")
+          .select("competitor_id,platform,captured_at,followers")
+          .order("captured_at", { ascending: false })
+          .limit(2000),
+      ]);
+      const built = buildLeaderboard(postsData || [], competitorsData || [], profileData || [], { metric: "followers" });
+      leaderboard = { ...built, rows: built.rows };
+      presenters = built.rows.slice(0, 5).map((row) => ({ name: row.account, count: row.reels }));
+      asOf = (profileData || [])
+        .map((row) => row.captured_at)
+        .filter(Boolean)
+        .sort()
+        .pop() || (postsData || [])
+        .map((row) => row.posted_at)
+        .filter(Boolean)
+        .sort()
+        .pop() || null;
     } catch (_) {}
 
     let calibrationMape = "--";
@@ -120,6 +133,8 @@ export async function GET() {
       avgQcScore: avgScore,
       calibrationMape,
       presenters,
+      leaderboard,
+      asOf,
       recentReports,
     });
   } catch (err) {
@@ -130,6 +145,8 @@ export async function GET() {
         avgQcScore: "--",
         calibrationMape: "--",
         presenters: [],
+        leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" },
+        asOf: null,
         recentReports: [],
         error: err.message,
       },

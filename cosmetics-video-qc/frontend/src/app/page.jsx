@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
+import LeaderboardCard from "./components/LeaderboardCard";
+import GrowthTracker from "./components/GrowthTracker";
 import { verdictDisplay, verdictTone } from "@/lib/reportMapping";
 
 export default function DashboardPage() {
@@ -19,6 +21,8 @@ export default function DashboardPage() {
     avgQcScore: "--",
     calibrationMape: "--",
     presenters: [],
+    leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" },
+    asOf: null,
     recentReports: []
   });
 
@@ -59,9 +63,10 @@ export default function DashboardPage() {
       color: "var(--must-fix)" 
     },
     { 
-      label: "AVG QC SCORE", 
+      // P13: this number is passCount / totalReports, so it is labelled for what it is.
+      label: "QC PASS RATE", 
       val: data.avgQcScore || "--", 
-      sub: data.avgQcScore === "--" ? "Awaiting first review" : "Average quality score", 
+      sub: data.avgQcScore === "--" ? "Awaiting first review" : "Reports with a PASS verdict", 
       icon: CheckCircle2, 
       color: "var(--pass)" 
     },
@@ -117,65 +122,11 @@ export default function DashboardPage() {
 
       {/* Grid: Talent Leaderboard & Prediction Calibration */}
       <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "24px", marginBottom: "32px" }}>
-        {/* Talent Performance */}
-        <div className="glass-panel" style={{ padding: "24px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <Users size={18} color="var(--accent-purple)" />
-              <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Presenter & Talent Leaderboard</h3>
-            </div>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Performance by Creator Signature</span>
-          </div>
+        {/* P13: the talent board ranks ACCOUNTS, built from public post counts. */}
+        <LeaderboardCard leaderboard={data.leaderboard} asOf={data.asOf} />
 
-          {!data.presenters || data.presenters.length === 0 ? (
-            <div style={{
-              padding: "48px 24px", textAlign: "center", borderRadius: "10px",
-              background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)"
-            }}>
-              <Inbox size={32} color="var(--text-muted)" style={{ margin: "0 auto 10px" }} />
-              <p style={{ fontSize: "14px", fontWeight: "600", color: "#fff" }}>No creator profiles detected yet</p>
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                Upload and analyze video reels to automatically track creator performance and viewer retention.
-              </p>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {data.presenters.map((p, idx) => (
-                <div 
-                  key={idx} 
-                  className="list-item-hover"
-                  style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center",
-                    padding: "12px 16px", borderRadius: "8px", background: "rgba(255,255,255,0.03)",
-                    border: "1px solid var(--border-subtle)"
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{
-                      width: "28px", height: "28px", borderRadius: "50%",
-                      background: "rgba(168, 85, 247, 0.2)", border: "1px solid var(--accent-purple)",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: "12px", fontWeight: "700", color: "#fff"
-                    }}>
-                      {idx + 1}
-                    </div>
-                    <div>
-                      <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>{p.name}</p>
-                      <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>Creator Signature</p>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>{p.count} reels</p>
-                    <p style={{ fontSize: "11px", color: "var(--pass)" }}>Tracked production reels</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Prediction Calibration Accuracy Chart */}
-        <div className="glass-panel" style={{ padding: "24px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+        {/* Prediction Calibration Accuracy + Post Growth */}
+        <div className="glass-panel" style={{ padding: "24px", display: "flex", flexDirection: "column", justifyContent: "space-between" }} data-testid="forecast-card">
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -198,34 +149,37 @@ export default function DashboardPage() {
               Comparing predicted engagement ranges against real post performance across 24h, 72h, 7d, and 30d checkpoints.
             </p>
 
-            <div style={{
-              marginTop: "20px", padding: "28px 20px", textAlign: "center", borderRadius: "10px",
-              background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)"
-            }}>
-              <Clock size={28} color="var(--text-muted)" style={{ margin: "0 auto 10px" }} />
-              <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>
-                {data.calibrationMape === "--" ? "Awaiting Post Actuals" : `Current Accuracy: ${data.calibrationMape} MAPE`}
-              </p>
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                Multiplicative 3-tier cascade dynamically scales forecasting precision.
-              </p>
-            </div>
+            {data.calibrationMape === "--" ? (
+              // P13: no actuals yet, so the dead box is replaced by real post growth.
+              <GrowthTracker meta={{ asOf: data.asOf }} onOpenDiagnostics={() => setShowDiagnosticModal(true)} />
+            ) : (
+              <div style={{
+                marginTop: "20px", padding: "22px 20px", textAlign: "center", borderRadius: "10px",
+                background: "rgba(0,0,0,0.18)", border: "1px solid var(--border-subtle)"
+              }}>
+                <p style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>{data.calibrationMape} MAPE</p>
+                <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                  Measured on {data.actualsCount} analyzed video{data.actualsCount === 1 ? "" : "s"} with actual views.
+                </p>
+              </div>
+            )}
           </div>
 
-          <button
-            onClick={() => setShowDiagnosticModal(true)}
-            style={{
-              marginTop: "16px", width: "100%", padding: "10px", borderRadius: "8px",
-              background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
-              color: "#fff", fontSize: "12px", fontWeight: "600", cursor: "pointer",
-              display: "flex", alignItems: "center", justifyContent: "center", gap: "6px"
-            }}
-          >
-            <Sliders size={14} /> Open Accuracy Diagnostics
-          </button>
+          {data.calibrationMape !== "--" && (
+            <button
+              onClick={() => setShowDiagnosticModal(true)}
+              style={{
+                marginTop: "16px", width: "100%", padding: "10px", borderRadius: "8px",
+                background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+                color: "#fff", fontSize: "12px", fontWeight: "600", cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: "6px"
+              }}
+            >
+              <Sliders size={14} /> Open Accuracy Diagnostics
+            </button>
+          )}
         </div>
       </div>
-
       {/* Recent Video Reports Strip */}
       <div className="glass-panel" style={{ padding: "24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
