@@ -137,17 +137,22 @@ body {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
-/* P10: the organic "Open on <platform>" label never wraps; on a narrow card it clips
-   with an ellipsis instead of pushing the row. */
-.post-open-full {
-  display: inline-block;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* P12: the organic actions sit in a two-column grid. The "Open on <platform>" link shows
+   its full label while the column can hold it, and falls back to just "Open" (the full
+   text stays in the title attribute) instead of wrapping or clipping to "Open on Fac...".
+   The link is its own size container, so the switch depends on the column, not the page. */
+.post-open-link {
+  container-type: inline-size;
 }
-@media (min-width: 1200px) {
-  .post-open-full { max-width: none; }
+.post-open-full,
+.post-open-short {
+  white-space: nowrap;
+  min-width: 0;
+}
+.post-open-short { display: none; }
+@container (max-width: 132px) {
+  .post-open-full { display: none; }
+  .post-open-short { display: inline; }
 }
 
 /* P10: a horizontal rail keeps native scrolling but shows a slim, draggable scrollbar
