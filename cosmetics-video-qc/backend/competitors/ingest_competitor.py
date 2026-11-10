@@ -144,6 +144,17 @@ def _merge_existing_post(db, existing: dict, post: dict, post_url: str) -> bool:
     for field in ("likes", "comments", "shares", "views", "saves", "duration_seconds"):
         if _empty_value(existing.get(field)) and post.get(field) is not None:
             patch[field] = post.get(field)
+    # Growth tracking: the live counters follow the NEWEST reported value, so 100 likes can
+    # become 1,000,000. A positive stored count is never replaced by a missing or zero
+    # value (platforms hide and reset counts), and every other field keeps "fill if empty".
+    try:
+        from competitors.post_metrics import counter_patch, COUNTER_FIELDS
+
+        for field, value in counter_patch(existing, post).items():
+            if field in COUNTER_FIELDS and patch.get(field) != value:
+                patch[field] = value
+    except Exception:  # noqa: BLE001 - history must never break a capture
+        logger.exception("Live counter update skipped", extra={"post_url": post_url})
     for field in ("content_type", "product_category"):
         if _empty_value(existing.get(field)) and not _empty_value(post.get(field)):
             patch[field] = post.get(field)
@@ -242,6 +253,45 @@ def _insert_posts(posts: list[dict]) -> int:
     if skipped:
         logger.info("Competitor ingest skipped or merged existing items", extra={"skipped": skipped, "stage": "insert_posts"})
     return count
+
+
+def _insert_posts_with_history(posts: list[dict], *, run_id: str | None, followers: int | None = None) -> int:
+    """`_insert_posts`, then one metric snapshot per post holding THIS run's numbers.
+
+    The snapshot is written after the upsert so every post has an id, and its failure can
+    never lose the capture itself (the helper logs instead of raising).
+    """
+    added = _insert_posts(posts)
+    if not posts:
+        return added
+    try:
+        from competitors.post_metrics import append_post_snapshots
+
+        db = get_db()
+        urls = list(dict.fromkeys(str(p.get("post_url") or "").strip() for p in posts if p.get("post_url")))
+        ids_by_url: dict[str, str] = {}
+        for start in range(0, len(urls), 100):
+            chunk = urls[start:start + 100]
+            rows = db.table("competitor_posts").select("id,post_url").in_("post_url", chunk).execute().data or []
+            for row in rows:
+                if row.get("post_url"):
+                    ids_by_url[str(row["post_url"])] = str(row["id"])
+        followers_by_name = {}
+        for post in posts:
+            name = str(post.get("competitor_name") or "")
+            if name and followers:
+                followers_by_name[name] = followers
+        append_post_snapshots(
+            db,
+            posts,
+            ids_by_url=ids_by_url,
+            source="scan",
+            run_id=run_id,
+            followers_by_name=followers_by_name,
+        )
+    except Exception:
+        logger.exception("Post metric history skipped", extra={"stage": "insert_posts"})
+    return added
 
 def _insert_ads(ads: list[dict]) -> int:
     if not ads:
@@ -449,7 +499,11 @@ def ingest_competitor(
         logger.exception("Competitor fetch failed", extra={"platform": platform, "account": account})
 
     try:
-        added = _insert_posts(posts)
+        added = _insert_posts_with_history(
+            posts,
+            run_id=worker_id,
+            followers=(profile_stats or {}).get("followers_count") if platform == "instagram" else None,
+        )
     except PartialWriteError as exc:
         added = exc.succeeded
         error_msg = error_msg or str(exc)
