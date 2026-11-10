@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 
-import { formatDelta, formatGrowthCount, formatPercent, snapshotAtCheckpoint } from "@/lib/postGrowth";
+import { comparableWindow, formatDelta, formatGrowthCount, formatPercent, snapshotAtCheckpoint } from "@/lib/postGrowth";
 import { formatCompact } from "@/lib/leaderboard";
 
 /**
@@ -54,12 +54,16 @@ export default function GrowthDialog({ postTitle, history, metric = "likes", onC
     () => ["24h", "72h", "7d", "30d"].map((key) => snapshotAtCheckpoint(snapshots, key, chosen)),
     [snapshots, chosen],
   );
-  const first = snapshots[0] || null;
-  const latest = snapshots[snapshots.length - 1] || null;
+  // P15: compare only readings from the same actor, past any rounded re-baseline.
+  const window = comparableWindow(snapshots, chosen);
+  const first = window.start;
+  const latest = window.latest;
   const from = first ? Number(first[chosen]) : null;
   const to = latest ? Number(latest[chosen]) : null;
-  const comparable = first && latest && first[chosen] !== null && latest[chosen] !== null && snapshots.length >= 2;
+  const comparable = first && latest && !window.needsSecond && first[chosen] !== null && latest[chosen] !== null;
   const delta = comparable ? to - from : null;
+  const approx = window.approx;
+  const rebaselined = window.rebaselinedOn;
 
   return (
     <div
@@ -114,6 +118,15 @@ export default function GrowthDialog({ postTitle, history, metric = "likes", onC
           </span>
           <span style={{ color: delta !== null && delta > 0 ? "#34d399" : "var(--text-secondary)" }}>{formatDelta(delta)}</span>
           <span style={{ color: "var(--text-muted)" }}>{formatPercent(comparable && from > 0 ? (to - from) / from : null)}</span>
+          {approx && <span data-testid="growth-approx" style={{ color: "#fbbf24", fontSize: "10px" }}>approx.</span>}
+          {rebaselined && (
+            <span data-testid="growth-rebaselined" style={{ color: "#fbbf24", fontSize: "10px" }}>
+              re-baselined on {new Date(rebaselined).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}
+            </span>
+          )}
+          {!comparable && !rebaselined && snapshots.length > 0 && (
+            <span style={{ color: "var(--text-muted)", fontSize: "10px" }}>needs a second capture</span>
+          )}
         </div>
 
         <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>

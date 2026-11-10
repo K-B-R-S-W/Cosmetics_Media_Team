@@ -1,0 +1,107 @@
+[
+ {
+  "code": "Dbflxr9y-Vy",
+  "product_type": "clips",
+  "video_duration": 62.31999969482422,
+  "is_video": true,
+  "user": {
+   "username": "hibeauty.lk",
+   "full_name": "HiBeauty.lk",
+   "id": "61932872843"
+  },
+  "id": "3954045140037526898",
+  "metrics_availability": {
+   "share_count": "available",
+   "save_count": "available"
+  },
+  "metrics": {
+   "comment_count": 1,
+   "fb_comment_count": null,
+   "fb_like_count": null,
+   "fb_play_count": null,
+   "ig_comment_count": null,
+   "ig_like_count": null,
+   "ig_play_count": 2000,
+   "like_count": 20,
+   "play_count": 2000,
+   "repost_count": null,
+   "save_count": 22,
+   "share_count": 7,
+   "user_follower_count": null,
+   "user_media_count": null,
+   "view_count": null
+  },
+  "media_name": "reel",
+  "taken_at_date": "2026-08-01T10:09:36+00:00"
+ },
+ {
+  "code": "Db_loCyTwC9",
+  "product_type": "clips",
+  "video_duration": 73.83899688720703,
+  "is_video": true,
+  "user": {
+   "username": "hibeauty.lk",
+   "full_name": "HiBeauty.lk",
+   "id": "61932872843"
+  },
+  "id": "3963051676600828093",
+  "metrics_availability": {
+   "share_count": "unavailable_from_source",
+   "save_count": "available"
+  },
+  "metrics": {
+   "comment_count": 1,
+   "fb_comment_count": null,
+   "fb_like_count": null,
+   "fb_play_count": null,
+   "ig_comment_count": null,
+   "ig_like_count": null,
+   "ig_play_count": 1718,
+   "like_count": 12,
+   "play_count": 1718,
+   "repost_count": null,
+   "save_count": 3,
+   "share_count": null,
+   "user_follower_count": null,
+   "user_media_count": null,
+   "view_count": null
+  },
+  "media_name": "reel",
+  "taken_at_date": "2026-08-13T20:25:25+00:00"
+ },
+ {
+  "code": "Db1DumChqNA",
+  "product_type": "clips",
+  "video_duration": 47.36800003051758,
+  "is_video": true,
+  "user": {
+   "username": "hibeauty.lk",
+   "full_name": "HiBeauty.lk",
+   "id": "61932872843"
+  },
+  "id": "3960087843422249792",
+  "metrics_availability": {
+   "share_count": "available",
+   "save_count": "available"
+  },
+  "metrics": {
+   "comment_count": 1,
+   "fb_comment_count": null,
+   "fb_like_count": null,
+   "fb_play_count": null,
+   "ig_comment_count": null,
+   "ig_like_count": null,
+   "ig_play_count": 2882,
+   "like_count": 30,
+   "play_count": 3801,
+   "repost_count": null,
+   "save_count": 22,
+   "share_count": 11,
+   "user_follower_count": null,
+   "user_media_count": null,
+   "view_count": null
+  },
+  "media_name": "reel",
+  "taken_at_date": "2026-08-09T18:15:24+00:00"
+ }
+]

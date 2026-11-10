@@ -72,20 +72,68 @@ export function snapshotRange(snapshots = []) {
 }
 
 /**
+ * P15 — which snapshots may be compared with the latest one.
+ *
+ * A reading is only comparable when it came from the SAME actor (it is the same counter,
+ * measured the same way) and was not a rounded/compact value. Walking back from the latest
+ * snapshot, the comparable run stops at the first reading that breaks either rule; the
+ * date of that reading is the RE-BASELINE boundary, and growth is reported from the first
+ * comparable snapshot after it. Nothing is compared ACROSS the boundary.
+ */
+export function comparableWindow(snapshots = [], metric = null) {
+  const ordered = orderSnapshots(snapshots);
+  if (ordered.length === 0) return { ordered, start: null, latest: null, rebaselinedOn: null, approx: false, needsSecond: true };
+  const latest = ordered[ordered.length - 1];
+  const latestActor = latest.source_actor ?? null;
+  let startIndex = ordered.length - 1;
+  let rebaselinedOn = null;
+  for (let index = ordered.length - 2; index >= 0; index -= 1) {
+    const candidate = ordered[index];
+    const sameActor = (candidate.source_actor ?? null) === latestActor;
+    const rounded = metric ? String(candidate.precision?.[metric] || "") === "compact_rounded" : false;
+    if (!sameActor || rounded) {
+      // This reading is the boundary: it is not comparable, and neither is anything behind it.
+      rebaselinedOn = candidate.captured_at ?? candidate.capturedAt ?? null;
+      break;
+    }
+    startIndex = index;
+  }
+  const start = ordered[startIndex];
+  const approx = Boolean(
+    String(start.precision?.[metric] || "") === "compact_rounded"
+    || String(latest.precision?.[metric] || "") === "compact_rounded",
+  );
+  return {
+    ordered,
+    start,
+    latest,
+    // A boundary exists only when there was something on the other side of it.
+    rebaselinedOn,
+    approx,
+    needsSecond: startIndex === ordered.length - 1,
+    comparable: ordered.slice(startIndex),
+  };
+}
+/**
  * Absolute and percentage change of one metric between the first and the latest snapshot.
  *
  * A missing reading at either end means there is nothing to compare (null), and elapsed
  * days of 0 means there is no "per day" rate (null) rather than Infinity.
  */
 export function growthFor(metric, snapshots = []) {
-  const { ordered, first, latest, needsTwoSnapshots } = snapshotRange(snapshots);
-  // With ONE snapshot first and latest are the same reading: there is nothing to compare.
-  if (!first || !latest || needsTwoSnapshots) {
-    return { metric, from: null, to: null, absolute: null, percent: null, perDay: null, days: null, needsTwoSnapshots: true, firstAt: null, latestAt: null };
+  // P15: only readings from the same actor, past any rounded re-baseline, are compared.
+  const window = comparableWindow(snapshots, metric);
+  const { start, latest, rebaselinedOn, approx } = window;
+  if (!start || !latest || window.needsSecond) {
+    return {
+      metric, from: null, to: null, absolute: null, percent: null, perDay: null, days: null,
+      needsTwoSnapshots: true, firstAt: null, latestAt: null,
+      rebaselinedOn, approx, sourceActor: latest?.source_actor ?? null,
+    };
   }
-  const from = knownNumber(first[metric]);
+  const from = knownNumber(start[metric]);
   const to = knownNumber(latest[metric]);
-  const days = Math.max(0, (latest._time - first._time) / (24 * 3600 * 1000));
+  const days = Math.max(0, (latest._time - start._time) / (24 * 3600 * 1000));
   const comparable = from !== null && to !== null;
   const absolute = comparable ? to - from : null;
   // A percentage change from zero has no finite meaning: keep it null, show the absolute.
@@ -99,9 +147,13 @@ export function growthFor(metric, snapshots = []) {
     percent,
     perDay,
     days,
-    needsTwoSnapshots,
-    firstAt: first.captured_at ?? first.capturedAt ?? null,
+    needsTwoSnapshots: false,
+    firstAt: start.captured_at ?? start.capturedAt ?? null,
     latestAt: latest.captured_at ?? latest.capturedAt ?? null,
+    // P15: the UI prints "approx." for these and the date growth restarted on.
+    approx,
+    rebaselinedOn,
+    sourceActor: latest.source_actor ?? null,
   };
 }
 
