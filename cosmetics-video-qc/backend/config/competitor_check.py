@@ -4,6 +4,8 @@ A constant, not an environment variable: the cooldown is a product rule, not
 deployment configuration.
 """
 
+import os
+
 # Refuse a new check for a competitor that was checked within this window unless the
 # caller passes force=true.
 CHECK_COOLDOWN_MINUTES = 60
@@ -58,4 +60,15 @@ def validate_ads_per_competitor(value, *, default: int | None = None) -> int:
 def items_to_request(ads_per_competitor: int) -> int:
     """Items to ask the actor for: never fewer than it needs to sort by recency."""
     return max(ITEMS_REQUESTED_PER_PLATFORM, int(ads_per_competitor))
+
+
+def tiktok_ads_in_check() -> bool:
+    """Whether a progress check runs the SilentFlow TikTok ads sweep.
+
+    Off by default: the Creative Center library covers the EU/EEA/UK only, so a Sri
+    Lankan advertiser never matches and the run is pure spend. Set
+    ``TIKTOK_ADS_IN_CHECK=1`` to switch it back on.
+    """
+    raw = (os.getenv("TIKTOK_ADS_IN_CHECK") or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
 

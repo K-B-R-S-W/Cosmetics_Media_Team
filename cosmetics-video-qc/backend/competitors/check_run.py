@@ -30,6 +30,7 @@ from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
     MAX_PARALLEL_CAPTURES,
+    tiktok_ads_in_check,
     validate_ads_per_competitor,
 )
 from db.client import get_db
@@ -411,19 +412,30 @@ def run_tiktok_ads_step(db) -> dict:
     """The "TikTok ads" step: SilentFlow sweep + Adyntel, each behind its own switch.
 
     Never raises: a provider failure is reported in ``lines`` so the check still completes
-    and the report still builds.
+    and the report still builds. The SilentFlow actor is only launched when
+    ``TIKTOK_ADS_IN_CHECK`` is on (default off, see config/competitor_check.py).
     """
-    from competitors import adyntel_tiktok, tiktok_ads
+    from competitors import adyntel_tiktok
 
     lines: list[str] = []
     silentflow: dict = {}
     adyntel: dict = {}
-    try:
-        silentflow = tiktok_ads.sweep_for_check(db)
-        lines.append(tiktok_ads.status_line(silentflow))
-    except Exception as exc:
-        silentflow = {"source": "SilentFlow", "error": f"{type(exc).__name__}: {exc}"}
-        lines.append(f"SilentFlow: error ({type(exc).__name__})")
+    if tiktok_ads_in_check():
+        from competitors import tiktok_ads
+
+        try:
+            silentflow = tiktok_ads.sweep_for_check(db)
+            lines.append(tiktok_ads.status_line(silentflow))
+        except Exception as exc:
+            silentflow = {"source": "SilentFlow", "error": f"{type(exc).__name__}: {exc}"}
+            lines.append(f"SilentFlow: error ({type(exc).__name__})")
+    else:
+        silentflow = {
+            "source": "SilentFlow",
+            "skipped": "TIKTOK_ADS_IN_CHECK is off",
+            "cost_usd": 0.0,
+        }
+        lines.append("SilentFlow: skipped (TIKTOK_ADS_IN_CHECK is off)")
     try:
         if adyntel_tiktok.enabled():
             adyntel = adyntel_tiktok.run(db)
