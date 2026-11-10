@@ -330,7 +330,7 @@ def test_existing_post_gets_only_empty_media_and_counts_filled():
     assert patch_row["preview_cache_key"] == "competitor-posts/previews/x.jpg"
 
 
-def test_existing_post_never_overwrites_a_non_empty_value():
+def test_existing_post_never_overwrites_a_non_counter_value():
     db = _FakeDb([_existing_row(caption="old caption", likes=5, thumbnail_url="https://old/thumb.jpg")])
     post = {
         "id": "new-id",
@@ -348,10 +348,12 @@ def test_existing_post_never_overwrites_a_non_empty_value():
     assert added == 0
     assert len(db.updates) == 1
     patch_row = db.updates[0]
+    # Text and media stay "fill only if empty".
     assert "caption" not in patch_row
-    assert "likes" not in patch_row
     assert "thumbnail_url" not in patch_row
     assert patch_row.get("media_type") == "reel"
+    # Growth tracking (P13): the COUNT follows the newest reported value, so 5 -> 48.
+    assert patch_row["likes"] == 48
 
 
 def test_new_post_stores_media_and_cached_thumbnail():

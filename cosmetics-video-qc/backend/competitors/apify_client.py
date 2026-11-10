@@ -886,8 +886,12 @@ def fetch_competitor_posts(
     from_date: date | None = None,
     to_date: date | None = None,
     competitor_name: str | None = None,
+    timeout_sec: int | None = None,
 ) -> list[dict]:
     """Fetch a competitor's recent posts.
+
+    ``timeout_sec`` (P13) bounds one actor run; it goes into the actor input so a slow
+    actor stops instead of hanging the post refresh.
 
     ``competitor_name`` is the brand the posts belong to (P5 STEP 2). Without it the
     account string was stored as ``competitor_posts.competitor_name``, so the Organic Feed
@@ -947,6 +951,8 @@ def fetch_competitor_posts(
             "startUrls": [{"url": page_url}],
             "resultsLimit": n,
         }
+        if timeout_sec:
+            run_input["timeoutSecs"] = int(timeout_sec)
         try:
             # P7 STEP 1: the Posts actor is the one that returns the caption, likes,
             # comments and shares for reels; the Reels actor only returns views/cover.
@@ -968,6 +974,8 @@ def fetch_competitor_posts(
     else:
         run_input = {}
 
+    if timeout_sec:
+        run_input["timeoutSecs"] = int(timeout_sec)
     items = _call_actor_with_failover(platform, actor_id, run_input)
 
     results = []
