@@ -208,6 +208,8 @@ export function topMovers(posts = [], { metric = "likes", windowDays = 7 } = {})
         postId: post.postId ?? post.id ?? null,
         competitor: post.competitor ?? post.competitor_name ?? null,
         platform: post.platform ?? null,
+        thumbnailUrl: post.thumbnailUrl ?? null,
+        postUrl: post.postUrl ?? null,
         metric,
         from,
         to,

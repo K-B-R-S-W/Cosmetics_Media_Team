@@ -1289,3 +1289,98 @@ const p11Body = (status) => {
 /** A fake /api/competitors/ads/: honours ?status= and ?platform= like the real route. */
 export const P11_STATUS_RESPONSE = p11Body("active");
 export const p11StatusBody = p11Body;
+
+// --------------------------------------------------------------------- P13 ---
+// The dashboard with no post actuals (so the Forecast card shows the growth tracker), and
+// one post that went 100 -> 1,000,000 likes across four snapshots.
+
+export const P13_SNAPSHOTS = [
+  { id: "s1", captured_at: "2026-10-01T00:00:00Z", source: "baseline", views: 2000, likes: 100, comments: 4, shares: 1, saves: null, followers_at_capture: null },
+  { id: "s2", captured_at: "2026-10-02T00:00:00Z", source: "scan", views: 4000, likes: 2500, comments: 12, shares: 3, saves: null, followers_at_capture: null },
+  { id: "s3", captured_at: "2026-10-08T00:00:00Z", source: "scan", views: 60000, likes: 250000, comments: 900, shares: 120, saves: null, followers_at_capture: null },
+  { id: "s4", captured_at: "2026-10-11T00:00:00Z", source: "manual_refresh", views: 900000, likes: 1000000, comments: 4000, shares: 800, saves: null, followers_at_capture: null },
+];
+
+export const P13_GROWTH_RESPONSE = {
+  metric: "likes",
+  windows: {
+    7: [{
+      postId: "p13-post",
+      competitor: "Janet",
+      platform: "tiktok",
+      thumbnailUrl: null,
+      postUrl: "https://www.tiktok.com/@janet/video/9001",
+      metric: "likes",
+      from: 100,
+      to: 1000000,
+      absolute: 999900,
+      percent: 9999,
+      fromAt: "2026-10-01T00:00:00Z",
+      toAt: "2026-10-11T00:00:00Z",
+      sparkline: [100, 2500, 250000, 1000000],
+      checkpoints: { "24h": 2500, "72h": null, "7d": 250000, "30d": null },
+    }],
+    30: [{
+      postId: "p13-post",
+      competitor: "Janet",
+      platform: "tiktok",
+      thumbnailUrl: null,
+      postUrl: "https://www.tiktok.com/@janet/video/9001",
+      metric: "likes",
+      from: 100,
+      to: 1000000,
+      absolute: 999900,
+      percent: 9999,
+      fromAt: "2026-10-01T00:00:00Z",
+      toAt: "2026-10-11T00:00:00Z",
+      sparkline: [100, 2500, 250000, 1000000],
+      checkpoints: { "24h": 2500, "72h": null, "7d": 250000, "30d": null },
+    }],
+  },
+  postsWithHistory: 1,
+  measuredSince: "2026-10-01T00:00:00Z",
+  updatedAt: "2026-11-10T00:00:00Z",
+};
+
+export const P13_DASHBOARD_RESPONSE = {
+  videosAnalyzed: 12,
+  mustFixRate: "8.0%",
+  avgQcScore: "75%",
+  calibrationMape: "--",
+  presenters: [{ name: "Janet", count: 4 }],
+  asOf: "2026-11-09T20:00:00Z",
+  recentReports: [],
+  leaderboard: {
+    metric: "followers",
+    metricLabel: "Followers",
+    platform: "all",
+    total: 3,
+    accounts: 3,
+    rows: [
+      {
+        account: "Janet", platform: "tiktok", platformLabel: "TikTok", isOwn: false,
+        reels: 4, reels30d: 4, medianViews: 12500, avgViews: 15000, medianLikes: 900, avgLikes: 1000,
+        avgComments: 12, avgShares: 3, totalSaves: null, engagementPerView: 0.0676,
+        engagementPerFollower: null, followers: 50000, followersPrevious: 45000, followerGrowth: 5000,
+        postsPerWeek: 0.93, observedDays: 30,
+        topReels: [{ url: "https://www.tiktok.com/@janet/video/9001", views: 30000, caption: "Top" }],
+      },
+      {
+        account: "Kiki beauty", platform: "instagram", platformLabel: "Instagram", isOwn: false,
+        reels: 3, reels30d: 3, medianViews: 8000, avgViews: 9000, medianLikes: 300, avgLikes: 320,
+        avgComments: 5, avgShares: null, totalSaves: null, engagementPerView: 0.0361,
+        engagementPerFollower: 0.004, followers: 80000, followersPrevious: 80000, followerGrowth: 0,
+        postsPerWeek: 0.7, observedDays: 30,
+        topReels: [{ url: "https://www.instagram.com/p/abc/", views: 12000, caption: "Best" }],
+      },
+      {
+        account: "Cosmetics.lk", platform: "facebook", platformLabel: "Facebook", isOwn: true,
+        reels: 2, reels30d: 2, medianViews: null, avgViews: null, medianLikes: null, avgLikes: null,
+        avgComments: null, avgShares: null, totalSaves: null, engagementPerView: null,
+        engagementPerFollower: null, followers: 12000, followersPrevious: null, followerGrowth: null,
+        postsPerWeek: 0.47, observedDays: 30,
+        topReels: [],
+      },
+    ],
+  },
+};

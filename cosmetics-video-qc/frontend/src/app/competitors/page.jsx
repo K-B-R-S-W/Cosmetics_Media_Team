@@ -77,6 +77,8 @@ export default function CompetitorIntelligencePage() {
   const [youtube, setYoutube] = useState({ rows: 0, token: false, dataApiKey: false });
   // P7: the organic media tile / Details button opens this post popup.
   const [detailsPost, setDetailsPost] = useState(null);
+  // P13: which posts are on the growth watchlist (ids only; the API is the source of truth).
+  const [trackedPostIds, setTrackedPostIds] = useState(() => new Set());
   // P6 STEP 2g: the organic tab reuses the ONE shared competitor picker.
   const [organicSelection, setOrganicSelection] = useState(allSelection());
   const [posts, setPosts] = useState([]);
@@ -134,6 +136,41 @@ export default function CompetitorIntelligencePage() {
       ads: group.count,
     })),
   ), [checkOptions, displayPosts]);
+  // P13: the "Track growth" toggle writes ONE watchlist row; it never scans.
+  const toggleTrackedPost = async (post) => {
+    const postId = String(post?.id || "");
+    if (!postId) return;
+    const wasTracked = trackedPostIds.has(postId);
+    setTrackedPostIds((previous) => {
+      const next = new Set(previous);
+      if (wasTracked) next.delete(postId);
+      else next.add(postId);
+      return next;
+    });
+    try {
+      const response = await fetch("/api/competitors/posts/watch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId, track: !wasTracked }),
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || "Could not update the watchlist");
+      setTrackedPostIds((previous) => {
+        const next = new Set(previous);
+        if (json.tracked) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+    } catch (_) {
+      // Put the switch back where it was when the write failed.
+      setTrackedPostIds((previous) => {
+        const next = new Set(previous);
+        if (wasTracked) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+    }
+  };
   const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
   // P10: one section per competitor (A-Z, case/whitespace merged), newest first inside,
   // exactly like the Ad Intelligence groups.
@@ -615,7 +652,14 @@ export default function CompetitorIntelligencePage() {
                     label="posts"
                     noun="post"
                     plural="posts"
-                    renderItem={(post) => <OrganicPostCard post={post} onOpen={() => setDetailsPost(post)} />}
+                    renderItem={(post) => (
+                      <OrganicPostCard
+                        post={post}
+                        onOpen={() => setDetailsPost(post)}
+                        tracked={trackedPostIds.has(String(post.id))}
+                        onToggleTrack={() => toggleTrackedPost(post)}
+                      />
+                    )}
                   />
                 </div>
               ))}
