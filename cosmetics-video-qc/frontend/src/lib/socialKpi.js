@@ -1,0 +1,284 @@
+/**
+ * P14 — the Social KPI view: monthly numbers for the deck.
+ *
+ * Two sources, never mixed silently:
+ *   * SCRAPED (public) — month-end followers/subscribers from `competitor_profile_snapshots`
+ *     and post counts/views from `competitor_posts`;
+ *   * IMPORTED (CSV) — the private numbers no scraper can see, stored in
+ *     `kpi_manual_metrics` by the uploader.
+ *
+ * The posting maths is NOT repeated here: cadence, format mix and boost candidates all go
+ * through `lib/leaderboard.js` (`summariseGroup`, `median`, `mean`, `knownCount`), which is
+ * the same code the talent board uses.
+ */
+
+import { PLATFORMS, PLATFORM_LABELS, knownCount, mean, median, round, summariseGroup } from "./leaderboard.js";
+
+export const SNAPSHOT_METRICS = {
+  facebook: "followers",
+  instagram: "followers",
+  tiktok: "followers",
+  youtube: "subscribers",
+};
+
+export const IMPORTED_METRICS = [
+  "views",
+  "reach",
+  "viewers",
+  "content_interactions",
+  "link_clicks",
+  "profile_visits",
+  "follows",
+  "ad_spend",
+  "messaging_conversations",
+  "ad_reach",
+];
+
+/** "2026-11" -> "November 2026". */
+export function monthLabel(month) {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ""))) return "--";
+  const [year, index] = month.split("-").map(Number);
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${names[index - 1]} ${year}`;
+}
+
+/** The month key of a timestamp ("2026-11-09T10:00Z" -> "2026-11"). */
+export function monthOf(value) {
+  const raw = String(value || "");
+  const match = raw.match(/^(\d{4})-(\d{2})/);
+  return match ? `${match[1]}-${match[2]}` : null;
+}
+
+/** The month before a key ("2026-01" -> "2025-12"). */
+export function previousMonth(month) {
+  const match = String(month || "").match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const index = Number(match[2]);
+  return index === 1 ? `${year - 1}-12` : `${year}-${String(index - 1).padStart(2, "0")}`;
+}
+
+/** Every month between two keys, inclusive, oldest first. */
+export function monthRange(from, to) {
+  const out = [];
+  let cursor = from;
+  let guard = 0;
+  while (cursor && cursor <= to && guard < 240) {
+    out.push(cursor);
+    const [year, index] = cursor.split("-").map(Number);
+    cursor = index === 12 ? `${year + 1}-01` : `${year}-${String(index + 1).padStart(2, "0")}`;
+    guard += 1;
+  }
+  return out;
+}
+
+/**
+ * The MONTH-END reading per platform: the newest snapshot of each month, in number
+ * order. A snapshot without that number is skipped (so the value is the last KNOWN one
+ * inside the month, never a 0).
+ */
+export function monthEndSeries(snapshots = [], field = "followers") {
+  const byMonth = new Map();
+  for (const row of snapshots || []) {
+    const month = monthOf(row.captured_at ?? row.capturedAt);
+    const value = knownCount(row[field]);
+    if (!month || value === null) continue;
+    const time = new Date(row.captured_at ?? row.capturedAt).getTime();
+    if (Number.isNaN(time)) continue;
+    const current = byMonth.get(month);
+    if (!current || time > current.time) byMonth.set(month, { month, value, time, capturedAt: row.captured_at ?? row.capturedAt });
+  }
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** Change of each month-end value against the previous month (null for the first one). */
+export function monthEndWithChange(snapshots = [], field = "followers") {
+  const series = monthEndSeries(snapshots, field);
+  return series.map((entry, index) => {
+    const previous = index > 0 ? series[index - 1].value : null;
+    const change = previous === null ? null : entry.value - previous;
+    return {
+      ...entry,
+      previous,
+      change,
+      percent: previous ? change / previous : null,
+    };
+  });
+}
+
+/**
+ * Forecast vs Actual per account for one month/metric: the scraped month-end actual and the
+ * user's typed target, with the gap and the % achieved (null when the target is missing).
+ */
+export function forecastVsActual({ account, platform, month, actual, target }) {
+  const actualValue = knownCount(actual);
+  const targetValue = knownCount(target);
+  return {
+    account,
+    platform,
+    platformLabel: PLATFORM_LABELS[platform] || platform,
+    month,
+    actual: actualValue,
+    target: targetValue,
+    gap: actualValue !== null && targetValue !== null ? actualValue - targetValue : null,
+    achieved: actualValue !== null && targetValue ? actualValue / targetValue : null,
+  };
+}
+
+/**
+ * Posting cadence for one account+platform in a month: posts per week against the target
+ * range (default 4-5, from the action plan) and the format mix.
+ */
+export function cadenceFor(posts = [], { month, now = Date.now(), targetPerWeek = 5, minimumPerWeek = 4 } = {}) {
+  const inMonth = (posts || []).filter((post) => monthOf(post.posted_at || post.post_date) === month);
+  const summary = summariseGroup(inMonth, { now, windowDays: 31 });
+  const mix = { reel: 0, carousel: 0, photo: 0, other: 0 };
+  for (const post of inMonth) {
+    const type = String(post.media_type || "").toLowerCase();
+    if (["reel", "video", "short", "stream"].includes(type)) mix.reel += 1;
+    else if (type === "carousel" || type === "slideshow" || type === "album") mix.carousel += 1;
+    else if (["image", "photo", "picture"].includes(type)) mix.photo += 1;
+    else mix.other += 1;
+  }
+  // Weeks in the month = posts per week over roughly 4.3 weeks, matching the deck's cadence.
+  const weeks = 30 / 7;
+  const perWeek = inMonth.length ? round(inMonth.length / weeks, 1) : 0;
+  return {
+    month,
+    posts: inMonth.length,
+    perWeek,
+    targetPerWeek,
+    minimumPerWeek,
+    onTarget: perWeek >= minimumPerWeek,
+    mix,
+    views: summary.avgViews,
+  };
+}
+
+/**
+ * Boost candidates: the strongest posts of the month, ranked by engagement.
+ *
+ * Engagement is likes + comments + shares (the parts that exist), and posts with no views
+ * are still ranked by interactions — a boost decision does not need a view count.
+ */
+export function boostCandidates(posts = [], { month, limit = 5 } = {}) {
+  return (posts || [])
+    .filter((post) => monthOf(post.posted_at || post.post_date) === month)
+    .map((post) => {
+      const likes = knownCount(post.likes);
+      const comments = knownCount(post.comments);
+      const shares = knownCount(post.shares);
+      const views = knownCount(post.views);
+      const known = [likes, comments, shares].filter((value) => value !== null);
+      const interactions = known.length ? known.reduce((total, value) => total + value, 0) : null;
+      return {
+        postId: post.id ?? null,
+        account: post.competitor_name,
+        platform: post.platform,
+        url: post.post_url,
+        caption: post.caption || null,
+        mediaType: post.media_type || null,
+        views,
+        likes,
+        comments,
+        shares,
+        interactions,
+        perView: views && interactions !== null ? interactions / views : null,
+      };
+    })
+    .sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1) || (b.perView ?? -1) - (a.perView ?? -1))
+    .slice(0, limit);
+}
+
+/** Imported rows grouped per account/platform/metric, newest period first. */
+export function importedByAccount(rows = []) {
+  const map = new Map();
+  for (const row of rows || []) {
+    const key = `${row.account}::${row.platform}`;
+    if (!map.has(key)) map.set(key, { account: row.account, platform: row.platform, metrics: new Map() });
+    const entry = map.get(key);
+    const metricRows = entry.metrics.get(row.metric) || [];
+    metricRows.push(row);
+    entry.metrics.set(row.metric, metricRows);
+  }
+  for (const entry of map.values()) {
+    for (const [metric, list] of entry.metrics) {
+      entry.metrics.set(metric, [...list].sort((a, b) => String(b.period_start).localeCompare(String(a.period_start))));
+    }
+  }
+  return [...map.values()];
+}
+
+/**
+ * The whole view model: one row per account+platform with its month-end series, the
+ * imported metrics, the cadence and the boost candidates.
+ */
+export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5 } = {}) {
+  const rows = [];
+  for (const account of accounts) {
+    for (const platform of PLATFORMS) {
+      const field = SNAPSHOT_METRICS[platform];
+      const accountSnapshots = (snapshots || []).filter(
+        (row) => String(row.competitor_name || row.account || "").toLowerCase() === String(account.name).toLowerCase()
+          && String(row.platform || "").toLowerCase() === platform,
+      );
+      const accountPosts = (posts || []).filter(
+        (row) => String(row.competitor_name || "").toLowerCase() === String(account.name).toLowerCase()
+          && String(row.platform || "").toLowerCase() === platform,
+      );
+      const series = monthEndWithChange(accountSnapshots, field);
+      const endOfMonth = series.find((entry) => entry.month === month) || null;
+      const target = (targets || []).find(
+        (row) => String(row.account).toLowerCase() === String(account.name).toLowerCase()
+          && row.platform === platform
+          && monthOf(row.month) === month,
+      );
+      const importedRows = (imported || []).filter(
+        (row) => String(row.account || "").toLowerCase() === String(account.name).toLowerCase()
+          && String(row.platform || "").toLowerCase() === platform,
+      );
+      // A platform the account is not on would otherwise add eleven empty rows to the page.
+      const hasAnything = series.length || accountPosts.length || importedRows.length || target;
+      if (!hasAnything) continue;
+      rows.push({
+        account: account.name,
+        isOwn: Boolean(account.isOwn),
+        platform,
+        platformLabel: PLATFORM_LABELS[platform],
+        metric: field,
+        series,
+        monthEnd: endOfMonth,
+        monthEndValue: endOfMonth?.value ?? null,
+        change: endOfMonth?.change ?? null,
+        changePercent: endOfMonth?.percent ?? null,
+        label: "Scraped (public)",
+        imported: importedByAccount(importedRows),
+        target: forecastVsActual({
+          account: account.name,
+          platform,
+          month,
+          actual: endOfMonth?.value ?? null,
+          target: target?.target ?? null,
+        }),
+        cadence: cadenceFor(accountPosts, { month, targetPerWeek }),
+        boostCandidates: boostCandidates(accountPosts, { month }),
+      });
+    }
+  }
+  return rows;
+}
+
+/** Aggregate helpers reused by the UI, so it never recomputes a median itself. */
+export const socialKpiMath = { median, mean, round };
+
+/** The staggered months the deck compares: the last N months ending at `month`. */
+export function recentMonths(month, count = 3) {
+  const out = [];
+  let cursor = month;
+  for (let index = 0; index < count; index += 1) {
+    if (!/^\d{4}-\d{2}$/.test(String(cursor || ""))) break;
+    out.unshift(cursor);
+    cursor = previousMonth(cursor);
+  }
+  return out;
+}
