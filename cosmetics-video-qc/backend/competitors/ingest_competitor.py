@@ -367,7 +367,7 @@ def _record_classifier_usage(usage: dict) -> None:
         from agents.base import resolve_model
         from worker.cost_router import CostRouter
 
-        model = resolve_model(None)
+        model = resolve_model("classify")
         input_tokens = int(usage.get("input_tokens") or 0)
         output_tokens = int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0)
         cost = CostRouter(persist=False).calculate_cost(

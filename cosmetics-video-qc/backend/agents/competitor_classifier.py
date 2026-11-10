@@ -58,7 +58,9 @@ def classify_post_caption_full(caption: str | None, usage_out: dict | None = Non
 
     try:
         prompt = _PROMPT.format(caption=cleaned_caption)
-        result = call_gemini(prompt, timeout_ms=CLASSIFIER_TIMEOUT_MS, usage_out=usage_out)
+        result = call_gemini(
+            prompt, stage="classify", timeout_ms=CLASSIFIER_TIMEOUT_MS, usage_out=usage_out,
+        )
 
         if isinstance(result, dict):
             ctype = str(result.get("content_type") or result.get("category") or "").strip().lower()

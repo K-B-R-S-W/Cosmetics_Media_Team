@@ -48,6 +48,14 @@ STAGE_MODEL_ENV = {
     "narrative": "GEMINI_MODEL_NARRATIVE",
     # P5 TEXT Part 2: the on-screen text (OCR) sensor.
     "ocr": "GEMINI_MODEL_OCR",
+    # P18: the competitor caption classifier only. It is latency-sensitive (12 s
+    # ceiling) and tiny, so it defaults to a fast model instead of GEMINI_MODEL.
+    "classify": "GEMINI_MODEL_CLASSIFY",
+}
+
+# Stages whose default differs from GEMINI_MODEL (video analysis is untouched).
+STAGE_MODEL_DEFAULT = {
+    "classify": "gemini-3.7-flash",
 }
 
 MAX_ATTEMPTS = 3  # one key: three tries total, never a second account
@@ -178,7 +186,7 @@ def prompt_version(prompt: str) -> str:
 
 
 def resolve_model(stage: str | None = None) -> str:
-    """Model for a stage: GEMINI_MODEL_<STAGE> chain -> GEMINI_MODEL -> default."""
+    """Model for a stage: GEMINI_MODEL_<STAGE> -> stage default -> GEMINI_MODEL -> default."""
     if stage:
         env_names = STAGE_MODEL_ENV.get(stage)
         if isinstance(env_names, str):
@@ -187,6 +195,8 @@ def resolve_model(stage: str | None = None) -> str:
             override = (os.getenv(env_name) or "").strip()
             if override:
                 return override
+        if STAGE_MODEL_DEFAULT.get(stage):
+            return STAGE_MODEL_DEFAULT[stage]
     return (os.getenv("GEMINI_MODEL") or "").strip() or DEFAULT_MODEL
 
 
