@@ -276,7 +276,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                       color: isActive ? "#10b981" : "#9ca3af",
                       border: `1px solid ${isActive ? "rgba(16,185,129,0.35)" : "rgba(107,114,128,0.35)"}`,
                     }}>
-                      {isActive ? "Active" : "Stopped"}
+                      {isActive ? "Active" : "Ended"}
                     </span>
                     {running && (
                       <span style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-secondary)" }}>

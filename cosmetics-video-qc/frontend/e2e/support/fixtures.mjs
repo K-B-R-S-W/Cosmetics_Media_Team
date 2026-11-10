@@ -1221,3 +1221,71 @@ export const P9_REEL_POSTS_RESPONSE = {
   scan: { runId: "scan-p9", status: "completed", startedAt: "2026-11-09T08:00:00Z", finishedAt: "2026-11-09T08:05:00Z", error: null, results: [] },
   posts: P9_REEL_POSTS,
 };
+
+// --------------------------------------------------------------------- P11 ---
+// One competitor, five ads across the four status cases, already carrying the EFFECTIVE
+// status the route computes (isActive), its basis, the stored flag and the counts.
+
+export const P11_STATUS_ADS = [
+  {
+    ...GOOGLE_ADS[0], id: "p11-google-today", competitor: "Janet", platform: "google",
+    source: "google_ads_transparency", adArchiveId: "CR10000000000000011001",
+    headline: "Google ad shown today", isActive: true, storedIsActive: true,
+    lastShown: "2026-11-09", referenceDate: "2026-11-09",
+    statusBasis: "last shown 2026-11-09 (within 1 day of the capture)",
+    statusSortDate: "2026-11-09",
+  },
+  {
+    ...GOOGLE_ADS[0], id: "p11-google-sep", competitor: "Janet", platform: "google",
+    source: "google_ads_transparency", adArchiveId: "CR10000000000000011002",
+    headline: "Google ad last shown in September", isActive: false, storedIsActive: true,
+    lastShown: "2026-09-22", referenceDate: "2026-11-09",
+    statusBasis: "last shown 2026-09-22, before the capture on 2026-11-09",
+    statusSortDate: "2026-09-22",
+  },
+  {
+    ...ADS[0], id: "p11-meta-ended", competitor: "Janet", platform: "meta",
+    adArchiveId: "9101", adText: "Meta ad that has ended.", isActive: false, storedIsActive: true,
+    endDate: "2026-10-01", referenceDate: "2026-11-09",
+    statusBasis: "ended 2026-10-01, before the capture on 2026-11-09", statusSortDate: "2026-10-01",
+  },
+  {
+    ...ADS[1], id: "p11-meta-active", competitor: "Janet", platform: "meta",
+    adArchiveId: "9102", adText: "Meta ad still running.", isActive: true, storedIsActive: null,
+    referenceDate: "2026-11-09", statusBasis: "no end date reported", statusSortDate: "",
+  },
+  {
+    ...P51_TIKTOK_ADS[0], id: "p11-tiktok", competitor: "Janet",
+    adArchiveId: "7599993209763168003", isActive: true, storedIsActive: true,
+    referenceDate: "2026-11-09", statusBasis: "TikTok does not report an end date", statusSortDate: "",
+  },
+];
+
+const p11Counts = {
+  active: P11_STATUS_ADS.filter((ad) => ad.isActive).length,
+  inactive: P11_STATUS_ADS.filter((ad) => !ad.isActive).length,
+  total: P11_STATUS_ADS.length,
+};
+
+const p11Body = (status) => {
+  const wanted = status === "inactive"
+    ? P11_STATUS_ADS.filter((ad) => !ad.isActive).sort((a, b) => String(b.statusSortDate).localeCompare(String(a.statusSortDate)))
+    : P11_STATUS_ADS.filter((ad) => ad.isActive);
+  const ads = status === "all" ? P11_STATUS_ADS : wanted;
+  return {
+    totalAds: ads.length,
+    totalStored: P11_STATUS_ADS.length,
+    counts: p11Counts,
+    status,
+    // 20:30Z is already 10 Nov in Colombo, so the capture date the badges use is 10 Nov.
+    statusAsOf: "2026-11-10T02:00:00+05:30",
+    olderCaptureExcluded: 0,
+    platforms: [...new Set(ads.map((ad) => ad.platform))].sort(),
+    competitorCounts: [{ competitor: "Janet", sources: [] }],
+    ads,
+  };
+};
+
+/** A fake /api/competitors/ads/: honours ?status= and ?platform= like the real route. */
+export const P11_STATUS_RESPONSE = p11Body("active");
+export const p11StatusBody = p11Body;

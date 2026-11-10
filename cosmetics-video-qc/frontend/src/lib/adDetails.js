@@ -322,7 +322,10 @@ export function buildAdDetails(rawJson = {}, ad = {}) {
     // an end date. "End" is shown for an inactive ad only.
     { label: isActive ? "Last shown" : "End", value: text(ad.endDate || raw.endDateFormatted) },
     { label: "Running", value: number(ad.daysRunning) === null ? "" : `${ad.daysRunning} days` },
-    { label: "Status", value: isActive ? "active" : "stopped" },
+    // P11: say what the status rests on, and keep the stored flag for anyone comparing.
+    { label: "Status", value: isActive ? "active" : "ended" },
+    { label: "Status basis", value: text(ad.statusBasis) },
+    { label: "Stored is_active", value: ad.storedIsActive === null || ad.storedIsActive === undefined ? "" : String(ad.storedIsActive) },
   ];
 
   const where = [

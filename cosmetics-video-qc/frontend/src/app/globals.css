@@ -90,6 +90,9 @@ body {
 .app-container {
   display: flex;
   min-height: 100vh;
+  /* P10: the sidebar is fixed and 260px wide, so in a narrower window the page column
+     starts below it instead of hiding behind it. No effect at desktop widths. */
+  flex-wrap: wrap;
 }
 
 .sidebar {
@@ -107,8 +110,65 @@ body {
 .main-content {
   margin-left: 260px;
   flex: 1;
+  /* P10: a flex child defaults to min-width:auto, so one wide child (the ad rail) used to
+     stretch the whole page and push the rail controls off-screen. */
+  min-width: 0;
   padding: 32px 48px;
   max-width: 1440px;
+}
+
+/* P10: at phone widths the fixed 260px sidebar would cover most of a 390px screen, so it
+   becomes a normal block above the page instead of an overlay. Desktop is unchanged. */
+@media (max-width: 900px) {
+  .sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .main-content {
+    margin-left: 0;
+    padding: 20px 16px;
+    width: 100%;
+  }
+  /* Four stat cards in one row are unreadable on a phone: stack them. */
+  .ad-stats-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+/* P10: the organic "Open on <platform>" label never wraps; on a narrow card it clips
+   with an ellipsis instead of pushing the row. */
+.post-open-full {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1200px) {
+  .post-open-full { max-width: none; }
+}
+
+/* P10: a horizontal rail keeps native scrolling but shows a slim, draggable scrollbar
+   (Firefox scrollbar-width, WebKit thumb) so mouse users are not stuck with the arrows. */
+.rail-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.rail-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+.rail-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+}
+.rail-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 999px;
+}
+.rail-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.7);
 }
 
 /* Nav Item */
@@ -314,3 +374,12 @@ button:active:not(:disabled), .interactive-btn:active:not(:disabled) {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
 }
 
+
+/* P11: the status badge (and its last-shown date) never wraps out of the card. */
+[data-testid="ad-status-badge"] {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -8,6 +8,7 @@ import {
   sourceKey,
 } from "@/lib/adVisibility";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
+import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -95,13 +96,14 @@ export async function GET(request) {
 
     const supabase = getServerSupabase();
 
+    // P11: the stored is_active column is never false for Google/TikTok (the scrapers write
+    // True), so it cannot filter. Only the platform and competitor filters reach SQL; the
+    // effective status is derived per row from the platform's own dates below.
     const applyFilters = (builder) => {
       let filtered = builder;
       if (platform !== "all") {
         filtered = filtered.eq("platform", ["meta", "facebook", "instagram"].includes(platform) ? "meta" : platform);
       }
-      if (status === "active") filtered = filtered.eq("is_active", true);
-      else if (status === "inactive") filtered = filtered.eq("is_active", false);
       if (competitor && competitor.trim()) filtered = filtered.ilike("competitor_name", `%${competitor.trim()}%`);
       return filtered;
     };
@@ -112,7 +114,7 @@ export async function GET(request) {
     if (countResult.error) throw new Error(`Failed to count competitor ads: ${countResult.error.message}`);
 
     // P9 STEP 1: latest capture PER SOURCE, not per competitor name.
-    const { visible: visibleRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
+    const { visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
 
     const previewUrls = new Map();
     const presignPreview = async (key) => {
@@ -139,6 +141,13 @@ export async function GET(request) {
       const capture = captureByAd.get(String(r.id))
         || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`)
         || null;
+      // P11: the real status comes from the platform's own dates, judged against the newest
+      // capture of THIS ad's source. The stored row is only read, never changed.
+      const referenceDate = referenceDateFor(
+        r,
+        capture || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`),
+      );
+      const effective = effectiveAdStatus(r, referenceDate);
       // P4.2 STEP 2: the preview is decided once, by kind, so a video never becomes an
       // <img> src. The cached poster (our storage) is preferred over the live Meta URL.
       const previewCacheUrl = await presignPreview((r.metrics || {}).preview_cache_key || null);
@@ -208,7 +217,12 @@ export async function GET(request) {
         adFormat: r.ad_format || null,
         ctaText: r.cta_text || null,
         publisherPlatforms: r.publisher_platforms || [],
-        isActive: r.is_active !== false,
+        // P11: the EFFECTIVE value everywhere the UI reads it.
+        isActive: effective.isActive,
+        statusBasis: effective.basis,
+        storedIsActive: r.is_active ?? null,
+        referenceDate,
+        statusSortDate: statusSortDate(r),
         startDate: r.start_date || null,
         endDate: r.end_date || null,
         daysRunning,
@@ -253,7 +267,9 @@ export async function GET(request) {
             adFormat: r.ad_format,
             ctaText: r.cta_text,
             publisherPlatforms: r.publisher_platforms || [],
-            isActive: r.is_active !== false,
+            isActive: effective.isActive,
+            statusBasis: effective.basis,
+            storedIsActive: r.is_active ?? null,
             startDate: r.start_date,
             endDate: r.end_date,
             daysRunning,
@@ -266,17 +282,43 @@ export async function GET(request) {
       };
     }));
 
+    // P11: counts are computed BEFORE the status filter (platform + competitor filters still
+    // apply), so the two tabs can print their numbers in one request.
+    const activeAds = ads.filter((ad) => ad.isActive);
+    const inactiveAds = ads.filter((ad) => !ad.isActive);
+    const counts = { active: activeAds.length, inactive: inactiveAds.length, total: ads.length };
+    // P11: a row that fell out of its source's newest capture may have been cut by the
+    // ads-per-competitor limit, not ended, so it is never pulled into the Historical tab.
+    const olderCaptureExcluded = excludedRows.length;
+
+    const shownAds = status === "active"
+      ? activeAds
+      : (status === "inactive"
+        ? [...inactiveAds].sort((a, b) => String(b.statusSortDate || "").localeCompare(String(a.statusSortDate || "")))
+        : ads);
+
+    // The most recent capture the status was judged against, in Sri Lanka time.
+    const statusAsOf = [...latestByGroup.values()]
+      .map((entry) => entry.capturedAt)
+      .filter(Boolean)
+      .sort()
+      .pop() || null;
+
     return NextResponse.json({
       // The badge counts what is actually shown (each source's latest capture).
-      totalAds: ads.length,
+      totalAds: shownAds.length,
+      counts,
+      status,
+      statusAsOf,
+      olderCaptureExcluded,
       totalStored: countResult.count || 0,
-      platforms: [...new Set(ads.map((ad) => ad.platform))].sort(),
+      platforms: [...new Set(shownAds.map((ad) => ad.platform))].sort(),
       // P9 STEP 1: "Meta 4 · TikTok 3 · Google 2" next to the competitor name.
-      competitorCounts: [...new Set(ads.map((ad) => ad.competitor))].sort().map((name) => ({
+      competitorCounts: [...new Set(shownAds.map((ad) => ad.competitor))].sort().map((name) => ({
         competitor: name,
-        sources: perSourceCounts(ads.filter((ad) => ad.competitor === name)),
+        sources: perSourceCounts(shownAds.filter((ad) => ad.competitor === name)),
       })),
-      ads,
+      ads: shownAds,
     });
   } catch (err) {
     return NextResponse.json(
