@@ -27,22 +27,22 @@ function fakeStorage(initial = {}) {
   };
 }
 
-test("the default is 2 and the cap is 10", () => {
+test("the default is 2 and the cap is 30", () => {
   assert.equal(DEFAULT_ADS_PER_COMPETITOR, 2);
   assert.equal(MIN_ADS_PER_COMPETITOR, 1);
-  assert.equal(MAX_ADS_PER_COMPETITOR, 10);
+  assert.equal(MAX_ADS_PER_COMPETITOR, 30);
 });
 
-test("the route accepts only a whole number from 1 to 10", () => {
-  for (const value of [1, 2, 5, 10]) assert.equal(isAdsPerCompetitorValid(value), true, `${value}`);
-  for (const value of [0, 11, -1, 2.5, "2", null, undefined, true]) {
+test("the route accepts only a whole number from 1 to 30", () => {
+  for (const value of [1, 2, 5, 30]) assert.equal(isAdsPerCompetitorValid(value), true, `${value}`);
+  for (const value of [0, 31, -1, 2.5, "2", null, undefined, true]) {
     assert.equal(isAdsPerCompetitorValid(value), false, `${value} must be rejected`);
   }
 });
 
 test("the stepper clamps instead of going out of range", () => {
   assert.equal(stepAdsPerCompetitor(2, 1), 3);
-  assert.equal(stepAdsPerCompetitor(10, 1), 10);
+  assert.equal(stepAdsPerCompetitor(30, 1), 30);
   assert.equal(stepAdsPerCompetitor(1, -1), 1);
   assert.equal(stepAdsPerCompetitor("junk", 1), 3, "an unreadable value falls back to the default");
 });
@@ -50,8 +50,9 @@ test("the stepper clamps instead of going out of range", () => {
 test("the estimate is competitors x max(10, N)", () => {
   assert.equal(itemsPerPlatform(2), 10);
   assert.equal(itemsPerPlatform(10), 10);
+  assert.equal(itemsPerPlatform(30), 30);
   assert.equal(estimatedItems(5, 2), 50);
-  assert.equal(estimatedItems(5, 12), 50, "N above the cap never inflates the request");
+  assert.equal(estimatedItems(5, 31), 50, "N above the cap falls back to the default, never inflates the request");
   assert.equal(estimatedItems(0, 2), 0);
   assert.ok(estimatedCostUsd(5, 2) > 0);
   assert.equal(formatEstimate(0), "$0.000");
@@ -72,10 +73,11 @@ test("the remembered choice survives and a blocked storage never throws", () => 
 });
 
 test("the popup's two lines name the count and the estimate", () => {
-  const lines = runEstimateLines(3, 2);
-  assert.equal(lines.items, 30);
-  assert.match(lines.itemsLabel, /3 competitor\(s\) x max\(10, 2\) = 30 Apify items/);
-  assert.match(lines.costLabel, /^Estimated cost \$/);
+  const lines = runEstimateLines(3, 30);
+  assert.equal(lines.items, 90);
+  assert.match(lines.itemsLabel, /3 competitor\(s\) x max\(10, 30\) = 90 Apify items/);
+  assert.match(lines.costLabel, /^Estimated ads cost \$/);
+  assert.match(lines.costLabel, /profile snapshots are charged per brand on top/);
   assert.equal(parseAdsPerCompetitor("4"), 4);
   assert.equal(parseAdsPerCompetitor("41"), 2);
 });

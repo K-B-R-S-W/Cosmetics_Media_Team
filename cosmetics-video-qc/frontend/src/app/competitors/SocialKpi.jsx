@@ -5,7 +5,9 @@ import { BarChart3, RefreshCw, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, monthLabel } from "@/lib/socialKpi";
+import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
 import ForecastBars from "../components/ForecastBars";
+import AdminKeyField from "./AdminKeyField";
 import KpiImportDialog from "./KpiImportDialog";
 
 /**
@@ -26,7 +28,7 @@ function monthShort(label) {
   return String(label || "").split(" ")[0].slice(0, 3);
 }
 
-export default function SocialKpi({ accounts = [], adminKey = "" }) {
+export default function SocialKpi({ accounts = [] }) {
   const [data, setData] = useState({ rows: [], months: [], month: null, targetPerWeek: 5 });
   const [month, setMonth] = useState(null);
   const [targetWeek, setTargetWeek] = useState(5);
@@ -36,6 +38,9 @@ export default function SocialKpi({ accounts = [], adminKey = "" }) {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  // P17: React state only. Never localStorage, cookies or the URL.
+  const [adminKey, setAdminKey] = useState("");
+  const [keyHint, setKeyHint] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,23 +97,37 @@ export default function SocialKpi({ accounts = [], adminKey = "" }) {
   );
 
   const saveTarget = async (row) => {
+    if (!adminKey) {
+      setKeyHint("Enter the admin key to edit targets.");
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch("/api/competitors/kpi/targets", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(adminKey ? { "x-admin-key": adminKey } : {}) },
+        headers: withAdminKey({ "Content-Type": "application/json" }, adminKey),
         body: JSON.stringify({ account: row.account, platform: row.platform, metric: row.metric, month: activeMonth, target: draft }),
       });
-      const json = await response.json();
-      if (!response.ok) throw new Error(json.error || "Could not save the target");
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(adminKeyErrorMessage(response.status, json));
       setEditing(null);
       setDraft("");
+      setKeyHint(null);
       await load();
     } catch (saveError) {
       setError(saveError.message);
     } finally {
       setSaving(false);
     }
+  };
+
+  const openImport = () => {
+    if (!adminKey) {
+      setKeyHint("Enter the admin key to import CSVs.");
+      return;
+    }
+    setKeyHint(null);
+    setImportOpen(true);
   };
 
   return (
@@ -132,7 +151,7 @@ export default function SocialKpi({ accounts = [], adminKey = "" }) {
             Target/week
             <input type="number" min="1" max="14" value={targetWeek} onChange={(event) => setTargetWeek(Number(event.target.value) || 5)} data-testid="kpi-cadence-target" style={{ width: "58px", background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "6px", padding: "4px 6px", fontSize: "11px" }} />
           </label>
-          <button type="button" onClick={() => setImportOpen(true)} data-testid="kpi-import-open" style={{ fontSize: "11px", fontWeight: "700", padding: "5px 10px", borderRadius: "7px", cursor: "pointer", background: "rgba(244,63,94,0.14)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", display: "inline-flex", alignItems: "center", gap: "5px" }}>
+          <button type="button" onClick={openImport} data-testid="kpi-import-open" style={{ fontSize: "11px", fontWeight: "700", padding: "5px 10px", borderRadius: "7px", cursor: "pointer", background: "rgba(244,63,94,0.14)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", display: "inline-flex", alignItems: "center", gap: "5px" }}>
             <Upload size={12} /> Import CSV
           </button>
           <button type="button" onClick={load} disabled={loading} aria-label="Reload the KPIs" style={{ fontSize: "11px", padding: "5px 8px", borderRadius: "7px", cursor: "pointer", background: "transparent", border: "1px solid var(--border-subtle)", color: "var(--text-muted)" }}>
@@ -141,16 +160,32 @@ export default function SocialKpi({ accounts = [], adminKey = "" }) {
         </div>
       </div>
 
+      <div style={{ marginBottom: "10px" }}>
+        <AdminKeyField
+          unlocked={Boolean(adminKey)}
+          onUnlock={(key) => { setAdminKey(key); setKeyHint(null); setError(null); }}
+          onLock={() => { setAdminKey(""); setKeyHint(null); }}
+        />
+      </div>
+
       <p style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "14px" }}>
         Scraped (public) from the last profile snapshot of the month · Imported (CSV) from your export · no account login is used anywhere.
       </p>
+
+      {keyHint && (
+        <p data-testid="kpi-key-hint" style={{ fontSize: "11px", color: "#fbbf24", marginBottom: "10px" }}>{keyHint}</p>
+      )}
 
       {error && <p data-testid="kpi-error" style={{ fontSize: "11px", color: "#fca5a5", marginBottom: "12px" }}>{error}</p>}
 
       {rows.length === 0 ? (
         <div data-testid="kpi-empty" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
-          <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>No social KPIs for {monthLabel(activeMonth)}</p>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>Run a scan, or import an export with the button above.</p>
+          <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>
+            {data.ownAccounts === 0 ? "Add our brands in Settings > Our brands." : `No social KPIs for ${monthLabel(activeMonth)}`}
+          </p>
+          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+            {data.ownAccounts === 0 ? "The Social KPI view only lists our own brands." : "Run a scan, or import an export with the button above."}
+          </p>
         </div>
       ) : (
         <>
@@ -207,7 +242,15 @@ export default function SocialKpi({ accounts = [], adminKey = "" }) {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => { setEditing(`${row.account}-${row.platform}`); setDraft(row.target?.target === null || row.target?.target === undefined ? "" : String(row.target.target)); }}
+                          onClick={() => {
+                            if (!adminKey) {
+                              setKeyHint("Enter the admin key to edit targets.");
+                              return;
+                            }
+                            setKeyHint(null);
+                            setEditing(`${row.account}-${row.platform}`);
+                            setDraft(row.target?.target === null || row.target?.target === undefined ? "" : String(row.target.target));
+                          }}
                           data-testid="kpi-target-edit"
                           title="Type the Forecast target for this month"
                           style={{ fontSize: "11px", background: "transparent", border: "1px dashed var(--border-subtle)", borderRadius: "5px", padding: "2px 7px", color: row.target?.target ? "#fff" : "var(--text-muted)", cursor: "pointer" }}
