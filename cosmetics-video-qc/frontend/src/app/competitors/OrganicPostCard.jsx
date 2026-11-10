@@ -146,59 +146,65 @@ export default function OrganicPostCard({ post, onOpen }) {
             )}
           </div>
 
-          {/* Row 2: engagement on the left, the two actions on the right, same 28px height. */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", minWidth: 0 }}>
-            <div style={{ minWidth: 0, overflow: "hidden" }}>
-              {engagementLabel && (
-                <span
-                  data-testid="post-engagement"
-                  style={{
-                    display: "inline-block", color: "#34d399", fontWeight: "700", fontSize: "11px", whiteSpace: "nowrap",
-                    padding: "2px 7px", borderRadius: "999px",
-                    background: "rgba(52,211,153,0.10)", border: "1px solid rgba(52,211,153,0.3)",
-                  }}
-                >
-                  {engagementLabel}
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={onOpen}
-                data-testid="post-details-button"
+          {/* P12 row 2: the engagement pill alone on its line, so it can never truncate. */}
+          {engagementLabel && (
+            <div style={{ display: "flex", minWidth: 0 }}>
+              <span
+                data-testid="post-engagement"
+                title="(likes + comments + shares) / views. Instagram does not report shares, so its rate is a little lower."
                 style={{
-                  height: "28px", padding: "0 10px", borderRadius: "6px", cursor: "pointer",
-                  display: "inline-flex", alignItems: "center",
-                  background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
-                  color: "var(--text-secondary)", fontSize: "11px", fontWeight: "700",
-                  whiteSpace: "nowrap", flexShrink: 0,
+                  display: "inline-block", flexShrink: 0, whiteSpace: "nowrap",
+                  maxWidth: "none", overflow: "visible", textOverflow: "clip",
+                  color: "#34d399", fontWeight: "700", fontSize: "11px",
+                  padding: "2px 8px", borderRadius: "999px",
+                  background: "rgba(52,211,153,0.10)", border: "1px solid rgba(52,211,153,0.3)",
                 }}
               >
-                Details
-              </button>
-              {post.url && post.url !== "#" && (
-                <a
-                  href={post.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-testid="post-open-link"
-                  title={openLabel}
-                  style={{
-                    height: "28px", padding: "0 8px", borderRadius: "6px",
-                    border: "1px solid rgba(244,63,94,0.35)", background: "rgba(244,63,94,0.08)",
-                    color: "var(--accent-pink)", display: "inline-flex", alignItems: "center", gap: "4px",
-                    textDecoration: "none", fontSize: "11px", fontWeight: "700",
-                    whiteSpace: "nowrap", flexShrink: 0, overflow: "hidden",
-                  }}
-                >
-                  {/* P10: never wraps; it clips with an ellipsis when the row is tight. */}
-                  <span className="post-open-full">{openLabel}</span>
-                  <ExternalLink size={12} style={{ flexShrink: 0 }} />
-                </a>
-              )}
+                {engagementLabel}
+              </span>
             </div>
+          )}
+
+          {/* P12 row 3: both actions share a two-column grid, same 32px height, no wrap. */}
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={onOpen}
+              data-testid="post-details-button"
+              style={{
+                height: "32px", padding: "0 8px", borderRadius: "6px", cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                color: "var(--text-secondary)", fontSize: "11px", fontWeight: "700",
+                whiteSpace: "nowrap", minWidth: 0, overflow: "hidden",
+              }}
+            >
+              Details
+            </button>
+            {post.url && post.url !== "#" ? (
+              <a
+                href={post.url}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="post-open-link"
+                className="post-open-link"
+                title={openLabel}
+                style={{
+                  height: "32px", padding: "0 8px", borderRadius: "6px",
+                  border: "1px solid rgba(244,63,94,0.35)", background: "rgba(244,63,94,0.08)",
+                  color: "var(--accent-pink)", display: "flex", alignItems: "center", justifyContent: "center", gap: "4px",
+                  textDecoration: "none", fontSize: "11px", fontWeight: "700",
+                  whiteSpace: "nowrap", minWidth: 0, overflow: "hidden",
+                }}
+              >
+                {/* P12: the full label while it fits, otherwise just "Open" (title keeps the rest). */}
+                <span className="post-open-full">{openLabel}</span>
+                <span className="post-open-short">Open</span>
+                <ExternalLink size={12} style={{ flexShrink: 0 }} />
+              </a>
+            ) : (
+              <span aria-hidden="true" />
+            )}
           </div>
         </div>
       </div>
