@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import {
   aggregateByAccount,
   buildLeaderboard,
+  buildLeaderboardColumns,
   defaultMetricFor,
   followerLookup,
   formatCompact,
   formatRate,
+  leaderboardTableMinWidth,
   mean,
   median,
   summariseGroup,
@@ -245,4 +247,108 @@ test("P15 an account with no follower data anywhere keeps followers unknown", ()
   ], { now: NOW });
   assert.equal(row.followers, null);
   assert.equal(row.followerGrowth, null);
+});
+// ------------------------------------------------------------------- P16 ---
+
+test("P16 topReels carry their own platform through account aggregation", () => {
+  const tiktokPost = post("Janet", "tiktok", { posted_at: daysAgo(2), views: 9000, post_url: "https://t/1" });
+  const instagramPost = post("Janet", "instagram", { posted_at: daysAgo(3), views: 30000, post_url: "https://i/1" });
+  const [row] = aggregateByAccount([
+    { account: "Janet", platform: "tiktok", followers: 1, postsForAggregate: [tiktokPost] },
+    { account: "Janet", platform: "instagram", followers: 1, postsForAggregate: [instagramPost] },
+  ], { now: NOW });
+  assert.deepEqual(row.topReels.map((reel) => reel.platform), ["instagram", "tiktok"]);
+  assert.deepEqual(row.topReels.map((reel) => reel.views), [30000, 9000]);
+  // A per-platform row's own reels keep the platform too.
+  const platformRow = buildLeaderboard([tiktokPost, instagramPost], [], [], { platform: "tiktok", now: NOW }).rows[0];
+  assert.deepEqual(platformRow.topReels.map((reel) => reel.platform), ["tiktok"]);
+});
+
+test("P16 the real platform rows survive aggregation for tabs and chips", () => {
+  const rowFor = (platform, followers) => {
+    const posts = [post("Janet", platform)];
+    return {
+      account: "Janet", platform, platformLabel: { tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook" }[platform], followers,
+      postsForAggregate: posts,
+      ...summariseGroup(posts, { now: NOW, followers }),
+      stats30d: { n: posts.length, lowSample: posts.length < 5 },
+    };
+  };
+  const [row] = aggregateByAccount([
+    rowFor("tiktok", 1000),
+    rowFor("instagram", 500),
+    rowFor("facebook", 200),
+  ], { now: NOW });
+  assert.deepEqual(row.platforms.map((entry) => entry.platform), ["tiktok", "instagram", "facebook"]);
+  assert.equal(row.platforms.length, 3);
+  // Every sibling still knows its account (the old shape dropped it, so no tab matched).
+  assert.ok(row.platforms.every((entry) => entry.account === "Janet"));
+  assert.ok(row.platforms.every((entry) => Array.isArray(entry.topReels)));
+  assert.ok(row.platforms.every((entry) => entry.stats30d));
+  assert.equal(row.platforms[0].postsForAggregate, undefined);
+});
+
+test("P16 the selected metric is never a duplicate column", () => {
+  const metrics = ["followers", "medianViews", "avgLikes", "avgComments", "avgShares", "engagementPerView", "followerGrowth", "reels", "postsPerWeek"];
+  for (const metric of metrics) {
+    const columns = buildLeaderboardColumns(metric);
+    assert.equal(columns.filter((column) => column.metricKey === metric).length, 1, `${metric} must appear once`);
+    assert.equal(columns.filter((column) => column.active).length, 1, `${metric} highlights exactly one column`);
+    assert.equal(columns.filter((column) => column.label === "Median views").length, 1);
+  }
+  // Fixed columns are highlighted in place, not re-added.
+  const fixed = buildLeaderboardColumns("medianViews");
+  assert.equal(fixed.find((column) => column.key === "medianViews").active, true);
+  assert.equal(fixed.filter((column) => column.label === "Median views").length, 1);
+  // A metric with no fixed column is inserted once, right after Platforms.
+  const extra = buildLeaderboardColumns("avgComments");
+  const platformIndex = extra.findIndex((column) => column.key === "platform");
+  assert.equal(extra[platformIndex + 1].metricKey, "avgComments");
+  assert.equal(extra[platformIndex + 1].extra, true);
+  assert.equal(extra.filter((column) => column.label === "Avg comments").length, 1);
+  assert.ok(leaderboardTableMinWidth(extra) >= 900);
+});
+
+test("P16 the stats window switch changes the numbers without touching the default", () => {
+  const posts = [
+    post("a", "tiktok", { posted_at: daysAgo(5), views: 1000, likes: 100 }),
+    post("a", "tiktok", { posted_at: daysAgo(60), views: 100000, likes: 10000 }),
+  ];
+  const all = summariseGroup(posts, { now: NOW });
+  const thirty = summariseGroup(posts, { now: NOW, statsWindow: "30d" });
+  // Default (historical) behaviour: every tracked post.
+  assert.equal(all.medianViews, 50500);
+  assert.equal(all.avgLikes, 5050);
+  // The 30-day window only sees the recent post.
+  assert.equal(thirty.medianViews, 1000);
+  assert.equal(thirty.avgLikes, 100);
+  // The API rows carry both, so the UI never recomputes them.
+  const row = buildLeaderboard(posts, [], [], { now: NOW }).rows[0];
+  assert.equal(row.medianViews, 50500);
+  assert.equal(row.stats30d.medianViews, 1000);
+  assert.equal(row.stats30d.avgLikes, 100);
+});
+
+test("P16 n posts is reported and a small sample is flagged", () => {
+  const twoPosts = [post("a", "tiktok"), post("a", "tiktok")];
+  const summary = summariseGroup(twoPosts, { now: NOW });
+  assert.equal(summary.n, 2);
+  assert.equal(summary.lowSample, true);
+
+  const fivePosts = Array.from({ length: 5 }, () => post("a", "tiktok"));
+  const enough = summariseGroup(fivePosts, { now: NOW });
+  assert.equal(enough.n, 5);
+  assert.equal(enough.lowSample, false);
+
+  // The 30-day window can be low-sample even when the account has plenty of old posts.
+  const mixed = [
+    post("a", "tiktok", { posted_at: daysAgo(2) }),
+    post("a", "tiktok", { posted_at: daysAgo(40) }),
+    post("a", "tiktok", { posted_at: daysAgo(50) }),
+    post("a", "tiktok", { posted_at: daysAgo(60) }),
+    post("a", "tiktok", { posted_at: daysAgo(70) }),
+  ];
+  const windowed = summariseGroup(mixed, { now: NOW, statsWindow: "30d" });
+  assert.equal(windowed.n, 1);
+  assert.equal(windowed.lowSample, true);
 });
