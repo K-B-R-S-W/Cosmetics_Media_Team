@@ -265,3 +265,50 @@ export function scanSummaryLine(results = []) {
   });
   return `Scan finished: ${parts.join(", ")}`;
 }
+/**
+ * P10 — group the organic feed by competitor, like the Ad Intelligence view.
+ *
+ * The feed was one flat grid of mixed brands; this returns one section per competitor:
+ *   * names merge when they differ only by case or extra whitespace
+ *     ("Kiki  beauty" and "kiki beauty" are the same brand);
+ *   * sections are ordered A-Z, case-insensitive;
+ *   * inside a section the incoming order is kept (the feed already sorts newest first);
+ *   * `count` is the post total and `platforms` the header breakdown
+ *     ("Instagram 3 · TikTok 2 · Facebook 1").
+ * Pure, so the rule is unit-tested without React: it never re-sorts or drops a post.
+ */
+export function groupPostsByCompetitor(posts = []) {
+  const PLATFORM_ORDER = ["instagram", "tiktok", "facebook", "youtube"];
+  const PLATFORM_NAMES = { instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook", youtube: "YouTube" };
+  const groups = new Map();
+  for (const post of posts) {
+    // Collapse inner whitespace too, so the header never prints a double space.
+    const raw = String(post?.competitor || "").trim().replace(/\s+/g, " ");
+    const key = raw.toLowerCase();
+    if (!groups.has(key)) {
+      groups.set(key, { key, competitor: raw, ads: [], platforms: [] });
+    }
+    const group = groups.get(key);
+    // The first spelling wins, unless a longer (more complete) one shows up later.
+    if (raw.length > group.competitor.length) group.competitor = raw;
+    group.ads.push(post);
+  }
+  for (const group of groups.values()) {
+    const counts = new Map();
+    for (const post of group.ads) {
+      const platform = String(post?.platform || "").toLowerCase();
+      if (!platform) continue;
+      counts.set(platform, (counts.get(platform) || 0) + 1);
+    }
+    group.platforms = [...counts.entries()]
+      .sort((a, b) => {
+        const left = PLATFORM_ORDER.indexOf(a[0]);
+        const right = PLATFORM_ORDER.indexOf(b[0]);
+        return (left === -1 ? PLATFORM_ORDER.length : left) - (right === -1 ? PLATFORM_ORDER.length : right)
+          || a[0].localeCompare(b[0]);
+      })
+      .map(([platform, count]) => ({ platform, count, label: PLATFORM_NAMES[platform] || platform }));
+    group.count = group.ads.length;
+  }
+  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
