@@ -1384,3 +1384,49 @@ export const P13_DASHBOARD_RESPONSE = {
     ],
   },
 };
+
+// P15 — 12 accounts so "Show all" appears, one per account (platform "all") with its
+// per-platform rows attached, exactly like /api/dashboard now returns.
+const P15_PLATFORM_ROW = (account, platform, extra = {}) => ({
+  account, platform, platformLabel: platform.charAt(0).toUpperCase() + platform.slice(1),
+  isOwn: false, reels: 3, reels30d: 3, reelsTotal: 12, medianViews: 8000, avgViews: 9000,
+  medianLikes: 300, avgLikes: 320, avgComments: 5, avgShares: 2, engagementPerView: 0.036,
+  engagementPerFollower: 0.004, followers: 40000, followersPrevious: 38000, followerGrowth: 2000,
+  postsPerWeek: 0.7, observedDays: 30,
+  topReels: [{ url: `https://example.com/${account}/${platform}/1`, views: 9000, caption: "A perfectly fine caption for this reel" }],
+  ...extra,
+});
+
+export const P15_ACCOUNT = (name, index, extra = {}) => {
+  const tiktok = P15_PLATFORM_ROW(name, "tiktok", { followers: 30000, medianViews: 12000, avgLikes: 900 });
+  // The Instagram platform row is the one with unknown comments and shares.
+  const instagram = P15_PLATFORM_ROW(name, "instagram", { followers: 22000, medianViews: 7000, avgLikes: 300, avgComments: null, avgShares: null });
+  return {
+    account: name, platform: "all", platformLabel: "All platforms", isOwn: index === 0,
+    platforms: [tiktok, instagram],
+    reels: 6, reels30d: 6, reelsTotal: 24, medianViews: 6000 + index * 500, avgViews: 8000,
+    medianLikes: 400, avgLikes: 500, avgComments: null, avgShares: null,
+    engagementPerView: 0.03, engagementPerFollower: 0.005,
+    followers: 52000 + index * 1000, followersPrevious: 50000 + index * 1000,
+    followerGrowth: 2000, postsPerWeek: 1.4, observedDays: 30,
+    topReels: [
+      { url: `https://example.com/${name}/1`, views: 40000, caption: "Festive turmeric serum unboxing" },
+      { url: `https://example.com/${name}/2`, views: 25000, caption: "Night routine in 30 seconds" },
+      { url: `https://example.com/${name}/3`, views: 9000, caption: "Customer review" },
+    ],
+    ...extra,
+  };
+};
+
+export const P15_DASHBOARD_RESPONSE = {
+  ...P13_DASHBOARD_RESPONSE,
+  leaderboard: {
+    metric: "followers", requestedMetric: "followers", metricLabel: "Followers", metricNotice: null,
+    platform: "all", total: 12, accounts: 12,
+    rows: [
+      P15_ACCOUNT("Cosmetics.lk", 0),
+      ...["Janet", "Kiki beauty", "Blushme", "Glow Skin", "orion xo", "hibeauty.lk", "libertystore.lk", "angel beauty", "essential.lk", "runrabbit", "watsan.lk"]
+        .map((name, index) => P15_ACCOUNT(name, index + 1)),
+    ],
+  },
+};

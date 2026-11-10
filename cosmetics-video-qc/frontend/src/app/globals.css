@@ -388,3 +388,35 @@ button:active:not(:disabled), .interactive-btn:active:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* P15: native <select> popups inherited the browser's light theme and drew white text on
+   a white list. This is the one rule every picker needs (Social KPI month, competitor
+   picker, CSV mapper and the rest). */
+select,
+option {
+  color-scheme: dark;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* P15: the "Show all" leaderboard dialog is a full sheet on a phone. */
+@media (max-width: 640px) {
+  /* The sheet covers the whole viewport, whatever the card it lives in. */
+  [data-testid="leaderboard-modal"] {
+    position: fixed !important;
+    inset: 0 !important;
+    padding: 0 !important;
+    z-index: 90 !important;
+  }
+  .leaderboard-modal-panel {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100vh !important;
+    max-height: 100vh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    overflow: auto !important;
+  }
+}

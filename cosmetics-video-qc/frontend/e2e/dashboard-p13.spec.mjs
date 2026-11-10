@@ -91,16 +91,19 @@ test.describe("P13 dashboard cards", () => {
     await expect(rows.nth(0)).toContainText("80K");
     await expect(rows.nth(2)).toContainText("Cosmetics.lk");
 
-    // Ranking by median views puts the two known accounts first and "our" null last.
-    await page.getByTestId("leaderboard-metric").selectOption("medianViews");
+    // P15: the Rank by control is a listbox now. Ranking by median views keeps "our"
+    // unknown account last with "--".
+    await page.getByTestId("leaderboard-metric").click();
+    await page.getByTestId("rank-option").filter({ hasText: "Median views" }).click();
     await expect(rows.nth(0)).toContainText("Janet");
     await expect(rows.nth(1)).toContainText("Kiki beauty");
     await expect(rows.nth(2)).toContainText("--");
 
-    // A row expands to the per-platform breakdown and the top reels.
+    // A row expands to the stat grid and the top reels (P15 replaced the run-on text).
     await rows.first().click();
     await expect(page.getByTestId("leaderboard-detail")).toBeVisible();
-    await expect(page.getByTestId("leaderboard-detail")).toContainText("Top");
+    await expect(page.getByTestId("leaderboard-stats")).toContainText("Median views");
+    await expect(page.getByTestId("leaderboard-top-reels")).toBeVisible();
 
     // The platform filter narrows to one platform.
     await page.getByTestId("leaderboard-platform-instagram").click();

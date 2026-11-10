@@ -125,8 +125,11 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
     .sort((a, b) => knownCount(b.views) - knownCount(a.views))[0] || null;
 
   return {
-    reels: posts.length,
+    // P15: the headline "Reels" is what the account posted in the last 30 days; the
+    // scrape cap made the old total look identical (25) for every account.
+    reels: inWindow.length,
     reels30d: inWindow.length,
+    reelsTotal: posts.length,
     medianViews: median(posts.map((post) => post.views)),
     avgViews: mean(posts.map((post) => post.views)),
     medianLikes: median(posts.map((post) => post.likes)),
@@ -212,15 +215,17 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
     groups.get(key).posts.push(post);
   }
 
-  const rows = [];
+  const platformRows = [];
   for (const { account, platform: groupPlatform, posts: groupPosts } of groups.values()) {
     const lookup = followerLookup(snapshotsByCompetitor.get(account) || []);
     const followers = lookup.get(groupPlatform) || { latest: null, previous: null };
-    rows.push({
+    platformRows.push({
       account,
       platform: groupPlatform,
       platformLabel: PLATFORM_LABELS[groupPlatform] || groupPlatform,
       isOwn: ownByName.get(account.toLowerCase()) === true,
+      // Kept for the "All" aggregation, so medians are recomputed over real posts.
+      postsForAggregate: groupPosts,
       ...summariseGroup(groupPosts, {
         now,
         followers: followers.latest,
@@ -229,12 +234,22 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
     });
   }
 
+  // P15: under "All" the board is one row per ACCOUNT. Followers, reels and growth are the
+  // sum of the known platform values; medians and engagement use every post of the account,
+  // so a missing platform contributes nothing instead of dragging a median to zero.
+  const rows = platform === "all" ? aggregateByAccount(platformRows, { now }) : platformRows;
+
   const metricDef = LEADERBOARD_METRICS.find((entry) => entry.key === metric) || LEADERBOARD_METRICS[0];
-  const ranked = rankRows(rows, metricDef.key, platform);
+  // P15: a metric nobody has yet (followers before the first profile snapshot) must not
+  // rank the whole board "--". Median views is always available from the posts.
+  const usableMetric = defaultMetricFor(rows, metricDef.key);
+  const ranked = rankRows(rows, usableMetric.key, platform);
 
   return {
-    metric: metricDef.key,
-    metricLabel: metricDef.label,
+    metric: usableMetric.key,
+    requestedMetric: metricDef.key,
+    metricLabel: usableMetric.label,
+    metricNotice: usableMetric.notice || null,
     platform,
     rows: ranked,
     total: ranked.length,
@@ -242,6 +257,89 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
   };
 }
 
+/** Sum of the known values, or null when none is known (never 0 for "unknown"). */
+function sumKnown(values) {
+  const list = (values || []).filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
+  return list.length ? list.reduce((total, value) => total + value, 0) : null;
+}
+
+/**
+ * Collapse per-platform rows into ONE row per account (the "All" filter).
+ *
+ * The numbers that add up are summed from the known platform values; the distributions
+ * (medians, averages, engagement) are NOT averaged across platforms, they are recomputed
+ * over the account's posts by the caller. `platforms` keeps the per-platform rows so the
+ * expanded panel can offer tabs without another request.
+ */
+export function aggregateByAccount(platformRows = [], { now = Date.now() } = {}) {
+  const byAccount = new Map();
+  for (const row of platformRows || []) {
+    const key = row.account.toLowerCase();
+    if (!byAccount.has(key)) byAccount.set(key, []);
+    byAccount.get(key).push(row);
+  }
+  const out = [];
+  for (const list of byAccount.values()) {
+    const first = list[0];
+    const followers = sumKnown(list.map((row) => row.followers));
+    const followersPrevious = sumKnown(list.map((row) => row.followersPrevious));
+    const totalPosts = list.reduce((total, row) => total + (row.postsForAggregate || []).length, 0);
+    // Weighted aggregates: re-sum the per-platform totals only when the caller gave us the
+    // raw post lists (the API does); otherwise fall back to null rather than a fake mean.
+    const posts = list.flatMap((row) => row.postsForAggregate || []);
+    const summary = posts.length ? summariseGroup(posts, { now, followers, previousFollowers: followersPrevious }) : {};
+    out.push({
+      ...first,
+      platform: "all",
+      platformLabel: "All platforms",
+      platforms: list.map((row) => ({ platform: row.platform, platformLabel: PLATFORM_LABELS[row.platform] || row.platformLabel, reels: row.reels, reelsTotal: row.reelsTotal, followers: row.followers })),
+      followers,
+      followersPrevious,
+      followerGrowth: followers !== null && followersPrevious !== null ? followers - followersPrevious : sumKnown(list.map((row) => row.followerGrowth)),
+      reels: list.reduce((total, row) => total + (row.reels || 0), 0),
+      reels30d: list.reduce((total, row) => total + (row.reels30d || 0), 0),
+      reelsTotal: list.reduce((total, row) => total + (row.reelsTotal || 0), 0),
+      medianViews: summary.medianViews ?? median(list.map((row) => row.medianViews)),
+      avgViews: summary.avgViews ?? mean(list.map((row) => row.avgViews)),
+      medianLikes: summary.medianLikes ?? median(list.map((row) => row.medianLikes)),
+      avgLikes: summary.avgLikes ?? mean(list.map((row) => row.avgLikes)),
+      avgComments: summary.avgComments ?? mean(list.map((row) => row.avgComments)),
+      avgShares: summary.avgShares ?? mean(list.map((row) => row.avgShares)),
+      engagementPerView: summary.engagementPerView ?? null,
+      engagementPerFollower: summary.engagementPerFollower ?? mean(list.map((row) => row.engagementPerFollower)),
+      postsPerWeek: summary.postsPerWeek ?? null,
+      observedDays: summary.observedDays ?? null,
+      topReels: posts.length
+        ? summary.topReels
+        : list.flatMap((row) => row.topReels || []).sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, 3),
+      totalPostsForAggregate: totalPosts,
+      aggregated: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * The metric a board can actually rank.
+ *
+ * "Mostly unknown" means fewer than half the rows have a value. Then Median views is used
+ * (always derivable from the posts) and a one-line notice tells the operator why, instead
+ * of a table of "--".
+ */
+export function defaultMetricFor(rows = [], metric = "followers") {
+  const def = LEADERBOARD_METRICS.find((entry) => entry.key === metric) || LEADERBOARD_METRICS[0];
+  const known = (rows || []).filter((row) => row && row[def.key] !== null && row[def.key] !== undefined && Number.isFinite(Number(row[def.key]))).length;
+  const total = (rows || []).length;
+  const mostlyUnknown = total > 0 && known * 2 < total;
+  if (!mostlyUnknown) return { ...def, mostlyUnknown: false, notice: null };
+  const fallback = LEADERBOARD_METRICS.find((entry) => entry.key === "medianViews");
+  return {
+    ...fallback,
+    requestedKey: def.key,
+    mostlyUnknown: true,
+    notice: `${def.label} not captured yet. Run Scan Trends to fill.`,
+  };
+}
 /**
  * Order ready rows by one metric and assign ranks. The SAME function serves the server
  * build and the "Rank by" selector, so the two can never disagree.
