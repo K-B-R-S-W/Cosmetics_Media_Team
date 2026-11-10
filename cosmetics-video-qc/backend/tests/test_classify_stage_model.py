@@ -43,6 +43,16 @@ def test_the_classifier_call_names_the_stage():
     assert gemini.call_args.kwargs["stage"] == "classify"
 
 
+def test_flash_has_a_real_price_so_the_ledger_is_not_zero():
+    from worker.cost_router import CostRouter, has_price
+
+    assert has_price("gemini-3.7-flash")
+    # $0.10 input + $0.40 output per 1M tokens.
+    assert CostRouter(persist=False).calculate_cost(
+        "gemini", "gemini-3.7-flash", 1_000_000, 1_000_000,
+    ) == 0.5
+
+
 def test_the_usage_row_names_the_classify_model(monkeypatch):
     seen = {}
 

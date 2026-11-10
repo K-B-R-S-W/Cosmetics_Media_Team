@@ -18,7 +18,9 @@ VALID_CATEGORIES = {"skincare", "haircare", "makeup", "fragrance", "bodycare", "
 
 # P18: caption classification is a tiny, latency-sensitive call. 20 posts per account with
 # a 60 s ceiling could eat the whole scan, so this stage gets its own (shorter) ceiling.
-CLASSIFIER_TIMEOUT_MS = int(os.getenv("GEMINI_CLASSIFIER_TIMEOUT_MS", "12000"))
+# P18 STEP 5b: gemini-3.7-flash took up to 17.6 s on the 20-caption sample, so the ceiling
+# is 20 s (modestly above the observed maximum) instead of 12 s.
+CLASSIFIER_TIMEOUT_MS = int(os.getenv("GEMINI_CLASSIFIER_TIMEOUT_MS", "20000"))
 
 _PROMPT = """You are a social media classifier for Cosmetics.lk.
 Classify this post caption into both:
