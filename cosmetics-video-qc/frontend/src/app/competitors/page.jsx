@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
@@ -16,6 +16,7 @@ import {
 import CheckProgressDialog from "./CheckProgressDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
+import SocialKpi from "./SocialKpi";
 import { googleLastShownLabel, sriLankaDateKey } from "@/lib/adStatus";
 import DismissibleNotice from "./DismissibleNotice";
 import { dismissKeyFor } from "@/lib/bannerDismissal";
@@ -479,7 +480,26 @@ export default function CompetitorIntelligencePage() {
             {totalAds}
           </span>
         </button>
+
+        {/* P14: monthly KPIs for the deck, in the same tab row (no new nav entry). */}
+        <button
+          onClick={() => setActiveTab("kpi")}
+          data-testid="tab-social-kpi"
+          style={{
+            display: "flex", alignItems: "center", gap: "8px",
+            padding: "10px 20px", borderRadius: "10px", fontSize: "13px", fontWeight: "700",
+            background: activeTab === "kpi" ? "rgba(255,255,255,0.08)" : "transparent",
+            border: activeTab === "kpi" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            color: activeTab === "kpi" ? "#fff" : "var(--text-secondary)",
+            cursor: "pointer", transition: "all 0.2s ease"
+          }}
+        >
+          <BarChart3 size={16} color={activeTab === "kpi" ? "#f472b6" : "var(--text-muted)"} />
+          <span>Social KPI</span>
+        </button>
       </div>
+
+      {activeTab === "kpi" && <SocialKpi accounts={organicOptions} />}
 
       {/* ---------------- ORGANIC TAB CONTENT ---------------- */}
       {activeTab === "organic" && (
