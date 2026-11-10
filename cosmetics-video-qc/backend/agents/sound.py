@@ -1,6 +1,7 @@
 from collections import Counter
 from typing import Optional
 from db.client import get_db
+from agents.content_types import apply_content_type_filter
 
 def get_sound_recommendations(db_path: Optional[str] = None, content_type: str = "", platform: str = "tiktok") -> dict:
     if platform != "tiktok":
@@ -9,8 +10,7 @@ def get_sound_recommendations(db_path: Optional[str] = None, content_type: str =
     try:
         db = get_db()
         query = db.table("own_posts").select("raw_json").eq("platform", "tiktok")
-        if content_type:
-            query = query.eq("content_type", content_type)
+        query = apply_content_type_filter(query, content_type)
         res = query.execute()
         rows = res.data or []
     except Exception:

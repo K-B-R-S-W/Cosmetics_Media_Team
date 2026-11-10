@@ -98,7 +98,7 @@ def test_an_old_check_does_not_block():
 
 
 def test_ads_per_competitor_is_validated_and_stored_on_the_run():
-    """P4.1 A2 follow-up: N is chosen at click time, 1-10, default 2."""
+    """P4.1 A2 follow-up: N is chosen at click time, 1-30, default 2."""
     db = FakeDb({"competitor_check_runs": []})
     started = cr.start_check_run(db, ["c1"], ads_per_competitor=5)
     assert started["ads_per_competitor"] == 5
@@ -109,7 +109,7 @@ def test_ads_per_competitor_is_validated_and_stored_on_the_run():
     assert db.inserted["competitor_check_runs"][1]["ads_per_competitor"] == 2
 
 
-@pytest.mark.parametrize("value", [0, 11, -1, 100, 2.5, "two", True, [2]])
+@pytest.mark.parametrize("value", [0, 31, -1, 100, 2.5, "two", True, [2]])
 def test_an_invalid_ads_per_competitor_is_rejected_before_anything_is_queued(value):
     db = FakeDb({"competitor_check_runs": []})
     with pytest.raises(ValueError) as excinfo:
@@ -118,11 +118,11 @@ def test_an_invalid_ads_per_competitor_is_rejected_before_anything_is_queued(val
     assert "competitor_check_runs" not in db.inserted, "a rejected value queues nothing"
 
 
-def test_the_cap_is_ten_per_competitor():
+def test_the_cap_is_thirty_per_competitor():
     db = FakeDb({"competitor_check_runs": []})
-    assert cr.start_check_run(db, ["c1"], ads_per_competitor=10)["ads_per_competitor"] == 10
+    assert cr.start_check_run(db, ["c1"], ads_per_competitor=30)["ads_per_competitor"] == 30
     with pytest.raises(ValueError):
-        cr.start_check_run(db, ["c1"], ads_per_competitor=11)
+        cr.start_check_run(db, ["c1"], ads_per_competitor=31)
 
 
 def test_the_capture_gets_the_stored_limit(monkeypatch):

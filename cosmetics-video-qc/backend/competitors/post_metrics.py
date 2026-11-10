@@ -137,21 +137,41 @@ def append_post_snapshots(
             row["raw"] = raw[url]
         rows.append(row)
     if rows:
+        # P18: the unique index is PARTIAL (WHERE scraper_run_id IS NOT NULL), so an
+        # upsert with on_conflict always fails with 42P10 before the fallback. Plain
+        # insert is the only portable write; a duplicate is expected and skipped, and a
+        # row-by-row retry keeps one duplicate from dropping the whole batch.
         try:
-            db.table(SNAPSHOT_TABLE).upsert(
-                rows, on_conflict="post_id,scraper_run_id", ignore_duplicates=True
-            ).execute()
-        except Exception:
-            # Older databases may not have migration 021 yet, and a partial unique index
-            # cannot be an upsert target everywhere: fall back to a plain insert.
-            try:
-                db.table(SNAPSHOT_TABLE).insert(rows).execute()
-            except Exception:
+            db.table(SNAPSHOT_TABLE).insert(rows).execute()
+            return len(rows)
+        except Exception as exc:
+            if not _is_unique_violation(exc):
                 logger.exception("Post metric snapshot write failed", extra={"rows": len(rows)})
                 return 0
+        written = 0
+        for row in rows:
+            try:
+                db.table(SNAPSHOT_TABLE).insert(row).execute()
+                written += 1
+            except Exception as row_exc:
+                if _is_unique_violation(row_exc):
+                    continue
+                logger.exception("Post metric snapshot row write failed", extra={"post_id": row.get("post_id")})
+        if skipped:
+            logger.warning("Post metric snapshots skipped rows without a post id", extra={"skipped": skipped})
+        return written
     if skipped:
         logger.warning("Post metric snapshots skipped rows without a post id", extra={"skipped": skipped})
     return len(rows)
+
+
+def _is_unique_violation(exc: Exception) -> bool:
+    """Postgres 23505 (duplicate key) means this run's snapshot already exists."""
+    code = getattr(exc, "code", None) or getattr(exc, "pgcode", None)
+    if str(code) == "23505":
+        return True
+    text = str(exc).lower()
+    return "23505" in text or "duplicate key" in text or "already exists" in text
 
 
 def write_baseline(db, *, captured_at: str | None = None) -> dict:

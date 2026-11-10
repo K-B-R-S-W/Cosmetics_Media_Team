@@ -34,7 +34,7 @@ def _build_fallback_narrative(
     timing_fit: dict,
 ) -> str:
     """Deterministic fallback narrative when Gemini is unavailable or exhausted."""
-    lines = [f"**Prediction summary for {content_type.title()} content on {platform.title()}:**\n"]
+    lines = [f"**Prediction summary for {str(content_type or 'other').title()} content on {platform.title()}:**\n"]
 
     if own_summary.get("sufficient"):
         p25 = own_summary.get("predicted_views_p25", 0)

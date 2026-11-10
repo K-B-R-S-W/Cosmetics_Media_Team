@@ -2,6 +2,7 @@ import json
 from collections import Counter
 from typing import Optional
 from db.client import get_db
+from agents.content_types import apply_content_type_filter
 
 TIER_BROAD_MIN = 1_000_000
 TIER_NICHE_MIN = 100_000
@@ -11,15 +12,13 @@ def _get_hashtags(platform: str, content_type: str) -> list[str]:
     try:
         db = get_db()
         q = db.table("own_posts").select("hashtags").eq("platform", platform)
-        if content_type:
-            q = q.eq("content_type", content_type)
+        q = apply_content_type_filter(q, content_type)
         res = q.execute()
         rows = res.data or []
 
         if len(rows) < 10:
             cq = db.table("competitor_posts").select("hashtags").eq("platform", platform)
-            if content_type:
-                cq = cq.eq("content_type", content_type)
+            cq = apply_content_type_filter(cq, content_type)
             c_res = cq.execute()
             rows.extend(c_res.data or [])
 

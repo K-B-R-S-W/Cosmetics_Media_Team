@@ -12,8 +12,10 @@ and normalized ingestion for:
 import json
 import os
 import re
+import threading
 import uuid
-from datetime import date, datetime, time, timezone
+import time as _time
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from config.provider_settings import resolve_provider_values
@@ -128,6 +130,56 @@ def _get_tokens(workload: str) -> tuple[str, str]:
     return slot1.strip(), slot2.strip()
 
 
+# P18: an Apify call must never hang forever. Before this, one stalled HTTP response
+# blocked the whole scan (the client's own default `timeout_long` is 360s and the run poll
+# has no overall deadline). These are the hard ceilings; env-overridable for ops.
+APIFY_HTTP_TIMEOUT_SEC = int(os.getenv("APIFY_HTTP_TIMEOUT_SEC", "60"))
+APIFY_MAX_RETRIES = int(os.getenv("APIFY_MAX_RETRIES", "3"))
+APIFY_WAIT_TIMEOUT_SEC = int(os.getenv("APIFY_WAIT_TIMEOUT_SEC", "60"))
+APIFY_RUN_DEADLINE_SEC = int(os.getenv("APIFY_RUN_DEADLINE_SEC", "600"))
+
+
+class ApifyStallError(RuntimeError):
+    """An Apify run or dataset fetch exceeded its hard deadline.
+
+    Carries no token and no URL: only the actor, the phase and the seconds waited, so the
+    caller can record a failure and move on to the next account.
+    """
+
+    def __init__(self, actor_id: str, phase: str, seconds: float):
+        self.actor_id = actor_id
+        self.phase = phase
+        self.seconds = seconds
+        super().__init__(
+            f"Apify call stalled: actor={actor_id} phase={phase} after {seconds:.0f}s"
+        )
+
+
+def _run_with_deadline(fn, deadline_sec: int, actor_id: str, phase: str):
+    """Run ``fn`` in a worker thread and give up after ``deadline_sec``.
+
+    Python cannot cancel a blocked socket read, so the worker is a daemon thread: on a
+    deadline the caller raises ApifyStallError and leaves the thread to die with the
+    process instead of hanging the scan.
+    """
+    outcome: dict = {}
+
+    def work():
+        try:
+            outcome["value"] = fn()
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the caller thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=work, name=f"apify-{phase}", daemon=True)
+    worker.start()
+    worker.join(deadline_sec)
+    if worker.is_alive():
+        raise ApifyStallError(actor_id, phase, deadline_sec)
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
+
+
 def _get_client_for_token(token: str):
     if not token:
         raise ValueError("Apify API token is empty.")
@@ -135,7 +187,29 @@ def _get_client_for_token(token: str):
         from apify_client import ApifyClient
     except ImportError:
         raise ImportError("apify-client required: pip install apify-client")
-    return ApifyClient(token)
+    # P18: bound every HTTP call. apify-client 3.x takes timedeltas (max_retries is kw-only
+    # and there is no `timeout_secs`), apify-client 2.x takes plain seconds, and some 1.x
+    # builds take neither, so each older signature is tried before the bare client.
+    bounded = dict(
+        max_retries=APIFY_MAX_RETRIES,
+        timeout_short=timedelta(seconds=APIFY_HTTP_TIMEOUT_SEC),
+        timeout_medium=timedelta(seconds=APIFY_HTTP_TIMEOUT_SEC),
+        timeout_long=timedelta(seconds=max(APIFY_HTTP_TIMEOUT_SEC, 60)),
+        timeout_max=timedelta(seconds=max(APIFY_HTTP_TIMEOUT_SEC, 60)),
+    )
+    try:
+        return ApifyClient(token, **bounded)
+    except TypeError:
+        pass
+    try:
+        return ApifyClient(
+            token,
+            max_retries=APIFY_MAX_RETRIES,
+            timeout_secs=APIFY_HTTP_TIMEOUT_SEC,
+        )
+    except TypeError:
+        return ApifyClient(token)
+
 
 
 def _call_actor_with_failover(
@@ -165,23 +239,48 @@ def _call_actor_with_failover(
         try:
             client = _get_client_for_token(token)
             print(f"  [Apify] Running {actor_id} ({workload} via {slot_name})...")
-            run = client.actor(actor_id).call(run_input=run_input)
+            started = _time.monotonic()
+            # P18: the actor call and the dataset fetch each run under a hard deadline, so a
+            # stalled response raises ApifyStallError instead of blocking the scan forever.
+            run = _run_with_deadline(
+                lambda: client.actor(actor_id).call(
+                    run_input=run_input,
+                    wait_duration=timedelta(seconds=APIFY_WAIT_TIMEOUT_SEC),
+                ),
+                APIFY_RUN_DEADLINE_SEC,
+                actor_id,
+                "actor-call",
+            )
             dataset_id = getattr(run, "default_dataset_id", None) or (
                 run.get("defaultDatasetId") if isinstance(run, dict) else None
             )
             if run_meta is not None:
+                run_id = getattr(run, "id", None) or (
+                    run.get("id") if isinstance(run, dict) else None
+                )
                 run_meta["slot"] = slot_name
                 run_meta["workload"] = workload
                 run_meta["actor_id"] = actor_id
-                run_meta["run_id"] = getattr(run, "id", None) or (
-                    run.get("id") if isinstance(run, dict) else None
-                )
+                run_meta["run_id"] = run_id
                 cost = getattr(run, "usage_total_usd", None)
                 if cost is None and isinstance(run, dict):
                     cost = run.get("usageTotalUsd")
+                # P18: the actor-call response does not always carry usage; read the run
+                # detail so every actor run's cost reaches the check's recorded total.
+                if cost is None and run_id:
+                    try:
+                        cost = client.run(run_id).get().usage_total_usd
+                    except Exception:
+                        cost = None
                 run_meta["cost_usd"] = cost
+                run_meta["elapsed_sec"] = round(_time.monotonic() - started, 1)
             if dataset_id:
-                items = list(client.dataset(dataset_id).iterate_items())
+                items = _run_with_deadline(
+                    lambda: list(client.dataset(dataset_id).iterate_items()),
+                    APIFY_RUN_DEADLINE_SEC,
+                    actor_id,
+                    "dataset-fetch",
+                )
                 if run_meta is not None:
                     run_meta["items"] = len(items)
                 return items
@@ -905,7 +1004,7 @@ def _is_provider_error(item: dict) -> bool:
 def fetch_competitor_posts(
     platform: str,
     account: str,
-    n: int = 25,
+    n: int = 30,
     from_date: date | None = None,
     to_date: date | None = None,
     competitor_name: str | None = None,
@@ -1205,7 +1304,7 @@ def fetch_profile_stats(
 def fetch_own_account_posts(
     platform: str,
     handle: str,
-    n: int = 25,
+    n: int = 30,
     from_date: date | None = None,
     to_date: date | None = None,
 ) -> list[dict]:

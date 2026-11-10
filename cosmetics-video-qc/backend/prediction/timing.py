@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 from db.client import get_db
 from prediction.retrieval import normalize_platform
+from agents.content_types import content_type_predicate
 
 MIN_BUCKET_SAMPLE = 5
 DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -58,7 +59,7 @@ def get_timing_fit(
             db.table("own_posts")
             .select("likes, comments, shares, views, posted_at")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
+            .or_(content_type_predicate(c_type))
             .execute()
         )
         own_rows = [
@@ -76,7 +77,7 @@ def get_timing_fit(
             db.table("competitor_posts")
             .select("likes, comments, shares, views, posted_at")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
+            .or_(content_type_predicate(c_type))
             .execute()
         )
         comp_rows = [
@@ -205,14 +206,14 @@ def get_top_timing_windows(
             db.table("own_posts")
             .select("likes, comments, shares, views, posted_at")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
+            .or_(content_type_predicate(c_type))
             .execute()
         )
         comp_res = (
             db.table("competitor_posts")
             .select("likes, comments, shares, views, posted_at")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
+            .or_(content_type_predicate(c_type))
             .execute()
         )
 

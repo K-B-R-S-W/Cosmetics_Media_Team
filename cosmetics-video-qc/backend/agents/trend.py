@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Optional
 from agents.base import call_gemini
+from agents.content_types import apply_content_type_filter
 from db.client import get_db
 
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "trend_prompt.txt"
@@ -12,15 +13,13 @@ def _get_top_posts(content_type: str, platform: str, limit: int = 10) -> list[di
     try:
         db = get_db()
         query = db.table("own_posts").select("caption, hashtags, views, likes, shares, post_date").eq("platform", platform)
-        if content_type:
-            query = query.eq("content_type", content_type)
+        query = apply_content_type_filter(query, content_type)
         res = query.order("views", desc=True).limit(limit).execute()
         rows = res.data or []
 
         if len(rows) < MIN_POOL_SIZE:
             comp_query = db.table("competitor_posts").select("caption, hashtags, views, likes, shares, post_date").eq("platform", platform)
-            if content_type:
-                comp_query = comp_query.eq("content_type", content_type)
+            comp_query = apply_content_type_filter(comp_query, content_type)
             comp_res = comp_query.order("views", desc=True).limit(limit - len(rows)).execute()
             rows.extend(comp_res.data or [])
 

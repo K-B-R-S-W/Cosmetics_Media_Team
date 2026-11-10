@@ -479,7 +479,7 @@ class WorkerService:
             scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
             with HardDeadline(scraper_timeout):
                 res = ingest_all_active_competitors(
-                    n=25,
+                    n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
                     force=True,
                     include_ads=include_ads,
                     worker_id=self.claim_manager.worker_id,

@@ -16,7 +16,7 @@ What it does, per platform row of the competitor:
 * an advertiser guard that drops a returned ad whose page id/name is not the
   verified competitor, and counts the drops;
 * keeps the newest N ads per competitor per platform (N is chosen at click time,
-  default 2, hard cap 10; the actor is asked for max(10, N) items because it cannot
+  default 2, hard cap 30; the actor is asked for max(10, N) items because it cannot
   sort by recency), and records that N on every snapshot of the capture;
 * a stable internal ad id: (platform, ad_archive_id) never changes on a re-capture,
   and when the actor returns no id the existing ``ad_fingerprint`` builds a
@@ -354,7 +354,7 @@ def capture_ads_for_row(
 ) -> PlatformStatus:
     """Ads for ONE competitor row: guard, newest N, stable ids, one snapshot each.
 
-    ``ads_per_competitor`` (1-10, default 2) is the N chosen at click time: it is the
+    ``ads_per_competitor`` (1-30, default 2) is the N chosen at click time: it is the
     number of newest ads kept AND it is stored on every snapshot of this capture, so
     the progress engine can compare two captures that used different limits.
     """
@@ -526,6 +526,9 @@ def capture_profile_for_row(
         status.message = f"{type(exc).__name__}: {exc}"
         logger.warning("Profile capture failed for %s: %s", platform, status.message)
 
+    # P18: profile snapshots are real actor runs; record their cost so the check total is
+    # not just the ad-library spend (it was $0.232 recorded vs $1.31 actual).
+    status.cost_usd = run_meta.get("cost_usd")
     stats = stats or {}
     source_note = None
     if platform == "facebook" and _as_int(stats.get("likes_total")) is None:
@@ -673,7 +676,7 @@ def capture_competitor(
     Every platform row of the competitor is captured with the same capture_id. A
     failure on one platform is recorded in ``errors`` and never aborts the others.
 
-    ``ads_per_competitor`` is the N chosen at click time (1-10, default 2). It is kept
+    ``ads_per_competitor`` is the N chosen at click time (1-30, default 2). It is kept
     on every ad snapshot and profile snapshot of this capture, so a later check that
     uses a different N can still compare like with like.
     """
@@ -784,7 +787,7 @@ def main(argv=None) -> int:
                         help="items to request per platform (default max(10, --ads-per-competitor))")
     parser.add_argument("--ads-per-competitor", "--limit", dest="ads_per_competitor", type=int,
                         default=DEFAULT_ADS_PER_COMPETITOR,
-                        help="how many of the newest ads to keep per competitor (1-10, default 2)")
+                        help="how many of the newest ads to keep per competitor (1-30, default 2)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan and call no actor and write nothing")
     parser.add_argument("--diagnose", action="store_true",

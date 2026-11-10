@@ -113,7 +113,7 @@ def start_check_run(
 ) -> dict:
     """Create the queued run row. Raises CooldownError when a check is too recent.
 
-    ``ads_per_competitor`` (1-10, default 2) is chosen at click time and stored on the
+    ``ads_per_competitor`` (1-30, default 2) is chosen at click time and stored on the
     run row, so history shows which limit every check used.
     """
     if not competitor_ids:
@@ -480,7 +480,7 @@ def main(argv=None) -> int:
     parser.add_argument("--all", action="store_true", help="every active competitor")
     parser.add_argument("--force", action="store_true", help="ignore the 60 minute cooldown")
     parser.add_argument("--ads-per-competitor", type=int, default=DEFAULT_ADS_PER_COMPETITOR,
-                        help="how many of the newest ads to keep per competitor (1-10, default 2)")
+                        help="how many of the newest ads to keep per competitor (1-30, default 2)")
     parser.add_argument("--no-ai", action="store_true", help="skip the AI verdict (code facts only)")
     args = parser.parse_args(argv)
 
