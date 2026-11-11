@@ -267,7 +267,7 @@ def _load_competitor_rows(db, competitor_id: str) -> list[dict]:
     return rows or [first]
 
 
-def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> str | None:
+def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str, *, insert_only: bool = False) -> str | None:
     """Insert or refresh one ad row and return its stable id (never a new id)."""
     archive_hint = (
         ad.get("ad_archive_id") or ad.get("adArchiveID") or ad.get("ad_id") or ""
@@ -309,7 +309,10 @@ def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str) -> s
         "raw_json": ad.get("raw_json"),
         "last_seen_at": now,
     }
-    db.table("competitor_ads").upsert([record], on_conflict="platform,ad_archive_id").execute()
+    # P34: insert_only uses ON CONFLICT DO NOTHING, so an existing row is never modified.
+    db.table("competitor_ads").upsert(
+        [record], on_conflict="platform,ad_archive_id", ignore_duplicates=insert_only,
+    ).execute()
     found = (
         db.table("competitor_ads")
         .select("id")
@@ -351,6 +354,7 @@ def capture_ads_for_row(
     now: str | None = None,
     fetch=None,
     ads_per_competitor: int | None = None,
+    insert_only: bool = False,
 ) -> PlatformStatus:
     """Ads for ONE competitor row: guard, newest N, stable ids, one snapshot each.
 
@@ -416,7 +420,7 @@ def capture_ads_for_row(
         kept.append(ad)
 
     for ad in keep_latest_ads(kept, keep):
-        ad_id = _upsert_ad(db, str(competitor.get("name") or ""), ad_platform, ad, now)
+        ad_id = _upsert_ad(db, str(competitor.get("name") or ""), ad_platform, ad, now, insert_only=insert_only)
         if not ad_id:
             continue
         _insert_ad_snapshot(db, ad_id, capture_id, ad, now, ads_per_competitor=keep)
