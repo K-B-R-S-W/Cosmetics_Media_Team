@@ -34,6 +34,9 @@ def backfill_table(table_name: str, batch_size: int = 50, dry_run: bool = False)
         post_id = row["id"]
         caption = row.get("caption") or ""
         cls_res = classify_post_caption_full(caption)
+        if cls_res is None:
+            # P21: a failed API call must not be stored as "other"; leave the row as is.
+            continue
         new_cat = cls_res.get("product_category", "general")
         new_type = cls_res.get("content_type", row.get("content_type") or "other")
 

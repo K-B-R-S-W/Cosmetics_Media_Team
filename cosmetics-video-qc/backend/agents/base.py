@@ -144,6 +144,39 @@ class GeminiExhaustedError(RuntimeError):
     """Raised when every configured Gemini account is out of quota."""
 
 
+class QuotaExhausted(GeminiExhaustedError):
+    """The Gemini project cannot serve any more calls (402 / 429 RESOURCE_EXHAUSTED).
+
+    P21: a caption batch must stop at once instead of retrying every row and turning the
+    failures into labels. Subclasses ``GeminiExhaustedError`` so existing callers that
+    catch that type keep working.
+    """
+
+    def __init__(self, model_name: str | None = None, status: int | None = None):
+        self.model_name = model_name
+        self.status = status
+        detail = f" http_status={status}" if status else ""
+        super().__init__(
+            f"Gemini capacity exhausted (quota/auth) for {model_name or 'unknown model'}{detail}; "
+            "stop the batch and top up the project or fix the key."
+        )
+
+
+def _is_quota_exhausted(exc: BaseException) -> bool:
+    """True for a quota/auth refusal that no retry can fix (never reads the key)."""
+    status = http_status(exc)
+    if status in (401, 402, 403):
+        return True
+    message = str(exc).lower()
+    if "prepayment credits are depleted" in message:
+        return True
+    if "resource_exhausted" in message and any(
+        marker in message for marker in ("quota", "credit", "billing", "prepayment")
+    ):
+        return True
+    return "402" in message and any(marker in message for marker in ("resource_exhausted", "credit", "billing"))
+
+
 class GeminiResponseError(RuntimeError):
     """Raised when Gemini calls fail due to unparseable JSON or non-quota responses after exhausting retries."""
 
@@ -504,6 +537,15 @@ def call_gemini(
 
             except Exception as e:
                 msg = str(e)
+                if _is_quota_exhausted(e):
+                    # P21: 402 / 429 RESOURCE_EXHAUSTED cannot be fixed by retrying. Fail
+                    # once with a clear type so a caption batch stops instead of spending
+                    # the next minute turning every row into a fake "other" label.
+                    logger.warning(
+                        "Gemini quota/auth exhausted (%s, http_status=%s, model=%s); not retrying",
+                        type(e).__name__, http_status(e), model_name,
+                    )
+                    raise QuotaExhausted(model_name, http_status(e)) from e
                 if isinstance(e, GeminiStallError):
                     # P18: a stalled call is not a transient blip; three 60 s hangs in a row
                     # would freeze a 20-post account for 3 minutes. Fail fast so the caller
