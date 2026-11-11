@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -8,21 +7,14 @@ export const revalidate = 0;
 const PLATFORMS = ["facebook", "instagram", "tiktok", "youtube"];
 
 /**
- * P14 — the user-typed Forecast targets, admin-gated.
+ * P14/P23 — the user-typed Forecast targets. Access is the Supabase session enforced by
+ * middleware; the extra admin key was removed in P23.
  *
  * `month` arrives as "2026-11" and is stored as the first day of that month. An empty
  * target deletes the row, so "no target" stays null instead of becoming 0.
  */
-async function authorize(request, supabase) {
-  return authorizeAdminRequest(request, {
-    rateLimit: (attempt) => consumeAdminAuthAttempt(supabase, attempt),
-  });
-}
-
 export async function POST(request) {
   const supabase = getServerSupabase();
-  const gate = await authorize(request, supabase);
-  if (!gate.ok) return NextResponse.json({ error: gate.error, retryAfter: gate.retryAfter }, { status: gate.status });
 
   try {
     const body = await request.json().catch(() => ({}));

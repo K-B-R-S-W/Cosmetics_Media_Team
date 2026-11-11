@@ -1,15 +1,12 @@
 /**
- * P17 — Social KPI admin key and own-brand accounts.
+ * P23 — Social KPI no longer asks for an admin key.
  *
- * Proves: reading needs no key; a target cannot be edited without one (a clear hint, and
- * no raw 403 request); unlocking with the key sends x-admin-key and the target saves; the
- * empty state points at Settings > Our brands; and the required screenshots exist.
+ * The app already requires a Supabase session (middleware 401), so the target editor and
+ * the CSV import work directly. Reading still needs no key. The empty state still points
+ * at Settings > Our brands.
  */
 import { test, expect } from "@playwright/test";
 import { installApiMocks, watchErrors, assertNoErrors } from "./support/mockApi.mjs";
-import { shot } from "./support/shots.mjs";
-
-const KEY = "test-admin-key";
 
 const baseRow = {
   account: "Cosmetics.lk", isOwn: true, platform: "instagram", platformLabel: "Instagram", metric: "followers",
@@ -40,81 +37,53 @@ async function openKpi(page, { rows = [baseRow], ownAccounts = 1 } = {}) {
   return { setResponse: (next) => { current = next; } };
 }
 
-async function unlock(page) {
-  await page.getByTestId("admin-key-input").fill(KEY);
-  await page.getByTestId("admin-key-unlock").click();
-  await expect(page.getByTestId("admin-key-unlocked")).toBeVisible();
-}
-
-test.describe("P17 Social KPI admin key", () => {
-  test("without the key a clear hint shows and no write request is sent", async ({ page }) => {
+test.describe("P23 Social KPI without an admin key", () => {
+  test("no admin-key element, and a target saves with no key header", async ({ page }) => {
     const errors = watchErrors(page);
-    let targetPosts = 0;
-    await page.route(/\/api\/competitors\/kpi\/targets(\?.*)?$/, (route) => {
-      targetPosts += 1;
-      return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Admin authorization failed" }) });
-    });
-    await openKpi(page);
-
-    await expect(page.getByTestId("admin-key-field")).toBeVisible();
-    await page.getByTestId("kpi-target-edit").first().click();
-
-    await expect(page.getByTestId("kpi-key-hint")).toContainText("Enter the admin key to edit targets.");
-    await expect(page.getByTestId("kpi-target-input")).toHaveCount(0);
-    expect(targetPosts, "no request may be sent without a key").toBe(0);
-    await expect(page.getByTestId("social-kpi")).not.toContainText("403");
-    await assertNoErrors(errors, "the locked Social KPI view");
-  });
-
-  test("after unlocking, adding a target sends the key and saves", async ({ page }) => {
-    const errors = watchErrors(page);
-    let seenKey = null;
+    let seenKey = "unset";
     let setResponse = () => {};
     await page.route(/\/api\/competitors\/kpi\/targets(\?.*)?$/, (route) => {
       seenKey = route.request().headers()["x-admin-key"] || null;
-      if (seenKey !== KEY) {
-        return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Admin authorization failed" }) });
-      }
       setResponse(kpiResponse([{ ...baseRow, target: { ...baseRow.target, target: 1800, achieved: 1400 / 1800 } }]));
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ target: 1800 }) });
     });
     ({ setResponse } = await openKpi(page));
 
-    await unlock(page);
+    await expect(page.getByTestId("admin-key-field")).toHaveCount(0);
+    await expect(page.getByTestId("kpi-key-hint")).toHaveCount(0);
+
     await page.getByTestId("kpi-target-edit").first().click();
+    await expect(page.getByTestId("kpi-target-input")).toBeVisible();
     await page.getByTestId("kpi-target-input").fill("1800");
     await page.getByTestId("kpi-target-save").click();
 
     await expect(page.getByTestId("kpi-target-edit").first()).toContainText("1.8K");
-    expect(seenKey).toBe(KEY);
-    await expect(page.getByTestId("kpi-error")).toHaveCount(0);
-    await assertNoErrors(errors, "the unlocked target edit");
+    expect(seenKey).toBeNull();
+    await expect(page.getByTestId("kpi-error-state")).toHaveCount(0);
+    await assertNoErrors(errors, "the target editor without a key");
   });
 
-  test("the empty state points at Settings > Our brands", async ({ page }) => {
+  test("the CSV import opens with no key", async ({ page }) => {
+    await openKpi(page);
+    await page.getByTestId("kpi-import-open").click();
+    await expect(page.getByTestId("kpi-import-dialog")).toBeVisible();
+    await expect(page.getByTestId("admin-key-field")).toHaveCount(0);
+  });
+
+  test("the empty state points at Settings > Our brands and shows no key row", async ({ page }) => {
     await openKpi(page, { rows: [], ownAccounts: 0 });
     await expect(page.getByTestId("kpi-empty")).toContainText("Add our brands in Settings > Our brands.");
-    await expect(page.getByTestId("admin-key-field")).toBeVisible();
+    await expect(page.getByTestId("admin-key-field")).toHaveCount(0);
   });
 
-  test("screenshots at 1366 and 390", async ({ page }) => {
-    const focus = async (testId) => {
-      await page.getByTestId(testId).evaluate((el) => el.scrollIntoView({ block: "center", inline: "start" }));
-      await page.waitForTimeout(100);
-    };
-    for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
-      await page.setViewportSize(viewport);
-      await openKpi(page);
-      await expect(page.getByTestId("kpi-row").first()).toBeVisible();
-      await focus("admin-key-field");
-      await shot(page, "p17", "social-kpi-key");
-    }
-    for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
-      await page.setViewportSize(viewport);
-      await openKpi(page, { rows: [], ownAccounts: 0 });
-      await expect(page.getByTestId("kpi-empty")).toBeVisible();
-      await focus("kpi-empty");
-      await shot(page, "p17", "social-kpi-empty");
-    }
+  test("a failed KPI load shows a clear error state, not an empty month list", async ({ page }) => {
+    await installApiMocks(page, { competitors: [{ id: "c1", name: "Cosmetics.lk", platform: "instagram" }] });
+    await page.route(/\/api\/competitors\/kpi\?.*$/, (route) =>
+      route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Missing Supabase server credentials" }) }));
+    await page.goto("/competitors");
+    await page.getByTestId("tab-social-kpi").click();
+    await expect(page.getByTestId("kpi-error-state")).toBeVisible();
+    await expect(page.getByTestId("kpi-error-message")).toContainText("Missing Supabase server credentials");
+    await expect(page.getByTestId("kpi-empty")).toHaveCount(0);
   });
 });

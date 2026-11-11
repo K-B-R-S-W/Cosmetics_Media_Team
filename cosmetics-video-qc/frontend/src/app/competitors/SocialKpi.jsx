@@ -6,9 +6,7 @@ import { BarChart3, RefreshCw, Upload } from "lucide-react";
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, monthLabel } from "@/lib/socialKpi";
 import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
-import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
 import ForecastBars from "../components/ForecastBars";
-import AdminKeyField from "./AdminKeyField";
 import KpiImportDialog from "./KpiImportDialog";
 
 /**
@@ -195,9 +193,6 @@ export default function SocialKpi({ accounts = [] }) {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  // P17: React state only. Never localStorage, cookies or the URL.
-  const [adminKey, setAdminKey] = useState("");
-  const [keyHint, setKeyHint] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -208,6 +203,9 @@ export default function SocialKpi({ accounts = [] }) {
       const response = await fetch(`/api/competitors/kpi?${query.toString()}`);
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || "Could not load the KPIs");
+      if (!Array.isArray(json.months) || json.months.length === 0) {
+        throw new Error("The KPI service returned no months. Check the deployment environment (Supabase URL and service role key).");
+      }
       setData(json);
       if (!month && json.month) setMonth(json.month);
       setError(null);
@@ -264,22 +262,17 @@ export default function SocialKpi({ accounts = [] }) {
   );
 
   const saveTarget = async (row) => {
-    if (!adminKey) {
-      setKeyHint("Enter the admin key to edit targets.");
-      return;
-    }
     setSaving(true);
     try {
       const response = await fetch("/api/competitors/kpi/targets", {
         method: "POST",
-        headers: withAdminKey({ "Content-Type": "application/json" }, adminKey),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ account: row.account, platform: row.platform, metric: row.metric, month: activeMonth, target: draft }),
       });
       const json = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(adminKeyErrorMessage(response.status, json));
+      if (!response.ok) throw new Error(json.error || "Could not save the target");
       setEditing(null);
       setDraft("");
-      setKeyHint(null);
       await load();
     } catch (saveError) {
       setError(saveError.message);
@@ -289,11 +282,6 @@ export default function SocialKpi({ accounts = [] }) {
   };
 
   const openImport = () => {
-    if (!adminKey) {
-      setKeyHint("Enter the admin key to import CSVs.");
-      return;
-    }
-    setKeyHint(null);
     setImportOpen(true);
   };
 
@@ -356,25 +344,19 @@ export default function SocialKpi({ accounts = [] }) {
         </div>
       </div>
 
-      <div style={{ marginBottom: "10px" }}>
-        <AdminKeyField
-          unlocked={Boolean(adminKey)}
-          onUnlock={(key) => { setAdminKey(key); setKeyHint(null); setError(null); }}
-          onLock={() => { setAdminKey(""); setKeyHint(null); }}
-        />
-      </div>
-
       <p style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "14px" }}>
         Scraped (public) from the last profile snapshot of the month · Imported (CSV) from your export · no account login is used anywhere.
       </p>
 
-      {keyHint && (
-        <p data-testid="kpi-key-hint" style={{ fontSize: "11px", color: "#fbbf24", marginBottom: "10px" }}>{keyHint}</p>
-      )}
-
-      {error && <p data-testid="kpi-error" style={{ fontSize: "11px", color: "#fca5a5", marginBottom: "12px" }}>{error}</p>}
-
-      {view === "compare" ? (
+      {error ? (
+        <div data-testid="kpi-error-state" style={{ padding: "28px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)" }}>
+          <p style={{ fontSize: "13px", fontWeight: "700", color: "#fca5a5" }}>Social KPI could not load</p>
+          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }} data-testid="kpi-error-message">{error}</p>
+          <button type="button" onClick={load} style={{ marginTop: "10px", fontSize: "11px", fontWeight: "700", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", cursor: "pointer" }}>
+            Retry
+          </button>
+        </div>
+      ) : view === "compare" ? (
         <CompareView
           rows={compareRows}
           ownAccounts={data.ownAccounts ?? 0}
@@ -449,11 +431,6 @@ export default function SocialKpi({ accounts = [] }) {
                         <button
                           type="button"
                           onClick={() => {
-                            if (!adminKey) {
-                              setKeyHint("Enter the admin key to edit targets.");
-                              return;
-                            }
-                            setKeyHint(null);
                             setEditing(`${row.account}-${row.platform}`);
                             setDraft(row.target?.target === null || row.target?.target === undefined ? "" : String(row.target.target));
                           }}
@@ -521,7 +498,6 @@ export default function SocialKpi({ accounts = [] }) {
       {importOpen && (
         <KpiImportDialog
           accounts={accounts}
-          adminKey={adminKey}
           onClose={() => setImportOpen(false)}
           onImported={() => { setImportOpen(false); load(); }}
         />

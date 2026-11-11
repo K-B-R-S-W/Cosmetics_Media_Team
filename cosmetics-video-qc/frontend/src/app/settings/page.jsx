@@ -11,9 +11,7 @@ import {
   reconcileCompetitors,
   validateProfileLink,
 } from "@/lib/competitorStore";
-import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
 import { MAX_OWN_BRANDS } from "@/lib/ownBrands";
-import AdminKeyField from "../competitors/AdminKeyField";
 
 // P4.1 STEP 2: which platform a competitor row link field belongs to.
 const LINK_FIELD_PLATFORMS = {
@@ -108,8 +106,6 @@ export default function SettingsPage() {
   const [competitors, setCompetitors] = useState([]);
   // P20: Our brands are a separate block; they never enter the tracked state above.
   const [ownBrands, setOwnBrands] = useState([]);
-  const [ownAdminKey, setOwnAdminKey] = useState("");
-  const [ownKeyHint, setOwnKeyHint] = useState(null);
   const [ownSaving, setOwnSaving] = useState(false);
   const [ownError, setOwnError] = useState(null);
   const [ownNotice, setOwnNotice] = useState(null);
@@ -416,21 +412,16 @@ export default function SettingsPage() {
   };
 
   const saveOwnBrands = async () => {
-    if (!ownAdminKey.trim()) {
-      setOwnKeyHint("Enter the admin key to save Our brands.");
-      return;
-    }
     setOwnSaving(true);
     setOwnError(null);
-    setOwnKeyHint(null);
     try {
       const response = await fetch("/api/settings/competitors", {
         method: "POST",
-        headers: withAdminKey({ "Content-Type": "application/json" }, ownAdminKey),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scope: "own", competitors: ownBrands }),
       });
       const json = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(adminKeyErrorMessage(response.status, json));
+      if (!response.ok) throw new Error(json.error || "Could not save Our brands");
       setOwnNotice("Our brands saved");
       setTimeout(() => setOwnNotice(null), 5000);
       await reloadOwnBrands();
@@ -1896,14 +1887,6 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div style={{ marginBottom: "10px" }}>
-                <AdminKeyField
-                  unlocked={Boolean(ownAdminKey)}
-                  onUnlock={(key) => { setOwnAdminKey(key); setOwnKeyHint(null); setOwnError(null); }}
-                  onLock={() => { setOwnAdminKey(""); setOwnKeyHint(null); }}
-                />
-              </div>
-              {ownKeyHint && <p data-testid="own-key-hint" style={{ fontSize: "11px", color: "#fbbf24", marginBottom: "8px" }}>{ownKeyHint}</p>}
               {ownError && <p data-testid="own-error" style={{ fontSize: "11px", color: "#fca5a5", marginBottom: "8px" }}>{ownError}</p>}
               {ownNotice && <p data-testid="own-notice" style={{ fontSize: "11px", color: "#34d399", marginBottom: "8px" }}>{ownNotice}</p>}
 

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
 import { KPI_PLATFORMS, buildRows, diffAgainstStored, parseCsv, parseHeader } from "@/lib/csvImport";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +16,9 @@ const MAX_ROWS = 20000;
  *   POST ?mode=commit   -> write the rows, after the user confirmed the diff
  *
  * The real export formats are unknown, so the client sends the chosen mapping with the
- * file; this route never guesses a column meaning. Admin-gated like the other write routes.
+ * file; this route never guesses a column meaning. P23: access is the Supabase session
+ * enforced by middleware; the extra admin key was removed.
  */
-async function authorize(request, supabase) {
-  return authorizeAdminRequest(request, {
-    rateLimit: (attempt) => consumeAdminAuthAttempt(supabase, attempt),
-  });
-}
-
 async function readUpload(request) {
   const form = await request.formData().catch(() => null);
   if (!form) throw new Error("Send the file as multipart/form-data");
@@ -77,8 +71,6 @@ function shapeUpload(upload) {
 
 export async function POST(request) {
   const supabase = getServerSupabase();
-  const gate = await authorize(request, supabase);
-  if (!gate.ok) return NextResponse.json({ error: gate.error, retryAfter: gate.retryAfter }, { status: gate.status });
 
   const mode = new URL(request.url).searchParams.get("mode") || "preview";
   try {

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Upload, X } from "lucide-react";
 
 import { KPI_METRICS, KPI_PLATFORMS, parseCsv, parseHeader, previewRows } from "@/lib/csvImport";
-import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
 import { formatCompact } from "@/lib/leaderboard";
 
 /**
@@ -17,7 +16,7 @@ import { formatCompact } from "@/lib/leaderboard";
  */
 const MAX_BYTES = 10 * 1024 * 1024;
 
-export default function KpiImportDialog({ accounts = [], onClose, onImported, adminKey = "" }) {
+export default function KpiImportDialog({ accounts = [], onClose, onImported }) {
   const [step, setStep] = useState("upload");
   const [file, setFile] = useState(null);
   const [header, setHeader] = useState([]);
@@ -66,15 +65,15 @@ export default function KpiImportDialog({ accounts = [], onClose, onImported, ad
       form.append("account", account);
       const response = await fetch(`/api/competitors/kpi/import?mode=${mode}`, {
         method: "POST",
-        headers: withAdminKey({
+        headers: {
           ...(mode === "commit" ? { "x-kpi-confirm": "1" } : {}),
-        }, adminKey),
+        },
         body: form,
       });
       const json = await response.json();
       if (!response.ok) {
         setResult(json.preview ? { ...json, preview: json.preview } : json);
-        setError(adminKeyErrorMessage(response.status, json));
+        setError(json.error || "The import request failed");
         setStep(json.preview ? "preview" : "map");
         return;
       }
