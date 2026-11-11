@@ -82,12 +82,12 @@ test.describe("P26", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Google Search ad");
     await expect(page.getByTestId("google-timeline")).toBeVisible();
-    await expect(page.getByTestId("google-key-facts")).toBeVisible();
+    await expect(page.getByTestId("google-info-tiles")).toBeVisible();
 
     for (const viewport of [{ width: 1366, height: 950 }, { width: 1918, height: 1080 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.waitForTimeout(120);
-      const boxes = await page.locator('[data-testid="google-timeline"],[data-testid="google-key-facts"]').evaluateAll((nodes) => nodes.map((node) => {
+      const boxes = await page.locator('[data-testid="google-timeline"],[data-testid="google-tile-advertiser"],[data-testid="google-tile-placement"],[data-testid="google-tile-landing"]').evaluateAll((nodes) => nodes.map((node) => {
         const rect = node.getBoundingClientRect();
         return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
       }));

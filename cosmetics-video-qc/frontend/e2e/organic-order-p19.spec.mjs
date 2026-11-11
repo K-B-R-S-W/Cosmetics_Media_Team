@@ -156,13 +156,13 @@ test.describe("P19 organic ordering", () => {
     await expect(page.getByTestId("feed-range")).toHaveText("Showing 1-25 of 60");
 
     const page1 = await page.getByTestId("organic-card").evaluateAll((nodes) => nodes.map((node) => ({
-      id: node.getAttribute("data-post-id"),
+      id: node.getAttribute("data-organic-post-id"),
       date: node.getAttribute("data-post-date"),
     })));
     await page.getByTestId("feed-next").click();
     await expect(page.getByTestId("feed-range")).toHaveText("Showing 26-50 of 60");
     const page2 = await page.getByTestId("organic-card").evaluateAll((nodes) => nodes.map((node) => ({
-      id: node.getAttribute("data-post-id"),
+      id: node.getAttribute("data-organic-post-id"),
       date: node.getAttribute("data-post-date"),
     })));
 
@@ -183,14 +183,14 @@ test.describe("P19 organic ordering", () => {
     await mockFeed(page);
     await page.goto("/competitors");
     await expect(page.getByTestId("feed-range")).toHaveText("Showing 1-50 of 60");
-    const newestFirst = await page.getByTestId("organic-card").first().getAttribute("data-post-id");
+    const newestFirst = await page.getByTestId("organic-card").first().getAttribute("data-organic-post-id");
 
     await page.getByTestId("feed-next").click();
     await expect(page.getByTestId("feed-range")).toHaveText("Showing 51-60 of 60");
 
     await page.getByTestId("feed-sort").selectOption("oldest");
     await expect(page.getByTestId("feed-range")).toHaveText("Showing 1-50 of 60");
-    const oldestId = await page.getByTestId("organic-card").first().getAttribute("data-post-id");
+    const oldestId = await page.getByTestId("organic-card").first().getAttribute("data-organic-post-id");
     expect(oldestId).not.toBe(newestFirst);
 
     await page.getByTestId("feed-sort").selectOption("likes");

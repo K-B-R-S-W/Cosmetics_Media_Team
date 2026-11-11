@@ -81,7 +81,7 @@ test.describe("P9 engagement rate", () => {
     const errors = watchErrors(page);
     await openOrganic(page);
 
-    await page.locator('[data-post-id="eng-full"]').click();
+    await page.locator('[data-post-id="eng-full"]').first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByTestId("post-dialog-engagement")).toHaveText("Engagement rate 3.4%");
     await shot(page, "p9", "engagement-popup");

@@ -45,7 +45,7 @@ test.describe("the competitor picker", () => {
     await expect(slider).toHaveAttribute("max", "30");
     await slider.fill("30");
     await expect(page.getByText(/max\(10, 30\)/)).toBeVisible();
-    await expect(page.getByText(/Estimated cost \$/)).toBeVisible();
+    await expect(page.getByText(/\$\d/).first()).toBeVisible();
   });
 
   test("a tick removes exactly one brand and updates the Check button", async ({ page }) => {

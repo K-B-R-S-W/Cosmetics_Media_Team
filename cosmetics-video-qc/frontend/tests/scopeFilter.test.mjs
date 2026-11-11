@@ -1,7 +1,7 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 
-import { normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "../src/lib/scope.js";
+import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "../src/lib/scope.js";
 
 // Raw DB-shaped rows: competitor_name only, no isOwn.
 const ROWS = [
@@ -34,4 +34,18 @@ test("P31 an unknown scope falls back to all and counts follow the rows", () => 
   const own = ownNameSet(["Cosmetics.lk"]);
   assert.deepEqual(platformCountsFor(scopeRows(ROWS, "own", own)), { instagram: 1, tiktok: 1 });
   assert.deepEqual(platformCountsFor(scopeRows(ROWS, "competitors", own)), { instagram: 1, tiktok: 1 });
+});
+
+test("P31c grouped counts use competitor_name only and add up to the total", () => {
+  const own = ownNameSet(["Cosmetics.lk"]);
+  const rows = [
+    { competitor_name: "Cosmetics.lk", platform: "instagram" },
+    { competitor_name: "Cosmetics.lk", platform: "tiktok" },
+    { competitor_name: "Janet", platform: "instagram" },
+    { competitor_name: "Spa Ceylon", platform: "instagram" },
+  ];
+  assert.deepEqual(groupCounts(scopeRows(rows, "own", own)), { "Cosmetics.lk": 2 });
+  assert.deepEqual(groupCounts(scopeRows(rows, "competitors", own)), { Janet: 1, "Spa Ceylon": 1 });
+  const all = groupCounts(rows);
+  assert.equal(Object.values(all).reduce((sum, n) => sum + n, 0), rows.length);
 });

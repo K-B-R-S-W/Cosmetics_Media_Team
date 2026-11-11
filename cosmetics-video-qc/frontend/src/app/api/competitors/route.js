@@ -4,7 +4,7 @@ import { launchBackend } from "@/lib/backendLauncher";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
-import { normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
+import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
   filterByContentType,
@@ -211,6 +211,15 @@ export async function GET(request) {
     const scopedRows = scopeRows(allRows, scope, ownNames);
     const scopedPlatformCounts = platformCountsFor(scopedRows);
     const visibleRows = filterByContentType(scopedRows, contentType);
+    // P31c: per-competitor counts for the pickers (real scope totals, not the page).
+    if (searchParams.get("countsOnly") === "1" && searchParams.get("groupBy") === "competitor") {
+      return NextResponse.json({
+        countsOnly: true, scope, platform,
+        counts: groupCounts(visibleRows),
+        total: visibleRows.length,
+        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+      });
+    }
     const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
     const rows = await postsByIds(supabase, page.rows.map((row) => row.id));
 
