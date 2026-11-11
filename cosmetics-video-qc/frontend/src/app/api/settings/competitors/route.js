@@ -4,6 +4,7 @@ import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink } from "@/lib/competitorStore";
 import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
+import { buildBrandViews } from "@/lib/competitorSettings";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -64,7 +65,10 @@ export async function GET(request) {
       : "tracked";
     const supabase = getServerSupabase();
     const [{ data: rows, error }, { data: fbSetting }] = await Promise.all([
-      supabase.from("competitors").select("*").order("name"),
+      supabase.from("competitors").select("*")
+        .order("name", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true }),
       supabase.from("settings").select("value").eq("key", "facebook_urls").maybeSingle(),
     ]);
 
@@ -80,61 +84,9 @@ export async function GET(request) {
     const scoped = splitCompetitorsByScope(rows || []);
     const scopedRows = scope === "own" ? scoped.own : scoped.tracked;
 
-    const brands = {};
-    for (const r of scopedRows) {
-      const name = r.name;
-      const link = r.profile_url || r.handle || "";
-      if (!brands[name]) {
-        brands[name] = {
-          id: r.id,
-          name,
-          instagram_handle: "",
-          tiktok_handle: "",
-          facebook_url: r.platform === "facebook" ? link : (r.facebook_url || fbFallback[name] || ""),
-          // P6 STEP 1d: optional YouTube channel link (empty by default).
-          youtube_url: r.platform === "youtube" ? link : "",
-          // P4.1 STEP 2: the saved, validated link and when a scrape last proved it.
-          profile_url: link,
-          // P5 STEP 1: the brand's own website, separate from the platform link.
-          website_domain: r.website_domain || "",
-          alternate_domains: Array.isArray(r.alternate_domains) ? r.alternate_domains : [],
-          // P5.2 STEP 1: the optional extra TikTok search keywords (empty by default).
-          search_keywords: Array.isArray(r.search_keywords) ? r.search_keywords : [],
-          verified_at: r.verified_at || null,
-          active: r.is_active ? 1 : 0,
-          is_own: scope === "own",
-        };
-      }
-      if (r.website_domain && !brands[name].website_domain) {
-        brands[name].website_domain = r.website_domain;
-      }
-      if (Array.isArray(r.alternate_domains) && r.alternate_domains.length && !brands[name].alternate_domains.length) {
-        brands[name].alternate_domains = r.alternate_domains;
-      }
-      if (Array.isArray(r.search_keywords) && r.search_keywords.length && !brands[name].search_keywords.length) {
-        brands[name].search_keywords = r.search_keywords;
-      }
-      if (r.platform === "instagram") {
-        brands[name].instagram_handle = link;
-      } else if (r.platform === "tiktok") {
-        brands[name].tiktok_handle = link;
-      } else if (r.platform === "facebook") {
-        brands[name].facebook_url = link;
-      } else if (r.platform === "youtube") {
-        brands[name].youtube_url = link;
-      }
-      if (!brands[name].facebook_url) {
-        brands[name].facebook_url = r.facebook_url || fbFallback[name] || "";
-      }
-      if (r.verified_at && !brands[name].verified_at) {
-        brands[name].verified_at = r.verified_at;
-      }
-      if (!r.is_active) {
-        brands[name].active = 0;
-      }
-    }
-
-    return NextResponse.json(Object.values(brands));
+    // P24: one stable brand per name; one chosen row per platform (active first).
+    const brands = buildBrandViews(scopedRows, { isOwn: scope === "own" });
+    return NextResponse.json(brands);
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -195,6 +147,28 @@ export async function POST(request) {
       }
     }
 
+    // P24: a named brand with no links writes nothing. Say so honestly instead of "Saved".
+    const rowsWritten = built.records.length;
+    if (rowsWritten === 0) {
+      return NextResponse.json({
+        success: true, scope, rowsWritten: 0, saved: 0, synced_env: false,
+      });
+    }
+
+    // P24/P21: when a link changes for the same brand+platform, the previous row is
+    // deactivated (never deleted), so two active rows cannot accumulate.
+    for (const record of built.records) {
+      const { error: supersedeError } = await supabase
+        .from("competitors")
+        .update({ is_active: false })
+        .eq("name", record.name)
+        .eq("platform", record.platform)
+        .eq("is_own", scope === "own")
+        .eq("is_active", true)
+        .neq("handle", record.handle);
+      if (supersedeError) throw new Error(supersedeError.message);
+    }
+
     const store = createSupabaseCompetitorStore(supabase);
     const result = await store.save(competitors, { isOwn: scope === "own" });
 
@@ -213,6 +187,7 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       scope,
+      rowsWritten,
       saved: result.saved,
       synced_env: syncedEnv,
       max_own_brands: MAX_OWN_BRANDS,

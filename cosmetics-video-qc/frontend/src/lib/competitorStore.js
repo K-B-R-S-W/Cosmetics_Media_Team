@@ -585,18 +585,34 @@ export function mergeImportedCompetitors(current, incoming) {
 export function reconcileCompetitors(serverRows, localRows = [], protectedIds = new Set()) {
   const server = Array.isArray(serverRows) ? serverRows : [];
   const local = Array.isArray(localRows) ? localRows : [];
+  const nameKey = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   const localById = new Map(
     local.filter((row) => row && row.id).map((row) => [String(row.id), row]),
   );
+  // P24: a brand id can change after a save (the server picks the oldest row), so a name
+  // match is required as well as the id. That is what stops a saved row appearing twice.
+  const localByName = new Map(
+    local.filter((row) => nameKey(row?.name)).map((row) => [nameKey(row.name), row]),
+  );
   const merged = server.map((row) => {
     const id = String(row?.id ?? "");
-    const localRow = id ? localById.get(id) : null;
-    return localRow && protectedIds.has(id) ? { ...row, ...localRow } : row;
+    const localRow = (id ? localById.get(id) : null) || localByName.get(nameKey(row?.name));
+    const key = localRow?._key || localRow?.id || row?._key || row?.id;
+    const next = { ...row, _key: key };
+    // Keep what the user is typing while the row is being saved, and keep its DOM key, so
+    // the inputs never remount (focus is not lost).
+    if (localRow && protectedIds.has(String(localRow.id))) {
+      // The server id wins after a save; only the in-flight field values are kept.
+      return { ...next, ...localRow, id: row.id, _key: key };
+    }
+    return next;
   });
   const serverIds = new Set(merged.map((row) => String(row?.id ?? "")));
+  const serverNames = new Set(merged.map((row) => nameKey(row?.name)));
   const keep = local.filter(
     (row) =>
       !serverIds.has(String(row?.id ?? "")) &&
+      !serverNames.has(nameKey(row?.name)) &&
       (!String(row?.name ?? "").trim() || protectedIds.has(row.id)),
   );
   return [...merged, ...keep];

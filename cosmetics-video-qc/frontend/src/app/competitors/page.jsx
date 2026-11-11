@@ -70,6 +70,12 @@ export default function CompetitorIntelligencePage() {
   const [adPlatform, setAdPlatform] = useState("all");
   const [adStatus, setAdStatus] = useState("active");
   const [loading, setLoading] = useState(true);
+  const [organicError, setOrganicError] = useState(null);
+  // P24: the ads tab has its own load state, error and badge skeleton.
+  const [adsLoading, setAdsLoading] = useState(true);
+  const [adsLoaded, setAdsLoaded] = useState(false);
+  const [adsError, setAdsError] = useState(null);
+  const [countsLoading, setCountsLoading] = useState(true);
   const [triggering, setTriggering] = useState(false);
   const [triggeringAds, setTriggeringAds] = useState(false);
   const [scraperStatus, setScraperStatus] = useState({
@@ -125,6 +131,9 @@ export default function CompetitorIntelligencePage() {
   const [detailsAd, setDetailsAd] = useState(null);
   const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
+  // P24: ignore an out-of-order response (tab click racing the poll).
+  const organicSeq = useRef(0);
+  const adsSeq = useRef(0);
   const topCtas = rankCtas(ads).slice(0, 2);
   // P4.2 STEP 3: one merged, deduplicated option list (brand -> one id + ad count) feeds
   // both the ads filter and the Check progress target, so a brand with two platform rows
@@ -246,6 +255,7 @@ export default function CompetitorIntelligencePage() {
   };
 
   const fetchCompetitorData = async (targetPlatform = platform) => {
+    const ticket = ++organicSeq.current;
     try {
       const limit = pageSize === "all" ? 1000 : pageSize;
       const params = new URLSearchParams({
@@ -258,34 +268,43 @@ export default function CompetitorIntelligencePage() {
       const res = await fetch(`/api/competitors?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor data");
+      if (ticket !== organicSeq.current) return; // a newer request already won
       recordSuccess();
-        setScraperStatus(prev => ({
-          ...prev,
-          status: data.status || "STANDBY",
-          postsIngested: data.postsIngested || 0,
-        }));
-        setSchedule(data.schedule || { weekday: "sunday", hour: 3, text: "" });
-        setLastSync(data.lastSync || null);
-        setScan(data.scan || null);
-        setPlatformCounts(data.platformCounts || {});
-        setPlatformRows(data.platformRows || {});
-        setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
-        setPosts(data.posts || []);
-        // P19: the real count is the platform total, not the number of loaded rows.
-        setTotalPosts(Number.isFinite(data.total) ? data.total : (data.posts || []).length);
+      setOrganicError(null);
+      setScraperStatus(prev => ({
+        ...prev,
+        status: data.status || "STANDBY",
+        postsIngested: data.postsIngested || 0,
+      }));
+      setSchedule(data.schedule || { weekday: "sunday", hour: 3, text: "" });
+      setLastSync(data.lastSync || null);
+      setScan(data.scan || null);
+      setPlatformCounts(data.platformCounts || {});
+      setPlatformRows(data.platformRows || {});
+      setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
+      setPosts(data.posts || []);
+      // P19: the real count is the platform total, not the number of loaded rows.
+      setTotalPosts(Number.isFinite(data.total) ? data.total : (data.posts || []).length);
     } catch (e) {
+      if (ticket !== organicSeq.current) return;
       recordFailure();
+      // P24: keep the last good data on a poll failure and surface the error.
+      setOrganicError(e.message || "Failed to load competitor data");
     } finally {
-      setLoading(false);
+      if (ticket === organicSeq.current) setLoading(false);
     }
   };
 
   const fetchCompetitorAds = async (targetPlatform = adPlatform, targetStatus = adStatus) => {
+    const ticket = ++adsSeq.current;
+    setAdsError(null);
     try {
       const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor ads");
+      if (ticket !== adsSeq.current) return;
       recordSuccess();
+      setAdsError(null);
       setAds(data.ads || []);
       setTotalAds(data.totalAds || 0);
       setAdPlatforms(data.platforms || []);
@@ -293,17 +312,46 @@ export default function CompetitorIntelligencePage() {
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
       setAdAsOf(data.statusAsOf || null);
       setAdReferenceDate(sriLankaDateKey(data.statusAsOf || new Date()));
+      setAdsLoaded(true);
     } catch (e) {
+      if (ticket !== adsSeq.current) return;
       recordFailure();
+      // P24: keep the last good ads and show an error with Retry.
+      setAdsError(e.message || "Failed to load competitor ads");
+    } finally {
+      if (ticket === adsSeq.current) setAdsLoading(false);
     }
   };
 
+  // P24: the Ad Intelligence badge is right before its tab is ever opened.
+  const fetchAdCounts = async () => {
+    setCountsLoading(true);
+    try {
+      const res = await fetch("/api/competitors/ads?platform=all&status=all&countsOnly=1");
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Failed to count ads");
+      setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
+      setTotalAds(data.totalAds || 0);
+      setAdPlatforms(data.platforms || []);
+      setAdAsOf(data.statusAsOf || null);
+    } catch (_) {
+      // The tab itself will surface a full error with Retry.
+    } finally {
+      setCountsLoading(false);
+    }
+  };
   useEffect(() => {
     fetchCompetitorData(platform);
   }, [platform, sort, pageSize, offset, contentTypeFilter]);
 
+  // P24: badge counts are fetched once on mount, whatever tab is open.
+  useEffect(() => {
+    fetchAdCounts();
+  }, []);
+
   useEffect(() => {
     if (activeTab === "ads") {
+      if (!adsLoaded) setAdsLoading(true);
       fetchCompetitorAds(adPlatform, adStatus);
     }
   }, [activeTab, adPlatform, adStatus]);
@@ -311,14 +359,27 @@ export default function CompetitorIntelligencePage() {
   useEffect(() => {
     const pollInterval = ["RUNNING", "QUEUED"].includes(scraperStatus.status) ? 4000 : 12000;
     const interval = setInterval(() => {
+      // P24: never poll in a hidden tab, and never poll the tab that is not open.
+      if (typeof document !== "undefined" && document.hidden) return;
       if (activeTab === "organic") {
         fetchCompetitorData(platform);
-      } else {
+      } else if (activeTab === "ads") {
         fetchCompetitorAds(adPlatform, adStatus);
       }
     }, pollInterval);
     return () => clearInterval(interval);
   }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, contentTypeFilter]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (typeof document === "undefined" || document.hidden) return;
+      if (activeTab === "organic") fetchCompetitorData(platform);
+      else if (activeTab === "ads") fetchCompetitorAds(adPlatform, adStatus);
+      else fetchAdCounts();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, contentTypeFilter]);
 
   const handleRunScraper = async () => {
     setTriggering(true);
@@ -495,6 +556,7 @@ export default function CompetitorIntelligencePage() {
         </button>
 
         <button
+          data-testid="tab-ads"
           onClick={() => setActiveTab("ads")}
           style={{
             display: "flex", alignItems: "center", gap: "8px",
@@ -508,7 +570,7 @@ export default function CompetitorIntelligencePage() {
           <Megaphone size={16} color={activeTab === "ads" ? "#38bdf8" : "var(--text-muted)"} />
           <span>Ad Intelligence & Creative Library</span>
           <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(56, 189, 248, 0.15)", color: "#38bdf8", fontWeight: "700" }}>
-            {totalAds}
+            <span data-testid="ads-count">{countsLoading ? "…" : totalAds}</span>
           </span>
         </button>
 
@@ -535,6 +597,12 @@ export default function CompetitorIntelligencePage() {
       {/* ---------------- ORGANIC TAB CONTENT ---------------- */}
       {activeTab === "organic" && (
         <>
+          {organicError ? (
+            <div data-testid="organic-error" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not refresh the organic feed: {organicError}</span>
+              <button type="button" data-testid="organic-retry" onClick={() => fetchCompetitorData(platform)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
+            </div>
+          ) : null}
           {/* Scraper Status Strip */}
           <div className="glass-panel" style={{
             padding: "18px 24px", marginBottom: "28px",
@@ -809,6 +877,19 @@ export default function CompetitorIntelligencePage() {
       {/* ---------------- AD INTELLIGENCE TAB CONTENT ---------------- */}
       {activeTab === "ads" && (
         <>
+          {adsError ? (
+            <div data-testid="ads-error" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not load competitor ads: {adsError}</span>
+              <button type="button" data-testid="ads-retry" onClick={() => fetchCompetitorAds(adPlatform, adStatus)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
+            </div>
+          ) : null}
+          {adsLoading && !adsLoaded ? (
+            <div data-testid="ads-loading" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="glass-panel" style={{ padding: "18px 20px", height: "86px", background: "linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07), rgba(255,255,255,0.03))", backgroundSize: "200% 100%", animation: "pulse 1.4s ease-in-out infinite" }} />
+              ))}
+            </div>
+          ) : null}
           {/* Ad Metric Banner */}
           <div className="ad-stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
             <div className="glass-panel" style={{ padding: "18px 20px" }}>

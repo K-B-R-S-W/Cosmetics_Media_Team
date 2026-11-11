@@ -116,6 +116,9 @@ export default function SettingsPage() {
   const competitorStoreRef = useRef(null);
   const competitorTimersRef = useRef(new Map());
   const competitorPendingRef = useRef(new Set());
+  // P24: stable row identity and a ref per row so "already exists" can focus it.
+  const competitorRefs = useRef(new Map());
+  const rowKey = (row) => String(row?._key || row?.id || "");
 
   // P4.3: the Costs tab reads usage_events through /api/settings/costs.
   const [costSummary, setCostSummary] = useState(null);
@@ -196,7 +199,10 @@ export default function SettingsPage() {
         }
         if (compRes.ok) {
           const cData = await compRes.json();
-          if (Array.isArray(cData)) setCompetitors(cData);
+          if (Array.isArray(cData)) {
+            // P24: each loaded row keeps its server id as the stable DOM key.
+            setCompetitors(cData.map((row) => ({ ...row, _key: row._key || row.id })));
+          }
         }
         if (ownRes.ok) {
           const ownData = await ownRes.json();
@@ -322,11 +328,16 @@ export default function SettingsPage() {
   };
 
   const persistCompetitorRow = async (row) => {
-    const id = row.id;
+    const id = rowKey(row);
     competitorPendingRef.current.add(id);
     setCompetitorRowState(id, "saving");
     try {
-      await competitorStore().save([row]);
+      const result = await competitorStore().save([row]);
+      // P24: a named row with no links writes nothing; never claim "Saved".
+      if (Number(result?.rowsWritten) === 0) {
+        setCompetitorRowState(id, "error", "Add at least one platform link to store this brand");
+        return;
+      }
       setCompetitorRowState(id, "saved");
       // Re-read the table so a row keeps its real Supabase id (needed by DELETE).
       await refreshCompetitors([id]);
@@ -338,7 +349,7 @@ export default function SettingsPage() {
   };
 
   const scheduleCompetitorSave = (row) => {
-    const id = row.id;
+    const id = rowKey(row);
     const timers = competitorTimersRef.current;
     if (timers.has(id)) clearTimeout(timers.get(id));
     if (!String(row.name || "").trim()) {
@@ -361,6 +372,21 @@ export default function SettingsPage() {
     setCompetitors((prev) => {
       const next = [...prev];
       const merged = { ...next[idx], ...patch };
+      // P24: a second row with the same brand name is not allowed; point at the existing
+      // one instead of silently creating a duplicate.
+      if (Object.prototype.hasOwnProperty.call(patch, "name")) {
+        const wanted = String(patch.name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+        const duplicate = wanted
+          ? prev.find((entry, index) => index !== idx && String(entry?.name || "").trim().replace(/\s+/g, " ").toLowerCase() === wanted)
+          : null;
+        if (duplicate) {
+          const message = `${String(patch.name).trim()} already exists`;
+          setCompetitorRowState(rowKey(merged), "error", message);
+          const target = competitorRefs.current.get(rowKey(duplicate));
+          if (target) target.focus();
+          return prev;
+        }
+      }
       next[idx] = merged;
       // P4.1 STEP 2: a link that belongs to another platform is refused here and
       // never reaches the route (which refuses it again server-side).
@@ -368,7 +394,7 @@ export default function SettingsPage() {
       if (linkField) {
         const result = validateProfileLink(LINK_FIELD_PLATFORMS[linkField], patch[linkField]);
         if (!result.ok) {
-          setCompetitorRowState(merged.id, "error", result.error);
+          setCompetitorRowState(rowKey(merged), "error", result.error);
           return next;
         }
         // P6 STEP 1d: a bare YouTube @handle is stored as its canonical channel URL.
@@ -379,7 +405,7 @@ export default function SettingsPage() {
         const raw = String(patch.website_domain ?? "").trim();
         if (raw && !normalizeDomain(raw)) {
           setCompetitorRowState(
-            merged.id,
+            rowKey(merged),
             "error",
             "Enter a website domain like brand.lk (no https://, no /path)",
           );
@@ -1964,7 +1990,7 @@ export default function SettingsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", youtube_url: "", website_domain: "", search_keywords: [], active: 1 }])}
+                        onClick={() => setCompetitors((prev) => [...prev, { id: crypto.randomUUID(), _key: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "", facebook_url: "", youtube_url: "", website_domain: "", search_keywords: [], active: 1 }])}
                         style={{
                           display: "flex", alignItems: "center", gap: "6px",
                           padding: "7px 14px", borderRadius: "8px",
@@ -2015,9 +2041,10 @@ export default function SettingsPage() {
                         <span role="columnheader" aria-hidden="true" />
                       </div>
                       {competitors.map((comp, idx) => {
-                        const rowStatus = competitorStatus[comp.id];
+                        const key = rowKey(comp) || String(idx);
+                        const rowStatus = competitorStatus[key];
                         return (
-                        <div key={comp.id}>
+                        <div key={key} data-testid="competitor-row" data-name={comp.name || ""}>
                         <div
                           role="row"
                           style={{
@@ -2037,6 +2064,10 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.name || ""}
                             onChange={(e) => updateCompetitorRow(idx, { name: e.target.value })}
+                            ref={(el) => {
+                              if (el) competitorRefs.current.set(key, el);
+                              else competitorRefs.current.delete(key);
+                            }}
                             aria-label={`${comp.name || `Row ${idx + 1}`} name`}
                             placeholder="e.g. Spa Ceylon"
                             style={{
@@ -2216,6 +2247,8 @@ export default function SettingsPage() {
                         </div>
                         {rowStatus && rowStatus.state !== "draft" && (
                           <span
+                            data-testid="competitor-row-status"
+                            role="status"
                             style={{
                               display: "block",
                               padding: "0 4px 4px",
@@ -2238,6 +2271,8 @@ export default function SettingsPage() {
                         )}
                         {comp.verified_at && (
                           <span
+                            data-testid="competitor-row-status"
+                            role="status"
                             style={{
                               display: "block",
                               padding: "0 4px 4px",
