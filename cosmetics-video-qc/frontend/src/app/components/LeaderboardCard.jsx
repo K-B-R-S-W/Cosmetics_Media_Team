@@ -92,10 +92,10 @@ function StatCell({ label, value, format = formatCompact }) {
   const unknown = value === null || value === undefined;
   return (
     <div data-testid="stat-cell" style={{ minWidth: 0 }}>
-      <p style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.4px", color: "var(--text-muted)" }}>{label}</p>
+      <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>{label}</p>
       <p
         title={unknown ? UNKNOWN_TITLE : undefined}
-        style={{ fontSize: "12px", fontWeight: "700", color: unknown ? "var(--text-muted)" : "#fff", marginTop: "2px", whiteSpace: "nowrap" }}
+        style={{ fontSize: "16px", fontWeight: "700", color: unknown ? "var(--text-muted)" : "#fff", marginTop: "3px", whiteSpace: "nowrap" }}
       >
         {unknown ? "--" : format(value)}
       </p>
@@ -124,6 +124,15 @@ function PlatformBadges({ row }) {
         </span>
       ))}
     </span>
+  );
+}
+
+function StatBlock({ title, testid, children }) {
+  return (
+    <section data-testid={testid} style={{ minWidth: 0, borderTop: "1px solid var(--border-subtle)", paddingTop: "10px" }}>
+      <p style={{ fontSize: "11px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-secondary)", marginBottom: "8px" }}>{title}</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: "12px" }}>{children}</div>
+    </section>
   );
 }
 
@@ -171,29 +180,32 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
         </div>
       )}
 
-      <div
-        data-testid="leaderboard-stats"
-        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))", gap: "8px 10px" }}
-      >
-        <StatCell label="Median views" value={stats.medianViews} />
-        <StatCell label="Avg views" value={stats.avgViews} />
-        <StatCell label="Avg likes" value={stats.avgLikes} />
-        <StatCell label="Avg comments" value={stats.avgComments} />
-        <StatCell label="Avg shares" value={stats.avgShares} />
-        <StatCell label="Engagement / view" value={stats.engagementPerView} format={(value) => formatRate(value)} />
-        <StatCell label="Engagement / follower" value={stats.engagementPerFollower} format={(value) => formatRate(value)} />
-        <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
-        <StatCell label="Followers" value={view.followers} />
-        <StatCell label="Follower growth" value={view.followerGrowth} format={(value) => `${value > 0 ? "+" : ""}${formatCompact(value)}`} />
-        <StatCell label="Reels (total)" value={view.reelsTotal} />
-        <StatCell label="n posts" value={sample} format={(value) => String(value)} />
+      <div data-testid="leaderboard-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "14px" }}>
+        <StatBlock title="Reach" testid="leaderboard-block-reach">
+          <StatCell label="Median views" value={stats.medianViews} />
+          <StatCell label="Avg views" value={stats.avgViews} />
+          <StatCell label="Followers" value={view.followers} />
+          <StatCell label="Follower growth" value={view.followerGrowth} format={(value) => `${value > 0 ? "+" : ""}${formatCompact(value)}`} />
+        </StatBlock>
+        <StatBlock title="Engagement" testid="leaderboard-block-engagement">
+          <StatCell label="Avg likes" value={stats.avgLikes} />
+          <StatCell label="Avg comments" value={stats.avgComments} />
+          <StatCell label="Avg shares" value={stats.avgShares} />
+          <StatCell label="Engagement / view" value={stats.engagementPerView} format={(value) => formatRate(value)} />
+          <StatCell label="Engagement / follower" value={stats.engagementPerFollower} format={(value) => formatRate(value)} />
+        </StatBlock>
+        <StatBlock title="Activity" testid="leaderboard-block-activity">
+          <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
+          <StatCell label="Reels (total)" value={view.reelsTotal} />
+          <StatCell label="n posts" value={sample} format={(value) => String(value)} />
+          {lowSample && (
+            <span data-testid="leaderboard-low-sample" style={{ alignSelf: "center", fontSize: "11px", fontWeight: "700", color: "#fbbf24", padding: "3px 8px", borderRadius: "999px", border: "1px solid rgba(251,191,36,0.4)" }}>
+              Low sample · {sample === null ? "unknown" : sample} post{sample === 1 ? "" : "s"}
+            </span>
+          )}
+        </StatBlock>
       </div>
 
-      {lowSample && (
-        <p data-testid="leaderboard-low-sample" style={{ marginTop: "8px", fontSize: "10px", fontWeight: "700", color: "#fbbf24" }}>
-          Low sample · {sample === null ? "unknown" : sample} post{sample === 1 ? "" : "s"}
-        </p>
-      )}
 
       {siblings.length > 1 && (
         <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginTop: "10px" }} data-testid="leaderboard-platform-chips">
@@ -217,9 +229,10 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
                 key={reel.url}
                 data-testid="leaderboard-top-reel"
                 data-platform={reelPlatform || "all"}
-                style={{ display: "grid", gridTemplateColumns: "16px minmax(0, 1fr) auto 70px 22px", alignItems: "center", gap: "8px", padding: "3px 0", borderTop: index ? "1px solid var(--border-subtle)" : "none" }}
+                style={{ display: "grid", gridTemplateColumns: "16px auto minmax(0, 1fr) auto 22px", alignItems: "center", gap: "8px", padding: "9px 0", borderTop: index ? "1px solid var(--border-subtle)" : "none" }}
               >
                 <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "700" }}>{index + 1}</span>
+                <span data-testid="leaderboard-top-reel-platform" style={{ fontSize: "9px", fontWeight: "800", color: "#e9d5ff", whiteSpace: "nowrap", padding: "2px 6px", borderRadius: "999px", background: "rgba(168,85,247,0.16)", border: "1px solid rgba(168,85,247,0.35)" }}>{reelLabel}</span>
                 <span
                   title={reel.caption || ""}
                   style={{ fontSize: "11px", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -227,7 +240,6 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
                   {reel.caption || "No caption"}
                 </span>
                 <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{reel.views === null || reel.views === undefined ? "--" : `${formatCompact(reel.views)} views`}</span>
-                <span data-testid="leaderboard-top-reel-platform" style={{ fontSize: "9px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{reelLabel}</span>
                 <a href={reel.url} target="_blank" rel="noreferrer" aria-label={`Open this ${reelLabel} reel`} style={{ color: "#a5f3fc", display: "grid", placeItems: "center" }}>
                   <ExternalLink size={12} />
                 </a>
@@ -365,7 +377,7 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, statsWindow, o
         <div style={{ overflowX: "auto" }} data-testid="leaderboard-table-scroll">
           <div style={{ minWidth }}>
             <div
-              style={{ ...gridStyle, padding: "6px 16px", background: "var(--bg-tertiary)", fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.4px", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}
+              style={{ ...gridStyle, padding: "6px 16px", background: "var(--bg-tertiary)", fontSize: "11px", color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}
               data-testid="leaderboard-table-head"
             >
               {columns.map((column) => (
