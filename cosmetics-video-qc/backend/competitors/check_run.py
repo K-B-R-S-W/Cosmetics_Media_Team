@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 
 from competitors.ad_capture import capture_competitor
 from competitors.progress import build_facts, facts_hash, rank_competitors
+from db.retry import retry_db_call
 from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
@@ -36,6 +37,11 @@ from config.competitor_check import (
 from db.client import get_db
 
 logger = logging.getLogger("competitors.check_run")
+
+
+def _fresh_db():
+    from db.client import get_db
+    return get_db()
 
 _env_file = Path(__file__).resolve().parent.parent / ".env"
 if _env_file.exists():
@@ -335,9 +341,14 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         results = capture_brands(
             db, brands,
             ads_per_competitor=per_competitor,
-            on_done=lambda partial: db.table("competitor_check_runs").update({
-                "per_competitor_results": partial,
-            }).eq("id", run_id).execute(),
+            # P29: a dropped HTTP/2 DB connection must not abort a paid capture; retry once
+            # with a fresh Supabase client.
+            on_done=lambda partial: retry_db_call(
+                lambda: db.table("competitor_check_runs").update({
+                    "per_competitor_results": partial,
+                }).eq("id", run_id).execute(),
+                fresh_client=lambda: _fresh_db(),
+            ),
         )
         profile_snapshots, ad_snapshots, ads_by_id = _load_snapshots(db, brands)
 
