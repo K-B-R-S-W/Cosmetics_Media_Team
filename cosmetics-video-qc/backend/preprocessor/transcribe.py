@@ -174,7 +174,7 @@ def _transcribe_openai_compat(audio_path: str, prompt: str, duration: float | No
     last_error: Exception | None = None
     for _ in range(3):
         try:
-            text = chat_completion(prompt, audio_path=audio_path, model_name=model_name)
+            text = chat_completion(prompt, audio_path=audio_path)
             return _parse_transcript_payload(text, duration, model_name)
         except ProviderCapabilityError as exc:
             raise TranscriptionUnavailable(AUDIO_UNSUPPORTED_MESSAGE) from exc

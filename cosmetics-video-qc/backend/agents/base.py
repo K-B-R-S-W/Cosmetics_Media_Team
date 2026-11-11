@@ -452,7 +452,6 @@ def _call_openai_compat(
             text = chat_completion(
                 prompt,
                 images=images,
-                model_name=model_name,
                 timeout_ms=timeout_ms or GEMINI_HTTP_TIMEOUT_MS,
             )
         except ProviderHTTPError as exc:
