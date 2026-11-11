@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
+import { allAccountsFromCompetitors, buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -67,12 +67,24 @@ export async function GET(request) {
       targetPerWeek,
     });
 
+    // P20: a second view model with every brand (own + competitors), same maths.
+    const compareRows = buildSocialKpi({
+      accounts: allAccountsFromCompetitors(competitors || []),
+      snapshots: withNames,
+      posts: posts || [],
+      imported: [],
+      targets: targets || [],
+      month,
+      targetPerWeek,
+    });
+
     return NextResponse.json({
       month,
       months: recentMonths(month, 3),
       previousMonth: previousMonth(month),
       targetPerWeek,
       rows,
+      compareRows,
       ownAccounts: accounts.length,
       importCount: (imported || []).length,
       generatedAt: new Date().toISOString(),

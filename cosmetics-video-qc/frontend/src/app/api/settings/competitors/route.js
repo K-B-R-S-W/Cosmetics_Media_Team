@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSupabaseCompetitorStore, firstInvalidCompetitorLink } from "@/lib/competitorStore";
+import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink } from "@/lib/competitorStore";
+import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
+import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -56,8 +58,11 @@ function updateEnvFile(filePath, updates) {
   } catch (_) {}
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const scope = new URL(request.url || "http://localhost").searchParams.get("scope") === "own"
+      ? "own"
+      : "tracked";
     const supabase = getServerSupabase();
     const [{ data: rows, error }, { data: fbSetting }] = await Promise.all([
       supabase.from("competitors").select("*").order("name"),
@@ -72,8 +77,12 @@ export async function GET() {
       ? fbSetting.value
       : {};
 
+    // P20: the two Settings blocks never see each other's rows.
+    const scoped = splitCompetitorsByScope(rows || []);
+    const scopedRows = scope === "own" ? scoped.own : scoped.tracked;
+
     const brands = {};
-    for (const r of rows || []) {
+    for (const r of scopedRows) {
       const name = r.name;
       const link = r.profile_url || r.handle || "";
       if (!brands[name]) {
@@ -94,6 +103,7 @@ export async function GET() {
           search_keywords: Array.isArray(r.search_keywords) ? r.search_keywords : [],
           verified_at: r.verified_at || null,
           active: r.is_active ? 1 : 0,
+          is_own: scope === "own",
         };
       }
       if (r.website_domain && !brands[name].website_domain) {
@@ -131,11 +141,48 @@ export async function GET() {
   }
 }
 
+function parseEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return {};
+  const output = {};
+  for (const line of fs.readFileSync(filePath, "utf-8").split(/\r?\n/)) {
+    const index = line.indexOf("=");
+    if (index > 0 && !line.trimStart().startsWith("#")) {
+      output[line.slice(0, index).trim()] = line.slice(index + 1).trim().replace(/^['"]|['"]$/g, "");
+    }
+  }
+  return output;
+}
+
+async function authorizeOwnWrite(request, supabase) {
+  const localEnv = process.env.VERCEL ? {} : parseEnvFile(getEnvPath());
+  return authorizeAdminRequest(request, {
+    localEnv,
+    rateLimit: (attempt) => consumeAdminAuthAttempt(supabase, attempt),
+  });
+}
+
 export async function POST(request) {
   try {
-    const competitors = await request.json();
-    if (!Array.isArray(competitors)) {
+    const body = await request.json();
+    // P20: `{scope:"own", competitors:[...]}` is the Our brands block; a bare array keeps
+    // the tracked-block contract.
+    const scope = !Array.isArray(body) && body?.scope === "own" ? "own" : "tracked";
+    const competitors = Array.isArray(body)
+      ? body
+      : (Array.isArray(body?.competitors) ? body.competitors : null);
+    if (!competitors) {
       return NextResponse.json({ error: "Expected an array of competitor objects" }, { status: 400 });
+    }
+
+    const supabase = getServerSupabase();
+    if (scope === "own") {
+      const auth = await authorizeOwnWrite(request, supabase);
+      if (!auth.ok) {
+        const headers = auth.retryAfter ? { "Retry-After": String(auth.retryAfter) } : undefined;
+        return NextResponse.json({ error: auth.error }, { status: auth.status, headers });
+      }
+      const ownError = ownBrandsValidationError(competitors);
+      if (ownError) return NextResponse.json({ error: ownError }, { status: 400 });
     }
 
     // P4.4: upsert-only. Removing a row is the explicit DELETE route; posting a
@@ -148,11 +195,36 @@ export async function POST(request) {
         { status: 400 },
       );
     }
-    const store = createSupabaseCompetitorStore(getServerSupabase());
-    const result = await store.save(competitors);
+
+    // P20: never flip or overwrite a row that belongs to the other block.
+    const built = buildCompetitorRecords(competitors, { isOwn: scope === "own" });
+    for (const record of built.records) {
+      const { data: existing } = await supabase
+        .from("competitors")
+        .select("id,name,is_own")
+        .eq("platform", record.platform)
+        .eq("handle", record.handle)
+        .limit(1);
+      const row = Array.isArray(existing) ? existing[0] : null;
+      if (!row) continue;
+      const belongsToOwn = row.is_own === true;
+      if (scope === "own" && !belongsToOwn) {
+        return NextResponse.json({
+          error: `${record.name}: this link is already a tracked competitor; remove it there first`,
+        }, { status: 409 });
+      }
+      if (scope === "tracked" && belongsToOwn) {
+        return NextResponse.json({
+          error: `${record.name}: this link belongs to Our brands; edit it in the Our brands block`,
+        }, { status: 409 });
+      }
+    }
+
+    const store = createSupabaseCompetitorStore(supabase);
+    const result = await store.save(competitors, { isOwn: scope === "own" });
 
     let syncedEnv = false;
-    if (!process.env.VERCEL) {
+    if (scope !== "own" && !process.env.VERCEL) {
       try {
         updateEnvFile(getEnvPath(), {
           COMPETITOR_ACCOUNTS_INSTAGRAM: result.activeIg.join(","),
@@ -165,8 +237,10 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
+      scope,
       saved: result.saved,
       synced_env: syncedEnv,
+      max_own_brands: MAX_OWN_BRANDS,
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });

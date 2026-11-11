@@ -5,6 +5,7 @@ import { BarChart3, RefreshCw, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, monthLabel } from "@/lib/socialKpi";
+import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
 import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
 import ForecastBars from "../components/ForecastBars";
 import AdminKeyField from "./AdminKeyField";
@@ -28,9 +29,165 @@ function monthShort(label) {
   return String(label || "").split(" ")[0].slice(0, 3);
 }
 
+function CompareView({
+  rows = [],
+  ownAccounts = 0,
+  platform,
+  onPlatform,
+  sortKey,
+  sortDir,
+  onSort,
+}) {
+  const visible = rankCompareRows(rows || [], { platform, sortKey, sortDir });
+  const platforms = comparePlatforms(rows || []);
+  const bars = compareBarsByPlatform(visible);
+  const accent = "#f43f5e";
+
+  if (ownAccounts === 0) {
+    return (
+      <div data-testid="compare-no-own" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
+        <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>Add our brands in Settings &gt; Our brands.</p>
+        <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+          The compare view needs at least one of our brands to highlight.
+        </p>
+      </div>
+    );
+  }
+  if (!(rows || []).length) {
+    return (
+      <div data-testid="compare-empty" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
+        <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>No social KPIs to compare for this month.</p>
+      </div>
+    );
+  }
+
+  const header = (key, label) => (
+    <th key={key} scope="col" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
+      {key === "rank" ? label : (
+        <button
+          type="button"
+          onClick={() => onSort(key)}
+          data-testid={`compare-sort-${key}`}
+          aria-label={`Sort by ${label}${sortKey === key ? (sortDir === "desc" ? " descending" : " ascending") : ""}`}
+          style={{
+            background: "transparent", border: 0, padding: 0, cursor: "pointer",
+            color: sortKey === key ? "#fff" : "var(--text-muted)", fontSize: "11px", fontWeight: "700",
+            textDecoration: sortKey === key ? "underline" : "none",
+          }}
+        >
+          {label}
+        </button>
+      )}
+    </th>
+  );
+
+  return (
+    <div data-testid="compare-view">
+      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Platform</span>
+        <select
+          aria-label="Compare platform filter"
+          data-testid="compare-platform"
+          value={platform}
+          onChange={(event) => onPlatform(event.target.value)}
+          style={{ padding: "5px 8px", borderRadius: "7px", background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", fontSize: "11px" }}
+        >
+          <option value="all">All platforms</option>
+          {platforms.map((key) => (
+            <option key={key} value={key}>{key.charAt(0).toUpperCase() + key.slice(1)}</option>
+          ))}
+        </select>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)" }} data-testid="compare-count">
+          {visible.length} visible
+        </span>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "12px", marginBottom: "18px" }} data-testid="compare-charts">
+        {bars.map((group) => (
+          <div key={group.platform} className="glass-panel" style={{ padding: "12px", minWidth: 0 }} data-testid={`compare-chart-${group.platform}`}>
+            <p style={{ fontSize: "12px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>{group.label} · followers</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+              {group.bars.map((bar) => (
+                <div key={bar.account} style={{ display: "grid", gridTemplateColumns: "minmax(70px, 120px) minmax(0, 1fr) auto", gap: "8px", alignItems: "center", fontSize: "10px", minWidth: 0 }}>
+                  <span title={bar.account} style={{ color: bar.isOwn ? accent : "var(--text-secondary)", fontWeight: bar.isOwn ? "800" : "500", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {bar.account}
+                  </span>
+                  <span style={{ height: "8px", borderRadius: "999px", background: "rgba(255,255,255,0.05)", overflow: "hidden", minWidth: 0 }}>
+                    <span
+                      data-testid={bar.isOwn ? "compare-bar-own" : "compare-bar"}
+                      data-account={bar.account}
+                      style={{ display: "block", width: `${bar.percent}%`, height: "100%", borderRadius: "999px", background: bar.isOwn ? accent : "rgba(148,163,184,0.55)" }}
+                    />
+                  </span>
+                  <span style={{ color: "#fff", fontWeight: "700" }}>{formatCompact(bar.value)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }} data-testid="compare-table">
+          <thead>
+            <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
+              {header("rank", "Rank")}
+              {header("account", "Account")}
+              {header("platform", "Platform")}
+              {header("followers", "Followers")}
+              {header("change", "Change")}
+              {header("cadence", "Posts/week vs target")}
+              {header("format", "Format mix")}
+              {header("engagement", "Engagement")}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((row) => (
+              <tr
+                key={`${row.account}-${row.platform}`}
+                data-testid="compare-row"
+                data-own={row.isOwn ? "true" : "false"}
+                data-rank={row.rank}
+                style={{
+                  borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)",
+                  background: row.isOwn ? "rgba(244,63,94,0.10)" : "transparent",
+                  boxShadow: row.isOwn ? `inset 3px 0 0 ${accent}` : "none",
+                }}
+              >
+                <td style={{ padding: "7px 8px", fontWeight: "800", color: "#fff" }}>{row.rank}</td>
+                <td style={{ padding: "7px 8px", fontWeight: row.isOwn ? "800" : "600", color: row.isOwn ? accent : "#fff" }}>
+                  {row.account}{row.isOwn ? " (us)" : ""}
+                </td>
+                <td style={{ padding: "7px 8px" }}>{row.platformLabel}</td>
+                <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "700" }}>{formatCompact(row.monthEndValue)}</td>
+                <td style={{ padding: "7px 8px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
+                  {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
+                </td>
+                <td style={{ padding: "7px 8px" }} data-testid="compare-cadence">
+                  {row.cadence?.perWeek ?? 0} / {row.cadence?.targetPerWeek ?? 0}
+                  <span style={{ display: "block", fontSize: "9px", color: row.cadence?.onTarget ? "#34d399" : "var(--text-muted)" }}>
+                    {row.cadence?.posts ?? 0} posts
+                  </span>
+                </td>
+                <td style={{ padding: "7px 8px" }}>{row.mixLabel}</td>
+                <td style={{ padding: "7px 8px" }}>{formatRate(row.engagement, 2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function SocialKpi({ accounts = [] }) {
   const [data, setData] = useState({ rows: [], months: [], month: null, targetPerWeek: 5 });
   const [month, setMonth] = useState(null);
+  // P20: own view by default; compare is a separate view model from the same response.
+  const [view, setView] = useState("own");
+  const [comparePlatform, setComparePlatform] = useState("all");
+  const [compareSortKey, setCompareSortKey] = useState("followers");
+  const [compareSortDir, setCompareSortDir] = useState("desc");
   const [targetWeek, setTargetWeek] = useState(5);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -64,8 +221,18 @@ export default function SocialKpi({ accounts = [] }) {
   useEffect(() => { load(); }, [load]);
 
   const rows = data.rows || [];
+  const compareRows = data.compareRows || [];
   const months = data.months || [];
   const activeMonth = month || data.month;
+
+  const toggleCompareSort = (key) => {
+    if (key === compareSortKey) {
+      setCompareSortDir((current) => (current === "desc" ? "asc" : "desc"));
+      return;
+    }
+    setCompareSortKey(key);
+    setCompareSortDir(key === "account" || key === "platform" ? "asc" : "desc");
+  };
 
   // One deck-style chart per (account, platform) that has a target or a reading this month.
   const charts = useMemo(
@@ -139,6 +306,35 @@ export default function SocialKpi({ accounts = [] }) {
           <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{monthLabel(activeMonth)}</span>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+          <div role="group" aria-label="Social KPI view" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
+            <button
+              type="button"
+              data-testid="kpi-view-own"
+              aria-pressed={view === "own"}
+              onClick={() => setView("own")}
+              style={{
+                fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer",
+                background: view === "own" ? "rgba(244,63,94,0.18)" : "transparent",
+                color: view === "own" ? "#fda4af" : "var(--text-muted)", border: 0,
+              }}
+            >
+              Our brands
+            </button>
+            <button
+              type="button"
+              data-testid="kpi-view-compare"
+              aria-pressed={view === "compare"}
+              onClick={() => setView("compare")}
+              style={{
+                fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer",
+                background: view === "compare" ? "rgba(244,63,94,0.18)" : "transparent",
+                color: view === "compare" ? "#fda4af" : "var(--text-muted)", border: 0,
+                borderLeft: "1px solid var(--border-subtle)",
+              }}
+            >
+              Compare with competitors
+            </button>
+          </div>
           <label style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
             Month
             <select value={activeMonth || ""} onChange={(event) => setMonth(event.target.value)} data-testid="kpi-month" style={{ background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "6px", padding: "4px 6px", fontSize: "11px" }}>
@@ -178,7 +374,17 @@ export default function SocialKpi({ accounts = [] }) {
 
       {error && <p data-testid="kpi-error" style={{ fontSize: "11px", color: "#fca5a5", marginBottom: "12px" }}>{error}</p>}
 
-      {rows.length === 0 ? (
+      {view === "compare" ? (
+        <CompareView
+          rows={compareRows}
+          ownAccounts={data.ownAccounts ?? 0}
+          platform={comparePlatform}
+          onPlatform={setComparePlatform}
+          sortKey={compareSortKey}
+          sortDir={compareSortDir}
+          onSort={toggleCompareSort}
+        />
+      ) : rows.length === 0 ? (
         <div data-testid="kpi-empty" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
           <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>
             {data.ownAccounts === 0 ? "Add our brands in Settings > Our brands." : `No social KPIs for ${monthLabel(activeMonth)}`}
