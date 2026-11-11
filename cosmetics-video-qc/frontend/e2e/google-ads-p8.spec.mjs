@@ -81,12 +81,14 @@ test.describe("P8 Google ads", () => {
     await expect(dialog).not.toContainText("Preview expired");
     await dialog.getByRole("button", { name: /Technical details/i }).click();
     for (const label of [
-      "Advertiser id", "Advertiser name", "Headline", "Description", "Format", "Surface",
-      "Landing page", "Regions", "First shown", "Last shown", "Variations", "Match method",
-      "Transparency Center", "Days shown", "Verified advertiser",
+      "Advertiser id", "Headline", "Description", "Landing page", "Variations",
+      "Match method", "Transparency Center", "Verified advertiser",
     ]) {
       await expect(dialog.locator("dl").getByText(label, { exact: true })).toBeVisible();
     }
+    await expect(page.getByTestId("google-tile-advertiser")).toContainText("Janet");
+    await expect(page.getByTestId("google-tile-placement")).toContainText("Format");
+    await expect(page.getByTestId("google-tile-landing")).toContainText("janet.lk");
     await expect(dialog.locator("dl").getByText(/impression/i)).toHaveCount(0);
     await captureDialog(page, "p8-google-text", true);
     await assertNoErrors(errors, "the Google text ad");

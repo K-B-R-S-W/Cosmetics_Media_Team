@@ -138,7 +138,7 @@ export default function AdRail({
             key={item.id}
             data-ad-rail-card
             data-rail-card
-            style={{ flex: "0 0 min(340px, 86vw)", maxWidth: "100%", scrollSnapAlign: "start", minWidth: 0 }}
+            style={{ flex: "0 0 min(340px, 86vw)", maxWidth: "100%", scrollSnapAlign: "start", minWidth: 0, alignSelf: "flex-start" }}
           >
             {render(item)}
           </div>

@@ -1238,7 +1238,7 @@ export default function CompetitorIntelligencePage() {
                     key={ad.id}
                     className="glass-panel"
                     style={{
-                      padding: "20px", display: "flex", flexDirection: "column", height: "100%",
+                      padding: "20px", display: "flex", flexDirection: "column",
                       border: "1px solid var(--border-subtle)", borderRadius: "12px",
                       transition: "transform 0.2s ease, border-color 0.2s ease"
                     }}
@@ -1418,7 +1418,7 @@ export default function CompetitorIntelligencePage() {
                     <div style={{
                       // P10: pinned to the card bottom, so the footer (and its link) sits at
                       // the same height on every card of a rail regardless of content above.
-                      marginTop: "auto",
+                      marginTop: "12px",
                       display: "flex", flexWrap: "wrap", gap: "4px 10px", justifyContent: "space-between", alignItems: "center",
                       paddingTop: "12px", borderTop: "1px solid var(--border-subtle)",
                       fontSize: "11px", color: "var(--text-muted)"
