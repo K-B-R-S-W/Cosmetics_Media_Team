@@ -1,7 +1,8 @@
-"""Probe the temporary OpenAI-compatible provider (V1 Part 3e).
+"""Probe the temporary OpenAI-compatible provider (V1b).
 
-Does nothing unless ``--go`` is passed. Four probes:
+Does nothing unless ``--go`` is passed. Steps:
 
+0. read-only ``GET {COMMANDCODE_BASE_URL}/models`` — checks the configured model
 1. tiny text call
 2. small image call
 3. short audio clip call
@@ -24,6 +25,8 @@ import time
 import wave
 from pathlib import Path
 
+import httpx
+
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
 
@@ -33,7 +36,19 @@ load_dotenv(BACKEND / ".env")
 
 from agents.openai_compat import chat_completion  # noqa: E402
 from config.api_keys import COMMANDCODE_KEY  # noqa: E402
-from config.llm_provider import commandcode_model, is_openai_compat  # noqa: E402
+from config.llm_provider import commandcode_base_url, commandcode_model, is_openai_compat  # noqa: E402
+
+MODELS_UNSUPPORTED_STATUS = {404, 405, 501}
+AUTH_STOP_STATUS = {401, 402, 403}
+PLAN_REFUSAL_MARKERS = (
+    "model not available on plan",
+    "not available on your plan",
+    "not available on this plan",
+    "not available for this plan",
+    "plan does not include",
+    "upgrade your plan",
+    "model_not_available",
+)
 
 
 def _image_path(directory: Path) -> Path:
@@ -86,8 +101,75 @@ def _probe(name: str, call) -> dict:
             "latency_sec": latency,
             "error_class": type(exc).__name__,
             "http_status": getattr(exc, "status_code", None),
-            "message": str(exc)[:200],
+            "message": str(exc)[:300],
         }
+
+
+def is_plan_refusal(message: str) -> bool:
+    lowered = str(message or "").lower()
+    return any(marker in lowered for marker in PLAN_REFUSAL_MARKERS)
+
+
+def fetch_models() -> dict:
+    """Read-only model list. The key goes in a header and is never printed."""
+    started = time.perf_counter()
+    result = {
+        "probe": "models",
+        "endpoint": f"{commandcode_base_url()}/models",
+        "http_status": None,
+        "model_ids": [],
+        "error_class": None,
+        "message": None,
+    }
+    try:
+        key = COMMANDCODE_KEY.get_key()
+        with httpx.Client(timeout=30.0) as client:
+            response = client.get(
+                result["endpoint"],
+                headers={"Authorization": f"Bearer {key}"},
+            )
+        result["http_status"] = response.status_code
+        if response.status_code < 400:
+            payload = response.json()
+            items = payload.get("data", payload) if isinstance(payload, dict) else payload
+            result["model_ids"] = [
+                str(item.get("id"))
+                for item in items or []
+                if isinstance(item, dict) and item.get("id")
+            ]
+    except Exception as exc:
+        result["error_class"] = type(exc).__name__
+        result["message"] = str(exc)[:300]
+    result["latency_sec"] = round(time.perf_counter() - started, 3)
+    return result
+
+
+def classify_models_result(result: dict, model: str) -> dict:
+    status = result.get("http_status")
+    if result.get("error_class"):
+        return {"action": "stop_error", "reason": result["error_class"]}
+    if status in AUTH_STOP_STATUS:
+        return {"action": "stop_auth", "reason": f"HTTP {status}"}
+    if status in MODELS_UNSUPPORTED_STATUS:
+        return {"action": "unsupported", "reason": f"HTTP {status}"}
+    if status is None or status >= 400:
+        return {"action": "stop_http", "reason": f"HTTP {status}"}
+    if model not in (result.get("model_ids") or []):
+        return {"action": "stop_missing", "reason": "configured model is not in the model list"}
+    return {"action": "continue", "reason": "model present"}
+
+
+def run_text_probe() -> dict:
+    result = _probe("text", lambda: chat_completion(
+        'Reply with only this JSON: {"ok": true}', model_name=commandcode_model(),
+    ))
+    result["stop"] = not result["works"]
+    if result["stop"]:
+        if result.get("http_status") in AUTH_STOP_STATUS or is_plan_refusal(result.get("message", "")):
+            result["stop_reason"] = "model_not_available"
+        else:
+            result["stop_reason"] = "text_call_failed"
+    return result
 
 
 def main() -> int:
@@ -102,52 +184,75 @@ def main() -> int:
         print(json.dumps({"error": "COMMANDCODE_API_KEY is empty", "provider": "openai_compat"}))
         return 2
 
+    model = commandcode_model()
     print(json.dumps({
         "provider": "openai_compat" if is_openai_compat() else "gemini(default)",
-        "model": commandcode_model(),
+        "model": model,
         "key_present": True,
     }))
 
-    results = []
+    models = fetch_models()
+    interesting = [
+        model_id for model_id in models.get("model_ids", [])
+        if "gemini" in model_id.lower() or "google" in model_id.lower()
+    ]
+    print(json.dumps({
+        "probe": "models",
+        "http_status": models.get("http_status"),
+        "latency_sec": models.get("latency_sec"),
+        "model_present": model in models.get("model_ids", []),
+        "gemini_or_google_models": interesting,
+        "error_class": models.get("error_class"),
+    }))
+
+    models_action = classify_models_result(models, model)
+    if models_action["action"] == "unsupported":
+        print(json.dumps({"models_endpoint": "unsupported", "reason": models_action["reason"]}))
+    elif models_action["action"] != "continue":
+        print(json.dumps({"stop": "models", **models_action}))
+        return 2
+
+    text = run_text_probe()
+    print(json.dumps(text))
+    if text["stop"]:
+        print(json.dumps({"stop": text.get("stop_reason"), "http_status": text.get("http_status"), "message": text.get("message")}))
+        return 2
+
+    results = [text]
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         image = _image_path(directory)
         audio = _audio_path(directory)
         video = _video_path(directory)
 
-        results.append(_probe("text", lambda: chat_completion(
-            'Reply with only this JSON: {"ok": true}', model_name=commandcode_model(),
-        )))
-        print(json.dumps(results[-1]))
-
         results.append(_probe("image", lambda: chat_completion(
             'Reply with only this JSON: {"seen": true}',
-            images=[str(image)], model_name=commandcode_model(),
+            images=[str(image)], model_name=model,
         )))
         print(json.dumps(results[-1]))
 
         results.append(_probe("audio", lambda: chat_completion(
             'Reply with only this JSON: {"heard": true}',
-            audio_path=str(audio), model_name=commandcode_model(),
+            audio_path=str(audio), model_name=model,
         )))
         print(json.dumps(results[-1]))
 
         results.append(_probe("video", lambda: chat_completion(
             'Reply with only this JSON: {"watched": true}',
-            video_path=str(video), model_name=commandcode_model(),
+            video_path=str(video), model_name=model,
         )))
         print(json.dumps(results[-1]))
 
-    text_ok = bool(results and results[0].get("works"))
     print(json.dumps({
         "summary": {
-            "text_ok": text_ok,
+            "models_ok": True,
+            "text_ok": True,
             "image_ok": bool(results[1].get("works")),
             "audio_ok": bool(results[2].get("works")),
             "video_ok": bool(results[3].get("works")),
         }
     }))
-    return 0 if text_ok else 1
+    return 0
 
 
 if __name__ == "__main__":
