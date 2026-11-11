@@ -346,72 +346,6 @@ def _insert_ads(ads: list[dict]) -> int:
         raise
     return len(records)
 
-def _classify_posts(posts: list[dict]) -> dict:
-    usage: dict = {}
-    try:
-        from agents.competitor_classifier import classify_post_caption_full
-        for p in posts:
-            res = classify_post_caption_full(p.get("caption"), usage_out=usage)
-            # P21: a failed API call returns None, so the row stays unclassified instead
-            # of being written with the fake label "other".
-            p["content_type"] = res.get("content_type") if res else None
-            p["product_category"] = res.get("product_category") if res else None
-    except Exception as exc:
-        logger.warning("Competitor caption classification skipped: %s", exc)
-    return usage
-
-
-def _record_classifier_usage(usage: dict) -> None:
-    """Put the classifier's Gemini tokens in the usage ledger (P18 reportability)."""
-    if not usage or not usage.get("total_tokens"):
-        return
-    try:
-        from agents.base import resolve_model
-        from worker.cost_router import CostRouter
-
-        model = resolve_model("classify")
-        input_tokens = int(usage.get("input_tokens") or 0)
-        output_tokens = int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0)
-        cost = CostRouter(persist=False).calculate_cost(
-            "gemini", model, input_tokens, output_tokens,
-        )
-        get_db().table("usage_events").insert({
-            "provider": "gemini",
-            "model": model,
-            "stage": "competitor_classify",
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "estimated_cost_usd": cost,
-        }).execute()
-    except Exception:
-        logger.exception("Classifier usage ledger write skipped")
-
-
-def _update_post_classification(posts: list[dict]) -> int:
-    """Write the classifier's answer onto rows that were already saved unclassified.
-
-    Runs after the insert so a stall/timeout can only leave rows unclassified, never lose
-    the capture. Posts whose classification never produced a value are left untouched.
-    """
-    db = get_db()
-    updated = 0
-    for p in posts:
-        url = str(p.get("post_url") or "").strip()
-        if not url or p.get("content_type") is None:
-            continue
-        try:
-            db.table("competitor_posts").update({
-                "content_type": p.get("content_type"),
-                "product_category": p.get("product_category"),
-            }).eq("post_url", url).execute()
-            updated += 1
-        except Exception:
-            logger.exception(
-                "Post classification update failed",
-                extra={"post_url": url, "stage": "classify_update"},
-            )
-    return updated
-
 def _normalise_account_key(value: str) -> str:
     """A comparable key for a handle or profile URL.
 
@@ -604,15 +538,6 @@ def ingest_competitor(
         added = exc.succeeded
         error_msg = error_msg or str(exc)
 
-    try:
-        usage = _classify_posts(posts)
-        _update_post_classification(posts)
-        _record_classifier_usage(usage)
-    except Exception:
-        logger.exception(
-            "Post classification update skipped; posts are saved unclassified",
-            extra={"platform": platform, "account": account},
-        )
     fetched = len(posts)
     skipped_items = max(0, fetched - added)
     status = "success" if not error_msg else ("partial" if added else "error")

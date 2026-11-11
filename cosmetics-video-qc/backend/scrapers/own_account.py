@@ -55,17 +55,6 @@ def _insert_scraped_posts(posts: list[dict]) -> int:
             print(f"  Insert error for post {rec['id']}: {e}")
     return count
 
-def _classify_posts(posts: list[dict]) -> None:
-    try:
-        from agents.competitor_classifier import classify_post_caption_full
-        for p in posts:
-            # P21: None means the API failed; leave the post unclassified.
-            res = classify_post_caption_full(p.get("caption"))
-            p["content_type_normalized"] = res.get("content_type") if res else None
-            p["product_category_normalized"] = res.get("product_category") if res else None
-    except Exception:
-        pass
-
 def _write_own_snapshot(scraper_run_id: str, platform: str, posts: list[dict], profile_stats: dict | None) -> None:
     total_likes = sum((p.get("likes") or 0) for p in posts)
     total_comments = sum((p.get("comments") or 0) for p in posts)
@@ -159,7 +148,6 @@ def run_own_account_scrape(platform: str, n: int = 25, use_apify_for_instagram: 
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(handle)
 
-        _classify_posts(posts)
 
     except Exception as e:
         error_msg = str(e)

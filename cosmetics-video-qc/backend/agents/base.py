@@ -48,15 +48,10 @@ STAGE_MODEL_ENV = {
     "narrative": "GEMINI_MODEL_NARRATIVE",
     # P5 TEXT Part 2: the on-screen text (OCR) sensor.
     "ocr": "GEMINI_MODEL_OCR",
-    # P18: the competitor caption classifier only. It is latency-sensitive (12 s
-    # ceiling) and tiny, so it defaults to a fast model instead of GEMINI_MODEL.
-    "classify": "GEMINI_MODEL_CLASSIFY",
 }
 
-# Stages whose default differs from GEMINI_MODEL (video analysis is untouched).
-STAGE_MODEL_DEFAULT = {
-    "classify": "gemini-3.7-flash",
-}
+
+STAGE_MODEL_DEFAULT = {}
 
 MAX_ATTEMPTS = 3  # one key: three tries total, never a second account
 # Transient failures (429 / 500 / 503) get 3 attempts total with 2 s then 6 s

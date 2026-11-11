@@ -154,17 +154,6 @@ def run(platform: str, source: str, query: str, n: int = 20):
         error_msg = str(e)
         print(f"  [ERROR] Error: {e}")
 
-    if posts:
-        try:
-            from agents.competitor_classifier import classify_post_caption_full
-            for p in posts:
-                # P21: None means the API failed; leave the post unclassified.
-                res = classify_post_caption_full(p.get("caption"))
-                p["content_type_normalized"] = res.get("content_type") if res else None
-                p["product_category_normalized"] = res.get("product_category") if res else None
-        except Exception:
-            pass
-
     added = _insert_posts(posts, is_own=is_own, query=query, source=source)
     _log_run(platform, query, added, "success" if not error_msg else "error", error_msg, started_at, run_type=run_type, worker_id=worker_id)
 
