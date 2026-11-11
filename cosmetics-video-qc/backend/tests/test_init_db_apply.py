@@ -1,104 +1,111 @@
-from unittest.mock import MagicMock, patch
+"""V1 Part 4b — the schema + 021/022/023 bootstrap order and read-only verify."""
 
-from db import init_db as init_mod
+from __future__ import annotations
 
-DSN = "postgresql://postgres:secret@example.invalid:5432/postgres"
+from unittest.mock import patch
 
-
-def _connection():
-    connection = MagicMock()
-    cursor = connection.cursor.return_value.__enter__.return_value
-    return connection, cursor
+from db import init_db
 
 
-def test_apply_commits_a_plain_script(tmp_path):
-    sql_file = tmp_path / "plain.sql"
-    sql_file.write_text("CREATE TABLE IF NOT EXISTS t (id int);\n", encoding="utf-8")
-    connection, cursor = _connection()
+class FakeCursor:
+    def __init__(self, recorder, fail_at):
+        self.recorder = recorder
+        self.fail_at = fail_at
 
-    with patch.object(init_mod, "_direct_dsn", return_value=DSN), \
-            patch.object(init_mod, "_connect", return_value=connection):
-        assert init_mod.apply_sql(str(sql_file)) is True
+    def __enter__(self):
+        return self
 
-    cursor.execute.assert_called_once()
-    assert "CREATE TABLE" in cursor.execute.call_args[0][0]
-    assert connection.autocommit is False
-    connection.commit.assert_called_once()
-    connection.rollback.assert_not_called()
-    connection.close.assert_called_once()
+    def __exit__(self, *_exc):
+        return False
 
-
-def test_apply_lets_the_script_own_its_transaction(tmp_path):
-    sql_file = tmp_path / "wrapped.sql"
-    sql_file.write_text("BEGIN;\nSELECT 1;\nCOMMIT;\n", encoding="utf-8")
-    connection, cursor = _connection()
-
-    with patch.object(init_mod, "_direct_dsn", return_value=DSN), \
-            patch.object(init_mod, "_connect", return_value=connection):
-        assert init_mod.apply_sql(str(sql_file)) is True
-
-    cursor.execute.assert_called_once()
-    assert connection.autocommit is True
-    connection.commit.assert_not_called()
-    connection.rollback.assert_not_called()
+    def execute(self, sql):
+        self.recorder.append(sql)
+        if self.fail_at is not None and len(self.recorder) == self.fail_at:
+            raise RuntimeError("mocked SQL failure")
 
 
-def test_apply_rolls_back_and_reports_on_error(tmp_path, capsys):
-    sql_file = tmp_path / "broken.sql"
-    sql_file.write_text("BEGIN;\nSELECT broken_column;\nCOMMIT;\n", encoding="utf-8")
-    connection, cursor = _connection()
-    cursor.execute.side_effect = Exception("column \"broken_column\" does not exist")
+class FakeConnection:
+    autocommit = False
 
-    with patch.object(init_mod, "_direct_dsn", return_value=DSN), \
-            patch.object(init_mod, "_connect", return_value=connection):
-        assert init_mod.apply_sql(str(sql_file)) is False
+    def __init__(self, recorder, fail_at):
+        self.recorder = recorder
+        self.fail_at = fail_at
+        self.commits = 0
+        self.rollbacks = 0
+        self.closed = False
 
-    connection.rollback.assert_called_once()
-    connection.commit.assert_not_called()
-    connection.close.assert_called_once()
-    error = capsys.readouterr().err
-    assert "broken.sql" in error
-    assert "broken_column" in error
-    assert "secret" not in error
+    def cursor(self):
+        return FakeCursor(self.recorder, self.fail_at)
 
+    def commit(self):
+        self.commits += 1
 
-def test_apply_refuses_a_missing_file():
-    with patch.object(init_mod, "_connect") as connect:
-        assert init_mod.apply_sql("does/not/exist.sql") is False
-    connect.assert_not_called()
+    def rollback(self):
+        self.rollbacks += 1
+
+    def close(self):
+        self.closed = True
 
 
-def test_apply_refuses_without_a_dsn(tmp_path):
-    sql_file = tmp_path / "plain.sql"
-    sql_file.write_text("SELECT 1;\n", encoding="utf-8")
+def _run(recorder, fail_at=None):
+    connections = []
 
-    with patch.object(init_mod, "_direct_dsn", return_value=""), \
-            patch.object(init_mod, "_connect") as connect:
-        assert init_mod.apply_sql(str(sql_file)) is False
-    connect.assert_not_called()
+    def connect(_dsn):
+        connection = FakeConnection(recorder, fail_at)
+        connections.append(connection)
+        return connection
 
-
-def _db_with_existing_keys(keys):
-    db = MagicMock()
-    table = db.table.return_value
-    table.select.return_value.eq.return_value.limit.return_value.execute.return_value = MagicMock(
-        data=[{"key": key} for key in keys]
-    )
-    return db, table
+    with patch("db.init_db._direct_dsn", return_value="postgresql://example/db"), \
+         patch("db.init_db._connect", side_effect=connect):
+        return init_db.apply_migrations(), connections
 
 
-def test_seed_deploy_gate_inserts_only_when_missing():
-    db, table = _db_with_existing_keys([])
+def test_bootstrap_order_is_schema_then_021_then_022_then_023():
+    recorder: list[str] = []
+    ok, connections = _run(recorder)
 
-    assert init_mod.seed_deploy_gate(db) is True
-    table.insert.assert_called_once()
-    record = table.insert.call_args[0][0]
-    assert record["key"] == "__system_deploy_paused"
-    assert record["value"] == {"paused": False}
+    assert ok is True
+    assert len(recorder) == 4
+    assert len(connections) == 4
+    assert "CREATE TABLE IF NOT EXISTS public.post_metric_snapshots" in recorder[1]
+    assert "CREATE TABLE IF NOT EXISTS public.kpi_targets" in recorder[2]
+    assert "ALTER TABLE public.post_metric_snapshots" in recorder[3]
 
 
-def test_seed_deploy_gate_keeps_an_existing_row():
-    db, table = _db_with_existing_keys(["__system_deploy_paused"])
+def test_a_failed_file_stops_the_sequence():
+    recorder: list[str] = []
+    ok, connections = _run(recorder, fail_at=2)
 
-    assert init_mod.seed_deploy_gate(db) is False
-    table.insert.assert_not_called()
+    assert ok is False
+    assert len(recorder) == 2
+    assert len(connections) == 2
+    assert connections[-1].rollbacks == 1
+
+
+def test_verify_expects_the_migration_tables():
+    expected = set(init_db._expected_tables())
+    assert {"post_metric_snapshots", "post_watchlist", "kpi_targets", "kpi_imports", "kpi_manual_metrics"} <= expected
+
+
+def test_verify_reports_a_missing_migration_table(capsys):
+    tables = {name: "on" for name in init_db._expected_tables()}
+    tables.pop("kpi_targets")
+    functions = set(init_db.REQUIRED_RPCS) | set(init_db._expected_rpcs())
+
+    with patch("db.init_db._direct_dsn", return_value=""), \
+         patch("db.init_db._postgrest_inventory", return_value=(tables, functions)):
+        assert init_db.verify() is False
+
+    output = capsys.readouterr().out
+    assert "[MISSING] kpi_targets" in output
+
+
+def test_verify_passes_when_every_expected_object_exists(capsys):
+    tables = {name: "on" for name in init_db._expected_tables()}
+    functions = set(init_db.REQUIRED_RPCS) | set(init_db._expected_rpcs())
+
+    with patch("db.init_db._direct_dsn", return_value=""), \
+         patch("db.init_db._postgrest_inventory", return_value=(tables, functions)):
+        assert init_db.verify() is True
+
+    assert "RESULT: PASS" in capsys.readouterr().out

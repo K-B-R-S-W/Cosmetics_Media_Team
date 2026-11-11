@@ -23,6 +23,15 @@ REQUIRED_TABLES = [
 
 SCHEMA_PATH = Path(__file__).with_name("supabase_schema.sql")
 
+# The schema file does not include migrations 021-023. The bootstrap applies them
+# in this order, one transaction per file, and never automatically.
+MIGRATION_PATHS = (
+    Path(__file__).with_name("migration_021_post_metric_snapshots.sql"),
+    Path(__file__).with_name("migration_022_social_kpi.sql"),
+    Path(__file__).with_name("migration_023_post_snapshot_precision.sql"),
+)
+BOOTSTRAP_PATHS = (SCHEMA_PATH, *MIGRATION_PATHS)
+
 # Functions this project calls at runtime. The two claim functions also carry the
 # deploy gate: both refuse to hand out work while the settings key
 # "__system_deploy_paused" is true (worker/deploy_gate.py writes that key).
@@ -82,16 +91,34 @@ def init_db() -> bool:
 
 
 def _expected_tables() -> list[str]:
-    """Every table created by supabase_schema.sql (single source of truth)."""
-    sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    names = re.findall(r"CREATE TABLE IF NOT EXISTS\s+([a-z_][a-z0-9_]*)", sql, re.IGNORECASE)
-    return sorted({name.lower() for name in names})
+    """Every table created by the schema plus migrations 021-023."""
+    names: set[str] = set()
+    for path in BOOTSTRAP_PATHS:
+        sql = path.read_text(encoding="utf-8")
+        names.update(
+            name.lower()
+            for name in re.findall(
+                r"CREATE TABLE IF NOT EXISTS\s+(?:public\.)?([a-z_][a-z0-9_]*)",
+                sql,
+                re.IGNORECASE,
+            )
+        )
+    return sorted(names)
 
 
 def _expected_rpcs() -> list[str]:
-    sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    names = re.findall(r"CREATE OR REPLACE FUNCTION\s+([a-z_][a-z0-9_]*)", sql, re.IGNORECASE)
-    return sorted({name.lower() for name in names})
+    names: set[str] = set()
+    for path in BOOTSTRAP_PATHS:
+        sql = path.read_text(encoding="utf-8")
+        names.update(
+            name.lower()
+            for name in re.findall(
+                r"CREATE OR REPLACE FUNCTION\s+(?:public\.)?([a-z_][a-z0-9_]*)",
+                sql,
+                re.IGNORECASE,
+            )
+        )
+    return sorted(names)
 
 
 def _direct_dsn() -> str:
@@ -162,6 +189,21 @@ def apply_sql(sql_file: str) -> bool:
         if connection is not None:
             connection.close()
 
+
+
+def apply_migrations() -> bool:
+    """Apply supabase_schema.sql then 021, 022, 023 in order, one transaction each.
+
+    Never called automatically. A failed file stops the sequence so a later
+    migration is not applied against a half-built schema.
+    """
+    for path in BOOTSTRAP_PATHS:
+        print(f"[bootstrap] {path.name}")
+        if not apply_sql(str(path)):
+            sys.stderr.write(f"[bootstrap] stopped at {path.name}; later files were not applied.\n")
+            return False
+    print("[bootstrap] schema and migrations 021-023 applied.")
+    return True
 
 
 def _postgrest_spec() -> dict:
@@ -311,7 +353,15 @@ if __name__ == "__main__":
         metavar="SQL_FILE",
         help="Run one SQL file over SUPABASE_DB_URL in a single transaction (rolls back on error).",
     )
+    parser.add_argument(
+        "--apply-migrations",
+        action="store_true",
+        help="Bootstrap supabase_schema.sql then migrations 021, 022, 023 in order (never automatic).",
+    )
     args = parser.parse_args()
+
+    if args.apply_migrations:
+        sys.exit(0 if apply_migrations() else 1)
 
     if args.apply:
         sys.exit(0 if apply_sql(args.apply) else 1)
