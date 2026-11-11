@@ -440,7 +440,7 @@ export default function CompetitorIntelligencePage() {
       if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger scraper");
       if (json.success) {
         setScraperStatus(prev => ({ ...prev, status: "QUEUED" }));
-        setMessage(`Scraper queued. Currently tracking ${scraperStatus.postsIngested} posts.`);
+        setMessage(`Scraper queued. Currently tracking ${totalPosts} posts.`);
         setTimeout(() => {
           fetchCompetitorData(platform);
         }, 2000);
@@ -681,7 +681,7 @@ export default function CompetitorIntelligencePage() {
 
               <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>TRACKED POSTS</span>
-                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{scraperStatus.postsIngested} items</p>
+                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}><span data-testid="tracked-count">{totalPosts}</span> items</p>
               </div>
             </div>
 
