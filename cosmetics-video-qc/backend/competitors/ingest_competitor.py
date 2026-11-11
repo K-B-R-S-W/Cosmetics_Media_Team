@@ -352,8 +352,10 @@ def _classify_posts(posts: list[dict]) -> dict:
         from agents.competitor_classifier import classify_post_caption_full
         for p in posts:
             res = classify_post_caption_full(p.get("caption"), usage_out=usage)
-            p["content_type"] = res.get("content_type")
-            p["product_category"] = res.get("product_category")
+            # P21: a failed API call returns None, so the row stays unclassified instead
+            # of being written with the fake label "other".
+            p["content_type"] = res.get("content_type") if res else None
+            p["product_category"] = res.get("product_category") if res else None
     except Exception as exc:
         logger.warning("Competitor caption classification skipped: %s", exc)
     return usage

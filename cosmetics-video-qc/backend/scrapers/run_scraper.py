@@ -158,9 +158,10 @@ def run(platform: str, source: str, query: str, n: int = 20):
         try:
             from agents.competitor_classifier import classify_post_caption_full
             for p in posts:
+                # P21: None means the API failed; leave the post unclassified.
                 res = classify_post_caption_full(p.get("caption"))
-                p["content_type_normalized"] = res.get("content_type")
-                p["product_category_normalized"] = res.get("product_category")
+                p["content_type_normalized"] = res.get("content_type") if res else None
+                p["product_category_normalized"] = res.get("product_category") if res else None
         except Exception:
             pass
 
