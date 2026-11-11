@@ -1002,15 +1002,24 @@ export default function CompetitorIntelligencePage() {
               )}
             </div>
 
-            <div className="glass-panel" style={{ padding: "18px 20px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>TOP CALL-TO-ACTIONS</span>
-                <Target size={16} color="var(--accent-pink)" />
+            <div className="glass-panel" style={{ padding: "18px 20px", minWidth: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", lineHeight: 1.35, overflowWrap: "anywhere", minWidth: 0 }}>TOP CALL-TO-ACTIONS</span>
+                <Target size={16} color="var(--accent-pink)" style={{ flexShrink: 0 }} />
               </div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {topCtas.length ? topCtas.map((cta) => `${cta.label} (${cta.count})`).join(" • ") : "CTA not provided"}
-              </div>
-              <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", display: "block" }}>
+              {topCtas.length ? (
+                <div data-testid="ad-top-ctas" style={{ display: "flex", flexWrap: "wrap", gap: "6px", minWidth: 0 }}>
+                  {topCtas.map((cta) => (
+                    <span key={cta.label} style={{ display: "inline-flex", alignItems: "center", gap: "6px", maxWidth: "100%", padding: "4px 9px", borderRadius: "999px", background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.30)", color: "#fda4af", fontSize: "11px", fontWeight: "800", overflowWrap: "anywhere" }}>
+                      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{cta.label}</span>
+                      <span style={{ color: "#fff", background: "rgba(255,255,255,0.12)", borderRadius: "999px", padding: "0 6px", fontSize: "10px", flexShrink: 0 }}>{cta.count}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-muted)" }}>CTA not provided</div>
+              )}
+              <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "6px", display: "block" }}>
                 Most common conversion hooks
               </span>
             </div>
