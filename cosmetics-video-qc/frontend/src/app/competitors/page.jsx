@@ -77,6 +77,9 @@ export default function CompetitorIntelligencePage() {
   const [adsLoaded, setAdsLoaded] = useState(false);
   const [adsError, setAdsError] = useState(null);
   const [countsLoading, setCountsLoading] = useState(true);
+  // P31c: server-side per-competitor counts so picker numbers are scope totals.
+  const [organicGroupCounts, setOrganicGroupCounts] = useState({});
+  const [adGroupCounts, setAdGroupCounts] = useState({});
   const [triggering, setTriggering] = useState(false);
   const [triggeringAds, setTriggeringAds] = useState(false);
   const [scraperStatus, setScraperStatus] = useState({
@@ -147,7 +150,7 @@ export default function CompetitorIntelligencePage() {
   const adCompetitorOptions = [...new Map(
     groupAdsByCompetitor(ads).map((group) => [
       group.competitor,
-      { id: group.competitor, name: group.competitor, ads: group.count },
+      { id: group.competitor, name: group.competitor, ads: adGroupCounts[group.competitor] ?? group.count },
     ]),
   ).values()];
   const competitorOptions = mergeCompetitorOptions(checkOptions, adCompetitorOptions);
@@ -300,6 +303,30 @@ export default function CompetitorIntelligencePage() {
     if (consecutiveFailures.current >= 3) setDataStale(true);
   };
 
+  const fetchOrganicCounts = async () => {
+    try {
+      const params = new URLSearchParams({
+        countsOnly: "1", groupBy: "competitor", platform, scope, contentType: contentTypeFilter,
+      });
+      const res = await fetch(`/api/competitors?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) setOrganicGroupCounts(data.counts || {});
+    } catch (_) {
+      // The picker keeps the previous counts; the feed error banner covers failures.
+    }
+  };
+
+  const fetchAdGroupCounts = async () => {
+    try {
+      const params = new URLSearchParams({
+        countsOnly: "1", groupBy: "competitor", platform: adPlatform, status: adStatus, scope,
+      });
+      const res = await fetch(`/api/competitors/ads?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) setAdGroupCounts(data.counts || {});
+    } catch (_) {}
+  };
+
   const fetchCompetitorData = async (targetPlatform = platform) => {
     const ticket = ++organicSeq.current;
     try {
@@ -393,6 +420,16 @@ export default function CompetitorIntelligencePage() {
   useEffect(() => {
     fetchCompetitorData(platform);
   }, [platform, sort, pageSize, offset, contentTypeFilter, scope]);
+
+  useEffect(() => {
+    fetchOrganicCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [platform, scope, contentTypeFilter]);
+
+  useEffect(() => {
+    fetchAdGroupCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adPlatform, adStatus, scope]);
 
   // P24: badge counts are fetched once on mount, whatever tab is open.
   useEffect(() => {

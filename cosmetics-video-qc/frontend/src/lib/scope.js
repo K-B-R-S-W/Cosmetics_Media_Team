@@ -33,6 +33,16 @@ export function scopeRows(rows = [], scope = "all", ownSet = new Set()) {
 }
 
 /** Counts per platform for the rows in the current scope. */
+export function groupCounts(rows = []) {
+  const counts = {};
+  for (const row of rows || []) {
+    const name = String(row?.competitor_name ?? row?.competitor ?? "").trim();
+    if (!name) continue;
+    counts[name] = (counts[name] || 0) + 1;
+  }
+  return counts;
+}
+
 export function platformCountsFor(rows = []) {
   const counts = {};
   for (const row of rows || []) {

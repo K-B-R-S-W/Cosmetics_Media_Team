@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { normalizeScope, ownNameSet, rowIsOwn, scopeRows } from "@/lib/scope";
+import { groupCounts, normalizeScope, ownNameSet, rowIsOwn, scopeRows } from "@/lib/scope";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { adPreview, buildAdDetails } from "@/lib/adDetails";
 import {
@@ -169,7 +169,7 @@ export async function GET(request) {
     // P31: scope is applied on the server before counts and mapping.
     const scopedRows = scopeRows(visibleRows, scope, ownNames);
 
-    if (countsOnly) {
+    if (countsOnly && searchParams.get("groupBy") !== "competitor") {
       let activeCount = 0;
       for (const r of scopedRows) {
         const capture = captureByAd.get(String(r.id))
@@ -375,6 +375,16 @@ export async function GET(request) {
     // P11: a row that fell out of its source's newest capture may have been cut by the
     // ads-per-competitor limit, not ended, so it is never pulled into the Historical tab.
     const olderCaptureExcluded = excludedRows.length;
+
+    if (countsOnly && searchParams.get("groupBy") === "competitor") {
+      return NextResponse.json({
+        countsOnly: true, scope,
+        counts: groupCounts(shownAds),
+        total: shownAds.length,
+        platforms: [...new Set(shownAds.map((ad) => ad.platform))].sort(),
+        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+      });
+    }
 
     const shownAds = status === "active"
       ? activeAds
