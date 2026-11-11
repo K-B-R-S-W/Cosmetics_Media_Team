@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { buildSocialKpi, previousMonth, recentMonths } from "@/lib/socialKpi";
+import { buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -53,7 +53,9 @@ export async function GET(request) {
       ...row,
       competitor_name: row.competitor_name || namesById.get(String(row.competitor_id)) || "",
     }));
-    const accounts = (competitors || []).map((row) => ({ name: row.name, isOwn: row.is_own === true }));
+    // P17: only OUR brands, once per name. The table is one row per platform+handle, so
+    // mapping every row rendered each brand N times.
+    const accounts = ownAccountsFromCompetitors(competitors || []);
 
     const rows = buildSocialKpi({
       accounts,
@@ -71,6 +73,7 @@ export async function GET(request) {
       previousMonth: previousMonth(month),
       targetPerWeek,
       rows,
+      ownAccounts: accounts.length,
       importCount: (imported || []).length,
       generatedAt: new Date().toISOString(),
     });

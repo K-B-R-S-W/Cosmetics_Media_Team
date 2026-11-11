@@ -2,7 +2,7 @@
  * Ads per competitor, chosen at click time (P4.1 A2 follow-up).
  *
  * "Check progress" asks how many of each competitor's newest ads the run should keep
- * (1-10, default 2). The choice is remembered in the browser, the backend re-validates
+ * (1-30, default 2). The choice is remembered in the browser, the backend re-validates
  * it, and both the UI and the route reject anything outside the range.
  *
  * Pure functions only: the popup and the API route share them, so the copy, the cap
@@ -10,7 +10,7 @@
  */
 
 export const MIN_ADS_PER_COMPETITOR = 1;
-export const MAX_ADS_PER_COMPETITOR = 10;
+export const MAX_ADS_PER_COMPETITOR = 30;
 export const DEFAULT_ADS_PER_COMPETITOR = 2;
 export const ADS_PER_COMPETITOR_STORAGE_KEY = "competitors.adsPerCompetitor";
 
@@ -19,7 +19,7 @@ export const ADS_PER_COMPETITOR_STORAGE_KEY = "competitors.adsPerCompetitor";
  * 10 items per platform; a larger N raises the request, a smaller one does not.
  */
 export function itemsPerPlatform(adsPerCompetitor) {
-  // parseAdsPerCompetitor clamps to 1..10, so a stale or hostile value can never
+  // parseAdsPerCompetitor clamps to 1..30, so a stale or hostile value can never
   // inflate the request (the backend validates the same range again).
   return Math.max(10, parseAdsPerCompetitor(adsPerCompetitor));
 }
@@ -52,7 +52,7 @@ export function formatEstimate(value) {
   return `$${number.toFixed(number < 1 ? 3 : 2)}`;
 }
 
-/** Strict check for the API route: a whole number inside 1..10 (no coercion). */
+/** Strict check for the API route: a whole number inside 1..30 (no coercion). */
 export function isAdsPerCompetitorValid(value) {
   if (typeof value !== "number" || !Number.isInteger(value)) return false;
   return value >= MIN_ADS_PER_COMPETITOR && value <= MAX_ADS_PER_COMPETITOR;
@@ -105,6 +105,6 @@ export function runEstimateLines(competitorCount, adsPerCompetitor) {
     items,
     costUsd: cost,
     itemsLabel: `${competitorCount} competitor(s) x max(10, ${parseAdsPerCompetitor(adsPerCompetitor)}) = ${items} Apify items`,
-    costLabel: `Estimated cost ${formatEstimate(cost)}`,
+    costLabel: `Estimated ads cost ${formatEstimate(cost)} (profile snapshots are charged per brand on top)`,
   };
 }

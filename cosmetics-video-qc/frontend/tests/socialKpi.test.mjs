@@ -12,6 +12,7 @@ import {
   monthLabel,
   monthOf,
   monthRange,
+  ownAccountsFromCompetitors,
   previousMonth,
 } from "../src/lib/socialKpi.js";
 
@@ -141,4 +142,42 @@ test("P14 the view model joins scraped, imported and targets per account+platfor
   // Janet is on TikTok only, so no empty Instagram/Facebook/YouTube rows are emitted.
   const janet = rows.filter((row) => row.account === "Janet");
   assert.deepEqual(janet.map((row) => row.platform), ["tiktok"]);
+});
+
+test("P17 the KPI accounts are our own brands only, deduplicated by name", () => {
+  const rows = [
+    { id: "1", name: "Cosmetics.lk", is_own: true },
+    { id: "2", name: "Cosmetics.lk", is_own: true }, // same brand, second platform row
+    { id: "3", name: "cosmetics.lk", is_own: true }, // case-only duplicate
+    { id: "4", name: "angel beauty", is_own: true },
+    { id: "5", name: "angel beauty", is_own: true },
+    { id: "6", name: "angel beauty", is_own: true },
+    { id: "7", name: "Janet", is_own: false },
+    { id: "8", name: "Janet", is_own: false },
+    { id: "9", name: "  ", is_own: true },
+  ];
+  const accounts = ownAccountsFromCompetitors(rows);
+  assert.deepEqual(accounts, [
+    { name: "Cosmetics.lk", isOwn: true },
+    { name: "angel beauty", isOwn: true },
+  ]);
+  assert.deepEqual(ownAccountsFromCompetitors([]), []);
+  assert.deepEqual(ownAccountsFromCompetitors(null), []);
+});
+
+test("P17 buildSocialKpi renders one set of rows per deduplicated brand", () => {
+  const accounts = ownAccountsFromCompetitors([
+    { name: "angel beauty", is_own: true },
+    { name: "angel beauty", is_own: true },
+    { name: "angel beauty", is_own: true },
+  ]);
+  const rows = buildSocialKpi({
+    accounts,
+    snapshots: [
+      { competitor_name: "angel beauty", platform: "instagram", captured_at: "2026-11-01T00:00:00Z", followers: 1000 },
+      { competitor_name: "angel beauty", platform: "tiktok", captured_at: "2026-11-01T00:00:00Z", followers: 500 },
+    ],
+    month: "2026-11",
+  });
+  assert.equal(rows.filter((row) => row.account === "angel beauty").length, 2, "one row per platform, not per competitor row");
 });

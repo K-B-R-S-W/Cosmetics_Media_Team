@@ -40,8 +40,14 @@ const baseRows = [
 
 const kpiResponse = (rows) => ({
   month: "2026-11", months: ["2026-09", "2026-10", "2026-11"], previousMonth: "2026-10",
-  targetPerWeek: 5, rows, importCount: rows.length ? 1 : 0, generatedAt: "2026-11-10T00:00:00Z",
+  targetPerWeek: 5, rows, ownAccounts: 1, importCount: rows.length ? 1 : 0, generatedAt: "2026-11-10T00:00:00Z",
 });
+
+async function unlock(page, key = "test-admin-key") {
+  await page.getByTestId("admin-key-input").fill(key);
+  await page.getByTestId("admin-key-unlock").click();
+  await expect(page.getByTestId("admin-key-unlocked")).toBeVisible();
+}
 
 async function openKpi(page, rows = baseRows) {
   await installApiMocks(page, { competitors: accounts });
@@ -103,6 +109,7 @@ test.describe("P14 Social KPI", () => {
     const file = path.join(dir, "november.csv");
     writeFileSync(file, CSV, "utf8");
 
+    await unlock(page);
     await page.getByTestId("kpi-import-open").click();
     await expect(page.getByTestId("kpi-import-dialog")).toBeVisible();
     await page.getByTestId("kpi-import-file").setInputFiles(file);
@@ -146,6 +153,7 @@ test.describe("P14 Social KPI", () => {
     const file = path.join(dir, "bad.csv");
     writeFileSync(file, "Date,Reach\n31/12/2026,1\n", "utf8");
 
+    await unlock(page);
     await page.getByTestId("kpi-import-open").click();
     await page.getByTestId("kpi-import-file").setInputFiles(file);
     await page.getByTestId("kpi-import-map-1").selectOption("reach");
@@ -157,6 +165,7 @@ test.describe("P14 Social KPI", () => {
   test("a target can be typed inline", async ({ page }) => {
     await openKpi(page);
     await page.route(/\/api\/competitors\/kpi\/targets(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ target: 1800 }) }));
+    await unlock(page);
     await page.getByTestId("kpi-target-edit").first().click();
     await page.getByTestId("kpi-target-input").fill("1800");
     await page.getByTestId("kpi-target-save").click();

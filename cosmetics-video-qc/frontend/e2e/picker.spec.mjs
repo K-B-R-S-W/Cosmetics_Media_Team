@@ -37,6 +37,17 @@ test.describe("the competitor picker", () => {
     await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));
   });
 
+  test("the ads-per-competitor range reaches 30 and the estimate follows", async ({ page }) => {
+    await openAdsTab(page);
+    await page.getByRole("button", { name: /^Check progress/ }).click();
+    await expect(page.getByRole("heading", { name: /Run a progress check/i })).toBeVisible();
+    const slider = page.getByRole("slider", { name: "Ads per competitor" });
+    await expect(slider).toHaveAttribute("max", "30");
+    await slider.fill("30");
+    await expect(page.getByText(/max\(10, 30\)/)).toBeVisible();
+    await expect(page.getByText(/Estimated cost \$/)).toBeVisible();
+  });
+
   test("a tick removes exactly one brand and updates the Check button", async ({ page }) => {
     await openAdsTab(page);
     await expect(page.getByRole("button", { name: "Check progress (all 14)" })).toBeVisible();
