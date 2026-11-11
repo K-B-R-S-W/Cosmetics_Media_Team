@@ -196,6 +196,7 @@ test.describe("P19 settings layout", () => {
       await page.setViewportSize(viewport);
       await page.waitForTimeout(80);
       await noPageOverflow(page, `Our brands ${viewport.width}`);
+      await page.getByTestId("own-brands-block").scrollIntoViewIfNeeded();
       await page.screenshot({
         path: `test-results/screens/p22/settings-our-brands-${viewport.width}x${viewport.height}.png`,
         animations: "disabled",
