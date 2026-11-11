@@ -832,6 +832,7 @@ def build_scrape_plan(
     all_active: bool = False,
     include_ads: bool = False,
     only_own: bool = False,
+    days: int | None = None,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
     targets = _active_targets() if all_active else _without_own_accounts(

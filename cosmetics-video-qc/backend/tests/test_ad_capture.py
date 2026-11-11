@@ -48,7 +48,7 @@ class _Query:
     def order(self, *_args, **_kwargs):
         return self
 
-    def upsert(self, records, on_conflict=None):
+    def upsert(self, records, on_conflict=None, ignore_duplicates=False):
         self.op, self.pending_many, self.conflict = "upsert", list(records), on_conflict
         self.db._upsert(self.name, self.pending_many, self.conflict)
         return self
