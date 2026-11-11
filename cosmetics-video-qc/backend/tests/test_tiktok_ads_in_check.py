@@ -59,3 +59,19 @@ def test_on_runs_the_silentflow_actor(monkeypatch):
     sweep.assert_called_once()
     assert status["silentflow"] == payload
     assert status["cost_usd"] == 0.02
+
+def test_adyntel_is_called_with_the_keyword_db(monkeypatch):
+    from unittest.mock import MagicMock
+    from competitors import adyntel_tiktok
+    from competitors.check_run import run_tiktok_ads_step
+
+    monkeypatch.delenv("TIKTOK_ADS_IN_CHECK", raising=False)
+    monkeypatch.setattr(adyntel_tiktok, "enabled", lambda: True)
+    run = MagicMock(return_value={"source": "Adyntel", "credits": 0})
+    monkeypatch.setattr(adyntel_tiktok, "run", run)
+    monkeypatch.setattr(adyntel_tiktok, "status_line", lambda payload: "Adyntel: ok")
+    db = MagicMock()
+
+    run_tiktok_ads_step(db)
+
+    run.assert_called_once_with(db=db)

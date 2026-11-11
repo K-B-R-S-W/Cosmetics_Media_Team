@@ -70,6 +70,17 @@ def counter_patch(existing: dict | None, post: dict) -> dict:
     return patch
 
 
+def _uuid_or_none(value) -> str | None:
+    """P26: scraper_run_id is a UUID column; a worker id is not a run id."""
+    if not value:
+        return None
+    try:
+        from uuid import UUID
+        return str(UUID(str(value)))
+    except (TypeError, ValueError):
+        return None
+
+
 def snapshot_row(
     post: dict,
     *,
@@ -89,7 +100,7 @@ def snapshot_row(
         "source": source,
         **counts,
         "followers_at_capture": clean_count(followers),
-        "scraper_run_id": run_id,
+        "scraper_run_id": _uuid_or_none(run_id),
     }
 
 

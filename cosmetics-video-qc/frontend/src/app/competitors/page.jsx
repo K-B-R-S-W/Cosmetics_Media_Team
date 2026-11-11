@@ -104,6 +104,7 @@ export default function CompetitorIntelligencePage() {
   const [contentTypeFilter, setContentTypeFilter] = useState("all");
   // P25: All / Ours / Competitors, shared by both tabs.
   const [brandScope, setBrandScope] = useState("all");
+  const [ownBrandNames, setOwnBrandNames] = useState([]);
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
   const [totalAds, setTotalAds] = useState(0);
@@ -151,6 +152,11 @@ export default function CompetitorIntelligencePage() {
   const selectedCompetitorCount = selectedCount(selection, competitorOptions);
   const scopedAds = ads.filter((ad) => brandScope === "all" || (brandScope === "own") === Boolean(ad.isOwn));
   const visibleAds = filterAdsBySelection(scopedAds, selection, competitorOptions);
+  const ownNameSet = useMemo(() => new Set(ownBrandNames.map((name) => String(name || "").trim().toLowerCase())), [ownBrandNames]);
+  const withOwnBadges = (options) => (options || []).map((option) => ({
+    ...option,
+    own: ownNameSet.has(String(option.name || option.id || "").trim().toLowerCase()),
+  }));
   const adGroups = groupAdsByCompetitor(visibleAds);
   // P6: the organic feed has its own picker and shows only the brands it selects.
   const displayPosts = useMemo(() => (posts || []).map((post) => mapPostForDisplay(post)), [posts]);
@@ -286,6 +292,7 @@ export default function CompetitorIntelligencePage() {
       setPlatformCounts(data.platformCounts || {});
       setPlatformRows(data.platformRows || {});
       setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
+      setOwnBrandNames(data.ownBrands || []);
       setPosts(data.posts || []);
       // P19: the real count is the platform total, not the number of loaded rows.
       setTotalPosts(Number.isFinite(data.total) ? data.total : (data.posts || []).length);
@@ -312,6 +319,7 @@ export default function CompetitorIntelligencePage() {
       setAds(data.ads || []);
       setTotalAds(data.totalAds || 0);
       setAdPlatforms(data.platforms || []);
+      if (Array.isArray(data.ownBrands)) setOwnBrandNames(data.ownBrands);
       // P11: the tab numbers and the stat card come from one authoritative count.
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
       setAdAsOf(data.statusAsOf || null);
@@ -337,6 +345,7 @@ export default function CompetitorIntelligencePage() {
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
       setTotalAds(data.totalAds || 0);
       setAdPlatforms(data.platforms || []);
+      if (Array.isArray(data.ownBrands)) setOwnBrandNames(data.ownBrands);
       setAdAsOf(data.statusAsOf || null);
     } catch (_) {
       // The tab itself will surface a full error with Retry.
@@ -816,7 +825,7 @@ export default function CompetitorIntelligencePage() {
               </div>
               <div style={{ marginLeft: "auto" }}>
                 <CompetitorPicker
-                  options={organicOptions}
+                  options={withOwnBadges(organicOptions)}
                   selection={organicSelection}
                   onChange={setOrganicSelection}
                   label="Competitors"
@@ -1021,7 +1030,7 @@ export default function CompetitorIntelligencePage() {
               {/* P4.2 STEP 3: ONE picker - it filters the ads view AND chooses what
                   Check progress captures, deduplicated by brand name. */}
               <CompetitorPicker
-                options={competitorOptions}
+                options={withOwnBadges(competitorOptions)}
                 selection={selection}
                 onChange={setSelection}
                 label="Competitors"

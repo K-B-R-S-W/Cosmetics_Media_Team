@@ -213,6 +213,9 @@ function PopoverBody({
               <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {option.name}
               </span>
+              {option.own && (
+                <span data-testid="picker-own-badge" style={{ fontSize: "9px", fontWeight: "800", padding: "1px 6px", borderRadius: "999px", background: "rgba(244,63,94,0.16)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)", flexShrink: 0 }}>Our brand</span>
+              )}
               {/* P4.2 STEP 3: how many ads this brand has in the current view. */}
               {Number(option.ads) > 0 && (
                 <span
