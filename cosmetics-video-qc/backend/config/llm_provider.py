@@ -16,7 +16,9 @@ GEMINI = "gemini"
 OPENAI_COMPAT = "openai_compat"
 DEFAULT_PROVIDER = GEMINI
 DEFAULT_BASE_URL = "https://api.commandcode.ai/provider/v1"
-DEFAULT_MODEL = "gemini-3.1-pro-preview"
+DEFAULT_MODEL = "google/gemini-4-argon"
+# Temporary test model: gemini-3.1-pro-preview was refused by the current plan.
+# The model is read only from COMMANDCODE_MODEL; never hardcoded at call sites.
 
 
 def llm_provider() -> str:

@@ -14,6 +14,7 @@ from agents.openai_compat import (
     chat_completion,
 )
 from config.api_keys import COMMANDCODE_KEY, MissingProviderKeyError
+from config.llm_provider import commandcode_model
 from preprocessor.transcribe import TranscriptionUnavailable, transcribe
 from worker.orchestrator import AnalysisOrchestrator, JobContext
 
@@ -34,6 +35,11 @@ def _wav(path: Path) -> Path:
         handle.setframerate(8000)
         handle.writeframes(b"\x00\x00" * 800)
     return path
+
+
+def test_commandcode_model_defaults_to_the_argon_test_model(monkeypatch):
+    monkeypatch.delenv("COMMANDCODE_MODEL", raising=False)
+    assert commandcode_model() == "google/gemini-4-argon"
 
 
 def test_provider_unset_keeps_the_google_path(monkeypatch):
