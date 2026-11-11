@@ -3,7 +3,6 @@ import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink } from "@/lib/competitorStore";
-import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
 import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
 
 export const dynamic = "force-dynamic";
@@ -141,26 +140,6 @@ export async function GET(request) {
   }
 }
 
-function parseEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return {};
-  const output = {};
-  for (const line of fs.readFileSync(filePath, "utf-8").split(/\r?\n/)) {
-    const index = line.indexOf("=");
-    if (index > 0 && !line.trimStart().startsWith("#")) {
-      output[line.slice(0, index).trim()] = line.slice(index + 1).trim().replace(/^['"]|['"]$/g, "");
-    }
-  }
-  return output;
-}
-
-async function authorizeOwnWrite(request, supabase) {
-  const localEnv = process.env.VERCEL ? {} : parseEnvFile(getEnvPath());
-  return authorizeAdminRequest(request, {
-    localEnv,
-    rateLimit: (attempt) => consumeAdminAuthAttempt(supabase, attempt),
-  });
-}
-
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -176,11 +155,7 @@ export async function POST(request) {
 
     const supabase = getServerSupabase();
     if (scope === "own") {
-      const auth = await authorizeOwnWrite(request, supabase);
-      if (!auth.ok) {
-        const headers = auth.retryAfter ? { "Retry-After": String(auth.retryAfter) } : undefined;
-        return NextResponse.json({ error: auth.error }, { status: auth.status, headers });
-      }
+      // P23: the Supabase session (middleware) is the only gate. Validation still runs.
       const ownError = ownBrandsValidationError(competitors);
       if (ownError) return NextResponse.json({ error: ownError }, { status: 400 });
     }

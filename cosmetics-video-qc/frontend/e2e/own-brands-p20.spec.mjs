@@ -67,13 +67,12 @@ test.describe("P20 Our brands", () => {
     await page.getByTestId("own-website-0").fill("cosmetics.lk");
 
     const own = page.getByTestId("own-brands-block");
-    await own.getByTestId("admin-key-input").fill("test-admin");
-    await own.getByTestId("admin-key-unlock").click();
+    await expect(own.getByTestId("admin-key-field")).toHaveCount(0);
     await page.getByTestId("own-save").click();
     await expect(page.getByTestId("own-notice")).toHaveText("Our brands saved");
 
     expect(posts).toHaveLength(1);
-    expect(posts[0].adminKey).toBe("test-admin");
+    expect(posts[0].adminKey).toBeNull();
     expect(posts[0].body.scope).toBe("own");
     expect(posts[0].body.competitors.map((row) => row.name)).toEqual(["Cosmetics.lk"]);
     expect(posts[0].body.competitors.some((row) => row.name === "Spa Ceylon")).toBe(false);
@@ -91,13 +90,14 @@ test.describe("P20 Our brands", () => {
     await expect(page.getByTestId("own-add")).toBeDisabled();
   });
 
-  test("screenshots of the block at 1366, 1918 and 390", async ({ page }) => {
+  test("screenshots of the block without a key row at 1366 and 390", async ({ page }) => {
     await openSettings(page, OWN);
-    for (const viewport of [{ width: 1366, height: 900 }, { width: 1918, height: 1080 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
+      await page.getByTestId("own-brands-block").scrollIntoViewIfNeeded();
       await page.waitForTimeout(80);
       await page.screenshot({
-        path: `test-results/screens/p20/own-brands-${viewport.width}x${viewport.height}.png`,
+        path: `test-results/screens/p23/own-brands-${viewport.width}x${viewport.height}.png`,
         animations: "disabled",
       });
     }
