@@ -52,7 +52,7 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
     <div
       className="glass-panel competitor-card"
       data-testid="organic-card"
-      data-post-id={String(post.id ?? "")}
+      data-organic-post-id={String(post.id ?? "")}
       data-post-date={post.date || ""}
       style={{
         padding: "20px", height: "100%", display: "flex", flexDirection: "column",

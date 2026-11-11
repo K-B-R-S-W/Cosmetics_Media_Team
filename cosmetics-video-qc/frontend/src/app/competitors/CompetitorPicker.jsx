@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import {
@@ -29,6 +31,8 @@ export default function CompetitorPicker({
   countUnit = "ad",
 }) {
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const popoverRef = useRef(null);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const rootRef = useRef(null);
@@ -40,7 +44,9 @@ export default function CompetitorPicker({
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+      const insideTrigger = rootRef.current && rootRef.current.contains(event.target);
+      const insidePopover = popoverRef.current && popoverRef.current.contains(event.target);
+      if (!insideTrigger && !insidePopover) setOpen(false);
     };
     const onKeyDown = (event) => {
       if (event.key === "Escape") setOpen(false);
@@ -75,7 +81,11 @@ export default function CompetitorPicker({
     <div ref={rootRef} style={{ position: "relative" }}>
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setAnchor({ top: Math.round(rect.bottom + 6), right: Math.round(window.innerWidth - rect.right) });
+          setOpen((value) => !value);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${selectionLabel(selection, options)}`}
@@ -99,7 +109,7 @@ export default function CompetitorPicker({
         </span>
         <ChevronDown size={13} color="var(--text-muted)" />
       </button>
-      {open && (
+      {open && createPortal(
         <PopoverBody
           options={options}
           visible={visible}
@@ -115,25 +125,27 @@ export default function CompetitorPicker({
           onListKeyDown={onListKeyDown}
           label={label}
           countUnit={countUnit}
-        />
-      )}
+          anchor={anchor}
+          popoverRef={popoverRef}
+        />, document.body)}
     </div>
   );
 }
 
 function PopoverBody({
   options, visible, query, setQuery, highlight, setHighlight, count,
-  selection, picked, onChange, tick, onListKeyDown, label, countUnit = "ad",
+  selection, picked, onChange, tick, onListKeyDown, label, countUnit = "ad", anchor, popoverRef,
 }) {
   return (
     <div
+      ref={popoverRef}
       role="listbox"
       aria-multiselectable="true"
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onListKeyDown}
       style={{
-        position: "absolute", zIndex: 40, right: 0, marginTop: "6px",
+        position: "fixed", zIndex: 1000, top: anchor?.top ?? 120, right: anchor?.right ?? 16, marginTop: 0,
         // P4.2 STEP 3: never wider than the screen, even at 390px.
         width: "min(300px, calc(100vw - 24px))",
         maxWidth: "calc(100vw - 24px)",

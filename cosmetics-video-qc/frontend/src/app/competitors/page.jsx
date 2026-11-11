@@ -77,6 +77,9 @@ export default function CompetitorIntelligencePage() {
   const [adsLoaded, setAdsLoaded] = useState(false);
   const [adsError, setAdsError] = useState(null);
   const [countsLoading, setCountsLoading] = useState(true);
+  // P31c: server-side per-competitor counts so picker numbers are scope totals.
+  const [organicGroupCounts, setOrganicGroupCounts] = useState({});
+  const [adGroupCounts, setAdGroupCounts] = useState({});
   const [triggering, setTriggering] = useState(false);
   const [triggeringAds, setTriggeringAds] = useState(false);
   const [scraperStatus, setScraperStatus] = useState({
@@ -103,7 +106,7 @@ export default function CompetitorIntelligencePage() {
   const [offset, setOffset] = useState(0);
   const [totalPosts, setTotalPosts] = useState(0);
   // P25: All / Ours / Competitors, shared by both tabs.
-  const [brandScope, setBrandScope] = useState("all");
+  const [scope, setScope] = useState("all");
   const [ownBrandNames, setOwnBrandNames] = useState([]);
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
@@ -146,14 +149,13 @@ export default function CompetitorIntelligencePage() {
   const adCompetitorOptions = [...new Map(
     groupAdsByCompetitor(ads).map((group) => [
       group.competitor,
-      { id: group.competitor, name: group.competitor, ads: group.count },
+      { id: group.competitor, name: group.competitor, ads: adGroupCounts[group.competitor] ?? group.count },
     ]),
   ).values()];
   const competitorOptions = mergeCompetitorOptions(checkOptions, adCompetitorOptions);
   const selectedCompetitorNames = selectedNames(selection, competitorOptions);
   const selectedCompetitorCount = selectedCount(selection, competitorOptions);
-  const scopedAds = ads.filter((ad) => brandScope === "all" || (brandScope === "own") === Boolean(ad.isOwn));
-  const visibleAds = filterAdsBySelection(scopedAds, selection, competitorOptions);
+  const visibleAds = filterAdsBySelection(ads, selection, competitorOptions);
   const ownNameSet = useMemo(() => new Set(ownBrandNames.map((name) => String(name || "").trim().toLowerCase())), [ownBrandNames]);
   const withOwnBadges = (options) => (options || []).map((option) => ({
     ...option,
@@ -205,8 +207,7 @@ export default function CompetitorIntelligencePage() {
       });
     }
   };
-  const scopedPosts = displayPosts.filter((post) => brandScope === "all" || (brandScope === "own") === Boolean(post.isOwn));
-  const visiblePosts = filterAdsBySelection(scopedPosts, organicSelection, organicOptions);
+  const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
   // P10: one section per competitor (A-Z, case/whitespace merged), newest first inside,
   // exactly like the Ad Intelligence groups.
   const organicGroups = useMemo(() => groupPostsByCompetitor(visiblePosts), [visiblePosts]);
@@ -301,6 +302,30 @@ export default function CompetitorIntelligencePage() {
     if (consecutiveFailures.current >= 3) setDataStale(true);
   };
 
+  const fetchOrganicCounts = async () => {
+    try {
+      const params = new URLSearchParams({
+        countsOnly: "1", groupBy: "competitor", platform, scope,
+      });
+      const res = await fetch(`/api/competitors?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) setOrganicGroupCounts(data.counts || {});
+    } catch (_) {
+      // The picker keeps the previous counts; the feed error banner covers failures.
+    }
+  };
+
+  const fetchAdGroupCounts = async () => {
+    try {
+      const params = new URLSearchParams({
+        countsOnly: "1", groupBy: "competitor", platform: adPlatform, status: adStatus, scope,
+      });
+      const res = await fetch(`/api/competitors/ads?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) setAdGroupCounts(data.counts || {});
+    } catch (_) {}
+  };
+
   const fetchCompetitorData = async (targetPlatform = platform) => {
     const ticket = ++organicSeq.current;
     try {
@@ -310,6 +335,7 @@ export default function CompetitorIntelligencePage() {
         sort,
         limit: String(limit),
         offset: String(offset),
+        scope,
       });
       const res = await fetch(`/api/competitors?${params.toString()}`);
       const data = await res.json();
@@ -346,7 +372,7 @@ export default function CompetitorIntelligencePage() {
     const ticket = ++adsSeq.current;
     setAdsError(null);
     try {
-      const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}`);
+      const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}&scope=${scope}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor ads");
       if (ticket !== adsSeq.current) return;
@@ -375,7 +401,7 @@ export default function CompetitorIntelligencePage() {
   const fetchAdCounts = async () => {
     setCountsLoading(true);
     try {
-      const res = await fetch("/api/competitors/ads?platform=all&status=all&countsOnly=1");
+      const res = await fetch(`/api/competitors/ads?platform=all&status=all&countsOnly=1&scope=${scope}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to count ads");
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
@@ -391,19 +417,29 @@ export default function CompetitorIntelligencePage() {
   };
   useEffect(() => {
     fetchCompetitorData(platform);
-  }, [platform, sort, pageSize, offset]);
+  }, [platform, sort, pageSize, offset, scope]);
+
+  useEffect(() => {
+    fetchOrganicCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [platform, scope]);
+
+  useEffect(() => {
+    fetchAdGroupCounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adPlatform, adStatus, scope]);
 
   // P24: badge counts are fetched once on mount, whatever tab is open.
   useEffect(() => {
     fetchAdCounts();
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     if (activeTab === "ads") {
       if (!adsLoaded) setAdsLoading(true);
       fetchCompetitorAds(adPlatform, adStatus);
     }
-  }, [activeTab, adPlatform, adStatus]);
+  }, [activeTab, adPlatform, adStatus, scope]);
 
   useEffect(() => {
     const pollInterval = ["RUNNING", "QUEUED"].includes(scraperStatus.status) ? 4000 : 12000;
@@ -417,7 +453,7 @@ export default function CompetitorIntelligencePage() {
       }
     }, pollInterval);
     return () => clearInterval(interval);
-  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset]);
+  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, scope]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -428,7 +464,7 @@ export default function CompetitorIntelligencePage() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset]);
+  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, scope]);
 
   const handleRunScraper = async () => {
     setTriggering(true);
@@ -439,7 +475,7 @@ export default function CompetitorIntelligencePage() {
       if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger scraper");
       if (json.success) {
         setScraperStatus(prev => ({ ...prev, status: "QUEUED" }));
-        setMessage(`Scraper queued. Currently tracking ${scraperStatus.postsIngested} posts.`);
+        setMessage(`Scraper queued. Currently tracking ${totalPosts} posts.`);
         setTimeout(() => {
           fetchCompetitorData(platform);
         }, 2000);
@@ -600,7 +636,7 @@ export default function CompetitorIntelligencePage() {
           <Video size={16} color={activeTab === "organic" ? "var(--accent-pink)" : "var(--text-muted)"} />
           <span>Organic Feed & Trends</span>
           <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
-            {posts.length}
+            <span data-testid="organic-count">{totalPosts}</span>
           </span>
         </button>
 
@@ -680,7 +716,7 @@ export default function CompetitorIntelligencePage() {
 
               <div style={{ borderLeft: "1px solid var(--border-subtle)", paddingLeft: "24px" }}>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>TRACKED POSTS</span>
-                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}>{scraperStatus.postsIngested} items</p>
+                <p style={{ fontSize: "13px", fontWeight: "600", marginTop: "2px" }}><span data-testid="tracked-count">{totalPosts}</span> items</p>
               </div>
             </div>
 
@@ -736,7 +772,7 @@ export default function CompetitorIntelligencePage() {
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
             <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -1001,7 +1037,7 @@ export default function CompetitorIntelligencePage() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
               <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
               {["all", "meta", "tiktok", "google"].map(p => (

@@ -102,6 +102,15 @@ export async function installApiMocks(page, overrides = {}) {
       ads: list.filter((item) => String(item.platform || "").toLowerCase() === platform),
     }));
   });
+  // P29/P31b: the dialog loads the full row on open; serve it from the same fixture.
+  await page.route(/\/api\/competitors\/ads\/[^?/]+$/, (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop());
+    const all = ads.ads || [];
+    const ad = all.find((item) => String(item.id) === id);
+    if (!ad) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Ad not found" }) });
+    const raw = { status: ad.isActive === false ? "Stopped" : "Active", ...(ad.tiktok?.raw || ad.google?.raw || ad.raw || {}) };
+    return route.fulfill(json({ ad: { ...ad, raw_json: raw } }));
+  });
   await page.route(/\/api\/competitors\/check(\?.*)?$/, (route) => route.fulfill(json(check)));
   await page.route(/\/api\/competitors(\?.*)?$/, (route) => {
     // The real route filters server-side by ?platform=, so the fake does too.

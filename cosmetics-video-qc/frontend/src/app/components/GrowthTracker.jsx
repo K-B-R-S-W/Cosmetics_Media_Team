@@ -148,6 +148,11 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
       )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
+        <p data-testid="growth-status" style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "8px" }}>
+          {growth.postsWithHistory > 0
+            ? `${growth.postsWithHistory} tracked post${growth.postsWithHistory === 1 ? "" : "s"} have 2+ readings; growth updates after the next scan or refresh.`
+            : "No tracked post has 2+ readings yet; growth appears after the next scan or refresh."}
+        </p>
         <div style={{ display: "flex", gap: "4px" }}>
           {METRICS.map((key) => (
             <button key={key} type="button" onClick={() => setMetric(key)} aria-pressed={metric === key} data-testid={`growth-metric-${key}`}
@@ -236,13 +241,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
         {refresh.error ? ` · ${refresh.error}` : ""}
       </p>
 
-      <button
-        type="button"
-        onClick={onOpenDiagnostics}
-        style={{ marginTop: "10px", width: "100%", padding: "9px", borderRadius: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px", fontWeight: "600", cursor: "pointer" }}
-      >
-        Open Accuracy Diagnostics
-      </button>
+
 
       {openMover && (
         <GrowthDialog
