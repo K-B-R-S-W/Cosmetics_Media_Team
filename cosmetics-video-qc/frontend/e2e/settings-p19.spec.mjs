@@ -73,6 +73,19 @@ const ROWS = [
   },
 ];
 
+const OWN_ROW = {
+  id: "own-1",
+  name: "Cosmetics.lk",
+  instagram_handle: "https://www.instagram.com/cosmetics.lk",
+  tiktok_handle: "https://www.tiktok.com/@cosmetics.lk",
+  facebook_url: "https://www.facebook.com/cosmeticslk",
+  youtube_url: "https://www.youtube.com/@cosmeticslk",
+  website_domain: "cosmetics.lk",
+  search_keywords: [],
+  active: 1,
+  is_own: true,
+};
+
 const TABS = [
   { id: "brand", label: "Brand Safety Rules" },
   { id: "platforms", label: "Platform Thresholds" },
@@ -89,8 +102,13 @@ const VIEWPORTS = [
 async function openSettings(page) {
   await page.route(/\/api\/settings(\?.*)?$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SETTINGS) }));
-  await page.route(/\/api\/settings\/competitors(\?.*)?$/, (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ROWS) }));
+  await page.route(/\/api\/settings\/competitors(\?.*)?$/, (route) => {
+    const scope = new URL(route.request().url()).searchParams.get("scope");
+    route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify(scope === "own" ? [OWN_ROW] : ROWS),
+    });
+  });
   await page.route(/\/api\/settings\/costs(\?.*)?$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ todayTotalUsd: 0.12, monthTotalUsd: 1.4, dailyBudgetUsd: 20, remainingUsd: 19.88, budgetReached: false, perVideo: [], total: 0, rows: [] }) }));
   await page.addInitScript(() => { window.__qc_admin_unlocked = true; });
@@ -158,6 +176,28 @@ test.describe("P19 settings layout", () => {
       await page.waitForTimeout(80);
       await page.screenshot({
         path: `test-results/screens/p19/settings-cost-${viewport.width}x${viewport.height}.png`,
+        animations: "disabled",
+      });
+    }
+  });
+
+  test("P22 the Brand tab and the Our brands + Tracked table never widen the page", async ({ page }) => {
+    await openSettings(page);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(80);
+      await noPageOverflow(page, `Brand tab ${viewport.width}`);
+    }
+
+    await page.getByRole("button", { name: /API Keys & Secrets/i }).click();
+    await expect(page.getByTestId("own-brands-block")).toBeVisible();
+    await expect(page.getByTestId("competitor-table-scroll")).toBeVisible();
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(80);
+      await noPageOverflow(page, `Our brands ${viewport.width}`);
+      await page.screenshot({
+        path: `test-results/screens/p22/settings-our-brands-${viewport.width}x${viewport.height}.png`,
         animations: "disabled",
       });
     }
