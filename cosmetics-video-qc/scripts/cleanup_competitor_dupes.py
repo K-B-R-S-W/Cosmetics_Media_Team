@@ -83,6 +83,10 @@ def _latest_successful_run(platform: str, candidates: list[str]) -> dict | None:
 def plan_competitor_dupes(competitors: list[dict]) -> list[dict]:
     groups: dict[tuple[str, str], list[dict]] = {}
     for row in competitors:
+        # Only ACTIVE rows form a duplicate group, so a second dry run after --apply
+        # reports nothing and never re-deactivates a row.
+        if row.get("is_active") is False:
+            continue
         groups.setdefault((norm(row.get("name")), row.get("platform")), []).append(row)
 
     plan = []
