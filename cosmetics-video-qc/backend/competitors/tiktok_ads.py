@@ -691,6 +691,7 @@ def main(argv=None) -> int:
     parser.add_argument("--sweep", action="store_true", help="Run one live brand search")
     parser.add_argument("--wide", action="store_true", help="Run the old three-list ranked sweep")
     parser.add_argument("--dry-run", action="store_true", help="Print the plan; calls no actor")
+    parser.add_argument("--insert-only", action="store_true", help="Never update an existing ad row")
     args = parser.parse_args(argv)
 
     if args.dry_run or not args.sweep:
