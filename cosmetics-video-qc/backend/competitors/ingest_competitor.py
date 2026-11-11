@@ -547,7 +547,12 @@ def ingest_competitor(
     # P18: an explicit is_own brand is a first-class target; the legacy own tables still
     # guard everything else.
     if not allow_own and _is_own_target(platform, account):
-        logger.info("Skipping own account", extra={"platform": platform, "account": account})
+        # P20a: name the reason so a skipped own brand is debuggable. An is_own=true
+        # competitors row comes through allow_own=True and never reaches this branch.
+        logger.info(
+            "Skipping own account: handle matches the own-account config and competitors.is_own is false",
+            extra={"platform": platform, "account": account},
+        )
         return {"added": 0, "error": None, "skipped": True, "run_id": None, "fetched": 0, "skipped_items": 0}
 
     logger.info("Fetching competitor data", extra={"platform": platform, "account": account, "limit": n})
@@ -568,7 +573,7 @@ def ingest_competitor(
         if platform == "youtube":
             try:
                 from competitors.apify_client import fetch_competitor_posts
-                posts = fetch_competitor_posts(platform, account, n, competitor_name=label)
+                posts = fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own)
             except Exception as apify_err:
                 logger.warning("YouTube Apify failed; using Data API fallback", extra={"platform": platform, "account": account, "error_type": type(apify_err).__name__})
                 from scrapers.youtube.api import fetch_channel_videos
@@ -577,7 +582,7 @@ def ingest_competitor(
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = fetch_competitor_posts(platform, account, n, competitor_name=label)
+            posts = fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own)
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
@@ -642,7 +647,10 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
     # P18: an explicit is_own brand is a first-class target; the legacy own tables still
     # guard everything else.
     if not allow_own and _is_own_target(platform, account):
-        logger.info("Skipping own account ads", extra={"platform": platform, "account": account})
+        logger.info(
+            "Skipping own account ads: handle matches the own-account config and competitors.is_own is false",
+            extra={"platform": platform, "account": account},
+        )
         return {"added": 0, "error": None, "skipped": True, "run_id": None}
 
     logger.info("Fetching competitor ads", extra={"platform": platform, "account": account, "limit": n})
