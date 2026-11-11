@@ -959,7 +959,7 @@ export default function CompetitorIntelligencePage() {
             </div>
           ) : null}
           {adsLoading && !adsLoaded ? (
-            <div data-testid="ads-loading" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
+            <div data-testid="ads-loading" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "16px", marginBottom: "28px" }}>
               {[0, 1, 2, 3].map((index) => (
                 <div key={index} className="glass-panel" style={{ padding: "18px 20px", height: "86px", background: "linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07), rgba(255,255,255,0.03))", backgroundSize: "200% 100%", animation: "pulse 1.4s ease-in-out infinite" }} />
               ))}
@@ -967,7 +967,7 @@ export default function CompetitorIntelligencePage() {
           ) : null}
           {/* Ad Metric Banner */}
           <div className="ad-stats-grid" style={{ display: adsLoaded ? "grid" : "none", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
-            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+            <div className="glass-panel" style={{ padding: "18px 20px", minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>ACTIVE CAMPAIGNS</span>
                 <Megaphone size={16} color="#38bdf8" />
@@ -980,7 +980,7 @@ export default function CompetitorIntelligencePage() {
               </span>
             </div>
 
-            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+            <div className="glass-panel" style={{ padding: "18px 20px", minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>PLATFORMS WITH DATA</span>
                 <Layers size={16} color="var(--accent-purple)" />
@@ -1015,7 +1015,7 @@ export default function CompetitorIntelligencePage() {
               </span>
             </div>
 
-            <div className="glass-panel" style={{ padding: "18px 20px" }}>
+            <div className="glass-panel" style={{ padding: "18px 20px", minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>SPEND AND REACH</span>
                 <ShieldCheck size={16} color="#10b981" />
