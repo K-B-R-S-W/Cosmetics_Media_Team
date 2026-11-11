@@ -213,6 +213,27 @@ export function importedByAccount(rows = []) {
  * The whole view model: one row per account+platform with its month-end series, the
  * imported metrics, the cadence and the boost candidates.
  */
+/**
+ * P17 — the Social KPI accounts come from OUR brands only.
+ *
+ * `competitors` holds one row per platform+handle, so a brand with an Instagram and a
+ * TikTok row would render twice (seen: "angel beauty" x3). This keeps `is_own` rows and
+ * deduplicates by lower(name), preserving the first spelling.
+ */
+export function ownAccountsFromCompetitors(competitors = []) {
+  const seen = new Set();
+  const accounts = [];
+  for (const row of competitors || []) {
+    if (row?.is_own !== true) continue;
+    const name = String(row.name || "").trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    accounts.push({ name, isOwn: true });
+  }
+  return accounts;
+}
+
 export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5 } = {}) {
   const rows = [];
   for (const account of accounts) {

@@ -22,7 +22,7 @@ async function authorize(request, supabase) {
 export async function POST(request) {
   const supabase = getServerSupabase();
   const gate = await authorize(request, supabase);
-  if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
+  if (!gate.ok) return NextResponse.json({ error: gate.error, retryAfter: gate.retryAfter }, { status: gate.status });
 
   try {
     const body = await request.json().catch(() => ({}));

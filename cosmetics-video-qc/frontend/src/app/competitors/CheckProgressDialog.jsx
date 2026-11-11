@@ -144,7 +144,7 @@ function DialogActions({ busy, disabled, onStart, onCancel }) {
  * The confirmation popup for "Check progress" (P4.1 A2 follow-up).
  *
  * It names the selected competitors, lets the user choose how many of each
- * competitor's newest ads the run keeps (1-10, remembered in the browser), shows the
+ * competitor's newest ads the run keeps (1-30, remembered in the browser), shows the
  * Apify items and the estimated cost BEFORE anything is spent, and repeats the
  * cooldown rule. Nothing runs until Start is pressed.
  */
