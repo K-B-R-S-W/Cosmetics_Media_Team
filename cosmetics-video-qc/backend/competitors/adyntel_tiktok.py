@@ -159,7 +159,7 @@ def _competitors_with_domains(db) -> list[dict]:
     return [brand for brand in brands.values() if competitor_domains(brand)]
 
 
-def run(*, db=None, post=None, budget: int | None = None, fetch=None) -> dict:
+def run(*, db=None, post=None, budget: int | None = None, fetch=None, insert_only: bool = False) -> dict:
     """One pass over the competitors that have a domain, capped by credits.
 
     ``post`` is injectable for tests (``post(url, body) -> response-like``).
@@ -185,7 +185,9 @@ def run(*, db=None, post=None, budget: int | None = None, fetch=None) -> dict:
     resolved = 0
     not_resolved = 0
     kept: list[dict] = []
+    stored = 0
     stopped_early = False
+    from competitors.tiktok_ads import store_ads
 
     for brand in _competitors_with_domains(db):
         handle = brand.get("tiktok_handle")
@@ -199,15 +201,18 @@ def run(*, db=None, post=None, budget: int | None = None, fetch=None) -> dict:
                 not_resolved += 1
                 continue
             resolved += 1
-            for ad in spark_ads(payload):
-                kept.append(normalize_spark_ad(ad, brand["name"], handle))
+            brand_kept = [normalize_spark_ad(ad, brand["name"], handle) for ad in spark_ads(payload)]
+            kept.extend(brand_kept)
+            # P34: save each competitor as soon as it resolves, so a killed run keeps its
+            # paid rows. Printing progress makes the detached run observable.
+            if brand_kept:
+                stored += store_ads(db, brand_kept, capture_id=capture_id, now=now, insert_only=insert_only)
+                print(f"[OK] {brand['name']}: {len(brand_kept)} ads stored (credits {credits})", flush=True)
+            else:
+                print(f"[OK] {brand['name']}: 0 ads (credits {credits})", flush=True)
             break  # a resolved domain is enough for this brand
         if stopped_early:
             break
-
-    from competitors.tiktok_ads import store_ads
-
-    stored = store_ads(db, kept, capture_id=capture_id, now=now) if kept else 0
     return {
         "source": "Adyntel",
         "credits": credits,
@@ -247,6 +252,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m competitors.adyntel_tiktok")
     parser.add_argument("--run", action="store_true", help="Make the live calls (credits are spent)")
     parser.add_argument("--dry-run", action="store_true", help="List the domains; spend nothing")
+    parser.add_argument("--budget", type=int, default=None, help="Credit cap for this run")
+    parser.add_argument("--insert-only", action="store_true", help="Never update an existing ad row")
     args = parser.parse_args(argv)
 
     from db.client import get_db
@@ -259,7 +266,7 @@ def main(argv=None) -> int:
             print(f"[PLAN] {brand['name']}: {', '.join(competitor_domains(brand))}")
         return 0
 
-    status = run(db=db)
+    status = run(db=db, budget=args.budget, insert_only=args.insert_only)
     print(json.dumps(status, indent=2, ensure_ascii=False))
     print(status_line(status))
     return 0
