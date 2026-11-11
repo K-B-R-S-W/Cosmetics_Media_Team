@@ -2033,6 +2033,9 @@ def run_pipeline(video: Path, out_json: Path, platforms: str, extra_env: dict | 
         "--single-video", str(video),
         "--platforms", platforms,
         "--output-json", str(out_json),
+        # V1: the golden harness pins the AI finders off so the run NEVER reads
+        # the team settings row, even if someone turns the toggle on.
+        "--qc-ai-findings", "off",
     ]
     env = None
     if extra_env:

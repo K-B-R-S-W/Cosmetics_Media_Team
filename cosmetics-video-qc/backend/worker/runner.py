@@ -576,7 +576,13 @@ class WorkerService:
                 database=may_delete_database_artifacts,
             )
 
-    def run_single(self, video_path: str, platforms: list[str], output_json: str | None = None) -> dict:
+    def run_single(
+        self,
+        video_path: str,
+        platforms: list[str],
+        output_json: str | None = None,
+        qc_ai_findings: str | None = None,
+    ) -> dict:
         path = Path(video_path)
         if not path.exists():
             raise FileNotFoundError(f"Video file not found: {video_path}")
@@ -589,6 +595,7 @@ class WorkerService:
             video_path=str(path.resolve()),
             target_platforms=platforms,
             cost_router=self.cost_router,
+            qc_ai_findings=qc_ai_findings,
             # Offline run: there is no claimed analysis_jobs row, so progress
             # reporting must not write the synthetic job id into a UUID column.
             claim_manager=None,
@@ -693,12 +700,23 @@ def main():
         help="Poll interval in seconds",
     )
     parser.add_argument("--output-json", type=str, help="Path to write full output report JSON")
+    parser.add_argument(
+        "--qc-ai-findings",
+        choices=("on", "off"),
+        default=None,
+        help="Pin the AI-finders state for this run (the golden harness passes off)",
+    )
     args = parser.parse_args()
 
     service = WorkerService(poll_interval_sec=args.poll_interval)
     if args.single_video:
         platforms = [p.strip() for p in args.platforms.split(",")]
-        res = service.run_single(args.single_video, platforms, output_json=args.output_json)
+        res = service.run_single(
+            args.single_video,
+            platforms,
+            output_json=args.output_json,
+            qc_ai_findings=args.qc_ai_findings,
+        )
         print("Analysis finished:", res["status"])
     else:
         service.run_daemon()

@@ -247,3 +247,8 @@ export function shouldShowCtaVerdict(finding, ctaVerdict) {
   const text = `${(finding && finding.title) || ""} ${(finding && finding.description) || ""}`;
   return CTA_FINDING_PATTERN.test(text);
 }
+
+// V1: only an explicit "off" gets the note. "on" and old reports (missing) stay silent.
+export function shouldShowAiFindersOffNote(report) {
+  return report?.qcAiFindings === "off";
+}

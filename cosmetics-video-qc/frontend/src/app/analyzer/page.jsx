@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { 
   UploadCloud, AlertOctagon, AlertTriangle, Lightbulb, 
   CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
@@ -12,7 +13,7 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -49,6 +50,12 @@ export default function AnalyzerPage() {
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const pollIntervalRef = useRef(null);
+  // V1: team-wide AI-finders switch. It only affects new analyses.
+  const [aiFindersState, setAiFindersState] = useState("off");
+  const [aiFindersLoading, setAiFindersLoading] = useState(true);
+  const [aiFindersSaving, setAiFindersSaving] = useState(false);
+  const [aiFindersError, setAiFindersError] = useState(null);
+  const [showAiFindersConfirm, setShowAiFindersConfirm] = useState(false);
 
   const platforms = [
     { id: "tiktok", label: "TikTok" },
@@ -203,6 +210,54 @@ export default function AnalyzerPage() {
   useEffect(() => {
     loadHistory();
   }, []);
+
+  const loadAiFinders = async () => {
+    setAiFindersLoading(true);
+    setAiFindersError(null);
+    try {
+      const res = await fetch("/api/settings/qc-ai-findings", { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Unable to load the AI finders setting");
+      setAiFindersState(payload.state === "on" ? "on" : "off");
+    } catch (err) {
+      setAiFindersError(err.message || "Unable to load the AI finders setting");
+    } finally {
+      setAiFindersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAiFinders();
+  }, []);
+
+  const saveAiFinders = async (nextState) => {
+    setAiFindersSaving(true);
+    setAiFindersError(null);
+    try {
+      const res = await fetch("/api/settings/qc-ai-findings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state: nextState }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Unable to save the AI finders setting");
+      setAiFindersState(payload.state === "on" ? "on" : "off");
+      setShowAiFindersConfirm(false);
+    } catch (err) {
+      setAiFindersError(err.message || "Unable to save the AI finders setting");
+    } finally {
+      setAiFindersSaving(false);
+    }
+  };
+
+  const onAiFindersToggle = () => {
+    if (aiFindersLoading || aiFindersSaving) return;
+    if (aiFindersState === "on") {
+      saveAiFinders("off");
+    } else {
+      setShowAiFindersConfirm(true);
+    }
+  };
 
   // Clicking a History row opens the saved report through the existing report route.
   const openSavedReport = async (jobId) => {
@@ -470,6 +525,74 @@ export default function AnalyzerPage() {
           <CheckCircle2 size={18} color="var(--pass)" />
           <span>{noticeMessage}</span>
         </div>
+      )}
+
+      {/* V1: team-wide AI finders switch — new analyses only */}
+      <div className="glass-panel" data-testid="ai-finders-card" style={{ padding: "18px 20px", marginBottom: "20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <Sparkles size={20} color="var(--accent-pink)" />
+          <div>
+            <div style={{ fontSize: "14px", fontWeight: "700" }}>AI review finders</div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+              Team-wide · applies to new analyses only ·{" "}
+              <span data-testid="ai-finders-state" style={{ color: aiFindersState === "on" ? "var(--pass)" : "var(--text-secondary)", fontWeight: "700" }}>
+                {aiFindersLoading ? "Loading…" : aiFindersState === "on" ? "On" : "Off"}
+              </span>
+            </div>
+            {aiFindersError && (
+              <div data-testid="ai-finders-error" style={{ fontSize: "11px", color: "var(--must-fix)", marginTop: "4px" }}>{aiFindersError}</div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={aiFindersState === "on"}
+          aria-label="AI review finders"
+          data-testid="ai-finders-toggle"
+          disabled={aiFindersLoading || aiFindersSaving}
+          onClick={onAiFindersToggle}
+          style={{
+            position: "relative", width: "52px", height: "28px", borderRadius: "9999px", border: "1px solid var(--border-subtle)",
+            background: aiFindersState === "on" ? "rgba(16, 185, 129, 0.35)" : "rgba(255,255,255,0.08)",
+            cursor: aiFindersLoading || aiFindersSaving ? "not-allowed" : "pointer", opacity: aiFindersLoading || aiFindersSaving ? 0.6 : 1,
+            transition: "all 0.2s ease", flexShrink: 0,
+          }}
+        >
+          <span style={{
+            position: "absolute", top: "3px", left: aiFindersState === "on" ? "27px" : "3px", width: "20px", height: "20px",
+            borderRadius: "50%", background: aiFindersState === "on" ? "#10b981" : "#94a3b8", transition: "all 0.2s ease",
+          }} />
+        </button>
+      </div>
+
+      {showAiFindersConfirm && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Turn on AI review finders"
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div className="glass-panel" style={{ maxWidth: "460px", width: "100%", padding: "24px", background: "#12121a" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={20} color="var(--recommended)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>Turn on AI review finders?</h3>
+            </div>
+            <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55 }}>
+              AI finders add extra model calls (brand, audio, visual review), so each analysis is slower and costs more.
+              They can add AI-written issues that are not measured checks. Applies to new analyses only.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px" }}>
+              <button type="button" onClick={() => setShowAiFindersConfirm(false)} style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}>
+                Cancel
+              </button>
+              <button type="button" onClick={() => saveAiFinders("on")} disabled={aiFindersSaving} style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: aiFindersSaving ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: aiFindersSaving ? 0.7 : 1 }}>
+                {aiFindersSaving ? "Saving…" : "Turn on"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Upload & Controls */}
@@ -911,6 +1034,17 @@ export default function AnalyzerPage() {
                   ? `${reportData.warnings.length} stage check${reportData.warnings.length > 1 ? "s" : ""} could not run to completion (${reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.`
                   : "a pipeline stage did not complete. Findings may be incomplete."}
               </div>
+            </div>
+          )}
+
+          {shouldShowAiFindersOffNote(reportData) && (
+            <div data-testid="ai-finders-report-note" style={{
+              display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", marginBottom: "20px",
+              borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+              color: "var(--text-secondary)", fontSize: "12px",
+            }}>
+              <Sparkles size={16} color="var(--text-muted)" />
+              <span>AI review finders are off: only measured checks create issues.</span>
             </div>
           )}
 

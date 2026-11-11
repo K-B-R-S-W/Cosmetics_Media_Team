@@ -34,7 +34,7 @@ from agents.narrative_features import extract_narrative_features
 from agents.prediction import generate_prediction_narrative
 from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
-from config.qc_switch import ai_findings_enabled, ai_findings_state
+from config.qc_switch import ai_findings_state
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from music.detector import extract_full_audio
@@ -70,6 +70,24 @@ def _safe_asdict(obj: Any) -> Any:
     return obj
 
 
+def _pin_ai_findings(ctx: "JobContext", artifacts: dict[str, Any]) -> str:
+    """Resolve the AI-finders state once per job and pin it on the context.
+
+    A job created with an explicit state (the golden harness passes ``off``)
+    never reads the settings row or the environment. Otherwise the team setting
+    is resolved once here, so a toggle flip mid-job cannot change this run.
+    """
+    pinned = ctx.qc_ai_findings if ctx.qc_ai_findings in ("on", "off") else ai_findings_state()
+    ctx.qc_ai_findings = pinned
+    artifacts["qc_ai_findings"] = pinned
+    return pinned
+
+
+def _ai_findings_enabled(artifacts: dict[str, Any]) -> bool:
+    """The pinned per-job value; the three agent gates must never reread env."""
+    return str(artifacts.get("qc_ai_findings") or "").strip().lower() == "on"
+
+
 @dataclass
 class JobContext:
     job_id: str
@@ -88,6 +106,9 @@ class JobContext:
     quality_task: Any | None = None
     # On-screen text (OCR) sensor running in a background thread (P5 TEXT Part 2).
     ocr_task: Any | None = None
+    # V1: the AI-finders state pinned at job start. None means "resolve once from
+    # the settings row -> QC_AI_FINDINGS -> off"; the harness pins "off" here.
+    qc_ai_findings: str | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -600,9 +621,9 @@ class AnalysisOrchestrator:
     ) -> dict[str, Any]:
         logger.info("Orchestrating job %s for video %s", ctx.job_id, ctx.video_path)
         job_artifacts: dict[str, Any] = {"warnings": []}
-        # P5 STEP 1: the report records whether the old AI finders were on, so the
-        # harness and the UI can say "AI finders off" instead of guessing.
-        job_artifacts["qc_ai_findings"] = ai_findings_state()
+        # P5 STEP 1 / V1: resolve the AI-finders state exactly once and pin it on
+        # the context and the report. The three gates below read only this value.
+        _pin_ai_findings(ctx, job_artifacts)
         timings: dict[str, float] = {}
         job_started = time.perf_counter()
         started_at = datetime.now(timezone.utc).isoformat()
@@ -1045,7 +1066,7 @@ class AnalysisOrchestrator:
             })
 
         try:
-            if not ai_findings_enabled():
+            if not _ai_findings_enabled(artifacts):
                 # P5 STEP 1: the visual-review agent is not called at all. The
                 # whole-video camera events above still run and are reported.
                 logger.info("AI finders off: the visual review agent was not called")
@@ -1152,7 +1173,7 @@ class AnalysisOrchestrator:
         content_type = artifacts.get("classification", {}).get("content_type", "product")
         # P5 STEP 1: with QC_AI_FINDINGS=off (the default) the audio-review agent is
         # not called at all and produces nothing. Nothing else changes.
-        if not ai_findings_enabled():
+        if not _ai_findings_enabled(artifacts):
             logger.info("AI finders off: the audio review agent was not called")
         else:
             try:
@@ -1195,7 +1216,7 @@ class AnalysisOrchestrator:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
 
-        if rules is not None and not ai_findings_enabled():
+        if rules is not None and not _ai_findings_enabled(artifacts):
             # P5 STEP 1: the brand agent is not called with QC_AI_FINDINGS=off.
             logger.info("AI finders off: the brand review agent was not called")
         elif rules is not None:
@@ -1783,7 +1804,7 @@ class AnalysisOrchestrator:
             "recommended_count": counts["RECOMMENDED"],
             "findings_count": len(issues),
             "check_count": len(issues),
-            "qc_ai_findings": artifacts.get("qc_ai_findings", ai_findings_state()),
+            "qc_ai_findings": artifacts.get("qc_ai_findings") or "off",
             "cta_verdict": artifacts.get("cta_verdict") or {},
             "video_events": video_events,
             "status": artifacts.get("job_status", "completed"),

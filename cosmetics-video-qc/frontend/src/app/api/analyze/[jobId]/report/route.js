@@ -241,6 +241,10 @@ export async function GET(request, { params }) {
       runAudit: mapRunAudit(artifacts.audit || innerReport.audit),
       // P3.4: the deterministic technical-quality card (null -> "Not measured").
       quality: mapQuality(artifacts.quality),
+      // V1: "off" makes the report say that only measured checks create issues.
+      qcAiFindings: artifacts.qc_ai_findings === "on" || artifacts.qc_ai_findings === "off"
+        ? artifacts.qc_ai_findings
+        : null,
       warnings: extractReportWarnings(fullJson),
       summary:
         primaryReport?.executive_summary ||
