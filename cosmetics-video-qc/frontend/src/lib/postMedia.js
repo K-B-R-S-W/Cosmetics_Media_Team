@@ -187,3 +187,21 @@ export function postOpenLabel(post = {}) {
 export function postCategory(post = {}) {
   return categoryLabel(post.contentType, post.productCategory);
 }
+
+/** P19/P21: a post saved before classification has content_type NULL, never "other". */
+export const UNCLASSIFIED_LABEL = "Unclassified";
+
+export function isUnclassified(post = {}) {
+  return String(post?.contentType ?? "").trim() === "";
+}
+
+/**
+ * The content-type chip text. A NULL content_type is "Unclassified" (the honest state
+ * since P18 saves a post before classifying it); "other"/media words stay hidden, so the
+ * chip never pretends to know more than the classifier returned.
+ */
+export function contentTypeLabel(post = {}) {
+  const raw = String(post?.contentType ?? "").trim().toLowerCase();
+  if (!raw) return UNCLASSIFIED_LABEL;
+  return categoryLabel(raw, post.productCategory);
+}

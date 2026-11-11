@@ -34,8 +34,8 @@ test("P6 counts: negative and missing are unknown, real zero stays zero", () => 
 test("P6 dates: en-GB card date and full timestamp in Sri Lanka time", () => {
   assert.equal(formatPostDate("2026-10-04T18:29:32+00:00"), "4 Oct 2026");
   assert.equal(formatPostDate("2026-10-04"), "4 Oct 2026");
-  assert.equal(formatPostDate(null), "Recent");
-  assert.equal(formatPostDate("not-a-date"), "Recent");
+  assert.equal(formatPostDate(null), "Date unknown");
+  assert.equal(formatPostDate("not-a-date"), "Date unknown");
   assert.match(formatLastSync("2026-11-05T14:19:12Z"), /5 Nov 2026, 19:49 \(Sri Lanka time\)/);
   assert.equal(formatLastSync(null), "Not run yet");
 });

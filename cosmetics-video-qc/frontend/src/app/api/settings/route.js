@@ -151,10 +151,19 @@ export async function GET() {
         "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
       fallbackPolicy:
         rules.budget_guardrails?.fallback_policy ||
-        "Round-robin next account in pool (1..5)",
+        "Single GEMINI_API_KEY_VIDEO, retried with backoff",
     };
 
-    return NextResponse.json({ brand, platforms, cost });
+    // P19: the model routing card must show the values the backend really reads, never a
+    // stored preference or a hardcoded list. The UI renders these read-only.
+    const modelRouting = {
+      visionModel: env.GEMINI_MODEL || "Not set (backend default)",
+      transcribeModel: env.GEMINI_MODEL_TRANSCRIBE || "Not set (uses the vision model)",
+      fallbackPolicy: "Single key, retried with backoff; a 402/429 stops the batch",
+      monthlyBudgetEnforced: false,
+    };
+
+    return NextResponse.json({ brand, platforms, cost, modelRouting });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

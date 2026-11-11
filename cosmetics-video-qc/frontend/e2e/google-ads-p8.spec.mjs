@@ -92,6 +92,34 @@ test.describe("P8 Google ads", () => {
     await assertNoErrors(errors, "the Google text ad");
   });
 
+  test("P19 the card opens the Transparency URL, keeps the landing domain secondary and shows the facts", async ({ page }) => {
+    const errors = watchErrors(page);
+    await openGoogle(page);
+    await page.setViewportSize({ width: 1366, height: 900 });
+    const card = cardFor(page, "Hydrating skincare for every skin type");
+    const facts = card.getByTestId("google-ad-facts");
+    await expect(facts).toContainText("First shown");
+    await expect(facts).toContainText("1 Jan 2026");
+    await expect(facts).toContainText("Last shown");
+    await expect(facts).toContainText("9 Nov 2026");
+    await expect(facts).toContainText("Days shown");
+    await expect(facts).toContainText("312");
+    await expect(facts).toContainText("Google Search ad");
+    await expect(facts).toContainText("Janet");
+    const landing = card.getByTestId("google-landing-link");
+    await expect(landing).toHaveAttribute("href", "https://janet.lk/skincare");
+    await expect(landing).toContainText("janet.lk");
+
+    await page.evaluate(() => {
+      window.__p19Opened = [];
+      window.open = (url) => { window.__p19Opened.push(url); return null; };
+    });
+    await card.getByTestId("google-text-ad").click({ position: { x: 20, y: 20 } });
+    const opened = await page.evaluate(() => window.__p19Opened);
+    expect(opened[0]).toContain("adstransparency.google.com");
+    await assertNoErrors(errors, "the Google card link");
+  });
+
   test("a display image ad uses the creative image", async ({ page }) => {
     const errors = watchErrors(page);
     await openGoogle(page);
