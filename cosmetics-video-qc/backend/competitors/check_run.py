@@ -185,7 +185,13 @@ def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
             "platform_rows": [],
             "verified_at": row.get("verified_at"),
             "facebook_page_id": row.get("facebook_page_id"),
+            # P20a: our own brands (competitors.is_own) are captured like any other
+            # brand. The flag travels with the brand so nothing downstream can silently
+            # drop it; there is deliberately no own-account filter in this path.
+            "is_own": False,
         })
+        if row.get("is_own") is True:
+            entry["is_own"] = True
         entry["platform_rows"].append({
             "id": str(row.get("id")),
             "platform": row.get("platform"),

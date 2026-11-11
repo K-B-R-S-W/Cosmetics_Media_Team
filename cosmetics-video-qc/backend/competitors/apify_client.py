@@ -10,6 +10,7 @@ and normalized ingestion for:
 """
 
 import json
+import logging
 import os
 import re
 import threading
@@ -24,6 +25,8 @@ _backend_root = Path(__file__).resolve().parent.parent
 _env_file = _backend_root / ".env"
 if _env_file.exists():
     load_dotenv(_env_file)
+
+logger = logging.getLogger("competitors.apify")
 
 APIFY_ACTORS = {
     "instagram":          "nH2AHrwxeTRJoN5hX",
@@ -1009,8 +1012,14 @@ def fetch_competitor_posts(
     to_date: date | None = None,
     competitor_name: str | None = None,
     timeout_sec: int | None = None,
+    allow_own: bool = False,
 ) -> list[dict]:
     """Fetch a competitor's recent posts.
+
+    ``allow_own`` (P20a): competitors rows with ``is_own = true`` are our own brands and
+    must be scanned, so every caller that already knows the flag passes it through. A
+    caller that does not keeps the legacy guard: an own-account handle returns [] and logs
+    the reason instead of scraping.
 
     ``timeout_sec`` (P13) bounds one actor run; it goes into the actor input so a slow
     actor stops instead of hanging the post refresh.
@@ -1023,6 +1032,22 @@ def fetch_competitor_posts(
     if not actor_id:
         raise ValueError(f"No Apify Actor configured for platform: {platform}")
     label = str(competitor_name or "").strip() or account
+
+    # P20a: competitors.is_own rows are scanned because ingest passes allow_own=True.
+    # Everything else keeps the legacy guard, so a direct fetch can never scrape our own
+    # account by accident.
+    if not allow_own:
+        try:
+            from scrapers.config import is_own_account
+            own_blocked = is_own_account(platform, account)
+        except Exception:
+            own_blocked = False
+        if own_blocked:
+            logger.info(
+                "Skipping own account: handle matches the own-account config and allow_own is false",
+                extra={"platform": platform, "account": account},
+            )
+            return []
 
     results = []
 
@@ -1315,4 +1340,6 @@ def fetch_own_account_posts(
     from_date: date | None = None,
     to_date: date | None = None,
 ) -> list[dict]:
-    return fetch_competitor_posts(platform, handle, n, from_date=from_date, to_date=to_date)
+    return fetch_competitor_posts(
+        platform, handle, n, from_date=from_date, to_date=to_date, allow_own=True,
+    )
