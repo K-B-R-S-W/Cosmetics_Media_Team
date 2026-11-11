@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, RefreshCw, Upload } from "lucide-react";
+import { BarChart3, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, monthLabel } from "@/lib/socialKpi";
@@ -156,9 +156,9 @@ function CompareView({
                 <td style={{ padding: "7px 8px", fontWeight: row.isOwn ? "800" : "600", color: row.isOwn ? accent : "#fff" }}>
                   {row.account}{row.isOwn ? " (us)" : ""}
                 </td>
-                <td style={{ padding: "7px 8px" }}>{row.platformLabel}</td>
+                <td style={{ padding: "9px 10px" }}><span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{row.platformLabel}</span></td>
                 <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "700" }}>{formatCompact(row.monthEndValue)}</td>
-                <td style={{ padding: "7px 8px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
+                <td style={{ padding: "9px 10px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
                   {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
                 </td>
                 <td style={{ padding: "7px 8px" }} data-testid="compare-cadence">
@@ -167,8 +167,8 @@ function CompareView({
                     {row.cadence?.posts ?? 0} posts
                   </span>
                 </td>
-                <td style={{ padding: "7px 8px" }}>{row.mixLabel}</td>
-                <td style={{ padding: "7px 8px" }}>{formatRate(row.engagement, 2)}</td>
+                <td style={{ padding: "9px 10px" }}>{row.mixLabel}</td>
+                <td style={{ padding: "9px 10px" }}>{formatRate(row.engagement, 2)}</td>
               </tr>
             ))}
           </tbody>
@@ -222,6 +222,26 @@ export default function SocialKpi({ accounts = [] }) {
   const compareRows = data.compareRows || [];
   const months = data.months || [];
   const activeMonth = month || data.month;
+
+  // P34 UI: compact summary for the Our brands view (display only, same row data).
+  const knownTargets = rows.map((row) => row.target?.target).filter((value) => Number.isFinite(value));
+  const targetSum = knownTargets.reduce((sum, value) => sum + value, 0);
+  const followerSum = rows.reduce((sum, row) => sum + (Number(row.monthEndValue) || 0), 0);
+  const changeSum = rows.reduce((sum, row) => sum + (Number(row.change) || 0), 0);
+  const postsSum = rows.reduce((sum, row) => sum + (Number(row.cadence?.posts) || 0), 0);
+  const plannedSum = rows.reduce((sum, row) => sum + Math.round((Number(row.cadence?.targetPerWeek) || 0) * 4), 0);
+  const achieved = targetSum > 0 ? followerSum / targetSum : null;
+  const boostPosts = rows
+    .flatMap((row) => (row.boostCandidates || []).map((post) => ({ ...post, row })))
+    .sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1))
+    .slice(0, 5);
+  const hasImported = rows.some((row) => importedEntries(row).length > 0);
+  const summaryTiles = [
+    { label: "Total followers", value: formatCompact(followerSum), sub: `${rows.length} account${rows.length === 1 ? "" : "s"} tracked` },
+    { label: "Net change", value: `${changeSum >= 0 ? "+" : ""}${formatCompact(changeSum)}`, sub: "vs previous month", tone: changeSum >= 0 ? "#34d399" : "#fca5a5" },
+    { label: "Target achievement", value: achieved === null ? "--" : `${Math.round(achieved * 100)}%`, sub: targetSum > 0 ? `${formatCompact(followerSum)} of ${formatCompact(targetSum)}` : "No target set" },
+    { label: "Posts this month", value: String(postsSum), sub: plannedSum > 0 ? `target ${plannedSum}` : "no cadence target" },
+  ];
 
   const toggleCompareSort = (key) => {
     if (key === compareSortKey) {
@@ -348,6 +368,18 @@ export default function SocialKpi({ accounts = [] }) {
         Scraped (public) from the last profile snapshot of the month · Imported (CSV) from your export · no account login is used anywhere.
       </p>
 
+      {!error && view === "own" && rows.length > 0 && (
+        <div data-testid="kpi-summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px", marginBottom: "18px" }}>
+          {summaryTiles.map((tile) => (
+            <div key={tile.label} className="glass-panel" style={{ padding: "13px 15px", minWidth: 0 }}>
+              <p style={{ fontSize: "10px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>{tile.label}</p>
+              <p style={{ fontSize: "20px", fontWeight: "800", color: tile.tone || "#fff", marginTop: "3px" }}>{tile.value}</p>
+              <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "1px", overflowWrap: "anywhere" }}>{tile.sub}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {error ? (
         <div data-testid="kpi-error-state" style={{ padding: "28px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)" }}>
           <p style={{ fontSize: "13px", fontWeight: "700", color: "#fca5a5" }}>Social KPI could not load</p>
@@ -381,13 +413,18 @@ export default function SocialKpi({ accounts = [] }) {
           {charts.length > 0 && (
             <div data-testid="kpi-charts" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "14px", marginBottom: "22px" }}>
               {charts.map(({ row, entries }) => (
-                <div key={`${row.account}-${row.platform}-chart`} className="glass-panel" style={{ padding: "14px" }} data-testid="kpi-chart">
-                  <p style={{ fontSize: "12px", fontWeight: "700", color: "#fff" }}>
-                    {row.account} · {row.platformLabel}
-                    <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "500", marginLeft: "6px" }}>
-                      {row.metric === "subscribers" ? "Subscribers" : "Followers"} · Forecast vs Actual
+                <div key={`${row.account}-${row.platform}-chart`} className="glass-panel" style={{ padding: "16px", minWidth: 0 }} data-testid="kpi-chart">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", marginBottom: "6px" }}>
+                    <div style={{ minWidth: 0 }}>
+                      <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff" }}>{row.account}</p>
+                      <p style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                        {row.metric === "subscribers" ? "Subscribers" : "Followers"} · forecast vs actual
+                      </p>
+                    </div>
+                    <span style={{ fontSize: "9px", fontWeight: "800", padding: "3px 8px", borderRadius: "999px", background: "rgba(168,85,247,0.16)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.35)" }}>
+                      {row.platformLabel}
                     </span>
-                  </p>
+                  </div>
                   <ForecastBars entries={entries} label={row.metric} />
                 </div>
               ))}
@@ -397,31 +434,31 @@ export default function SocialKpi({ accounts = [] }) {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }} data-testid="kpi-table">
               <thead>
-                <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
-                  <th style={{ padding: "6px 8px" }}>Account</th>
-                  <th style={{ padding: "6px 8px" }}>Platform</th>
-                  <th style={{ padding: "6px 8px" }}>Month-end</th>
-                  <th style={{ padding: "6px 8px" }}>Change</th>
-                  <th style={{ padding: "6px 8px" }}>Target</th>
-                  <th style={{ padding: "6px 8px" }}>Cadence</th>
-                  <th style={{ padding: "6px 8px" }}>Format mix</th>
-                  <th style={{ padding: "6px 8px" }}>Imported (CSV)</th>
+                <tr style={{ color: "var(--text-muted)", textAlign: "left", fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  <th style={{ padding: "8px 10px" }}>Account</th>
+                  <th style={{ padding: "8px 10px" }}>Platform</th>
+                  <th style={{ padding: "8px 10px" }}>Month-end</th>
+                  <th style={{ padding: "8px 10px" }}>Change</th>
+                  <th style={{ padding: "8px 10px" }}>Target</th>
+                  <th style={{ padding: "8px 10px" }}>Cadence</th>
+                  <th style={{ padding: "8px 10px" }}>Format mix</th>
+                  {hasImported && <th style={{ padding: "8px 10px" }}>Imported (CSV)</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={`${row.account}-${row.platform}`} data-testid="kpi-row" style={{ borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)", background: row.isOwn ? "rgba(244,63,94,0.05)" : "transparent" }}>
-                    <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "700" }}>{row.account}{row.isOwn ? " (us)" : ""}</td>
-                    <td style={{ padding: "7px 8px" }}>{row.platformLabel}</td>
-                    <td style={{ padding: "7px 8px" }}>
+                  <tr key={`${row.account}-${row.platform}`} data-testid="kpi-row" className="list-item-hover" style={{ borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)", background: row.isOwn ? "rgba(244,63,94,0.05)" : "transparent" }}>
+                    <td style={{ padding: "9px 10px", color: "#fff", fontWeight: "700" }}>{row.account}</td>
+                    <td style={{ padding: "9px 10px" }}>{row.platformLabel}</td>
+                    <td style={{ padding: "9px 10px" }}>
                       <span style={{ color: "#fff", fontWeight: "700" }} data-testid="kpi-month-end">{formatCompact(row.monthEndValue)}</span>
                       <span style={{ display: "block", fontSize: "9px", color: "var(--text-muted)" }}>Scraped (public) · {row.metric}</span>
                     </td>
-                    <td style={{ padding: "7px 8px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
+                    <td style={{ padding: "9px 10px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
                       {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
                       {row.changePercent !== null && row.changePercent !== undefined ? ` (${formatRate(row.changePercent, 1)})` : ""}
                     </td>
-                    <td style={{ padding: "7px 8px" }}>
+                    <td style={{ padding: "9px 10px" }}>
                       {editing === `${row.account}-${row.platform}` ? (
                         <span style={{ display: "inline-flex", gap: "4px" }}>
                           <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Target value" data-testid="kpi-target-input" style={{ width: "80px", background: "rgba(255,255,255,0.06)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "5px", padding: "2px 5px", fontSize: "11px" }} />
@@ -442,16 +479,16 @@ export default function SocialKpi({ accounts = [] }) {
                         </button>
                       )}
                     </td>
-                    <td style={{ padding: "7px 8px" }}>
+                    <td style={{ padding: "9px 10px" }}>
                       {row.cadence.perWeek}/week
                       <span style={{ display: "block", fontSize: "9px", color: row.cadence.onTarget ? "#34d399" : "#fca5a5" }}>
                         target {row.cadence.minimumPerWeek}-{row.cadence.targetPerWeek} · {row.cadence.posts} post{row.cadence.posts === 1 ? "" : "s"}
                       </span>
                     </td>
-                    <td style={{ padding: "7px 8px", whiteSpace: "nowrap" }}>
+                    <td style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
                       reel {row.cadence.mix.reel} · carousel {row.cadence.mix.carousel} · photo {row.cadence.mix.photo}
                     </td>
-                    <td style={{ padding: "7px 8px" }}>
+                    {hasImported && <td style={{ padding: "9px 10px" }}>
                       {/* The API sends `metrics` as a plain object; a Map is accepted too. */}
                       {importedEntries(row).filter(([metric]) => IMPORTED_METRICS.includes(metric)).slice(0, 3).map(([metric, list]) => (
                         <span key={metric} data-testid="kpi-imported" style={{ display: "inline-block", marginRight: "6px", marginBottom: "2px", padding: "1px 6px", borderRadius: "999px", border: "1px solid rgba(245,158,11,0.4)", color: "#fbbf24", fontSize: "9px" }}>
@@ -459,7 +496,7 @@ export default function SocialKpi({ accounts = [] }) {
                         </span>
                       ))}
                       {importedEntries(row).length === 0 && <span style={{ color: "var(--text-muted)" }}>--</span>}
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -468,27 +505,34 @@ export default function SocialKpi({ accounts = [] }) {
 
           {/* Boost candidates: the strongest posts of the month. */}
           <div style={{ marginTop: "22px" }} data-testid="kpi-boost">
-            <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff", marginBottom: "8px" }}>Boost candidates · {monthLabel(activeMonth)}</p>
-            {rows.flatMap((row) => row.boostCandidates.map((post) => ({ ...post, row }))).length === 0 ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+              <Sparkles size={14} color="#fbbf24" />
+              <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff" }}>Boost candidates</p>
+              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{monthLabel(activeMonth)}</span>
+            </div>
+            {boostPosts.length === 0 ? (
               <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>No posts captured this month yet.</p>
             ) : (
-              <ol style={{ margin: "0 0 0 16px", padding: 0, fontSize: "11px", color: "var(--text-secondary)" }}>
-                {rows
-                  .flatMap((row) => row.boostCandidates.map((post) => ({ ...post, row })))
-                  .sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1))
-                  .slice(0, 5)
-                  .map((post) => (
-                    <li key={`${post.platform}-${post.postId}`} style={{ marginBottom: "4px" }}>
-                      <span style={{ color: "#fff", fontWeight: "700" }}>{post.account}</span> · {post.platform} ·{" "}
-                      {formatCompact(post.interactions)} interactions
-                      {post.views !== null ? ` · ${formatRate(post.perView, 2)}/view` : ""}
-                      {post.url ? <> · <a href={post.url} target="_blank" rel="noreferrer" style={{ color: "#fda4af" }}>open</a></> : null}
-                    </li>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
+                {boostPosts.map((post) => (
+                  <div key={`${post.platform}-${post.postId}`} style={{ padding: "12px 14px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                      <span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{post.platform}</span>
+                      {post.url && <a href={post.url} target="_blank" rel="noreferrer" style={{ fontSize: "10px", color: "#fda4af", fontWeight: "700" }}>Open</a>}
+                    </div>
+                    <p title={post.caption || ""} style={{ marginTop: "7px", fontSize: "12px", fontWeight: "600", color: "#fff", lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                      {post.caption || "Untitled post"}
+                    </p>
+                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "8px", fontSize: "10px", color: "var(--text-secondary)" }}>
+                      <span><strong style={{ color: "#fff" }}>{post.views === null || post.views === undefined ? "--" : formatCompact(post.views)}</strong> views</span>
+                      <span><strong style={{ color: "#fff" }}>{post.interactions === null || post.interactions === undefined ? "--" : formatCompact(post.interactions)}</strong> interactions</span>
+                      <span><strong style={{ color: "#fff" }}>{post.perView === null || post.perView === undefined ? "--" : formatRate(post.perView, 2)}</strong> /view</span>
+                    </div>
+                  </div>
                 ))}
-              </ol>
+              </div>
             )}
           </div>
-
           <p style={{ marginTop: "14px", fontSize: "10px", color: "var(--text-muted)" }}>
             Rank/cadence maths is shared with the talent board. Metrics list: {LEADERBOARD_METRICS.length} leaderboard keys, {IMPORTED_METRICS.length} importable metrics.
           </p>
