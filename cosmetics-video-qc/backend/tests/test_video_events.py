@@ -183,6 +183,8 @@ def _ctx(video_ref):
 def _artifacts():
     return {
         "warnings": [],
+        # These tests exercise the agent wiring, so the per-job pin is on.
+        "qc_ai_findings": "on",
         "preprocessor": {
             "keyframes": [{"timestamp_sec": 0.0, "path": "kf.jpg"}],
             "duration_sec": 10.0,
