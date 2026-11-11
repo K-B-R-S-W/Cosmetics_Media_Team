@@ -18,6 +18,7 @@ import AdDetailsDialog from "./AdDetailsDialog";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
 import SocialKpi from "./SocialKpi";
 import { googleLastShownLabel, sriLankaDateKey } from "@/lib/adStatus";
+import { buildAdDetails } from "@/lib/adDetails";
 import DismissibleNotice from "./DismissibleNotice";
 import { dismissKeyFor } from "@/lib/bannerDismissal";
 import AdMediaTile from "./AdMediaTile";
@@ -132,6 +133,8 @@ export default function CompetitorIntelligencePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   // P4.1 A2 follow-up: the ad whose Details dialog is open (null = closed).
   const [detailsAd, setDetailsAd] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState(null);
   const checkTimer = useRef(null);
   const consecutiveFailures = useRef(0);
   // P24: ignore an out-of-order response (tab click racing the poll).
@@ -212,6 +215,41 @@ export default function CompetitorIntelligencePage() {
   const pageLimit = pageSize === "all" ? 1000 : pageSize;
   const showingFrom = totalPosts === 0 ? 0 : Math.min(offset + 1, totalPosts);
   const showingTo = Math.min(offset + pageLimit, totalPosts);
+  const loadAdDetails = async (ad) => {
+    if (!ad?.id) return;
+    setDetailsLoading(true);
+    setDetailsError(null);
+    try {
+      const response = await fetch(`/api/competitors/ads/${encodeURIComponent(ad.id)}`);
+      const data = await response.json();
+      if (!response.ok || !data.ad) throw new Error(data.error || "Could not load the ad details");
+      const raw = data.ad.raw_json && typeof data.ad.raw_json === "object" ? data.ad.raw_json : {};
+      setDetailsAd((current) => {
+        if (!current || String(current.id) !== String(ad.id)) return current;
+        // P29: keep the list fields (camelCase) intact; add only the full raw payload.
+        const merged = {
+          ...current,
+          raw,
+          google: current.platform === "google" ? { ...(current.google || {}), raw } : current.google,
+          tiktok: current.platform === "tiktok" ? { ...(current.tiktok || {}), raw } : current.tiktok,
+        };
+        if (!current.details || !(current.details.groups || []).length) {
+          merged.details = buildAdDetails(raw, merged);
+        }
+        return merged;
+      });
+    } catch (err) {
+      setDetailsError(err.message || "Could not load the ad details");
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const openAdDetails = (ad) => {
+    setDetailsAd(ad);
+    loadAdDetails(ad);
+  };
+
   const detailsSiblings = useMemo(() => {
     if (!detailsPost) return [];
     // P19: Previous/Next follows the same newest-first rule as the feed.
@@ -1284,9 +1322,9 @@ export default function CompetitorIntelligencePage() {
 
                       {/* P4.2 STEP 2: media by kind (image, video poster, placeholder) */}
                       {isGoogle && ad.surface === "search" ? (
-                        <GoogleTextAdTile ad={ad} onOpen={() => setDetailsAd(ad)} />
+                        <GoogleTextAdTile ad={ad} onOpen={() => openAdDetails(ad)} />
                       ) : (
-                        <AdMediaTile ad={ad} onOpen={() => setDetailsAd(ad)} />
+                        <AdMediaTile ad={ad} onOpen={() => openAdDetails(ad)} />
                       )}
 
                       {/* Ad text / Copy */}
@@ -1402,7 +1440,7 @@ export default function CompetitorIntelligencePage() {
                       {/* P4.1 A2 follow-up: the grouped details open in a modal dialog */}
                       <button
                         type="button"
-                        onClick={() => setDetailsAd(ad)}
+                        onClick={() => openAdDetails(ad)}
                         style={{
                           marginTop: "10px", width: "100%", padding: "7px 10px", borderRadius: "8px",
                           border: "1px solid var(--border-subtle)", background: "rgba(56,189,248,0.10)",
@@ -1460,8 +1498,11 @@ export default function CompetitorIntelligencePage() {
           )}
           <AdDetailsDialog
             ad={detailsAd}
+            detailsLoading={detailsLoading}
+            detailsError={detailsError}
+            onRetryDetails={() => loadAdDetails(detailsAd)}
             siblings={detailsAd ? visibleAds.filter((item) => item.competitor === detailsAd.competitor) : []}
-            onNavigate={(next) => setDetailsAd(next)}
+            onNavigate={(next) => { setDetailsAd(next); loadAdDetails(next); }}
             onClose={() => setDetailsAd(null)}
           />
           <CheckProgressDialog

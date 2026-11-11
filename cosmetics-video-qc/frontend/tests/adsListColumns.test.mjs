@@ -16,8 +16,10 @@ test("P28 the large payload columns are absent from LIST_COLUMNS", () => {
   const match = source.match(/const LIST_COLUMNS = \[([\s\S]*?)\]\.join\(","\);/);
   assert.ok(match, "LIST_COLUMNS must exist");
   const columns = match[1];
-  for (const forbidden of ["raw_json", "creative_urls"]) {
-    assert.equal(columns.includes(`"${forbidden}"`), false, `${forbidden} must stay out of the list`);
+  assert.equal(columns.includes('"raw_json"'), false, "the whole raw_json column stays out");
+  assert.equal(columns.includes('"creative_urls"'), true, "creative_urls is needed by the tiles");
+  for (const alias of ["raw_ad_url", "raw_advertiser_name", "raw_is_verified", "raw_days_shown"]) {
+    assert.equal(columns.includes(alias), true, `${alias} raw key is needed`);
   }
   for (const required of ["id", "competitor_name", "platform", "metrics", "image_urls", "advertiser_name"]) {
     assert.equal(columns.includes(`"${required}"`), true, `${required} is needed by the tiles`);
