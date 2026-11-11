@@ -369,7 +369,9 @@ export function websiteFields(entry) {
 }
 
 /** The competitor row shape the UI exports and imports (same JSON either way). */
-export function buildCompetitorRecords(competitors, { isOwn = false } = {}) {
+export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKeys = new Set() } = {}) {
+  // P33: a handle already deactivated as a superseded duplicate stays inactive.
+  const forcedOff = (platform, link) => inactiveKeys.has(`${platform}|${link}`);
   const records = [];
   const keys = new Set();
   const activeIg = [];
@@ -407,22 +409,22 @@ export function buildCompetitorRecords(competitors, { isOwn = false } = {}) {
     };
 
     if (instagram) {
-      records.push(withWebsite({ name, platform: "instagram", handle: instagram, profile_url: instagram, is_active: isActive }));
+      records.push(withWebsite({ name, platform: "instagram", handle: instagram, profile_url: instagram, is_active: isActive && !forcedOff("instagram", instagram) }));
       keys.add(`instagram:${instagram}`);
-      if (isActive) activeIg.push(instagram);
+      if (isActive && !forcedOff("instagram", instagram)) activeIg.push(instagram);
     }
     if (tiktok) {
-      records.push(withWebsite({ name, platform: "tiktok", handle: tiktok, profile_url: tiktok, is_active: isActive }));
+      records.push(withWebsite({ name, platform: "tiktok", handle: tiktok, profile_url: tiktok, is_active: isActive && !forcedOff("tiktok", tiktok) }));
       keys.add(`tiktok:${tiktok}`);
-      if (isActive) activeTt.push(tiktok);
+      if (isActive && !forcedOff("tiktok", tiktok)) activeTt.push(tiktok);
     }
     if (facebook) {
-      records.push(withWebsite({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive }));
+      records.push(withWebsite({ name, platform: "facebook", handle: facebook, profile_url: facebook, is_active: isActive && !forcedOff("facebook", facebook) }));
       keys.add(`facebook:${facebook}`);
-      if (isActive) activeFb.push(facebook);
+      if (isActive && !forcedOff("facebook", facebook)) activeFb.push(facebook);
     }
     if (youtube) {
-      records.push(withWebsite({ name, platform: "youtube", handle: youtube, profile_url: youtube, is_active: isActive }));
+      records.push(withWebsite({ name, platform: "youtube", handle: youtube, profile_url: youtube, is_active: isActive && !forcedOff("youtube", youtube) }));
       keys.add(`youtube:${youtube}`);
     }
   }
@@ -436,13 +438,13 @@ export function buildCompetitorRecords(competitors, { isOwn = false } = {}) {
  */
 export function createSupabaseCompetitorStore(supabase) {
   return {
-    async save(competitors, { isOwn = false } = {}) {
+    async save(competitors, { isOwn = false, inactiveKeys = new Set() } = {}) {
       // P4.1 STEP 2: a link for the wrong platform is refused before any write.
       const invalid = firstInvalidCompetitorLink(competitors);
       if (invalid) {
         throw new Error(`${invalid.name}: ${invalid.message}`);
       }
-      const built = buildCompetitorRecords(competitors, { isOwn });
+      const built = buildCompetitorRecords(competitors, { isOwn, inactiveKeys });
 
       if (built.records.length > 0) {
         const { error } = await supabase

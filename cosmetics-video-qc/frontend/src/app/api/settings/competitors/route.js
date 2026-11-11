@@ -5,6 +5,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink } from "@/lib/competitorStore";
 import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
 import { buildBrandViews } from "@/lib/competitorSettings";
+import { preventResurrection } from "@/lib/competitorActive";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -147,6 +148,19 @@ export async function POST(request) {
       }
     }
 
+    // P33: never resurrect a superseded inactive duplicate through a stale save.
+    const names = [...new Set(built.records.map((record) => record.name))];
+    const { data: existingRows } = await supabase
+      .from("competitors")
+      .select("name,platform,handle,is_active")
+      .in("name", names);
+    const guarded = preventResurrection(built.records, existingRows || []);
+    const inactiveKeys = new Set(
+      guarded
+        .filter((record) => record.is_active === false)
+        .map((record) => `${record.platform}|${record.handle}`),
+    );
+
     // P24: a named brand with no links writes nothing. Say so honestly instead of "Saved".
     const rowsWritten = built.records.length;
     if (rowsWritten === 0) {
@@ -170,7 +184,7 @@ export async function POST(request) {
     }
 
     const store = createSupabaseCompetitorStore(supabase);
-    const result = await store.save(competitors, { isOwn: scope === "own" });
+    const result = await store.save(competitors, { isOwn: scope === "own", inactiveKeys });
 
     let syncedEnv = false;
     if (scope !== "own" && !process.env.VERCEL) {
