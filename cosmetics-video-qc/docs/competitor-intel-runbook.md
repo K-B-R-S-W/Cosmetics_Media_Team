@@ -54,16 +54,12 @@ Free Apify plans may cap actor results (for example 5 per run); paid plans do no
 | `TIKTOK_ADS_IN_CHECK` | 0 | Let a progress check launch SilentFlow (P18) |
 | `TIKTOK_ADS_SWEEP_BUDGET_USD` | — | SilentFlow budget per sweep |
 | `COMPETITOR_POSTS_PER_ACCOUNT` | 30 | Hard cap on posts per account (backend + UI) |
-| `GEMINI_MODEL_CLASSIFY` | `gemini-3.7-flash` | Caption classifier only (video stages untouched) |
-| `GEMINI_CLASSIFIER_TIMEOUT_MS` | 20000 | Per-call classifier ceiling (set a number, not blank) |
 | `DAILY_BUDGET_USD` | — | Daily video-analysis budget guard |
 | `POST_REFRESH_MAX_USD` / `POST_REFRESH_MAX_ITEMS` | — | Guardrails for the metrics refresh |
 
 ## Known limits
 
-- **Caption classification needs Gemini credits.** When the project returns 402/429
-  RESOURCE_EXHAUSTED the classifier raises `QuotaExhausted`, batches stop, and posts are saved
-  with `content_type = NULL` (shown as “Unclassified”). Nothing is mislabelled “other”.
+- **Caption classification has been removed.**
 - **Meta ad library** returns a single blank item (no ad id, no page id) when a page has no ads.
   That is “0 ads”, not a failed scrape. A stored `is_active` flag is the only source of truth for
   “active”; the `active_status` request parameter does not filter reliably.
