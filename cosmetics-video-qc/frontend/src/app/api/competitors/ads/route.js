@@ -24,8 +24,42 @@ const LIST_COLUMNS = [
   "landing_url", "headline", "description", "advertiser_id", "advertiser_name", "first_shown",
   "last_shown", "surface", "regions", "youtube_video_id", "youtube_duration_seconds",
   "image_urls", "metrics", "captured_at", "last_seen_at", "country_captured", "reach_estimate",
-  "spend_range", "budget_tier", "variations_count", "match_method",
+  "spend_range", "budget_tier", "variations_count", "match_method", "creative_urls",
+  // P29: only the raw keys the tiles, the Google card click and the dialog header use.
+  "raw_ad_url:raw_json->>adUrl",
+  "raw_advertiser_name:raw_json->>advertiserName",
+  "raw_advertiser_id:raw_json->>advertiserId",
+  "raw_is_verified:raw_json->>isVerified",
+  "raw_days_shown:raw_json->>daysShown",
+  "raw_landing_domain:raw_json->>landingDomain",
+  "raw_ad_format:raw_json->>adFormat",
+  "raw_headline:raw_json->>headline",
+  "raw_body:raw_json->>body",
+  "raw_first_shown:raw_json->>firstShown",
+  "raw_last_shown:raw_json->>lastShown",
+  "raw_creative_id:raw_json->>creativeId",
+  "raw_region_stats:raw_json->>regionStats",
 ].join(",");
+
+/** P29: rebuild the slim `google.raw` shape existing components already read. */
+function slimRaw(row) {
+  const raw = {
+    adUrl: row.raw_ad_url || undefined,
+    advertiserName: row.raw_advertiser_name || undefined,
+    advertiserId: row.raw_advertiser_id || undefined,
+    isVerified: row.raw_is_verified === "true" ? true : row.raw_is_verified === "false" ? false : undefined,
+    daysShown: row.raw_days_shown === null || row.raw_days_shown === undefined || row.raw_days_shown === "" ? undefined : Number(row.raw_days_shown),
+    landingDomain: row.raw_landing_domain || undefined,
+    adFormat: row.raw_ad_format || undefined,
+    headline: row.raw_headline || undefined,
+    body: row.raw_body || undefined,
+    firstShown: row.raw_first_shown || undefined,
+    lastShown: row.raw_last_shown || undefined,
+    creativeId: row.raw_creative_id || undefined,
+    regionStats: row.raw_region_stats || undefined,
+  };
+  return Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined));
+}
 
 /**
  * P9 STEP 1 — the snapshot rows of these ads.
@@ -174,7 +208,8 @@ export async function GET(request) {
       return previewUrls.get(key);
     };
 
-    const ads = await Promise.all(visibleRows.map(async (r) => {
+    // P29: expose the slim raw object under the same `raw_json` key the mapper reads.
+    const ads = await Promise.all(visibleRows.map((row) => ({ ...row, raw_json: slimRaw(row) })).map(async (r) => {
       // P4.1 A2: no defaulted format and a real "days running" (NULL when unknown).
       const start = r.start_date ? new Date(`${String(r.start_date).slice(0, 10)}T00:00:00Z`) : null;
       const end = r.end_date ? new Date(`${String(r.end_date).slice(0, 10)}T00:00:00Z`) : null;
