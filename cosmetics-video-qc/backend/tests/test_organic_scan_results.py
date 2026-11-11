@@ -61,7 +61,7 @@ def test_scan_records_posts_added_skipped_and_error_per_target():
         result = ingest.ingest_all_active_competitors(n=5, force=True, batch_run_id="run-1")
 
     assert result["posts_added"] == 2
-    assert result["errors"] == ["facebook/@https://facebook.com/b: provider timeout"]
+    assert result["errors"] == ["Brand B (facebook/@https://facebook.com/b): provider timeout"]
     assert result["per_target"] == [
         {"competitor": "Brand A", "platform": "instagram", "account": "https://instagram.com/a",
          "posts_added": 2, "posts_skipped": 1, "ads_added": 0, "skipped": False, "error": None},

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.request
 import uuid
 from collections import Counter
@@ -16,6 +17,29 @@ from competitors.preview_cache import cache_post_thumbnail
 from worker.identity import make_worker_id
 
 logger = logging.getLogger("competitors.ingest")
+
+
+def _is_network_error(exc: BaseException) -> bool:
+    name = type(exc).__name__
+    message = str(exc).lower()
+    return name in {
+        "ConnectError", "ConnectTimeout", "ReadTimeout", "RemoteProtocolError",
+    } or "getaddrinfo" in message or "name or service not known" in message
+
+
+def _fetch_with_retry(call, *, attempts: int = 3):
+    """P37: a transient DNS/connect failure on one target is retried, not fatal."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return call()
+        except Exception as exc:
+            if not _is_network_error(exc) or attempt == attempts:
+                raise
+            logger.warning(
+                "Transient network error on competitor fetch (%s); attempt %d/%d",
+                type(exc).__name__, attempt, attempts,
+            )
+            time.sleep(2 ** (attempt - 1))
 
 # Platforms whose ad library is scraped, mapped to the ad workload they use.
 AD_PLATFORMS = {"instagram": "meta", "facebook": "meta", "tiktok": "tiktok"}
@@ -508,7 +532,7 @@ def ingest_competitor(
         if platform == "youtube":
             try:
                 from competitors.apify_client import fetch_competitor_posts
-                posts = fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own)
+                posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
             except Exception as apify_err:
                 logger.warning("YouTube Apify failed; using Data API fallback", extra={"platform": platform, "account": account, "error_type": type(apify_err).__name__})
                 from scrapers.youtube.api import fetch_channel_videos
@@ -517,7 +541,7 @@ def ingest_competitor(
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own)
+            posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
@@ -762,12 +786,12 @@ def ingest_all_active_competitors(
                     detail["posts_added"] = r.get("added", 0)
                     detail["posts_skipped"] = r.get("skipped_items", 0)
                     if r.get("error"):
-                        results["errors"].append(f"{platform}/@{handle}: {r['error']}")
+                        results["errors"].append(f"{name} ({platform}/@{handle}): {r['error']}")
                         detail["error"] = r["error"]
                     if r.get("run_id"):
                         last_run_id = r["run_id"]
                 except Exception as e:
-                    results["errors"].append(f"{platform}/@{handle}: {e}")
+                    results["errors"].append(f"{name} ({platform}/@{handle}): {e}")
                     detail["error"] = str(e)
 
                 ad_platform = ad_platform_for(platform) if include_ads else None
@@ -777,10 +801,10 @@ def ingest_all_active_competitors(
                         results["ads_added"] += ad_res.get("added", 0)
                         detail["ads_added"] = ad_res.get("added", 0)
                         if ad_res.get("error"):
-                            results["errors"].append(f"ads:{platform}/@{handle}: {ad_res['error']}")
+                            results["errors"].append(f"ads: {name} ({platform}/@{handle}): {ad_res['error']}")
                             detail["error"] = detail["error"] or ad_res["error"]
                     except Exception as e:
-                        results["errors"].append(f"ads:{platform}/@{handle}: {e}")
+                        results["errors"].append(f"ads: {name} ({platform}/@{handle}): {e}")
                         detail["error"] = detail["error"] or str(e)
             finally:
                 results["per_target"].append(detail)
