@@ -1,0 +1,165 @@
+/**
+ * P19 — Settings layout at 1366, 1918 and 390 for every tab.
+ *
+ * The 1,040px Tracked Competitors table must scroll inside its own container; the page
+ * itself must never be wider than the viewport. The model routing card is read-only and
+ * prints the real env values; the monthly ceiling is labelled "Not enforced".
+ */
+import { test, expect } from "@playwright/test";
+
+const SETTINGS = {
+  brand: {
+    prohibitedClaims: "cure, permanent cure",
+    mandatoryCta: "Shop at cosmetics.lk",
+    transformationDisclaimer: "Individual results may vary.",
+  },
+  platforms: {
+    hookWindowSec: 3,
+    minSceneChanges: 2,
+    targetLufs: "-14.0 LUFS",
+    voiceMusicHeadroom: "+6.0 dB",
+    tiktokMaxDuration: "60s max",
+    reelsMaxDuration: "90s max",
+    shortsMaxDuration: "60s max",
+  },
+  cost: {
+    dailySpendCap: 20,
+    monthlyBudgetCeiling: 50,
+    primaryVisionModel: "gemini-3.1-pro-preview",
+    transcriptionProvider: "gemini-2.5-flash",
+    fallbackPolicy: "Single key",
+  },
+  modelRouting: {
+    visionModel: "gemini-3.1-pro-preview",
+    transcribeModel: "gemini-2.5-flash",
+    fallbackPolicy: "Single key, retried with backoff; a 402/429 stops the batch",
+    monthlyBudgetEnforced: false,
+  },
+};
+
+const ROWS = [
+  {
+    id: "c-1",
+    name: "Spa Ceylon Ayurveda International (Pvt) Ltd — flagship store",
+    instagram_handle: "https://www.instagram.com/spaceylonofficial",
+    tiktok_handle: "https://www.tiktok.com/@spaceylonofficial",
+    facebook_url: "https://www.facebook.com/SpaCeylonAyurveda?ref=very-long-tracking-parameter",
+    youtube_url: "https://www.youtube.com/@SpaCeylonAyurvedaWellness",
+    website_domain: "spaceylon.com",
+    search_keywords: ["spa ceylon gift set", "ayurveda skincare"],
+    active: 1,
+  },
+  {
+    id: "c-2",
+    name: "Janet",
+    instagram_handle: "https://www.instagram.com/janetsrilanka",
+    tiktok_handle: "https://www.tiktok.com/@janetsrilanka",
+    facebook_url: "https://www.facebook.com/JanetSriLanka",
+    youtube_url: "https://www.youtube.com/@janetsrilanka",
+    website_domain: "janet.lk",
+    search_keywords: [],
+    active: 1,
+  },
+  {
+    id: "c-3",
+    name: "Blushme",
+    instagram_handle: "https://www.instagram.com/blushme.lk",
+    tiktok_handle: "https://www.tiktok.com/@blushme.lk",
+    facebook_url: "https://www.facebook.com/blushme.lk",
+    youtube_url: "",
+    website_domain: "blushme.lk",
+    search_keywords: [],
+    active: 0,
+  },
+];
+
+const TABS = [
+  { id: "brand", label: "Brand Safety Rules" },
+  { id: "platforms", label: "Platform Thresholds" },
+  { id: "integrations", label: "API Keys & Secrets" },
+  { id: "cost", label: "Cost & Budget Guardrails" },
+];
+
+const VIEWPORTS = [
+  { width: 1366, height: 900 },
+  { width: 1918, height: 1080 },
+  { width: 390, height: 844 },
+];
+
+async function openSettings(page) {
+  await page.route(/\/api\/settings(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SETTINGS) }));
+  await page.route(/\/api\/settings\/competitors(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ROWS) }));
+  await page.route(/\/api\/settings\/costs(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ todayTotalUsd: 0.12, monthTotalUsd: 1.4, dailyBudgetUsd: 20, remainingUsd: 19.88, budgetReached: false, perVideo: [], total: 0, rows: [] }) }));
+  await page.addInitScript(() => { window.__qc_admin_unlocked = true; });
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: /Cost & Budget Guardrails/i })).toBeVisible();
+}
+
+async function noPageOverflow(page, label) {
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(overflow.scrollWidth, `${label} overflows horizontally`).toBeLessThanOrEqual(overflow.clientWidth + 1);
+}
+
+test.describe("P19 settings layout", () => {
+  test("every tab fits 390, 1366 and 1918 and the table scrolls inside its card", async ({ page }) => {
+    await openSettings(page);
+    for (const tab of TABS) {
+      await page.getByRole("button", { name: new RegExp(tab.label, "i") }).click();
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport);
+        await page.waitForTimeout(80);
+        await noPageOverflow(page, `${tab.label} ${viewport.width}`);
+        await page.screenshot({
+          path: `test-results/screens/p19/settings-${tab.id}-${viewport.width}x${viewport.height}.png`,
+          animations: "disabled",
+        });
+      }
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: /API Keys & Secrets/i }).click();
+    const scroll = page.getByTestId("competitor-table-scroll");
+    await expect(scroll).toBeVisible();
+    const sizes = await scroll.evaluate((node) => ({
+      scrollWidth: node.scrollWidth,
+      clientWidth: node.clientWidth,
+    }));
+    expect(sizes.scrollWidth).toBeGreaterThan(sizes.clientWidth);
+    // Each row still has an accessible name for every field.
+    await expect(page.getByLabel(/Janet Instagram link/i)).toBeVisible();
+    await expect(page.getByLabel(/Janet active/i)).toBeVisible();
+  });
+
+  test("model routing shows the real values read-only and the ceiling says Not enforced", async ({ page }) => {
+    await openSettings(page);
+    await page.getByRole("button", { name: /Cost & Budget Guardrails/i }).click();
+
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await expect(page.getByTestId("settings-vision-model")).toHaveText("gemini-3.1-pro-preview");
+    await expect(page.getByTestId("settings-transcribe-model")).toHaveText("gemini-2.5-flash");
+    await expect(page.getByTestId("monthly-budget-status")).toHaveText("Not enforced");
+
+    const body = await page.locator("body").innerText();
+    expect(body).not.toContain("Tier 1");
+    expect(body).not.toContain("Round-robin");
+    expect(body).not.toContain("EC2");
+    expect(body).toContain("Not enforced");
+    // No dropdown can show a model that is not the real one.
+    await expect(page.locator("select").filter({ hasText: "gemini-1.5-pro" })).toHaveCount(0);
+
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(80);
+      await page.screenshot({
+        path: `test-results/screens/p19/settings-cost-${viewport.width}x${viewport.height}.png`,
+        animations: "disabled",
+      });
+    }
+  });
+});

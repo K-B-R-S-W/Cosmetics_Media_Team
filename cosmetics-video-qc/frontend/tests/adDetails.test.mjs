@@ -43,6 +43,9 @@ import {
   googleStatusLabel,
   googleFootnote,
   googleTechnicalRows,
+  googleDaysShown,
+  googleKeyFacts,
+  withoutRawDuplicates,
 } from "../src/lib/adDetails.js";
 
 const RAW = {
@@ -701,4 +704,36 @@ test("P8 Google no-media ad still has a technical row set", () => {
   assert.ok(rows.some((row) => row.label === "Headline" && row.value === "Text only"));
   assert.ok(rows.some((row) => row.label === "Landing page"));
   assert.equal(rows.some((row) => row.label === "YouTube video id"), false);
+});
+test("P19 Google days shown uses the stored value, else an inclusive first/last span", () => {
+  assert.equal(googleDaysShown({ google: { raw: { daysShown: 7 } } }), 7);
+  assert.equal(googleDaysShown({ firstShown: "2026-11-01", lastShown: "2026-11-09" }), 9);
+  assert.equal(googleDaysShown({ firstShown: "2026-11-09", lastShown: "2026-11-01" }), null);
+  assert.equal(googleDaysShown({}), null);
+});
+
+test("P19 Google key facts carry the card/popup essentials", () => {
+  const facts = googleKeyFacts({
+    firstShown: "2026-11-01",
+    lastShown: "2026-11-09",
+    surface: "search",
+    advertiserName: "Spa Ceylon Ayurveda (PVT) Ltd",
+    adFormat: "text",
+    google: { raw: { daysShown: 9, landingDomain: "spaceylon.com" } },
+  });
+  const labels = facts.map((row) => row.label);
+  assert.deepEqual(labels, [
+    "First shown", "Last shown", "Days shown", "Surface", "Advertiser", "Format", "Landing domain",
+  ]);
+  assert.equal(facts.find((row) => row.label === "Surface").value, "Google Search ad");
+});
+
+test("P19 duplicate (raw) technical labels are hidden", () => {
+  const rows = [
+    { label: "Headline", value: "A" },
+    { label: "Headline (raw)", value: "A" },
+    { label: "Surface (raw 2)", value: "search" },
+    { label: "Days shown", value: "9" },
+  ];
+  assert.deepEqual(withoutRawDuplicates(rows).map((row) => row.label), ["Headline", "Days shown"]);
 });

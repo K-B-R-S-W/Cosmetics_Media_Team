@@ -4,6 +4,15 @@ import { launchBackend } from "@/lib/backendLauncher";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
+import {
+  DEFAULT_SORT,
+  filterByContentType,
+  normalizeLimit,
+  normalizeOffset,
+  normalizeSort,
+  paginatePosts,
+  sortPosts,
+} from "@/lib/postOrdering";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -40,6 +49,31 @@ function youtubeInputs() {
     ),
     dataApiKey: Boolean(env.YOUTUBE_API_KEY),
   };
+}
+
+/**
+ * Every post for the tab, in id order (PostgREST caps one response at 1000 rows).
+ * P19: the full set is fetched so the SERVER can order it before limit/offset; ordering
+ * 50 rows by likes was why the feed looked like a top-50 list with no date order.
+ */
+async function allPosts(supabase, platform) {
+  const rows = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    let query = supabase
+      .from("competitor_posts")
+      .select("id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags")
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (platform !== "all") query = query.eq("platform", platform);
+    const { data, error } = await query;
+    if (error) throw new Error(`Failed to query competitor posts: ${error.message}`);
+    rows.push(...(data || []));
+    if ((data || []).length < pageSize) break;
+    from += pageSize;
+  }
+  return rows;
 }
 
 async function postsByPlatform(supabase) {
@@ -139,21 +173,16 @@ export async function GET(request) {
       scanRow = (scanRows || [])[0] || null;
     } catch (_) {}
 
-    let dataQuery = supabase
-      .from("competitor_posts")
-      .select("id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags");
-
-    if (platform !== "all") {
-      dataQuery = dataQuery.eq("platform", platform);
-    }
-
-    const { data: rows, error: rowsErr } = await dataQuery
-      .order("likes", { ascending: false, nullsFirst: false })
-      .limit(50);
-
-    if (rowsErr) {
-      throw new Error(`Failed to query competitor posts: ${rowsErr.message}`);
-    }
+    // P19: order on the server (effective date, fallback post_date, nulls last, id tie),
+    // then slice. The browser only renders what it is given.
+    const sort = normalizeSort(searchParams.get("sort") || DEFAULT_SORT);
+    const limit = normalizeLimit(searchParams.get("limit"));
+    const offset = normalizeOffset(searchParams.get("offset"));
+    const contentType = (searchParams.get("contentType") || "all").toLowerCase();
+    const allRows = await allPosts(supabase, platform);
+    const visibleRows = filterByContentType(allRows, contentType);
+    const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
+    const rows = page.rows;
 
     const alias = buildBrandAlias(competitorRows.data || []);
     const presignCache = new Map();
@@ -221,6 +250,12 @@ export async function GET(request) {
         error: scanRow?.error_msg || null,
         results: scanResultsOf(scanRow),
       },
+      // P19: the true total for the platform tab and the slice that was returned.
+      total: page.total,
+      offset: page.offset,
+      limit: page.limit,
+      sort,
+      contentType,
       posts,
     });
   } catch (err) {
@@ -235,6 +270,10 @@ export async function GET(request) {
         youtube: { rows: 0, ...youtubeInputs() },
         schedule: realSchedule(),
         scan: { runId: null, status: null, results: [] },
+        total: 0,
+        offset: 0,
+        limit: 50,
+        sort: "newest",
         posts: [],
         error: err.message,
       },

@@ -16,9 +16,12 @@ import {
   formatDuration,
   googleFootnote,
   googleFormatLabel,
+  googleKeyFacts,
   googleSourceLabel,
   googleStatusLabel,
   googleTechnicalRows,
+  GOOGLE_KEY_FACT_LABELS,
+  withoutRawDuplicates,
   isUrlValue,
   platformChips,
   tiktokEngagement,
@@ -146,18 +149,9 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
   const tiles = isTikTok ? (tiktokView?.tiles || []) : metaTiles;
   const googleTiles = useMemo(() => {
     if (!isGoogle) return [];
-    const rows = [];
-    if (ad?.firstShown) rows.push({ label: "First shown", value: formatAdDate(ad.firstShown) });
-    if (ad?.lastShown) rows.push({ label: "Last shown", value: formatAdDate(ad.lastShown) });
-    if (ad?.variationsCount !== null && ad?.variationsCount !== undefined) {
-      rows.push({ label: "Variations", value: String(ad.variationsCount) });
-    }
-    if (Array.isArray(ad?.regions) && ad.regions.length) {
-      rows.push({ label: "Regions", value: ad.regions.join(", ") });
-    }
-    return rows;
+    return googleKeyFacts(ad || {});
   }, [ad, isGoogle]);
-  const activeTiles = isGoogle ? googleTiles : tiles;
+  const activeTiles = isGoogle ? [] : tiles;
   const adCopyText = isGoogle
     ? [ad?.headline, ad?.description].filter(Boolean).join("\n\n")
     : (ad?.adText || "");
@@ -182,10 +176,11 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
   const running = metaTiles.find((tile) => tile.label === "Running");
   const placeRows = isTikTok ? (tiktokView?.places || []) : where;
   const techRows = isGoogle
-    ? googleTechnicalRows(ad || {})
+    ? withoutRawDuplicates(googleTechnicalRows(ad || {}))
+      .filter((row) => !GOOGLE_KEY_FACT_LABELS.has(row.label))
     : (isTikTok ? (tiktokView?.technical || []) : technical);
   const footerLink = isGoogle
-    ? (ad?.adDetailUrl || null)
+    ? ((ad?.google?.raw?.adUrl) || ad?.adDetailUrl || null)
     : (isTikTok
       ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
       : details.adLibraryUrl);
@@ -336,7 +331,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
               preview={preview}
               videoUrl={(preview.videoUrls || [])[0] || null}
               adLibraryUrl={isGoogle
-                ? ad.adDetailUrl
+                ? (ad?.google?.raw?.adUrl || ad.adDetailUrl)
                 : (isTikTok
                   ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
                   : details.adLibraryUrl)}
@@ -344,7 +339,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
               onImageIndex={setImageIndex}
               videoMode={isTikTok}
               fallbackUrl={isGoogle
-                ? ad.adDetailUrl
+                ? (ad?.google?.raw?.adUrl || ad.adDetailUrl)
                 : (isTikTok
                   ? (tiktokView?.links?.postUrl || tiktokView?.links?.creativeCenterUrl || details.adLibraryUrl)
                   : undefined)}
@@ -357,6 +352,35 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 ? (ad.youtubeDurationSeconds ? formatDuration(ad.youtubeDurationSeconds) : null)
                 : (isTikTok ? tiktokView?.duration : null)}
             />
+          )}
+
+          {isGoogle && googleTiles.length > 0 && (
+            <section
+              data-testid="google-key-facts"
+              style={{
+                borderRadius: "12px", marginBottom: "12px", padding: "14px",
+                background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <h3 style={{ margin: "0 0 10px", fontSize: "13px", fontWeight: "800", color: "#fff" }}>
+                Key facts
+              </h3>
+              <dl style={{
+                margin: 0, display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px 16px", fontSize: "12px",
+              }}>
+                {googleTiles.map((row) => (
+                  <div key={row.label} style={{ minWidth: 0 }}>
+                    <dt style={{ color: "var(--text-muted)", fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                      {row.label}
+                    </dt>
+                    <dd style={{ margin: "2px 0 0", color: "#fff", fontWeight: "700", overflowWrap: "anywhere" }}>
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
 
           {isTikTok && tiktokBoosted && tiktokView?.links?.postUrl && (

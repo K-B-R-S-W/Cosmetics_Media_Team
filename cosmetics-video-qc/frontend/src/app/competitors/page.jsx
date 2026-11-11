@@ -47,6 +47,13 @@ import {
   summariseScanResults,
 } from "@/lib/competitorPosts";
 import {
+  DEFAULT_PAGE_SIZE,
+  DEFAULT_SORT,
+  PAGE_SIZE_OPTIONS,
+  SORT_OPTIONS,
+  sortPosts,
+} from "@/lib/postOrdering";
+import {
   formatAdDate,
   googleFormatLabel,
   googleSourceLabel,
@@ -83,6 +90,12 @@ export default function CompetitorIntelligencePage() {
   // P6 STEP 2g: the organic tab reuses the ONE shared competitor picker.
   const [organicSelection, setOrganicSelection] = useState(allSelection());
   const [posts, setPosts] = useState([]);
+  // P19: ordering and paging are server-side; these only choose the query.
+  const [sort, setSort] = useState(DEFAULT_SORT);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [offset, setOffset] = useState(0);
+  const [totalPosts, setTotalPosts] = useState(0);
+  const [contentTypeFilter, setContentTypeFilter] = useState("all");
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
   const [totalAds, setTotalAds] = useState(0);
@@ -176,9 +189,17 @@ export default function CompetitorIntelligencePage() {
   // P10: one section per competitor (A-Z, case/whitespace merged), newest first inside,
   // exactly like the Ad Intelligence groups.
   const organicGroups = useMemo(() => groupPostsByCompetitor(visiblePosts), [visiblePosts]);
+  // P19: the range comes from the server total, so "of N" is never just the loaded page.
+  const pageLimit = pageSize === "all" ? 1000 : pageSize;
+  const showingFrom = totalPosts === 0 ? 0 : Math.min(offset + 1, totalPosts);
+  const showingTo = Math.min(offset + pageLimit, totalPosts);
   const detailsSiblings = useMemo(() => {
     if (!detailsPost) return [];
-    return displayPosts.filter((post) => post.competitor === detailsPost.competitor);
+    // P19: Previous/Next follows the same newest-first rule as the feed.
+    return sortPosts(
+      displayPosts.filter((post) => post.competitor === detailsPost.competitor),
+      "newest",
+    );
   }, [displayPosts, detailsPost]);
   const scanSummary = scan?.results?.length ? summariseScanResults(scan.results) : null;
   const syncAge = daysSince(lastSync);
@@ -226,7 +247,15 @@ export default function CompetitorIntelligencePage() {
 
   const fetchCompetitorData = async (targetPlatform = platform) => {
     try {
-      const res = await fetch(`/api/competitors?platform=${targetPlatform}`);
+      const limit = pageSize === "all" ? 1000 : pageSize;
+      const params = new URLSearchParams({
+        platform: targetPlatform,
+        sort,
+        limit: String(limit),
+        offset: String(offset),
+        contentType: contentTypeFilter,
+      });
+      const res = await fetch(`/api/competitors?${params.toString()}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor data");
       recordSuccess();
@@ -242,6 +271,8 @@ export default function CompetitorIntelligencePage() {
         setPlatformRows(data.platformRows || {});
         setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
         setPosts(data.posts || []);
+        // P19: the real count is the platform total, not the number of loaded rows.
+        setTotalPosts(Number.isFinite(data.total) ? data.total : (data.posts || []).length);
     } catch (e) {
       recordFailure();
     } finally {
@@ -269,7 +300,7 @@ export default function CompetitorIntelligencePage() {
 
   useEffect(() => {
     fetchCompetitorData(platform);
-  }, [platform]);
+  }, [platform, sort, pageSize, offset, contentTypeFilter]);
 
   useEffect(() => {
     if (activeTab === "ads") {
@@ -287,7 +318,7 @@ export default function CompetitorIntelligencePage() {
       }
     }, pollInterval);
     return () => clearInterval(interval);
-  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status]);
+  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, contentTypeFilter]);
 
   const handleRunScraper = async () => {
     setTriggering(true);
@@ -585,7 +616,7 @@ export default function CompetitorIntelligencePage() {
           )}
 
           {/* Feed Filters */}
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "20px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {["all", "instagram", "tiktok", "youtube", "facebook"].map((p) => {
                 const count = p === "all"
@@ -594,7 +625,7 @@ export default function CompetitorIntelligencePage() {
                 return (
                   <button
                     key={p}
-                    onClick={() => setPlatform(p)}
+                    onClick={() => { setPlatform(p); setOffset(0); }}
                     style={{
                       padding: "8px 14px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
                       background: platform === p ? "rgba(244, 63, 94, 0.18)" : "rgba(255,255,255,0.03)",
@@ -618,17 +649,104 @@ export default function CompetitorIntelligencePage() {
               })}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-              <CompetitorPicker
-                options={organicOptions}
-                selection={organicSelection}
-                onChange={setOrganicSelection}
-                label="Competitors"
-                compact
-                countUnit="post"
-              />
-              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                Showing {visiblePosts.length} tracked items
+              
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-muted)" }}>
+                <span>Type</span>
+                <select
+                  aria-label="Content type filter"
+                  data-testid="feed-content-type"
+                  value={contentTypeFilter}
+                  onChange={(event) => { setContentTypeFilter(event.target.value); setOffset(0); }}
+                  style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }}
+                >
+                  <option value="all">All types</option>
+                  <option value="unclassified">Unclassified</option>
+                  <option value="product">Product</option>
+                  <option value="trend">Trend</option>
+                  <option value="educational">Educational</option>
+                  <option value="testimonial">Testimonial</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-muted)" }}>
+                <span>Sort</span>
+                <select
+                  aria-label="Sort posts"
+                  data-testid="feed-sort"
+                  value={sort}
+                  onChange={(event) => { setSort(event.target.value); setOffset(0); }}
+                  style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }}
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-muted)" }}>
+                <span>Page size</span>
+                <select
+                  aria-label="Posts per page"
+                  data-testid="feed-page-size"
+                  value={String(pageSize)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setPageSize(value === "all" ? "all" : Number(value));
+                    setOffset(0);
+                  }}
+                  style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }}
+                >
+                  {PAGE_SIZE_OPTIONS.map((value) => (
+                    <option key={String(value)} value={String(value)}>
+                      {value === "all" ? "All" : value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span data-testid="feed-range" style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                Showing {showingFrom}-{showingTo} of {totalPosts}
               </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <button
+                  type="button"
+                  data-testid="feed-prev"
+                  aria-label="Previous page"
+                  disabled={offset <= 0}
+                  onClick={() => setOffset((value) => Math.max(0, value - pageLimit))}
+                  style={{
+                    padding: "6px 10px", borderRadius: "8px", fontSize: "12px", fontWeight: "700",
+                    background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
+                    color: offset <= 0 ? "var(--text-muted)" : "#fff",
+                    cursor: offset <= 0 ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  data-testid="feed-next"
+                  aria-label="Next page"
+                  disabled={offset + pageLimit >= totalPosts}
+                  onClick={() => setOffset((value) => value + pageLimit)}
+                  style={{
+                    padding: "6px 10px", borderRadius: "8px", fontSize: "12px", fontWeight: "700",
+                    background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
+                    color: offset + pageLimit >= totalPosts ? "var(--text-muted)" : "#fff",
+                    cursor: offset + pageLimit >= totalPosts ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+              <div style={{ marginLeft: "auto" }}>
+                <CompetitorPicker
+                  options={organicOptions}
+                  selection={organicSelection}
+                  onChange={setOrganicSelection}
+                  label="Competitors"
+                  compact
+                  countUnit="post"
+                />
+              </div>
             </div>
           </div>
 
@@ -648,7 +766,7 @@ export default function CompetitorIntelligencePage() {
             // P10: one section per competitor, reusing the Ad Intelligence rail.
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "28px" }}>
               {organicGroups.map((group) => (
-                <div key={group.key} style={{ minWidth: 0 }}>
+                <div key={group.key} data-testid="organic-rail" data-competitor={group.key} style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
                     <span style={{

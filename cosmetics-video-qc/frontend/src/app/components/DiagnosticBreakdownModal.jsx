@@ -491,7 +491,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                               {row.content_type === "__ALL__" ? (
                                 <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>All Formats (Tier 3)</span>
                               ) : (
-                                row.content_type
+                                row.content_type || "Unclassified"
                               )}
                             </td>
                             <td style={{ padding: "12px 16px", color: "var(--text-secondary)" }}>
