@@ -12,6 +12,7 @@ import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adSta
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const maxDuration = 60;
 
 /** Newest rows kept per (competitor, source) before the per-source visible rule runs. */
 const PER_SOURCE_LIMIT = 300;
@@ -93,6 +94,8 @@ export async function GET(request) {
     const platform = (searchParams.get("platform") || "all").toLowerCase();
     const status = (searchParams.get("status") || "all").toLowerCase();
     const competitor = searchParams.get("competitor");
+    // P24: the badges need light counts on mount; no details/presigning is built.
+    const countsOnly = searchParams.get("countsOnly") === "1";
 
     const supabase = getServerSupabase();
 
@@ -115,6 +118,34 @@ export async function GET(request) {
 
     // P9 STEP 1: latest capture PER SOURCE, not per competitor name.
     const { visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
+
+    if (countsOnly) {
+      let activeCount = 0;
+      for (const r of visibleRows) {
+        const capture = captureByAd.get(String(r.id))
+          || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`)
+          || null;
+        const referenceDate = referenceDateFor(
+          r,
+          capture || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`),
+        );
+        if (effectiveAdStatus(r, referenceDate).isActive) activeCount += 1;
+      }
+      const counts = { active: activeCount, inactive: visibleRows.length - activeCount, total: visibleRows.length };
+      const statusAsOf = [...latestByGroup.values()].map((entry) => entry.capturedAt).filter(Boolean).sort().pop() || null;
+      return NextResponse.json({
+        countsOnly: true,
+        totalAds: counts.total,
+        counts,
+        status: "all",
+        statusAsOf,
+        olderCaptureExcluded: excludedRows.length,
+        totalStored: countResult.count || 0,
+        platforms: [...new Set(visibleRows.map((row) => row.platform))].sort(),
+        competitorCounts: [],
+        ads: [],
+      });
+    }
 
     const previewUrls = new Map();
     const presignPreview = async (key) => {

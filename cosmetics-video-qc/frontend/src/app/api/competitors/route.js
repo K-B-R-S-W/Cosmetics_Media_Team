@@ -16,6 +16,8 @@ import {
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+// P24: the route fetches every platform row (1,304+ posts) to sort on the server.
+export const maxDuration = 60;
 
 const PLATFORMS = ["instagram", "tiktok", "youtube", "facebook"];
 const ORGANIC_RUN_TYPES = ["competitor", "competitor_posts"];
@@ -56,14 +58,20 @@ function youtubeInputs() {
  * P19: the full set is fetched so the SERVER can order it before limit/offset; ordering
  * 50 rows by likes was why the feed looked like a top-50 list with no date order.
  */
-async function allPosts(supabase, platform) {
+const POST_COLUMNS = "id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags";
+// P24: sorting needs these fields only. Fetching the full card payload for every row moved
+// ~2.6 MB through the server; the keys are ~0.3 MB and the full rows are fetched once for
+// the page that is actually returned.
+const POST_SORT_COLUMNS = "id, platform, competitor_name, posted_at, post_date, content_type, likes, views, comments, shares";
+
+async function pagedSelect(supabase, columns, platform) {
   const rows = [];
   const pageSize = 1000;
   let from = 0;
   while (true) {
     let query = supabase
       .from("competitor_posts")
-      .select("id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags")
+      .select(columns)
       .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
     if (platform !== "all") query = query.eq("platform", platform);
@@ -74,6 +82,18 @@ async function allPosts(supabase, platform) {
     from += pageSize;
   }
   return rows;
+}
+
+/** Full card rows for the ids on this page, returned in the page's order. */
+async function postsByIds(supabase, ids) {
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from("competitor_posts")
+    .select(POST_COLUMNS)
+    .in("id", ids);
+  if (error) throw new Error(`Failed to query competitor posts: ${error.message}`);
+  const byId = new Map((data || []).map((row) => [String(row.id), row]));
+  return ids.map((id) => byId.get(String(id))).filter(Boolean);
 }
 
 async function postsByPlatform(supabase) {
@@ -179,10 +199,12 @@ export async function GET(request) {
     const limit = normalizeLimit(searchParams.get("limit"));
     const offset = normalizeOffset(searchParams.get("offset"));
     const contentType = (searchParams.get("contentType") || "all").toLowerCase();
-    const allRows = await allPosts(supabase, platform);
+    // P24: sort keys only, then the full card columns for this page. The independent
+    // count queries above already run in the same Promise.all.
+    const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
     const visibleRows = filterByContentType(allRows, contentType);
     const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
-    const rows = page.rows;
+    const rows = await postsByIds(supabase, page.rows.map((row) => row.id));
 
     const alias = buildBrandAlias(competitorRows.data || []);
     const presignCache = new Map();
