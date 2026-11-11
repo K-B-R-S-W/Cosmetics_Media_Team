@@ -54,7 +54,7 @@ import { Card, CopyButton, DIALOG_CSS, Hero, LinkRow, PlatformChip, StatTile, pi
  * existing useDialogBehaviour hook and is unchanged.
  */
 /** The main dialog. `siblings` is the competitor's ad list, for Previous/Next. */
-export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate }) {
+export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate, detailsLoading = false, detailsError = null, onRetryDetails }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(Boolean(ad), onClose);
   const [imageIndex, setImageIndex] = useState(0);
   const [copiedId, setCopiedId] = useState(false);
@@ -599,6 +599,14 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 />
               </button>
               {technicalOpen && (
+                detailsLoading ? (
+                  <div data-testid="tech-loading" style={{ padding: "12px 14px", fontSize: "12px", color: "var(--text-muted)" }}>Loading full details…</div>
+                ) : detailsError ? (
+                  <div data-testid="tech-error" style={{ padding: "12px 14px", fontSize: "12px", color: "#fca5a5", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                    <span>Could not load the technical details: {detailsError}</span>
+                    <button type="button" onClick={onRetryDetails} style={{ padding: "5px 10px", borderRadius: "6px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
+                  </div>
+                ) : (
                 <dl style={{
                   margin: 0, padding: "0 14px 12px", display: "grid",
                   gridTemplateColumns: "minmax(96px, 140px) 1fr", gap: "5px 12px", fontSize: "12px",
@@ -618,6 +626,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                     </div>
                   ))}
                 </dl>
+                )
               )}
             </section>
           )}

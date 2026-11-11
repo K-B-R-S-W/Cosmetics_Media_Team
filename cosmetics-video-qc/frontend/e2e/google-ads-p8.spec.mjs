@@ -6,11 +6,15 @@
  */
 import { test, expect } from "@playwright/test";
 import { installApiMocks, watchErrors, assertNoErrors } from "./support/mockApi.mjs";
-import { GOOGLE_ADS_RESPONSE } from "./support/fixtures.mjs";
+import { GOOGLE_ADS, GOOGLE_ADS_RESPONSE } from "./support/fixtures.mjs";
 import { VIEWPORTS, shot } from "./support/shots.mjs";
 
 async function openGoogle(page) {
   await installApiMocks(page, { ads: GOOGLE_ADS_RESPONSE });
+  await page.route(/\/api\/competitors\/ads\/[^?/]+$/, (route) => {
+    const raw = GOOGLE_ADS[0].google?.raw || {};
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ad: { ...GOOGLE_ADS[0], raw_json: raw } }) });
+  });
   await page.goto("/competitors");
   await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
   await page.getByRole("button", { name: /Google & YouTube ads/i }).click();
