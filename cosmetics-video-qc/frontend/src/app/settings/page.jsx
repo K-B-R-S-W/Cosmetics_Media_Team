@@ -11,6 +11,9 @@ import {
   reconcileCompetitors,
   validateProfileLink,
 } from "@/lib/competitorStore";
+import { adminKeyErrorMessage, withAdminKey } from "@/lib/adminKey";
+import { MAX_OWN_BRANDS } from "@/lib/ownBrands";
+import AdminKeyField from "../competitors/AdminKeyField";
 
 // P4.1 STEP 2: which platform a competitor row link field belongs to.
 const LINK_FIELD_PLATFORMS = {
@@ -96,6 +99,13 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [competitors, setCompetitors] = useState([]);
+  // P20: Our brands are a separate block; they never enter the tracked state above.
+  const [ownBrands, setOwnBrands] = useState([]);
+  const [ownAdminKey, setOwnAdminKey] = useState("");
+  const [ownKeyHint, setOwnKeyHint] = useState(null);
+  const [ownSaving, setOwnSaving] = useState(false);
+  const [ownError, setOwnError] = useState(null);
+  const [ownNotice, setOwnNotice] = useState(null);
   // P4.4: competitor rows save themselves (debounced, one row at a time); the
   // Save Changes button below only saves API keys and the other settings.
   const [competitorStatus, setCompetitorStatus] = useState({});
@@ -172,9 +182,10 @@ export default function SettingsPage() {
   useEffect(() => {
     async function loadInitialData() {
       try {
-        const [settingsRes, compRes] = await Promise.all([
+        const [settingsRes, compRes, ownRes] = await Promise.all([
           fetch("/api/settings"),
           fetch("/api/settings/competitors"),
+          fetch("/api/settings/competitors?scope=own", { cache: "no-store" }),
         ]);
         if (settingsRes.ok) {
           const sData = await settingsRes.json();
@@ -183,6 +194,10 @@ export default function SettingsPage() {
         if (compRes.ok) {
           const cData = await compRes.json();
           if (Array.isArray(cData)) setCompetitors(cData);
+        }
+        if (ownRes.ok) {
+          const ownData = await ownRes.json();
+          if (Array.isArray(ownData)) setOwnBrands(ownData);
         }
         try {
           const costRes = await fetch("/api/settings/costs", { cache: "no-store" });
@@ -372,6 +387,51 @@ export default function SettingsPage() {
       scheduleCompetitorSave(merged);
       return next;
     });
+  };
+
+  const reloadOwnBrands = async () => {
+    const response = await fetch("/api/settings/competitors?scope=own", { cache: "no-store" });
+    if (!response.ok) return;
+    const rows = await response.json();
+    if (Array.isArray(rows)) setOwnBrands(rows);
+  };
+
+  const addOwnBrand = () => {
+    if (ownBrands.length >= MAX_OWN_BRANDS) return;
+    setOwnBrands((prev) => [...prev, {
+      id: crypto.randomUUID(), name: "", instagram_handle: "", tiktok_handle: "",
+      facebook_url: "", youtube_url: "", website_domain: "", active: 1, is_own: true,
+    }]);
+  };
+
+  const updateOwnBrand = (idx, patch) => {
+    setOwnBrands((prev) => prev.map((row, index) => (index === idx ? { ...row, ...patch } : row)));
+  };
+
+  const saveOwnBrands = async () => {
+    if (!ownAdminKey.trim()) {
+      setOwnKeyHint("Enter the admin key to save Our brands.");
+      return;
+    }
+    setOwnSaving(true);
+    setOwnError(null);
+    setOwnKeyHint(null);
+    try {
+      const response = await fetch("/api/settings/competitors", {
+        method: "POST",
+        headers: withAdminKey({ "Content-Type": "application/json" }, ownAdminKey),
+        body: JSON.stringify({ scope: "own", competitors: ownBrands }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(adminKeyErrorMessage(response.status, json));
+      setOwnNotice("Our brands saved");
+      setTimeout(() => setOwnNotice(null), 5000);
+      await reloadOwnBrands();
+    } catch (err) {
+      setOwnError(err.message);
+    } finally {
+      setOwnSaving(false);
+    }
   };
 
   const handleDeleteCompetitor = async (idx) => {
@@ -1783,16 +1843,91 @@ export default function SettingsPage() {
               )}
             </div>
 
+            <div
+              data-testid="own-brands-block"
+              style={{ padding: "18px", borderRadius: "10px", background: "rgba(244,63,94,0.04)", border: "1px solid rgba(244,63,94,0.25)", marginBottom: "18px", minWidth: 0 }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>OUR BRANDS</label>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                    Max {MAX_OWN_BRANDS} brands. These rows are flagged is_own and are scanned like any competitor;
+                    links are auto-normalized on save.
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    data-testid="own-add"
+                    onClick={addOwnBrand}
+                    disabled={ownBrands.length >= MAX_OWN_BRANDS}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px",
+                      background: "rgba(244,63,94,0.12)", border: "1px solid rgba(244,63,94,0.35)",
+                      color: "#fda4af", fontSize: "11px", fontWeight: "700",
+                      cursor: ownBrands.length >= MAX_OWN_BRANDS ? "not-allowed" : "pointer",
+                      opacity: ownBrands.length >= MAX_OWN_BRANDS ? 0.55 : 1,
+                    }}
+                  >
+                    <Plus size={12} /> Add own brand
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="own-save"
+                    onClick={saveOwnBrands}
+                    disabled={ownSaving}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px", padding: "7px 14px", borderRadius: "8px",
+                      background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.35)",
+                      color: "#10b981", fontSize: "11px", fontWeight: "700", cursor: ownSaving ? "wait" : "pointer",
+                    }}
+                  >
+                    <Check size={12} /> {ownSaving ? "Saving..." : "Save our brands"}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: "10px" }}>
+                <AdminKeyField
+                  unlocked={Boolean(ownAdminKey)}
+                  onUnlock={(key) => { setOwnAdminKey(key); setOwnKeyHint(null); setOwnError(null); }}
+                  onLock={() => { setOwnAdminKey(""); setOwnKeyHint(null); }}
+                />
+              </div>
+              {ownKeyHint && <p data-testid="own-key-hint" style={{ fontSize: "11px", color: "#fbbf24", marginBottom: "8px" }}>{ownKeyHint}</p>}
+              {ownError && <p data-testid="own-error" style={{ fontSize: "11px", color: "#fca5a5", marginBottom: "8px" }}>{ownError}</p>}
+              {ownNotice && <p data-testid="own-notice" style={{ fontSize: "11px", color: "#34d399", marginBottom: "8px" }}>{ownNotice}</p>}
+
+              {ownBrands.length === 0 ? (
+                <p data-testid="own-empty" style={{ fontSize: "12px", color: "var(--text-muted)", padding: "10px 0" }}>
+                  No own brands yet. Add ours to include them in Scan Trends and the Social KPI compare view.
+                </p>
+              ) : ownBrands.map((brand, idx) => (
+                <div
+                  key={brand.id || idx}
+                  data-testid={`own-brand-${idx}`}
+                  style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "8px", padding: "12px 0", borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)", minWidth: 0 }}
+                >
+                  <input value={brand.name || ""} onChange={(e) => updateOwnBrand(idx, { name: e.target.value })} aria-label={`Own brand ${idx + 1} name`} placeholder="Cosmetics.lk" data-testid={`own-name-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.instagram_handle || ""} onChange={(e) => updateOwnBrand(idx, { instagram_handle: e.target.value })} aria-label={`Own brand ${idx + 1} Instagram link`} placeholder="instagram.com/ourbrand" data-testid={`own-instagram-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.tiktok_handle || ""} onChange={(e) => updateOwnBrand(idx, { tiktok_handle: e.target.value })} aria-label={`Own brand ${idx + 1} TikTok link`} placeholder="tiktok.com/@ourbrand" data-testid={`own-tiktok-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.facebook_url || ""} onChange={(e) => updateOwnBrand(idx, { facebook_url: e.target.value })} aria-label={`Own brand ${idx + 1} Facebook link`} placeholder="facebook.com/ourbrand" data-testid={`own-facebook-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.youtube_url || ""} onChange={(e) => updateOwnBrand(idx, { youtube_url: e.target.value })} aria-label={`Own brand ${idx + 1} YouTube link`} placeholder="youtube.com/@ourbrand" data-testid={`own-youtube-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.website_domain || ""} onChange={(e) => updateOwnBrand(idx, { website_domain: e.target.value })} aria-label={`Own brand ${idx + 1} website domain`} placeholder="brand.lk" data-testid={`own-website-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                </div>
+              ))}
+            </div>
+
             <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-                    <div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                <div style={{ minWidth: 0, flex: "1 1 220px" }}>
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                        TRACKED COMPETITORS & SOCIAL CHANNELS
+                        TRACKED COMPETITORS &amp; SOCIAL CHANNELS
                       </label>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                         Manage competitor accounts for trend scanning. Handles and links are auto-normalized.
                       </span>
-                    </div>
+                </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                       <input
                         ref={importFileRef}

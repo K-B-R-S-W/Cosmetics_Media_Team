@@ -369,7 +369,7 @@ export function websiteFields(entry) {
 }
 
 /** The competitor row shape the UI exports and imports (same JSON either way). */
-export function buildCompetitorRecords(competitors) {
+export function buildCompetitorRecords(competitors, { isOwn = false } = {}) {
   const records = [];
   const keys = new Set();
   const activeIg = [];
@@ -400,6 +400,9 @@ export function buildCompetitorRecords(competitors) {
       record.alternate_domains = alternateDomains;
       // P5.2 STEP 1: `search_keywords` is NOT NULL too, so it is always sent.
       record.search_keywords = searchKeywords;
+      // P20: only the Our brands block sets is_own. A tracked save deliberately omits
+      // the column, so an upsert can never flip an own row (and vice versa).
+      if (isOwn) record.is_own = true;
       return record;
     };
 
@@ -433,13 +436,13 @@ export function buildCompetitorRecords(competitors) {
  */
 export function createSupabaseCompetitorStore(supabase) {
   return {
-    async save(competitors) {
+    async save(competitors, { isOwn = false } = {}) {
       // P4.1 STEP 2: a link for the wrong platform is refused before any write.
       const invalid = firstInvalidCompetitorLink(competitors);
       if (invalid) {
         throw new Error(`${invalid.name}: ${invalid.message}`);
       }
-      const built = buildCompetitorRecords(competitors);
+      const built = buildCompetitorRecords(competitors, { isOwn });
 
       if (built.records.length > 0) {
         const { error } = await supabase
@@ -448,7 +451,9 @@ export function createSupabaseCompetitorStore(supabase) {
         if (error) throw new Error(`Failed to upsert competitors: ${error.message}`);
       }
 
-      if (built.facebookUrlMap.size > 0) {
+      // P20: own brands are not part of the legacy competitor env lists; writing them
+      // there would feed them to the old scheduler.
+      if (!isOwn && built.facebookUrlMap.size > 0) {
         // Kept readable for the old Facebook-only consumers; profile_url is the
         // authoritative value and the schema migration copies it across.
         try {

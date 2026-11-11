@@ -220,6 +220,38 @@ export function importedByAccount(rows = []) {
  * TikTok row would render twice (seen: "angel beauty" x3). This keeps `is_own` rows and
  * deduplicates by lower(name), preserving the first spelling.
  */
+export function allAccountsFromCompetitors(competitors = []) {
+  const map = new Map();
+  for (const row of competitors || []) {
+    const name = String(row?.name || "").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const entry = map.get(key) || { name, isOwn: false };
+    if (row?.is_own === true) entry.isOwn = true;
+    map.set(key, entry);
+  }
+  return [...map.values()];
+}
+
+export function averageEngagement(posts = []) {
+  const rates = [];
+  for (const post of posts || []) {
+    const views = knownCount(post.views);
+    if (views === null || views <= 0) continue;
+    let interactions = 0;
+    let known = 0;
+    for (const key of ["likes", "comments", "shares"]) {
+      const value = knownCount(post[key]);
+      if (value !== null) {
+        interactions += value;
+        known += 1;
+      }
+    }
+    if (known) rates.push(interactions / views);
+  }
+  return rates.length ? mean(rates) : null;
+}
+
 export function ownAccountsFromCompetitors(competitors = []) {
   const seen = new Set();
   const accounts = [];
@@ -282,6 +314,8 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
           target: target?.target ?? null,
         }),
         cadence: cadenceFor(accountPosts, { month, targetPerWeek }),
+        // P20: mean per-post interaction rate for the compare view.
+        engagement: averageEngagement(accountPosts),
         boostCandidates: boostCandidates(accountPosts, { month }),
       });
     }
