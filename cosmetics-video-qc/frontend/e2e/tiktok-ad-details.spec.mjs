@@ -12,6 +12,14 @@ import { VIEWPORTS, shot } from "./support/shots.mjs";
 
 async function openTikTokTab(page) {
   await installApiMocks(page, { ads: P51_TIKTOK_ADS_RESPONSE });
+  // P29/P30: the dialog now loads the full row on open.
+  await page.route(/\/api\/competitors\/ads\/[^?/]+$/, (route) => {
+    const id = decodeURIComponent(route.request().url().split("/").pop());
+    const all = [...(P51_TIKTOK_ADS_RESPONSE.ads || []), ...(ADS_RESPONSE.ads || [])];
+    const ad = all.find((item) => String(item.id) === id) || {};
+    const raw = ad.tiktok?.raw || ad.raw || {};
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ad: { ...ad, raw_json: raw } }) });
+  });
   await page.goto("/competitors");
   await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
   await page.getByRole("button", { name: /TikTok ads \(partial\)/i }).click();
