@@ -1016,3 +1016,49 @@ export function googleTechnicalRows(ad = {}) {
   return rows;
 }
 
+/** P19: Google days shown, from the stored value or an inclusive first/last span. */
+export function googleDaysShown(ad = {}) {
+  const raw = (ad.google && ad.google.raw) || {};
+  const stored = raw.daysShown === null || raw.daysShown === undefined || raw.daysShown === ""
+    ? null
+    : Number(raw.daysShown);
+  if (Number.isFinite(stored) && stored >= 0) return stored;
+  const first = Date.parse(ad.firstShown || raw.firstShown || "");
+  const last = Date.parse(ad.lastShown || raw.lastShown || "");
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return null;
+  return Math.round((last - first) / (1000 * 60 * 60 * 24)) + 1;
+}
+
+/**
+ * P19: the Google popup "Key facts" grid, first thing after the hero.
+ * Duplicates that already appear here are hidden from Technical details.
+ */
+export function googleKeyFacts(ad = {}) {
+  const raw = (ad.google && ad.google.raw) || {};
+  const days = googleDaysShown(ad);
+  const rows = [
+    ["First shown", formatAdDate(ad.firstShown || raw.firstShown)],
+    ["Last shown", formatAdDate(ad.lastShown || raw.lastShown)],
+    ["Days shown", days === null ? null : String(days)],
+    ["Surface", googleSourceLabel(ad)],
+    ["Advertiser", ad.advertiserName || raw.advertiserName || null],
+    ["Format", googleFormatLabel(ad)],
+    ["Regions", Array.isArray(ad.regions) && ad.regions.length ? ad.regions.join(", ") : null],
+    ["Landing domain", raw.landingDomain || null],
+  ];
+  return rows
+    .filter(([, value]) => value)
+    .map(([label, value]) => ({ label, value }));
+}
+
+/** The labels already shown in Key facts: Technical details must not repeat them. */
+export const GOOGLE_KEY_FACT_LABELS = Object.freeze(
+  new Set(["First shown", "Last shown", "Days shown", "Surface", "Advertiser", "Format",
+    "Regions", "Landing domain"]),
+);
+
+/** P19: drop the "(raw)" duplicates the technical builder appends. */
+export function withoutRawDuplicates(rows = []) {
+  return rows.filter((row) => !/\(raw( \d+)?\)$/.test(String(row?.label || "")));
+}
+

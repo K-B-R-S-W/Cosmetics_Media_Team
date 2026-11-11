@@ -435,3 +435,17 @@ option {
     overflow: auto !important;
   }
 }
+
+/* P19: Settings collapses the 230px nav above the panel on narrow screens, so the
+   1,040px competitor table can scroll inside its own card instead of widening the page. */
+.settings-shell {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 28px;
+}
+@media (max-width: 900px) {
+  .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}

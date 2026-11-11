@@ -24,6 +24,13 @@ const LINK_FIELD_PLATFORMS = {
 };
 
 
+const DEFAULT_MODEL_ROUTING = {
+  visionModel: "Not set (backend default)",
+  transcribeModel: "Not set (uses the vision model)",
+  fallbackPolicy: "Single key, retried with backoff; a 402/429 stops the batch",
+  monthlyBudgetEnforced: false,
+};
+
 const EMPTY_KEYS = {
   gemini: {
     GEMINI_API_KEY_VIDEO: "",
@@ -570,9 +577,12 @@ export default function SettingsPage() {
     { id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign },
   ];
 
+  // P19: real, read-only routing values (never a stored preference).
+  const modelRouting = settingsData.modelRouting || DEFAULT_MODEL_ROUTING;
+
   return (
     <div>
-      <div style={{ marginBottom: "28px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+      <div style={{ marginBottom: "28px", display: "flex", flexWrap: "wrap", gap: "12px", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>System & Brand Settings</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
@@ -603,8 +613,8 @@ export default function SettingsPage() {
         )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "230px 1fr", gap: "28px" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <div className="settings-shell">
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
           {navItems.map((sec) => {
             const Icon = sec.icon;
             const isCurrent = activeSection === sec.id;
@@ -651,7 +661,7 @@ export default function SettingsPage() {
           })}
         </div>
 
-        <div className="glass-panel" style={{ padding: "28px" }}>
+        <div className="glass-panel" style={{ padding: "28px", minWidth: 0, overflowWrap: "anywhere" }}>
           {activeSection === "brand" && (
             <div>
               <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Brand Safety & Claim Rules</h3>
@@ -731,7 +741,7 @@ export default function SettingsPage() {
                 Quality control parameters enforced in real-time across TikTok, Instagram Reels, and YouTube Shorts.
               </p>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "20px" }}>
                 <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Hook Timing & Retention</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -823,7 +833,7 @@ export default function SettingsPage() {
 
                 <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", gridColumn: "1 / -1" }}>
                   <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Maximum Recommended Reel Duration</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
                     <div>
                       <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         TikTok (optimal 15-30s)
@@ -938,7 +948,7 @@ export default function SettingsPage() {
 
                     <div style={{ marginTop: "16px" }}>
                       <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", marginBottom: "8px" }}>PER VIDEO (THIS MONTH)</div>
-                      {costSummary.perVideo.length === 0 ? (
+                      {(costSummary.perVideo || []).length === 0 ? (
                         <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>No usage recorded this month.</p>
                       ) : (
                         <div style={{ overflowX: "auto" }}>
@@ -951,7 +961,7 @@ export default function SettingsPage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {costSummary.perVideo.slice(0, 10).map((row) => (
+                              {(costSummary.perVideo || []).slice(0, 10).map((row) => (
                                 <tr key={row.jobId} style={{ borderTop: "1px solid var(--border-subtle)" }}>
                                   <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "600" }}>{row.filename}</td>
                                   <td style={{ padding: "7px 8px", color: "var(--text-muted)", fontFamily: "monospace", fontSize: "11px" }}>{String(row.jobId).slice(0, 8)}</td>
@@ -969,7 +979,7 @@ export default function SettingsPage() {
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
                   <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                       <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>DAILY HARD SPEND CAP</div>
@@ -1009,7 +1019,12 @@ export default function SettingsPage() {
                   <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                       <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>MONTHLY BUDGET CEILING</div>
-                      <span style={{ fontSize: "11px", color: "#38bdf8", fontWeight: "600" }}>Live Synced</span>
+                      <span
+                        data-testid="monthly-budget-status"
+                        style={{ fontSize: "11px", color: "#fbbf24", fontWeight: "700" }}
+                      >
+                        Not enforced
+                      </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginBottom: "10px" }}>
                       <span style={{ fontSize: "24px", fontWeight: "800", color: "#38bdf8" }}>
@@ -1038,46 +1053,40 @@ export default function SettingsPage() {
                       />
                     </div>
                     <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "10px" }}>
-                      Protects monthly video analysis and audio inspection budget.
+                      Stored only. No backend job reads this ceiling, so it does not pause or block spending;
+                      the daily cap and per-run caps are the enforced limits.
                     </p>
                   </div>
                 </div>
 
-                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Automated Model Fallback Routing</div>
+                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>Automated Model Fallback Routing</div>
+                  <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "0 0 12px", overflowWrap: "anywhere" }}>
+                    Read-only: these are the values in backend/.env that the analyzer and transcription
+                    actually read. Change them in the environment file, not here.
+                  </p>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
                       <span>Primary Multimodal Vision Model</span>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <select
-                          value={settingsData.cost.primaryVisionModel || "gemini-3.7-flash"}
-                          onChange={(e) => updateSetting("cost", "primaryVisionModel", e.target.value)}
-                          style={{
-                            padding: "4px 8px",
-                            borderRadius: "6px",
-                            background: "rgba(0,0,0,0.4)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "#38bdf8",
-                            fontSize: "12px",
-                            fontWeight: "700",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <option value="gemini-3.7-flash">gemini-3.7-flash</option>
-                          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-                          <option value="gemini-1.5-flash">gemini-1.5-flash</option>
-                          <option value="gemini-1.5-pro">gemini-1.5-pro</option>
-                        </select>
-                        <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>(Tier 1)</span>
-                      </div>
+                      <code
+                        data-testid="settings-vision-model"
+                        style={{ color: "#38bdf8", fontWeight: "700", fontFamily: "var(--font-mono)", overflowWrap: "anywhere", textAlign: "right" }}
+                      >
+                        {modelRouting.visionModel}
+                      </code>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
-                      <span>Audio Transcription Provider</span>
-                      <span style={{ color: "#38bdf8", fontWeight: "600" }}>{settingsData.cost.transcriptionProvider}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                      <span>Transcription Model</span>
+                      <code
+                        data-testid="settings-transcribe-model"
+                        style={{ color: "#38bdf8", fontWeight: "700", fontFamily: "var(--font-mono)", overflowWrap: "anywhere", textAlign: "right" }}
+                      >
+                        {modelRouting.transcribeModel}
+                      </code>
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "6px", background: "rgba(0,0,0,0.2)" }}>
                       <span>Fallback Policy on Rate Limit (429)</span>
-                      <span style={{ color: "#10b981", fontWeight: "600" }}>{settingsData.cost.fallbackPolicy}</span>
+                      <span style={{ color: "#10b981", fontWeight: "600", overflowWrap: "anywhere" }}>{modelRouting.fallbackPolicy}</span>
                     </div>
                   </div>
                 </div>
@@ -1223,7 +1232,7 @@ export default function SettingsPage() {
                     CLOUD STORAGE & DATABASE
                   </label>
                   <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, color: "var(--text-secondary)" }}>
-                    Supabase URL and credentials are environment-managed infrastructure settings. Update them in the EC2 and Vercel secret stores, then restart or redeploy the affected service.
+                    Supabase URL and credentials are environment-managed infrastructure settings. Update them in the local backend .env (or the host secret store once hosting is added), then restart or redeploy the affected service.
                   </p>
                 </div>
 
@@ -1231,7 +1240,7 @@ export default function SettingsPage() {
                   <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>
                     ACRCLOUD & MUSIC RECOGNITION
                   </label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div style={{ gridColumn: "1 / -1" }}>
                       <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         ACRCLOUD HOST
@@ -1344,7 +1353,7 @@ export default function SettingsPage() {
                       </span>
                     </div>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div style={{ gridColumn: "1 / -1" }}>
                       <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         FACE++ API ENDPOINT URL
@@ -1447,7 +1456,7 @@ export default function SettingsPage() {
                 </div>
 
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
                     <div>
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
                         RAPIDAPI / SONGFINDER
@@ -1557,7 +1566,7 @@ export default function SettingsPage() {
                     <div style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
                       <span>CATEGORY 1: ORGANIC POSTS & REELS (8 SLOTS)</span>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "14px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "14px" }}>
                       {[
                         { label: "INSTAGRAM POSTS", k1: "APIFY_API_TOKEN_INSTAGRAM_1", k2: "APIFY_API_TOKEN_INSTAGRAM_2" },
                         { label: "TIKTOK POSTS", k1: "APIFY_API_TOKEN_TIKTOK_1", k2: "APIFY_API_TOKEN_TIKTOK_2" },
@@ -1624,7 +1633,7 @@ export default function SettingsPage() {
                     <div style={{ fontSize: "12px", fontWeight: "700", color: "#f43f5e", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
                       <span>CATEGORY 2: AD INTELLIGENCE & RESERVE (6 SLOTS)</span>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "14px" }}>
                       {[
                         { label: "META ADS (FB & IG)", k1: "APIFY_API_TOKEN_META_ADS_1", k2: "APIFY_API_TOKEN_META_ADS_2" },
                         { label: "TIKTOK ADS (CREATIVE CTR)", k1: "APIFY_API_TOKEN_TIKTOK_ADS_1", k2: "APIFY_API_TOKEN_TIKTOK_ADS_2" },
@@ -1845,7 +1854,7 @@ export default function SettingsPage() {
 
             <div
               data-testid="own-brands-block"
-              style={{ padding: "18px", borderRadius: "10px", background: "rgba(244,63,94,0.04)", border: "1px solid rgba(244,63,94,0.25)", marginBottom: "18px", minWidth: 0 }}
+              style={{ padding: "18px", borderRadius: "10px", background: "rgba(244,63,94,0.04)", border: "1px solid rgba(244,63,94,0.25)", marginBottom: "18px", minWidth: 0, overflowWrap: "anywhere" }}
             >
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
@@ -1855,7 +1864,7 @@ export default function SettingsPage() {
                     links are auto-normalized on save.
                   </span>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0, flex: "1 1 auto" }}>
                   <button
                     type="button"
                     data-testid="own-add"
@@ -1918,17 +1927,18 @@ export default function SettingsPage() {
               ))}
             </div>
 
-            <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+            <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
                         TRACKED COMPETITORS &amp; SOCIAL CHANNELS
                       </label>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                         Manage competitor accounts for trend scanning. Handles and links are auto-normalized.
                       </span>
-                </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0, flex: "1 1 auto" }}>
                       <input
                         ref={importFileRef}
                         type="file"
@@ -2009,23 +2019,24 @@ export default function SettingsPage() {
                       No competitors configured yet. Click &quot;+ Add Competitor&quot; to start tracking.
                     </div>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", overflowX: "auto" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px", minWidth: "1040px" }}>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>YouTube</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Website</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Search keywords</span>
-                        <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
-                        <span />
+                    <div data-testid="competitor-table-scroll" style={{ display: "flex", flexDirection: "column", gap: "10px", overflowX: "auto", maxWidth: "100%", minWidth: 0 }}>
+                      <div role="row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px", gap: "8px", padding: "0 4px", marginBottom: "2px", minWidth: "1040px" }}>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Name</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Instagram</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>TikTok</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>YouTube</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Facebook Page URL</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Website</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Search keywords</span>
+                        <span role="columnheader" style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>Active</span>
+                        <span role="columnheader" aria-hidden="true" />
                       </div>
                       {competitors.map((comp, idx) => {
                         const rowStatus = competitorStatus[comp.id];
                         return (
                         <div key={comp.id}>
                         <div
+                          role="row"
                           style={{
                             display: "grid",
                             gridTemplateColumns: "1fr 1fr 1fr 1fr 1.2fr 1fr 1.2fr 50px 40px",
@@ -2043,9 +2054,11 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.name || ""}
                             onChange={(e) => updateCompetitorRow(idx, { name: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} name`}
                             placeholder="e.g. Spa Ceylon"
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2058,9 +2071,11 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.instagram_handle || ""}
                             onChange={(e) => updateCompetitorRow(idx, { instagram_handle: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} Instagram link`}
                             placeholder="instagram.com/pagename"
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2074,9 +2089,11 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.tiktok_handle || ""}
                             onChange={(e) => updateCompetitorRow(idx, { tiktok_handle: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} TikTok link`}
                             placeholder="tiktok.com/@pagename"
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2090,10 +2107,12 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.youtube_url || ""}
                             onChange={(e) => updateCompetitorRow(idx, { youtube_url: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} YouTube link`}
                             placeholder="youtube.com/@pagename"
                             data-testid={`competitor-youtube-${idx}`}
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2107,9 +2126,11 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.facebook_url || ""}
                             onChange={(e) => updateCompetitorRow(idx, { facebook_url: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} Facebook link`}
                             placeholder="facebook.com/pagename"
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2123,10 +2144,12 @@ export default function SettingsPage() {
                             type="text"
                             value={comp.website_domain || ""}
                             onChange={(e) => updateCompetitorRow(idx, { website_domain: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} website domain`}
                             placeholder="brand.lk"
                             data-testid={`competitor-website-${idx}`}
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2140,6 +2163,7 @@ export default function SettingsPage() {
                             type="text"
                             value={searchKeywordsValue(comp.search_keywords)}
                             onChange={(e) => updateCompetitorRow(idx, { search_keywords: e.target.value })}
+                            aria-label={`${comp.name || `Row ${idx + 1}`} TikTok search keywords`}
                             onBlur={() => {
                               // P5.2: the field is typed freely and cleaned when it loses
                               // focus, so a half-typed word is never deleted mid-keystroke.
@@ -2153,6 +2177,7 @@ export default function SettingsPage() {
                             data-testid={`competitor-keywords-${idx}`}
                             style={{
                               width: "100%",
+                              minWidth: 0,
                               padding: "8px 10px",
                               borderRadius: "6px",
                               background: "rgba(0,0,0,0.3)",
@@ -2166,6 +2191,8 @@ export default function SettingsPage() {
                             <button
                               type="button"
                               onClick={() => updateCompetitorRow(idx, { active: comp.active ? 0 : 1 })}
+                              aria-label={`${comp.name || `Row ${idx + 1}`} active`}
+                              aria-pressed={Boolean(comp.active)}
                               style={{
                                 background: "transparent",
                                 border: "none",
@@ -2185,6 +2212,7 @@ export default function SettingsPage() {
                             <button
                               type="button"
                               onClick={() => handleDeleteCompetitor(idx)}
+                              aria-label={`Delete ${comp.name || `row ${idx + 1}`}`}
                               style={{
                                 background: "transparent",
                                 border: "none",

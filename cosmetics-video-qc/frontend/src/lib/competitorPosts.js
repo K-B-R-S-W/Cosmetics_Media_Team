@@ -10,6 +10,8 @@
  *   * the schedule text comes from the same weekday/hour the scheduler reads.
  */
 
+import { effectivePostTime, postComparator } from "./postOrdering.js";
+
 export const SRI_LANKA_TIME_ZONE = "Asia/Colombo";
 export const STALE_SYNC_DAYS = 8;
 
@@ -66,10 +68,10 @@ function toDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** "4 Oct 2026" (en-GB) for the platform timestamp, or "Recent" when it is not a date. */
+/** "4 Oct 2026" (en-GB) for the platform timestamp, or "Date unknown" when there is none. */
 export function formatPostDate(value) {
   const date = toDate(value);
-  if (!date) return "Recent";
+  if (!date) return "Date unknown";
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
@@ -294,6 +296,12 @@ export function groupPostsByCompetitor(posts = []) {
     group.ads.push(post);
   }
   for (const group of groups.values()) {
+    // P19: a rail always reads newest -> oldest, whatever sort the feed used.
+    group.ads.sort(postComparator("newest"));
+    group.latest = group.ads.reduce((latest, post) => {
+      const time = effectivePostTime(post);
+      return time !== null && (latest === null || time > latest) ? time : latest;
+    }, null);
     const counts = new Map();
     for (const post of group.ads) {
       const platform = String(post?.platform || "").toLowerCase();
@@ -310,5 +318,10 @@ export function groupPostsByCompetitor(posts = []) {
       .map(([platform, count]) => ({ platform, count, label: PLATFORM_NAMES[platform] || platform }));
     group.count = group.ads.length;
   }
-  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+  return [...groups.values()].sort((a, b) => {
+    if (a.latest !== null && b.latest !== null && a.latest !== b.latest) return b.latest - a.latest;
+    if (a.latest === null && b.latest !== null) return 1;
+    if (a.latest !== null && b.latest === null) return -1;
+    return a.key.localeCompare(b.key);
+  });
 }
