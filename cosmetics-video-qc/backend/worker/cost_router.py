@@ -18,10 +18,13 @@ logger = logging.getLogger("worker.cost_router")
 #                           then $1.50 / $7.50)
 #   gemini-4-argon          $2.00 input / $10.00 output (promo through 2026-11-30,
 #                           then $4.00 / $20.00); not available on the free tier
+#   gemini-3.7-flash        $0.10 input / $0.40 output (P18 caption classifier; same
+#                           rate as the seeded model_providers row)
 # Our prompts are far below 200K tokens, so the higher tier is not modelled.
 PROVIDER_RATES = {
     "gemini-3.1-pro-preview": {"input_per_1m": 2.00, "output_per_1m": 12.00},
     "gemini-3.8-flash": {"input_per_1m": 0.75, "output_per_1m": 3.75},
+    "gemini-3.7-flash": {"input_per_1m": 0.10, "output_per_1m": 0.40},
     "gemini-4-argon": {"input_per_1m": 2.00, "output_per_1m": 10.00},
     "gemini-embedding-001": {"input_per_1m": 0.15},
     "gemini-1.5-flash": {"input_per_1m": 0.075, "output_per_1m": 0.30},

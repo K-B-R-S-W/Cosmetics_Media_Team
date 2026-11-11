@@ -14,3 +14,9 @@ android/
 ios/
 *.zip
 /spec.md
+
+# P18 local batch helpers and scan logs: deliberately never committed.
+/cosmetics-video-qc/scripts/batch_scan_p18.py
+/cosmetics-video-qc/scripts/ads_scan_p18.py
+/cosmetics-video-qc/scripts/reclassify_other_posts.py
+/cosmetics-video-qc/test-results/

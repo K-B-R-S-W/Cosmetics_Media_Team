@@ -9,10 +9,18 @@ prediction engine's content_type filter is a real like-for-like comparison
 across both pools (spec §6.3).
 """
 
+import os
+
 from agents.base import call_gemini
 
 VALID_TYPES = {"product", "trend", "educational", "testimonial", "other"}
 VALID_CATEGORIES = {"skincare", "haircare", "makeup", "fragrance", "bodycare", "tools", "general"}
+
+# P18: caption classification is a tiny, latency-sensitive call. 20 posts per account with
+# a 60 s ceiling could eat the whole scan, so this stage gets its own (shorter) ceiling.
+# P18 STEP 5b: gemini-3.7-flash took up to 17.6 s on the 20-caption sample, so the ceiling
+# is 20 s (modestly above the observed maximum) instead of 12 s.
+CLASSIFIER_TIMEOUT_MS = int(os.getenv("GEMINI_CLASSIFIER_TIMEOUT_MS", "20000"))
 
 _PROMPT = """You are a social media classifier for Cosmetics.lk.
 Classify this post caption into both:
@@ -43,7 +51,7 @@ Return a JSON object with this exact structure:
 """
 
 
-def classify_post_caption_full(caption: str | None) -> dict[str, str]:
+def classify_post_caption_full(caption: str | None, usage_out: dict | None = None) -> dict[str, str]:
     default_res = {"content_type": "other", "product_category": "general"}
     if not caption or not str(caption).strip():
         return default_res
@@ -52,7 +60,9 @@ def classify_post_caption_full(caption: str | None) -> dict[str, str]:
 
     try:
         prompt = _PROMPT.format(caption=cleaned_caption)
-        result = call_gemini(prompt)
+        result = call_gemini(
+            prompt, stage="classify", timeout_ms=CLASSIFIER_TIMEOUT_MS, usage_out=usage_out,
+        )
 
         if isinstance(result, dict):
             ctype = str(result.get("content_type") or result.get("category") or "").strip().lower()

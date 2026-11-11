@@ -2,10 +2,11 @@ import argparse
 import json
 import logging
 import os
+import re
 import urllib.request
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from db.client import get_db
@@ -345,24 +346,109 @@ def _insert_ads(ads: list[dict]) -> int:
         raise
     return len(records)
 
-def _classify_posts(posts: list[dict]) -> None:
+def _classify_posts(posts: list[dict]) -> dict:
+    usage: dict = {}
     try:
         from agents.competitor_classifier import classify_post_caption_full
         for p in posts:
-            res = classify_post_caption_full(p.get("caption"))
+            res = classify_post_caption_full(p.get("caption"), usage_out=usage)
             p["content_type"] = res.get("content_type")
             p["product_category"] = res.get("product_category")
     except Exception as exc:
         logger.warning("Competitor caption classification skipped: %s", exc)
+    return usage
+
+
+def _record_classifier_usage(usage: dict) -> None:
+    """Put the classifier's Gemini tokens in the usage ledger (P18 reportability)."""
+    if not usage or not usage.get("total_tokens"):
+        return
+    try:
+        from agents.base import resolve_model
+        from worker.cost_router import CostRouter
+
+        model = resolve_model("classify")
+        input_tokens = int(usage.get("input_tokens") or 0)
+        output_tokens = int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0)
+        cost = CostRouter(persist=False).calculate_cost(
+            "gemini", model, input_tokens, output_tokens,
+        )
+        get_db().table("usage_events").insert({
+            "provider": "gemini",
+            "model": model,
+            "stage": "competitor_classify",
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "estimated_cost_usd": cost,
+        }).execute()
+    except Exception:
+        logger.exception("Classifier usage ledger write skipped")
+
+
+def _update_post_classification(posts: list[dict]) -> int:
+    """Write the classifier's answer onto rows that were already saved unclassified.
+
+    Runs after the insert so a stall/timeout can only leave rows unclassified, never lose
+    the capture. Posts whose classification never produced a value are left untouched.
+    """
+    db = get_db()
+    updated = 0
+    for p in posts:
+        url = str(p.get("post_url") or "").strip()
+        if not url or p.get("content_type") is None:
+            continue
+        try:
+            db.table("competitor_posts").update({
+                "content_type": p.get("content_type"),
+                "product_category": p.get("product_category"),
+            }).eq("post_url", url).execute()
+            updated += 1
+        except Exception:
+            logger.exception(
+                "Post classification update failed",
+                extra={"post_url": url, "stage": "classify_update"},
+            )
+    return updated
+
+def _normalise_account_key(value: str) -> str:
+    """A comparable key for a handle or profile URL.
+
+    `competitor_account_snapshots.competitor_name` stores whatever string the scraper was
+    called with: sometimes ``angelsbeauty.lk``, sometimes
+    ``https://www.instagram.com/angelsbeauty.lk``. The old resume rule compared the brand
+    name to that column, so it never matched and every rerun paid again (P18 finding).
+    """
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return ""
+    raw = raw.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    raw = re.sub(r"^https?://", "", raw)
+    raw = re.sub(r"^www\.", "", raw)
+    host, _, tail = raw.partition("/")
+    if host.endswith(("instagram.com", "tiktok.com", "facebook.com", "youtube.com")):
+        raw = tail
+    raw = raw.strip("/")
+    raw = re.sub(r"^(channel/|c/|user/|p/)", "", raw)
+    return raw.lstrip("@")
+
 
 def _already_snapshotted_today(platform: str, competitor_name: str) -> bool:
+    """True when this handle/URL was snapshotted on this platform in the last 24 hours.
+
+    Rolling 24 hours, not a calendar-day compare, and normalised on both sides so a URL
+    and a bare handle are the same account (P18 follow-up).
+    """
     try:
         db = get_db()
-        today_start = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
-        res = db.table("competitor_account_snapshots").select("id").eq(
+        since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        res = db.table("competitor_account_snapshots").select("competitor_name").eq(
             "platform", platform
-        ).eq("competitor_name", competitor_name).gte("analyzed_at", today_start).limit(1).execute()
-        return bool(res.data)
+        ).gte("analyzed_at", since).execute()
+        target = _normalise_account_key(competitor_name)
+        return any(
+            _normalise_account_key(row.get("competitor_name")) == target
+            for row in (res.data or [])
+        )
     except Exception:
         logger.exception(
             "Failed to check existing competitor snapshot",
@@ -438,10 +524,11 @@ def _log_run(platform: str, account: str, posts_added: int, status: str, error_m
 def ingest_competitor(
     platform: str,
     account: str,
-    n: int = 25,
+    n: int = 30,
     force: bool = False,
     worker_id: str | None = None,
     competitor_name: str | None = None,
+    allow_own: bool = False,
 ) -> dict:
     """Scrape one competitor account and store its posts.
 
@@ -455,8 +542,9 @@ def ingest_competitor(
     profile_stats = None
     label = str(competitor_name or "").strip() or account
 
-    # P4.4: never call a scraper for the brand's own accounts (user decision).
-    if _is_own_target(platform, account):
+    # P18: an explicit is_own brand is a first-class target; the legacy own tables still
+    # guard everything else.
+    if not allow_own and _is_own_target(platform, account):
         logger.info("Skipping own account", extra={"platform": platform, "account": account})
         return {"added": 0, "error": None, "skipped": True, "run_id": None, "fetched": 0, "skipped_items": 0}
 
@@ -492,12 +580,13 @@ def ingest_competitor(
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
 
-        _classify_posts(posts)
-
     except Exception as e:
         error_msg = str(e)
         logger.exception("Competitor fetch failed", extra={"platform": platform, "account": account})
 
+    # P18 follow-up: persist the paid fetch FIRST, unclassified, then classify and update.
+    # A Gemini stall or a process kill can no longer throw away posts that Apify already
+    # charged for; the worst case is a row with no content_type until the reclassifier runs.
     try:
         added = _insert_posts_with_history(
             posts,
@@ -507,6 +596,16 @@ def ingest_competitor(
     except PartialWriteError as exc:
         added = exc.succeeded
         error_msg = error_msg or str(exc)
+
+    try:
+        usage = _classify_posts(posts)
+        _update_post_classification(posts)
+        _record_classifier_usage(usage)
+    except Exception:
+        logger.exception(
+            "Post classification update skipped; posts are saved unclassified",
+            extra={"platform": platform, "account": account},
+        )
     fetched = len(posts)
     skipped_items = max(0, fetched - added)
     status = "success" if not error_msg else ("partial" if added else "error")
@@ -533,13 +632,14 @@ def ingest_competitor(
         "skipped_items": skipped_items,
     }
 
-def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None) -> dict:
+def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None, allow_own: bool = False) -> dict:
     worker_id = worker_id or make_worker_id()
     ads = []
     error_msg = None
 
-    # P4.4: never call a scraper for the brand's own accounts (user decision).
-    if _is_own_target(platform, account):
+    # P18: an explicit is_own brand is a first-class target; the legacy own tables still
+    # guard everything else.
+    if not allow_own and _is_own_target(platform, account):
         logger.info("Skipping own account ads", extra={"platform": platform, "account": account})
         return {"added": 0, "error": None, "skipped": True, "run_id": None}
 
@@ -573,7 +673,7 @@ def _active_targets() -> list[dict]:
     targets: list[dict] = []
     rows = (
         db.table("competitors")
-        .select("name,platform,handle,profile_url,is_active")
+        .select("name,platform,handle,profile_url,is_active,is_own")
         .eq("is_active", True)
         .execute()
         .data
@@ -594,10 +694,10 @@ def _active_targets() -> list[dict]:
         key = (name.lower(), p)
         current = best.get(key)
         if current is None or rank(r) > rank(current["row"]):
-            best[key] = {"row": r, "platform": p, "handle": h, "name": name}
+            best[key] = {"row": r, "platform": p, "handle": h, "name": name, "is_own": bool(r.get("is_own"))}
 
     for entry in best.values():
-        targets.append({"platform": entry["platform"], "handle": entry["handle"], "name": entry["name"]})
+        targets.append({"platform": entry["platform"], "handle": entry["handle"], "name": entry["name"], "is_own": entry["is_own"]})
 
     if not targets:
         ig_env = os.getenv("COMPETITOR_ACCOUNTS_INSTAGRAM", "")
@@ -611,17 +711,27 @@ def _active_targets() -> list[dict]:
 
 
 def _without_own_accounts(targets: list[dict]) -> list[dict]:
-    """P4.4: the brand's own accounts are never scraped (user decision)."""
+    """Keep explicit ``competitors.is_own`` brands; guard legacy rows from own-account leaks.
+
+    P18: our own brands are now first-class scan targets (Settings > Our brands sets
+    ``is_own``), so they must go through the normal Scan Trends run. The legacy own-account
+    tables/label still guard every other row against accidentally scraping our accounts.
+    """
     try:
         from scrapers.config import is_own_account, own_account_handles
 
         own = own_account_handles()
-        return [t for t in targets if not is_own_account(t["platform"], t["handle"], own)]
+        return [
+            t for t in targets
+            if t.get("is_own") is True or not is_own_account(t["platform"], t["handle"], own)
+        ]
     except Exception:
         return targets
 
 
-def _is_own_target(platform: str, account: str) -> bool:
+def _is_own_target(platform: str, account: str, allow_own: bool = False) -> bool:
+    if allow_own:
+        return False
     try:
         from scrapers.config import is_own_account
 
@@ -632,7 +742,7 @@ def _is_own_target(platform: str, account: str) -> bool:
 
 
 def ingest_all_active_competitors(
-    n: int = 25,
+    n: int = 30,
     force: bool = False,
     include_ads: bool = False,
     worker_id: str | None = None,
@@ -702,6 +812,7 @@ def ingest_all_active_competitors(
                 try:
                     r = ingest_competitor(
                         platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
+                        allow_own=bool(target.get("is_own")),
                     )
                     if r.get("skipped"):
                         results["skipped"] += 1
@@ -721,7 +832,7 @@ def ingest_all_active_competitors(
                 ad_platform = ad_platform_for(platform) if include_ads else None
                 if ad_platform:
                     try:
-                        ad_res = ingest_competitor_ads(ad_platform, handle, n, worker_id=worker_id)
+                        ad_res = ingest_competitor_ads(ad_platform, handle, n, worker_id=worker_id, allow_own=bool(target.get("is_own")))
                         results["ads_added"] += ad_res.get("added", 0)
                         detail["ads_added"] = ad_res.get("added", 0)
                         if ad_res.get("error"):
@@ -783,7 +894,7 @@ def _token_state(workload: str) -> tuple[str, bool]:
 def build_scrape_plan(
     platform: str | None = None,
     account: str = "",
-    n: int = 25,
+    n: int = 30,
     all_active: bool = False,
     include_ads: bool = False,
 ) -> list[dict]:
@@ -871,10 +982,9 @@ def print_scrape_plan(plan: list[dict]) -> None:
 
 def _posts_per_account() -> int:
     try:
-        return max(1, int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "25")))
+        return max(1, int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")))
     except (TypeError, ValueError):
-        return 25
-
+        return 30
 
 def run_scraper_run(run_id: str) -> dict:
     """Claim ONE queued ``scraper_runs`` row and run the organic scan for it.
@@ -938,8 +1048,9 @@ def main():
         default="",
         help="Brand name the posts belong to (P5 STEP 2); defaults to the account string",
     )
-    parser.add_argument("--n", type=int, default=25)
+    parser.add_argument("--n", type=int, default=_posts_per_account())
     parser.add_argument("--force", action="store_true", help="Re-scrape even if already snapshotted today")
+    parser.add_argument("--allow-own", action="store_true", help="Scan an explicit is_own brand (Settings > Our brands)")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
     parser.add_argument(
@@ -981,13 +1092,21 @@ def main():
         return
 
     if args.ads:
-        ingest_competitor_ads(args.platform, account, args.n)
+        result = ingest_competitor_ads(args.platform, account, args.n, allow_own=args.allow_own)
+        # P18: a failed ad capture must not look like a success to a wrapper (the Meta
+        # path raised "needs the page link" and the old CLI exited 0 with no output).
+        if result.get("error"):
+            print(f"[FAIL] {result.get('added', 0)} ads added (run {result.get('run_id')}) "
+                  f"error={result.get('error')}")
+            return 1
+        print(f"[OK] {result.get('added', 0)} ads added (run {result.get('run_id')})")
+        return 0
     else:
         result = ingest_competitor(
-            args.platform, account, args.n, force=args.force, competitor_name=args.name or None,
+            args.platform, account, args.n, force=args.force, competitor_name=args.name or None, allow_own=args.allow_own,
         )
         print(f"[OK] {result.get('added', 0)} posts added (run {result.get('run_id')}) "
               f"error={result.get('error')}")
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

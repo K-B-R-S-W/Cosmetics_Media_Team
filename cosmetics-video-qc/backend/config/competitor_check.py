@@ -4,6 +4,8 @@ A constant, not an environment variable: the cooldown is a product rule, not
 deployment configuration.
 """
 
+import os
+
 # Refuse a new check for a competitor that was checked within this window unless the
 # caller passes force=true.
 CHECK_COOLDOWN_MINUTES = 60
@@ -14,10 +16,10 @@ STATUS_POLL_SECONDS = 3
 
 # How many of a competitor's newest ads one check keeps, per competitor, chosen at
 # click time (P4.1 A2 follow-up). 2 is the default because it is enough to see change
-# and cheap to run; 10 is the hard cap (the Meta actor is asked for max(10, N) items).
+# and cheap to run; 30 is the hard cap (the Meta actor is asked for max(10, N) items).
 DEFAULT_ADS_PER_COMPETITOR = 2
 MIN_ADS_PER_COMPETITOR = 1
-MAX_ADS_PER_COMPETITOR = 10
+MAX_ADS_PER_COMPETITOR = 30
 # The Meta actor cannot sort by recency, so it is always asked for at least this many.
 ITEMS_REQUESTED_PER_PLATFORM = 10
 
@@ -27,7 +29,7 @@ class AdsPerCompetitorError(ValueError):
 
 
 def validate_ads_per_competitor(value, *, default: int | None = None) -> int:
-    """The ads-per-competitor limit as an int in 1..10, or a clear error.
+    """The ads-per-competitor limit as an int in 1..30, or a clear error.
 
     ``None`` (or an empty string) means "not given" and returns ``default`` when one
     was supplied, so a caller can keep the documented default without re-checking.
@@ -58,4 +60,15 @@ def validate_ads_per_competitor(value, *, default: int | None = None) -> int:
 def items_to_request(ads_per_competitor: int) -> int:
     """Items to ask the actor for: never fewer than it needs to sort by recency."""
     return max(ITEMS_REQUESTED_PER_PLATFORM, int(ads_per_competitor))
+
+
+def tiktok_ads_in_check() -> bool:
+    """Whether a progress check runs the SilentFlow TikTok ads sweep.
+
+    Off by default: the Creative Center library covers the EU/EEA/UK only, so a Sri
+    Lankan advertiser never matches and the run is pure spend. Set
+    ``TIKTOK_ADS_IN_CHECK=1`` to switch it back on.
+    """
+    raw = (os.getenv("TIKTOK_ADS_IN_CHECK") or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
 

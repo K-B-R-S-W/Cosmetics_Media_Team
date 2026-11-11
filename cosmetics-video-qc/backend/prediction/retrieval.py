@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from db.client import get_db
+from agents.content_types import apply_content_type_filter
 
 logger = logging.getLogger("prediction.retrieval")
 
@@ -79,13 +80,8 @@ def fetch_comparable_pools(
             db.table("own_posts")
             .select("id, views, posted_at, content_type, product_category")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
-            .eq("product_category", p_cat)
-            .gt("views", 0)
-            .order("posted_at", desc=True)
-            .limit(100)
-            .execute()
         )
+        t1_own = apply_content_type_filter(t1_own, c_type).eq("product_category", p_cat).gt("views", 0).order("posted_at", desc=True).limit(100).execute()
         t1_data = t1_own.data or []
         if len(t1_data) >= 5:
             own_post_views = [int(r["views"]) for r in t1_data if r.get("views")]
@@ -97,12 +93,8 @@ def fetch_comparable_pools(
                 db.table("own_posts")
                 .select("id, views, posted_at, content_type, product_category")
                 .eq("platform", norm_plat)
-                .eq("content_type", c_type)
-                .gt("views", 0)
-                .order("posted_at", desc=True)
-                .limit(100)
-                .execute()
             )
+            t2_own = apply_content_type_filter(t2_own, c_type).gt("views", 0).order("posted_at", desc=True).limit(100).execute()
             t2_data = t2_own.data or []
             if len(t2_data) >= 5:
                 own_post_views = [int(r["views"]) for r in t2_data if r.get("views")]
@@ -134,13 +126,8 @@ def fetch_comparable_pools(
             db.table("competitor_posts")
             .select("id, views, posted_at, content_type, product_category")
             .eq("platform", norm_plat)
-            .eq("content_type", c_type)
-            .eq("product_category", p_cat)
-            .gt("views", 0)
-            .order("posted_at", desc=True)
-            .limit(100)
-            .execute()
         )
+        t1_comp = apply_content_type_filter(t1_comp, c_type).eq("product_category", p_cat).gt("views", 0).order("posted_at", desc=True).limit(100).execute()
         t1_cdata = t1_comp.data or []
         if len(t1_cdata) >= 3:
             competitor_post_views = [int(r["views"]) for r in t1_cdata if r.get("views")]
@@ -152,12 +139,8 @@ def fetch_comparable_pools(
                 db.table("competitor_posts")
                 .select("id, views, posted_at, content_type, product_category")
                 .eq("platform", norm_plat)
-                .eq("content_type", c_type)
-                .gt("views", 0)
-                .order("posted_at", desc=True)
-                .limit(100)
-                .execute()
             )
+            t2_comp = apply_content_type_filter(t2_comp, c_type).gt("views", 0).order("posted_at", desc=True).limit(100).execute()
             t2_cdata = t2_comp.data or []
             if len(t2_cdata) >= 3:
                 competitor_post_views = [int(r["views"]) for r in t2_cdata if r.get("views")]

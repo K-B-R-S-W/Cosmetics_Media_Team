@@ -11,7 +11,7 @@ import time
 
 COMPETITOR_SCHEDULE_WEEKDAY = os.getenv("COMPETITOR_SCHEDULE_WEEKDAY", "sunday")
 COMPETITOR_SCHEDULE_HOUR    = int(os.getenv("COMPETITOR_SCHEDULE_HOUR", "3"))
-POSTS_PER_ACCOUNT           = int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "25"))
+POSTS_PER_ACCOUNT           = int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30"))
 
 
 def run_all():

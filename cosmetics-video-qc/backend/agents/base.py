@@ -48,6 +48,14 @@ STAGE_MODEL_ENV = {
     "narrative": "GEMINI_MODEL_NARRATIVE",
     # P5 TEXT Part 2: the on-screen text (OCR) sensor.
     "ocr": "GEMINI_MODEL_OCR",
+    # P18: the competitor caption classifier only. It is latency-sensitive (12 s
+    # ceiling) and tiny, so it defaults to a fast model instead of GEMINI_MODEL.
+    "classify": "GEMINI_MODEL_CLASSIFY",
+}
+
+# Stages whose default differs from GEMINI_MODEL (video analysis is untouched).
+STAGE_MODEL_DEFAULT = {
+    "classify": "gemini-3.7-flash",
 }
 
 MAX_ATTEMPTS = 3  # one key: three tries total, never a second account
@@ -56,6 +64,51 @@ MAX_ATTEMPTS = 3  # one key: three tries total, never a second account
 RETRYABLE_ATTEMPTS = 3
 RETRY_BACKOFF_SEC = (2.0, 6.0)
 RETRYABLE_HTTP_STATUS = {429, 500, 503}
+
+# P18: the Gemini SDK was created without any HTTP timeout, so one stalled TLS read froze
+# the whole competitor scan (py-spy showed SSLSocket.read under generate_content). Every
+# Gemini call is now bounded, and the caller-side deadline is a second safety net.
+GEMINI_HTTP_TIMEOUT_MS = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+
+
+class GeminiStallError(RuntimeError):
+    """A Gemini call exceeded its deadline. Carries the model and seconds, never the key."""
+
+    def __init__(self, model_name: str, seconds: float):
+        self.model_name = model_name
+        self.seconds = seconds
+        super().__init__(f"Gemini call stalled: model={model_name} after {seconds:.0f}s")
+
+
+def _gemini_client(api_key: str, timeout_ms: int | None = None):
+    """A genai client whose HTTP calls cannot hang. Older SDK builds fall back gracefully."""
+    try:
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms or GEMINI_HTTP_TIMEOUT_MS),
+        )
+    except TypeError:
+        return genai.Client(api_key=api_key)
+
+
+def _gemini_with_deadline(fn, model_name: str, deadline_ms: int):
+    """Run ``fn`` in a daemon thread; raise GeminiStallError instead of hanging."""
+    outcome: dict = {}
+
+    def work():
+        try:
+            outcome["value"] = fn()
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the caller
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=work, name="gemini-call", daemon=True)
+    worker.start()
+    worker.join(max(1.0, deadline_ms / 1000.0 + 2.0))  # HTTP timeout + a small grace
+    if worker.is_alive():
+        raise GeminiStallError(model_name, deadline_ms / 1000.0 + 2.0)
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
 
 
 def http_status(exc: BaseException) -> int | None:
@@ -133,7 +186,7 @@ def prompt_version(prompt: str) -> str:
 
 
 def resolve_model(stage: str | None = None) -> str:
-    """Model for a stage: GEMINI_MODEL_<STAGE> chain -> GEMINI_MODEL -> default."""
+    """Model for a stage: GEMINI_MODEL_<STAGE> -> stage default -> GEMINI_MODEL -> default."""
     if stage:
         env_names = STAGE_MODEL_ENV.get(stage)
         if isinstance(env_names, str):
@@ -142,6 +195,8 @@ def resolve_model(stage: str | None = None) -> str:
             override = (os.getenv(env_name) or "").strip()
             if override:
                 return override
+        if STAGE_MODEL_DEFAULT.get(stage):
+            return STAGE_MODEL_DEFAULT[stage]
     return (os.getenv("GEMINI_MODEL") or "").strip() or DEFAULT_MODEL
 
 
@@ -173,7 +228,7 @@ def upload_video(video_path: str) -> types.File:
     if not path.exists():
         raise GeminiVideoError(f"Video file not found: {path.name}")
 
-    client = genai.Client(api_key=GEMINI_KEY.get_key())
+    client = _gemini_client(GEMINI_KEY.get_key())
     try:
         uploaded = client.files.upload(
             file=str(path),
@@ -215,7 +270,7 @@ def delete_video(file_ref) -> bool:
     if not name:
         return False
     try:
-        client = genai.Client(api_key=GEMINI_KEY.get_key())
+        client = _gemini_client(GEMINI_KEY.get_key())
         client.files.delete(name=name)
         return True
     except Exception as exc:
@@ -359,6 +414,7 @@ def call_gemini(
     usage_out: dict | None = None,
     thinking_level: str | None = None,
     timing_out: dict | None = None,
+    timeout_ms: int | None = None,
 ) -> dict:
     """
     Sends a text (+ optional whole video, + optional PIL image list) prompt to
@@ -402,16 +458,20 @@ def call_gemini(
                 timing_out["attempts"] = attempt + 1
 
             try:
-                client = genai.Client(api_key=key)
+                client = _gemini_client(key, timeout_ms)
                 if video is not None:
                     contents = [_as_video_part(video), prompt, *(images or [])]
                 else:
                     contents = [prompt, *(images or [])]
                 api_started = time.perf_counter()
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=contents,
-                    config=_json_config(schema, thinking_level),
+                response = _gemini_with_deadline(
+                    lambda: client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=_json_config(schema, thinking_level),
+                    ),
+                    model_name,
+                    timeout_ms or GEMINI_HTTP_TIMEOUT_MS,
                 )
                 if timing_out is not None:
                     timing_out["api_sec"] = round(
@@ -444,6 +504,12 @@ def call_gemini(
 
             except Exception as e:
                 msg = str(e)
+                if isinstance(e, GeminiStallError):
+                    # P18: a stalled call is not a transient blip; three 60 s hangs in a row
+                    # would freeze a 20-post account for 3 minutes. Fail fast so the caller
+                    # records the failure (and the post stays saved, unclassified).
+                    logger.warning("Gemini call stalled (%s, model=%s); not retrying", type(e).__name__, model_name)
+                    raise
                 if schema is not None and _looks_like_schema_rejection(msg):
                     # P5 TEXT Part 2: the model does not take this schema; ask for
                     # plain JSON instead (the prompt still demands JSON only).
@@ -514,7 +580,7 @@ def call_gemini_embedding(
             key = GEMINI_KEY.get_key()
 
             try:
-                client = genai.Client(api_key=key)
+                client = _gemini_client(key)
                 response = client.models.embed_content(
                     model=model_name,
                     contents=text,

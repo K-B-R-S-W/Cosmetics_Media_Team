@@ -30,6 +30,7 @@ from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
     MAX_PARALLEL_CAPTURES,
+    tiktok_ads_in_check,
     validate_ads_per_competitor,
 )
 from db.client import get_db
@@ -113,7 +114,7 @@ def start_check_run(
 ) -> dict:
     """Create the queued run row. Raises CooldownError when a check is too recent.
 
-    ``ads_per_competitor`` (1-10, default 2) is chosen at click time and stored on the
+    ``ads_per_competitor`` (1-30, default 2) is chosen at click time and stored on the
     run row, so history shows which limit every check used.
     """
     if not competitor_ids:
@@ -411,19 +412,30 @@ def run_tiktok_ads_step(db) -> dict:
     """The "TikTok ads" step: SilentFlow sweep + Adyntel, each behind its own switch.
 
     Never raises: a provider failure is reported in ``lines`` so the check still completes
-    and the report still builds.
+    and the report still builds. The SilentFlow actor is only launched when
+    ``TIKTOK_ADS_IN_CHECK`` is on (default off, see config/competitor_check.py).
     """
-    from competitors import adyntel_tiktok, tiktok_ads
+    from competitors import adyntel_tiktok
 
     lines: list[str] = []
     silentflow: dict = {}
     adyntel: dict = {}
-    try:
-        silentflow = tiktok_ads.sweep_for_check(db)
-        lines.append(tiktok_ads.status_line(silentflow))
-    except Exception as exc:
-        silentflow = {"source": "SilentFlow", "error": f"{type(exc).__name__}: {exc}"}
-        lines.append(f"SilentFlow: error ({type(exc).__name__})")
+    if tiktok_ads_in_check():
+        from competitors import tiktok_ads
+
+        try:
+            silentflow = tiktok_ads.sweep_for_check(db)
+            lines.append(tiktok_ads.status_line(silentflow))
+        except Exception as exc:
+            silentflow = {"source": "SilentFlow", "error": f"{type(exc).__name__}: {exc}"}
+            lines.append(f"SilentFlow: error ({type(exc).__name__})")
+    else:
+        silentflow = {
+            "source": "SilentFlow",
+            "skipped": "TIKTOK_ADS_IN_CHECK is off",
+            "cost_usd": 0.0,
+        }
+        lines.append("SilentFlow: skipped (TIKTOK_ADS_IN_CHECK is off)")
     try:
         if adyntel_tiktok.enabled():
             adyntel = adyntel_tiktok.run(db)
@@ -480,7 +492,7 @@ def main(argv=None) -> int:
     parser.add_argument("--all", action="store_true", help="every active competitor")
     parser.add_argument("--force", action="store_true", help="ignore the 60 minute cooldown")
     parser.add_argument("--ads-per-competitor", type=int, default=DEFAULT_ADS_PER_COMPETITOR,
-                        help="how many of the newest ads to keep per competitor (1-10, default 2)")
+                        help="how many of the newest ads to keep per competitor (1-30, default 2)")
     parser.add_argument("--no-ai", action="store_true", help="skip the AI verdict (code facts only)")
     args = parser.parse_args(argv)
 

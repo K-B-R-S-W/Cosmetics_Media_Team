@@ -52,6 +52,7 @@ def test_ingest_all_active_competitors_never_targets_an_own_account():
         "platform": "instagram",
         "handle": "https://www.instagram.com/spacelyon",
         "name": "Spa Ceylon",
+        "is_own": False,
     }]
 
 
@@ -133,3 +134,51 @@ def test_the_own_account_tables_and_columns_still_exist():
     assert "CREATE TABLE IF NOT EXISTS own_account_config" in schema
     assert "CREATE TABLE IF NOT EXISTS own_account_snapshots" in schema
     assert "DROP TABLE" not in schema.upper().replace("DROP TABLE IF EXISTS TEMP", "")
+
+
+# ---------------------------------------------------------------- P18 ---
+
+def test_an_explicit_is_own_brand_is_kept_as_a_scan_target():
+    """Settings > Our brands rows (is_own=true) must be scanned, even when the handle
+    matches the legacy own-account tables/label. The legacy guard still applies to rows
+    that are not explicitly flagged."""
+    competitor_rows = [
+        {"name": "Cosmetics.lk", "platform": "instagram",
+         "handle": "https://www.instagram.com/cosmetics.lk", "is_own": True},
+        {"name": "Spa Ceylon", "platform": "instagram",
+         "handle": "https://www.instagram.com/spacelyon", "is_own": False},
+    ]
+    with patch.object(ingest_competitor, "get_db", return_value=FakeDb({"competitors": competitor_rows})), \
+            patch("scrapers.config.get_db", return_value=FakeDb(OWN_TABLES)):
+        targets = ingest_competitor._active_targets()
+
+    assert targets == [
+        {"platform": "instagram", "handle": "https://www.instagram.com/cosmetics.lk",
+         "name": "Cosmetics.lk", "is_own": True},
+        {"platform": "instagram", "handle": "https://www.instagram.com/spacelyon",
+         "name": "Spa Ceylon", "is_own": False},
+    ]
+
+
+def test_allow_own_bypasses_the_legacy_safeguard_without_an_apify_call():
+    with patch.object(ingest_competitor, "_is_own_target", return_value=True), \
+            patch.object(ingest_competitor, "_already_snapshotted_today", return_value=False), \
+            patch("competitors.apify_client.fetch_competitor_posts", return_value=[]) as fetch, \
+            patch.object(ingest_competitor, "_log_run", return_value="run-own"), \
+            patch.object(ingest_competitor, "_write_account_snapshot"):
+        result = ingest_competitor.ingest_competitor(
+            "instagram", "cosmetics.lk", n=3, allow_own=True,
+        )
+
+    fetch.assert_called_once()
+    assert result["skipped"] is False
+    assert result["added"] == 0
+
+
+def test_allow_own_is_false_by_default_and_keeps_the_safeguard():
+    with patch.object(ingest_competitor, "_is_own_target", return_value=True), \
+            patch("competitors.apify_client.fetch_competitor_posts") as fetch:
+        result = ingest_competitor.ingest_competitor("instagram", "cosmetics.lk", n=3)
+
+    fetch.assert_not_called()
+    assert result["skipped"] is True
