@@ -525,7 +525,7 @@ def ingest_competitor(
         error_msg = str(e)
         logger.exception("Competitor fetch failed", extra={"platform": platform, "account": account})
 
-    # P18 follow-up: persist the paid fetch FIRST, unclassified, then classify and update.
+    # P18/P32: persist the paid fetch FIRST. Caption classification has been removed, so the\n    # rows keep whatever content_type/product_category the source supplied (usually NULL).
     # A Gemini stall or a process kill can no longer throw away posts that Apify already
     # charged for; the worst case is a row with no content_type until the reclassifier runs.
     try:
