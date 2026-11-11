@@ -220,7 +220,9 @@ def test_empty_results_are_a_clean_status(monkeypatch):
     assert result["lines"][0].startswith("Google ads: 1 competitors searched, 0 with ads")
 
 
-def test_disabled_without_force():
+def test_disabled_without_force(monkeypatch):
+    # The local .env may enable Google ads; this test is about the disabled branch.
+    monkeypatch.setattr(g, "enabled", lambda: False)
     result = g.sweep(_FakeDb(), force=False)
     assert result["skipped"] == "GOOGLE_ADS_ENABLED is not 1"
     assert result["lines"] == ["Google ads: disabled"]
