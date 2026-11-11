@@ -23,9 +23,6 @@ def _patched_ingest(fetch, is_own):
         patch("scrapers.config.is_own_account", return_value=is_own),
         patch.object(ingest_competitor, "get_db", return_value=MagicMock()),
         patch.object(ingest_competitor, "_insert_posts_with_history", return_value=0),
-        patch.object(ingest_competitor, "_classify_posts", return_value={}),
-        patch.object(ingest_competitor, "_update_post_classification"),
-        patch.object(ingest_competitor, "_record_classifier_usage"),
         patch.object(ingest_competitor, "_log_run", return_value="run-1"),
         patch.object(ingest_competitor, "_write_account_snapshot"),
     ]

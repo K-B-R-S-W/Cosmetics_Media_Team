@@ -106,7 +106,8 @@ def test_resume_uses_a_rolling_24_hour_window():
     assert 23.9 < age_hours < 24.1, "the window is rolling 24 hours, not a calendar day"
 
 
-def test_posts_are_saved_before_classification_and_survive_a_stall():
+def test_ingestion_saves_posts_without_caption_classification():
+    """P32: a paid capture is inserted and no AI caption classification runs."""
     calls = []
     posts = [{"post_url": "https://example.com/p/1", "platform": "tiktok", "caption": "serum"}]
 
@@ -114,47 +115,18 @@ def test_posts_are_saved_before_classification_and_survive_a_stall():
         calls.append("insert")
         return 1
 
-    def classify(_posts):
-        calls.append("classify")
-        raise RuntimeError("Gemini call stalled")
-
     with patch("competitors.ingest_competitor._is_own_target", return_value=False), \
          patch("competitors.ingest_competitor._already_snapshotted_today", return_value=False), \
          patch("competitors.apify_client.fetch_competitor_posts", return_value=posts), \
-         patch("competitors.ingest_competitor._insert_posts_with_history", side_effect=insert), \
-         patch("competitors.ingest_competitor._classify_posts", side_effect=classify), \
-         patch("competitors.ingest_competitor._update_post_classification") as update, \
+         patch("competitors.ingest_competitor._insert_posts_with_history", side_effect=insert) as saved, \
+         patch("agents.base.call_gemini", side_effect=AssertionError("Gemini must not be called")) as gemini, \
+         patch("competitors.ingest_competitor.get_db", return_value=MagicMock()), \
          patch("competitors.ingest_competitor._log_run", return_value="run-1"), \
          patch("competitors.ingest_competitor._write_account_snapshot"):
         result = ingest_competitor("tiktok", "brandhandle", 20)
 
-    assert calls == ["insert", "classify"], "the paid fetch is inserted before classification"
-    assert result["added"] == 1
-    assert result["error"] is None
-    update.assert_not_called()
-
-
-def test_classification_is_written_after_a_successful_save():
-    calls = []
-    posts = [{"post_url": "https://example.com/p/1", "platform": "tiktok", "caption": "serum"}]
-
-    def classify(rows):
-        calls.append("classify")
-        rows[0]["content_type"] = "product"
-        rows[0]["product_category"] = "skincare"
-
-    def update(rows):
-        calls.append("update")
-        assert rows[0]["content_type"] == "product"
-
-    with patch("competitors.ingest_competitor._is_own_target", return_value=False), \
-         patch("competitors.ingest_competitor._already_snapshotted_today", return_value=False), \
-         patch("competitors.apify_client.fetch_competitor_posts", return_value=posts), \
-         patch("competitors.ingest_competitor._insert_posts_with_history", side_effect=lambda *a, **k: calls.append("insert") or 1), \
-         patch("competitors.ingest_competitor._classify_posts", side_effect=classify), \
-         patch("competitors.ingest_competitor._update_post_classification", side_effect=update), \
-         patch("competitors.ingest_competitor._log_run", return_value="run-2"), \
-         patch("competitors.ingest_competitor._write_account_snapshot"):
-        ingest_competitor("tiktok", "brandhandle", 20)
-
-    assert calls == ["insert", "classify", "update"]
+    assert calls == ["insert"]
+    assert result["added"] == 1 and result["error"] is None
+    gemini.assert_not_called()
+    saved.assert_called_once()
+    assert "content_type" not in posts[0] and "product_category" not in posts[0], "no AI label is assigned"

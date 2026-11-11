@@ -6,36 +6,11 @@ Master Spec v1 (§15) & Phase 10 Locked Decisions
 import uuid
 from unittest.mock import MagicMock, patch
 
-from agents.competitor_classifier import classify_post_caption_full, classify_post_caption
 from intelligence.presenter import PresenterSignature
 from intelligence.similarity import NoveltyScoreResult
 from prediction.scorer import percentile
 from prediction.timing import get_timing_fit
 from worker.orchestrator import AnalysisOrchestrator, JobContext
-
-
-def test_competitor_classifier_full_taxonomy():
-    with patch("agents.competitor_classifier.call_gemini") as mock_gemini:
-        mock_gemini.return_value = {
-            "content_type": "product",
-            "product_category": "skincare"
-        }
-        res = classify_post_caption_full("Check out this new hydrating serum for glowing skin! #skincare")
-        assert res["content_type"] == "product"
-        assert res["product_category"] == "skincare"
-
-        # Test single string legacy wrapper
-        ctype = classify_post_caption("Check out this new hydrating serum for glowing skin! #skincare")
-        assert ctype == "product"
-
-        # Test invalid values fallback
-        mock_gemini.return_value = {
-            "content_type": "invalid_type",
-            "product_category": "invalid_category"
-        }
-        fallback_res = classify_post_caption_full("Some text")
-        assert fallback_res["content_type"] == "other"
-        assert fallback_res["product_category"] == "general"
 
 
 def test_timing_fit_with_real_content_type():

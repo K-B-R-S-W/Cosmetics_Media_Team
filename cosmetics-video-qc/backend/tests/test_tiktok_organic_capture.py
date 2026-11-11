@@ -123,7 +123,6 @@ def test_ingest_competitor_stores_the_brand_name_on_every_post():
                    "caption": "hello", "posted_at": "2026-10-29T10:21:13.000Z",
                }]), \
          patch.object(ingest, "get_db", return_value=WriteDb()), \
-         patch.object(ingest, "_classify_posts"), \
          patch.object(ingest, "_log_run", return_value="run-1"), \
          patch.object(ingest, "_write_account_snapshot"):
         result = ingest.ingest_competitor(
