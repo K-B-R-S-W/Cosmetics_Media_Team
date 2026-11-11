@@ -19,7 +19,7 @@ def test_meta_ad_capture_failure_is_recorded_as_error():
 
     assert result["added"] == 0
     assert "Meta ad capture needs" in result["error"]
-    insert.assert_called_once_with([])
+    insert.assert_called_once_with([], insert_only=False)
     log.assert_called_once()
     # _log_run(platform, account, posts_added, status, error_msg, ...)
     assert log.call_args.args[3] == "error"

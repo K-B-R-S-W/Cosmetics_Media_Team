@@ -335,7 +335,7 @@ def status_line(result: dict) -> str:
     )
 
 
-def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False, only_own: bool = False, domain_filter: str | None = None, days: int | None = None) -> dict:
+def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False, only_own: bool = False, domain_filter: str | None = None, days: int | None = None, insert_only: bool = False) -> dict:
     db = db or get_db()
     if not force and not enabled():
         return {
@@ -479,9 +479,9 @@ def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = Fal
                 or []
             )
             existing.update(str(row.get("ad_archive_id")) for row in rows)
-        db.table("competitor_ads").upsert(ads, on_conflict="platform,ad_archive_id").execute()
+        db.table("competitor_ads").upsert(ads, on_conflict="platform,ad_archive_id", ignore_duplicates=insert_only).execute()
         added = sum(1 for ad in ads if ad["ad_archive_id"] not in existing)
-        updated = len(ads) - added
+        updated = 0 if insert_only else len(ads) - added
 
     result = {
         "source": "Google Ads",
@@ -534,6 +534,7 @@ def main(argv=None) -> int:
     parser.add_argument("--domain", default="", help="capture one website domain only (e.g. cosmetics.lk)")
     parser.add_argument("--plan", action="store_true", help="print targets and the estimated cost, then exit")
     parser.add_argument("--days", type=int, default=None, help="keep ads shown within N days")
+    parser.add_argument("--insert-only", action="store_true", help="Never update an existing ad row")
     args = parser.parse_args(argv)
     if args.plan or not args.sweep:
         targets = _targets(get_db(), only_own=args.only_own, domain_filter=args.domain or None)
@@ -547,7 +548,7 @@ def main(argv=None) -> int:
         return 0
     if args.budget is not None:
         os.environ["GOOGLE_ADS_BUDGET_USD"] = str(args.budget)
-    result = sweep(competitor_ids=args.competitor or None, force=args.force, only_own=args.only_own, domain_filter=args.domain or None, days=args.days)
+    result = sweep(competitor_ids=args.competitor or None, force=args.force, only_own=args.only_own, domain_filter=args.domain or None, days=args.days, insert_only=args.insert_only)
     print(json.dumps(result, ensure_ascii=False, default=str))
     return 0 if not result.get("error") else 1
 

@@ -415,14 +415,14 @@ def _per_competitor(kept: list[dict]) -> dict:
     return summary
 
 
-def store_ads(db, ads: list[dict], *, capture_id: str, now: str | None = None) -> int:
+def store_ads(db, ads: list[dict], *, capture_id: str, now: str | None = None, insert_only: bool = False) -> int:
     """Upsert the kept ads through the existing capture writer (stable ids, snapshots)."""
     from competitors.ad_capture import _insert_ad_snapshot, _upsert_ad
 
     now = now or datetime.now(timezone.utc).isoformat()
     stored = 0
     for ad in ads:
-        ad_id = _upsert_ad(db, ad["competitor_name"], "tiktok", ad, now)
+        ad_id = _upsert_ad(db, ad["competitor_name"], "tiktok", ad, now, insert_only=insert_only)
         if not ad_id:
             continue
         try:
@@ -506,7 +506,7 @@ def _log_search_run(db, *, run_id: str, names: list[str], keywords: int, stored:
 
 
 def search_sweep(*, db=None, max_items: int | None = None, budget_usd: float | None = None,
-                 fetch=None) -> dict:
+                 fetch=None, insert_only: bool = False) -> dict:
     """The automatic brand search: one batched run per competitor, keep only matches.
 
     ``fetch`` is injectable for tests (``fetch(run_input) -> (items, info)``).
@@ -555,7 +555,7 @@ def search_sweep(*, db=None, max_items: int | None = None, budget_usd: float | N
         kept.extend(keep_matches(items or [], competitors))
         searched_now.append(entry["name"])
 
-    stored = store_ads(db, kept, capture_id=capture_id, now=now)
+    stored = store_ads(db, kept, capture_id=capture_id, now=now, insert_only=insert_only)
     per_competitor = _per_competitor(kept)
     note = None
     if not_searched:
@@ -595,7 +595,7 @@ def search_sweep(*, db=None, max_items: int | None = None, budget_usd: float | N
 
 
 def sweep(*, db=None, max_items: int = MAX_ITEMS_PER_RUN, budget_usd: float = SWEEP_BUDGET_USD,
-          fetch=None) -> dict:
+          fetch=None, insert_only: bool = False) -> dict:
     """One sweep: three ranked lists, keep only competitor matches, store them.
 
     ``fetch`` is injectable for tests (``fetch(run_input) -> (items, info)``).
@@ -625,7 +625,7 @@ def sweep(*, db=None, max_items: int = MAX_ITEMS_PER_RUN, budget_usd: float = SW
         seen += len(items or [])
         kept.extend(keep_matches(items, competitors))
 
-    stored = store_ads(db, kept, capture_id=capture_id, now=now)
+    stored = store_ads(db, kept, capture_id=capture_id, now=now, insert_only=insert_only)
     status = {
         "source": WIDE_SOURCE_LABEL,
         "mode": "wide",
@@ -641,7 +641,7 @@ def sweep(*, db=None, max_items: int = MAX_ITEMS_PER_RUN, budget_usd: float = SW
     return status
 
 
-def sweep_for_check(db=None, *, max_items: int | None = None, fetch=None) -> dict:
+def sweep_for_check(db=None, *, max_items: int | None = None, fetch=None, insert_only: bool = False) -> dict:
     """The Check-progress step: the brand search, plus the wide sweep only when switched on."""
     if (os.getenv("TIKTOK_ADS_ENABLED") or "").strip() != "1":
         return {
@@ -655,10 +655,10 @@ def sweep_for_check(db=None, *, max_items: int | None = None, fetch=None) -> dic
             "cost_usd": 0.0,
             "skipped": "TIKTOK_ADS_ENABLED is not 1",
         }
-    status = search_sweep(db=db, max_items=max_items, fetch=fetch)
+    status = search_sweep(db=db, max_items=max_items, fetch=fetch, insert_only=insert_only)
     if wide_sweep_enabled():
         try:
-            status["wide"] = sweep(db=db, max_items=MAX_ITEMS_PER_RUN, fetch=fetch)
+            status["wide"] = sweep(db=db, max_items=MAX_ITEMS_PER_RUN, fetch=fetch, insert_only=insert_only)
         except Exception as exc:  # a wide-sweep failure never loses the brand search
             status["wide"] = {"source": WIDE_SOURCE_LABEL, "error": type(exc).__name__}
     return status
@@ -725,9 +725,9 @@ def main(argv=None) -> int:
         return 0
 
     if args.wide:
-        print(json.dumps(sweep(), indent=2, ensure_ascii=False))
+        print(json.dumps(sweep(insert_only=args.insert_only), indent=2, ensure_ascii=False))
         return 0
-    status = search_sweep()
+    status = search_sweep(insert_only=args.insert_only)
     print(json.dumps(status, indent=2, ensure_ascii=False))
     print(status_line(status))
     return 0

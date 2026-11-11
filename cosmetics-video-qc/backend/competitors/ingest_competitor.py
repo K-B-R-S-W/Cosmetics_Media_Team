@@ -294,7 +294,7 @@ def _insert_posts_with_history(posts: list[dict], *, run_id: str | None, followe
         logger.exception("Post metric history skipped", extra={"stage": "insert_posts"})
     return added
 
-def _insert_ads(ads: list[dict]) -> int:
+def _insert_ads(ads: list[dict], *, insert_only: bool = False) -> int:
     if not ads:
         return 0
     db = get_db()
@@ -339,7 +339,7 @@ def _insert_ads(ads: list[dict]) -> int:
         return 0
     try:
         db.table("competitor_ads").upsert(
-            records, on_conflict="platform,ad_archive_id"
+            records, on_conflict="platform,ad_archive_id", ignore_duplicates=insert_only,
         ).execute()
     except Exception:
         logger.exception("Failed to upsert competitor ads", extra={"count": len(records)})
@@ -565,7 +565,7 @@ def ingest_competitor(
         "skipped_items": skipped_items,
     }
 
-def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None, allow_own: bool = False) -> dict:
+def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None, allow_own: bool = False, insert_only: bool = False) -> dict:
     worker_id = worker_id or make_worker_id()
     ads = []
     error_msg = None
@@ -588,7 +588,7 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
         logger.exception("Competitor ad fetch failed", extra={"platform": platform, "account": account})
 
     try:
-        added = _insert_ads(ads)
+        added = _insert_ads(ads, insert_only=insert_only)
     except Exception as exc:
         added = 0
         error_msg = error_msg or str(exc)
@@ -786,13 +786,6 @@ def ingest_all_active_competitors(
                 results["per_target"].append(detail)
                 _ping_account_progress()
 
-        if last_run_id:
-            try:
-                from agents.competitor import generate_competitor_analysis
-                generate_competitor_analysis(last_run_id)
-            except Exception as e:
-                results["analysis_error"] = str(e)
-                results["errors"].append(f"analysis: {e}")
     finally:
         db = get_db()
         total_added = results["posts_added"] + results["ads_added"]
@@ -839,6 +832,7 @@ def build_scrape_plan(
     all_active: bool = False,
     include_ads: bool = False,
     only_own: bool = False,
+    days: int | None = None,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
     targets = _active_targets() if all_active else _without_own_accounts(
@@ -997,6 +991,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="Re-scrape even if already snapshotted today")
     parser.add_argument("--allow-own", action="store_true", help="Scan an explicit is_own brand (Settings > Our brands)")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
+    parser.add_argument("--insert-only", action="store_true", help="Never update an existing ad row (ON CONFLICT DO NOTHING)")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
     parser.add_argument("--only-own", action="store_true", help="With --all, scan only is_own rows (Settings > Our brands)")
     parser.add_argument("--days", type=int, default=None, help="Keep only posts newer than N days (P33 weekly window)")
