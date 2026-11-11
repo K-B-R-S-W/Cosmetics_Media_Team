@@ -465,6 +465,7 @@ def ingest_competitor(
     worker_id: str | None = None,
     competitor_name: str | None = None,
     allow_own: bool = False,
+    days: int | None = None,
 ) -> dict:
     """Scrape one competitor account and store its posts.
 
@@ -683,6 +684,7 @@ def ingest_all_active_competitors(
     worker_id: str | None = None,
     batch_run_id: str | None = None,
     only_own: bool = False,
+    days: int | None = None,
 ) -> dict:
     """Scrape every active target once.
 
@@ -997,6 +999,7 @@ def main():
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
     parser.add_argument("--only-own", action="store_true", help="With --all, scan only is_own rows (Settings > Our brands)")
+    parser.add_argument("--days", type=int, default=None, help="Keep only posts newer than N days (P33 weekly window)")
     parser.add_argument(
         "--run-id",
         default="",
@@ -1016,12 +1019,12 @@ def main():
     if args.all or args.only_own:
         if args.dry_run or args.only_own:
             print_scrape_plan(build_scrape_plan(
-                n=args.n, all_active=True, include_ads=args.ads, only_own=args.only_own,
+                n=args.n, all_active=True, include_ads=args.ads, only_own=args.only_own, days=args.days,
             ))
             if args.dry_run:
                 return
         result = ingest_all_active_competitors(
-            args.n, force=args.force, include_ads=args.ads, only_own=args.only_own,
+            args.n, force=args.force, include_ads=args.ads, only_own=args.only_own, days=args.days,
         )
         print(f"[OK] Done - {result['posts_added']} posts & {result['ads_added']} ads across {result['accounts']} accounts "
               f"({result['skipped']} skipped, {len(result['errors'])} errors)")

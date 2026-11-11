@@ -335,7 +335,7 @@ def status_line(result: dict) -> str:
     )
 
 
-def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False, only_own: bool = False, domain_filter: str | None = None) -> dict:
+def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False, only_own: bool = False, domain_filter: str | None = None, days: int | None = None) -> dict:
     db = db or get_db()
     if not force and not enabled():
         return {
@@ -439,6 +439,16 @@ def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = Fal
     for item, competitor, match_method in payloads:
         video_detail = video_map.get(str(item.get("creativeId") or ""))
         payload = _payload(item, competitor, match_method, video_detail)
+        if payload and days:
+            cutoff = datetime.now(timezone.utc).date() - timedelta(days=int(days))
+            def _day(value):
+                try:
+                    return datetime.fromisoformat(str(value)[:10]).date()
+                except Exception:
+                    return None
+            first, last = _day(payload.get("start_date")), _day(payload.get("end_date"))
+            if not ((first and first >= cutoff) or (last and last >= cutoff)):
+                continue
         if payload:
             thumb = (payload.get("image_urls") or [None])[0]
             if thumb:
@@ -523,6 +533,7 @@ def main(argv=None) -> int:
     parser.add_argument("--only-own", action="store_true", help="capture only is_own brands (Settings > Our brands)")
     parser.add_argument("--domain", default="", help="capture one website domain only (e.g. cosmetics.lk)")
     parser.add_argument("--plan", action="store_true", help="print targets and the estimated cost, then exit")
+    parser.add_argument("--days", type=int, default=None, help="keep ads shown within N days")
     args = parser.parse_args(argv)
     if args.plan or not args.sweep:
         targets = _targets(get_db(), only_own=args.only_own, domain_filter=args.domain or None)
@@ -536,7 +547,7 @@ def main(argv=None) -> int:
         return 0
     if args.budget is not None:
         os.environ["GOOGLE_ADS_BUDGET_USD"] = str(args.budget)
-    result = sweep(competitor_ids=args.competitor or None, force=args.force, only_own=args.only_own, domain_filter=args.domain or None)
+    result = sweep(competitor_ids=args.competitor or None, force=args.force, only_own=args.only_own, domain_filter=args.domain or None, days=args.days)
     print(json.dumps(result, ensure_ascii=False, default=str))
     return 0 if not result.get("error") else 1
 
