@@ -19,7 +19,6 @@ import {
   postStatTiles,
   engagementRateLabel,
   contentTypeLabel,
-  isUnclassified,
 } from "@/lib/postMedia";
 import { Card, CopyButton, DIALOG_CSS, Hero, LinkRow, StatTile, pillStyle } from "./AdDialogParts";
 import { useDialogBehaviour } from "./useDialogBehaviour";
@@ -48,8 +47,7 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
   const tiles = postStatTiles(post);
   const engagement = engagementRateLabel(post);
   const category = postCategory(post);
-  const typeLabel = contentTypeLabel(post);
-  const unclassified = isUnclassified(post);
+  const typeLabel = String(post.contentType ?? "").trim() ? contentTypeLabel(post) : null;
   const mediaLabel = mediaTypeLabel(post);
   const caption = String(post.caption || "");
   const isLong = caption.length > 220;
@@ -93,15 +91,7 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
               <div style={{ display: "flex", alignItems: "center", gap: "7px", marginTop: "6px", flexWrap: "wrap" }}>
                 <span style={pillStyle}>{mediaLabel}</span>
                 {typeLabel && (
-                  <span
-                    data-testid="post-content-type"
-                    title={unclassified ? "Saved before classification: content_type is NULL" : undefined}
-                    style={{
-                      ...pillStyle,
-                      color: unclassified ? "#fbbf24" : undefined,
-                      borderColor: unclassified ? "rgba(245,158,11,0.35)" : undefined,
-                    }}
-                  >
+                  <span data-testid="post-content-type" style={pillStyle}>
                     {typeLabel}
                   </span>
                 )}

@@ -10,7 +10,6 @@ import {
   postCategory,
   postOpenLabel,
   contentTypeLabel,
-  isUnclassified,
 } from "@/lib/postMedia";
 import { formatCount } from "@/lib/competitorPosts";
 import OrganicMediaTile from "./OrganicMediaTile";
@@ -46,8 +45,8 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
     : engagementRateLabel(post);
   const openLabel = postOpenLabel(post);
   const platformName = platformLabel(post.platform);
-  const typeLabel = contentTypeLabel(post);
-  const unclassified = isUnclassified(post);
+  // P32: only a real stored label renders; there is no classification placeholder.
+  const typeLabel = String(post.contentType ?? "").trim() ? contentTypeLabel(post) : null;
 
   return (
     <div
@@ -86,12 +85,10 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
           {typeLabel && (
             <span
               data-testid="post-content-type"
-              title={unclassified ? "Saved before classification: content_type is NULL" : undefined}
               style={{
                 fontSize: "10px", fontWeight: "700", padding: "4px 7px", borderRadius: "6px",
-                background: unclassified ? "rgba(245,158,11,0.10)" : "rgba(255,255,255,0.04)",
-                color: unclassified ? "#fbbf24" : "var(--text-secondary)",
-                border: `1px solid ${unclassified ? "rgba(245,158,11,0.35)" : "var(--border-subtle)"}`,
+                background: "rgba(255,255,255,0.04)", color: "var(--text-secondary)",
+                border: "1px solid var(--border-subtle)",
               }}
             >
               {typeLabel}

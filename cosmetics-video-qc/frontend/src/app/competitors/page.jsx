@@ -102,7 +102,6 @@ export default function CompetitorIntelligencePage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [offset, setOffset] = useState(0);
   const [totalPosts, setTotalPosts] = useState(0);
-  const [contentTypeFilter, setContentTypeFilter] = useState("all");
   // P25: All / Ours / Competitors, shared by both tabs.
   const [brandScope, setBrandScope] = useState("all");
   const [ownBrandNames, setOwnBrandNames] = useState([]);
@@ -311,7 +310,6 @@ export default function CompetitorIntelligencePage() {
         sort,
         limit: String(limit),
         offset: String(offset),
-        contentType: contentTypeFilter,
       });
       const res = await fetch(`/api/competitors?${params.toString()}`);
       const data = await res.json();
@@ -393,7 +391,7 @@ export default function CompetitorIntelligencePage() {
   };
   useEffect(() => {
     fetchCompetitorData(platform);
-  }, [platform, sort, pageSize, offset, contentTypeFilter]);
+  }, [platform, sort, pageSize, offset]);
 
   // P24: badge counts are fetched once on mount, whatever tab is open.
   useEffect(() => {
@@ -419,7 +417,7 @@ export default function CompetitorIntelligencePage() {
       }
     }, pollInterval);
     return () => clearInterval(interval);
-  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, contentTypeFilter]);
+  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -430,7 +428,7 @@ export default function CompetitorIntelligencePage() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, contentTypeFilter]);
+  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset]);
 
   const handleRunScraper = async () => {
     setTriggering(true);
@@ -774,24 +772,6 @@ export default function CompetitorIntelligencePage() {
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
               
-              <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-muted)" }}>
-                <span>Type</span>
-                <select
-                  aria-label="Content type filter"
-                  data-testid="feed-content-type"
-                  value={contentTypeFilter}
-                  onChange={(event) => { setContentTypeFilter(event.target.value); setOffset(0); }}
-                  style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }}
-                >
-                  <option value="all">All types</option>
-                  <option value="unclassified">Unclassified</option>
-                  <option value="product">Product</option>
-                  <option value="trend">Trend</option>
-                  <option value="educational">Educational</option>
-                  <option value="testimonial">Testimonial</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
               <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-muted)" }}>
                 <span>Sort</span>
                 <select
