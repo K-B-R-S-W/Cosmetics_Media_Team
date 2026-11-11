@@ -13,6 +13,7 @@ export function mapStageNameToIndex(stage) {
     case "classification":
     case "content_class": return 3;
     case "brand_compliance":
+    case "qc_checks":
     case "qc_judge":
     case "qc_judging": return 4;
     case "competitive":
