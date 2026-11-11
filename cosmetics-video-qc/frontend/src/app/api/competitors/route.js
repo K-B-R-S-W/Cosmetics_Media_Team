@@ -4,6 +4,7 @@ import { launchBackend } from "@/lib/backendLauncher";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
+import { normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
   filterByContentType,
@@ -138,6 +139,7 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const platform = (searchParams.get("platform") || "all").toLowerCase();
+    const scope = normalizeScope(searchParams.get("scope"));
 
     const supabase = getServerSupabase();
 
@@ -203,8 +205,12 @@ export async function GET(request) {
     // count queries above already run in the same Promise.all.
     const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
     const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
-    const ownNames = new Set((ownRows || []).map((row) => String(row.name || "").trim().toLowerCase()).filter(Boolean));
-    const visibleRows = filterByContentType(allRows, contentType);
+    const ownNames = ownNameSet((ownRows || []).map((row) => row.name));
+    // P31: filter by scope BEFORE sorting/paging so totals and counts describe the whole
+    // scope. The browser no longer filters the loaded page.
+    const scopedRows = scopeRows(allRows, scope, ownNames);
+    const scopedPlatformCounts = platformCountsFor(scopedRows);
+    const visibleRows = filterByContentType(scopedRows, contentType);
     const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
     const rows = await postsByIds(supabase, page.rows.map((row) => row.id));
 
@@ -262,7 +268,8 @@ export async function GET(request) {
       lastRun: lastSync || "Not run yet",
       lastSync,
       postsIngested: totalPosts,
-      platformCounts,
+      platformCounts: scope === "all" ? platformCounts : scopedPlatformCounts,
+      scope,
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule: realSchedule(),
@@ -299,6 +306,7 @@ export async function GET(request) {
         offset: 0,
         limit: 50,
         sort: "newest",
+        scope: "all",
         posts: [],
         error: err.message,
       },

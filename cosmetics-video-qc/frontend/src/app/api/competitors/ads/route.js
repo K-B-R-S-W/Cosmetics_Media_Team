@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeScope, ownNameSet, rowIsOwn, scopeRows } from "@/lib/scope";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { adPreview, buildAdDetails } from "@/lib/adDetails";
 import {
@@ -140,6 +141,7 @@ export async function GET(request) {
     const competitor = searchParams.get("competitor");
     // P24: the badges need light counts on mount; no details/presigning is built.
     const countsOnly = searchParams.get("countsOnly") === "1";
+    const scope = normalizeScope(searchParams.get("scope"));
 
     const supabase = getServerSupabase();
 
@@ -162,10 +164,14 @@ export async function GET(request) {
 
     // P9 STEP 1: latest capture PER SOURCE, not per competitor name.
     const { visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
+    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
+    const ownNames = ownNameSet((ownRows || []).map((row) => row.name));
+    // P31: scope is applied on the server before counts and mapping.
+    const scopedRows = scopeRows(visibleRows, scope, ownNames);
 
     if (countsOnly) {
       let activeCount = 0;
-      for (const r of visibleRows) {
+      for (const r of scopedRows) {
         const capture = captureByAd.get(String(r.id))
           || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`)
           || null;
@@ -175,7 +181,7 @@ export async function GET(request) {
         );
         if (effectiveAdStatus(r, referenceDate).isActive) activeCount += 1;
       }
-      const counts = { active: activeCount, inactive: visibleRows.length - activeCount, total: visibleRows.length };
+      const counts = { active: activeCount, inactive: scopedRows.length - activeCount, total: scopedRows.length };
       const statusAsOf = [...latestByGroup.values()].map((entry) => entry.capturedAt).filter(Boolean).sort().pop() || null;
       return NextResponse.json({
         countsOnly: true,
@@ -186,14 +192,13 @@ export async function GET(request) {
         statusAsOf,
         olderCaptureExcluded: excludedRows.length,
         totalStored: countResult.count || 0,
-        platforms: [...new Set(visibleRows.map((row) => row.platform))].sort(),
+        platforms: [...new Set(scopedRows.map((row) => row.platform))].sort(),
+        scope,
         competitorCounts: [],
         ads: [],
       });
     }
 
-    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
-    const ownNames = new Set((ownRows || []).map((row) => String(row.name || "").trim().toLowerCase()).filter(Boolean));
     const previewUrls = new Map();
     const presignPreview = async (key) => {
       if (!key || !isStorageConfigured()) return null;
@@ -209,7 +214,7 @@ export async function GET(request) {
     };
 
     // P29: expose the slim raw object under the same `raw_json` key the mapper reads.
-    const ads = await Promise.all(visibleRows.map((row) => ({ ...row, raw_json: slimRaw(row) })).map(async (r) => {
+    const ads = await Promise.all(scopedRows.map((row) => ({ ...row, raw_json: slimRaw(row) })).map(async (r) => {
       // P4.1 A2: no defaulted format and a real "days running" (NULL when unknown).
       const start = r.start_date ? new Date(`${String(r.start_date).slice(0, 10)}T00:00:00Z`) : null;
       const end = r.end_date ? new Date(`${String(r.end_date).slice(0, 10)}T00:00:00Z`) : null;
@@ -289,7 +294,7 @@ export async function GET(request) {
       return {
         id: r.id,
         competitor: r.competitor_name,
-        isOwn: ownNames.has(String(r.competitor_name || "").trim().toLowerCase()),
+        isOwn: rowIsOwn(r, ownNames),
         platform: r.platform,
         adArchiveId: r.ad_archive_id,
         source: r.source,
@@ -388,6 +393,7 @@ export async function GET(request) {
       // The badge counts what is actually shown (each source's latest capture).
       ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
       totalAds: shownAds.length,
+      scope,
       counts,
       status,
       statusAsOf,

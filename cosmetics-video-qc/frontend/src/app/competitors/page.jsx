@@ -104,7 +104,7 @@ export default function CompetitorIntelligencePage() {
   const [totalPosts, setTotalPosts] = useState(0);
   const [contentTypeFilter, setContentTypeFilter] = useState("all");
   // P25: All / Ours / Competitors, shared by both tabs.
-  const [brandScope, setBrandScope] = useState("all");
+  const [scope, setScope] = useState("all");
   const [ownBrandNames, setOwnBrandNames] = useState([]);
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
@@ -153,8 +153,7 @@ export default function CompetitorIntelligencePage() {
   const competitorOptions = mergeCompetitorOptions(checkOptions, adCompetitorOptions);
   const selectedCompetitorNames = selectedNames(selection, competitorOptions);
   const selectedCompetitorCount = selectedCount(selection, competitorOptions);
-  const scopedAds = ads.filter((ad) => brandScope === "all" || (brandScope === "own") === Boolean(ad.isOwn));
-  const visibleAds = filterAdsBySelection(scopedAds, selection, competitorOptions);
+  const visibleAds = filterAdsBySelection(ads, selection, competitorOptions);
   const ownNameSet = useMemo(() => new Set(ownBrandNames.map((name) => String(name || "").trim().toLowerCase())), [ownBrandNames]);
   const withOwnBadges = (options) => (options || []).map((option) => ({
     ...option,
@@ -206,8 +205,7 @@ export default function CompetitorIntelligencePage() {
       });
     }
   };
-  const scopedPosts = displayPosts.filter((post) => brandScope === "all" || (brandScope === "own") === Boolean(post.isOwn));
-  const visiblePosts = filterAdsBySelection(scopedPosts, organicSelection, organicOptions);
+  const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
   // P10: one section per competitor (A-Z, case/whitespace merged), newest first inside,
   // exactly like the Ad Intelligence groups.
   const organicGroups = useMemo(() => groupPostsByCompetitor(visiblePosts), [visiblePosts]);
@@ -312,6 +310,7 @@ export default function CompetitorIntelligencePage() {
         limit: String(limit),
         offset: String(offset),
         contentType: contentTypeFilter,
+        scope,
       });
       const res = await fetch(`/api/competitors?${params.toString()}`);
       const data = await res.json();
@@ -348,7 +347,7 @@ export default function CompetitorIntelligencePage() {
     const ticket = ++adsSeq.current;
     setAdsError(null);
     try {
-      const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}`);
+      const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}&scope=${scope}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor ads");
       if (ticket !== adsSeq.current) return;
@@ -377,7 +376,7 @@ export default function CompetitorIntelligencePage() {
   const fetchAdCounts = async () => {
     setCountsLoading(true);
     try {
-      const res = await fetch("/api/competitors/ads?platform=all&status=all&countsOnly=1");
+      const res = await fetch(`/api/competitors/ads?platform=all&status=all&countsOnly=1&scope=${scope}`);
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to count ads");
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
@@ -393,19 +392,19 @@ export default function CompetitorIntelligencePage() {
   };
   useEffect(() => {
     fetchCompetitorData(platform);
-  }, [platform, sort, pageSize, offset, contentTypeFilter]);
+  }, [platform, sort, pageSize, offset, contentTypeFilter, scope]);
 
   // P24: badge counts are fetched once on mount, whatever tab is open.
   useEffect(() => {
     fetchAdCounts();
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     if (activeTab === "ads") {
       if (!adsLoaded) setAdsLoading(true);
       fetchCompetitorAds(adPlatform, adStatus);
     }
-  }, [activeTab, adPlatform, adStatus]);
+  }, [activeTab, adPlatform, adStatus, scope]);
 
   useEffect(() => {
     const pollInterval = ["RUNNING", "QUEUED"].includes(scraperStatus.status) ? 4000 : 12000;
@@ -419,7 +418,7 @@ export default function CompetitorIntelligencePage() {
       }
     }, pollInterval);
     return () => clearInterval(interval);
-  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, contentTypeFilter]);
+  }, [activeTab, platform, adPlatform, adStatus, scraperStatus.status, sort, pageSize, offset, contentTypeFilter, scope]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -430,7 +429,7 @@ export default function CompetitorIntelligencePage() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, contentTypeFilter]);
+  }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, contentTypeFilter, scope]);
 
   const handleRunScraper = async () => {
     setTriggering(true);
@@ -602,7 +601,7 @@ export default function CompetitorIntelligencePage() {
           <Video size={16} color={activeTab === "organic" ? "var(--accent-pink)" : "var(--text-muted)"} />
           <span>Organic Feed & Trends</span>
           <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
-            {posts.length}
+            <span data-testid="organic-count">{totalPosts}</span>
           </span>
         </button>
 
@@ -738,7 +737,7 @@ export default function CompetitorIntelligencePage() {
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
             <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -1021,7 +1020,7 @@ export default function CompetitorIntelligencePage() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
               <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
               {["all", "meta", "tiktok", "google"].map(p => (

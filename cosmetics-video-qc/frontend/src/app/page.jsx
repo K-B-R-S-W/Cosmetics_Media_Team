@@ -9,8 +9,56 @@ import {
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
 import LeaderboardCard from "./components/LeaderboardCard";
+import { formatCompact } from "@/lib/leaderboard";
 import GrowthTracker from "./components/GrowthTracker";
 import { verdictDisplay, verdictTone } from "@/lib/reportMapping";
+
+function median(values) {
+  const clean = (values || []).filter((value) => Number.isFinite(Number(value))).map(Number).sort((a, b) => a - b);
+  if (!clean.length) return null;
+  const mid = Math.floor(clean.length / 2);
+  return clean.length % 2 ? clean[mid] : (clean[mid - 1] + clean[mid]) / 2;
+}
+
+function WhereWeStand({ rows = [] }) {
+  const own = (rows || []).find((row) => row.isOwn);
+  if (!own) {
+    return (
+      <div data-testid="where-we-stand-empty" style={{ marginTop: "16px", padding: "16px", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
+        <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Add our brands in Settings &gt; Our brands to see where we stand.</p>
+      </div>
+    );
+  }
+  const others = (rows || []).filter((row) => !row.isOwn);
+  const rank = rows.findIndex((row) => row.isOwn) + 1;
+  const medianPosts = median(others.map((row) => row.postsPerWeek));
+  const medianEngagement = median(others.map((row) => row.engagementPerView));
+  const gap = (ours, theirs, suffix) => (ours === null || ours === undefined || theirs === null || theirs === undefined
+    ? "--"
+    : `${ours >= theirs ? "+" : ""}${(ours - theirs).toFixed(suffix === "%" ? 4 : 1)}${suffix}`);
+  const top = (own.topReels || []).slice(0, 3);
+  return (
+    <div data-testid="where-we-stand" style={{ marginTop: "16px", padding: "14px", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px solid var(--border-subtle)" }}>
+      <p style={{ fontSize: "11px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-secondary)", marginBottom: "10px" }}>Where we stand</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "12px", fontSize: "12px" }}>
+        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Rank by followers</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>#{rank}</strong></div>
+        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Posts / week vs median</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap(own.postsPerWeek, medianPosts, "")}</strong></div>
+        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Engagement / view vs median</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap((own.engagementPerView ?? 0) * 100, (medianEngagement ?? 0) * 100, "%").replace(/(\\.\\d{2})\\d+%/, "$1%")}</strong></div>
+      </div>
+      {top.length > 0 && (
+        <div style={{ marginTop: "10px" }} data-testid="where-we-stand-top-posts">
+          <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Top posts (30 days)</p>
+          {top.map((post) => (
+            <a key={post.url} href={post.url} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", gap: "10px", fontSize: "11px", color: "var(--text-secondary)", padding: "3px 0" }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.caption || "Post"}</span>
+              <span style={{ color: "#fff", whiteSpace: "nowrap" }}>{formatCompact(post.views)} views</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
@@ -133,7 +181,7 @@ export default function DashboardPage() {
                 <BarChart4 size={18} color="var(--accent-cyan)" />
                 <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Forecast Calibration</h3>
               </div>
-              <button
+              {data.calibrationMape !== "--" && <button
                 onClick={() => setShowDiagnosticModal(true)}
                 style={{
                   fontSize: "11px", fontWeight: "700", color: "var(--accent-cyan)",
@@ -142,7 +190,7 @@ export default function DashboardPage() {
                 }}
               >
                 <Eye size={12} /> 5-Way Breakdown
-              </button>
+              </button>}
             </div>
 
             <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
@@ -151,7 +199,10 @@ export default function DashboardPage() {
 
             {data.calibrationMape === "--" ? (
               // P13: no actuals yet, so the dead box is replaced by real post growth.
-              <GrowthTracker meta={{ asOf: data.asOf }} onOpenDiagnostics={() => setShowDiagnosticModal(true)} />
+              <>
+                <WhereWeStand rows={data.leaderboard?.rows || []} />
+                <GrowthTracker meta={{ asOf: data.asOf }} onOpenDiagnostics={() => setShowDiagnosticModal(true)} />
+              </>
             ) : (
               <div style={{
                 marginTop: "20px", padding: "22px 20px", textAlign: "center", borderRadius: "10px",
