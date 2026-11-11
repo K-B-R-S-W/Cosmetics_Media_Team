@@ -159,7 +159,7 @@ def test_a_run_claims_then_snapshots_only_what_it_fetched(monkeypatch):
     assert counter_updates == [{"views": 1_000_000, "likes": 5, "saves": 2}]
     snapshot = db.inserted[post_metrics.SNAPSHOT_TABLE][0]
     assert snapshot["source"] == "manual_refresh"
-    assert snapshot["scraper_run_id"] == "run-1"
+    assert snapshot["scraper_run_id"] is None  # P26: a non-UUID run id is stored as NULL
     assert snapshot["source_actor"] == "clockworks/tiktok-scraper"
 
 def test_a_run_that_cannot_claim_does_nothing():

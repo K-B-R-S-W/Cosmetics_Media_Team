@@ -32,13 +32,18 @@ def _clean_env(monkeypatch):
     clear_provider_settings_cache()
 
 
-def test_a_missing_key_names_the_video_variable():
+def test_a_missing_key_names_the_video_variable(monkeypatch):
+    for name in (*OLD_NAMES, "GEMINI_API_KEY_VIDEO"):
+        monkeypatch.delenv(name, raising=False)
+    clear_provider_settings_cache()
+    GEMINI_KEY.reload_key()
     with _no_db():
         with pytest.raises(MissingProviderKeyError) as excinfo:
             GEMINI_KEY.get_key()
     message = str(excinfo.value)
     assert "GEMINI_API_KEY_VIDEO" in message
     assert "Settings > API Keys" in message
+    GEMINI_KEY.reload_key()
 
 
 def test_the_old_names_are_never_read_as_a_fallback(monkeypatch):

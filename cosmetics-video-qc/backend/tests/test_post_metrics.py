@@ -115,7 +115,7 @@ def test_the_snapshot_keeps_nulls_and_labelled_source():
     assert row["likes"] == 5
     assert row["views"] is None
     assert row["source"] == "scan"
-    assert row["scraper_run_id"] == "run-1"
+    assert row["scraper_run_id"] is None  # P26: a non-UUID run id is stored as NULL
 
 
 # ------------------------------------------------------------ ingest hooking ---
@@ -142,7 +142,7 @@ def test_ingest_writes_one_snapshot_per_post_per_run():
     assert len(rows) == 1
     assert rows[0]["post_id"] == "post-1"
     assert rows[0]["likes"] == 100
-    assert rows[0]["scraper_run_id"] == "run-1"
+    assert rows[0]["scraper_run_id"] is None  # P26: run-1 is not a UUID; the column stores NULL
 
 
 def test_a_new_post_gets_its_first_snapshot():
