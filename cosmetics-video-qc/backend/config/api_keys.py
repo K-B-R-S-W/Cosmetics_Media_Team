@@ -79,6 +79,9 @@ class ProviderKey:
 # The one key every video-analysis stage uses (video, embeddings, OCR, transcription).
 GEMINI_KEY = ProviderKey("GEMINI_API_KEY_VIDEO")
 
+# Temporary test provider (V1 Part 3). Read only when LLM_PROVIDER=openai_compat.
+COMMANDCODE_KEY = ProviderKey("COMMANDCODE_API_KEY")
+
 # Backwards-compatible name for callers that cannot be edited right now
 # (the frozen eval/ harness and scripts/smoke_gemini.py). It is ONE key: they only
 # call get_key() and read len(keys), so the single-key object serves them as is.

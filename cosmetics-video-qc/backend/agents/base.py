@@ -432,6 +432,53 @@ def _sleep(seconds: float, timing_out: dict | None = None) -> None:
     time.sleep(seconds)
 
 
+def _call_openai_compat(
+    prompt: str,
+    images: list | None,
+    model_name: str,
+    usage_out: dict | None,
+    timing_out: dict | None,
+    timeout_ms: int | None,
+) -> dict:
+    """Temporary test-provider branch. The Google path below is unchanged."""
+    from agents.openai_compat import ProviderHTTPError, chat_completion
+
+    if timing_out is not None:
+        timing_out.setdefault("lock_wait_sec", 0.0)
+        timing_out.setdefault("attempts", 1)
+    started = time.perf_counter()
+    with _GEMINI_LOCK:
+        try:
+            text = chat_completion(
+                prompt,
+                images=images,
+                model_name=model_name,
+                timeout_ms=timeout_ms or GEMINI_HTTP_TIMEOUT_MS,
+            )
+        except ProviderHTTPError as exc:
+            if exc.status_code in (401, 402, 403, 429):
+                raise QuotaExhausted(model_name, exc.status_code) from exc
+            raise GeminiResponseError(
+                f"Test provider request failed: HTTP {exc.status_code}"
+            ) from exc
+        except Exception as exc:
+            raise GeminiResponseError(
+                f"Test provider request failed: {type(exc).__name__}"
+            ) from exc
+    if timing_out is not None:
+        timing_out["api_sec"] = round(timing_out.get("api_sec", 0.0) + time.perf_counter() - started, 3)
+    if usage_out is not None:
+        # The adapter returns text only; do not invent token counts.
+        usage_out.setdefault("input_tokens", 0)
+        usage_out.setdefault("output_tokens", 0)
+        usage_out.setdefault("thinking_tokens", 0)
+        usage_out.setdefault("total_tokens", 0)
+    try:
+        return json.loads(_strip_json_fence(text))
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise GeminiResponseError("Test provider returned unparseable JSON") from exc
+
+
 def call_gemini(
     prompt: str,
     images: list | None = None,
@@ -464,6 +511,13 @@ def call_gemini(
     if _prompt_sink is not None:
         # P3.3 B2 (A8): record the prompt text actually sent (hash only, later).
         _prompt_sink(prompt)
+    from config.llm_provider import is_openai_compat
+    if is_openai_compat():
+        if video is not None:
+            logger.warning("Test provider active: whole-video input ignored; keyframes only")
+        return _call_openai_compat(
+            prompt, images, model_name, usage_out, timing_out, timeout_ms,
+        )
     has_quota_error = False
     has_json_error = False
     schema = response_schema

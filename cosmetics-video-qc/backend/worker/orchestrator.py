@@ -35,6 +35,7 @@ from agents.prediction import generate_prediction_narrative
 from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
 from config.qc_switch import ai_findings_state
+from config.llm_provider import is_openai_compat
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from music.detector import extract_full_audio
@@ -56,6 +57,7 @@ from preprocessor.ocr_facts import FAILURE_WARNING as OCR_FAILURE_WARNING
 from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import run_qc_checks
+from preprocessor.transcribe import AUDIO_UNSUPPORTED_MESSAGE, TranscriptionUnavailable
 from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
@@ -849,6 +851,18 @@ class AnalysisOrchestrator:
         The upload happens before the first vision stage so every Gemini review
         (classification, events, visual, brand, narrative) sees the whole video.
         """
+        if is_openai_compat():
+            # Temporary test provider: never touch the Files API. The existing
+            # keyframe fallback then runs for every stage.
+            ctx.video_ref = None
+            artifacts.setdefault("warnings", []).append({
+                "agent": "vision",
+                "stage": "video_upload",
+                "warning_type": "test_provider_keyframes_only",
+                "message": "Test provider active: whole-video analysis skipped, keyframe fallback used.",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            return
         upload_started = time.perf_counter()
         try:
             ctx.video_ref = upload_video(ctx.video_path)
@@ -927,6 +941,15 @@ class AnalysisOrchestrator:
             from preprocessor.transcribe import transcribe
             if Path(audio_path).exists():
                 transcript_data = transcribe(audio_path)
+        except TranscriptionUnavailable:
+            artifacts.setdefault("warnings", []).append({
+                "agent": "transcribe",
+                "stage": "speech_music",
+                "warning_type": "transcription_skipped_provider_unsupported",
+                "message": AUDIO_UNSUPPORTED_MESSAGE,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            logger.warning("Transcription skipped: test provider does not accept audio")
         except Exception as e:
             logger.warning("Transcription skipped or failed: %s", e)
 
