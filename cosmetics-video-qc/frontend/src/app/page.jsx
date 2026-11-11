@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { 
   Film, AlertTriangle, Users, 
   CheckCircle2, ArrowUpRight, Clock, BarChart4, Inbox, FileText, Check, XCircle,
-  Sliders, Eye, Info
+  Sliders, Eye, Info, Target, TrendingUp
 } from "lucide-react";
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
@@ -35,15 +35,15 @@ function WhereWeStand({ rows = [] }) {
   const medianEngagement = median(others.map((row) => row.engagementPerView));
   const gap = (ours, theirs, suffix) => (ours === null || ours === undefined || theirs === null || theirs === undefined
     ? "--"
-    : `${ours >= theirs ? "+" : ""}${(ours - theirs).toFixed(suffix === "%" ? 4 : 1)}${suffix}`);
+    : `${ours >= theirs ? "+" : ""}${(ours - theirs).toFixed(suffix === "%" ? 2 : 1)}${suffix}`);
   const top = (own.topReels || []).slice(0, 3);
   return (
     <div data-testid="where-we-stand" style={{ marginTop: "16px", padding: "14px", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px solid var(--border-subtle)" }}>
       <p style={{ fontSize: "11px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-secondary)", marginBottom: "10px" }}>Where we stand</p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: "12px", fontSize: "12px" }}>
         <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Rank by followers</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>#{rank}</strong></div>
-        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Posts / week vs median</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap(own.postsPerWeek, medianPosts, "")}</strong></div>
-        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Engagement / view vs median</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap((own.engagementPerView ?? 0) * 100, (medianEngagement ?? 0) * 100, "%").replace(/(\\.\\d{2})\\d+%/, "$1%")}</strong></div>
+        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Posts/week gap</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap(own.postsPerWeek, medianPosts, "")}</strong></div>
+        <div><span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Engagement/view gap</span><strong style={{ display: "block", color: "#fff", fontSize: "16px" }}>{gap((own.engagementPerView ?? 0) * 100, (medianEngagement ?? 0) * 100, "%")}</strong></div>
       </div>
       {top.length > 0 && (
         <div style={{ marginTop: "10px" }} data-testid="where-we-stand-top-posts">
@@ -98,8 +98,8 @@ export default function DashboardPage() {
   const stats = [
     { 
       label: "VIDEOS ANALYZED", 
-      val: data.videosAnalyzed.toString(), 
-      sub: data.videosAnalyzed === 0 ? "No uploads yet" : `${data.videosAnalyzed} reels processed`, 
+      val: String(data.videosAnalyzed ?? 0), 
+      sub: (data.videosAnalyzed ?? 0) === 0 ? "No uploads yet" : `${data.videosAnalyzed} reels processed`, 
       icon: Film, 
       color: "var(--accent-pink)" 
     },
@@ -127,6 +127,8 @@ export default function DashboardPage() {
     },
   ];
 
+  const hasCalibration = Boolean(data.calibrationMape) && data.calibrationMape !== "--";
+
   return (
     <div>
       {/* Header */}
@@ -152,7 +154,7 @@ export default function DashboardPage() {
       </div>
 
       {/* KPI Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "32px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "16px", marginBottom: "32px" }}>
         {stats.map(s => {
           const Icon = s.icon;
           return (
@@ -169,65 +171,108 @@ export default function DashboardPage() {
       </div>
 
       {/* Grid: Talent Leaderboard & Prediction Calibration */}
-      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "24px", marginBottom: "32px" }}>
+      <div className="dashboard-split" style={{ marginBottom: "32px" }}>
         {/* P13: the talent board ranks ACCOUNTS, built from public post counts. */}
         <LeaderboardCard leaderboard={data.leaderboard} asOf={data.asOf} />
 
         {/* Prediction Calibration Accuracy + Post Growth */}
-        <div className="glass-panel" style={{ padding: "24px", display: "flex", flexDirection: "column", justifyContent: "space-between" }} data-testid="forecast-card">
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <BarChart4 size={18} color="var(--accent-cyan)" />
-                <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Forecast Calibration</h3>
-              </div>
-              {data.calibrationMape !== "--" && <button
-                onClick={() => setShowDiagnosticModal(true)}
-                style={{
-                  fontSize: "11px", fontWeight: "700", color: "var(--accent-cyan)",
-                  background: "rgba(6, 182, 212, 0.1)", border: "1px solid rgba(6, 182, 212, 0.2)",
-                  padding: "4px 10px", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px"
-                }}
-              >
-                <Eye size={12} /> 5-Way Breakdown
-              </button>}
-            </div>
-
-            <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-              Comparing predicted engagement ranges against real post performance across 24h, 72h, 7d, and 30d checkpoints.
-            </p>
-
-            {data.calibrationMape === "--" ? (
-              // P13: no actuals yet, so the dead box is replaced by real post growth.
-              <>
-                <WhereWeStand rows={data.leaderboard?.rows || []} />
-                <GrowthTracker meta={{ asOf: data.asOf }} onOpenDiagnostics={() => setShowDiagnosticModal(true)} />
-              </>
-            ) : (
-              <div style={{
-                marginTop: "20px", padding: "22px 20px", textAlign: "center", borderRadius: "10px",
-                background: "rgba(0,0,0,0.18)", border: "1px solid var(--border-subtle)"
+        <div
+          className="glass-panel"
+          style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px", height: "100%", minWidth: 0 }}
+          data-testid="forecast-card"
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+              <span style={{
+                width: "38px", height: "38px", borderRadius: "11px", flexShrink: 0,
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                background: "linear-gradient(135deg, rgba(6,182,212,0.20), rgba(56,189,248,0.08))",
+                border: "1px solid rgba(6,182,212,0.30)",
               }}>
-                <p style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>{data.calibrationMape} MAPE</p>
-                <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  Measured on {data.actualsCount} analyzed video{data.actualsCount === 1 ? "" : "s"} with actual views.
+                <BarChart4 size={19} color="#67e8f9" />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <h3 style={{ fontSize: "16px", fontWeight: "800", color: "#fff", lineHeight: 1.2 }}>Forecast Calibration</h3>
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
+                  Predicted reach vs real post performance
                 </p>
               </div>
-            )}
+            </div>
+            <span style={{
+              fontSize: "10px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em",
+              padding: "4px 9px", borderRadius: "999px", whiteSpace: "nowrap",
+              color: hasCalibration ? "#34d399" : "#94a3b8",
+              background: hasCalibration ? "rgba(16,185,129,0.10)" : "rgba(148,163,184,0.10)",
+              border: `1px solid ${hasCalibration ? "rgba(16,185,129,0.35)" : "var(--border-subtle)"}`,
+            }}>
+              {hasCalibration ? "Calibrated" : "Awaiting actuals"}
+            </span>
           </div>
 
-          {data.calibrationMape !== "--" && (
-            <button
-              onClick={() => setShowDiagnosticModal(true)}
-              style={{
-                marginTop: "16px", width: "100%", padding: "10px", borderRadius: "8px",
-                background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
-                color: "#fff", fontSize: "12px", fontWeight: "600", cursor: "pointer",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: "6px"
-              }}
-            >
-              <Sliders size={14} /> Open Accuracy Diagnostics
-            </button>
+          {!hasCalibration && (
+            <div data-testid="calibration-empty" style={{
+              display: "flex", alignItems: "flex-start", gap: "12px", padding: "16px",
+              borderRadius: "12px", border: "1px dashed var(--border-subtle)",
+              background: "linear-gradient(135deg, rgba(6,182,212,0.06), rgba(0,0,0,0.10))",
+            }}>
+              <Target size={20} color="#67e8f9" style={{ flexShrink: 0, marginTop: "1px" }} />
+              <div>
+                <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast accuracy unlocks with post actuals</p>
+                <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5, marginTop: "3px" }}>
+                  Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy
+                  diagnostics appear here automatically.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {hasCalibration && (
+            <div style={{
+              padding: "18px", borderRadius: "12px", textAlign: "center",
+              background: "linear-gradient(135deg, rgba(6,182,212,0.10), rgba(0,0,0,0.16))",
+              border: "1px solid rgba(6,182,212,0.22)",
+            }}>
+              <p style={{ fontSize: "10px", fontWeight: "800", letterSpacing: "0.08em", color: "#67e8f9", textTransform: "uppercase" }}>Forecast accuracy</p>
+              <p style={{ fontSize: "30px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
+                {data.calibrationMape}<span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-muted)", marginLeft: "5px" }}>MAPE</span>
+              </p>
+              <p style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "2px" }}>
+                Measured on {data.actualsCount ?? 0} analyzed video{(data.actualsCount ?? 0) === 1 ? "" : "s"} with actual views
+              </p>
+            </div>
+          )}
+
+          <WhereWeStand rows={data.leaderboard?.rows || []} />
+
+          <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "14px", marginTop: "2px" }}>
+            <GrowthTracker meta={{ asOf: data.asOf }} onOpenDiagnostics={() => setShowDiagnosticModal(true)} />
+          </div>
+
+          {hasCalibration && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                onClick={() => setShowDiagnosticModal(true)}
+                style={{
+                  flex: "1 1 180px", padding: "10px 12px", borderRadius: "9px",
+                  background: "rgba(6,182,212,0.10)", border: "1px solid rgba(6,182,212,0.30)",
+                  color: "#a5f3fc", fontSize: "12px", fontWeight: "700", cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                }}
+              >
+                <Eye size={14} /> 5-Way Breakdown
+              </button>
+              <button
+                onClick={() => setShowDiagnosticModal(true)}
+                style={{
+                  flex: "1 1 180px", padding: "10px 12px", borderRadius: "9px",
+                  background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+                  color: "#fff", fontSize: "12px", fontWeight: "700", cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                }}
+              >
+                <Sliders size={14} /> Open Accuracy Diagnostics
+              </button>
+            </div>
           )}
         </div>
       </div>

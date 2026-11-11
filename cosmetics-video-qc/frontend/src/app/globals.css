@@ -449,3 +449,20 @@ option {
     gap: 16px;
   }
 }
+
+/* P33: dashboard split collapses to one column before the cards get cramped. */
+.dashboard-split {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 24px;
+}
+@media (max-width: 1180px) {
+  .dashboard-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* P33: cards keep their natural height in the dashboard split. */
+.dashboard-split {
+  align-items: start;
+}
