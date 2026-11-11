@@ -123,7 +123,7 @@ test.describe("ad details dialog", () => {
     const errors = watchErrors(page);
     await openAdsTab(page);
     await openDialog(page, "ad-inactive");
-    await expect(page.getByRole("dialog").getByText("Stopped", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(/ended/i).first()).toBeVisible();
     await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));
   });
 });

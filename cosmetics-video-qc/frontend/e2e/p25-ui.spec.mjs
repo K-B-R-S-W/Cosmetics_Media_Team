@@ -39,7 +39,9 @@ const ADS = {
 async function mount(page, { delay = 0, organic = ORGANIC } = {}) {
   await page.route(/\/api\/competitors(\?.*)?$/, (route) => {
     if (route.request().method() !== "GET") return route.fulfill({ status: 200, body: "{}" });
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(organic) });
+    const scope = new URL(route.request().url()).searchParams.get("scope") || "all";
+    const posts = scope === "competitors" ? [] : organic.posts;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...organic, scope, posts, total: posts.length }) });
   });
   await page.route(/\/api\/competitors\/ads\?.*$/, async (route) => {
     const url = new URL(route.request().url());
