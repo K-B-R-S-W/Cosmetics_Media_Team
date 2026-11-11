@@ -80,6 +80,9 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
           >
             {mediaTypeLabel(post)}
           </span>
+          {post.isOwn && (
+            <span data-testid="own-brand-chip" style={{ fontSize: "10px", fontWeight: "800", padding: "4px 7px", borderRadius: "6px", background: "rgba(244,63,94,0.14)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+          )}
           {typeLabel && (
             <span
               data-testid="post-content-type"

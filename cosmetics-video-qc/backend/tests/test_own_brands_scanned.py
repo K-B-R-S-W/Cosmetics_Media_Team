@@ -141,3 +141,20 @@ def test_check_run_carries_the_is_own_flag_without_filtering_it():
     assert [brand["name"] for brand in brands] == ["Cosmetics.lk"]
     assert brands[0]["is_own"] is True
     assert len(brands[0]["platform_rows"]) == 2
+
+def test_only_own_scans_and_plans_only_is_own_rows(monkeypatch):
+    targets = [
+        {"platform": "instagram", "handle": "https://instagram.com/cosmetics.lk", "name": "Cosmetics.lk", "is_own": True},
+        {"platform": "tiktok", "handle": "https://tiktok.com/@spa", "name": "Spa Ceylon", "is_own": False},
+    ]
+    monkeypatch.setattr(ingest_competitor, "_active_targets", lambda: targets)
+    calls = []
+
+    def fake_ingest(platform, handle, n, **kwargs):
+        calls.append((platform, kwargs.get("allow_own")))
+        return {"added": 0, "skipped": False, "run_id": "r", "skipped_items": 0}
+
+    monkeypatch.setattr(ingest_competitor, "ingest_competitor", fake_ingest)
+    monkeypatch.setattr(ingest_competitor, "get_db", lambda: MagicMock())
+    ingest_competitor.ingest_all_active_competitors(n=20, force=True, only_own=True)
+    assert calls == [("instagram", True)]
