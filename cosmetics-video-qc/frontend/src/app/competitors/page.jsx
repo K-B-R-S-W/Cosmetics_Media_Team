@@ -1020,7 +1020,7 @@ export default function CompetitorIntelligencePage() {
                 <div style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-muted)" }}>CTA not provided</div>
               )}
               <span style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "6px", display: "block" }}>
-                Most common conversion hooks
+                Most common conversion hooks • {topCtas.length} CTA{topCtas.length === 1 ? "" : "s"}
               </span>
             </div>
 
