@@ -120,6 +120,9 @@ export default function AdRail({
           )}
         </div>
       </div>
+      <div aria-hidden="true" style={{ height: "3px", borderRadius: "999px", background: "rgba(255,255,255,0.06)", margin: "0 0 10px", overflow: "hidden" }}>
+        <div style={{ width: `${count ? Math.round(((index + 1) / count) * 100) : 0}%`, height: "100%", borderRadius: "999px", background: "rgba(244,63,94,0.65)", transition: "width 0.2s ease" }} />
+      </div>
       <div
         ref={railRef}
         tabIndex={0}

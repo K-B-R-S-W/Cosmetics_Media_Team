@@ -81,11 +81,11 @@ export default function GoogleTextAdTile({ ad, onOpen }) {
       }}>
         <Search size={11} /> {googleSourceLabel(ad)}
       </span>
-      <strong style={{ fontSize: "14px", color: "#fff", lineHeight: 1.35, overflowWrap: "anywhere" }}>
+      <strong style={{ fontSize: "14px", color: "#fff", lineHeight: 1.35, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {ad.headline || ad.adText || "Google text ad"}
       </strong>
       {ad.description && (
-        <span style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.45, overflowWrap: "anywhere" }}>
+        <span style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.45, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {ad.description}
         </span>
       )}

@@ -155,25 +155,15 @@ body {
   .post-open-short { display: inline; }
 }
 
-/* P10: a horizontal rail keeps native scrolling but shows a slim, draggable scrollbar
-   (Firefox scrollbar-width, WebKit thumb) so mouse users are not stuck with the arrows. */
+/* P10/P36: a horizontal rail scrolls with the arrow buttons, keyboard, touch swipe and
+   "Show all". The native scrollbar is hidden because it sat far below the taller cards;
+   a slim progress bar under the rail header shows the position instead. */
 .rail-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 .rail-scroll::-webkit-scrollbar {
-  height: 8px;
-}
-.rail-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 999px;
-}
-.rail-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
-  border-radius: 999px;
-}
-.rail-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.7);
+  display: none;
 }
 
 /* Nav Item */
