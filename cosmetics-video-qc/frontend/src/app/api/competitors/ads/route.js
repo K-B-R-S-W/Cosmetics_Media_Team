@@ -17,6 +17,16 @@ export const maxDuration = 60;
 /** Newest rows kept per (competitor, source) before the per-source visible rule runs. */
 const PER_SOURCE_LIMIT = 300;
 
+// P28: the list never selects raw_json/creative_urls (the details route loads them).
+const LIST_COLUMNS = [
+  "id", "competitor_name", "platform", "source", "ad_archive_id", "ad_text", "ad_format",
+  "cta_text", "publisher_platforms", "is_active", "start_date", "end_date", "ad_detail_url",
+  "landing_url", "headline", "description", "advertiser_id", "advertiser_name", "first_shown",
+  "last_shown", "surface", "regions", "youtube_video_id", "youtube_duration_seconds",
+  "image_urls", "metrics", "captured_at", "last_seen_at", "country_captured", "reach_estimate",
+  "spend_range", "budget_tier", "variations_count", "match_method",
+].join(",");
+
 /**
  * P9 STEP 1 — the snapshot rows of these ads.
  *
@@ -47,7 +57,7 @@ async function snapshotRows(supabase, rows) {
  * capture hid every Meta ad (Janet lost 5 of 5 Meta ads).
  */
 async function selectVisibleRows(supabase, applyFilters) {
-  const initial = await applyFilters(supabase.from("competitor_ads").select("*"))
+  const initial = await applyFilters(supabase.from("competitor_ads").select(LIST_COLUMNS))
     .order("last_seen_at", { ascending: false })
     .order("captured_at", { ascending: false })
     .limit(PER_SOURCE_LIMIT);
@@ -71,7 +81,7 @@ async function fillSourceGroups(supabase, applyFilters, rows) {
     const key = group.slice(split + 2);
     const [platform, source] = key.split(":");
     if (!competitorName) continue;
-    let builder = applyFilters(supabase.from("competitor_ads").select("*"))
+    let builder = applyFilters(supabase.from("competitor_ads").select(LIST_COLUMNS))
       .eq("competitor_name", competitorName)
       .eq("platform", platform);
     builder = source ? builder.eq("source", source) : builder.is("source", null);

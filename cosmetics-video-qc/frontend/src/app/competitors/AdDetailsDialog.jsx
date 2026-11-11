@@ -392,7 +392,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
               </section>
               <section data-testid="google-tile-landing" style={{ borderRadius: "12px", padding: "14px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
                 <h3 style={{ margin: "0 0 8px", fontSize: "12px", fontWeight: "800", color: "#fff" }}>Landing</h3>
-                <p style={{ margin: 0, fontSize: "12px", color: "#fff", fontWeight: "700", overflowWrap: "anywhere" }}>{ad.google?.raw?.landingDomain || "—"}</p>
+                <p style={{ margin: 0, fontSize: "12px", color: "#fff", fontWeight: "700", overflowWrap: "anywhere" }}>{ad.google?.raw?.landingDomain || (() => { try { return new URL(ad.landingUrl).host; } catch (_) { return "—"; } })()}</p>
                 {ad.landingUrl && (
                   <a href={ad.landingUrl} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: "6px", fontSize: "11px", color: "#7dd3fc", overflowWrap: "anywhere" }}>{ad.landingUrl}</a>
                 )}

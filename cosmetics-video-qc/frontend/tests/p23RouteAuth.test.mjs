@@ -30,3 +30,8 @@ test("P23 a signed-in request passes middleware for every changed route", () => 
     assert.equal(decision.type, "next", pathname);
   }
 });
+
+test("P28 the ad details route is authenticated too", () => {
+  const decision = evaluateRequest({ pathname: "/api/competitors/ads/abc-123", user: null, hasEnv: true });
+  assert.equal(decision.status, 401);
+});
