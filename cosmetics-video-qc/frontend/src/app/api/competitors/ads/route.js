@@ -135,6 +135,7 @@ export async function GET(request) {
       const statusAsOf = [...latestByGroup.values()].map((entry) => entry.capturedAt).filter(Boolean).sort().pop() || null;
       return NextResponse.json({
         countsOnly: true,
+        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
         totalAds: counts.total,
         counts,
         status: "all",
@@ -147,6 +148,8 @@ export async function GET(request) {
       });
     }
 
+    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
+    const ownNames = new Set((ownRows || []).map((row) => String(row.name || "").trim().toLowerCase()).filter(Boolean));
     const previewUrls = new Map();
     const presignPreview = async (key) => {
       if (!key || !isStorageConfigured()) return null;
@@ -241,6 +244,7 @@ export async function GET(request) {
       return {
         id: r.id,
         competitor: r.competitor_name,
+        isOwn: ownNames.has(String(r.competitor_name || "").trim().toLowerCase()),
         platform: r.platform,
         adArchiveId: r.ad_archive_id,
         source: r.source,
@@ -337,6 +341,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       // The badge counts what is actually shown (each source's latest capture).
+      ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
       totalAds: shownAds.length,
       counts,
       status,

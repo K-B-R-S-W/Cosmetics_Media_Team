@@ -444,7 +444,7 @@ def run_tiktok_ads_step(db) -> dict:
         lines.append("SilentFlow: skipped (TIKTOK_ADS_IN_CHECK is off)")
     try:
         if adyntel_tiktok.enabled():
-            adyntel = adyntel_tiktok.run(db)
+            adyntel = adyntel_tiktok.run(db=db)
         else:
             adyntel = {"source": "Adyntel", "skipped": "ADYNTEL_ENABLED is not 1 or a credential is missing",
                        "credits": 0, "resolved": 0, "not_resolved": 0, "matched": 0}

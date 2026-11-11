@@ -1143,7 +1143,7 @@ def fetch_competitor_posts(
     return _filter_by_date_range(results, from_date, to_date)
 
 
-def meta_ads_input(page_url: str | None, page_id: str | None, n: int, country: str | None) -> dict:
+def meta_ads_input(page_url: str | None, page_id: str | None, n: int, country: str | None, active_status: str = "active") -> dict:
     """The Meta Ad Library input for ONE verified page (never a keyword search).
 
     Verified against apify/facebook-ads-scraper on 2026-11-04: the actor takes
@@ -1156,7 +1156,7 @@ def meta_ads_input(page_url: str | None, page_id: str | None, n: int, country: s
     if page_id:
         library_url = (
             "https://www.facebook.com/ads/library/"
-            f"?active_status=active&ad_type=all&country={clean_country or 'ALL'}"
+            f"?active_status={active_status}&ad_type=all&country={clean_country or 'ALL'}"
             f"&search_type=page&view_all_page_id={page_id}"
         )
         start_urls = [{"url": library_url}]
@@ -1167,7 +1167,7 @@ def meta_ads_input(page_url: str | None, page_id: str | None, n: int, country: s
     return {
         "startUrls": start_urls,
         "resultsLimit": n,
-        "activeStatus": "active",
+        "activeStatus": active_status,
     }
 
 
@@ -1195,6 +1195,7 @@ def fetch_competitor_ads(
     page_id: str | None = None,
     page_url: str | None = None,
     country: str | None = None,
+    active_status: str = "active",
     run_meta: dict | None = None,
 ) -> list[dict]:
     """Fetches competitor ads from the Meta Ad Library or the TikTok Ad Library.
@@ -1208,7 +1209,7 @@ def fetch_competitor_ads(
         raise ValueError(f"No Apify Actor configured for ad workload: {workload}")
 
     if workload == "meta_ads":
-        run_input = meta_ads_input(page_url, page_id, n, country)
+        run_input = meta_ads_input(page_url, page_id, n, country, active_status)
     else:
         run_input = tiktok_ads_input(account, n, country)
 

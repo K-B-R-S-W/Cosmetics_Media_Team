@@ -16,6 +16,7 @@ import {
   formatDuration,
   googleFootnote,
   googleFormatLabel,
+  googleDaysShown,
   googleKeyFacts,
   googleSourceLabel,
   googleStatusLabel,
@@ -204,6 +205,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
         aria-labelledby="ad-details-title"
         tabIndex={-1}
         className="ad-dialog-panel"
+        style={{ maxWidth: "calc(100vw - 16px)", minWidth: 0, overflowX: "hidden" }}
       >
         <div className="ad-dialog-header" style={{
           padding: "14px 18px 12px", borderBottom: "1px solid var(--border-subtle)",
@@ -297,7 +299,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
           </div>
         </div>
 
-        <div className="ad-dialog-body">
+        <div className="ad-dialog-body" style={{ overflowX: "hidden", minWidth: 0, overflowWrap: "anywhere" }}>
           {isGoogle && (ad.surface === "search" || !preview.posterUrl) ? (
             <div style={{
               padding: "18px", marginBottom: "14px", borderRadius: "12px",
@@ -306,8 +308,13 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             }}>
               <span style={pillStyle}>{googleSourceLabel(ad)}</span>
               <h3 style={{ fontSize: "17px", fontWeight: "800", color: "#fff", margin: "10px 0 6px" }}>
-                {ad.headline || ad.adText || "Google ad"}
+                {isGoogle ? "Google Search ad" : (ad.headline || ad.adText || "Ad")}
               </h3>
+              {isGoogle && (ad.advertiserName || ad.google?.raw?.advertiserName) && (
+                <p style={{ fontSize: "12px", color: "var(--text-muted)", margin: "0 0 6px" }}>
+                  {ad.advertiserName || ad.google?.raw?.advertiserName}
+                </p>
+              )}
               {ad.description && (
                 <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, margin: 0 }}>
                   {ad.description}
@@ -354,6 +361,24 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
             />
           )}
 
+          {isGoogle && (
+            <section data-testid="google-timeline" style={{ borderRadius: "12px", marginBottom: "12px", padding: "14px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "8px", flexWrap: "wrap" }}>
+                <h3 style={{ margin: 0, fontSize: "13px", fontWeight: "800", color: "#fff" }}>Timeline</h3>
+                <span style={{ fontSize: "10px", fontWeight: "800", padding: "3px 8px", borderRadius: "999px", background: ad.isActive ? "rgba(16,185,129,0.14)" : "rgba(148,163,184,0.14)", color: ad.isActive ? "#34d399" : "var(--text-muted)" }}>
+                  {ad.isActive ? "Active" : "Not active"}
+                </span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-secondary)", marginBottom: "6px", gap: "8px", flexWrap: "wrap" }}>
+                <span>First shown: <strong style={{ color: "#fff" }}>{googleDaysShown(ad) === null ? "—" : (ad.firstShown || "—")}</strong></span>
+                <span>Last shown: <strong style={{ color: "#fff" }}>{ad.lastShown || "—"}</strong></span>
+                <span>Days shown: <strong style={{ color: "#fff" }}>{googleDaysShown(ad) ?? "—"}</strong></span>
+              </div>
+              <div style={{ height: "8px", borderRadius: "999px", background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${Math.min(100, Math.max(6, Math.round(((googleDaysShown(ad) || 1) / 365) * 100)))}%`, background: "#38bdf8", borderRadius: "999px" }} />
+              </div>
+            </section>
+          )}
           {isGoogle && googleTiles.length > 0 && (
             <section
               data-testid="google-key-facts"

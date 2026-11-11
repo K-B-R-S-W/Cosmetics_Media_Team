@@ -202,6 +202,8 @@ export async function GET(request) {
     // P24: sort keys only, then the full card columns for this page. The independent
     // count queries above already run in the same Promise.all.
     const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
+    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
+    const ownNames = new Set((ownRows || []).map((row) => String(row.name || "").trim().toLowerCase()).filter(Boolean));
     const visibleRows = filterByContentType(allRows, contentType);
     const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
     const rows = await postsByIds(supabase, page.rows.map((row) => row.id));
@@ -273,6 +275,7 @@ export async function GET(request) {
         results: scanResultsOf(scanRow),
       },
       // P19: the true total for the platform tab and the slice that was returned.
+      ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
       total: page.total,
       offset: page.offset,
       limit: page.limit,

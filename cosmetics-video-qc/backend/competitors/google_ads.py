@@ -124,10 +124,10 @@ def _image_urls(item: dict) -> list[str]:
     return urls
 
 
-def _targets(db, competitor_ids: list[str] | None = None) -> list[dict]:
+def _targets(db, competitor_ids: list[str] | None = None, *, only_own: bool = False, domain_filter: str | None = None) -> list[dict]:
     rows = (
         db.table("competitors")
-        .select("id,name,website_domain,alternate_domains,is_active")
+        .select("id,name,website_domain,alternate_domains,is_active,is_own")
         .execute()
         .data
         or []
@@ -138,6 +138,9 @@ def _targets(db, competitor_ids: list[str] | None = None) -> list[dict]:
         if row.get("is_active") is False:
             continue
         if selected and str(row.get("id")) not in selected:
+            continue
+        # P26: own-brand-only and single-domain plans.
+        if only_own and row.get("is_own") is not True:
             continue
         name = str(row.get("name") or "").strip()
         if not name:
@@ -153,7 +156,11 @@ def _targets(db, competitor_ids: list[str] | None = None) -> list[dict]:
     for target in grouped.values():
         if target["primary"] and target["primary"] not in target["domains"]:
             target["domains"].insert(0, target["primary"])
-    return [target for target in grouped.values() if target["domains"]]
+    wanted = _domain(domain_filter) if domain_filter else ""
+    return [
+        target for target in grouped.values()
+        if target["domains"] and (not wanted or wanted in target["domains"])
+    ]
 
 
 def _last_successful_run(db):
@@ -328,7 +335,7 @@ def status_line(result: dict) -> str:
     )
 
 
-def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False) -> dict:
+def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = False, only_own: bool = False, domain_filter: str | None = None) -> dict:
     db = db or get_db()
     if not force and not enabled():
         return {
@@ -352,7 +359,7 @@ def sweep(db=None, *, competitor_ids: list[str] | None = None, force: bool = Fal
     budget = budget_usd()
     max_ads = max_ads_per_advertiser()
     all_targets = _targets(db)
-    targets = _targets(db, competitor_ids)
+    targets = _targets(db, competitor_ids, only_own=only_own, domain_filter=domain_filter)
     shown_after, shown_before = _window(db)
     client = _client()
     spent = 0.0
@@ -513,13 +520,23 @@ def main(argv=None) -> int:
     parser.add_argument("--force", action="store_true", help="run even when GOOGLE_ADS_ENABLED is off")
     parser.add_argument("--budget", type=float, default=None, help="override GOOGLE_ADS_BUDGET_USD for this run")
     parser.add_argument("--competitor", action="append", default=[], help="limit to one competitor id (repeatable)")
+    parser.add_argument("--only-own", action="store_true", help="capture only is_own brands (Settings > Our brands)")
+    parser.add_argument("--domain", default="", help="capture one website domain only (e.g. cosmetics.lk)")
+    parser.add_argument("--plan", action="store_true", help="print targets and the estimated cost, then exit")
     args = parser.parse_args(argv)
-    if not args.sweep:
-        parser.print_help()
-        return 1
+    if args.plan or not args.sweep:
+        targets = _targets(get_db(), only_own=args.only_own, domain_filter=args.domain or None)
+        estimate = round(len(targets) * (max_ads_per_advertiser() * PRICE_PER_AD + VIDEO_ROW_PRICE), 4)
+        print(json.dumps({
+            "targets": [{"name": target["name"], "domains": target["domains"]} for target in targets],
+            "max_ads_per_target": max_ads_per_advertiser(),
+            "estimated_usd": estimate,
+            "budget_usd": budget_usd(),
+        }, indent=1))
+        return 0
     if args.budget is not None:
         os.environ["GOOGLE_ADS_BUDGET_USD"] = str(args.budget)
-    result = sweep(competitor_ids=args.competitor or None, force=args.force)
+    result = sweep(competitor_ids=args.competitor or None, force=args.force, only_own=args.only_own, domain_filter=args.domain or None)
     print(json.dumps(result, ensure_ascii=False, default=str))
     return 0 if not result.get("error") else 1
 

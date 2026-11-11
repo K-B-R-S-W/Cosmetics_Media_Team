@@ -19,6 +19,8 @@ import { Film, ImageOff, Play } from "lucide-react";
 export default function AdMediaTile({ ad, onOpen, height = 180 }) {
   const preview = ad.preview || { kind: "none", posterUrl: null, imageUrls: [], videoUrls: [] };
   const [failed, setFailed] = useState(false);
+  // P25: keep the whole creative visible; clamp its natural ratio to 4:5..16:9.
+  const [ratio, setRatio] = useState("16 / 10");
   const showImage = Boolean(preview.posterUrl) && !failed && preview.kind !== "none";
   const isVideo = preview.kind === "video" || (preview.videoUrls || []).length > 0;
 
@@ -52,8 +54,9 @@ export default function AdMediaTile({ ad, onOpen, height = 180 }) {
         background: "rgba(0,0,0,0.4)",
         cursor: "pointer",
         position: "relative",
-        aspectRatio: "16 / 10",
+        aspectRatio: ratio,
         maxHeight: `${height}px`,
+        background: "#0b0b0d",
       }}
     >
       {showImage ? (
@@ -61,7 +64,13 @@ export default function AdMediaTile({ ad, onOpen, height = 180 }) {
           src={preview.posterUrl}
           alt={isVideo ? "Video preview" : "Ad creative"}
           onError={() => setFailed(true)}
-          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (!naturalWidth || !naturalHeight) return;
+            const value = Math.min(16 / 9, Math.max(4 / 5, naturalWidth / naturalHeight));
+            setRatio(String(value));
+          }}
+          style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
         />
       ) : (
         <div

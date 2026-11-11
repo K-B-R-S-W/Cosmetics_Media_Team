@@ -757,6 +757,7 @@ def ingest_all_active_competitors(
     include_ads: bool = False,
     worker_id: str | None = None,
     batch_run_id: str | None = None,
+    only_own: bool = False,
 ) -> dict:
     """Scrape every active target once.
 
@@ -780,6 +781,9 @@ def ingest_all_active_competitors(
         }).execute()
     try:
         targets = _active_targets()
+        if only_own:
+            # P25: only our brands (Settings > Our brands) are scanned.
+            targets = [target for target in targets if target.get("is_own")]
     except Exception as exc:
         error_msg = f"active target load failed: {type(exc).__name__}"
         db.table("scraper_runs").update({
@@ -907,11 +911,15 @@ def build_scrape_plan(
     n: int = 30,
     all_active: bool = False,
     include_ads: bool = False,
+    only_own: bool = False,
 ) -> list[dict]:
     """Describe what a live ingest would scrape. Calls no Apify actor and writes nothing."""
     targets = _active_targets() if all_active else _without_own_accounts(
         [{"platform": platform, "handle": account, "name": account}]
     )
+    if only_own:
+        # P25: only our brands (Settings > Our brands) are planned/scanned.
+        targets = [target for target in targets if target.get("is_own")]
 
 
     plan = []
@@ -1063,6 +1071,7 @@ def main():
     parser.add_argument("--allow-own", action="store_true", help="Scan an explicit is_own brand (Settings > Our brands)")
     parser.add_argument("--ads", action="store_true", help="Scrape competitor active ad creative and library disclosures")
     parser.add_argument("--all", action="store_true", help="Scrape every active competitor from the competitors table")
+    parser.add_argument("--only-own", action="store_true", help="With --all, scan only is_own rows (Settings > Our brands)")
     parser.add_argument(
         "--run-id",
         default="",
@@ -1079,11 +1088,16 @@ def main():
         print(json.dumps(run_scraper_run(args.run_id), default=str))
         return
 
-    if args.all:
-        if args.dry_run:
-            print_scrape_plan(build_scrape_plan(n=args.n, all_active=True, include_ads=args.ads))
-            return
-        result = ingest_all_active_competitors(args.n, force=args.force, include_ads=args.ads)
+    if args.all or args.only_own:
+        if args.dry_run or args.only_own:
+            print_scrape_plan(build_scrape_plan(
+                n=args.n, all_active=True, include_ads=args.ads, only_own=args.only_own,
+            ))
+            if args.dry_run:
+                return
+        result = ingest_all_active_competitors(
+            args.n, force=args.force, include_ads=args.ads, only_own=args.only_own,
+        )
         print(f"[OK] Done - {result['posts_added']} posts & {result['ads_added']} ads across {result['accounts']} accounts "
               f"({result['skipped']} skipped, {len(result['errors'])} errors)")
         return

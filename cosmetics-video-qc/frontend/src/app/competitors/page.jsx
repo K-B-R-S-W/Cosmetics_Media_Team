@@ -102,6 +102,9 @@ export default function CompetitorIntelligencePage() {
   const [offset, setOffset] = useState(0);
   const [totalPosts, setTotalPosts] = useState(0);
   const [contentTypeFilter, setContentTypeFilter] = useState("all");
+  // P25: All / Ours / Competitors, shared by both tabs.
+  const [brandScope, setBrandScope] = useState("all");
+  const [ownBrandNames, setOwnBrandNames] = useState([]);
   const [ads, setAds] = useState([]);
   const [message, setMessage] = useState(null);
   const [totalAds, setTotalAds] = useState(0);
@@ -147,7 +150,13 @@ export default function CompetitorIntelligencePage() {
   const competitorOptions = mergeCompetitorOptions(checkOptions, adCompetitorOptions);
   const selectedCompetitorNames = selectedNames(selection, competitorOptions);
   const selectedCompetitorCount = selectedCount(selection, competitorOptions);
-  const visibleAds = filterAdsBySelection(ads, selection, competitorOptions);
+  const scopedAds = ads.filter((ad) => brandScope === "all" || (brandScope === "own") === Boolean(ad.isOwn));
+  const visibleAds = filterAdsBySelection(scopedAds, selection, competitorOptions);
+  const ownNameSet = useMemo(() => new Set(ownBrandNames.map((name) => String(name || "").trim().toLowerCase())), [ownBrandNames]);
+  const withOwnBadges = (options) => (options || []).map((option) => ({
+    ...option,
+    own: ownNameSet.has(String(option.name || option.id || "").trim().toLowerCase()),
+  }));
   const adGroups = groupAdsByCompetitor(visibleAds);
   // P6: the organic feed has its own picker and shows only the brands it selects.
   const displayPosts = useMemo(() => (posts || []).map((post) => mapPostForDisplay(post)), [posts]);
@@ -194,7 +203,8 @@ export default function CompetitorIntelligencePage() {
       });
     }
   };
-  const visiblePosts = filterAdsBySelection(displayPosts, organicSelection, organicOptions);
+  const scopedPosts = displayPosts.filter((post) => brandScope === "all" || (brandScope === "own") === Boolean(post.isOwn));
+  const visiblePosts = filterAdsBySelection(scopedPosts, organicSelection, organicOptions);
   // P10: one section per competitor (A-Z, case/whitespace merged), newest first inside,
   // exactly like the Ad Intelligence groups.
   const organicGroups = useMemo(() => groupPostsByCompetitor(visiblePosts), [visiblePosts]);
@@ -282,6 +292,7 @@ export default function CompetitorIntelligencePage() {
       setPlatformCounts(data.platformCounts || {});
       setPlatformRows(data.platformRows || {});
       setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
+      setOwnBrandNames(data.ownBrands || []);
       setPosts(data.posts || []);
       // P19: the real count is the platform total, not the number of loaded rows.
       setTotalPosts(Number.isFinite(data.total) ? data.total : (data.posts || []).length);
@@ -308,6 +319,7 @@ export default function CompetitorIntelligencePage() {
       setAds(data.ads || []);
       setTotalAds(data.totalAds || 0);
       setAdPlatforms(data.platforms || []);
+      if (Array.isArray(data.ownBrands)) setOwnBrandNames(data.ownBrands);
       // P11: the tab numbers and the stat card come from one authoritative count.
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
       setAdAsOf(data.statusAsOf || null);
@@ -333,6 +345,7 @@ export default function CompetitorIntelligencePage() {
       setAdCounts(data.counts || { active: 0, inactive: 0, total: 0 });
       setTotalAds(data.totalAds || 0);
       setAdPlatforms(data.platforms || []);
+      if (Array.isArray(data.ownBrands)) setOwnBrandNames(data.ownBrands);
       setAdAsOf(data.statusAsOf || null);
     } catch (_) {
       // The tab itself will surface a full error with Retry.
@@ -536,7 +549,7 @@ export default function CompetitorIntelligencePage() {
       )}
 
       {/* Main Tab Switcher */}
-      <div style={{ display: "flex", gap: "8px", marginBottom: "24px", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "24px", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "12px" }}>
         <button
           onClick={() => setActiveTab("organic")}
           style={{
@@ -685,6 +698,11 @@ export default function CompetitorIntelligencePage() {
 
           {/* Feed Filters */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
+            <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
+                {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                ))}
+              </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {["all", "instagram", "tiktok", "youtube", "facebook"].map((p) => {
                 const count = p === "all"
@@ -807,7 +825,7 @@ export default function CompetitorIntelligencePage() {
               </div>
               <div style={{ marginLeft: "auto" }}>
                 <CompetitorPicker
-                  options={organicOptions}
+                  options={withOwnBadges(organicOptions)}
                   selection={organicSelection}
                   onChange={setOrganicSelection}
                   label="Competitors"
@@ -819,7 +837,7 @@ export default function CompetitorIntelligencePage() {
           </div>
 
           {/* Posts Grid */}
-          {visiblePosts.length === 0 ? (
+          {!loading && visiblePosts.length === 0 ? (
             <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
               <Inbox size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>No Competitor Posts Found Yet</h3>
@@ -837,6 +855,9 @@ export default function CompetitorIntelligencePage() {
                 <div key={group.key} data-testid="organic-rail" data-competitor={group.key} style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
+                    {group.ads.some((ad) => ad.isOwn) && (
+                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(244,63,94,0.16)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+                    )}
                     <span style={{
                       fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
                       background: "rgba(244,63,94,0.15)", color: "#fda4af",
@@ -891,7 +912,7 @@ export default function CompetitorIntelligencePage() {
             </div>
           ) : null}
           {/* Ad Metric Banner */}
-          <div className="ad-stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
+          <div className="ad-stats-grid" style={{ display: adsLoaded ? "grid" : "none", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "16px", marginBottom: "28px" }}>
             <div className="glass-panel" style={{ padding: "18px 20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>ACTIVE CAMPAIGNS</span>
@@ -960,6 +981,11 @@ export default function CompetitorIntelligencePage() {
             alignItems: "center", gap: "10px", marginBottom: "20px",
           }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+              <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
+                {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={brandScope === value} onClick={() => setBrandScope(value)} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: brandScope === value ? "rgba(244,63,94,0.18)" : "transparent", color: brandScope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                ))}
+              </div>
               {["all", "meta", "tiktok", "google"].map(p => (
                 <button
                   key={p}
@@ -1004,7 +1030,7 @@ export default function CompetitorIntelligencePage() {
               {/* P4.2 STEP 3: ONE picker - it filters the ads view AND chooses what
                   Check progress captures, deduplicated by brand name. */}
               <CompetitorPicker
-                options={competitorOptions}
+                options={withOwnBadges(competitorOptions)}
                 selection={selection}
                 onChange={setSelection}
                 label="Competitors"
@@ -1097,7 +1123,7 @@ export default function CompetitorIntelligencePage() {
                 is shown here rather than guessed data.
               </p>
             </div>
-          ) : visibleAds.length === 0 ? (
+          ) : adsLoaded && visibleAds.length === 0 ? (
             <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
               <Megaphone size={40} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
               <h3 data-testid="ad-empty-title" style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
@@ -1148,6 +1174,9 @@ export default function CompetitorIntelligencePage() {
                 <div key={group.competitor} style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
+                    {group.ads.some((ad) => ad.isOwn) && (
+                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(244,63,94,0.16)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+                    )}
                     <span style={{
                       fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
                       background: "rgba(56,189,248,0.15)", color: "#7dd3fc",
