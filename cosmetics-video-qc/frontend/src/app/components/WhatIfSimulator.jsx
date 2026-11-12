@@ -23,6 +23,7 @@ export default function WhatIfSimulator({
   jobId = null,
   videoId = null,
   baseContext = null,
+  genericBaseline = false,
   onScenarioSaved = null,
 }) {
   const [activeMode, setActiveMode] = useState(mode);
@@ -379,8 +380,20 @@ export default function WhatIfSimulator({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "rgba(244, 63, 94, 0.06)", borderRadius: "10px", border: "1px solid rgba(244, 63, 94, 0.2)", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
           <div>
             <span style={{ fontSize: "11px", fontWeight: "800", color: "var(--accent-pink)", letterSpacing: "0.5px" }}>
-              CURRENT BASELINE FORECAST ({baseline.platform.toUpperCase()})
+              {genericBaseline ? "GENERIC BASELINE" : "CURRENT BASELINE FORECAST"} ({baseline.platform.toUpperCase()})
             </span>
+            {genericBaseline && (
+              <span
+                data-testid="generic-baseline"
+                style={{
+                  marginLeft: "8px", padding: "2px 7px", borderRadius: "5px",
+                  background: "rgba(245, 158, 11, 0.14)", border: "1px solid rgba(245, 158, 11, 0.35)",
+                  color: "#fcd34d", fontSize: "10px", fontWeight: "700",
+                }}
+              >
+                Generic baseline
+              </span>
+            )}
             <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginTop: "4px" }}>
               <span style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>
                 {Number(baseline.p25 || 0).toLocaleString()} – {Number(baseline.p75 || 0).toLocaleString()}

@@ -12,9 +12,10 @@ import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
+import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -476,8 +477,15 @@ export default function AnalyzerPage() {
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
   // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
   // shown through ONE helper, so a missing or unexpected value is never a pass.
-  const verdictView = verdictDisplay(reportData ? reportData.verdict : null);
+  const degradedCount = degradedStageCount(reportData);
+  const reportIsDegraded = degradedCount > 0;
+  const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
+  const classificationMissing = classificationIncomplete(reportData);
+  const forecastLocked = isLocked || classificationMissing;
+  const forecastLockedReason = classificationMissing
+    ? "Content type could not be classified, so no video-specific forecast."
+    : "Performance predictions unlock once all critical Must-Fix issues are addressed.";
 
   return (
     <div>
@@ -939,7 +947,7 @@ export default function AnalyzerPage() {
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <h2 style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
+                    <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
                       Overall Verdict: {verdictView.label}
                     </h2>
                     <span style={{
@@ -983,13 +991,13 @@ export default function AnalyzerPage() {
                     strategic is not shown at all. The stored values are unchanged. */}
                 <div style={{ textAlign: "center" }}>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
-                  <p style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
+                  <p data-testid="verdict-fix-count" style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                     {reportData.mustFixCount}
                   </p>
                 </div>
                 <div style={{ textAlign: "center" }}>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
-                  <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
+                  <p data-testid="verdict-check-count" style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
                     {reportData.recommendedCount}
                   </p>
                 </div>
@@ -1032,26 +1040,26 @@ export default function AnalyzerPage() {
             </div>
           </div>
 
-          {/* Degraded Analysis Warning Banner */}
-          {((reportData.warnings && reportData.warnings.length > 0) || reportData.status === "degraded") && (
-            <div style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              padding: "12px 18px",
-              marginBottom: "20px",
-              borderRadius: "10px",
-              background: "rgba(245, 158, 11, 0.12)",
-              border: "1px solid rgba(245, 158, 11, 0.35)",
-              color: "#fcd34d",
-              fontSize: "13px"
-            }}>
+          {/* Incomplete review notice: display mapping only, stored counts unchanged */}
+          {reportIsDegraded && (
+            <div
+              data-testid="incomplete-review-note"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "12px 18px",
+                marginBottom: "20px",
+                borderRadius: "10px",
+                background: "rgba(245, 158, 11, 0.12)",
+                border: "1px solid rgba(245, 158, 11, 0.35)",
+                color: "#fcd34d",
+                fontSize: "13px"
+              }}
+            >
               <AlertTriangle size={18} style={{ flexShrink: 0 }} />
               <div>
-                <span style={{ fontWeight: "700" }}>Degraded Analysis: </span>
-                {reportData.warnings && reportData.warnings.length > 0
-                  ? `${reportData.warnings.length} stage check${reportData.warnings.length > 1 ? "s" : ""} could not run to completion (${reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.`
-                  : "a pipeline stage did not complete. Findings may be incomplete."}
+                {degradedCount === 1 ? "1 check did not run." : `${degradedCount} checks did not run.`} Results below are partial.
               </div>
             </div>
           )}
@@ -1087,7 +1095,7 @@ export default function AnalyzerPage() {
           </div>
 
           {/* Report Body */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "24px" }}>
+          <div className="report-body-grid" style={{ display: "grid", gap: "24px" }}>
             {/* Findings List */}
             <div className="glass-panel" style={{ padding: "24px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
@@ -1319,7 +1327,7 @@ export default function AnalyzerPage() {
                     <BarChart3 size={18} color="var(--accent-pink)" />
                     <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Performance Forecast</h3>
                   </div>
-                  {isLocked ? (
+                  {forecastLocked ? (
                     <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                       <Lock size={12} />
                       <span>LOCKED</span>
@@ -1332,15 +1340,15 @@ export default function AnalyzerPage() {
                   )}
                 </div>
 
-                {isLocked ? (
+                {forecastLocked ? (
                   <div style={{
                     padding: "20px 14px", textAlign: "center", borderRadius: "10px",
                     background: "rgba(239, 68, 68, 0.08)", border: "1px dashed var(--must-fix)"
                   }}>
                     <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
                     <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast Distribution Locked</p>
-                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
-                      Performance predictions unlock once all critical Must-Fix issues are addressed.
+                    <p data-testid="forecast-locked-reason" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
+                      {forecastLockedReason}
                     </p>
                   </div>
                 ) : reportData.prediction ? (
@@ -1388,12 +1396,11 @@ export default function AnalyzerPage() {
                     </div>
 
                     {reportData.prediction.narrative && (
-                      <p style={{
-                        marginTop: "16px", fontSize: "12px", color: "var(--text-secondary)",
-                        lineHeight: 1.4, padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
+                      <div style={{
+                        marginTop: "16px", padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
                       }}>
-                        {reportData.prediction.narrative}
-                      </p>
+                        <StructuredSummary text={reportData.prediction.narrative} />
+                      </div>
                     )}
                   </>
                 ) : (
@@ -1416,6 +1423,7 @@ export default function AnalyzerPage() {
               jobId={reportData.jobId}
               videoId={reportData.videoId}
               baseContext={reportData.prediction}
+              genericBaseline={classificationMissing}
             />
           )}
 

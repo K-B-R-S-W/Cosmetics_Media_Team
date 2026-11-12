@@ -227,6 +227,59 @@ export const VERDICT_TONES = {
   },
 };
 
+export const INCOMPLETE_REVIEW = { label: "Incomplete review", tone: "warn" };
+
+export const DEGRADED_STAGES = ["ocr", "qc_checks", "speech_music", "classification", "vision_events"];
+const BAD_STAGE_STATUSES = new Set(["failed", "degraded", "error"]);
+
+function normalizeStage(value) {
+  return String(value || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+export function degradedStageKeys(report) {
+  const keys = new Set();
+  for (const stage of report?.runAudit?.stages || []) {
+    const key = normalizeStage(stage?.stage);
+    if (DEGRADED_STAGES.includes(key) && BAD_STAGE_STATUSES.has(String(stage?.status || "").toLowerCase())) {
+      keys.add(key);
+    }
+  }
+  for (const warning of report?.warnings || []) {
+    const key = normalizeStage(warning?.agent || warning?.stage || warning?.name);
+    if (DEGRADED_STAGES.includes(key)) keys.add(key);
+  }
+  return [...keys];
+}
+
+export function degradedStageCount(report) {
+  const keys = degradedStageKeys(report);
+  if (keys.length > 0) return keys.length;
+  return String(report?.status || "").toLowerCase() === "degraded" ? 1 : 0;
+}
+
+export function isDegradedReport(report) {
+  return degradedStageCount(report) > 0;
+}
+
+export function classificationIncomplete(report) {
+  const stage = (report?.runAudit?.stages || []).find(
+    (row) => normalizeStage(row?.stage) === "classification",
+  );
+  const badStage = Boolean(
+    stage && BAD_STAGE_STATUSES.has(String(stage.status || "").toLowerCase()),
+  );
+  const warning = (report?.warnings || []).some(
+    (row) => normalizeStage(row?.agent || row?.stage || row?.name) === "classification",
+  );
+  const confidence = report?.classification?.confidence;
+  const zeroConfidence = confidence !== null && confidence !== undefined && Number(confidence) === 0;
+  return Boolean(badStage || warning || zeroConfidence);
+}
+
+export function verdictDisplayForReport(report) {
+  return isDegradedReport(report) ? INCOMPLETE_REVIEW : verdictDisplay(report?.verdict);
+}
+
 export function verdictDisplay(value) {
   const raw = value === null || value === undefined ? "" : String(value).trim();
   const known = VERDICT_DISPLAY[raw.toUpperCase()];

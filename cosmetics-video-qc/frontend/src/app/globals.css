@@ -456,3 +456,13 @@ option {
 .dashboard-split {
   align-items: start;
 }
+
+/* V3 F7: the report body stacks before the 340px forecast column clips on mobile. */
+.report-body-grid {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+@media (max-width: 900px) {
+  .report-body-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

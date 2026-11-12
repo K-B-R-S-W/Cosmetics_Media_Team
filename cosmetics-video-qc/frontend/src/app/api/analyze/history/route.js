@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { mapHistoryRows } from "@/lib/historyList";
 
 export const dynamic = "force-dynamic";
 
 const HISTORY_COLUMNS =
   "id, job_id, video_id, platform, verdict, status, must_fix_count, pdf_key, created_at, " +
-  "videos(filename), analysis_jobs(created_by_email, target_platforms, status)";
+  "videos(filename), analysis_jobs(created_by_email, target_platforms, status, created_at, started_at, finished_at)";
 
 const HISTORY_FALLBACK_COLUMNS =
   "id, job_id, video_id, platform, verdict, status, must_fix_count, pdf_key, created_at";
@@ -24,7 +23,7 @@ export async function GET() {
       .limit(50);
 
     if (!error) {
-      return NextResponse.json({ jobs: mapHistoryRows(data || []) });
+      return NextResponse.json({ jobs: data || [] });
     }
 
     // Older rows can miss the embedded relations; the list still has to render.
@@ -41,7 +40,7 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ jobs: mapHistoryRows(fallback.data || []) });
+    return NextResponse.json({ jobs: fallback.data || [] });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
