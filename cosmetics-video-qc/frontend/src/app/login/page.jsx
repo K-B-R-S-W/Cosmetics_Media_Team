@@ -150,7 +150,7 @@ function LoginForm() {
         </button>
 
         <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "16px", textAlign: "center" }}>
-          Accounts are created by an administrator in the Supabase dashboard.
+          Accounts are Created by The Administrator.
         </p>
       </form>
     </div>
