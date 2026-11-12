@@ -40,9 +40,21 @@ class FakeQuery:
         self.table = table
         self.operation = None
         self.filters = []
+        self.payload = {}
+
+    def _matches(self, row):
+        for column, value in self.filters:
+            if column in ("id", "worker_id", "status") and row.get(column) != value:
+                return False
+        return True
 
     def select(self, *_args):
         self.operation = "select"
+        return self
+
+    def update(self, payload):
+        self.operation = "update"
+        self.payload = payload
         return self
 
     def in_(self, column, values):
@@ -57,6 +69,13 @@ class FakeQuery:
         return self
 
     def execute(self):
+        if self.operation == "update":
+            if self.table == "scraper_runs":
+                for run in self.db.scraper_runs:
+                    if self._matches(run):
+                        run.update(self.payload)
+                        return FakeResult([run])
+            return FakeResult([])
         if self.operation != "select":
             raise AssertionError(f"unexpected {self.operation} on {self.table}")
         if self.table == "analysis_jobs":
@@ -67,16 +86,31 @@ class FakeQuery:
             rows = [{"id": job["id"]} for job in self.db.jobs if job["status"] in statuses]
             return FakeResult(rows[:1])
         if self.table == "scraper_runs":
-            return FakeResult([])
+            statuses = []
+            for column, value in self.filters:
+                if column == "status":
+                    statuses = value if isinstance(value, list) else [value]
+            rows = [{"id": run["id"]} for run in self.db.scraper_runs if run["status"] in statuses]
+            return FakeResult(rows[:1])
         return FakeResult([])
 
 
 class FakeDb:
-    def __init__(self, clock):
+    def __init__(self, clock, scraper_mode=False):
         self.clock = clock
         self.jobs = [
             {"id": "job-1", "video_id": "video-1", "status": "queued", "target_platforms": []},
         ]
+        self.scraper_runs = []
+        if scraper_mode:
+            self.jobs = []
+            self.scraper_runs.append({
+                "id": "run-1",
+                "platform": "all",
+                "run_type": "competitor_posts",
+                "status": "queued",
+                "details": {"days": 7},
+            })
         self.second_at = None
         self.second_enqueued = False
 
@@ -97,6 +131,16 @@ class FakeDb:
                     }]))
             return FakeRpc(FakeResult([]))
         if name == "claim_next_scraper_run":
+            for run in self.scraper_runs:
+                if run["status"] == "queued":
+                    run["status"] = "running"
+                    run["worker_id"] = params.get("p_worker_id")
+                    return FakeRpc(FakeResult([{
+                        "id": run["id"],
+                        "platform": run.get("platform") or "all",
+                        "run_type": run.get("run_type") or "competitor_posts",
+                        "details": run.get("details") or {},
+                    }]))
             return FakeRpc(FakeResult([]))
         return FakeRpc(FakeResult([]))
 
@@ -140,18 +184,28 @@ def main(argv=None) -> int:
     parser.add_argument("--idle-exit", type=float, default=0.02)
     parser.add_argument("--second-during-grace", action="store_true")
     parser.add_argument("--stop-after-sleeps", type=int, default=0)
+    parser.add_argument("--scraper-run", action="store_true")
     args = parser.parse_args(argv)
 
     clock = FakeClock()
-    db = FakeDb(clock)
+    db = FakeDb(clock, scraper_mode=args.scraper_run)
+    work = {"last_sleep": 0}
 
     def fake_lifecycle(_service, db_arg, claim):
         db_arg.complete(claim.job_id)
+        work["last_sleep"] = clock.sleeps
         print(f"PROCESSED {claim.job_id}", flush=True)
         if args.second_during_grace and claim.job_id == "job-1" and db.second_at is None:
             db.schedule_second(clock.mono)
 
+    def fake_ingest(**_kwargs):
+        work["last_sleep"] = clock.sleeps
+        print("PROCESSED scraper run-1", flush=True)
+        return {"posts_added": 1, "ads_added": 0, "errors": [], "per_target": []}
+
     runner.WorkerService._process_claim_lifecycle = fake_lifecycle
+    import competitors.ingest_competitor as ingest_module
+    ingest_module.ingest_all_active_competitors = fake_ingest
     runner.time.time = lambda: 1000.0
     runner.time.monotonic = clock.monotonic
     runner.time.sleep = clock.sleep
@@ -190,6 +244,7 @@ def main(argv=None) -> int:
 
     code = service.run_daemon()
     print(f"SLEEPS {clock.sleeps}", flush=True)
+    print(f"SLEEPS_AFTER_LAST {clock.sleeps - work['last_sleep']}", flush=True)
     print(f"EXIT {code}", flush=True)
     return code
 

@@ -514,17 +514,17 @@ class WorkerService:
 
         return None
 
-    def _process_pending_scrapers(self, db: Any) -> None:
+    def _process_pending_scrapers(self, db: Any) -> bool:
         run_id = None
         try:
             if self._deploy_paused(db):
                 logger.info("Deployment pause observed before scraper claim")
-                return
+                return False
             claim_result = db.rpc(
                 "claim_next_scraper_run", {"p_worker_id": self.claim_manager.worker_id}
             ).execute()
             if not claim_result.data:
-                return
+                return False
             job = claim_result.data[0]
             run_id = job.get("id")
             run_type = job.get("run_type") or "competitor_posts"
@@ -560,6 +560,7 @@ class WorkerService:
                 payload.pop("details", None)
                 db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
             logger.info("Finished scraper run %s with status %s", run_id, status)
+            return True
         except Exception as e:
             logger.exception("Error processing queued scraper: %s", e)
             if run_id:
@@ -570,6 +571,7 @@ class WorkerService:
                     }).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).eq("status", "running").execute()
                 except Exception as update_error:
                     logger.error("Failed to persist scraper error for %s: %s", run_id, update_error)
+            return bool(run_id)
 
     def _process_claim_lifecycle(self, db: Any, claim: Any) -> None:
         """Run the complete post-claim lifecycle under one hard deadline."""
@@ -713,7 +715,9 @@ class WorkerService:
                         time.sleep(self.poll_interval_sec)
                         continue
 
-                    self._process_pending_scrapers(db)
+                    did_scraper = self._process_pending_scrapers(db)
+                    if did_scraper and idle_policy.enabled:
+                        idle_policy.reset()
 
                     if self._deploy_paused(db):
                         self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
@@ -743,6 +747,8 @@ class WorkerService:
                                 self._process_claim_lifecycle(db, claim)
                         finally:
                             self.active_job_id = None
+                            if idle_policy.enabled:
+                                idle_policy.reset()
 
                     if idle_policy.enabled:
                         queue_empty = not self._queues_have_work(db)

@@ -16,11 +16,19 @@ def run_helper(*args):
     )
 
 
+def _sleeps_after_last(result) -> int:
+    for line in result.stdout.splitlines():
+        if line.startswith("SLEEPS_AFTER_LAST "):
+            return int(line.split()[1])
+    raise AssertionError("missing SLEEPS_AFTER_LAST")
+
+
 def test_a_queued_job_is_claimed_finished_and_the_process_exits_zero():
     result = run_helper("--idle-exit", "0.02")
     assert result.returncode == 0, result.stderr
     assert "PROCESSED job-1" in result.stdout
     assert "EXIT 0" in result.stdout
+    assert _sleeps_after_last(result) >= 18
 
 
 def test_a_second_job_arriving_during_the_grace_is_also_processed():
@@ -29,6 +37,15 @@ def test_a_second_job_arriving_during_the_grace_is_also_processed():
     assert "PROCESSED job-1" in result.stdout
     assert "PROCESSED job-2" in result.stdout
     assert "EXIT 0" in result.stdout
+    assert _sleeps_after_last(result) >= 18
+
+
+def test_a_scraper_run_also_gets_a_full_grace_after_finishing():
+    result = run_helper("--idle-exit", "0.02", "--scraper-run")
+    assert result.returncode == 0, result.stderr
+    assert "PROCESSED scraper run-1" in result.stdout
+    assert "EXIT 0" in result.stdout
+    assert _sleeps_after_last(result) >= 18
 
 
 def test_with_the_flag_unset_the_loop_keeps_running_until_stopped():
