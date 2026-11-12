@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { getServerSupabase } from "@/lib/supabaseServer";
+import {
+  normalizeWeekday,
+  scheduleStatus,
+  scheduleValueAfterSave,
+} from "@/lib/competitorSchedule";
+import { readCompetitorSchedule, writeCompetitorSchedule } from "@/lib/competitorScheduleServer";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function GET() {
+  try {
+    const supabase = getServerSupabase();
+    const loaded = await readCompetitorSchedule(supabase);
+    if (loaded.error) {
+      return NextResponse.json({ error: `Could not read the schedule: ${loaded.error}` }, { status: 500 });
+    }
+    return NextResponse.json({ schedule: loaded.status, saved: loaded.saved });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const weekday = normalizeWeekday(body.weekday);
+    if (weekday === null) {
+      return NextResponse.json({ error: "Choose a valid weekday" }, { status: 400 });
+    }
+    const supabase = getServerSupabase();
+    const loaded = await readCompetitorSchedule(supabase);
+    if (loaded.error) {
+      return NextResponse.json({ error: `Could not read the schedule: ${loaded.error}` }, { status: 500 });
+    }
+
+    const value = scheduleValueAfterSave({
+      current: loaded.value || {},
+      enabled: body.enabled === true,
+      weekday,
+      scanOrganic: body.scanOrganic !== false,
+      scanAds: body.scanAds === true,
+      days: body.days,
+      now: Date.now(),
+    });
+    await writeCompetitorSchedule(supabase, value);
+    return NextResponse.json({
+      success: true,
+      schedule: scheduleStatus(value),
+      saved: true,
+    });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

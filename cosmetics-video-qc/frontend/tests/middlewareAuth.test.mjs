@@ -41,6 +41,12 @@ test("/api/health and /login stay public", () => {
   assert.equal(isPublicPath("/api/analyze"), false);
 });
 
+test("the cron route is public because the route itself checks CRON_SECRET", () => {
+  assert.equal(isPublicPath("/api/cron/competitor-scan"), true);
+  assert.deepEqual(evaluateRequest({ pathname: "/api/cron/competitor-scan", user: null }), { type: "next" });
+  assert.equal(isPublicPath("/api/cron"), false);
+});
+
 test("framework and icon assets stay public", () => {
   for (const pathname of ["/_next/static/chunk.js", "/_next/image/a.png", "/favicon.ico", "/logo.png"]) {
     assert.equal(isPublicPath(pathname), true, `${pathname} should be public`);

@@ -6,7 +6,9 @@ import pytest
 from competitors import schedule_tick
 
 
-NOW = datetime(2026, 11, 15, 3, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 15, 3, 0, tzinfo=timezone.utc)       # Sunday, 08:30 Sri Lanka
+NEXT_SUNDAY = datetime(2026, 11, 22, 3, 0, tzinfo=timezone.utc)
+TUESDAY = datetime(2026, 11, 17, 3, 0, tzinfo=timezone.utc)
 
 
 class FakeQuery:
@@ -16,6 +18,7 @@ class FakeQuery:
         self.operation = None
         self.payload = None
         self.key = None
+        self.statuses = None
 
     def select(self, *_args):
         self.operation = "select"
@@ -25,6 +28,11 @@ class FakeQuery:
         if column == "key":
             self.key = value
             self.db.settings_keys_read.append(value)
+        return self
+
+    def in_(self, column, values):
+        if column == "status":
+            self.statuses = set(values)
         return self
 
     def maybe_single(self):
@@ -43,11 +51,18 @@ class FakeQuery:
 
     def execute(self):
         if self.operation == "select":
-            if self.db.settings_error is not None:
-                raise self.db.settings_error
-            if self.db.settings_value is None:
-                return SimpleNamespace(data=None)
-            return SimpleNamespace(data={"value": self.db.settings_value})
+            if self.table == "settings":
+                if self.db.settings_error is not None:
+                    raise self.db.settings_error
+                if self.db.settings_value is None:
+                    return SimpleNamespace(data=None)
+                return SimpleNamespace(data={"value": self.db.settings_value})
+            if self.table == "scraper_runs":
+                rows = self.db.scraper_runs
+                if self.statuses is not None:
+                    rows = [row for row in rows if row.get("status") in self.statuses]
+                return SimpleNamespace(data=rows)
+            raise AssertionError(f"unexpected select table {self.table!r}")
         if self.operation == "insert":
             self.db.inserts.append((self.table, self.payload))
             return SimpleNamespace(data=[self.payload])
@@ -59,9 +74,10 @@ class FakeQuery:
 
 
 class FakeDb:
-    def __init__(self, settings_value=None, settings_error=None):
+    def __init__(self, settings_value=None, settings_error=None, scraper_runs=None):
         self.settings_value = settings_value
         self.settings_error = settings_error
+        self.scraper_runs = scraper_runs or []
         self.settings_keys_read = []
         self.inserts = []
         self.upserts = []
@@ -71,20 +87,61 @@ class FakeDb:
 
 
 def _settings(**overrides):
-    value = {"enabled": True, "weekday": 0, "hour": 3, "days": 7, "last_enqueued_at": None}
+    value = {
+        "enabled": True,
+        "weekday": 0,
+        "scan_organic": True,
+        "scan_ads": False,
+        "days": 7,
+        "last_enqueued_at": None,
+        "last_ads_enqueued_at": None,
+    }
     value.update(overrides)
     return value
 
 
-def test_not_due_inserts_nothing():
-    db = FakeDb(_settings(last_enqueued_at="2026-11-15T03:00:00+00:00"))
+def test_no_saved_schedule_enqueues_nothing():
+    db = FakeDb(settings_value=None)
     assert schedule_tick.tick(db, now=NOW) == 0
     assert db.inserts == []
 
 
-def test_due_inserts_exactly_one_all_active_competitors_row():
+def test_disabled_schedule_enqueues_nothing():
+    db = FakeDb(_settings(enabled=False, last_enqueued_at=None))
+    assert schedule_tick.tick(db, now=NOW) == 0
+    assert db.inserts == []
+
+
+def test_environment_variables_never_enable_a_missing_schedule(monkeypatch):
+    monkeypatch.setenv("COMPETITOR_SCHEDULE_WEEKDAY", "0")
+    monkeypatch.setenv("COMPETITOR_SCHEDULE_HOUR", "3")
+    db = FakeDb(settings_value=None)
+    assert schedule_tick.tick(db, now=NOW) == 0
+    assert db.inserts == []
+
+
+def test_saving_on_a_non_weekday_does_not_fire_at_the_next_check():
+    # Saved on Tuesday for Sunday. Tuesday's check must not enqueue.
+    saved = _settings(last_enqueued_at=TUESDAY.isoformat())
+    db = FakeDb(saved)
+    assert schedule_tick.tick(db, now=TUESDAY) == 0
+    assert db.inserts == []
+    # The next real Sunday slot does fire.
+    assert schedule_tick.tick(db, now=NEXT_SUNDAY) == 1
+
+
+def test_saving_on_the_weekday_does_not_fire_the_same_day():
+    saved = _settings(last_enqueued_at=NOW.isoformat())
+    db = FakeDb(saved)
+    assert schedule_tick.tick(db, now=NOW) == 0
+    assert db.inserts == []
+    assert schedule_tick.tick(db, now=NEXT_SUNDAY) == 1
+
+
+def test_the_next_real_slot_enqueues_exactly_once():
     db = FakeDb(_settings(last_enqueued_at="2026-11-08T03:00:00+00:00"))
     assert schedule_tick.tick(db, now=NOW) == 1
+    assert schedule_tick.tick(db, now=NOW) == 0
     assert len(db.inserts) == 1
     table, row = db.inserts[0]
     assert table == "scraper_runs"
@@ -92,26 +149,63 @@ def test_due_inserts_exactly_one_all_active_competitors_row():
     assert row["run_type"] == "competitor_posts"
     assert row["source"] == "schedule_tick"
     assert row["status"] == "queued"
-    assert row["details"]["days"] == 7
-    assert db.upserts[0][0] == "settings"
-    assert db.upserts[0][1]["key"] == schedule_tick.SETTINGS_KEY
+    assert row["details"] == {"days": 7, "trigger": "schedule_tick", "include_posts": True}
     assert db.settings_value["last_enqueued_at"] == NOW.isoformat()
 
 
-def test_twice_in_the_same_slot_inserts_once():
-    db = FakeDb(_settings(last_enqueued_at=None))
+def test_ads_only_enqueues_one_ads_run_without_posts():
+    db = FakeDb(_settings(scan_organic=False, scan_ads=True))
     assert schedule_tick.tick(db, now=NOW) == 1
-    assert schedule_tick.tick(db, now=NOW) == 0
+    row = db.inserts[0][1]
+    assert row["run_type"] == "competitor_ads"
+    assert row["details"]["include_posts"] is False
+    assert db.settings_value["last_ads_enqueued_at"] == NOW.isoformat()
+    assert db.settings_value["last_enqueued_at"] is None
+
+
+def test_organic_and_ads_share_one_run_and_mark_both_slots():
+    db = FakeDb(_settings(scan_organic=True, scan_ads=True))
+    assert schedule_tick.tick(db, now=NOW) == 1
     assert len(db.inserts) == 1
+    row = db.inserts[0][1]
+    assert row["run_type"] == "competitor_ads"
+    assert row["details"]["include_posts"] is True
+    assert db.settings_value["last_enqueued_at"] == NOW.isoformat()
+    assert db.settings_value["last_ads_enqueued_at"] == NOW.isoformat()
 
 
-def test_disabled_schedule_inserts_nothing():
-    db = FakeDb(_settings(enabled=False, last_enqueued_at=None))
+def test_ads_due_after_organic_does_not_rescan_posts():
+    db = FakeDb(_settings(
+        scan_organic=True,
+        scan_ads=True,
+        last_enqueued_at=NOW.isoformat(),
+        last_ads_enqueued_at=None,
+    ))
+    assert schedule_tick.tick(db, now=NOW) == 1
+    row = db.inserts[0][1]
+    assert row["run_type"] == "competitor_ads"
+    assert row["details"]["include_posts"] is False
+
+
+def test_a_queued_run_of_the_same_work_is_skipped():
+    db = FakeDb(
+        _settings(scan_ads=True),
+        scraper_runs=[{"id": "run-1", "run_type": "competitor_ads", "status": "queued"}],
+    )
     assert schedule_tick.tick(db, now=NOW) == 0
     assert db.inserts == []
 
 
-def test_settings_read_failure_inserts_nothing_and_warns(caplog):
+def test_a_running_organic_run_blocks_a_combined_ads_run():
+    db = FakeDb(
+        _settings(scan_organic=True, scan_ads=True),
+        scraper_runs=[{"id": "run-1", "run_type": "competitor_posts", "status": "running"}],
+    )
+    assert schedule_tick.tick(db, now=NOW) == 0
+    assert db.inserts == []
+
+
+def test_settings_read_failure_enqueues_nothing_and_warns(caplog):
     db = FakeDb(settings_error=RuntimeError("database unavailable"))
     with caplog.at_level("WARNING"):
         assert schedule_tick.tick(db, now=NOW) == 0
@@ -119,27 +213,19 @@ def test_settings_read_failure_inserts_nothing_and_warns(caplog):
     assert "Could not read competitor_schedule" in caplog.text
 
 
-def test_missing_setting_falls_back_to_the_two_environment_variables(monkeypatch):
-    monkeypatch.setenv("COMPETITOR_SCHEDULE_WEEKDAY", "0")
-    monkeypatch.setenv("COMPETITOR_SCHEDULE_HOUR", "3")
-    db = FakeDb(settings_value=None)
-    assert schedule_tick.tick(db, now=NOW) == 1
-    assert len(db.inserts) == 1
-
-
-def test_no_setting_and_no_environment_is_disabled(monkeypatch):
-    monkeypatch.delenv("COMPETITOR_SCHEDULE_WEEKDAY", raising=False)
-    monkeypatch.delenv("COMPETITOR_SCHEDULE_HOUR", raising=False)
-    db = FakeDb(settings_value=None)
+def test_enabled_with_an_invalid_weekday_is_disabled():
+    db = FakeDb(_settings(weekday="not-a-day"))
     assert schedule_tick.tick(db, now=NOW) == 0
     assert db.inserts == []
 
 
-def test_only_the_competitor_schedule_key_is_read_or_written():
-    db = FakeDb(_settings(last_enqueued_at="2026-11-08T03:00:00+00:00"))
-    schedule_tick.tick(db, now=NOW)
-    assert set(db.settings_keys_read) == {schedule_tick.SETTINGS_KEY}
-    assert {payload["key"] for _table, payload in db.upserts} == {schedule_tick.SETTINGS_KEY}
+def test_sri_lanka_day_uses_the_fixed_offset():
+    key, weekday = schedule_tick.sri_lanka_day(datetime(2026, 11, 15, 19, 0, tzinfo=timezone.utc))
+    assert key == "2026-11-16"   # 00:30 Monday in Sri Lanka
+    assert weekday == 1
+    key, weekday = schedule_tick.sri_lanka_day(datetime(2026, 11, 15, 18, 29, tzinfo=timezone.utc))
+    assert key == "2026-11-15"   # 23:59 Sunday in Sri Lanka
+    assert weekday == 0
 
 
 @pytest.mark.parametrize(
@@ -158,9 +244,16 @@ def test_only_the_competitor_schedule_key_is_read_or_written():
 )
 def test_weekday_forms_use_the_shared_cron_normaliser(weekday, expected):
     schedule = schedule_tick._schedule_from_value(
-        {"enabled": True, "weekday": weekday, "hour": 3}
+        {"enabled": True, "weekday": weekday, "scan_organic": True, "scan_ads": False}
     )
     if expected is None:
         assert schedule is None
     else:
         assert schedule.weekday == expected
+
+
+def test_only_the_competitor_schedule_key_is_read_or_written():
+    db = FakeDb(_settings(last_enqueued_at="2026-11-08T03:00:00+00:00"))
+    schedule_tick.tick(db, now=NOW)
+    assert set(db.settings_keys_read) == {schedule_tick.SETTINGS_KEY}
+    assert {payload["key"] for _table, payload in db.upserts} == {schedule_tick.SETTINGS_KEY}

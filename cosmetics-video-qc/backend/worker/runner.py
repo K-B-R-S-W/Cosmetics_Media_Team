@@ -532,12 +532,15 @@ class WorkerService:
             logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
             from competitors.ingest_competitor import ingest_all_active_competitors
             include_ads = (run_type == "competitor_ads" or run_type == "ads")
+            raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
+            include_posts = raw_details.get("include_posts", True) is not False
             scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
             with HardDeadline(scraper_timeout):
                 res = ingest_all_active_competitors(
                     n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
                     force=True,
                     include_ads=include_ads,
+                    include_posts=include_posts,
                     worker_id=self.claim_manager.worker_id,
                     batch_run_id=run_id,
                     days=_scrape_days_from_details(job.get("details")),

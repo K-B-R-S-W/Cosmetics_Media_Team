@@ -29,6 +29,8 @@ import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import StartingNote from "../components/StartingNote";
 import CompetitorPicker from "./CompetitorPicker";
+import ScheduleDialog from "./ScheduleDialog";
+import { scheduleStatus } from "@/lib/competitorSchedule";
 import GoogleTextAdTile from "./GoogleTextAdTile";
 import OrganicPostCard from "./OrganicPostCard";
 import PostDetailsDialog from "./PostDetailsDialog";
@@ -92,8 +94,11 @@ export default function CompetitorIntelligencePage() {
   });
   const [onDemandWorker, setOnDemandWorker] = useState(false);
   const [queuedSince, setQueuedSince] = useState(null);
-  // P6: the real schedule and the last successful organic sync come from the API.
-  const [schedule, setSchedule] = useState({ weekday: "sunday", hour: 3, text: "" });
+  // P6/V5: the real schedule comes from the settings row, not backend/.env.
+  const [schedule, setSchedule] = useState(() => scheduleStatus(null));
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleError, setScheduleError] = useState(null);
   const [lastSync, setLastSync] = useState(null);
   const [scan, setScan] = useState(null);
   const [platformCounts, setPlatformCounts] = useState({});
@@ -367,7 +372,7 @@ export default function CompetitorIntelligencePage() {
           ? (data.scan?.startedAt || current || new Date().toISOString())
           : null
       ));
-      setSchedule(data.schedule || { weekday: "sunday", hour: 3, text: "" });
+      setSchedule(data.schedule || scheduleStatus(null));
       setLastSync(data.lastSync || null);
       setScan(data.scan || null);
       setPlatformCounts(data.platformCounts || {});
@@ -488,6 +493,31 @@ export default function CompetitorIntelligencePage() {
   const openScrapeDialog = () => {
     setScrapeDays(DEFAULT_SCRAPE_WINDOW_DAYS);
     setScrapeDialogOpen(true);
+  };
+
+  const openScheduleDialog = () => {
+    setScheduleError(null);
+    setScheduleOpen(true);
+  };
+
+  const saveSchedule = async ({ enabled, weekday, scanOrganic, scanAds, days }) => {
+    setScheduleBusy(true);
+    setScheduleError(null);
+    try {
+      const response = await fetch("/api/competitors/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled, weekday, scanOrganic, scanAds, days }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save the schedule");
+      setSchedule(data.schedule || scheduleStatus(null));
+      setScheduleOpen(false);
+    } catch (err) {
+      setScheduleError(err.message);
+    } finally {
+      setScheduleBusy(false);
+    }
   };
 
   const handleRunScraper = async (days = null) => {
@@ -784,10 +814,19 @@ export default function CompetitorIntelligencePage() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0 }}>
-              <span style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
+              <span data-testid="schedule-status-text" style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
                 {staleSync
                   ? `No sync for ${syncAge} days: the scheduler may not be running`
-                  : (schedule.text || "Schedule unavailable")}
+                  : (
+                    <>
+                      {schedule.text || "Manual only"}
+                      {schedule.enabled && schedule.lastQueuedText ? (
+                        <span style={{ display: "block", color: "var(--text-muted)", marginTop: "2px" }}>
+                          {schedule.lastQueuedText}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
               </span>
               {scanActive && (
                 <button
@@ -806,6 +845,19 @@ export default function CompetitorIntelligencePage() {
                   <span>Stop scan</span>
                 </button>
               )}
+              <button
+                onClick={openScheduleDialog}
+                data-testid="schedule-control"
+                style={{
+                  background: "rgba(255,255,255,0.04)",
+                  border: "1px solid var(--border-subtle)",
+                  color: "#fff", padding: "10px 14px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                  display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap", cursor: "pointer",
+                }}
+              >
+                <Calendar size={14} />
+                <span>Schedule</span>
+              </button>
               <button
                 onClick={openScrapeDialog}
                 disabled={triggering}
@@ -1647,6 +1699,14 @@ export default function CompetitorIntelligencePage() {
         onChange={setScrapeDays}
         onConfirm={confirmScrapeDialog}
         onCancel={() => setScrapeDialogOpen(false)}
+      />
+      <ScheduleDialog
+        open={scheduleOpen}
+        schedule={schedule}
+        busy={scheduleBusy}
+        error={scheduleError}
+        onSave={saveSchedule}
+        onCancel={() => setScheduleOpen(false)}
       />
       <StopScanDialog
         open={stopDialogOpen}

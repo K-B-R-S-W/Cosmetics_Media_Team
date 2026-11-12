@@ -20,8 +20,8 @@ The product is on-demand only:
 - Worker: a Linux host runs systemd unit
   `backend/worker/cosmetics-analyzer-worker.service`, which executes
   `/home/ubuntu/.../venv/bin/python -m worker.runner` from `backend/`.
-- Competitor schedule: `python -m competitors.schedule_tick` is not scheduled by
-  anything in this repository yet.
+- Competitor schedule: the single Vercel cron in `frontend/vercel.json` calls
+  `/api/cron/competitor-scan`; see the V5 section below.
 - `deploy.sh` (at `cosmetics-video-qc/deploy.sh`) refuses a dirty tree, verifies
   the pinned Python 3.11 lock, reads `backend/.env`, pauses the worker claim gate,
   drains for up to 30 minutes, stops systemd, fast-forwards to the approved SHA,
@@ -181,38 +181,25 @@ What is measured: existing queue→claim timestamps, and the local code overhead
 the awaited start call. What is only expected: Fly boot time, the real Fly API
 round-trip, the first heartbeat, and Fly queue→claim latency.
 
-## Scheduled competitor scans (report only; not built)
+## Scheduled competitor scans (V5 H1, built)
 
-Today `python -m competitors.schedule_tick` is a one-shot command. It reads the
-`competitor_schedule` settings row, computes the latest occurrence, inserts
-exactly one `scraper_runs` row (`platform='all'`, `run_type='competitor_posts'`,
-`source='schedule_tick'`, `details.days`), updates `last_enqueued_at`, and exits.
-Nothing in this repository invokes it; the current host would need Windows Task
-Scheduler or cron.
+The daily trigger is the single Vercel cron in `frontend/vercel.json`:
+`0 20 * * *` UTC = 01:30 Sri Lanka time (Hobby may fire anywhere in the
+20:00–20:59 UTC hour). It calls `/api/cron/competitor-scan`, which is public to
+the middleware but accepts only `Authorization: Bearer $CRON_SECRET`.
 
-On Fly, the worker is stopped between jobs. Something must run the tick and then
-wake the worker. Options:
+The route reads the `competitor_schedule` settings row, compares today's Sri Lanka
+weekday, checks whether the slot was already stamped, skips a same-type
+queued/running run, inserts one `scraper_runs` row, stamps the relevant last
+timestamps, and calls `wakeWorkerSafely`. Organic and ads are separate flags:
+ads-only uses `competitor_ads` with `details.include_posts=false`; both due share
+one ads run and stamp both slots. There is no env weekday/hour fallback.
 
-1. **Protected route + external/Vercel cron (recommended).** A protected
-   `POST /api/competitors/schedule-tick` runs the same logic (or invokes the
-   Python tick) and calls `wakeWorkerSafely`. Vercel Cron or an external scheduler
-   calls it weekly. Trade-offs: one more route to authenticate and monitor; the
-   schedule logic must be reachable from the web runtime or a small job; the
-   route must be idempotent and must not expose the admin key. It keeps the
-   product on-demand and does not add a second always-on machine.
-2. **Scheduled Fly Machine.** A separate Machine with a Fly schedule runs
-   `python -m competitors.schedule_tick`, then starts the worker Machine through
-   the API. Trade-offs: another Machine and token to manage, and it runs even if
-   the web app is down; it also needs the same start-call hardening (timeout,
-   idempotency, no token logs).
-
-Recommendation: option 1. It reuses the existing protected API surface, keeps the
-worker the only process that consumes queue rows, and avoids an always-on Fly
-process. The main cost is a new authenticated route plus cron monitoring.
+`docs/on-demand-worker.md` has the full contract. The video-analyzer side is not
+scheduled and is not wanted.
 
 ## What is deliberately not built here
 
-- No scheduled competitor scan was added.
 - No `worker_mode` setting, Settings toggle, or always-on mode was added.
 - No `launchBackend` removal; it is still in the production path.
 - No Vercel `waitUntil`/`after()` adoption.

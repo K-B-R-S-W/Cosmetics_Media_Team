@@ -8,7 +8,9 @@ import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
-import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
+import { buildBrandAlias, brandForName, knownCount } from "@/lib/competitorPosts";
+import { scheduleStatus } from "@/lib/competitorSchedule";
+import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
@@ -27,19 +29,6 @@ export const maxDuration = 60;
 
 const PLATFORMS = ["instagram", "tiktok", "youtube", "facebook"];
 const ORGANIC_RUN_TYPES = ["competitor", "competitor_posts"];
-
-/** The schedule the scheduler really reads (backend/.env, then process env, then defaults). */
-function realSchedule() {
-  const env = readBackendEnv(["COMPETITOR_SCHEDULE_WEEKDAY", "COMPETITOR_SCHEDULE_HOUR"]);
-  const weekday = env.COMPETITOR_SCHEDULE_WEEKDAY || "sunday";
-  const rawHour = env.COMPETITOR_SCHEDULE_HOUR;
-  const hour = rawHour === undefined || rawHour === "" ? 3 : Number(rawHour);
-  return {
-    weekday,
-    hour: Number.isInteger(hour) ? hour : 3,
-    text: scheduleText(weekday, hour),
-  };
-}
 
 /** P7: the YouTube tab must say which of the two inputs is missing. */
 function youtubeInputs() {
@@ -151,6 +140,8 @@ export async function GET(request) {
     const scope = normalizeScope(searchParams.get("scope"));
 
     const supabase = getServerSupabase();
+    const scheduleResult = await readCompetitorSchedule(supabase);
+    const schedule = scheduleResult.status;
 
     let countQuery = supabase.from("competitor_posts").select("id", { count: "exact", head: true });
     if (platform !== "all") {
@@ -301,7 +292,7 @@ export async function GET(request) {
       scope,
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
-      schedule: realSchedule(),
+      schedule,
       onDemandWorker,
       scan: {
         runId: scanRow?.id || null,
@@ -337,7 +328,7 @@ export async function GET(request) {
         platformCounts: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         platformRows: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         youtube: { rows: 0, ...youtubeInputs() },
-        schedule: realSchedule(),
+        schedule: scheduleStatus(null),
         onDemandWorker: onDemandWorkerActive(process.env),
         scan: { runId: null, status: null, results: [] },
         total: 0,
