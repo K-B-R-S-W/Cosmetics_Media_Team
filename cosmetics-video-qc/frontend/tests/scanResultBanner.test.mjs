@@ -21,7 +21,7 @@ test("a clean scan is green and uses the requested wording", () => {
 test("a partial failure is amber and counts the failed targets", () => {
   const summary = scanResultSummary({ results });
   assert.equal(summary.tone, "amber");
-  assert.equal(summary.text, "Scan finished: 3 new posts, 1 targets failed.");
+  assert.equal(summary.text, "Scan finished: 3 new posts, 1 target failed.");
 });
 
 test("the quota stop has its own exact message", () => {

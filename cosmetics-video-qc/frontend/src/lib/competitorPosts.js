@@ -277,7 +277,7 @@ export function scanResultSummary(scan = {}) {
   }
   return {
     tone: failed ? "amber" : "green",
-    text: `Scan finished: ${posts} new posts, ${failed} targets failed.`,
+    text: `Scan finished: ${posts} new posts, ${failed} ${failed === 1 ? "target" : "targets"} failed.`,
   };
 }
 

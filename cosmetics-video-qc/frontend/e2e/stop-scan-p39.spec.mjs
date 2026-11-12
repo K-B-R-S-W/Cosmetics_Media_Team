@@ -103,7 +103,7 @@ test("a partial scan is amber and keeps per-target messages plain", async ({ pag
   }));
   const line = page.getByTestId("scan-summary-line");
   await expect(line).toHaveAttribute("data-tone", "amber");
-  await expect(line).toHaveText("Scan finished: 3 new posts, 1 targets failed.");
+  await expect(line).toHaveText("Scan finished: 3 new posts, 1 target failed.");
   await page.getByTestId("scan-details-toggle").click();
   const details = page.getByTestId("scan-details");
   await expect(details).toContainText("[link]");
