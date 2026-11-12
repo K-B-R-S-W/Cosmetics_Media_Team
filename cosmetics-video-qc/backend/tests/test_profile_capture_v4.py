@@ -190,6 +190,9 @@ def test_facebook_page_url_accepts_a_slug_and_rejects_a_domain():
     assert facebook_page_url_for({"profile_url": "https://www.facebook.com/spacelyon"}) == (
         "https://www.facebook.com/spacelyon"
     )
+    assert facebook_page_url_for({"profile_url": "https://www.facebook.com/@darshi06"}) == (
+        "https://www.facebook.com/darshi06"
+    )
 
 
 def test_one_facebook_failure_does_not_stop_the_next_platform():

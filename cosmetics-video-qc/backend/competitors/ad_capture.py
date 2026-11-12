@@ -44,6 +44,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
 
@@ -273,7 +274,11 @@ def facebook_page_url_for(competitor: dict) -> str:
         page_id = str(competitor.get("facebook_page_id") or "").strip()
         return f"https://www.facebook.com/{page_id}" if page_id else ""
     if is_facebook_url(page):
-        return page
+        # A stored link can be the old ``facebook.com/@handle`` form; the pages actor
+        # expects the page path without the leading @.
+        parts = urlsplit(page)
+        path = f"/{parts.path[2:]}" if parts.path.startswith("/@") else parts.path
+        return urlunsplit((parts.scheme or "https", parts.netloc, path, parts.query, ""))
     text = str(page).strip().lstrip("@")
     if not text or normalize_domain(text):
         return ""
