@@ -105,9 +105,12 @@ test("the middleware verifies with getUser, never getSession, and has no Basic A
 test("the login page and sidebar expose sign-in and sign-out", () => {
   const login = fs.readFileSync(new URL("../src/app/login/page.jsx", import.meta.url), "utf8");
   assert.match(login, /signInWithPassword/);
-  assert.match(login, /Invalid email or password/);
+  assert.match(login, /signInErrorMessage/);
   assert.match(login, /safeNextPath/);
   assert.doesNotMatch(login, /signUp\(|signInWithOAuth|signInWithOtp|resetPasswordForEmail/);
+  const loginErrors = fs.readFileSync(new URL("../src/lib/loginErrors.js", import.meta.url), "utf8");
+  assert.match(loginErrors, /Invalid email or password/);
+  assert.match(loginErrors, /Network error/);
 
   const nav = fs.readFileSync(new URL("../src/app/components/NavLinks.jsx", import.meta.url), "utf8");
   assert.match(nav, /signOut\(\)/);
