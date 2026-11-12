@@ -971,7 +971,7 @@ export default function AnalyzerPage() {
                     )}
                   </div>
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                    {reportData.summary}
+                    {reportIsDegraded ? "Results below are partial." : reportData.summary}
                   </p>
                   {reportData.classification?.needsManualReview && (
                     <div style={{
