@@ -17,10 +17,20 @@ export async function wakeIfStaleQueue({
   id,
   now = Date.now(),
   wake = wakeWorkerSafely,
+  isHeartbeatFresh = null,
   logger = console,
 }) {
   if (!shouldWakeForStaleQueue({ enabled, status, queuedAt, now })) {
     return { woken: false, reason: "not_stale" };
+  }
+  // A fresh heartbeat means a worker is already alive. Starting another one is
+  // harmless on Fly, but it is a pointless API call, so skip it.
+  if (typeof isHeartbeatFresh === "function") {
+    try {
+      if (await isHeartbeatFresh()) return { woken: false, reason: "heartbeat_fresh" };
+    } catch {
+      // A read failure falls through to the wake; starting is harmless.
+    }
   }
   try {
     const result = await wake({ source, id });

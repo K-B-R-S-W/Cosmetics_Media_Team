@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildHealthResponse } from "@/lib/healthContract";
 import { createHealthCache } from "@/lib/healthCache";
-import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -36,7 +36,7 @@ function buildQueue(jobs, runs) {
 }
 
 async function loadHealth() {
-  const onDemandWorker = onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER);
+  const onDemandWorker = onDemandWorkerActive(process.env);
   try {
     const supabase = getServerSupabase();
     const [settingsResult, jobsResult, runsResult] = await Promise.all([

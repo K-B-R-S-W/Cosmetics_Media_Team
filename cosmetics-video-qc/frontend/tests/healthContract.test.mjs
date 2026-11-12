@@ -42,15 +42,15 @@ test("on-demand standby is neutral rather than an offline failure", () => {
   assert.equal(result.body.onDemandWorker, true);
 });
 
-test("on-demand queued work without a worker is starting until 90 seconds", () => {
+test("on-demand queued work without a worker is starting until 180 seconds", () => {
   const freshQueue = queue({
     analysisQueued: 1,
-    oldestQueuedAt: new Date(NOW - 10_000).toISOString(),
+    oldestQueuedAt: new Date(NOW - 170_000).toISOString(),
   });
   assert.equal(buildHealthResponse({ databaseOk: true, now: NOW, onDemandWorker: true, queue: freshQueue }).body.displayState, "starting");
   const staleQueue = queue({
     analysisQueued: 1,
-    oldestQueuedAt: new Date(NOW - 91_000).toISOString(),
+    oldestQueuedAt: new Date(NOW - 181_000).toISOString(),
   });
   assert.equal(buildHealthResponse({ databaseOk: true, now: NOW, onDemandWorker: true, queue: staleQueue }).body.displayState, "problem");
 });

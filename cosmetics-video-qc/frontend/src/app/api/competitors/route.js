@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
-import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
+import { onDemandWakeProvider, onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { normalizeScrapeDays } from "@/lib/scrapeWindow";
 import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
@@ -281,13 +282,14 @@ export async function GET(request) {
     });
 
     const scanDetails = scanDetailsOf(scanRow);
-    const onDemandWorker = onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER);
+    const onDemandWorker = onDemandWorkerActive(process.env);
     await wakeIfStaleQueue({
       enabled: onDemandWorker,
       status: scanRow?.status,
       queuedAt: scanRow?.started_at,
       source: "competitors-stale",
       id: scanRow?.id,
+      isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
     });
 
     return NextResponse.json({
@@ -336,7 +338,7 @@ export async function GET(request) {
         platformRows: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         youtube: { rows: 0, ...youtubeInputs() },
         schedule: realSchedule(),
-        onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
+        onDemandWorker: onDemandWorkerActive(process.env),
         scan: { runId: null, status: null, results: [] },
         total: 0,
         offset: 0,
@@ -391,7 +393,10 @@ export async function POST(request) {
     // the row for a worker that may not be running. The claim is atomic, so if a worker
     // already took the row this process exits without doing anything.
     const launched = launchBackend("competitors.ingest_competitor", ["--run-id", runId]);
-    await wakeWorkerSafely({ source: "competitors", runId });
+    const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
+      ? await hasFreshWorkerHeartbeat(supabase)
+      : false;
+    await wakeWorkerSafely({ source: "competitors", runId, heartbeatFresh });
 
     return NextResponse.json({
       success: true,

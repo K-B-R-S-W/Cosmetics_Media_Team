@@ -1,6 +1,22 @@
 export const HEALTH_CONTRACT_VERSION = 1;
 export const HEARTBEAT_STALE_MS = 120_000;
-export const STALE_QUEUE_PROBLEM_SEC = 90;
+export const STALE_QUEUE_PROBLEM_SEC = 180;
+
+// The worker writes either updated_at or value.timestamp (seconds or ms).
+// Keep the timestamp logic in one place so the health badge and the Fly wake
+// guard agree on what "fresh" means.
+export function heartbeatTimestampMs(heartbeatRow) {
+  if (!heartbeatRow || !heartbeatRow.value || typeof heartbeatRow.value !== "object") {
+    return NaN;
+  }
+  const updatedAt = Date.parse(heartbeatRow.updated_at || "");
+  const rawTimestamp = Number(heartbeatRow.value.timestamp);
+  const payloadTimestamp = Number.isFinite(rawTimestamp)
+    ? (rawTimestamp > 1e11 ? rawTimestamp : rawTimestamp * 1000)
+    : NaN;
+  const candidates = [updatedAt, payloadTimestamp].filter(Number.isFinite);
+  return candidates.length ? Math.max(...candidates) : NaN;
+}
 
 const response = (statusCode, status, reason, worker, deployPaused, heartbeatFreshness, now) => ({
   statusCode,
@@ -22,15 +38,12 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
     return response(503, "error", "heartbeat_absent", "offline", deployPaused, "absent", now);
   }
 
-  const updatedAt = Date.parse(heartbeatRow.updated_at || "");
-  const rawTimestamp = Number(heartbeatRow.value.timestamp);
-  const payloadTimestamp = Number.isFinite(rawTimestamp)
-    ? (rawTimestamp > 1e11 ? rawTimestamp : rawTimestamp * 1000)
-    : NaN;
-  const candidates = [updatedAt, payloadTimestamp].filter(Number.isFinite);
-  if (!candidates.length) return response(503, "error", "heartbeat_malformed", "unknown", deployPaused, "unknown", now);
+  const heartbeatAt = heartbeatTimestampMs(heartbeatRow);
+  if (!Number.isFinite(heartbeatAt)) {
+    return response(503, "error", "heartbeat_malformed", "unknown", deployPaused, "unknown", now);
+  }
 
-  const age = now - Math.max(...candidates);
+  const age = now - heartbeatAt;
   if (age < 0 || age > HEARTBEAT_STALE_MS) {
     return response(503, "error", "heartbeat_stale", "offline", deployPaused, "stale", now);
   }

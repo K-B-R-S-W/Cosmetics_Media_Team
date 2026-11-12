@@ -1,0 +1,44 @@
+# ==============================================================================
+# TEMPLATE ONLY — this repository does not deploy with this file.
+# ==============================================================================
+# It describes the on-demand worker Machine used by ON_DEMAND_WAKE=fly.
+# There is deliberately NO [http_service] and NO [[services]] section: a Machine
+# without services is not managed by the Fly proxy, so it starts only through
+# the Machines API and stops only when the worker exits.
+# ==============================================================================
+
+app = "<fly-app>"
+primary_region = "<region>"          # e.g. "sin" or "bom"; choose near the backend
+kill_signal = "SIGTERM"
+kill_timeout = "60s"
+
+[build]
+  # Replace with the image that contains backend/ and the Python 3.11 venv.
+  image = "registry.fly.io/<fly-app>:worker"
+
+[processes]
+  worker = "python -m worker.runner"
+
+# A clean idle exit must leave the Machine stopped. Do not use --rm /
+# auto_destroy=true: a destroyed Machine cannot be started again.
+[[restart]]
+  policy = "no"
+  processes = ["worker"]
+
+[env]
+  PYTHONUNBUFFERED = "1"
+  WORKER_IDLE_EXIT_SEC = "60"
+  # The worker loads backend/.env or receives the same secrets at runtime.
+  # Never put FLY_API_TOKEN here; it belongs only on the web host.
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+# No [http_service].
+# No [[services]].
+# No auto_stop_machines / auto_start_machines / min_machines_running.
+#
+# After creating the Machine, verify:
+#   fly machine status <machine-id> --app <fly-app>
+# Expected: state=stopped, restart.policy=no, auto_destroy=false, services=[].

@@ -11,9 +11,9 @@ V2 adds a local-only on-demand mode:
 - the competitor scrape button asks for a 7/14/30-day window;
 - the Analyzer and Competitors pages show a neutral "starting" note after 10 seconds.
 
-The frontend is hosted on Vercel. Vercel can never spawn a process, so `fly` is a
-placeholder in this phase. With every new flag at its default, behaviour is the old
-behaviour.
+The frontend is hosted on Vercel. Vercel can never spawn a process, so the `fly`
+provider starts a pre-created Fly Machine through the Machines API. With every new
+flag at its default, behaviour is the old behaviour.
 
 ## Components
 
@@ -21,7 +21,9 @@ behaviour.
 |---|---|---|
 | Worker loop | `backend/worker/runner.py` | claim jobs/scraper runs, idle exit, `--once`, heartbeat, startup recovery, pause/budget guards |
 | Idle policy | `backend/worker/idle_exit.py` | pure grace-period state, no clock or DB |
-| Wake hook | `frontend/src/lib/wakeWorker.js` | `off` / `local` / `fly`, lock file, Vercel refusal |
+| Wake hook | `frontend/src/lib/wakeWorker.js` | `off` / `local` / `fly`, lock file (local only), Vercel refusal, Fly start |
+| Fly heartbeat guard | `frontend/src/lib/workerHeartbeat.js` | read-only "is a worker already alive?" check before a Fly start |
+| Machine template | `fly.worker.toml`, `docs/fly-on-demand.md` | documentation only; never executed by this repository |
 | Wake calls | `frontend/src/app/api/analyze/route.js`, `frontend/src/app/api/competitors/route.js` | best-effort wake after the row insert |
 | Schedule tick | `backend/competitors/schedule_tick.py` | read the schedule, enqueue one run, never scrape |
 | Scheduler flag | `backend/competitors/scheduler.py` | optional immediate run at start-up |
@@ -35,8 +37,11 @@ behaviour.
 |---|---|---|
 | `WORKER_IDLE_EXIT_SEC` | unset or `0` | Seconds both queues must stay empty before the worker exits. `0`/unset = never exit (the old behaviour). The worker does not exit while a job is active, the deploy pause gate is on, or the daily budget gate is blocking. |
 | `COMPETITOR_SCHEDULER_RUN_ON_START` | `1` (on) | Run the existing immediate competitor scan when `competitors/scheduler.py` starts. `0`/`false`/`off`/`no` disables only that immediate run. |
-| `ON_DEMAND_WAKE` | `off` | `off` does nothing; `local` starts `python -m worker.runner` on this machine with an exclusive lock; `fly` throws `not implemented` and is reserved for the later hosting phase. |
-| `NEXT_PUBLIC_ON_DEMAND_WORKER` | `off` | `on` shows the "Starting the analyzer… this can take up to a minute." note after a job has been queued for more than 10 seconds. |
+| `ON_DEMAND_WAKE` | `off` | The only provider switch: `off` does nothing; `local` starts `python -m worker.runner` on this machine with an exclusive lock; `fly` starts the machine named by `FLY_WORKER_MACHINE_ID` in `FLY_APP_NAME` with `FLY_API_TOKEN`. `local` and `fly` also turn on the sidebar/Starting note. |
+| `FLY_API_TOKEN` | unset | Server-only app-scoped Fly token. Never `NEXT_PUBLIC_*`, never logged, never returned to the browser. |
+| `FLY_APP_NAME` | unset | Server-only Fly app that owns the worker Machine. |
+| `FLY_WORKER_MACHINE_ID` | unset | Server-only id of the stopped worker Machine. |
+| `NEXT_PUBLIC_ON_DEMAND_WORKER` | `off` | Legacy fallback only. When `ON_DEMAND_WAKE` is unset, `on` behaves like `local`; an explicit `ON_DEMAND_WAKE` always wins. |
 | `COMPETITOR_SCHEDULE_WEEKDAY` | `sunday` in `scheduler.py`; unset in the tick falls back to disabled | Weekday with the cron convention: `0` = Sunday, `1` = Monday, … `6` = Saturday. Names and abbreviations are accepted (`sun`, `sunday`, `mon`, `monday`, …), case-insensitive and trimmed. An unknown value logs an error and disables the schedule. |
 | `COMPETITOR_SCHEDULE_HOUR` | `3` in `scheduler.py`; `2` in `backend/.env.example` | Local hour (0–23) of the weekly run. Set it explicitly if the two values matter. |
 | `COMPETITOR_POSTS_PER_ACCOUNT` | `30` | Item cap per account for the organic scan. The same number becomes the actor `resultsLimit` / `resultsPerPage` / `maxResults`. |
@@ -66,13 +71,20 @@ read failure is fail-closed: nothing is inserted and a warning is logged.
 
 1. The API inserts the `analysis_jobs` or `scraper_runs` row first.
 2. It calls `wakeWorkerSafely` after the insert.
-3. `off` returns immediately; `local` takes an exclusive lock and spawns
-   `python -m worker.runner` detached with `WORKER_IDLE_EXIT_SEC` set; `fly` throws.
-4. A second click sees the lock. If the recorded PID is alive, it does not spawn a
-   second worker. If the PID has exited, the stale lock is replaced and the next
-   wake can spawn.
-5. On Vercel (`VERCEL` set) the local provider refuses before creating a lock.
-6. Wake failures are logged and never change the API response or the queue row.
+3. `off` returns immediately.
+4. `local` takes an exclusive lock and spawns `python -m worker.runner` detached
+   with `WORKER_IDLE_EXIT_SEC` set. The lock is meaningful on one machine only.
+5. `fly` POSTs `https://api.machines.dev/v1/apps/{FLY_APP_NAME}/machines/{FLY_WORKER_MACHINE_ID}/start`
+   with `Authorization: Bearer $FLY_API_TOKEN` in a server-only request. It uses a
+   3-second timeout and one retry; an "already started" response counts as success.
+   There is no lock file on Fly because it cannot be shared across machines.
+6. Before either stale-queue or upload path calls Fly, it reads the existing
+   `__system_worker_heartbeat` settings row. A fresh heartbeat (120 seconds) skips
+   the API call entirely. Starting an already-running machine is harmless, so a
+   missed guard cannot create a second worker.
+7. On Vercel (`VERCEL` set) the local provider refuses before creating a lock.
+8. Wake failures are logged and never change the API response or the queue row.
+   The token is never included in a log line or an error message.
 
 ### Worker idle exit
 
@@ -111,10 +123,13 @@ When `days` is absent, `from_date` is `None` and the old behaviour is unchanged.
 
 ### Starting note
 
-The status responses expose `onDemandWorker` and the queue timestamp. When
-`NEXT_PUBLIC_ON_DEMAND_WORKER=on` and the row has been queued for more than 10
-seconds, the note appears. It disappears as soon as the status moves on. With the
-flag off or unset, no note is rendered.
+The status responses expose `onDemandWorker` and the queue timestamp. The flag is
+computed server-side by `onDemandWorkerActive(process.env)`: it is on when
+`ON_DEMAND_WAKE` is `local` or `fly`. When the row has been queued for more than
+10 seconds, the note appears. It disappears as soon as the status moves on. With
+the provider off or unset, no note is rendered. The old
+`NEXT_PUBLIC_ON_DEMAND_WORKER=on` still works as a fallback when `ON_DEMAND_WAKE`
+is unset.
 
 ## How to turn it all off
 
@@ -222,18 +237,29 @@ that misses an S3 object or a `videos` row.
 - With `NEXT_PUBLIC_ON_DEMAND_WORKER=on`, the note appears only after a real 10-second
   wait; it is not a fake spinner.
 
-## What is left for hosting on Fly
+## Fly hosting: what is done and what is still manual
 
-1. Implement the `fly` wake provider (`startFly`): start a Fly Machine for the
-   worker, authenticate with a token, make it idempotent, and wait for readiness.
-2. Define the machine config: image, size, region, env, volumes, restart policy and
-   a hard stop so a machine cannot run forever.
-3. Add a scheduled machine or Fly cron for `python -m competitors.schedule_tick`.
-4. Add the Vercel environment variables (`ON_DEMAND_WAKE=fly`, Fly app/machine IDs,
-   Fly API token) and a token-handling/rotation plan. Never expose the token through
-   `NEXT_PUBLIC_*`.
-5. Remove `launchBackend` from the production path; the wake hook becomes the only
+Done in this repository:
+
+1. The `fly` provider is implemented in `wakeWorker.js` (start endpoint, bearer
+   token, 3-second timeout, one retry, already-started success, redacted errors).
+2. `fly.worker.toml` and `docs/fly-on-demand.md` are documentation/templates only.
+   They are never executed by this repository.
+3. The sidebar/Starting note is driven by the same `ON_DEMAND_WAKE` switch, and a
+   fresh heartbeat suppresses a pointless Fly start.
+4. `deploy.sh` still deploys the old systemd worker host; it does not deploy Fly.
+   See `docs/fly-on-demand.md` for the current split.
+
+Still manual before production:
+
+1. Create the Fly app and the stopped worker Machine from `fly.worker.toml`.
+   Restart policy must be `no`; `auto_destroy` must be off.
+2. Set the worker secrets/env on the machine, including `WORKER_IDLE_EXIT_SEC=60`,
+   and set `ON_DEMAND_WAKE=fly`, `FLY_API_TOKEN`, `FLY_APP_NAME` and
+   `FLY_WORKER_MACHINE_ID` on the web host (Vercel), never as `NEXT_PUBLIC_*`.
+3. Add a scheduled trigger for `python -m competitors.schedule_tick`
+   (report only in this phase; see G8(h) in `docs/fly-on-demand.md`).
+4. Remove `launchBackend` from the production path; the wake hook becomes the only
    way work starts.
-6. Keep the Vercel refusal in `wakeWorker.js`; the web app never starts a process.
-7. Add monitoring for missed wakes, machine starts, idle exits and the schedule
+5. Add monitoring for missed wakes, machine starts, idle exits and the schedule
    tick's `last_enqueued_at`.
