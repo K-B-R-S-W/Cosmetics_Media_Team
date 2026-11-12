@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from db.client import get_db
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
-from competitors.apify_client import _count_or_none
+from competitors.apify_client import _count_or_none, _filter_by_date_range
 from competitors.preview_cache import cache_post_thumbnail
 from worker.identity import make_worker_id
 
@@ -502,6 +502,14 @@ def ingest_competitor(
     error_msg = None
     profile_stats = None
     label = str(competitor_name or "").strip() or account
+    from_date = None
+    if days is not None:
+        try:
+            days_int = int(days)
+        except (TypeError, ValueError):
+            days_int = 0
+        if days_int > 0:
+            from_date = (datetime.now(timezone.utc) - timedelta(days=days_int)).date()
 
     # P18: an explicit is_own brand is a first-class target; the legacy own tables still
     # guard everything else.
@@ -532,16 +540,22 @@ def ingest_competitor(
         if platform == "youtube":
             try:
                 from competitors.apify_client import fetch_competitor_posts
-                posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
+                posts = _fetch_with_retry(lambda: fetch_competitor_posts(
+                    platform, account, n, competitor_name=label, allow_own=allow_own, from_date=from_date,
+                ))
             except Exception as apify_err:
                 logger.warning("YouTube Apify failed; using Data API fallback", extra={"platform": platform, "account": account, "error_type": type(apify_err).__name__})
                 from scrapers.youtube.api import fetch_channel_videos
                 raw = fetch_channel_videos(account, n)
-                posts = [{**p, "competitor_name": label} for p in raw]
+                posts = _filter_by_date_range(
+                    [{**p, "competitor_name": label} for p in raw], from_date, None,
+                )
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
+            posts = _fetch_with_retry(lambda: fetch_competitor_posts(
+                platform, account, n, competitor_name=label, allow_own=allow_own, from_date=from_date,
+            ))
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
@@ -777,7 +791,7 @@ def ingest_all_active_competitors(
                 try:
                     r = ingest_competitor(
                         platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
-                        allow_own=bool(target.get("is_own")),
+                        allow_own=bool(target.get("is_own")), days=days,
                     )
                     if r.get("skipped"):
                         results["skipped"] += 1
@@ -949,6 +963,14 @@ def _posts_per_account() -> int:
     except (TypeError, ValueError):
         return 30
 
+
+def normalize_scrape_days(value) -> int | None:
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return None
+    return days if days > 0 else None
+
 def run_scraper_run(run_id: str) -> dict:
     """Claim ONE queued ``scraper_runs`` row and run the organic scan for it.
 
@@ -968,7 +990,7 @@ def run_scraper_run(run_id: str) -> dict:
 
     rows = (
         db.table("scraper_runs")
-        .select("id,status,worker_id,run_type")
+        .select("id,status,worker_id,run_type,details")
         .eq("id", run_id)
         .limit(1)
         .execute()
@@ -980,6 +1002,8 @@ def run_scraper_run(run_id: str) -> dict:
 
     run_type = str(rows[0].get("run_type") or "competitor_posts")
     include_ads = run_type in ("competitor_ads", "ads")
+    details = rows[0].get("details") if isinstance(rows[0].get("details"), dict) else {}
+    days = normalize_scrape_days(details.get("days"))
     try:
         result = ingest_all_active_competitors(
             n=_posts_per_account(),
@@ -987,6 +1011,7 @@ def run_scraper_run(run_id: str) -> dict:
             include_ads=include_ads,
             worker_id=worker_id,
             batch_run_id=run_id,
+            days=days,
         )
         return {"claimed": True, **result}
     except Exception as exc:

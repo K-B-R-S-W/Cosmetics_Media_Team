@@ -14,7 +14,9 @@ import {
   rememberAdsPerCompetitor,
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
+import ScrapeWindowDialog from "./ScrapeWindowDialog";
 import AdDetailsDialog from "./AdDetailsDialog";
+import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
 import SocialKpi from "./SocialKpi";
 import { googleLastShownLabel, sriLankaDateKey } from "@/lib/adStatus";
@@ -133,6 +135,8 @@ export default function CompetitorIntelligencePage() {
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [scrapeDialogOpen, setScrapeDialogOpen] = useState(false);
+  const [scrapeDays, setScrapeDays] = useState(DEFAULT_SCRAPE_WINDOW_DAYS);
   // P4.1 A2 follow-up: the ad whose Details dialog is open (null = closed).
   const [detailsAd, setDetailsAd] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -466,11 +470,21 @@ export default function CompetitorIntelligencePage() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [activeTab, platform, adPlatform, adStatus, sort, pageSize, offset, scope]);
 
-  const handleRunScraper = async () => {
+  const openScrapeDialog = () => {
+    setScrapeDays(DEFAULT_SCRAPE_WINDOW_DAYS);
+    setScrapeDialogOpen(true);
+  };
+
+  const handleRunScraper = async (days = null) => {
     setTriggering(true);
     setMessage("Scraper task launched in background...");
     try {
-      const res = await fetch("/api/competitors", { method: "POST" });
+      const request = { method: "POST" };
+      if (days !== null) {
+        request.headers = { "Content-Type": "application/json" };
+        request.body = JSON.stringify({ days });
+      }
+      const res = await fetch("/api/competitors", request);
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Failed to trigger scraper");
       if (json.success) {
@@ -486,6 +500,12 @@ export default function CompetitorIntelligencePage() {
       setTriggering(false);
       setTimeout(() => setMessage(null), 6000);
     }
+  };
+
+  const confirmScrapeDialog = () => {
+    const days = scrapeDays;
+    setScrapeDialogOpen(false);
+    handleRunScraper(days);
   };
 
   const stopPolling = () => {
@@ -727,8 +747,9 @@ export default function CompetitorIntelligencePage() {
                   : (schedule.text || "Schedule unavailable")}
               </span>
               <button
-                onClick={handleRunScraper}
+                onClick={openScrapeDialog}
                 disabled={triggering}
+                data-testid="scan-trends-now"
                 style={{
                   background: triggering ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
                   border: "none",
@@ -1545,6 +1566,14 @@ export default function CompetitorIntelligencePage() {
             }}
             onStart={() => handleCheckProgress()}
             onCancel={() => setConfirmOpen(false)}
+          />
+          <ScrapeWindowDialog
+            open={scrapeDialogOpen}
+            value={scrapeDays}
+            busy={triggering}
+            onChange={setScrapeDays}
+            onConfirm={confirmScrapeDialog}
+            onCancel={() => setScrapeDialogOpen(false)}
           />
 
         </>

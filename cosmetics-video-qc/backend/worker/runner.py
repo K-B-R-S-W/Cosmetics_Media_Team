@@ -103,6 +103,16 @@ def _idle_exit_sec_from_env() -> float:
     return value
 
 
+def _scrape_days_from_details(details: Any) -> int | None:
+    if not isinstance(details, dict):
+        return None
+    try:
+        days = int(details.get("days"))
+    except (TypeError, ValueError):
+        return None
+    return days if days > 0 else None
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
@@ -530,6 +540,7 @@ class WorkerService:
                     include_ads=include_ads,
                     worker_id=self.claim_manager.worker_id,
                     batch_run_id=run_id,
+                    days=_scrape_days_from_details(job.get("details")),
                 )
 
             total_added = res.get("posts_added", 0) + res.get("ads_added", 0)

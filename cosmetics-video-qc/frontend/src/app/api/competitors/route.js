@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
+import { normalizeScrapeDays } from "@/lib/scrapeWindow";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
@@ -325,18 +326,37 @@ export async function GET(request) {
   }
 }
 
-export async function POST(_request) {
+export async function POST(request) {
   try {
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    let days = null;
+    if (body?.days !== undefined && body?.days !== null) {
+      days = normalizeScrapeDays(body.days);
+      if (days === null) {
+        return NextResponse.json(
+          { error: "days must be one of 7, 14 or 30" },
+          { status: 400 },
+        );
+      }
+    }
+
     const supabase = getServerSupabase();
     const runId = crypto.randomUUID();
-    const { error: runErr } = await supabase.from("scraper_runs").insert({
+    const runRow = {
       id: runId,
       platform: "all",
       run_type: "competitor_posts",
       source: "frontend_manual_trigger",
       status: "queued",
       started_at: new Date().toISOString(),
-    });
+    };
+    if (days !== null) runRow.details = { days };
+    const { error: runErr } = await supabase.from("scraper_runs").insert(runRow);
 
     if (runErr) {
       return NextResponse.json({ error: `Failed to queue scraper: ${runErr.message}` }, { status: 500 });
