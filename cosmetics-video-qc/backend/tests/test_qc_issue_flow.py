@@ -195,10 +195,10 @@ def test_an_accepted_issue_survives_json_round_trip_in_the_report_pdf_and_histor
 
     # The PDF is built from the same dicts.
     sections = build_pdf_sections({"artifacts": reloaded, "status": "completed"})
-    issue_section = next(section for section in sections if section["kind"] == "section")
-    assert issue_section["heading"] == "Issues found (1)"
-    assert issue_section["lines"][0].startswith("[FIX]")
-    assert "Black frames" in issue_section["lines"][0]
+    issue_section = next(section for section in sections if section["kind"] == "issues")
+    assert issue_section["heading"] == "ISSUES (1)"
+    assert issue_section["issues"][0]["severity"] == "FIX"
+    assert "Black frames" in issue_section["issues"][0]["title"]
 
     # The history row (worker/runner.py) counts them through the gate.
     approved = approved_issues(reloaded)

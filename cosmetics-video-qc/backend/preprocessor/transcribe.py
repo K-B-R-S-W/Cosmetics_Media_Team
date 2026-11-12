@@ -36,6 +36,7 @@ from google.genai import types
 from agents.base import GeminiExhaustedError, _looks_like_rate_limit, resolve_model
 from config.api_keys import GEMINI_KEY
 from config.llm_provider import is_openai_compat
+from worker.subprocess_flags import no_window_creationflags
 
 COSMETICS_PROMPT_HINT = (
     "Cosmetics.lk beauty review: skincare, makeup, serum, cleanser, Anua, Cerave, "
@@ -94,6 +95,7 @@ def _audio_duration_sec(audio_path: str) -> float | None:
             [ffprobe, "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", audio_path],
             capture_output=True, text=True, timeout=60,
+            creationflags=no_window_creationflags(),
         )
         value = result.stdout.strip()
         return float(value) if value else None

@@ -456,3 +456,26 @@ option {
 .dashboard-split {
   align-items: start;
 }
+
+/* V3 F7: the report body stacks before the 340px forecast column clips on mobile. */
+.report-body-grid {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+@media (max-width: 900px) {
+  .report-body-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* V4 G6: the eight-stage rail keeps all circles visible on a phone. */
+.stage-rail {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .stage-rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+}

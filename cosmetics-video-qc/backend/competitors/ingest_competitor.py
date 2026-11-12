@@ -12,7 +12,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 from db.client import get_db
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
-from competitors.apify_client import _count_or_none
+from competitors.apify_client import (
+    _count_or_none,
+    _filter_by_date_range,
+    is_apify_quota_error,
+)
 from competitors.preview_cache import cache_post_thumbnail
 from worker.identity import make_worker_id
 
@@ -502,6 +506,14 @@ def ingest_competitor(
     error_msg = None
     profile_stats = None
     label = str(competitor_name or "").strip() or account
+    from_date = None
+    if days is not None:
+        try:
+            days_int = int(days)
+        except (TypeError, ValueError):
+            days_int = 0
+        if days_int > 0:
+            from_date = (datetime.now(timezone.utc) - timedelta(days=days_int)).date()
 
     # P18: an explicit is_own brand is a first-class target; the legacy own tables still
     # guard everything else.
@@ -528,27 +540,41 @@ def ingest_competitor(
             logger.info("Skipping account already snapshotted today", extra={"platform": platform, "account": account})
             return {"added": 0, "error": None, "skipped": True, "run_id": None, "fetched": 0, "skipped_items": 0}
 
+    quota_exhausted = False
+    apify_quota_hit = False
     try:
         if platform == "youtube":
             try:
                 from competitors.apify_client import fetch_competitor_posts
-                posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
+                posts = _fetch_with_retry(lambda: fetch_competitor_posts(
+                    platform, account, n, competitor_name=label, allow_own=allow_own, from_date=from_date,
+                ))
             except Exception as apify_err:
+                apify_quota_hit = is_apify_quota_error(apify_err)
                 logger.warning("YouTube Apify failed; using Data API fallback", extra={"platform": platform, "account": account, "error_type": type(apify_err).__name__})
                 from scrapers.youtube.api import fetch_channel_videos
                 raw = fetch_channel_videos(account, n)
-                posts = [{**p, "competitor_name": label} for p in raw]
+                posts = _filter_by_date_range(
+                    [{**p, "competitor_name": label} for p in raw], from_date, None,
+                )
 
         else:
             from competitors.apify_client import fetch_competitor_posts
-            posts = _fetch_with_retry(lambda: fetch_competitor_posts(platform, account, n, competitor_name=label, allow_own=allow_own))
+            posts = _fetch_with_retry(lambda: fetch_competitor_posts(
+                platform, account, n, competitor_name=label, allow_own=allow_own, from_date=from_date,
+            ))
             if platform == "instagram":
                 from competitors.apify_client import fetch_instagram_profile_stats
                 profile_stats = fetch_instagram_profile_stats(account)
 
     except Exception as e:
         error_msg = str(e)
+        quota_exhausted = apify_quota_hit or is_apify_quota_error(e)
         logger.exception("Competitor fetch failed", extra={"platform": platform, "account": account})
+    else:
+        if apify_quota_hit:
+            quota_exhausted = True
+            error_msg = error_msg or "Apify credit exhausted; remaining targets skipped"
 
     # P18/P32: persist the paid fetch FIRST. Caption classification has been removed, so the\n    # rows keep whatever content_type/product_category the source supplied (usually NULL).
     # A Gemini stall or a process kill can no longer throw away posts that Apify already
@@ -587,6 +613,7 @@ def ingest_competitor(
         "skipped": False,
         "fetched": fetched,
         "skipped_items": skipped_items,
+        "quota_exhausted": quota_exhausted,
     }
 
 def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: str | None = None, allow_own: bool = False, insert_only: bool = False) -> dict:
@@ -604,11 +631,13 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
         return {"added": 0, "error": None, "skipped": True, "run_id": None}
 
     logger.info("Fetching competitor ads", extra={"platform": platform, "account": account, "limit": n})
+    quota_exhausted = False
     try:
         from competitors.apify_client import fetch_competitor_ads
         ads = fetch_competitor_ads(platform, account, n)
     except Exception as e:
         error_msg = str(e)
+        quota_exhausted = is_apify_quota_error(e)
         logger.exception("Competitor ad fetch failed", extra={"platform": platform, "account": account})
 
     try:
@@ -619,7 +648,7 @@ def ingest_competitor_ads(platform: str, account: str, n: int = 25, worker_id: s
     status = "success" if not error_msg else ("partial" if added else "error")
     run_id = _log_run(platform, account, added, status, error_msg, run_type="competitor_ads", worker_id=worker_id)
     logger.info("Competitor ad ingestion finished", extra={"platform": platform, "account": account, "ads_added": added, "status": status})
-    return {"added": added, "error": error_msg, "run_id": run_id}
+    return {"added": added, "error": error_msg, "run_id": run_id, "quota_exhausted": quota_exhausted}
 
 def _active_targets() -> list[dict]:
     """One target per brand per platform, from the competitors table.
@@ -755,11 +784,19 @@ def ingest_all_active_competitors(
         "errors": [],
         "analysis_error": None,
         "per_target": [],
+        "cancelled": False,
+        "stopped_reason": None,
+        "skipped_targets": 0,
     }
     last_run_id = None
 
     try:
-        for target in targets:
+        for index, target in enumerate(targets):
+            if _cancel_requested(db, batch_run_id):
+                results["cancelled"] = True
+                results["skipped_targets"] = len(targets) - index
+                logger.info("Scanner stop requested; stopping before the next target", extra={"run_id": batch_run_id})
+                break
             platform = target["platform"]
             handle = target["handle"]
             name = target.get("name") or handle
@@ -773,11 +810,12 @@ def ingest_all_active_competitors(
                 "skipped": False,
                 "error": None,
             }
+            quota_stop = False
             try:
                 try:
                     r = ingest_competitor(
                         platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
-                        allow_own=bool(target.get("is_own")),
+                        allow_own=bool(target.get("is_own")), days=days,
                     )
                     if r.get("skipped"):
                         results["skipped"] += 1
@@ -790,12 +828,20 @@ def ingest_all_active_competitors(
                         detail["error"] = r["error"]
                     if r.get("run_id"):
                         last_run_id = r["run_id"]
+                    if r.get("quota_exhausted") or is_apify_quota_error(r.get("error") or ""):
+                        results["stopped_reason"] = "apify_credit_exhausted"
+                        results["skipped_targets"] = len(targets) - index - 1
+                        quota_stop = True
                 except Exception as e:
                     results["errors"].append(f"{name} ({platform}/@{handle}): {e}")
                     detail["error"] = str(e)
+                    if is_apify_quota_error(e):
+                        results["stopped_reason"] = "apify_credit_exhausted"
+                        results["skipped_targets"] = len(targets) - index - 1
+                        quota_stop = True
 
                 ad_platform = ad_platform_for(platform) if include_ads else None
-                if ad_platform:
+                if ad_platform and not quota_stop:
                     try:
                         ad_res = ingest_competitor_ads(ad_platform, handle, n, worker_id=worker_id, allow_own=bool(target.get("is_own")))
                         results["ads_added"] += ad_res.get("added", 0)
@@ -803,24 +849,61 @@ def ingest_all_active_competitors(
                         if ad_res.get("error"):
                             results["errors"].append(f"ads: {name} ({platform}/@{handle}): {ad_res['error']}")
                             detail["error"] = detail["error"] or ad_res["error"]
+                        if ad_res.get("quota_exhausted") or is_apify_quota_error(ad_res.get("error") or ""):
+                            results["stopped_reason"] = "apify_credit_exhausted"
+                            results["skipped_targets"] = len(targets) - index - 1
+                            quota_stop = True
                     except Exception as e:
                         results["errors"].append(f"ads: {name} ({platform}/@{handle}): {e}")
                         detail["error"] = detail["error"] or str(e)
+                        if is_apify_quota_error(e):
+                            results["stopped_reason"] = "apify_credit_exhausted"
+                            results["skipped_targets"] = len(targets) - index - 1
+                            quota_stop = True
             finally:
                 results["per_target"].append(detail)
                 _ping_account_progress()
+            if quota_stop:
+                break
 
     finally:
         db = get_db()
         total_added = results["posts_added"] + results["ads_added"]
-        status = "success" if not results["errors"] else ("partial" if total_added > 0 else "error")
+        if results["cancelled"]:
+            status = "partial"
+        else:
+            status = "success" if not results["errors"] else ("partial" if total_added > 0 else "error")
         err_msg = "; ".join(results["errors"][:3]) if results["errors"] else None
+        existing_details = {}
+        try:
+            rows = (
+                db.table("scraper_runs")
+                .select("details")
+                .eq("id", batch_run_id)
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            raw_details = rows[0].get("details") if rows else {}
+            if isinstance(raw_details, str):
+                raw_details = json.loads(raw_details)
+            if isinstance(raw_details, dict):
+                existing_details = raw_details
+        except Exception:
+            existing_details = {}
+        details = {**existing_details, "per_target": results["per_target"]}
+        if results["cancelled"]:
+            details["cancelled"] = True
+        if results["stopped_reason"]:
+            details["stopped_reason"] = results["stopped_reason"]
+            details["skipped_targets"] = results["skipped_targets"]
         payload = {
             "posts_added": total_added,
             "status": status,
             "error_msg": err_msg,
             "finished_at": datetime.now(timezone.utc).isoformat(),
-            "details": {"per_target": results["per_target"]},
+            "details": details,
         }
         if owns_run_row:
             payload["source"] = f"{len(targets)} accounts"
@@ -949,6 +1032,35 @@ def _posts_per_account() -> int:
     except (TypeError, ValueError):
         return 30
 
+
+def normalize_scrape_days(value) -> int | None:
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return None
+    return days if days > 0 else None
+
+
+def _cancel_requested(db, batch_run_id: str | None) -> bool:
+    if not batch_run_id:
+        return False
+    try:
+        rows = (
+            db.table("scraper_runs")
+            .select("details")
+            .eq("id", batch_run_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        details = rows[0].get("details") if rows else {}
+        if isinstance(details, str):
+            details = json.loads(details)
+        return isinstance(details, dict) and details.get("cancel_requested") is True
+    except Exception:
+        return False
+
 def run_scraper_run(run_id: str) -> dict:
     """Claim ONE queued ``scraper_runs`` row and run the organic scan for it.
 
@@ -968,7 +1080,7 @@ def run_scraper_run(run_id: str) -> dict:
 
     rows = (
         db.table("scraper_runs")
-        .select("id,status,worker_id,run_type")
+        .select("id,status,worker_id,run_type,details")
         .eq("id", run_id)
         .limit(1)
         .execute()
@@ -980,6 +1092,8 @@ def run_scraper_run(run_id: str) -> dict:
 
     run_type = str(rows[0].get("run_type") or "competitor_posts")
     include_ads = run_type in ("competitor_ads", "ads")
+    details = rows[0].get("details") if isinstance(rows[0].get("details"), dict) else {}
+    days = normalize_scrape_days(details.get("days"))
     try:
         result = ingest_all_active_competitors(
             n=_posts_per_account(),
@@ -987,6 +1101,7 @@ def run_scraper_run(run_id: str) -> dict:
             include_ads=include_ads,
             worker_id=worker_id,
             batch_run_id=run_id,
+            days=days,
         )
         return {"claimed": True, **result}
     except Exception as exc:

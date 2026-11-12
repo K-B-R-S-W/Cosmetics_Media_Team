@@ -21,6 +21,27 @@ export const SNAPSHOT_METRICS = {
   youtube: "subscribers",
 };
 
+/** The metric a row's single value belongs to: YouTube is subscribers, the rest followers. */
+export function rowMetric(row) {
+  const platform = String(row?.platform || "").toLowerCase();
+  if (platform === "youtube") return "subscribers";
+  const metric = String(row?.metric || "").toLowerCase();
+  return metric === "subscribers" ? "subscribers" : "followers";
+}
+
+/**
+ * The two display columns for one row. The data source is the same month-end value;
+ * only the column it belongs to changes, so the non-applicable column is NULL ("--").
+ */
+export function kpiColumnValues(row) {
+  const value = knownCount(row?.monthEndValue);
+  const metric = rowMetric(row);
+  return {
+    followers: metric === "followers" ? value : null,
+    subscribers: metric === "subscribers" ? value : null,
+  };
+}
+
 export const IMPORTED_METRICS = [
   "views",
   "reach",
@@ -325,6 +346,21 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
 
 /** Aggregate helpers reused by the UI, so it never recomputes a median itself. */
 export const socialKpiMath = { median, mean, round };
+
+/**
+ * The month-picker list: every month seen so far, oldest first. Selecting an older
+ * month must never remove the newer months from the picker.
+ */
+export function mergeMonthOptions(...lists) {
+  const seen = new Set();
+  for (const list of lists) {
+    const items = Array.isArray(list) ? list : [list];
+    for (const key of items) {
+      if (/^\d{4}-\d{2}$/.test(String(key || ""))) seen.add(key);
+    }
+  }
+  return [...seen].sort();
+}
 
 /** The staggered months the deck compares: the last N months ending at `month`. */
 export function recentMonths(month, count = 3) {

@@ -8,6 +8,7 @@
  */
 
 import { PLATFORM_LABELS, knownCount } from "./leaderboard.js";
+import { kpiColumnValues, rowMetric } from "./socialKpi.js";
 
 export const COMPARE_PLATFORMS = ["instagram", "tiktok", "facebook", "youtube"];
 
@@ -15,6 +16,7 @@ export const COMPARE_SORT_OPTIONS = [
   { key: "account", label: "Account" },
   { key: "platform", label: "Platform" },
   { key: "followers", label: "Followers" },
+  { key: "subscribers", label: "Subscribers" },
   { key: "change", label: "Change" },
   { key: "cadence", label: "Posts/week vs target" },
   { key: "format", label: "Format mix" },
@@ -23,7 +25,9 @@ export const COMPARE_SORT_OPTIONS = [
 
 const SORT_ALIASES = {
   followers: "followers",
-  monthEnd: "followers",
+  subscribers: "subscribers",
+  monthEnd: "value",
+  value: "value",
   change: "change",
   cadence: "cadence",
   perWeek: "cadence",
@@ -37,10 +41,17 @@ export function normalizeCompareSort(value) {
   return SORT_ALIASES[String(value ?? "").trim()] || "followers";
 }
 
-/** The number a sort key compares; null when the row has no reading. */
+/** The value that applies to this row's own platform (followers OR subscribers). */
+export function compareMetricValue(row) {
+  return kpiColumnValues(row)[rowMetric(row)];
+}
+
+/** The number a sort key compares; null when the row has no reading in that column. */
 export function compareSortValue(row, key) {
   const sortKey = normalizeCompareSort(key);
-  if (sortKey === "followers") return knownCount(row?.monthEndValue);
+  if (sortKey === "followers") return kpiColumnValues(row).followers;
+  if (sortKey === "subscribers") return kpiColumnValues(row).subscribers;
+  if (sortKey === "value") return knownCount(row?.monthEndValue);
   if (sortKey === "change") return knownCount(row?.change);
   if (sortKey === "cadence") {
     const value = Number(row?.cadence?.perWeek);
@@ -105,11 +116,11 @@ export function rankCompareRows(rows = [], {
     return String(row?.platform || "").toLowerCase() === wanted;
   });
 
-  const byFollowers = [...visible].sort((a, b) => {
-    const result = compareNumbers(knownCount(a?.monthEndValue), knownCount(b?.monthEndValue), "desc");
+  const byMetric = [...visible].sort((a, b) => {
+    const result = compareNumbers(compareMetricValue(a), compareMetricValue(b), "desc");
     return result || compareStrings(a?.account, b?.account) || compareStrings(a?.platform, b?.platform);
   });
-  const ranks = new Map(byFollowers.map((row, index) => [row, index + 1]));
+  const ranks = new Map(byMetric.map((row, index) => [row, index + 1]));
 
   const key = normalizeCompareSort(sortKey);
   const direction = sortDir === "asc" ? "asc" : "desc";
@@ -145,9 +156,12 @@ export function compareBarsByPlatform(rows = []) {
       (a, b) => compareNumbers(knownCount(a?.monthEndValue), knownCount(b?.monthEndValue), "desc"),
     );
     const max = Math.max(1, ...bars.map((bar) => knownCount(bar?.monthEndValue) ?? 0));
+    const metric = bars.find((bar) => bar?.metric)?.metric
+      || (platform === "youtube" ? "subscribers" : "followers");
     return {
       platform,
       label: PLATFORM_LABELS[platform] || platform,
+      metric,
       max,
       bars: bars.map((bar) => ({
         account: bar.account,

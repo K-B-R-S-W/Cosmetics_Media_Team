@@ -23,6 +23,14 @@ MAX_ADS_PER_COMPETITOR = 30
 # The Meta actor cannot sort by recency, so it is always asked for at least this many.
 ITEMS_REQUESTED_PER_PLATFORM = 10
 
+# Profile capture (followers/subscribers) spends an actor run per platform row. A check
+# run is capped so one large brand list cannot spend without bound. The estimate is the
+# reservation made before a call; the actor's reported cost replaces it afterwards.
+DEFAULT_PROFILE_COST_CAP_USD = float(os.getenv("COMPETITOR_PROFILE_COST_CAP_USD", "0.25"))
+DEFAULT_PROFILE_CALL_EST_COST_USD = float(
+    os.getenv("COMPETITOR_PROFILE_CALL_EST_COST_USD", "0.01")
+)
+
 
 class AdsPerCompetitorError(ValueError):
     """ads_per_competitor is not a whole number inside the allowed range."""

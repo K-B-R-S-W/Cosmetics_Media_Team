@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
+  enrichHistoryFallbackRows,
   formatHistoryDate,
+  formatHistoryPlatforms,
   mapHistoryPlatforms,
   mapHistoryRow,
   mapHistoryRows,
+  stripUuidPrefix,
 } from "../src/lib/historyList.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 test("formatHistoryDate formats a timestamp and never invents one", () => {
   assert.equal(formatHistoryDate(null), "unknown");
@@ -43,10 +51,10 @@ test("mapHistoryRow carries date, filename, creator, status, must-fix count and 
   assert.equal(mapped.hasPdf, true);
   assert.equal(mapped.jobId, "job-1");
   assert.equal(mapped.date, formatHistoryDate(row.created_at));
-  // P5 ISSUES fix: the row carries the shared verdict label/tone, not the raw value.
+  // F6: a degraded report shows Incomplete review even when the stored verdict says fixes.
   assert.equal(mapped.verdict, "NEEDS_FIXES");
-  assert.equal(mapped.verdictView.label, "Needs fixes");
-  assert.equal(mapped.verdictView.tone, "fail");
+  assert.equal(mapped.verdictView.label, "Incomplete review");
+  assert.equal(mapped.verdictView.tone, "warn");
 });
 
 test("mapHistoryRow shows an unknown or missing verdict as neutral", () => {
@@ -79,9 +87,104 @@ test("mapHistoryPlatforms falls back to the report platform", () => {
   assert.deepEqual(mapHistoryPlatforms({}), []);
 });
 
+test("date falls back to job timestamps and the UUID prefix is stripped", () => {
+  const mapped = mapHistoryRow({
+    id: "report-3",
+    created_at: null,
+    videos: { filename: "123e4567-e89b-12d3-a456-426614174000_blur-heavy.mp4" },
+    analysis_jobs: {
+      target_platforms: ["TikTok"],
+      created_at: "2026-11-04T09:30:00Z",
+    },
+  });
+  assert.equal(mapped.date, formatHistoryDate("2026-11-04T09:30:00Z"));
+  assert.equal(mapped.filename, "blur-heavy.mp4");
+  assert.deepEqual(mapped.platforms, ["tiktok"]);
+});
+
+test("an already mapped row survives a second mapping without unknown date or platforms", () => {
+  const once = mapHistoryRow({
+    id: "report-4",
+    created_at: "2026-11-05T10:00:00Z",
+    platform: "instagram",
+    videos: { filename: "clip.mp4" },
+    analysis_jobs: { target_platforms: ["Instagram"] },
+  });
+  const twice = mapHistoryRow(once);
+  assert.equal(twice.date, once.date);
+  assert.notEqual(twice.date, "unknown");
+  assert.deepEqual(twice.platforms, ["instagram"]);
+  assert.equal(twice.filename, "clip.mp4");
+});
+
+test("a degraded report uses the Incomplete review verdict label", () => {
+  const mapped = mapHistoryRow({ id: "report-5", status: "degraded", verdict: "READY" });
+  assert.equal(mapped.verdictView.label, "Incomplete review");
+  assert.equal(mapped.verdictView.tone, "warn");
+});
+
+test("stripUuidPrefix only removes a leading UUID and underscore", () => {
+  assert.equal(stripUuidPrefix("123e4567-e89b-12d3-a456-426614174000_clip.mp4"), "clip.mp4");
+  assert.equal(stripUuidPrefix("clip_123.mp4"), "clip_123.mp4");
+});
+
 test("mapHistoryRows drops junk rows instead of rendering blanks", () => {
   assert.deepEqual(mapHistoryRows(null), []);
   const rows = mapHistoryRows([null, "x", { id: "r1", must_fix_count: "2" }]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].mustFixCount, 2);
+});
+
+test("the platform label names all four platforms as All platforms", () => {
+  assert.equal(formatHistoryPlatforms(["tiktok", "instagram", "facebook", "youtube"]), "All platforms");
+  assert.equal(formatHistoryPlatforms(["TikTok", "Instagram"]), "TikTok, Instagram");
+  assert.equal(formatHistoryPlatforms([]), "unknown");
+  const mapped = mapHistoryRow({
+    id: "report-6",
+    analysis_jobs: { target_platforms: ["tiktok", "instagram", "facebook", "youtube"] },
+  });
+  assert.deepEqual(mapped.platforms, ["tiktok", "instagram", "facebook", "youtube"]);
+  assert.equal(mapped.platformsLabel, "All platforms");
+});
+
+test("the fallback path attaches the real filename and job platforms by id", () => {
+  const rows = [
+    { id: "report-7", job_id: "job-7", video_id: "video-7", platform: "tiktok" },
+    { id: "report-8", job_id: null, video_id: "video-8", platform: "instagram" },
+  ];
+  const videos = [
+    { id: "video-7", filename: "123e4567-e89b-12d3-a456-426614174000_blur-heavy.mp4" },
+    { id: "video-8", filename: "jade_roller.mp4" },
+  ];
+  const jobs = [
+    {
+      id: "job-7",
+      created_by_email: "media@cosmetics.lk",
+      target_platforms: ["tiktok", "instagram", "facebook", "youtube"],
+    },
+  ];
+
+  const enriched = enrichHistoryFallbackRows(rows, videos, jobs);
+  assert.equal(enriched[0].videos.filename, videos[0].filename);
+  assert.deepEqual(enriched[0].analysis_jobs.target_platforms, jobs[0].target_platforms);
+  assert.equal(enriched[1].analysis_jobs, null);
+
+  const mapped = mapHistoryRow(enriched[0]);
+  assert.equal(mapped.filename, "blur-heavy.mp4");
+  assert.equal(mapped.createdByEmail, "media@cosmetics.lk");
+  assert.equal(mapped.platformsLabel, "All platforms");
+});
+
+test("the history route uses completed_at and makes the fallback visible", () => {
+  const source = fs.readFileSync(
+    path.join(HERE, "..", "src", "app", "api", "analyze", "history", "route.js"),
+    "utf8",
+  );
+  assert.match(source, /analysis_jobs\([^)]*completed_at/);
+  assert.doesNotMatch(source, /analysis_jobs\([^)]*finished_at/);
+  assert.match(source, /degraded: true/);
+  assert.match(source, /degraded: false/);
+  assert.match(source, /enrichHistoryFallbackRows/);
+  assert.match(source, /console\.warn\(/);
+  assert.match(source, /history fallback relation lookup failed/);
 });

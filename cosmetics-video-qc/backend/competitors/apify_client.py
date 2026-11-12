@@ -215,6 +215,32 @@ def _get_client_for_token(token: str):
 
 
 
+_APIFY_QUOTA_MARKERS = (
+    "not enough remaining usage",
+    "monthly usage included in the free plan",
+    "usage included in the free plan",
+    "not enough usage",
+    "insufficient credit",
+    "credit exhausted",
+    "quota exceeded",
+    "usage limit exceeded",
+    "monthly usage",
+)
+
+
+def is_apify_quota_error(error_or_text: object) -> bool:
+    """True for the Apify credit/usage exhaustion errors the account has hit.
+
+    ``ApifyApiError`` exposes ``status_code`` and puts the API message in ``str()``;
+    by the time the ingest loop sees it, only the message text may remain.
+    """
+    status = getattr(error_or_text, "status_code", None) or getattr(error_or_text, "status", None)
+    text = str(error_or_text or "").lower()
+    if status == 402:
+        return True
+    return any(marker in text for marker in _APIFY_QUOTA_MARKERS)
+
+
 def _call_actor_with_failover(
     workload: str,
     actor_id: str,
@@ -1278,6 +1304,93 @@ def fetch_tiktok_profile_stats(account: str, run_meta: dict | None = None) -> di
         return None
 
 
+def youtube_channel_actor() -> str:
+    """The Apify actor that supplies channel subscribers, env-overridable.
+
+    ``streamers/youtube-scraper`` is already the organic YouTube actor and its
+    documented channel/video item carries ``numberOfSubscribers``. Overriding it is
+    optional and does not change any existing scan.
+    """
+    override = str(os.getenv("YOUTUBE_CHANNEL_ACTOR", "") or "").strip()
+    return override or APIFY_ACTORS["youtube"]
+
+
+def _youtube_channel_url(account: str) -> str:
+    text = str(account or "").strip()
+    if not text:
+        return ""
+    if text.startswith("http"):
+        return text
+    if text.startswith("@"):
+        return f"https://www.youtube.com/{text}"
+    if text.startswith("UC") and len(text) >= 20:
+        return f"https://www.youtube.com/channel/{text}"
+    return f"https://www.youtube.com/@{text.lstrip('@')}"
+
+
+def fetch_youtube_channel_stats(account: str, run_meta: dict | None = None) -> dict | None:
+    """Channel subscriber count from the already-wired YouTube actor.
+
+    The column is still ``competitor_profile_snapshots.followers``: for YouTube it holds
+    SUBSCRIBERS (there is no separate subscribers column and no schema change here).
+
+    A token error is raised (the capture records it per competitor) rather than hidden;
+    a missing/hidden count and a channel-not-found row return a reason with NULL.
+    """
+    channel_url = _youtube_channel_url(account)
+    if not channel_url:
+        raise ValueError("YouTube channel link is empty")
+    run_input = {
+        "startUrls": [{"url": channel_url}],
+        "maxResults": 1,
+        "maxResultsShorts": 1,
+        "maxResultStreams": 0,
+    }
+    # _call_actor_with_failover raises a clear ValueError when no token exists, before
+    # constructing a client or making a request.
+    items = _call_actor_with_failover(
+        "youtube", youtube_channel_actor(), run_input, run_meta=run_meta
+    )
+    if not items:
+        return {
+            "followers_count": None,
+            "post_count": None,
+            "reason": "the YouTube actor returned no channel item",
+        }
+    item = next((entry for entry in items if isinstance(entry, dict)), None)
+    if item is None:
+        return {"followers_count": None, "post_count": None,
+                "reason": "the YouTube actor returned no usable item"}
+    if item.get("error"):
+        error = str(item.get("error"))
+        return {
+            "followers_count": None,
+            "post_count": None,
+            "reason": f"channel not found or unavailable ({error})",
+            "raw_json": item,
+        }
+    subscribers = _count_or_none(_first_present(
+        item, ("numberOfSubscribers", "subscriberCount", "subscribers"),
+    ))
+    post_count = _count_or_none(_first_present(
+        item, ("channelTotalVideos", "videoCount", "numberOfVideos"),
+    ))
+    if subscribers is None:
+        return {
+            "followers_count": None,
+            "post_count": post_count,
+            "reason": "the channel hides its subscriber count",
+            "raw_json": item,
+        }
+    return {
+        "followers_count": subscribers,
+        "following_count": None,
+        "post_count": post_count,
+        "likes_total": None,
+        "raw_json": item,
+    }
+
+
 def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dict | None:
     """Follower count and page likes from apify/facebook-pages-scraper.
 
@@ -1294,8 +1407,15 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         if not items:
             return None
         item = items[0] if isinstance(items[0], dict) else {}
-        followers = item.get("followers") or item.get("followersCount")
-        likes = item.get("likes") or item.get("pageLikes")
+        followers = item.get("followers")
+        if followers is None:
+            followers = item.get("followersCount")
+        likes = item.get("likes")
+        if likes is None:
+            likes = item.get("pageLikes")
+        following = item.get("followings")
+        if following is None:
+            following = item.get("followingCount")
         # P18 STEP 3: the page actor returns the page id under one of these keys. It is
         # persisted on the competitors row so a later Meta ads check can query by id.
         page_id = (
@@ -1304,15 +1424,17 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         )
         return {
             "followers_count": followers,
-            "following_count": None,
+            "following_count": following,
             "post_count": None,
             "likes_total": likes,
             "page_id": str(page_id).strip() if page_id not in (None, "") else None,
             "raw_json": item,
         }
     except Exception as e:
-        print(f"  [Apify] fetch_facebook_page_info error for {page_url}: {e}")
-        return None
+        # Never print a URL/token body; the reason is enough for the per-competitor row.
+        message = f"{type(e).__name__}: the Facebook pages actor failed"
+        print(f"  [Apify] fetch_facebook_page_info error: {message}")
+        return {"error": message, "followers_count": None, "likes_total": None}
 
 
 def fetch_profile_stats(
@@ -1331,6 +1453,8 @@ def fetch_profile_stats(
         return fetch_tiktok_profile_stats(account, run_meta=run_meta)
     if platform == "facebook":
         return fetch_facebook_page_info(account, run_meta=run_meta)
+    if platform == "youtube":
+        return fetch_youtube_channel_stats(account, run_meta=run_meta)
     return None
 
 

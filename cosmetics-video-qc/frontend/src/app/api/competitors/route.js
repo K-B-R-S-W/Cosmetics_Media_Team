@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
+import { onDemandWakeProvider, onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { normalizeScrapeDays } from "@/lib/scrapeWindow";
+import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
+import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
@@ -120,18 +125,22 @@ async function configuredPlatformRows(supabase) {
   return counts;
 }
 
-function scanResultsOf(row) {
+function scanDetailsOf(row) {
   const details = row?.details;
-  if (!details) return [];
+  if (!details) return {};
   let parsed = details;
   if (typeof details === "string") {
     try {
       parsed = JSON.parse(details);
     } catch (_) {
-      return [];
+      return {};
     }
   }
-  const results = parsed?.per_target;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+}
+
+function scanResultsOf(row) {
+  const results = scanDetailsOf(row).per_target;
   return Array.isArray(results) ? results : [];
 }
 
@@ -179,7 +188,7 @@ export async function GET(request) {
           .limit(1),
         supabase
           .from("scraper_runs")
-          .select("id,status,started_at,finished_at,error_msg,details,run_type,source")
+          .select("id,status,started_at,finished_at,error_msg,details,run_type,source,posts_added")
           .eq("platform", "all")
           .in("run_type", ORGANIC_RUN_TYPES)
           .order("started_at", { ascending: false })
@@ -272,6 +281,17 @@ export async function GET(request) {
       };
     });
 
+    const scanDetails = scanDetailsOf(scanRow);
+    const onDemandWorker = onDemandWorkerActive(process.env);
+    await wakeIfStaleQueue({
+      enabled: onDemandWorker,
+      status: scanRow?.status,
+      queuedAt: scanRow?.started_at,
+      source: "competitors-stale",
+      id: scanRow?.id,
+      isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
+    });
+
     return NextResponse.json({
       status: scraperStatus,
       lastRun: lastSync || "Not run yet",
@@ -282,6 +302,7 @@ export async function GET(request) {
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule: realSchedule(),
+      onDemandWorker,
       scan: {
         runId: scanRow?.id || null,
         status: scanRow?.status || null,
@@ -289,6 +310,13 @@ export async function GET(request) {
         finishedAt: scanRow?.finished_at || null,
         error: scanRow?.error_msg || null,
         results: scanResultsOf(scanRow),
+        postsAdded: Number(scanRow?.posts_added) || 0,
+        cancelled: Boolean(scanDetails.cancelled),
+        cancelRequested: Boolean(scanDetails.cancel_requested),
+        stoppedReason: scanDetails.stopped_reason || null,
+        skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
+          ? Number(scanDetails.skipped_targets)
+          : null,
       },
       // P19: the true total for the platform tab and the slice that was returned.
       ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
@@ -310,6 +338,7 @@ export async function GET(request) {
         platformRows: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         youtube: { rows: 0, ...youtubeInputs() },
         schedule: realSchedule(),
+        onDemandWorker: onDemandWorkerActive(process.env),
         scan: { runId: null, status: null, results: [] },
         total: 0,
         offset: 0,
@@ -324,18 +353,37 @@ export async function GET(request) {
   }
 }
 
-export async function POST(_request) {
+export async function POST(request) {
   try {
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    let days = null;
+    if (body?.days !== undefined && body?.days !== null) {
+      days = normalizeScrapeDays(body.days);
+      if (days === null) {
+        return NextResponse.json(
+          { error: "days must be one of 7, 14 or 30" },
+          { status: 400 },
+        );
+      }
+    }
+
     const supabase = getServerSupabase();
     const runId = crypto.randomUUID();
-    const { error: runErr } = await supabase.from("scraper_runs").insert({
+    const runRow = {
       id: runId,
       platform: "all",
       run_type: "competitor_posts",
       source: "frontend_manual_trigger",
       status: "queued",
       started_at: new Date().toISOString(),
-    });
+    };
+    if (days !== null) runRow.details = { days };
+    const { error: runErr } = await supabase.from("scraper_runs").insert(runRow);
 
     if (runErr) {
       return NextResponse.json({ error: `Failed to queue scraper: ${runErr.message}` }, { status: 500 });
@@ -345,6 +393,10 @@ export async function POST(_request) {
     // the row for a worker that may not be running. The claim is atomic, so if a worker
     // already took the row this process exits without doing anything.
     const launched = launchBackend("competitors.ingest_competitor", ["--run-id", runId]);
+    const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
+      ? await hasFreshWorkerHeartbeat(supabase)
+      : false;
+    await wakeWorkerSafely({ source: "competitors", runId, heartbeatFresh });
 
     return NextResponse.json({
       success: true,

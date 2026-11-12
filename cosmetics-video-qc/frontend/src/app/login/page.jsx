@@ -3,13 +3,18 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
+import { signInErrorMessage } from "@/lib/loginErrors";
 import { safeNextPath } from "@/lib/supabaseAuthMiddleware";
 
 const overlay = {
   position: "fixed",
   inset: 0,
   zIndex: 1000,
-  background: "var(--bg-primary)",
+  backgroundColor: "var(--bg-primary)",
+  backgroundImage: 'url("/login-background.jpg")',
+  backgroundSize: "cover",
+  backgroundPosition: "center",
+  backgroundRepeat: "no-repeat",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -51,6 +56,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const emailRef = useRef(null);
+  const submittingRef = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -62,6 +68,8 @@ function LoginForm() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    // A ref blocks the second click before React has re-rendered the disabled button.
+    if (submittingRef.current) return;
     setError(null);
 
     const supabase = getBrowserSupabase();
@@ -70,6 +78,7 @@ function LoginForm() {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -77,15 +86,20 @@ function LoginForm() {
         password,
       });
       if (signInError) {
-        setError("Invalid email or password");
+        setError(signInErrorMessage(signInError));
+        setLoading(false);
+        submittingRef.current = false;
         return;
       }
+      // Keep the button disabled and "Signing in..." visible until the redirect
+      // unmounts this page. Resetting here made the button look idle while the
+      // next page was still loading, and people clicked it again.
       router.replace(safeNextPath(searchParams.get("next")));
       router.refresh();
-    } catch {
-      setError("Invalid email or password");
-    } finally {
+    } catch (err) {
+      setError(signInErrorMessage(err));
       setLoading(false);
+      submittingRef.current = false;
     }
   }
 
@@ -132,7 +146,9 @@ function LoginForm() {
 
         <button
           type="submit"
+          data-testid="login-submit"
           disabled={loading}
+          aria-busy={loading}
           style={{
             width: "100%",
             padding: "12px",
@@ -150,7 +166,7 @@ function LoginForm() {
         </button>
 
         <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "16px", textAlign: "center" }}>
-          Accounts are created by an administrator in the Supabase dashboard.
+          Accounts are Created by The Administrator.
         </p>
       </form>
     </div>

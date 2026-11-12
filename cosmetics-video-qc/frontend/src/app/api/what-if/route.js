@@ -272,6 +272,8 @@ export async function POST(request) {
         narrative: baseForecast.narrative_summary,
         ownMatchTier: basePools.own_match_tier,
         competitorMatchTier: basePools.competitor_match_tier,
+        ownPoolSize: (basePools.own_post_views || []).length,
+        competitorPoolSize: (basePools.competitor_post_views || []).length,
       },
       scenarios,
       savedRunId,

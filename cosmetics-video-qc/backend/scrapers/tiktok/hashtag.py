@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 from scrapers.tiktok.downloader import fetch_post
+from worker.subprocess_flags import no_window_creationflags
 
 
 def fetch_hashtag_via_bellingcat(hashtag: str, n: int = 20) -> list[dict]:
@@ -47,7 +48,10 @@ def fetch_hashtag_via_bellingcat(hashtag: str, n: int = 20) -> list[dict]:
             "--json",
         ]
         try:
-            subprocess.run(cmd, capture_output=True, timeout=120, check=True)
+            subprocess.run(
+                cmd, capture_output=True, timeout=120, check=True,
+                creationflags=no_window_creationflags(),
+            )
             with open(output_file, "r", encoding="utf-8") as f:
                 raw_posts = json.load(f)
             for post in raw_posts[:n]:

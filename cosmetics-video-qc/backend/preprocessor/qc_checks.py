@@ -44,6 +44,8 @@ from typing import Any
 
 import numpy as np
 
+from worker.subprocess_flags import no_window_creationflags
+
 logger = logging.getLogger("preprocessor.qc_checks")
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
@@ -267,6 +269,7 @@ def _run(command: list[str], timeout: int = PROBE_TIMEOUT_SEC) -> subprocess.Com
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        creationflags=no_window_creationflags(),
     )
 
 
@@ -403,7 +406,10 @@ def decode_native_audio(video_path: str | Path, sample_rate: int, channels: int)
         "-map", "0:a:0", "-acodec", "pcm_f32le", "-f", "f32le", "-",
     ]
     try:
-        completed = subprocess.run(command, capture_output=True, timeout=FILTER_TIMEOUT_SEC)
+        completed = subprocess.run(
+            command, capture_output=True, timeout=FILTER_TIMEOUT_SEC,
+            creationflags=no_window_creationflags(),
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise CheckUnavailable(f"ffmpeg could not decode the audio ({type(exc).__name__})") from exc
     if completed.returncode != 0:

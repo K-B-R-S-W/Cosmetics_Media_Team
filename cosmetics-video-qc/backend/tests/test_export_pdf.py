@@ -1,5 +1,6 @@
 """P4.3 — PDF export from the saved report (worker upload + content + fonts)."""
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -35,6 +36,7 @@ def _qc_finding(**overrides):
     finding = {
         "source": "qc_check",
         "check_id": "black_frames",
+        "category": "visual",
         "severity": "MUST_FIX",
         "title": "Missing CTA",
         "description": "The video never asks the viewer to act. It also has no end card.",
@@ -175,7 +177,7 @@ def test_a_single_video_run_uses_the_in_process_cost_ledger():
 
 def _sections_by_heading(report, **kwargs):
     sections = export_pdf.build_pdf_sections(report, **kwargs)
-    return {section["heading"]: section for section in sections}
+    return {section["heading"]: section for section in sections if "heading" in section}
 
 
 SINHALA_ONE = "මේක තමයි හොඳම solution එක"
@@ -195,6 +197,7 @@ def _sample_report(sinhala=True):
                     _qc_finding(),
                     _qc_finding(
                         check_id="sustained_soft",
+                        category="audio",
                         severity="RECOMMENDED",
                         title="Logo hidden",
                         description=SINHALA_ONE if sinhala else "The logo is covered.",
@@ -213,56 +216,93 @@ def _sample_report(sinhala=True):
                 "started_at": "2026-11-03T10:00:00+00:00",
                 "finished_at": "2026-11-03T10:03:00+00:00",
                 "git": "abc1234",
-                "stages": {"vision_events": {"model": "gemini-4-argon", "prompt_version": "deadbeef",
-                                             "seconds": 61.2, "status": "ok"}},
+                "stages": {
+                    "ocr": {"model": "gemini-4-argon", "prompt_version": "deadbeef", "seconds": 3.2, "status": "failed"},
+                    "speech_music": {"model": "gemini-4-argon", "prompt_version": "deadbeef", "seconds": 8.1, "status": "degraded"},
+                    "classification": {"model": "gemini-4-argon", "prompt_version": "deadbeef", "seconds": 1.0, "status": "failed"},
+                    "vision_events": {"model": "gemini-4-argon", "prompt_version": "deadbeef",
+                                      "seconds": 61.2, "status": "ok"},
+                },
             },
         },
     }
 
 
-def test_the_pdf_has_only_the_title_and_the_issues_section():
-    sections = export_pdf.build_pdf_sections(
-        _sample_report(), filename="blur heavy.mp4", created_at="2026-11-03T10:03:00+00:00", status="degraded"
+def test_degraded_stage_list_is_the_five_shared_stages():
+    # This must stay identical to the frontend's reportMapping helper.
+    assert export_pdf.DEGRADED_STAGES == (
+        "ocr", "qc_checks", "speech_music", "classification", "vision_events",
     )
 
-    headings = [section["heading"] for section in sections]
-    assert headings == ["Cosmetics.lk Video QC Report", "DEGRADED REPORT", "Issues found (2)"]
-    title = sections[0]
-    assert title["kind"] == "title"
-    assert title["lines"] == ["File: blur heavy.mp4", "Date: 2026-11-03 10:03"]
+
+def test_degraded_detection_matches_the_shared_frontend_cases():
+    fixture = Path(__file__).resolve().parents[2] / "shared" / "degraded_cases.json"
+    cases = json.loads(fixture.read_text(encoding="utf-8"))
+    for case in cases:
+        keys = export_pdf.degraded_stage_keys(case["report"])
+        assert keys == case["expectedKeys"], case["name"]
+        degraded = case["report"].get("status") == "degraded" or bool(keys)
+        assert degraded == case["expectedDegraded"], case["name"]
 
 
-def test_the_date_is_formatted_as_yyyy_mm_dd_hh_mm():
-    assert export_pdf.format_report_date("2026-11-03T10:03:00+00:00") == "2026-11-03 10:03"
-    assert export_pdf.format_report_date("2026-11-03 10:03:59") == "2026-11-03 10:03"
-    assert export_pdf.format_report_date("2026-11-03T10:03:00Z") == "2026-11-03 10:03"
+def test_the_pdf_has_title_result_degraded_notice_and_issues():
+    sections = export_pdf.build_pdf_sections(
+        _sample_report(), filename="123e4567-e89b-12d3-a456-426614174000_blur heavy.mp4",
+        created_at="2026-11-03T10:03:00+00:00", status="degraded",
+    )
+
+    assert [section["kind"] for section in sections] == ["title", "result", "degraded", "issues"]
+    title, result, degraded, issues = sections
+    assert title["label"] == "QUALITY REVIEW"
+    assert title["title"] == "blur heavy.mp4"
+    assert title["analysed"] == "Analysed 2026-11-03 15:33 (Sri Lanka time)"
+    assert result == {"kind": "result", "label": "Incomplete review", "fix": 1, "check": 1}
+    assert degraded["heading"] == "Some checks could not run"
+    assert "on-screen text" in degraded["sentence"].lower()
+    assert "music" in degraded["sentence"]
+    assert "content type" in degraded["sentence"]
+    assert "ocr" not in degraded["sentence"] and "speech_music" not in degraded["sentence"]
+    assert issues["heading"] == "ISSUES (2)"
+    assert issues["empty"] is False
+
+
+def test_the_date_is_formatted_in_sri_lanka_time():
+    assert export_pdf.format_report_date("2026-11-03T10:03:00+00:00") == "2026-11-03 15:33"
+    assert export_pdf.format_report_date("2026-11-03 10:03:59") == "2026-11-03 15:33"
+    assert export_pdf.format_report_date("2026-11-03T10:03:00Z") == "2026-11-03 15:33"
     assert export_pdf.format_report_date(None) == "unknown"
     assert export_pdf.format_report_date("not a date") == "unknown"
 
 
-def test_each_issue_is_a_severity_label_a_time_range_and_one_sentence():
-    lines = _sections_by_heading(_sample_report())["Issues found (2)"]["lines"]
+def test_each_issue_is_a_card_with_severity_category_time_title_and_one_sentence():
+    issues = _sections_by_heading(_sample_report())["ISSUES (2)"]["issues"]
 
-    # P5 STEP 3: must_fix shows as FIX, recommended as CHECK.
-    assert lines[0] == "[FIX]  00:12.4 - 00:14.0 — The video never asks the viewer to act."
-    # No timestamp -> no time range at all (never "unknown").
-    assert lines[1] == f"[CHECK] — {SINHALA_ONE}"
-    assert "unknown" not in "\n".join(lines)
-    # Only one sentence per issue: the second sentence and the fix are gone.
-    assert "It also has no end card" not in "\n".join(lines)
-    assert "Add a spoken CTA" not in "\n".join(lines)
+    assert issues[0]["severity"] == "FIX"
+    assert issues[0]["category"] == "VISUAL"
+    assert issues[0]["time"] == "00:12.4 - 00:14.0"
+    assert issues[0]["title"] == "Missing CTA"
+    assert issues[0]["description"] == "The video never asks the viewer to act."
+    assert issues[1]["severity"] == "CHECK"
+    assert issues[1]["category"] == "AUDIO"
+    assert issues[1]["time"] == "Whole video"
+    assert issues[1]["description"] == SINHALA_ONE
+    assert "unknown" not in str(issues)
+    assert "It also has no end card" not in str(issues)
+    assert "Add a spoken CTA" not in str(issues)
 
 
-def test_a_report_without_issues_says_no_actionable_qc_issues_detected():
+def test_a_report_without_issues_has_the_sage_empty_card_and_no_issues_label():
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
     sections = _sections_by_heading(report, status="completed")
 
-    assert sections["Issues found (0)"]["lines"] == ["No actionable QC issues detected."]
+    assert sections["ISSUES (0)"]["empty"] is True
+    assert sections["ISSUES (0)"]["issues"] == []
+    assert sections["ISSUES (0)"]["heading"] == "ISSUES (0)"
+    result = next(section for section in export_pdf.build_pdf_sections(report, status="completed") if section["kind"] == "result")
+    assert result["label"] == "No issues found"
 
 
 def test_a_strategic_entry_and_a_non_qc_finding_are_not_shown():
-    # P5 STEP 3: strategic is not shown; a finding that is not a measured QC check
-    # never reaches the PDF (the issue gate drops it).
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": [
         _qc_finding(severity="STRATEGIC", title="Try a trend"),
         {"title": "AI finding", "severity": "MUST_FIX", "description": "raw Gemini text"},
@@ -270,31 +310,32 @@ def test_a_strategic_entry_and_a_non_qc_finding_are_not_shown():
 
     sections = _sections_by_heading(report, status="completed")
 
-    assert sections["Issues found (0)"]["lines"] == ["No actionable QC issues detected."]
+    assert sections["ISSUES (0)"]["issues"] == []
+    assert sections["ISSUES (0)"]["empty"] is True
 
 
-def test_the_degraded_notice_is_plain_words_without_warning_type_codes():
-    banner = _sections_by_heading(_sample_report(), status="degraded")["DEGRADED REPORT"]
+def test_the_degraded_notice_is_plain_words_without_raw_stage_codes():
+    degraded = _sections_by_heading(_sample_report(), status="degraded")["Some checks could not run"]
 
-    text = "\n".join(banner["lines"])
-    assert banner["kind"] == "banner"
+    text = degraded["sentence"]
+    assert degraded["kind"] == "degraded"
+    assert "could not be checked" in text
     assert "incomplete" in text
-    assert "audio_failure" not in text
-    assert "brand_response_invalid_shape" not in text
-    assert "Warning types" not in text
+    for raw in ("ocr", "speech_music", "classification", "warning_type", "audio_failure"):
+        assert raw not in text
 
 
-def test_a_completed_report_without_warnings_has_no_notice():
+def test_a_completed_report_without_degraded_stages_has_no_notice():
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
-    headings = [s["heading"] for s in export_pdf.build_pdf_sections(report, status="completed")]
-    assert "DEGRADED REPORT" not in headings
+    kinds = [s["kind"] for s in export_pdf.build_pdf_sections(report, status="completed")]
+    assert "degraded" not in kinds
 
 
 def test_no_transcript_events_quality_cta_run_details_or_cost_in_the_pdf():
     sections = export_pdf.build_pdf_sections(
         _sample_report(), status="degraded", cost_usd=0.0357, video_id=VIDEO_ID, job_id=JOB_ID
     )
-    text = "\n".join("\n".join(section["lines"]) for section in sections)
+    text = "\n".join(str(section) for section in sections)
 
     for gone in ("Transcript", "Video events", "Technical quality", "CTA verdict", "Run details", "Job cost"):
         assert gone not in text
@@ -305,6 +346,26 @@ def test_no_transcript_events_quality_cta_run_details_or_cost_in_the_pdf():
     assert "gemini-4-argon" not in text     # the run details
     assert "$0.0357" not in text            # the job cost
     assert VIDEO_ID not in text and JOB_ID not in text
+
+
+def test_many_issues_sort_fix_first_then_check_then_time():
+    items = []
+    for index in range(6):
+        items.append(_qc_finding(
+            category="visual", severity="MUST_FIX",
+            title=f"Fix {index}", timestamp_start=30.0 - index, timestamp_end=None,
+        ))
+    for index in range(6):
+        items.append(_qc_finding(
+            category="audio", severity="RECOMMENDED",
+            title=f"Check {index}", timestamp_start=20.0 - index, timestamp_end=None,
+        ))
+    report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": items}}}
+    cards = next(section for section in export_pdf.build_pdf_sections(report, status="completed") if section["kind"] == "issues")["issues"]
+
+    assert [card["severity"] for card in cards] == ["FIX"] * 6 + ["CHECK"] * 6
+    assert [card["title"] for card in cards[:6]] == [f"Fix {i}" for i in range(5, -1, -1)]
+    assert [card["title"] for card in cards[6:]] == [f"Check {i}" for i in range(5, -1, -1)]
 
 
 

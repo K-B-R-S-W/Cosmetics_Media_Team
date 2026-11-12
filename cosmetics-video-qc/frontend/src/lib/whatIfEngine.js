@@ -24,6 +24,39 @@ export function normalizePlatform(platform) {
   return "instagram";
 }
 
+export const SMALL_SAMPLE_OWN_MIN = 10;
+export const SMALL_SAMPLE_COMPETITOR_MIN = 3;
+export const SMALL_SAMPLE_LABEL = "Estimate based on a small sample";
+
+/**
+ * Honesty badge only. It never changes a forecast. It follows the same pool
+ * choice as predictPerformance: own history is used at 10+ posts, otherwise the
+ * competitor pool, otherwise the built-in fallback pool.
+ */
+export function selectedPredictionPool({ ownPoolSize = 0, competitorPoolSize = 0 } = {}) {
+  const own = Number(ownPoolSize) || 0;
+  const competitor = Number(competitorPoolSize) || 0;
+  if (own >= SMALL_SAMPLE_OWN_MIN) return { kind: "own", size: own };
+  if (competitor > 0) return { kind: "competitor", size: competitor };
+  return { kind: "fallback", size: 0 };
+}
+
+export function isSmallSample({
+  ownMatchTier = null,
+  competitorMatchTier = null,
+  ownPoolSize = 0,
+  competitorPoolSize = 0,
+} = {}) {
+  if (String(ownMatchTier || "").toLowerCase() === "fallback_pool") return true;
+  if (String(competitorMatchTier || "").toLowerCase() === "fallback_pool") return true;
+  const own = Number(ownPoolSize) || 0;
+  const competitor = Number(competitorPoolSize) || 0;
+  if (own === 0 && competitor === 0) return true;
+  if (own > 0 && own < SMALL_SAMPLE_OWN_MIN) return true;
+  if (competitor > 0 && competitor < SMALL_SAMPLE_COMPETITOR_MIN) return true;
+  return false;
+}
+
 export function percentile(data, p) {
   if (!data || data.length === 0) return 0;
   const sData = [...data].sort((a, b) => a - b);

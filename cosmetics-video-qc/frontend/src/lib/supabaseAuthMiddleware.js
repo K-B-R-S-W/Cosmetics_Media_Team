@@ -6,6 +6,7 @@ const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/"];
 const PUBLIC_FILES = [
   "/favicon.ico",
   "/logo.png",
+  "/login-background.jpg",
   "/Favicon.png",
   "/icon.png",
   "/apple-touch-icon.png",

@@ -39,19 +39,23 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
 
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
 from competitors.domains import normalize_domain
-from competitors.apify_client import fetch_competitor_ads, fetch_profile_stats
+from competitors.apify_client import APIFY_ACTORS, fetch_competitor_ads, fetch_profile_stats
 from competitors.preview_cache import cache_preview_image
 from config.competitor_check import (
     DEFAULT_ADS_PER_COMPETITOR,
+    DEFAULT_PROFILE_CALL_EST_COST_USD,
+    DEFAULT_PROFILE_COST_CAP_USD,
     items_to_request,
     validate_ads_per_competitor,
 )
@@ -81,10 +85,56 @@ TIKTOK_SKIP_MESSAGE = (
     "ads matched none of our competitors, so no TikTok ad capture is attempted"
 )
 
+# Platforms whose profile capture has an actor that returns a follower/subscriber count.
+PROFILE_PLATFORMS = ("facebook", "instagram", "tiktok", "youtube")
+
 _backend_root = Path(__file__).resolve().parent.parent
 _env_file = _backend_root / ".env"
 if _env_file.exists():
     load_dotenv(_env_file)
+
+
+@dataclass
+class ProfileCostBudget:
+    """A per-run ceiling for profile-actor calls.
+
+    ``reserve`` is called before an actor run and holds the estimated cost; ``settle``
+    replaces the estimate with the cost Apify reported (or leaves the estimate when the
+    run reported nothing). The lock keeps the shared budget safe while captures run in
+    parallel. A cap that is ``None`` means no ceiling.
+    """
+
+    cap_usd: float | None = DEFAULT_PROFILE_COST_CAP_USD
+    estimate_usd: float = DEFAULT_PROFILE_CALL_EST_COST_USD
+    spent_usd: float = 0.0
+    calls: int = 0
+    skipped: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def reserve(self) -> bool:
+        with self._lock:
+            if self.cap_usd is not None and self.spent_usd + self.estimate_usd > self.cap_usd + 1e-9:
+                self.skipped += 1
+                return False
+            self.spent_usd += self.estimate_usd
+            self.calls += 1
+            return True
+
+    def settle(self, actual_usd: float | None) -> None:
+        if actual_usd is None:
+            return
+        with self._lock:
+            self.spent_usd += float(actual_usd) - self.estimate_usd
+
+    def to_dict(self) -> dict:
+        with self._lock:
+            return {
+                "cap_usd": self.cap_usd,
+                "estimate_usd": self.estimate_usd,
+                "spent_usd": round(self.spent_usd, 6),
+                "calls": self.calls,
+                "skipped": self.skipped,
+            }
 
 
 @dataclass
@@ -210,6 +260,59 @@ def meta_page_url(competitor: dict, platform: str) -> str:
             return ""
         return handle
     return str(competitor.get("profile_url") or "").strip()
+
+
+def facebook_page_url_for(competitor: dict) -> str:
+    """The URL handed to apify/facebook-pages-scraper, or "" when the row has none.
+
+    ``meta_page_url`` already prefers ``profile_url``/``facebook_url`` over the handle.
+    A bare handle or slug is turned into a full page URL because the page actor expects
+    a URL; a domain (not a page link) is rejected. A row with only an id uses the id.
+    """
+    page = meta_page_url(competitor, "facebook")
+    if not page:
+        page_id = str(competitor.get("facebook_page_id") or "").strip()
+        return f"https://www.facebook.com/{page_id}" if page_id else ""
+    if is_facebook_url(page):
+        # A stored link can be the old ``facebook.com/@handle`` form; the pages actor
+        # expects the page path without the leading @.
+        parts = urlsplit(page)
+        path = f"/{parts.path[2:]}" if parts.path.startswith("/@") else parts.path
+        return urlunsplit((parts.scheme or "https", parts.netloc, path, parts.query, ""))
+    text = str(page).strip().lstrip("@")
+    if not text or normalize_domain(text):
+        return ""
+    return f"https://www.facebook.com/{text}"
+
+
+_PROFILE_NUMBER_FIELDS = ("followers_count", "following_count", "post_count", "likes_total")
+
+
+def merge_profile_stats(primary: dict | None, fallback: dict | None) -> dict:
+    """Fill missing profile numbers from a fallback WITHOUT replacing known values.
+
+    The Facebook page actor can return followers while its page-likes field is absent.
+    The old code then replaced the whole stats dict with the ad-payload fallback, which
+    had page likes but no followers, so a real follower count was silently lost. This
+    merge only fills a field that is NULL; a non-NULL value is never overwritten.
+    """
+    merged = dict(primary or {})
+    extra = fallback or {}
+    for key in _PROFILE_NUMBER_FIELDS:
+        if _as_int(merged.get(key)) is None and _as_int(extra.get(key)) is not None:
+            merged[key] = extra[key]
+    if extra.get("raw_json"):
+        primary_raw = merged.get("raw_json")
+        merged["raw_json"] = (
+            {
+                "source": "merged_profile_and_ad_payload",
+                "profile": primary_raw,
+                "ad_payload": extra["raw_json"],
+            }
+            if primary_raw
+            else extra["raw_json"]
+        )
+    return merged
 
 
 def advertiser_matches(ad: dict, competitor: dict) -> tuple[bool, str]:
@@ -511,13 +614,39 @@ def capture_profile_for_row(
     now: str | None = None,
     fetch=None,
     ads_per_competitor: int | None = None,
+    budget: ProfileCostBudget | None = None,
 ) -> PlatformStatus:
-    """One profile snapshot for ONE competitor row (NULL numbers when unavailable)."""
+    """One profile snapshot for ONE competitor row (NULL numbers when unavailable).
+
+    ``budget`` is the shared per-run profile-cost ceiling. A row is skipped before a call
+    when the remaining budget cannot cover the call estimate, so a long brand list never
+    spends without bound. A failure is recorded on the row and never aborts the run.
+    """
     platform = str(competitor.get("platform") or "").strip().lower()
     status = PlatformStatus(platform=platform, kind="profile")
     now = now or datetime.now(timezone.utc).isoformat()
     fetch = fetch or fetch_profile_stats
     handle = str(competitor.get("handle") or "")
+    if platform == "facebook":
+        handle = facebook_page_url_for(competitor)
+        if not handle:
+            status.status = "skipped"
+            status.message = (
+                "no usable Facebook page link: profile_url/handle is not a facebook.com URL or a slug"
+            )
+            return status
+
+    reserved = False
+    if budget is not None and platform in PROFILE_PLATFORMS:
+        reserved = budget.reserve()
+        if not reserved:
+            status.status = "skipped"
+            status.message = (
+                f"profile cost cap reached (${budget.cap_usd:.2f} per run; "
+                f"estimated ${budget.estimate_usd:.2f} per call)"
+            )
+            return status
+
     run_meta: dict = {}
     try:
         stats = fetch(platform, handle, run_meta=run_meta)
@@ -533,18 +662,32 @@ def capture_profile_for_row(
     # P18: profile snapshots are real actor runs; record their cost so the check total is
     # not just the ad-library spend (it was $0.232 recorded vs $1.31 actual).
     status.cost_usd = run_meta.get("cost_usd")
-    stats = stats or {}
+    if budget is not None and reserved:
+        budget.settle(status.cost_usd)
+    stats = stats if isinstance(stats, dict) else {}
+    failure_reason = str(stats.get("error") or stats.get("reason") or "").strip()
     source_note = None
-    if platform == "facebook" and _as_int(stats.get("likes_total")) is None:
-        # P4.1 A2 follow-up: the Meta ad payload already carries the page likes, so
-        # Facebook page numbers work without the extra page-info actor or its token.
-        fallback = facebook_stats_from_ads(db, str(competitor.get("name") or ""))
-        if fallback:
-            stats = fallback
-            source_note = "page likes from the stored Meta ad payload (no follower count in it)"
+
+    if platform == "facebook":
+        # P4.1 A2 follow-up: the Meta ad payload already carries page likes. It never
+        # carries followers, so it may only FILL a missing number; merging (not
+        # replacing) is what keeps a follower count the page actor just returned.
+        if _as_int(stats.get("followers_count")) is None or _as_int(stats.get("likes_total")) is None:
+            fallback = facebook_stats_from_ads(db, str(competitor.get("name") or ""))
+            if fallback:
+                had_followers = _as_int(stats.get("followers_count")) is not None
+                stats = merge_profile_stats(stats, fallback)
+                if _as_int(stats.get("followers_count")) is None:
+                    source_note = (
+                        "page likes from the stored Meta ad payload; the payload has no "
+                        "follower count"
+                    )
+                elif not had_followers:
+                    source_note = "page likes filled from the stored Meta ad payload"
+                else:
+                    source_note = "missing page likes filled from the stored Meta ad payload"
+
     followers = _as_int(stats.get("followers_count"))
-
-
     following = _as_int(stats.get("following_count"))
     posts_count = _as_int(stats.get("post_count"))
     likes_total = _as_int(stats.get("likes_total"))
@@ -584,11 +727,22 @@ def capture_profile_for_row(
             except Exception as exc:  # persistence of the id is never fatal
                 logger.warning("Could not store the Facebook page id: %s", type(exc).__name__)
         if followers is None:
+            # A missing follower count is "empty", not "ok": the reason is kept.
+            status.status = "empty"
+            note = source_note or "profile returned without a follower count"
+            status.message = f"{failure_reason}; {note}" if failure_reason else note
+        elif failure_reason:
             status.status = "ok"
-            status.message = source_note or "profile returned without a follower count"
+            status.message = f"{failure_reason}; kept the numbers the actor returned"
+        elif source_note:
+            status.status = "ok"
+            status.message = source_note
     else:
-        status.status = status.status if status.status == "error" else "empty"
-        status.message = status.message or "the scraper returned no profile data (follower count stored as NULL)"
+        if status.status != "error":
+            status.status = "error" if failure_reason else "empty"
+        status.message = status.message or failure_reason or (
+            "the scraper returned no profile data (follower count stored as NULL)"
+        )
     return status
 
 
@@ -686,6 +840,9 @@ def capture_competitor(
     ad_fetch=None,
     profile_fetch=None,
     ads_per_competitor: int | None = None,
+    profile_budget: ProfileCostBudget | None = None,
+    profile_cost_cap_usd: float | None = None,
+    profile_call_est_usd: float | None = None,
 ) -> CaptureResult:
     """Capture one competitor's ads and profile growth under ONE capture_id.
 
@@ -702,6 +859,19 @@ def capture_competitor(
         default=DEFAULT_ADS_PER_COMPETITOR,
     )
     items = items if items is not None else items_to_request(per_competitor)
+    if profile_budget is None:
+        profile_budget = ProfileCostBudget(
+            cap_usd=(
+                profile_cost_cap_usd
+                if profile_cost_cap_usd is not None
+                else DEFAULT_PROFILE_COST_CAP_USD
+            ),
+            estimate_usd=(
+                profile_call_est_usd
+                if profile_call_est_usd is not None
+                else DEFAULT_PROFILE_CALL_EST_COST_USD
+            ),
+        )
     capture_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
     rows = _load_competitor_rows(db, competitor_id)
@@ -753,7 +923,7 @@ def capture_competitor(
             result.profiles.append(
                 capture_profile_for_row(
                     db, row, capture_id, now=now, fetch=profile_fetch,
-                    ads_per_competitor=per_competitor,
+                    ads_per_competitor=per_competitor, budget=profile_budget,
                 )
             )
         except Exception as exc:
@@ -773,6 +943,93 @@ def capture_competitor(
         capture_id, name, result.ads_kept, result.ads_dropped, result.snapshots, len(result.errors),
     )
     return result
+
+
+def active_profile_rows(db, platforms: tuple[str, ...] = PROFILE_PLATFORMS) -> list[dict]:
+    """Every active competitor row on a platform whose profile has an actor."""
+    wanted = {str(platform).lower() for platform in platforms}
+    rows = db.table("competitors").select("*").execute().data or []
+    selected = []
+    for row in rows:
+        if row.get("is_active") is False:
+            continue
+        platform = str(row.get("platform") or "").strip().lower()
+        if platform not in wanted:
+            continue
+        if platform == "facebook" and not facebook_page_url_for(row):
+            continue
+        selected.append(row)
+    return selected
+
+
+def profile_actor_for(platform: str) -> str:
+    key = str(platform or "").strip().lower()
+    if key == "facebook":
+        return APIFY_ACTORS["facebook_pages"]
+    if key == "youtube":
+        return APIFY_ACTORS["youtube"]
+    if key == "instagram":
+        return APIFY_ACTORS["profile_reserve"]
+    if key == "tiktok":
+        return APIFY_ACTORS["tiktok"]
+    return "(no profile actor)"
+
+
+def print_profile_plan(rows: list[dict], *, budget: ProfileCostBudget) -> None:
+    """Names, counts, actors and the cost cap only; calls no actor and writes nothing."""
+    capped = "none" if budget.cap_usd is None else f"${budget.cap_usd:.2f}"
+    print(
+        f"[PLAN] profiles rows={len(rows)} cap={capped} "
+        f"estimate_per_call=${budget.estimate_usd:.2f} mode=plan-only"
+    )
+    for row in rows:
+        platform = str(row.get("platform") or "").strip().lower()
+        link = (
+            facebook_page_url_for(row) if platform == "facebook"
+            else str(row.get("profile_url") or row.get("handle") or "")
+        )
+        print(
+            f"[PLAN] name={row.get('name')} platform={platform} "
+            f"actor={profile_actor_for(platform)} link={link or '(none)'} "
+            f"estimated=${budget.estimate_usd:.2f}"
+        )
+
+
+def capture_profiles_only(
+    db,
+    rows: list[dict],
+    *,
+    capture_id: str | None = None,
+    now: str | None = None,
+    fetch=None,
+    budget: ProfileCostBudget | None = None,
+) -> list[PlatformStatus]:
+    """Profile-only capture for a list of rows, with one shared cost ceiling.
+
+    This is the same service function the normal check uses. A row that fails is recorded
+    as an error status and the loop continues; once the budget is exhausted the remaining
+    rows are skipped without an actor call.
+    """
+    budget = budget or ProfileCostBudget()
+    capture_id = capture_id or str(uuid.uuid4())
+    now = now or datetime.now(timezone.utc).isoformat()
+    statuses: list[PlatformStatus] = []
+    for row in rows:
+        try:
+            statuses.append(
+                capture_profile_for_row(
+                    db, row, capture_id, now=now, fetch=fetch, budget=budget,
+                )
+            )
+        except Exception as exc:  # one row failing never aborts the list
+            platform = str(row.get("platform") or "").strip().lower()
+            status = PlatformStatus(
+                platform=platform, kind="profile", status="error",
+                message=f"{type(exc).__name__}: {exc}",
+            )
+            statuses.append(status)
+            logger.warning("Profile capture failed for %s/%s: %s", row.get("name"), platform, status.message)
+    return statuses
 
 
 def print_capture_plan(rows: list[dict], *, country: str, items: int | None, limit: int) -> None:
@@ -810,19 +1067,60 @@ def main(argv=None) -> int:
                         help="run the ad query once per row and explain the advertiser guard; stores nothing")
     parser.add_argument("--yes", action="store_true",
                         help=f"confirm a run over {MAX_ITEMS_WITHOUT_CONFIRMATION} items per platform")
+    parser.add_argument("--profiles-only", action="store_true",
+                        help="capture only profile numbers (followers/subscribers), no ads")
+    parser.add_argument("--all-active", action="store_true",
+                        help="with --profiles-only: every active competitor on a profile platform")
+    parser.add_argument("--max-profile-cost", type=float, default=None,
+                        help="profile actor ceiling for this run, in USD "
+                             f"(default ${DEFAULT_PROFILE_COST_CAP_USD:.2f})")
+    parser.add_argument("--profile-call-est", type=float, default=None,
+                        help="cost reserved before each profile call, in USD "
+                             f"(default ${DEFAULT_PROFILE_CALL_EST_COST_USD:.2f})")
     args = parser.parse_args(argv)
 
-    if not args.competitor_id and not args.name:
-        parser.error("--competitor-id or --name is required")
+    if args.all_active and not args.profiles_only:
+        parser.error("--all-active is only supported with --profiles-only")
+    if not args.competitor_id and not args.name and not args.all_active:
+        parser.error("--competitor-id, --name or --all-active --profiles-only is required")
 
     db = get_db()
-    if args.competitor_id:
+    if args.all_active:
+        rows = active_profile_rows(db)
+    elif args.competitor_id:
         rows = _load_competitor_rows(db, args.competitor_id)
     else:
         rows = db.table("competitors").select("*").eq("name", args.name).execute().data or []
         if not rows:
             print(f"[FAIL] no competitor named {args.name!r}")
             return 1
+
+    budget = ProfileCostBudget(
+        cap_usd=(
+            args.max_profile_cost
+            if args.max_profile_cost is not None
+            else DEFAULT_PROFILE_COST_CAP_USD
+        ),
+        estimate_usd=(
+            args.profile_call_est
+            if args.profile_call_est is not None
+            else DEFAULT_PROFILE_CALL_EST_COST_USD
+        ),
+    )
+    if args.profiles_only:
+        print_profile_plan(rows, budget=budget)
+        if args.dry_run:
+            return 0
+        statuses = capture_profiles_only(db, rows, fetch=None, budget=budget)
+        print(f"[OK] profiles_only rows={len(rows)} budget={budget.to_dict()}")
+        for status in statuses:
+            cost = "unknown" if status.cost_usd is None else f"${float(status.cost_usd):.4f}"
+            print(
+                f"  profiles platform={status.platform:10s} status={status.status:11s} "
+                f"followers={status.followers} snapshots={status.snapshots} cost={cost} "
+                f"{status.message or ''}"
+            )
+        return 0
 
     print_capture_plan(rows, country=args.country, items=args.items, limit=args.ads_per_competitor)
     if args.dry_run:

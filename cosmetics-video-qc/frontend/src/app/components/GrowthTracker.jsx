@@ -5,6 +5,7 @@ import { ArrowUpRight, Clock, RefreshCw } from "lucide-react";
 
 import { formatCompact } from "@/lib/leaderboard";
 import { formatDelta, formatGrowthCount } from "@/lib/postGrowth";
+import { sharedGrowthMax } from "@/lib/sparklineScale";
 import Sparkline from "./Sparkline";
 import GrowthDialog from "./GrowthDialog";
 
@@ -60,6 +61,13 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   }, []);
 
   const movers = useMemo(() => growth?.windows?.[windowDays] || [], [growth, windowDays]);
+  const shownMovers = useMemo(() => movers.slice(0, 5), [movers]);
+  // One shared log-growth axis for every line in this list, so a small mover is visibly
+  // flatter than a large one and one extreme post does not flatten the rest.
+  const sparklineScale = useMemo(
+    () => ({ mode: "growth", max: sharedGrowthMax(shownMovers.map((mover) => mover.sparkline)) }),
+    [shownMovers],
+  );
 
   const openHistory = async (mover) => {
     setOpenMover(mover);
@@ -107,7 +115,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
     }
   };
 
-  const hasHistory = (growth?.postsWithHistory || 0) > 0 && movers.length > 0;
+  const hasHistory = (growth?.postsWithHistory || 0) > 0 && shownMovers.length > 0;
   const refreshRunning = refresh.state === "running";
   const lastRefreshed = refresh.lastRefreshedAt || meta.asOf || null;
 
@@ -177,7 +185,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
         </p>
       ) : (
         <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "6px" }}>
-          {movers.slice(0, 5).map((mover) => (
+          {shownMovers.map((mover) => (
             <button
               key={mover.postId}
               type="button"
@@ -224,7 +232,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
                   })}
                 </div>
               </div>
-              <Sparkline points={mover.sparkline} width={92} height={24} label={`${mover.competitor} ${metric}`} />
+              <Sparkline points={mover.sparkline} width={92} height={24} label={`${mover.competitor} ${metric}`} scale={sparklineScale} />
               <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", justifySelf: "end" }}>{growthX(mover.from, mover.to)}</span>
             </button>
           ))}

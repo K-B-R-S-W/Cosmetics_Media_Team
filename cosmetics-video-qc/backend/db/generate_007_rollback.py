@@ -10,6 +10,8 @@ from pathlib import Path
 
 import psycopg2
 
+from worker.subprocess_flags import no_window_creationflags
+
 
 def quote_ident(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
@@ -22,6 +24,7 @@ def git_worktree_root(path: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        creationflags=no_window_creationflags(),
     ).stdout.strip()
     return Path(output).resolve()
 

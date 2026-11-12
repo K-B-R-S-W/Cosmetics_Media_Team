@@ -12,6 +12,10 @@ import {
   predictPerformance,
   computeWhatIfScenario,
   computePreproductionSimulation,
+  isSmallSample,
+  selectedPredictionPool,
+  SMALL_SAMPLE_LABEL,
+  WhatIfSimulator,
 } from "../src/lib/whatIfEngine.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -305,3 +309,80 @@ test("predictPerformance incorporates calibrationFactor multiplicative scaling",
   assert.equal(Math.round(calibratedUp.p50_views / 1.20), uncalibrated.p50_views);
 });
 
+
+test("small-sample label follows the retrieval tier or a small pool", () => {
+  assert.equal(SMALL_SAMPLE_LABEL, "Estimate based on a small sample");
+  assert.equal(isSmallSample({ ownMatchTier: "fallback_pool", ownPoolSize: 100, competitorPoolSize: 100 }), true);
+  assert.equal(isSmallSample({ competitorMatchTier: "fallback_pool", ownPoolSize: 100, competitorPoolSize: 100 }), true);
+  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 7, competitorPoolSize: 50 }), true);
+  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 50, competitorPoolSize: 2 }), true);
+  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 12, competitorPoolSize: 4 }), false);
+  assert.equal(isSmallSample({}), true);
+  assert.deepEqual(selectedPredictionPool({ ownPoolSize: 12, competitorPoolSize: 4 }), { kind: "own", size: 12 });
+  assert.deepEqual(selectedPredictionPool({ ownPoolSize: 7, competitorPoolSize: 4 }), { kind: "competitor", size: 4 });
+});
+
+test("format-shift cards are identical when their pools and calibration are identical", () => {
+  const pools = {
+    own_post_views: [10000, 12000, 15000, 18000, 20000, 22000, 25000, 28000, 30000, 32000, 35000, 40000],
+    competitor_post_views: [12000, 16000, 20000, 24000, 28000],
+  };
+  const baseForecast = predictPerformance({
+    platform: "instagram",
+    ownPostViews: pools.own_post_views,
+    competitorPostViews: pools.competitor_post_views,
+    noveltyRisk: "LOW",
+    noveltyScore: 85,
+    presenterSignature: { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 },
+    timingScore: 1.0,
+    calibrationFactor: 1.0,
+    qcPassed: true,
+  });
+  const simulator = new WhatIfSimulator(baseForecast, pools);
+  const tutorial = simulator.simulateFormatShift("tutorial", pools, 1.0);
+  const ugc = simulator.simulateFormatShift("ugc_review", pools, 1.0);
+  // simulateFormatShift never reads the format name except for the label. The
+  // numbers differ only when the fetched target pools or calibration differ.
+  assert.equal(tutorial.p50_views, ugc.p50_views);
+  assert.equal(tutorial.delta_p50_pct, ugc.delta_p50_pct);
+  assert.notEqual(tutorial.scenario_name, ugc.scenario_name);
+});
+
+test("presenter shifts share a median because presenter only changes spread and confidence", () => {
+  const pools = {
+    own_post_views: [10000, 12000, 15000, 18000, 20000, 22000, 25000, 28000, 30000, 32000, 35000, 40000],
+    competitor_post_views: [12000, 16000, 20000, 24000, 28000],
+  };
+  const baseForecast = predictPerformance({
+    platform: "instagram",
+    ownPostViews: pools.own_post_views,
+    competitorPostViews: pools.competitor_post_views,
+    noveltyRisk: "LOW",
+    noveltyScore: 85,
+    presenterSignature: { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 },
+    timingScore: 1.0,
+    calibrationFactor: 1.0,
+    qcPassed: true,
+  });
+  const simulator = new WhatIfSimulator(baseForecast, pools);
+  const newTalent = simulator.simulatePresenterSwap(mapTalentToSignature({ id: "NEW_TALENT" }));
+  const voiceover = simulator.simulatePresenterSwap(mapTalentToSignature({ id: "VOICEOVER" }));
+  assert.equal(newTalent.p50_views, voiceover.p50_views);
+  assert.notEqual(newTalent.p75_views, voiceover.p75_views);
+  assert.notEqual(newTalent.confidence_score, voiceover.confidence_score);
+});
+
+test("the simulator renders the small-sample label and the API exposes pool sizes", () => {
+  const component = fs.readFileSync(
+    path.resolve(__dirname, "../src/app/components/WhatIfSimulator.jsx"),
+    "utf8",
+  );
+  const route = fs.readFileSync(
+    path.resolve(__dirname, "../src/app/api/what-if/route.js"),
+    "utf8",
+  );
+  assert.match(component, /data-testid="small-sample-label"/);
+  assert.match(component, /SMALL_SAMPLE_LABEL/);
+  assert.match(route, /ownPoolSize:/);
+  assert.match(route, /competitorPoolSize:/);
+});

@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from worker.subprocess_flags import no_window_creationflags
+
 import cv2
 import numpy as np
 
@@ -211,6 +213,7 @@ def _probe(video_path: str | Path) -> dict[str, Any]:
     ]
     completed = subprocess.run(
         command, capture_output=True, text=True, timeout=PROBE_TIMEOUT_SEC, check=True,
+        creationflags=no_window_creationflags(),
     )
     data = json.loads(completed.stdout or "{}")
     streams = data.get("streams") or []
@@ -426,6 +429,7 @@ def _sharpness_samples(video_path: str | Path, info: dict[str, Any]) -> dict[int
     samples: dict[int, list[float]] = {}
     process = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        creationflags=no_window_creationflags(),
     )
     try:
         index = 0

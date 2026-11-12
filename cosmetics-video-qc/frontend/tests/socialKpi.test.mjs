@@ -7,13 +7,16 @@ import {
   cadenceFor,
   forecastVsActual,
   importedByAccount,
+  kpiColumnValues,
   monthEndSeries,
   monthEndWithChange,
+  mergeMonthOptions,
   monthLabel,
   monthOf,
   monthRange,
   ownAccountsFromCompetitors,
   previousMonth,
+  rowMetric,
 } from "../src/lib/socialKpi.js";
 
 const snap = (capturedAt, followers, platform = "instagram", competitor_name = "Cosmetics.lk") => ({
@@ -26,6 +29,14 @@ test("P14 month helpers", () => {
   assert.equal(previousMonth("2026-11"), "2026-10");
   assert.equal(monthLabel("2026-11"), "November 2026");
   assert.deepEqual(monthRange("2026-10", "2026-12"), ["2026-10", "2026-11", "2026-12"]);
+});
+
+test("P14 month options keep newer months after an older month is selected", () => {
+  assert.deepEqual(
+    mergeMonthOptions(["2026-09", "2026-10", "2026-11"], ["2026-06", "2026-07", "2026-08"]),
+    ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"],
+  );
+  assert.deepEqual(mergeMonthOptions(null, ["bad", "2026-10", "2026-10"], undefined), ["2026-10"]);
 });
 
 test("P14 the month-end reading is the LAST snapshot inside the month", () => {
@@ -180,4 +191,25 @@ test("P17 buildSocialKpi renders one set of rows per deduplicated brand", () => 
     month: "2026-11",
   });
   assert.equal(rows.filter((row) => row.account === "angel beauty").length, 2, "one row per platform, not per competitor row");
+});
+
+
+test("V4 followers and subscribers are separate columns from the same month-end value", () => {
+  const instagram = kpiColumnValues({ platform: "instagram", metric: "followers", monthEndValue: 1400 });
+  assert.deepEqual(instagram, { followers: 1400, subscribers: null });
+  const tiktok = kpiColumnValues({ platform: "tiktok", metric: "followers", monthEndValue: 900 });
+  assert.deepEqual(tiktok, { followers: 900, subscribers: null });
+  const facebook = kpiColumnValues({ platform: "facebook", metric: "followers", monthEndValue: 20482 });
+  assert.deepEqual(facebook, { followers: 20482, subscribers: null });
+  const youtube = kpiColumnValues({ platform: "youtube", metric: "subscribers", monthEndValue: 51000 });
+  assert.deepEqual(youtube, { followers: null, subscribers: 51000 });
+  assert.equal(rowMetric({ platform: "instagram", metric: "followers" }), "followers");
+  assert.equal(rowMetric({ platform: "youtube", metric: "followers" }), "subscribers");
+});
+
+test("V4 a row without a reading keeps both columns empty, never zero", () => {
+  assert.deepEqual(kpiColumnValues({ platform: "facebook", monthEndValue: null }), {
+    followers: null,
+    subscribers: null,
+  });
 });

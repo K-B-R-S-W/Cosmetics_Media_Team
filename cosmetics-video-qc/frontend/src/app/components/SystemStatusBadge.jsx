@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ShieldCheck, AlertTriangle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Activity, AlertTriangle, Clock, ShieldCheck } from "lucide-react";
+
+const THEMES = {
+  online: { color: "#10b981", bg: "rgba(16, 185, 129, 0.04)", border: "1px solid rgba(16, 185, 129, 0.2)", icon: ShieldCheck, label: "SYSTEM ONLINE" },
+  degraded: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM DEGRADED" },
+  standby: { color: "#94a3b8", bg: "rgba(148, 163, 184, 0.08)", border: "1px solid rgba(148, 163, 184, 0.25)", icon: Clock, label: "STANDBY" },
+  starting: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Clock, label: "Starting…" },
+  scan_running: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Activity, label: "SCAN RUNNING" },
+  problem: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM OFFLINE" },
+};
+
+function displayStateOf(health) {
+  if (health.onDemandWorker) return health.displayState || "problem";
+  if (health.status === "ok") return "online";
+  if (health.status === "degraded") return "degraded";
+  return "problem";
+}
 
 export default function SystemStatusBadge() {
-  const [clickCount, setClickCount] = useState(0);
+  const clickCountRef = useRef(0);
   const [unlockedNotice, setUnlockedNotice] = useState(false);
   const [health, setHealth] = useState({
     status: "error",
@@ -12,9 +28,9 @@ export default function SystemStatusBadge() {
     worker: "offline",
     deployPaused: false,
     heartbeatFreshness: "absent",
+    onDemandWorker: false,
+    displayState: null,
   });
-
-  const isOnline = health.status === "ok";
 
   useEffect(() => {
     let isMounted = true;
@@ -22,12 +38,10 @@ export default function SystemStatusBadge() {
     async function checkHealth() {
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (isMounted) {
-          setHealth(data);
-        }
-      } catch (err) {
+        const data = await res.json().catch(() => null);
+        if (!data || typeof data !== "object") throw new Error(`HTTP ${res.status}`);
+        if (isMounted) setHealth(data);
+      } catch {
         if (isMounted) {
           setHealth({
             status: "error",
@@ -35,6 +49,8 @@ export default function SystemStatusBadge() {
             worker: "unknown",
             deployPaused: false,
             heartbeatFreshness: "unknown",
+            onDemandWorker: false,
+            displayState: null,
           });
         }
       }
@@ -48,62 +64,39 @@ export default function SystemStatusBadge() {
     };
   }, []);
 
-  const themeColor = isOnline ? "#10b981" : "#ef4444";
-  const bgBox = isOnline
-    ? "rgba(16, 185, 129, 0.04)"
-    : "rgba(239, 68, 68, 0.06)";
-  const borderBox = isOnline
-    ? "1px solid rgba(16, 185, 129, 0.2)"
-    : "1px solid rgba(239, 68, 68, 0.3)";
+  const state = displayStateOf(health);
+  const theme = THEMES[state] || THEMES.problem;
+  const Icon = theme.icon;
 
   const handleModelClick = () => {
-    setClickCount((prev) => {
-      const next = prev + 1;
-      if (next >= 5) {
-        if (typeof window !== "undefined") {
-          window.__qc_admin_unlocked = true;
-          window.dispatchEvent(new CustomEvent("qc-admin-unlocked", { detail: { unlocked: true } }));
-        }
-        setUnlockedNotice(true);
-        setTimeout(() => setUnlockedNotice(false), 3000);
-        return 0;
+    clickCountRef.current += 1;
+    if (clickCountRef.current >= 5) {
+      if (typeof window !== "undefined") {
+        window.__qc_admin_unlocked = true;
+        window.dispatchEvent(new CustomEvent("qc-admin-unlocked", { detail: { unlocked: true } }));
       }
-      return next;
-    });
+      setUnlockedNotice(true);
+      setTimeout(() => setUnlockedNotice(false), 3000);
+      clickCountRef.current = 0;
+    }
   };
 
   return (
     <div
+      data-testid="system-status-badge"
+      data-status={state}
       style={{
         padding: "14px 16px",
         borderRadius: "12px",
-        background: bgBox,
-        border: borderBox,
+        background: theme.bg,
+        border: theme.border,
         transition: "all 0.3s ease",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          marginBottom: "8px",
-        }}
-      >
-        {isOnline ? (
-          <ShieldCheck size={16} color={themeColor} />
-        ) : (
-          <AlertTriangle size={16} color={themeColor} />
-        )}
-        <span
-          style={{
-            fontSize: "12px",
-            fontWeight: "700",
-            color: themeColor,
-            letterSpacing: "0.04em",
-          }}
-        >
-          {isOnline ? "SYSTEM ONLINE" : health.status === "degraded" ? "SYSTEM DEGRADED" : "SYSTEM OFFLINE"}
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+        <Icon size={16} color={theme.color} />
+        <span style={{ fontSize: "12px", fontWeight: "700", color: theme.color, letterSpacing: "0.04em" }}>
+          {theme.label}
         </span>
       </div>
 
@@ -115,28 +108,34 @@ export default function SystemStatusBadge() {
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
         }}
       >
-        <div>Worker: {health.worker}</div>
-        <div
-          onClick={handleModelClick}
-          style={{
-            cursor: "default",
-            userSelect: "none",
-          }}
-        >
-          Heartbeat: {health.heartbeatFreshness}
-        </div>
-        {!isOnline && (
-          <div>
-            Status:{" "}
-            <span
-              style={{
-                color: "#ef4444",
-                fontWeight: "700",
-              }}
+        {state === "standby" && (
+          <div>Standby: starts automatically when work is queued</div>
+        )}
+        {state === "starting" && (
+          <div>Work is queued. Waiting for the worker heartbeat.</div>
+        )}
+        {state === "scan_running" && (
+          <div>A spawned scrape is running.</div>
+        )}
+        {(state === "online" || state === "degraded") && (
+          <>
+            <div>Worker: {health.worker}</div>
+            <div
+              onClick={handleModelClick}
+              style={{ cursor: "default", userSelect: "none" }}
             >
-              {health.reason}
-            </span>
-          </div>
+              Heartbeat: {health.heartbeatFreshness}
+            </div>
+          </>
+        )}
+        {state === "problem" && (
+          <>
+            <div>Worker: {health.worker}</div>
+            <div>Heartbeat: {health.heartbeatFreshness}</div>
+            <div>
+              Status: <span style={{ color: "#ef4444", fontWeight: "700" }}>{health.reason}</span>
+            </div>
+          </>
         )}
       </div>
 
@@ -157,7 +156,6 @@ export default function SystemStatusBadge() {
           Admin Mode Unlocked
         </div>
       )}
-
     </div>
   );
 }

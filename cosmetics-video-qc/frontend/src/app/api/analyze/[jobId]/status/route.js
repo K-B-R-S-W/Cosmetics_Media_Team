@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -23,7 +26,7 @@ export async function GET(request, { params }) {
     const supabase = getServerSupabase();
     const { data: job, error } = await supabase
       .from("analysis_jobs")
-      .select("id, video_id, status, current_stage, progress_pct, started_at, completed_at, heartbeat_at, error_message, target_platforms")
+      .select("id, video_id, status, current_stage, progress_pct, created_at, started_at, completed_at, heartbeat_at, error_message, target_platforms")
       .eq("id", jobId)
       .single();
 
@@ -34,6 +37,16 @@ export async function GET(request, { params }) {
       );
     }
 
+    const onDemandWorker = onDemandWorkerActive(process.env);
+    await wakeIfStaleQueue({
+      enabled: onDemandWorker,
+      status: job.status,
+      queuedAt: job.created_at,
+      source: "analyze-stale",
+      id: job.id,
+      isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
+    });
+
     return NextResponse.json(
       {
         jobId: job.id,
@@ -41,6 +54,8 @@ export async function GET(request, { params }) {
         status: job.status,
         currentStage: job.current_stage,
         progressPct: job.progress_pct ?? 0,
+        createdAt: job.created_at,
+        onDemandWorker,
         startedAt: job.started_at,
         completedAt: job.completed_at,
         heartbeatAt: job.heartbeat_at,

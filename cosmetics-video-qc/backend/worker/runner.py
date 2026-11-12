@@ -32,6 +32,7 @@ load_dotenv(Path(_backend_root) / ".env")
 
 from worker.cost_router import CostRouter  # noqa: E402
 from worker.heartbeat import HeartbeatMonitor  # noqa: E402
+from worker.idle_exit import IdleExitPolicy  # noqa: E402
 from worker.job_claim import JobCancelled, JobClaimManager  # noqa: E402
 from worker.deploy_gate import is_pause_value  # noqa: E402
 from worker.orchestrator import AnalysisOrchestrator, JobContext  # noqa: E402
@@ -87,6 +88,31 @@ def _is_absolute_path_string(val: str) -> bool:
     return False
 
 
+def _idle_exit_sec_from_env() -> float:
+    raw = os.getenv("WORKER_IDLE_EXIT_SEC")
+    if raw is None or not raw.strip():
+        return 0.0
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning("WORKER_IDLE_EXIT_SEC is not a number; idle exit is disabled")
+        return 0.0
+    if value < 0:
+        logger.warning("WORKER_IDLE_EXIT_SEC must not be negative; idle exit is disabled")
+        return 0.0
+    return value
+
+
+def _scrape_days_from_details(details: Any) -> int | None:
+    if not isinstance(details, dict):
+        return None
+    try:
+        days = int(details.get("days"))
+    except (TypeError, ValueError):
+        return None
+    return days if days > 0 else None
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
@@ -101,6 +127,7 @@ class WorkerService:
     def __init__(self, poll_interval_sec: float = 3.0, persist: bool = True):
         self.poll_interval_sec = poll_interval_sec
         self.persist = persist
+        self.idle_exit_sec = _idle_exit_sec_from_env()
         self.runtime_config = RuntimeConfig.from_env()
         self.claim_manager = JobClaimManager()
         self.cost_router = CostRouter()
@@ -422,6 +449,34 @@ class WorkerService:
             query = query.eq("worker_id", owner) if owner else query.is_("worker_id", "null")
             query.execute()
 
+    def _queues_have_work(self, db: Any) -> bool:
+        jobs = (
+            db.table("analysis_jobs")
+            .select("id")
+            .in_("status", ["queued", "waiting"])
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if jobs:
+            return True
+        runs = (
+            db.table("scraper_runs")
+            .select("id")
+            .eq("status", "queued")
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        return bool(runs)
+
+    def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str) -> None:
+        if idle_policy.enabled and idle_policy.idle_since is not None:
+            logger.info("Idle exit suppressed: %s", reason)
+        idle_policy.reset()
+
     def _resolve_video_file(self, db: Any, video_row: dict[str, Any], video_id: str) -> Path | None:
         v_path = video_row.get("file_path")
         storage_path = video_row.get("storage_path") or (v_path if v_path and not Path(v_path).is_absolute() else None)
@@ -459,17 +514,17 @@ class WorkerService:
 
         return None
 
-    def _process_pending_scrapers(self, db: Any) -> None:
+    def _process_pending_scrapers(self, db: Any) -> bool:
         run_id = None
         try:
             if self._deploy_paused(db):
                 logger.info("Deployment pause observed before scraper claim")
-                return
+                return False
             claim_result = db.rpc(
                 "claim_next_scraper_run", {"p_worker_id": self.claim_manager.worker_id}
             ).execute()
             if not claim_result.data:
-                return
+                return False
             job = claim_result.data[0]
             run_id = job.get("id")
             run_type = job.get("run_type") or "competitor_posts"
@@ -485,6 +540,7 @@ class WorkerService:
                     include_ads=include_ads,
                     worker_id=self.claim_manager.worker_id,
                     batch_run_id=run_id,
+                    days=_scrape_days_from_details(job.get("details")),
                 )
 
             total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
@@ -504,6 +560,7 @@ class WorkerService:
                 payload.pop("details", None)
                 db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
             logger.info("Finished scraper run %s with status %s", run_id, status)
+            return True
         except Exception as e:
             logger.exception("Error processing queued scraper: %s", e)
             if run_id:
@@ -514,6 +571,7 @@ class WorkerService:
                     }).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).eq("status", "running").execute()
                 except Exception as update_error:
                     logger.error("Failed to persist scraper error for %s: %s", run_id, update_error)
+            return bool(run_id)
 
     def _process_claim_lifecycle(self, db: Any, claim: Any) -> None:
         """Run the complete post-claim lifecycle under one hard deadline."""
@@ -621,7 +679,7 @@ class WorkerService:
             cleanup_job_artifacts(None, job_id, v_id, path, database=False)
             raise
 
-    def run_daemon(self) -> None:
+    def run_daemon(self, once: bool = False) -> int:
         self._ping_heartbeat()
         self.heartbeat_monitor.start()
         logger.info("Worker daemon started (worker_id=%s). Polling queue every %.1fs...",
@@ -633,6 +691,7 @@ class WorkerService:
         _last_key_reload = 0.0
         _last_recovery = 0.0
         _budget_blocked_logged = False
+        idle_policy = IdleExitPolicy(self.idle_exit_sec)
         try:
             while self.running:
                 try:
@@ -650,12 +709,20 @@ class WorkerService:
                         _last_recovery = time.time()
 
                     if self._deploy_paused(db):
+                        self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
+                        if once:
+                            break
                         time.sleep(self.poll_interval_sec)
                         continue
 
-                    self._process_pending_scrapers(db)
+                    did_scraper = self._process_pending_scrapers(db)
+                    if did_scraper and idle_policy.enabled:
+                        idle_policy.reset()
 
                     if self._deploy_paused(db):
+                        self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
+                        if once:
+                            break
                         time.sleep(self.poll_interval_sec)
                         continue
 
@@ -664,6 +731,9 @@ class WorkerService:
                         if not _budget_blocked_logged:
                             logger.error("%s", budget.message)
                             _budget_blocked_logged = True
+                        self._keep_alive_for_gate(idle_policy, "the daily budget gate is blocking")
+                        if once:
+                            break
                         time.sleep(self.poll_interval_sec)
                         continue
                     _budget_blocked_logged = False
@@ -677,7 +747,28 @@ class WorkerService:
                                 self._process_claim_lifecycle(db, claim)
                         finally:
                             self.active_job_id = None
-                    else:
+                            if idle_policy.enabled:
+                                idle_policy.reset()
+
+                    if idle_policy.enabled:
+                        queue_empty = not self._queues_have_work(db)
+                        if idle_policy.observe(
+                            time.monotonic(),
+                            queue_empty=queue_empty,
+                            active_job=self.active_job_id is not None,
+                        ):
+                            if self._queues_have_work(db):
+                                idle_policy.reset()
+                            else:
+                                logger.info(
+                                    "Idle exit: both queues empty for %.1fs; stopping the worker.",
+                                    self.idle_exit_sec,
+                                )
+                                break
+
+                    if once:
+                        break
+                    if not claim:
                         time.sleep(self.poll_interval_sec)
                 except Exception as e:
                     logger.exception("Error in daemon loop: %s", e)
@@ -691,6 +782,7 @@ class WorkerService:
             self._ping_heartbeat()
             self.heartbeat_monitor.stop()
             logger.info("Worker daemon stopped cleanly.")
+        return 0
 
 
 def main():
@@ -715,6 +807,11 @@ def main():
         action="store_true",
         help="Use the in-memory no-op database sink: read and write no database rows.",
     )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Run one daemon pass (claim at most one scraper and one job), then exit.",
+    )
     args = parser.parse_args()
 
     if args.no_persist:
@@ -733,7 +830,7 @@ def main():
         )
         print("Analysis finished:", res["status"])
     else:
-        service.run_daemon()
+        sys.exit(service.run_daemon(once=args.once))
 
 
 if __name__ == "__main__":

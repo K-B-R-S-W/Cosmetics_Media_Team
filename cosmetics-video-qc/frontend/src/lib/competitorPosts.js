@@ -256,7 +256,44 @@ export function summariseScanResults(results = []) {
   return summary;
 }
 
-/** One line for the Scan Trends Now result banner. */
+/** Never render a billing URL as clickable text. */
+export function redactLinks(text) {
+  return String(text || "").replace(/https?:\/\/\S+/gi, "[link]");
+}
+
+/** Readable, non-clickable summary for the scan result banner. */
+export function scanResultSummary(scan = {}) {
+  const results = Array.isArray(scan.results) ? scan.results : [];
+  const posts = results.reduce((sum, row) => sum + (Number(row?.posts_added) || 0), 0);
+  const failed = results.filter((row) => row?.error).length;
+  if (scan.stoppedReason === "apify_credit_exhausted") {
+    return {
+      tone: "amber",
+      text: "Apify credit is used up. The remaining accounts were skipped. Add credit or wait for the monthly reset.",
+    };
+  }
+  if (scan.cancelled) {
+    return { tone: "neutral", text: `Scan stopped. ${posts} new posts kept.` };
+  }
+  return {
+    tone: failed ? "amber" : "green",
+    text: `Scan finished: ${posts} new posts, ${failed} ${failed === 1 ? "target" : "targets"} failed.`,
+  };
+}
+
+export function scanDetailLines(scan = {}) {
+  const results = Array.isArray(scan.results) ? scan.results : [];
+  return results.map((row) => {
+    const parts = [`${row?.competitor || row?.account || "Target"} (${row?.platform || "unknown"})`];
+    parts.push(`${Number(row?.posts_added) || 0} new posts`);
+    if (Number(row?.ads_added) > 0) parts.push(`${Number(row.ads_added)} new ads`);
+    if (row?.skipped) parts.push("already snapshotted today");
+    if (row?.error) parts.push(redactLinks(row.error));
+    return parts.join(" · ");
+  });
+}
+
+/** One line for the Scan Trends Now result banner (legacy helper). */
 export function scanSummaryLine(results = []) {
   const summary = summariseScanResults(results);
   const parts = ["instagram", "tiktok", "youtube", "facebook"].map((platform) => {

@@ -11,9 +11,11 @@ import {
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
-import { mapStageNameToIndex } from "@/lib/analyzerStages";
+import StartingNote from "../components/StartingNote";
+import StructuredSummary from "../components/StructuredSummary";
+import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -41,7 +43,11 @@ export default function AnalyzerPage() {
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
 
   const [progressPct, setProgressPct] = useState(0);
+  const [displayPct, setDisplayPct] = useState(0);
   const [activeJobId, setActiveJobId] = useState(null);
+  const [jobStatus, setJobStatus] = useState(null);
+  const [onDemandWorker, setOnDemandWorker] = useState(false);
+  const [queuedSince, setQueuedSince] = useState(null);
   const [canceling, setCanceling] = useState(false);
   // P4.3: History list + PDF export state.
   const [historyJobs, setHistoryJobs] = useState([]);
@@ -50,6 +56,11 @@ export default function AnalyzerPage() {
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const pollIntervalRef = useRef(null);
+  // Display-only creep state: the bar moves toward the next worker milestone
+  // without extra requests and never moves backwards.
+  const displayPctRef = useRef(0);
+  const progressTargetRef = useRef(0);
+  const completedRef = useRef(false);
   // V1: team-wide AI-finders switch. It only affects new analyses.
   const [aiFindersState, setAiFindersState] = useState("off");
   const [aiFindersLoading, setAiFindersLoading] = useState(true);
@@ -87,6 +98,13 @@ export default function AnalyzerPage() {
 
     setActiveJobId(jobId);
     setAnalyzing(true);
+    setJobStatus(null);
+    setQueuedSince(null);
+    setStageIndex(1);
+    setDisplayPct(0);
+    displayPctRef.current = 0;
+    progressTargetRef.current = 0;
+    completedRef.current = false;
 
     const checkStatus = async () => {
       try {
@@ -103,11 +121,22 @@ export default function AnalyzerPage() {
         }
 
         const data = await res.json();
+        setJobStatus(data.status || null);
+        setOnDemandWorker(Boolean(data.onDemandWorker));
+        if (data.status === "queued") {
+          setQueuedSince((current) => current || data.createdAt || new Date().toISOString());
+        } else {
+          setQueuedSince(null);
+        }
         if (data.status === "cancelled") {
           clearActiveJob();
           setAnalyzing(false);
           setStageIndex(-1);
           setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
           setErrorMessage(null);
           setNoticeMessage("Analysis stopped. No report was saved for this job.");
           return;
@@ -117,6 +146,10 @@ export default function AnalyzerPage() {
           setAnalyzing(false);
           setErrorMessage(data.error || "Analysis job failed");
           setStageIndex(-1);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
           return;
         }
 
@@ -124,14 +157,27 @@ export default function AnalyzerPage() {
           setProgressPct(data.progressPct);
         }
 
-        if (data.currentStage) {
-          setStageIndex(mapStageNameToIndex(data.currentStage));
-        }
+        const mappedIndex = data.currentStage ? mapStageNameToIndex(data.currentStage) : 0;
+        const display = resolvePipelineDisplay({
+          reportedPct: data.progressPct ?? 0,
+          previousPct: displayPctRef.current,
+          stageIndex: mappedIndex,
+          status: data.status,
+        });
+        displayPctRef.current = display.displayPct;
+        progressTargetRef.current = display.targetPct;
+        completedRef.current = display.completed;
+        setDisplayPct(display.displayPct);
+        setStageIndex(display.currentIndex);
 
         if (data.status === "completed") {
           clearActiveJob();
           setStageIndex(stages.length - 1);
           setProgressPct(100);
+          setDisplayPct(100);
+          displayPctRef.current = 100;
+          progressTargetRef.current = 100;
+          completedRef.current = true;
 
           const reportRes = await fetch(`/api/analyze/${jobId}/report`);
           const reportJson = await reportRes.json();
@@ -154,6 +200,10 @@ export default function AnalyzerPage() {
           setAnalyzing(false);
           setErrorMessage(data.error || "Video analysis pipeline encountered a failure.");
           setStageIndex(-1);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
         }
       } catch (err) {
         setErrorMessage(err.message || "Network error while checking job progress");
@@ -163,6 +213,21 @@ export default function AnalyzerPage() {
     checkStatus();
     pollIntervalRef.current = setInterval(checkStatus, 2000);
   };
+
+  // Local, display-only creep. No fetch and no change to the 2 s polling interval.
+  useEffect(() => {
+    if (!analyzing) return undefined;
+    const timer = setInterval(() => {
+      const next = creepProgress(displayPctRef.current, progressTargetRef.current, {
+        completed: completedRef.current,
+      });
+      if (next !== displayPctRef.current) {
+        displayPctRef.current = next;
+        setDisplayPct(next);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [analyzing]);
 
   useEffect(() => {
     try {
@@ -318,8 +383,13 @@ export default function AnalyzerPage() {
     setErrorMessage(null);
     setNoticeMessage(null);
     setReportData(null);
+    setJobStatus(null);
     setStageIndex(0);
     setProgressPct(0);
+    setDisplayPct(0);
+    displayPctRef.current = 0;
+    progressTargetRef.current = 0;
+    completedRef.current = false;
 
     try {
       const targetPlatforms = selectedPlatforms.length > 0 
@@ -463,8 +533,19 @@ export default function AnalyzerPage() {
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
   // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
   // shown through ONE helper, so a missing or unexpected value is never a pass.
-  const verdictView = verdictDisplay(reportData ? reportData.verdict : null);
+  const degradedCount = degradedStageCount(reportData);
+  const reportIsDegraded = degradedCount > 0;
+  const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
+  const classificationMissing = classificationIncomplete(reportData);
+  const forecastLocked = isLocked || classificationMissing;
+  const forecastLockedReason = classificationMissing
+    ? "Content type could not be classified, so no video-specific forecast."
+    : "Performance predictions unlock once all critical Must-Fix issues are addressed.";
+  const analysisCompleted = jobStatus === "completed";
+  const pipelineActive = Boolean(activeJobId) || analysisCompleted;
+  const shownProgress = pipelineActive ? displayPct : progressPct;
+  const shownProgressPct = Math.max(0, Math.floor(shownProgress));
 
   return (
     <div>
@@ -526,6 +607,12 @@ export default function AnalyzerPage() {
           <span>{noticeMessage}</span>
         </div>
       )}
+
+      <StartingNote
+        enabled={onDemandWorker}
+        queued={jobStatus === "queued" && analyzing}
+        since={queuedSince}
+      />
 
       {/* V1: team-wide AI finders switch — new analyses only */}
       <div className="glass-panel" data-testid="ai-finders-card" style={{ padding: "18px 20px", marginBottom: "20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
@@ -751,21 +838,22 @@ export default function AnalyzerPage() {
         </div>
 
         {/* Pipeline Progress Stages */}
-        <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
+        <div data-testid="analysis-progress-panel" style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
           {analyzing && (
             <div style={{ marginBottom: "16px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                 <span style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: "600" }}>
                   Active Analysis in Progress: {stages[stageIndex] || "Processing"}
                 </span>
-                <span style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
-                  {progressPct}%
+                <span data-testid="analysis-progress-pct" style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
+                  {shownProgressPct}%
                 </span>
               </div>
               <div style={{ width: "100%", height: "6px", borderRadius: "9999px", background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
                 <div 
+                  data-testid="analysis-progress-bar"
                   style={{ 
-                    width: `${Math.max(progressPct, 5)}%`, 
+                    width: `${Math.max(shownProgress, 5)}%`, 
                     height: "100%", 
                     background: "linear-gradient(90deg, #f43f5e, #10b981)",
                     transition: "width 0.4s ease"
@@ -774,26 +862,41 @@ export default function AnalyzerPage() {
               </div>
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: "8px" }}>
-            {stages.map((stage, idx) => (
-              <div key={stage} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
-                <div 
-                  className={stageIndex === idx ? "animate-pulse" : ""}
-                  style={{
-                    width: "28px", height: "28px", borderRadius: "50%",
-                    background: stageIndex >= idx ? "rgba(16, 185, 129, 0.2)" : "rgba(255,255,255,0.05)",
-                    border: stageIndex >= idx ? "1px solid #10b981" : "1px solid var(--border-subtle)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    transition: "all 0.24s var(--ease-out)"
-                  }}
-                >
-                  {stageIndex >= idx ? <CheckCircle2 size={16} color="#10b981" /> : <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx+1}</span>}
+          <div className="stage-rail">
+            {stages.map((stage, idx) => {
+              const circleState = stageCircleState(idx, {
+                currentIndex: stageIndex,
+                analyzing,
+                completed: analysisCompleted,
+              });
+              return (
+                <div key={stage} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
+                  <div 
+                    data-testid={`stage-circle-${idx}`}
+                    data-state={circleState}
+                    className={circleState === "active" ? "animate-pulse" : ""}
+                    style={{
+                      width: "28px", height: "28px", borderRadius: "50%",
+                      background: circleState === "done" || circleState === "active" ? "rgba(16, 185, 129, 0.2)" : "rgba(255,255,255,0.05)",
+                      border: circleState === "done" || circleState === "active" ? "1px solid #10b981" : "1px solid var(--border-subtle)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      transition: "all 0.24s var(--ease-out)"
+                    }}
+                  >
+                    {circleState === "done" ? (
+                      <CheckCircle2 size={16} color="#10b981" />
+                    ) : circleState === "active" ? (
+                      <Loader2 size={16} color="#10b981" className="animate-spin" />
+                    ) : (
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx+1}</span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: "10px", fontWeight: "600", color: circleState === "done" || circleState === "active" ? "var(--text-primary)" : "var(--text-muted)" }}>
+                    {stage}
+                  </span>
                 </div>
-                <span style={{ fontSize: "10px", fontWeight: "600", color: stageIndex >= idx ? "var(--text-primary)" : "var(--text-muted)" }}>
-                  {stage}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -890,7 +993,7 @@ export default function AnalyzerPage() {
                         {job.mustFixCount}
                       </td>
                       <td style={{ padding: "9px 10px" }}>
-                        {job.platforms.length > 0 ? job.platforms.join(", ") : "unknown"}
+                        {job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
                       </td>
                     </tr>
                   ))}
@@ -920,7 +1023,7 @@ export default function AnalyzerPage() {
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <h2 style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
+                    <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
                       Overall Verdict: {verdictView.label}
                     </h2>
                     <span style={{
@@ -944,7 +1047,7 @@ export default function AnalyzerPage() {
                     )}
                   </div>
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                    {reportData.summary}
+                    {reportIsDegraded ? "Results below are partial." : reportData.summary}
                   </p>
                   {reportData.classification?.needsManualReview && (
                     <div style={{
@@ -964,13 +1067,13 @@ export default function AnalyzerPage() {
                     strategic is not shown at all. The stored values are unchanged. */}
                 <div style={{ textAlign: "center" }}>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
-                  <p style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
+                  <p data-testid="verdict-fix-count" style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                     {reportData.mustFixCount}
                   </p>
                 </div>
                 <div style={{ textAlign: "center" }}>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
-                  <p style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
+                  <p data-testid="verdict-check-count" style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
                     {reportData.recommendedCount}
                   </p>
                 </div>
@@ -1013,26 +1116,26 @@ export default function AnalyzerPage() {
             </div>
           </div>
 
-          {/* Degraded Analysis Warning Banner */}
-          {((reportData.warnings && reportData.warnings.length > 0) || reportData.status === "degraded") && (
-            <div style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              padding: "12px 18px",
-              marginBottom: "20px",
-              borderRadius: "10px",
-              background: "rgba(245, 158, 11, 0.12)",
-              border: "1px solid rgba(245, 158, 11, 0.35)",
-              color: "#fcd34d",
-              fontSize: "13px"
-            }}>
+          {/* Incomplete review notice: display mapping only, stored counts unchanged */}
+          {reportIsDegraded && (
+            <div
+              data-testid="incomplete-review-note"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "12px 18px",
+                marginBottom: "20px",
+                borderRadius: "10px",
+                background: "rgba(245, 158, 11, 0.12)",
+                border: "1px solid rgba(245, 158, 11, 0.35)",
+                color: "#fcd34d",
+                fontSize: "13px"
+              }}
+            >
               <AlertTriangle size={18} style={{ flexShrink: 0 }} />
               <div>
-                <span style={{ fontWeight: "700" }}>Degraded Analysis: </span>
-                {reportData.warnings && reportData.warnings.length > 0
-                  ? `${reportData.warnings.length} stage check${reportData.warnings.length > 1 ? "s" : ""} could not run to completion (${reportData.warnings.map(w => w.agent).filter((v, i, a) => a.indexOf(v) === i).join(", ")}). Findings may be incomplete.`
-                  : "a pipeline stage did not complete. Findings may be incomplete."}
+                {degradedCount === 1 ? "1 check did not run." : `${degradedCount} checks did not run.`} Results below are partial.
               </div>
             </div>
           )}
@@ -1068,7 +1171,7 @@ export default function AnalyzerPage() {
           </div>
 
           {/* Report Body */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "24px" }}>
+          <div className="report-body-grid" style={{ display: "grid", gap: "24px" }}>
             {/* Findings List */}
             <div className="glass-panel" style={{ padding: "24px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
@@ -1300,7 +1403,7 @@ export default function AnalyzerPage() {
                     <BarChart3 size={18} color="var(--accent-pink)" />
                     <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Performance Forecast</h3>
                   </div>
-                  {isLocked ? (
+                  {forecastLocked ? (
                     <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                       <Lock size={12} />
                       <span>LOCKED</span>
@@ -1313,15 +1416,15 @@ export default function AnalyzerPage() {
                   )}
                 </div>
 
-                {isLocked ? (
+                {forecastLocked ? (
                   <div style={{
                     padding: "20px 14px", textAlign: "center", borderRadius: "10px",
                     background: "rgba(239, 68, 68, 0.08)", border: "1px dashed var(--must-fix)"
                   }}>
                     <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
                     <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast Distribution Locked</p>
-                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
-                      Performance predictions unlock once all critical Must-Fix issues are addressed.
+                    <p data-testid="forecast-locked-reason" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
+                      {forecastLockedReason}
                     </p>
                   </div>
                 ) : reportData.prediction ? (
@@ -1369,12 +1472,11 @@ export default function AnalyzerPage() {
                     </div>
 
                     {reportData.prediction.narrative && (
-                      <p style={{
-                        marginTop: "16px", fontSize: "12px", color: "var(--text-secondary)",
-                        lineHeight: 1.4, padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
+                      <div style={{
+                        marginTop: "16px", padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
                       }}>
-                        {reportData.prediction.narrative}
-                      </p>
+                        <StructuredSummary text={reportData.prediction.narrative} />
+                      </div>
                     )}
                   </>
                 ) : (
@@ -1397,6 +1499,7 @@ export default function AnalyzerPage() {
               jobId={reportData.jobId}
               videoId={reportData.videoId}
               baseContext={reportData.prediction}
+              genericBaseline={classificationMissing}
             />
           )}
 

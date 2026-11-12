@@ -31,6 +31,8 @@ import tempfile
 
 import numpy as np
 
+from worker.subprocess_flags import no_window_creationflags
+
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
 VOICE_MUSIC_THRESHOLD_DB = float(os.getenv("AUDIO_VOICE_MUSIC_MIN_DIFF_DB", "-6"))
 
@@ -56,6 +58,7 @@ def _extract_wav(video_path: str, wav_path: str):
         ],
         capture_output=True,
         check=True,
+        creationflags=no_window_creationflags(),
     )
 
 
@@ -127,6 +130,7 @@ def measure_loudness(video_or_wav: str) -> dict:
             text=True,
             encoding="utf-8",
             errors="replace",
+            creationflags=no_window_creationflags(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         result["lufs_reason"] = f"ffmpeg_error: {type(exc).__name__}"
