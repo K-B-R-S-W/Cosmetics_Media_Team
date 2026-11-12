@@ -1304,6 +1304,93 @@ def fetch_tiktok_profile_stats(account: str, run_meta: dict | None = None) -> di
         return None
 
 
+def youtube_channel_actor() -> str:
+    """The Apify actor that supplies channel subscribers, env-overridable.
+
+    ``streamers/youtube-scraper`` is already the organic YouTube actor and its
+    documented channel/video item carries ``numberOfSubscribers``. Overriding it is
+    optional and does not change any existing scan.
+    """
+    override = str(os.getenv("YOUTUBE_CHANNEL_ACTOR", "") or "").strip()
+    return override or APIFY_ACTORS["youtube"]
+
+
+def _youtube_channel_url(account: str) -> str:
+    text = str(account or "").strip()
+    if not text:
+        return ""
+    if text.startswith("http"):
+        return text
+    if text.startswith("@"):
+        return f"https://www.youtube.com/{text}"
+    if text.startswith("UC") and len(text) >= 20:
+        return f"https://www.youtube.com/channel/{text}"
+    return f"https://www.youtube.com/@{text.lstrip('@')}"
+
+
+def fetch_youtube_channel_stats(account: str, run_meta: dict | None = None) -> dict | None:
+    """Channel subscriber count from the already-wired YouTube actor.
+
+    The column is still ``competitor_profile_snapshots.followers``: for YouTube it holds
+    SUBSCRIBERS (there is no separate subscribers column and no schema change here).
+
+    A token error is raised (the capture records it per competitor) rather than hidden;
+    a missing/hidden count and a channel-not-found row return a reason with NULL.
+    """
+    channel_url = _youtube_channel_url(account)
+    if not channel_url:
+        raise ValueError("YouTube channel link is empty")
+    run_input = {
+        "startUrls": [{"url": channel_url}],
+        "maxResults": 1,
+        "maxResultsShorts": 1,
+        "maxResultStreams": 0,
+    }
+    # _call_actor_with_failover raises a clear ValueError when no token exists, before
+    # constructing a client or making a request.
+    items = _call_actor_with_failover(
+        "youtube", youtube_channel_actor(), run_input, run_meta=run_meta
+    )
+    if not items:
+        return {
+            "followers_count": None,
+            "post_count": None,
+            "reason": "the YouTube actor returned no channel item",
+        }
+    item = next((entry for entry in items if isinstance(entry, dict)), None)
+    if item is None:
+        return {"followers_count": None, "post_count": None,
+                "reason": "the YouTube actor returned no usable item"}
+    if item.get("error"):
+        error = str(item.get("error"))
+        return {
+            "followers_count": None,
+            "post_count": None,
+            "reason": f"channel not found or unavailable ({error})",
+            "raw_json": item,
+        }
+    subscribers = _count_or_none(_first_present(
+        item, ("numberOfSubscribers", "subscriberCount", "subscribers"),
+    ))
+    post_count = _count_or_none(_first_present(
+        item, ("channelTotalVideos", "videoCount", "numberOfVideos"),
+    ))
+    if subscribers is None:
+        return {
+            "followers_count": None,
+            "post_count": post_count,
+            "reason": "the channel hides its subscriber count",
+            "raw_json": item,
+        }
+    return {
+        "followers_count": subscribers,
+        "following_count": None,
+        "post_count": post_count,
+        "likes_total": None,
+        "raw_json": item,
+    }
+
+
 def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dict | None:
     """Follower count and page likes from apify/facebook-pages-scraper.
 
@@ -1366,6 +1453,8 @@ def fetch_profile_stats(
         return fetch_tiktok_profile_stats(account, run_meta=run_meta)
     if platform == "facebook":
         return fetch_facebook_page_info(account, run_meta=run_meta)
+    if platform == "youtube":
+        return fetch_youtube_channel_stats(account, run_meta=run_meta)
     return None
 
 

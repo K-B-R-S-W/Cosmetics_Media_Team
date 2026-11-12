@@ -660,7 +660,7 @@ def capture_profile_for_row(
     if budget is not None and reserved:
         budget.settle(status.cost_usd)
     stats = stats if isinstance(stats, dict) else {}
-    failure_reason = str(stats.get("error") or "").strip()
+    failure_reason = str(stats.get("error") or stats.get("reason") or "").strip()
     source_note = None
 
     if platform == "facebook":
