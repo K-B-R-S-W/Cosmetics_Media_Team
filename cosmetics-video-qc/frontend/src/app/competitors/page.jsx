@@ -1582,17 +1582,17 @@ export default function CompetitorIntelligencePage() {
             onStart={() => handleCheckProgress()}
             onCancel={() => setConfirmOpen(false)}
           />
-          <ScrapeWindowDialog
-            open={scrapeDialogOpen}
-            value={scrapeDays}
-            busy={triggering}
-            onChange={setScrapeDays}
-            onConfirm={confirmScrapeDialog}
-            onCancel={() => setScrapeDialogOpen(false)}
-          />
-
         </>
       )}
+
+      <ScrapeWindowDialog
+        open={scrapeDialogOpen}
+        value={scrapeDays}
+        busy={triggering}
+        onChange={setScrapeDays}
+        onConfirm={confirmScrapeDialog}
+        onCancel={() => setScrapeDialogOpen(false)}
+      />
 
       {detailsPost && (
         <PostDetailsDialog

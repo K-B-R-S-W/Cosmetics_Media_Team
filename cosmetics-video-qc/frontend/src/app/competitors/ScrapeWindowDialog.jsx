@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
 import { useDialogBehaviour } from "./useDialogBehaviour";
@@ -30,13 +31,13 @@ export default function ScrapeWindowDialog({
   onCancel,
 }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onCancel);
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       onClick={onOverlayClick}
       style={{
-        position: "fixed", inset: 0, zIndex: 60,
+        position: "fixed", inset: 0, zIndex: 200,
         background: "rgba(0,0,0,0.62)", backdropFilter: "blur(2px)",
         display: "flex", alignItems: "center", justifyContent: "center", padding: "16px",
       }}
@@ -120,6 +121,7 @@ export default function ScrapeWindowDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
