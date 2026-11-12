@@ -3,8 +3,27 @@
  * presenter/hook assumptions. Rich and thin mocked data at all three viewports.
  */
 import { test, expect } from "@playwright/test";
-import { shotAtAllViewports } from "./support/shots.mjs";
 import { buildAssumptions } from "../src/lib/whatIfEngine.js";
+
+const VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+];
+
+async function shotWhatIf(page, name) {
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    const panel = page.getByTestId("what-if-container");
+    await panel.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(120);
+    await panel.screenshot({
+      path: `test-results/screens/v5-h2/${name}-${viewport.width}x${viewport.height}.png`,
+      animations: "disabled",
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
 
 const JOB_ID = "job-h2";
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -133,9 +152,7 @@ test("rich real data shows ranges, a platform range with no gain, and separate a
   await expect(page.getByTestId("assumption-card").first()).toContainText("range ×1.45");
   await expect(page.getByTestId("assumption-card").first()).not.toContainText("Median ~");
 
-  await shotAtAllViewports(page, "v5-h2", "rich", async () => {
-    await page.getByTestId("what-if-container").scrollIntoViewIfNeeded();
-  });
+  await shotWhatIf(page, "rich");
 });
 
 test("thin real data shows Not enough data and never a range or percentage", async ({ page }) => {
@@ -147,7 +164,5 @@ test("thin real data shows Not enough data and never a range or percentage", asy
   await expect(page.getByTestId("baseline-not-enough")).not.toContainText("%");
   await expect(page.getByTestId("assumptions-group")).toBeVisible();
 
-  await shotAtAllViewports(page, "v5-h2", "thin", async () => {
-    await page.getByTestId("what-if-container").scrollIntoViewIfNeeded();
-  });
+  await shotWhatIf(page, "thin");
 });
