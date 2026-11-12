@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BarChart3, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
-import { IMPORTED_METRICS, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
+import { IMPORTED_METRICS, kpiColumnValues, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
 import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
 import ForecastBars from "../components/ForecastBars";
 import KpiImportDialog from "./KpiImportDialog";
@@ -40,12 +40,6 @@ function CompareView({
   const platforms = comparePlatforms(rows || []);
   const bars = compareBarsByPlatform(visible);
   const accent = "#f43f5e";
-  const metrics = new Set(visible.map((row) => (
-    row.metric || (String(row.platform || "").toLowerCase() === "youtube" ? "subscribers" : "followers")
-  )));
-  const countLabel = metrics.size === 1
-    ? (metrics.has("subscribers") ? "Subscribers" : "Followers")
-    : "Followers / subscribers";
 
   if (ownAccounts === 0) {
     return (
@@ -133,14 +127,15 @@ function CompareView({
         ))}
       </div>
 
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }} data-testid="compare-table">
+      <div style={{ overflowX: "auto" }} data-testid="compare-table-scroll">
+        <table style={{ width: "100%", minWidth: "820px", borderCollapse: "collapse", fontSize: "11px" }} data-testid="compare-table">
           <thead>
             <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
               {header("rank", "Rank")}
               {header("account", "Account")}
               {header("platform", "Platform")}
-              {header("followers", countLabel)}
+              {header("followers", "Followers")}
+              {header("subscribers", "Subscribers")}
               {header("change", "Change")}
               {header("cadence", "Posts/week vs target")}
               {header("format", "Format mix")}
@@ -148,7 +143,9 @@ function CompareView({
             </tr>
           </thead>
           <tbody>
-            {visible.map((row) => (
+            {visible.map((row) => {
+              const values = kpiColumnValues(row);
+              return (
               <tr
                 key={`${row.account}-${row.platform}`}
                 data-testid="compare-row"
@@ -165,7 +162,12 @@ function CompareView({
                   {row.account}{row.isOwn ? " (us)" : ""}
                 </td>
                 <td style={{ padding: "9px 10px" }}><span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{row.platformLabel}</span></td>
-                <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "700" }}>{formatCompact(row.monthEndValue)}</td>
+                <td data-testid="compare-followers" style={{ padding: "7px 8px", color: values.followers === null ? "var(--text-muted)" : "#fff", fontWeight: "700", whiteSpace: "nowrap" }}>
+                  {values.followers === null ? "--" : formatCompact(values.followers)}
+                </td>
+                <td data-testid="compare-subscribers" style={{ padding: "7px 8px", color: values.subscribers === null ? "var(--text-muted)" : "#fff", fontWeight: "700", whiteSpace: "nowrap" }}>
+                  {values.subscribers === null ? "--" : formatCompact(values.subscribers)}
+                </td>
                 <td style={{ padding: "9px 10px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
                   {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
                 </td>
@@ -178,7 +180,8 @@ function CompareView({
                 <td style={{ padding: "9px 10px" }}>{row.mixLabel}</td>
                 <td style={{ padding: "9px 10px" }}>{formatRate(row.engagement, 2)}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

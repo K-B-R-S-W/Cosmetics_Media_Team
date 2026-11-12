@@ -21,6 +21,27 @@ export const SNAPSHOT_METRICS = {
   youtube: "subscribers",
 };
 
+/** The metric a row's single value belongs to: YouTube is subscribers, the rest followers. */
+export function rowMetric(row) {
+  const platform = String(row?.platform || "").toLowerCase();
+  if (platform === "youtube") return "subscribers";
+  const metric = String(row?.metric || "").toLowerCase();
+  return metric === "subscribers" ? "subscribers" : "followers";
+}
+
+/**
+ * The two display columns for one row. The data source is the same month-end value;
+ * only the column it belongs to changes, so the non-applicable column is NULL ("--").
+ */
+export function kpiColumnValues(row) {
+  const value = knownCount(row?.monthEndValue);
+  const metric = rowMetric(row);
+  return {
+    followers: metric === "followers" ? value : null,
+    subscribers: metric === "subscribers" ? value : null,
+  };
+}
+
 export const IMPORTED_METRICS = [
   "views",
   "reach",

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   compareBarsByPlatform,
+  compareMetricValue,
+  compareSortValue,
   formatMixLabel,
   rankCompareRows,
 } from "../src/lib/socialKpiCompare.js";
@@ -93,4 +95,30 @@ test("P20 the bar chart groups per platform and highlights our bars", () => {
   assert.equal(instagram.bars[0].percent, 100);
   assert.equal(instagram.bars[1].percent, 33.33333333333333);
   assert.equal(groups.find((group) => group.platform === "tiktok").bars[0].isOwn, false);
+});
+
+
+test("V4 followers and subscribers sort by the value that applies to the row's platform", () => {
+  const rows = [
+    row("IG Brand", "instagram", 5000),
+    row("YT Brand", "youtube", 9000, { metric: "subscribers" }),
+    row("FB Brand", "facebook", null),
+  ];
+
+  assert.equal(compareSortValue(rows[0], "followers"), 5000);
+  assert.equal(compareSortValue(rows[0], "subscribers"), null);
+  assert.equal(compareSortValue(rows[1], "followers"), null);
+  assert.equal(compareSortValue(rows[1], "subscribers"), 9000);
+  assert.equal(compareMetricValue(rows[1]), 9000);
+
+  const bySubscribers = rankCompareRows(rows, { sortKey: "subscribers", sortDir: "desc" });
+  assert.deepEqual(bySubscribers.map((entry) => entry.account), ["YT Brand", "FB Brand", "IG Brand"]);
+  const byFollowers = rankCompareRows(rows, { sortKey: "followers", sortDir: "desc" });
+  assert.deepEqual(byFollowers.map((entry) => entry.account), ["IG Brand", "FB Brand", "YT Brand"]);
+
+  // Rank still uses each row's own applicable value, not the selected sort column.
+  const ranked = rankCompareRows(rows, { sortKey: "engagement", sortDir: "desc" });
+  assert.deepEqual(ranked.map((entry) => `${entry.account}:${entry.rank}`), [
+    "FB Brand:3", "IG Brand:2", "YT Brand:1",
+  ]);
 });
