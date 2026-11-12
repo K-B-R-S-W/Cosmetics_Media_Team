@@ -17,6 +17,7 @@ import {
   Calendar,
   Zap,
 } from "lucide-react";
+import { isSmallSample, SMALL_SAMPLE_LABEL } from "@/lib/whatIfEngine";
 
 export default function WhatIfSimulator({
   mode = "video_linked",
@@ -165,6 +166,14 @@ export default function WhatIfSimulator({
 
   const baseline = simulationData?.baseline;
   const scenarios = simulationData?.scenarios || [];
+  const smallSample = baseline
+    ? isSmallSample({
+        ownMatchTier: baseline.ownMatchTier,
+        competitorMatchTier: baseline.competitorMatchTier,
+        ownPoolSize: baseline.ownPoolSize,
+        competitorPoolSize: baseline.competitorPoolSize,
+      })
+    : false;
 
   return (
     <div className="what-if-container glass-panel" style={{ padding: "24px", marginTop: "24px" }}>
@@ -392,6 +401,19 @@ export default function WhatIfSimulator({
                 }}
               >
                 Generic baseline
+              </span>
+            )}
+            {smallSample && (
+              <span
+                data-testid="small-sample-label"
+                title="The comparison pool has fewer than 10 own posts or 3 competitor posts, or the retrieval fell back to the built-in pool."
+                style={{
+                  marginLeft: "8px", padding: "2px 7px", borderRadius: "5px",
+                  background: "rgba(245, 158, 11, 0.14)", border: "1px solid rgba(245, 158, 11, 0.35)",
+                  color: "#fcd34d", fontSize: "10px", fontWeight: "700",
+                }}
+              >
+                {SMALL_SAMPLE_LABEL}
               </span>
             )}
             <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginTop: "4px" }}>
