@@ -215,6 +215,32 @@ def _get_client_for_token(token: str):
 
 
 
+_APIFY_QUOTA_MARKERS = (
+    "not enough remaining usage",
+    "monthly usage included in the free plan",
+    "usage included in the free plan",
+    "not enough usage",
+    "insufficient credit",
+    "credit exhausted",
+    "quota exceeded",
+    "usage limit exceeded",
+    "monthly usage",
+)
+
+
+def is_apify_quota_error(error_or_text: object) -> bool:
+    """True for the Apify credit/usage exhaustion errors the account has hit.
+
+    ``ApifyApiError`` exposes ``status_code`` and puts the API message in ``str()``;
+    by the time the ingest loop sees it, only the message text may remain.
+    """
+    status = getattr(error_or_text, "status_code", None) or getattr(error_or_text, "status", None)
+    text = str(error_or_text or "").lower()
+    if status == 402:
+        return True
+    return any(marker in text for marker in _APIFY_QUOTA_MARKERS)
+
+
 def _call_actor_with_failover(
     workload: str,
     actor_id: str,

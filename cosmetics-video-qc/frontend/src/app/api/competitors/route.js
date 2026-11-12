@@ -124,18 +124,22 @@ async function configuredPlatformRows(supabase) {
   return counts;
 }
 
-function scanResultsOf(row) {
+function scanDetailsOf(row) {
   const details = row?.details;
-  if (!details) return [];
+  if (!details) return {};
   let parsed = details;
   if (typeof details === "string") {
     try {
       parsed = JSON.parse(details);
     } catch (_) {
-      return [];
+      return {};
     }
   }
-  const results = parsed?.per_target;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+}
+
+function scanResultsOf(row) {
+  const results = scanDetailsOf(row).per_target;
   return Array.isArray(results) ? results : [];
 }
 
@@ -183,7 +187,7 @@ export async function GET(request) {
           .limit(1),
         supabase
           .from("scraper_runs")
-          .select("id,status,started_at,finished_at,error_msg,details,run_type,source")
+          .select("id,status,started_at,finished_at,error_msg,details,run_type,source,posts_added")
           .eq("platform", "all")
           .in("run_type", ORGANIC_RUN_TYPES)
           .order("started_at", { ascending: false })
@@ -276,6 +280,7 @@ export async function GET(request) {
       };
     });
 
+    const scanDetails = scanDetailsOf(scanRow);
     const onDemandWorker = onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER);
     await wakeIfStaleQueue({
       enabled: onDemandWorker,
@@ -303,6 +308,13 @@ export async function GET(request) {
         finishedAt: scanRow?.finished_at || null,
         error: scanRow?.error_msg || null,
         results: scanResultsOf(scanRow),
+        postsAdded: Number(scanRow?.posts_added) || 0,
+        cancelled: Boolean(scanDetails.cancelled),
+        cancelRequested: Boolean(scanDetails.cancel_requested),
+        stoppedReason: scanDetails.stopped_reason || null,
+        skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
+          ? Number(scanDetails.skipped_targets)
+          : null,
       },
       // P19: the true total for the platform tab and the slice that was returned.
       ownBrands: [...new Set((ownRows || []).map((row) => row.name))],

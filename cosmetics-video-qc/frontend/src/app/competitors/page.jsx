@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
@@ -15,6 +15,8 @@ import {
 } from "@/lib/adsPerCompetitor";
 import CheckProgressDialog from "./CheckProgressDialog";
 import ScrapeWindowDialog from "./ScrapeWindowDialog";
+import StopScanDialog from "./StopScanDialog";
+import ScanResultBanner from "./ScanResultBanner";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
@@ -47,7 +49,6 @@ import {
   isStaleSync,
   groupPostsByCompetitor,
   mapPostForDisplay,
-  scanSummaryLine,
   summariseScanResults,
 } from "@/lib/competitorPosts";
 import {
@@ -140,6 +141,10 @@ export default function CompetitorIntelligencePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [scrapeDialogOpen, setScrapeDialogOpen] = useState(false);
   const [scrapeDays, setScrapeDays] = useState(DEFAULT_SCRAPE_WINDOW_DAYS);
+  const [stopDialogOpen, setStopDialogOpen] = useState(false);
+  const [stopBusy, setStopBusy] = useState(false);
+  const [stopError, setStopError] = useState(null);
+  const [stopMessage, setStopMessage] = useState(null);
   // P4.1 A2 follow-up: the ad whose Details dialog is open (null = closed).
   const [detailsAd, setDetailsAd] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -266,6 +271,7 @@ export default function CompetitorIntelligencePage() {
     );
   }, [displayPosts, detailsPost]);
   const scanSummary = scan?.results?.length ? summariseScanResults(scan.results) : null;
+  const scanActive = Boolean(scan?.runId) && ["QUEUED", "RUNNING"].includes(scraperStatus.status);
   const syncAge = daysSince(lastSync);
   const staleSync = isStaleSync(lastSync);
   const platformTabLabel = (value) => {
@@ -486,6 +492,7 @@ export default function CompetitorIntelligencePage() {
 
   const handleRunScraper = async (days = null) => {
     setTriggering(true);
+    setStopMessage(null);
     setMessage("Scraper task launched in background...");
     try {
       const request = { method: "POST" };
@@ -515,6 +522,32 @@ export default function CompetitorIntelligencePage() {
     const days = scrapeDays;
     setScrapeDialogOpen(false);
     handleRunScraper(days);
+  };
+
+  const openStopDialog = () => {
+    setStopError(null);
+    setStopDialogOpen(true);
+  };
+
+  const requestStopScan = async () => {
+    if (!scan?.runId) return;
+    setStopBusy(true);
+    setStopError(null);
+    try {
+      const response = await fetch("/api/competitors/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: scan.runId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not stop the scan");
+      setStopDialogOpen(false);
+      setStopMessage("Stop requested. The scan will stop after the current account.");
+    } catch (error) {
+      setStopError(error.message || "Could not stop the scan");
+    } finally {
+      setStopBusy(false);
+    }
   };
 
   const stopPolling = () => {
@@ -720,7 +753,8 @@ export default function CompetitorIntelligencePage() {
           {/* Scraper Status Strip */}
           <div className="glass-panel" style={{
             padding: "18px 24px", marginBottom: "28px",
-            display: "flex", justifyContent: "space-between", alignItems: "center"
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+            flexWrap: "wrap", gap: "14px",
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: "24px" }}>
               <div>
@@ -749,12 +783,29 @@ export default function CompetitorIntelligencePage() {
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0 }}>
+              <span style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
                 {staleSync
                   ? `No sync for ${syncAge} days: the scheduler may not be running`
                   : (schedule.text || "Schedule unavailable")}
               </span>
+              {scanActive && (
+                <button
+                  onClick={openStopDialog}
+                  disabled={stopBusy}
+                  data-testid="stop-scan"
+                  style={{
+                    background: "rgba(245,158,11,0.12)",
+                    border: "1px solid rgba(245,158,11,0.4)",
+                    color: "#fbbf24", padding: "9px 14px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                    display: "flex", alignItems: "center", gap: "7px", whiteSpace: "nowrap",
+                    cursor: stopBusy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <Square size={13} />
+                  <span>Stop scan</span>
+                </button>
+              )}
               <button
                 onClick={openScrapeDialog}
                 disabled={triggering}
@@ -763,7 +814,7 @@ export default function CompetitorIntelligencePage() {
                   background: triggering ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
                   border: "none",
                   color: "#fff", padding: "10px 18px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                  display: "flex", alignItems: "center", gap: "8px", cursor: triggering ? "not-allowed" : "pointer",
+                  display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap", cursor: triggering ? "not-allowed" : "pointer",
                   boxShadow: triggering ? "none" : "0 4px 14px rgba(168, 85, 247, 0.35)"
                 }}
               >
@@ -793,16 +844,20 @@ export default function CompetitorIntelligencePage() {
             since={queuedSince}
           />
 
-          {scan?.results?.length > 0 && !["RUNNING", "QUEUED"].includes(scraperStatus.status) && (
-            <DismissibleNotice
-              kind="scan"
-              testId="scan-summary"
-              dismissKey={dismissKeyFor({ runId: scan.runId, finishedAt: scan.finishedAt })}
+          {stopMessage && scanActive && (
+            <div
+              data-testid="stop-scan-state"
+              style={{
+                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
+                background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.35)",
+                color: "#fcd34d", fontSize: "12px", fontWeight: "600",
+              }}
             >
-              <strong>{scanSummaryLine(scan.results)}</strong>
-              {scan.error ? ` · ${scan.error}` : ""}
-            </DismissibleNotice>
+              {stopMessage}
+            </div>
           )}
+
+          {!scanActive && <ScanResultBanner scan={scan} />}
 
           {/* Feed Filters */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
@@ -1592,6 +1647,13 @@ export default function CompetitorIntelligencePage() {
         onChange={setScrapeDays}
         onConfirm={confirmScrapeDialog}
         onCancel={() => setScrapeDialogOpen(false)}
+      />
+      <StopScanDialog
+        open={stopDialogOpen}
+        busy={stopBusy}
+        error={stopError}
+        onConfirm={requestStopScan}
+        onCancel={() => setStopDialogOpen(false)}
       />
 
       {detailsPost && (
