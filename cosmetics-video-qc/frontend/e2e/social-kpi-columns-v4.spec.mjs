@@ -132,6 +132,8 @@ test.describe("V4 Social KPI columns", () => {
       await page.setViewportSize(viewport);
       await openCompare(page);
       await expect(page.getByTestId("compare-row").first()).toBeVisible();
+      await page.getByTestId("compare-table-scroll").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(100);
       await shot(page, "v4-g3", "social-kpi-columns");
     }
   });
