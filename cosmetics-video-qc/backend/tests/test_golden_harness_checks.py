@@ -701,8 +701,20 @@ def test_a11_says_so_when_a_video_has_no_entry():
     assert "no entry for this video" in details[0]
 
 
-def test_the_expected_issues_file_lists_the_four_golden_videos_with_empty_lists():
+def _assert_issue_entry_shape(entry: dict, registry_ids: set[str]) -> None:
+    assert set(entry) == {"file", "expected_issues", "notes"}
+    assert isinstance(entry["expected_issues"], list)
+    for issue in entry["expected_issues"]:
+        assert set(issue) == {"check_id", "severity", "note"}
+        assert issue["check_id"] in registry_ids, issue["check_id"]
+
+
+def test_the_expected_issues_file_has_the_four_golden_videos_and_valid_entries():
     data = harness.load_issues_expected()
+    registry = json.loads(
+        (REPO_ROOT / "backend" / "qc_thresholds.json").read_text(encoding="utf-8")
+    )
+    registry_ids = set((registry.get("checks") or {}).keys())
 
     files = {entry["file"] for entry in data["videos"]}
     assert files == {
@@ -712,6 +724,21 @@ def test_the_expected_issues_file_lists_the_four_golden_videos_with_empty_lists(
         "full edited.mp4",
     }
     for entry in data["videos"]:
-        assert entry["expected_issues"] == []
-        assert entry["notes"] == ""
+        _assert_issue_entry_shape(entry, registry_ids)
+
+    # The same shape rules hold when a list is empty and when it is filled.
+    assert any(not entry["expected_issues"] for entry in data["videos"])
+    assert any(entry["expected_issues"] for entry in data["videos"])
+    _assert_issue_entry_shape(
+        {
+            "file": "synthetic.mp4",
+            "expected_issues": [{
+                "check_id": next(iter(registry_ids)),
+                "severity": "must_fix",
+                "note": "",
+            }],
+            "notes": "",
+        },
+        registry_ids,
+    )
 
