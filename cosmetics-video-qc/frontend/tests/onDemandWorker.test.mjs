@@ -54,7 +54,7 @@ test("the note never shows when the flag is off or the job moved on", () => {
 });
 
 test("the note text is the exact neutral wording", () => {
-  assert.equal(STARTING_NOTE_TEXT, "Starting the analyzerâ€¦ this can take up to a minute.");
+  assert.equal(STARTING_NOTE_TEXT, "Starting the analyzer… this can take up to a minute.");
 });
 
 test("ON_DEMAND_WAKE decides on for local or fly, off otherwise", () => {

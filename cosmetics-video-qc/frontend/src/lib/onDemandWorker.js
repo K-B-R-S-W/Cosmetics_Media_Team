@@ -1,5 +1,5 @@
 export const STARTING_NOTE_DELAY_MS = 10_000;
-export const STARTING_NOTE_TEXT = "Starting the analyzerâ€¦ this can take up to a minute.";
+export const STARTING_NOTE_TEXT = "Starting the analyzer… this can take up to a minute.";
 
 export function onDemandWorkerEnabled(value) {
   return String(value ?? "").trim().toLowerCase() === "on";
