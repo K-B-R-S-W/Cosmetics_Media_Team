@@ -13,7 +13,7 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
 import StructuredSummary from "../components/StructuredSummary";
-import { mapStageNameToIndex } from "@/lib/analyzerStages";
+import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
@@ -43,6 +43,7 @@ export default function AnalyzerPage() {
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
 
   const [progressPct, setProgressPct] = useState(0);
+  const [displayPct, setDisplayPct] = useState(0);
   const [activeJobId, setActiveJobId] = useState(null);
   const [jobStatus, setJobStatus] = useState(null);
   const [onDemandWorker, setOnDemandWorker] = useState(false);
@@ -55,6 +56,11 @@ export default function AnalyzerPage() {
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const pollIntervalRef = useRef(null);
+  // Display-only creep state: the bar moves toward the next worker milestone
+  // without extra requests and never moves backwards.
+  const displayPctRef = useRef(0);
+  const progressTargetRef = useRef(0);
+  const completedRef = useRef(false);
   // V1: team-wide AI-finders switch. It only affects new analyses.
   const [aiFindersState, setAiFindersState] = useState("off");
   const [aiFindersLoading, setAiFindersLoading] = useState(true);
@@ -94,6 +100,11 @@ export default function AnalyzerPage() {
     setAnalyzing(true);
     setJobStatus(null);
     setQueuedSince(null);
+    setStageIndex(1);
+    setDisplayPct(0);
+    displayPctRef.current = 0;
+    progressTargetRef.current = 0;
+    completedRef.current = false;
 
     const checkStatus = async () => {
       try {
@@ -122,6 +133,10 @@ export default function AnalyzerPage() {
           setAnalyzing(false);
           setStageIndex(-1);
           setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
           setErrorMessage(null);
           setNoticeMessage("Analysis stopped. No report was saved for this job.");
           return;
@@ -131,6 +146,10 @@ export default function AnalyzerPage() {
           setAnalyzing(false);
           setErrorMessage(data.error || "Analysis job failed");
           setStageIndex(-1);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
           return;
         }
 
@@ -138,14 +157,27 @@ export default function AnalyzerPage() {
           setProgressPct(data.progressPct);
         }
 
-        if (data.currentStage) {
-          setStageIndex(mapStageNameToIndex(data.currentStage));
-        }
+        const mappedIndex = data.currentStage ? mapStageNameToIndex(data.currentStage) : 0;
+        const display = resolvePipelineDisplay({
+          reportedPct: data.progressPct ?? 0,
+          previousPct: displayPctRef.current,
+          stageIndex: mappedIndex,
+          status: data.status,
+        });
+        displayPctRef.current = display.displayPct;
+        progressTargetRef.current = display.targetPct;
+        completedRef.current = display.completed;
+        setDisplayPct(display.displayPct);
+        setStageIndex(display.currentIndex);
 
         if (data.status === "completed") {
           clearActiveJob();
           setStageIndex(stages.length - 1);
           setProgressPct(100);
+          setDisplayPct(100);
+          displayPctRef.current = 100;
+          progressTargetRef.current = 100;
+          completedRef.current = true;
 
           const reportRes = await fetch(`/api/analyze/${jobId}/report`);
           const reportJson = await reportRes.json();
@@ -168,6 +200,10 @@ export default function AnalyzerPage() {
           setAnalyzing(false);
           setErrorMessage(data.error || "Video analysis pipeline encountered a failure.");
           setStageIndex(-1);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
         }
       } catch (err) {
         setErrorMessage(err.message || "Network error while checking job progress");
@@ -177,6 +213,21 @@ export default function AnalyzerPage() {
     checkStatus();
     pollIntervalRef.current = setInterval(checkStatus, 2000);
   };
+
+  // Local, display-only creep. No fetch and no change to the 2 s polling interval.
+  useEffect(() => {
+    if (!analyzing) return undefined;
+    const timer = setInterval(() => {
+      const next = creepProgress(displayPctRef.current, progressTargetRef.current, {
+        completed: completedRef.current,
+      });
+      if (next !== displayPctRef.current) {
+        displayPctRef.current = next;
+        setDisplayPct(next);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [analyzing]);
 
   useEffect(() => {
     try {
@@ -332,8 +383,13 @@ export default function AnalyzerPage() {
     setErrorMessage(null);
     setNoticeMessage(null);
     setReportData(null);
+    setJobStatus(null);
     setStageIndex(0);
     setProgressPct(0);
+    setDisplayPct(0);
+    displayPctRef.current = 0;
+    progressTargetRef.current = 0;
+    completedRef.current = false;
 
     try {
       const targetPlatforms = selectedPlatforms.length > 0 
@@ -486,6 +542,10 @@ export default function AnalyzerPage() {
   const forecastLockedReason = classificationMissing
     ? "Content type could not be classified, so no video-specific forecast."
     : "Performance predictions unlock once all critical Must-Fix issues are addressed.";
+  const analysisCompleted = jobStatus === "completed";
+  const pipelineActive = Boolean(activeJobId) || analysisCompleted;
+  const shownProgress = pipelineActive ? displayPct : progressPct;
+  const shownProgressPct = Math.max(0, Math.floor(shownProgress));
 
   return (
     <div>
@@ -778,21 +838,22 @@ export default function AnalyzerPage() {
         </div>
 
         {/* Pipeline Progress Stages */}
-        <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
+        <div data-testid="analysis-progress-panel" style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
           {analyzing && (
             <div style={{ marginBottom: "16px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                 <span style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: "600" }}>
                   Active Analysis in Progress: {stages[stageIndex] || "Processing"}
                 </span>
-                <span style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
-                  {progressPct}%
+                <span data-testid="analysis-progress-pct" style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
+                  {shownProgressPct}%
                 </span>
               </div>
               <div style={{ width: "100%", height: "6px", borderRadius: "9999px", background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
                 <div 
+                  data-testid="analysis-progress-bar"
                   style={{ 
-                    width: `${Math.max(progressPct, 5)}%`, 
+                    width: `${Math.max(shownProgress, 5)}%`, 
                     height: "100%", 
                     background: "linear-gradient(90deg, #f43f5e, #10b981)",
                     transition: "width 0.4s ease"
@@ -801,26 +862,41 @@ export default function AnalyzerPage() {
               </div>
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: "8px" }}>
-            {stages.map((stage, idx) => (
-              <div key={stage} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
-                <div 
-                  className={stageIndex === idx ? "animate-pulse" : ""}
-                  style={{
-                    width: "28px", height: "28px", borderRadius: "50%",
-                    background: stageIndex >= idx ? "rgba(16, 185, 129, 0.2)" : "rgba(255,255,255,0.05)",
-                    border: stageIndex >= idx ? "1px solid #10b981" : "1px solid var(--border-subtle)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    transition: "all 0.24s var(--ease-out)"
-                  }}
-                >
-                  {stageIndex >= idx ? <CheckCircle2 size={16} color="#10b981" /> : <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx+1}</span>}
+          <div className="stage-rail">
+            {stages.map((stage, idx) => {
+              const circleState = stageCircleState(idx, {
+                currentIndex: stageIndex,
+                analyzing,
+                completed: analysisCompleted,
+              });
+              return (
+                <div key={stage} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
+                  <div 
+                    data-testid={`stage-circle-${idx}`}
+                    data-state={circleState}
+                    className={circleState === "active" ? "animate-pulse" : ""}
+                    style={{
+                      width: "28px", height: "28px", borderRadius: "50%",
+                      background: circleState === "done" || circleState === "active" ? "rgba(16, 185, 129, 0.2)" : "rgba(255,255,255,0.05)",
+                      border: circleState === "done" || circleState === "active" ? "1px solid #10b981" : "1px solid var(--border-subtle)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      transition: "all 0.24s var(--ease-out)"
+                    }}
+                  >
+                    {circleState === "done" ? (
+                      <CheckCircle2 size={16} color="#10b981" />
+                    ) : circleState === "active" ? (
+                      <Loader2 size={16} color="#10b981" className="animate-spin" />
+                    ) : (
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx+1}</span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: "10px", fontWeight: "600", color: circleState === "done" || circleState === "active" ? "var(--text-primary)" : "var(--text-muted)" }}>
+                    {stage}
+                  </span>
                 </div>
-                <span style={{ fontSize: "10px", fontWeight: "600", color: stageIndex >= idx ? "var(--text-primary)" : "var(--text-muted)" }}>
-                  {stage}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
