@@ -5,12 +5,6 @@ import { INCOMPLETE_REVIEW, verdictDisplay } from "./reportMapping.js";
 
 const UUID_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_/i;
 const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
-const PLATFORM_LABELS = {
-  tiktok: "TikTok",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  youtube: "YouTube",
-};
 
 export function stripUuidPrefix(value) {
   return String(value || "").replace(UUID_PREFIX, "");
@@ -26,7 +20,7 @@ export function formatHistoryPlatforms(platforms) {
   if (ALL_PLATFORMS.every((platform) => unique.includes(platform))) {
     return "All platforms";
   }
-  return unique.map((platform) => PLATFORM_LABELS[platform] || platform).join(", ");
+  return unique.join(", ");
 }
 
 // The fallback select cannot embed relations, so fetch them by id and attach the

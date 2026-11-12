@@ -137,7 +137,7 @@ test("mapHistoryRows drops junk rows instead of rendering blanks", () => {
 
 test("the platform label names all four platforms as All platforms", () => {
   assert.equal(formatHistoryPlatforms(["tiktok", "instagram", "facebook", "youtube"]), "All platforms");
-  assert.equal(formatHistoryPlatforms(["TikTok", "Instagram"]), "TikTok, Instagram");
+  assert.equal(formatHistoryPlatforms(["TikTok", "Instagram"]), "tiktok, instagram");
   assert.equal(formatHistoryPlatforms([]), "unknown");
   const mapped = mapHistoryRow({
     id: "report-6",
