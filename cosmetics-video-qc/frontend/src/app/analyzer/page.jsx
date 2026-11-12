@@ -11,6 +11,7 @@ import {
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
+import StartingNote from "../components/StartingNote";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
 import { mapHistoryRows } from "@/lib/historyList";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplay, verdictTone, visibleIssues } from "@/lib/reportMapping";
@@ -42,6 +43,9 @@ export default function AnalyzerPage() {
 
   const [progressPct, setProgressPct] = useState(0);
   const [activeJobId, setActiveJobId] = useState(null);
+  const [jobStatus, setJobStatus] = useState(null);
+  const [onDemandWorker, setOnDemandWorker] = useState(false);
+  const [queuedSince, setQueuedSince] = useState(null);
   const [canceling, setCanceling] = useState(false);
   // P4.3: History list + PDF export state.
   const [historyJobs, setHistoryJobs] = useState([]);
@@ -87,6 +91,8 @@ export default function AnalyzerPage() {
 
     setActiveJobId(jobId);
     setAnalyzing(true);
+    setJobStatus(null);
+    setQueuedSince(null);
 
     const checkStatus = async () => {
       try {
@@ -103,6 +109,13 @@ export default function AnalyzerPage() {
         }
 
         const data = await res.json();
+        setJobStatus(data.status || null);
+        setOnDemandWorker(Boolean(data.onDemandWorker));
+        if (data.status === "queued") {
+          setQueuedSince((current) => current || data.createdAt || new Date().toISOString());
+        } else {
+          setQueuedSince(null);
+        }
         if (data.status === "cancelled") {
           clearActiveJob();
           setAnalyzing(false);
@@ -526,6 +539,12 @@ export default function AnalyzerPage() {
           <span>{noticeMessage}</span>
         </div>
       )}
+
+      <StartingNote
+        enabled={onDemandWorker}
+        queued={jobStatus === "queued" && analyzing}
+        since={queuedSince}
+      />
 
       {/* V1: team-wide AI finders switch — new analyses only */}
       <div className="glass-panel" data-testid="ai-finders-card" style={{ padding: "18px 20px", marginBottom: "20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>

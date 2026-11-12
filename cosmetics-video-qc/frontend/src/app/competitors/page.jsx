@@ -25,6 +25,7 @@ import DismissibleNotice from "./DismissibleNotice";
 import { dismissKeyFor } from "@/lib/bannerDismissal";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
+import StartingNote from "../components/StartingNote";
 import CompetitorPicker from "./CompetitorPicker";
 import GoogleTextAdTile from "./GoogleTextAdTile";
 import OrganicPostCard from "./OrganicPostCard";
@@ -88,6 +89,8 @@ export default function CompetitorIntelligencePage() {
     status: "STANDBY",
     postsIngested: 0,
   });
+  const [onDemandWorker, setOnDemandWorker] = useState(false);
+  const [queuedSince, setQueuedSince] = useState(null);
   // P6: the real schedule and the last successful organic sync come from the API.
   const [schedule, setSchedule] = useState({ weekday: "sunday", hour: 3, text: "" });
   const [lastSync, setLastSync] = useState(null);
@@ -352,6 +355,12 @@ export default function CompetitorIntelligencePage() {
         status: data.status || "STANDBY",
         postsIngested: data.postsIngested || 0,
       }));
+      setOnDemandWorker(Boolean(data.onDemandWorker));
+      setQueuedSince((current) => (
+        (data.status || "STANDBY") === "QUEUED"
+          ? (data.scan?.startedAt || current || new Date().toISOString())
+          : null
+      ));
       setSchedule(data.schedule || { weekday: "sunday", hour: 3, text: "" });
       setLastSync(data.lastSync || null);
       setScan(data.scan || null);
@@ -777,6 +786,12 @@ export default function CompetitorIntelligencePage() {
               No sync for {syncAge} days: the scheduler may not be running.
             </DismissibleNotice>
           )}
+
+          <StartingNote
+            enabled={onDemandWorker}
+            queued={scraperStatus.status === "QUEUED"}
+            since={queuedSince}
+          />
 
           {scan?.results?.length > 0 && !["RUNNING", "QUEUED"].includes(scraperStatus.status) && (
             <DismissibleNotice

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
+import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
 import { normalizeScrapeDays } from "@/lib/scrapeWindow";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { readBackendEnv } from "@/lib/backendEnv";
@@ -284,6 +285,7 @@ export async function GET(request) {
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule: realSchedule(),
+      onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
       scan: {
         runId: scanRow?.id || null,
         status: scanRow?.status || null,
@@ -312,6 +314,7 @@ export async function GET(request) {
         platformRows: Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])),
         youtube: { rows: 0, ...youtubeInputs() },
         schedule: realSchedule(),
+        onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
         scan: { runId: null, status: null, results: [] },
         total: 0,
         offset: 0,

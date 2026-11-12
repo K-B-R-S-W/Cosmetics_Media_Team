@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -23,7 +24,7 @@ export async function GET(request, { params }) {
     const supabase = getServerSupabase();
     const { data: job, error } = await supabase
       .from("analysis_jobs")
-      .select("id, video_id, status, current_stage, progress_pct, started_at, completed_at, heartbeat_at, error_message, target_platforms")
+      .select("id, video_id, status, current_stage, progress_pct, created_at, started_at, completed_at, heartbeat_at, error_message, target_platforms")
       .eq("id", jobId)
       .single();
 
@@ -41,6 +42,8 @@ export async function GET(request, { params }) {
         status: job.status,
         currentStage: job.current_stage,
         progressPct: job.progress_pct ?? 0,
+        createdAt: job.created_at,
+        onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
         startedAt: job.started_at,
         completedAt: job.completed_at,
         heartbeatAt: job.heartbeat_at,
