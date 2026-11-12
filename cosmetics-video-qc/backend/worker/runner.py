@@ -98,8 +98,9 @@ def _sanitize_paths_recursive(data: Any) -> Any:
 
 
 class WorkerService:
-    def __init__(self, poll_interval_sec: float = 3.0):
+    def __init__(self, poll_interval_sec: float = 3.0, persist: bool = True):
         self.poll_interval_sec = poll_interval_sec
+        self.persist = persist
         self.runtime_config = RuntimeConfig.from_env()
         self.claim_manager = JobClaimManager()
         self.cost_router = CostRouter()
@@ -603,7 +604,10 @@ class WorkerService:
         logger.info("Running single video analysis for %s", video_path)
         try:
             res = self.orchestrator.process_job(ctx)
-            self._save_results_to_supabase(v_id, job_id, path, platforms, res)
+            if self.persist:
+                self._save_results_to_supabase(v_id, job_id, path, platforms, res)
+            else:
+                logger.info("Persistence disabled (--no-persist): no database rows written")
 
             if output_json:
                 out_p = Path(output_json)
@@ -706,9 +710,19 @@ def main():
         default=None,
         help="Pin the AI-finders state for this run (the golden harness passes off)",
     )
+    parser.add_argument(
+        "--no-persist",
+        action="store_true",
+        help="Use the in-memory no-op database sink: read and write no database rows.",
+    )
     args = parser.parse_args()
 
-    service = WorkerService(poll_interval_sec=args.poll_interval)
+    if args.no_persist:
+        from db.client import use_noop_client
+        use_noop_client()
+        print("Persistence disabled: no database rows will be written.")
+
+    service = WorkerService(poll_interval_sec=args.poll_interval, persist=not args.no_persist)
     if args.single_video:
         platforms = [p.strip() for p in args.platforms.split(",")]
         res = service.run_single(

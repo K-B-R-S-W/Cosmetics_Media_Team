@@ -2023,11 +2023,18 @@ def check_transcript(report: dict, video_file: str) -> tuple[str, list[str]]:
 # --------------------------------------------------------------------------- #
 # pipeline execution
 # --------------------------------------------------------------------------- #
-def run_pipeline(video: Path, out_json: Path, platforms: str, extra_env: dict | None = None) -> tuple[dict, str]:
-    """Run the existing single-video path and return (report, combined log)."""
+def run_pipeline(video: Path, out_json: Path, platforms: str, extra_env: dict | None = None,
+                 persist: bool = False) -> tuple[dict, str]:
+    """Run the existing single-video path and return (report, combined log).
+
+    Default is non-persisting: the worker gets ``--no-persist`` and installs the
+    in-memory no-op database sink, so no database rows are created. Pass
+    ``persist=True`` to opt into the real database.
+    """
     out_json.parent.mkdir(parents=True, exist_ok=True)
     if out_json.exists():
         out_json.unlink()
+    log_path = out_json.with_name(out_json.stem + "__worker.log")
     cmd = [
         sys.executable, "-m", "worker.runner",
         "--single-video", str(video),
@@ -2037,6 +2044,8 @@ def run_pipeline(video: Path, out_json: Path, platforms: str, extra_env: dict | 
         # the team settings row, even if someone turns the toggle on.
         "--qc-ai-findings", "off",
     ]
+    if not persist:
+        cmd.append("--no-persist")
     env = None
     if extra_env:
         # Subprocess-only overrides (e.g. GEMINI_MODEL_VISION); .env is untouched.
@@ -2051,6 +2060,13 @@ def run_pipeline(video: Path, out_json: Path, platforms: str, extra_env: dict | 
         env=env,
     )
     log_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    # The harness owns its log file; shell piping (Tee-Object) is not required.
+    log_path.write_text(log_text, encoding="utf-8", errors="replace")
+    try:
+        shown_log = log_path.relative_to(REPO_ROOT)
+    except ValueError:
+        shown_log = log_path
+    print(f"Worker log: {shown_log}")
     if proc.returncode != 0 or not out_json.exists():
         tail = "\n".join(log_text.splitlines()[-20:])
         raise RuntimeError(f"pipeline failed for {video.name} (exit {proc.returncode})\n{tail}")
@@ -2209,7 +2225,7 @@ def _safe_model_name(model: str) -> str:
 
 
 def run_model_comparison(video: dict, data: dict, models: list[str], platforms: str,
-                         keep: bool, repeat: int = 1) -> int:
+                         keep: bool, repeat: int = 1, persist: bool = False) -> int:
     """Run the events pass once per model/repeat and print one row per run.
 
     Only GEMINI_MODEL_EVENTS changes; classification, visual review and brand
@@ -2237,6 +2253,7 @@ def run_model_comparison(video: dict, data: dict, models: list[str], platforms: 
                 report, log_text = run_pipeline(
                     VIDEO_DIR / video["file"], out_json, platforms,
                     extra_env={"GEMINI_MODEL_EVENTS": model},
+                    persist=persist,
                 )
             except Exception as exc:
                 print(f"PIPELINE ERROR: {exc}")
@@ -2298,10 +2315,10 @@ def run_model_comparison(video: dict, data: dict, models: list[str], platforms: 
             for stage, stage_cost in sorted(usage["by_stage"].items()):
                 print(f"    stage {stage}: ${stage_cost:.4f}")
 
-            if keep:
-                print("  --keep: database rows left in place")
-            else:
+            if persist and not keep:
                 cleanup_rows(report)
+            elif keep:
+                print("  --keep: database rows left in place")
 
     print("\n" + "=" * 100)
     print("EVENTS-PASS MODEL COMPARISON (camera movement video)")
@@ -2368,7 +2385,8 @@ def _print_table(rows: list[tuple[str, str, str, str]]) -> None:
         print("  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)))
 
 
-def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[list[tuple[str, str, str, str]], int]:
+def _run_one_video_body(video: dict, data: dict, args, run_index: int, persist: bool,
+                        holder: dict) -> tuple[list[tuple[str, str, str, str]], int]:
     """Run the pipeline for one video and evaluate (a)-(e) plus A1-A8."""
     name = video["file"]
     label = f"{name} (run {run_index})" if args.repeat > 1 else name
@@ -2380,10 +2398,11 @@ def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[li
     print(f"Running pipeline: {name}" + (f" (run {run_index}/{args.repeat})" if args.repeat > 1 else ""))
     started = time.perf_counter()
     try:
-        report, log_text = run_pipeline(video_path, out_json, args.platforms)
+        report, log_text = run_pipeline(video_path, out_json, args.platforms, persist=persist)
     except Exception as exc:
         print(f"PIPELINE ERROR: {exc}")
         return [(label, "pipeline", "FAIL", "pipeline did not finish")], 1
+    holder["report"] = report
     wall_seconds = time.perf_counter() - started
 
     print(f"Report saved: {out_json.relative_to(REPO_ROOT)}  (wall clock {wall_seconds:.1f}s)")
@@ -2438,9 +2457,22 @@ def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[li
 
     if args.keep:
         print("\n--keep: database rows left in place")
-    else:
-        cleanup_rows(report)
     return rows, failures
+
+
+def run_one_video(video: dict, data: dict, args, run_index: int = 1) -> tuple[list[tuple[str, str, str, str]], int]:
+    """Run one video; when persisting, always clean up in a finally block."""
+    persist = bool(getattr(args, "persist", False))
+    holder: dict = {}
+    try:
+        return _run_one_video_body(video, data, args, run_index, persist, holder)
+    finally:
+        report = holder.get("report")
+        if persist and report is not None and not getattr(args, "keep", False):
+            try:
+                cleanup_rows(report)
+            except Exception as exc:
+                print(f"cleanup failed ({type(exc).__name__}): {exc}")
 
 
 def run_opencv_alone(videos: list[dict]) -> int:
@@ -2485,7 +2517,10 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description="Golden-video harness")
     parser.add_argument("--dry-run", action="store_true", help="validate the expected file only (no Gemini calls)")
-    parser.add_argument("--keep", action="store_true", help="keep the videos/reports/findings rows created by the run")
+    parser.add_argument("--persist", action="store_true",
+                        help="opt in to database writes (default: no database access, no rows)")
+    parser.add_argument("--keep", action="store_true",
+                        help="with --persist, keep the videos/reports/findings rows instead of cleaning up")
     parser.add_argument("--video", help="only run the video with this file name")
     parser.add_argument("--platforms", default="tiktok,instagram", help="platforms passed to the pipeline")
     parser.add_argument("--models", help="comma-separated GEMINI_MODEL_EVENTS values to compare")
@@ -2495,6 +2530,11 @@ def main() -> int:
                         help="measure OpenCV without the pipeline (A4 reference, no Gemini calls)")
     parser.add_argument("--no-frontend", action="store_true", help="skip the Analyzer-page frontend tests")
     args = parser.parse_args()
+
+    if args.keep and not args.persist:
+        parser.error("--keep requires --persist")
+    if not args.persist:
+        print("Persistence: OFF (default). The worker uses the in-memory no-op sink; no database rows are written.")
 
     if not GOLDEN_JSON.exists():
         print(f"Expected file not found: {GOLDEN_JSON}")
@@ -2548,7 +2588,8 @@ def main() -> int:
 
     if args.models:
         models = [m.strip() for m in args.models.split(",") if m.strip()]
-        return run_model_comparison(videos[0], data, models, args.platforms, args.keep, args.repeat)
+        return run_model_comparison(videos[0], data, models, args.platforms, args.keep,
+                                    args.repeat, persist=args.persist)
 
     if args.dry_run:
         for video in videos:

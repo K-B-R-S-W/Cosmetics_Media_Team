@@ -30,3 +30,15 @@ def reset_db_client() -> None:
     global _client
     with _lock:
         _client = None
+
+
+def use_noop_client() -> None:
+    """Install the in-memory no-op sink. Never opens a database connection.
+
+    Used by the golden harness in its default (non-persisting) mode and by tests.
+    """
+    global _client
+    from db.noop_client import NoopClient
+
+    with _lock:
+        _client = NoopClient()
