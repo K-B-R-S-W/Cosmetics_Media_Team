@@ -12,6 +12,9 @@ import time
 COMPETITOR_SCHEDULE_WEEKDAY = os.getenv("COMPETITOR_SCHEDULE_WEEKDAY", "sunday")
 COMPETITOR_SCHEDULE_HOUR    = int(os.getenv("COMPETITOR_SCHEDULE_HOUR", "3"))
 POSTS_PER_ACCOUNT           = int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30"))
+COMPETITOR_SCHEDULER_RUN_ON_START = os.getenv(
+    "COMPETITOR_SCHEDULER_RUN_ON_START", "1"
+).strip().lower() not in ("0", "false", "off", "no")
 
 
 def run_all():
@@ -41,7 +44,8 @@ def main():
     ).do(run_all)
 
     print(f"[CompetitorScheduler] Scheduled weekly on {COMPETITOR_SCHEDULE_WEEKDAY} at {COMPETITOR_SCHEDULE_HOUR:02d}:00")
-    run_all()  # run immediately on start
+    if COMPETITOR_SCHEDULER_RUN_ON_START:
+        run_all()  # run immediately on start
 
     while True:
         schedule.run_pending()
