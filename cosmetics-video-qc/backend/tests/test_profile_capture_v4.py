@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from competitors import apify_client as ac
+from competitors import ad_capture
 from competitors.ad_capture import (
     ProfileCostBudget,
     capture_competitor,
@@ -369,3 +370,21 @@ def test_youtube_reason_is_recorded_when_the_count_is_hidden():
     assert status.status == "empty"
     assert "hides its subscriber count" in status.message
     assert db.tables["competitor_profile_snapshots"][0]["followers"] is None
+
+
+def test_the_cli_platform_filter_limits_the_plan_to_one_platform(monkeypatch, capsys):
+    db = FakeDb([
+        _competitor(platform="facebook", id="c-fb"),
+        _competitor(platform="youtube", id="c-yt"),
+    ])
+    monkeypatch.setattr(ad_capture, "get_db", lambda: db)
+
+    rc = ad_capture.main([
+        "--all-active", "--profiles-only", "--platform", "youtube", "--dry-run",
+    ])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "platform=youtube" in out
+    assert "platform=facebook" not in out
+    assert "cap=$0.25" in out

@@ -1071,6 +1071,8 @@ def main(argv=None) -> int:
                         help="capture only profile numbers (followers/subscribers), no ads")
     parser.add_argument("--all-active", action="store_true",
                         help="with --profiles-only: every active competitor on a profile platform")
+    parser.add_argument("--platform",
+                        help="only rows on this platform (e.g. youtube, facebook); accepts a comma list")
     parser.add_argument("--max-profile-cost", type=float, default=None,
                         help="profile actor ceiling for this run, in USD "
                              f"(default ${DEFAULT_PROFILE_COST_CAP_USD:.2f})")
@@ -1093,6 +1095,13 @@ def main(argv=None) -> int:
         rows = db.table("competitors").select("*").eq("name", args.name).execute().data or []
         if not rows:
             print(f"[FAIL] no competitor named {args.name!r}")
+            return 1
+
+    if args.platform:
+        wanted = {part.strip().lower() for part in str(args.platform).split(",") if part.strip()}
+        rows = [row for row in rows if str(row.get("platform") or "").strip().lower() in wanted]
+        if not rows:
+            print(f"[FAIL] no competitor rows for platform {args.platform!r}")
             return 1
 
     budget = ProfileCostBudget(
