@@ -6,8 +6,13 @@ Reads its target list from the `competitors` table via ingest_all_active_competi
 Runs weekly on Sundays at 3 AM by default (COMPETITOR_SCHEDULE_WEEKDAY/HOUR).
 """
 
+import logging
 import os
 import time
+
+from competitors.weekday import normalize_weekday, weekday_name
+
+logger = logging.getLogger("competitors.scheduler")
 
 COMPETITOR_SCHEDULE_WEEKDAY = os.getenv("COMPETITOR_SCHEDULE_WEEKDAY", "sunday")
 COMPETITOR_SCHEDULE_HOUR    = int(os.getenv("COMPETITOR_SCHEDULE_HOUR", "3"))
@@ -39,11 +44,20 @@ def main():
     except ImportError:
         raise ImportError("schedule required: pip install schedule")
 
-    getattr(schedule.every(), COMPETITOR_SCHEDULE_WEEKDAY).at(
+    weekday = normalize_weekday(COMPETITOR_SCHEDULE_WEEKDAY)
+    if weekday is None:
+        logger.error(
+            "COMPETITOR_SCHEDULE_WEEKDAY=%r is not a weekday (0=Sunday...6=Saturday, "
+            "or sun/sunday...sat/saturday); competitor schedule disabled",
+            COMPETITOR_SCHEDULE_WEEKDAY,
+        )
+        return 1
+    name = weekday_name(weekday)
+    getattr(schedule.every(), name).at(
         f"{COMPETITOR_SCHEDULE_HOUR:02d}:00"
     ).do(run_all)
 
-    print(f"[CompetitorScheduler] Scheduled weekly on {COMPETITOR_SCHEDULE_WEEKDAY} at {COMPETITOR_SCHEDULE_HOUR:02d}:00")
+    print(f"[CompetitorScheduler] Scheduled weekly on {name} at {COMPETITOR_SCHEDULE_HOUR:02d}:00")
     if COMPETITOR_SCHEDULER_RUN_ON_START:
         run_all()  # run immediately on start
 

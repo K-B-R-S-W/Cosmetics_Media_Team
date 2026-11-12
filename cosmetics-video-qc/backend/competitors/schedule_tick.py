@@ -15,20 +15,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from competitors.weekday import normalize_weekday, to_python_weekday
+
 logger = logging.getLogger("competitors.schedule_tick")
 
 SETTINGS_KEY = "competitor_schedule"
 DEFAULT_DAYS = 7
-
-_WEEKDAYS = {
-    "monday": 0,
-    "tuesday": 1,
-    "wednesday": 2,
-    "thursday": 3,
-    "friday": 4,
-    "saturday": 5,
-    "sunday": 6,
-}
 
 
 @dataclass(frozen=True)
@@ -37,21 +29,6 @@ class Schedule:
     weekday: int
     hour: int
     days: int
-
-
-def _parse_weekday(value: object) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if 0 <= value <= 6 else None
-    if isinstance(value, str):
-        text = value.strip().lower()
-        if text in _WEEKDAYS:
-            return _WEEKDAYS[text]
-        if text.isdigit():
-            number = int(text)
-            return number if 0 <= number <= 6 else None
-    return None
 
 
 def _parse_hour(value: object) -> int | None:
@@ -95,7 +72,7 @@ def _schedule_from_value(value: dict) -> Schedule | None:
     enabled = value.get("enabled", True)
     if not isinstance(enabled, bool):
         return None
-    weekday = _parse_weekday(value.get("weekday"))
+    weekday = normalize_weekday(value.get("weekday"))
     hour = _parse_hour(value.get("hour"))
     if not enabled:
         return Schedule(
@@ -114,7 +91,7 @@ def _schedule_from_env() -> Schedule | None:
     hour_raw = os.getenv("COMPETITOR_SCHEDULE_HOUR")
     if weekday_raw in (None, "") or hour_raw in (None, ""):
         return None
-    weekday = _parse_weekday(weekday_raw)
+    weekday = normalize_weekday(weekday_raw)
     hour = _parse_hour(hour_raw)
     if weekday is None or hour is None:
         logger.warning(
@@ -169,7 +146,7 @@ def most_recent_slot(now: datetime, weekday: int, hour: int) -> datetime:
     """The latest occurrence of ``weekday`` at ``hour`` at or before ``now``."""
     now = _as_utc(now)
     target = now.replace(hour=hour, minute=0, second=0, microsecond=0)
-    candidate = target + timedelta(days=(weekday - now.weekday()) % 7)
+    candidate = target + timedelta(days=(to_python_weekday(weekday) - now.weekday()) % 7)
     if candidate > now:
         candidate -= timedelta(days=7)
     return candidate

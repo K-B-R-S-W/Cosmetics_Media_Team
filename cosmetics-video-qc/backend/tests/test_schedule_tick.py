@@ -71,7 +71,7 @@ class FakeDb:
 
 
 def _settings(**overrides):
-    value = {"enabled": True, "weekday": 6, "hour": 3, "days": 7, "last_enqueued_at": None}
+    value = {"enabled": True, "weekday": 0, "hour": 3, "days": 7, "last_enqueued_at": None}
     value.update(overrides)
     return value
 
@@ -120,7 +120,7 @@ def test_settings_read_failure_inserts_nothing_and_warns(caplog):
 
 
 def test_missing_setting_falls_back_to_the_two_environment_variables(monkeypatch):
-    monkeypatch.setenv("COMPETITOR_SCHEDULE_WEEKDAY", "6")
+    monkeypatch.setenv("COMPETITOR_SCHEDULE_WEEKDAY", "0")
     monkeypatch.setenv("COMPETITOR_SCHEDULE_HOUR", "3")
     db = FakeDb(settings_value=None)
     assert schedule_tick.tick(db, now=NOW) == 1
@@ -142,6 +142,25 @@ def test_only_the_competitor_schedule_key_is_read_or_written():
     assert {payload["key"] for _table, payload in db.upserts} == {schedule_tick.SETTINGS_KEY}
 
 
-@pytest.mark.parametrize("weekday", ["sunday", 6, "6"])
-def test_weekday_forms_are_accepted(weekday):
-    assert schedule_tick._parse_weekday(weekday) == 6
+@pytest.mark.parametrize(
+    ("weekday", "expected"),
+    [
+        (0, 0),
+        (6, 6),
+        ("sun", 0),
+        ("sunday", 0),
+        ("Sunday", 0),
+        (" sun ", 0),
+        ("7", None),
+        ("", None),
+        ("xyz", None),
+    ],
+)
+def test_weekday_forms_use_the_shared_cron_normaliser(weekday, expected):
+    schedule = schedule_tick._schedule_from_value(
+        {"enabled": True, "weekday": weekday, "hour": 3}
+    )
+    if expected is None:
+        assert schedule is None
+    else:
+        assert schedule.weekday == expected
