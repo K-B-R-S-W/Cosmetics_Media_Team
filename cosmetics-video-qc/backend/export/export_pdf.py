@@ -34,11 +34,11 @@ import re
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from design_tokens.tokens import COLORS  # single source of truth, per design/06
+from design_tokens.tokens import COLORS, SWATCH  # single source of truth, per design/06
 from fpdf import FPDF
 from preprocessor.issue_gate import approved_issues
 from worker.subprocess_flags import no_window_creationflags
@@ -52,6 +52,22 @@ SEVERITY_LABELS = {
     "must_fix": "FIX",
     "recommended": "CHECK",
 }
+
+SRI_LANKA_TZ = timezone(timedelta(hours=5, minutes=30))
+DEGRADED_STAGES = ("ocr", "qc_checks", "speech_music", "classification", "vision_events")
+STAGE_PLAIN_WORDS = {
+    "ocr": "on-screen text",
+    "qc_checks": "video checks",
+    "speech_music": "music",
+    "classification": "content type",
+    "vision_events": "visual events",
+}
+ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
+LOGO_PATH = ASSET_DIR / "logo.png"
+_UUID_PREFIX = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_",
+    re.IGNORECASE,
+)
 
 
 def export_pdf(report: dict, out_path: str) -> tuple[str, str]:
@@ -226,7 +242,7 @@ def warning_types(artifacts: dict[str, Any]) -> list[str]:
 
 
 def format_report_date(value: Any) -> str:
-    """``2026-11-03T10:03:00+00:00`` -> ``2026-11-03 10:03`` (never a raw ISO string)."""
+    """Format a stored timestamp in Sri Lanka time (fixed UTC+05:30)."""
     if value is None:
         return "unknown"
     text = str(value).strip()
@@ -234,13 +250,30 @@ def format_report_date(value: Any) -> str:
         return "unknown"
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        return parsed.strftime("%Y-%m-%d %H:%M")
     except ValueError:
-        pass
-    match = re.match(r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})", text)
-    if match:
-        return f"{match.group(1)} {match.group(2)}"
-    return "unknown"
+        return "unknown"
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(SRI_LANKA_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def format_sri_lanka_now(now: datetime | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(SRI_LANKA_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def display_filename(value: Any) -> str:
+    text = _UUID_PREFIX.sub("", str(value or "").strip())
+    return text or "unknown"
+
+
+def hex_rgb(value: str) -> tuple[int, int, int]:
+    text = str(value or "").lstrip("#")
+    if len(text) != 6:
+        return (0, 0, 0)
+    return tuple(int(text[index:index + 2], 16) for index in (0, 2, 4))
 
 
 def first_sentence(value: Any) -> str:
@@ -266,6 +299,109 @@ def _finding_items(artifacts: dict[str, Any]) -> list[dict[str, Any]]:
 def _severity_label(value: Any) -> str:
     raw = str(value or "RECOMMENDED").upper()
     return SEVERITY_LABELS.get(raw.lower(), raw)
+
+
+def _normalise_stage(value: Any) -> str:
+    return re.sub(r"[\s-]+", "_", str(value or "").strip().lower())
+
+
+def degraded_stage_keys(report: dict[str, Any]) -> list[str]:
+    """The same five stages the Analyzer treats as review-invalidating.
+
+    Reads ``artifacts.audit.stages`` (dict or list) and ``artifacts.warnings``
+    (``agent``/``stage``/``warning_type``). Only stored report fields are used.
+    """
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    audit = artifacts.get("audit") if isinstance(artifacts.get("audit"), dict) else {}
+    stages = audit.get("stages")
+    found: set[str] = set()
+    bad = {"failed", "degraded", "error"}
+
+    def add_stage(name: Any, state: Any = None) -> None:
+        key = _normalise_stage(name)
+        if key in DEGRADED_STAGES and (state is None or str(state).strip().lower() in bad):
+            found.add(key)
+
+    if isinstance(stages, dict):
+        for name, entry in stages.items():
+            state = entry.get("status") if isinstance(entry, dict) else entry
+            add_stage(name, state)
+    elif isinstance(stages, list):
+        for entry in stages:
+            if isinstance(entry, dict):
+                add_stage(entry.get("stage") or entry.get("name"), entry.get("status"))
+    warnings = artifacts.get("warnings")
+    if isinstance(warnings, list):
+        for warning in warnings:
+            if not isinstance(warning, dict):
+                continue
+            for candidate in (warning.get("agent"), warning.get("stage"), warning.get("warning_type")):
+                add_stage(candidate, None)
+    return [stage for stage in DEGRADED_STAGES if stage in found]
+
+
+def degraded_area_labels(keys: list[str]) -> list[str]:
+    return [STAGE_PLAIN_WORDS[key] for key in keys if key in STAGE_PLAIN_WORDS]
+
+
+def degraded_sentence(keys: list[str]) -> str:
+    areas = degraded_area_labels(keys)
+    if not areas:
+        return "Some checks did not finish, so this report may be incomplete."
+    if len(areas) == 1:
+        joined = areas[0]
+    else:
+        joined = f"{', '.join(areas[:-1])} and {areas[-1]}"
+    return f"{joined[0].upper()}{joined[1:]} could not be checked, so this report may be incomplete."
+
+
+def result_label(fix_count: int, check_count: int, degraded: bool) -> str:
+    if degraded:
+        return "Incomplete review"
+    if fix_count > 0:
+        return "Needs fixes"
+    if check_count > 0:
+        return "Checks suggested"
+    return "No issues found"
+
+
+def _issue_category(finding: dict[str, Any]) -> str | None:
+    category = str(finding.get("category") or "").strip().lower()
+    if category == "audio":
+        return "AUDIO"
+    if category == "visual":
+        return "VISUAL"
+    return None
+
+
+def _issue_card(finding: dict[str, Any]) -> dict[str, Any]:
+    severity = _severity_label(finding.get("severity"))
+    when = finding_timestamp_text(finding)
+    description = first_sentence(finding.get("description")) or first_sentence(finding.get("title"))
+    return {
+        "severity": severity,
+        "category": _issue_category(finding),
+        "time": "Whole video" if when == "unknown" else when,
+        "title": str(finding.get("title") or "").strip(),
+        "description": description,
+    }
+
+
+def _issue_cards(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rank = {"FIX": 0, "CHECK": 1}
+    cards = [_issue_card(finding) for finding in findings]
+    cards.sort(key=lambda card: (rank.get(card["severity"], 2), _issue_sort_time_for_card(card)))
+    return cards
+
+
+def _issue_sort_time_for_card(card: dict[str, Any]) -> float:
+    if card.get("time") == "Whole video":
+        return float("inf")
+    text = str(card.get("time") or "").split(" - ")[0]
+    match = re.match(r"(\d+):(\d+(?:\.\d+)?)", text)
+    if not match:
+        return float("inf")
+    return int(match.group(1)) * 60 + float(match.group(2))
 
 
 
@@ -294,78 +430,278 @@ def build_pdf_sections(
     report = report if isinstance(report, dict) else {}
     artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
     report_status = str(status or report.get("status") or "unknown").lower()
-    sections: list[dict[str, Any]] = []
+    degraded_keys = degraded_stage_keys(report)
+    degraded = report_status == "degraded" or bool(degraded_keys)
+    findings = _finding_items(artifacts)
+    cards = _issue_cards(findings)
+    fix_count = sum(1 for card in cards if card["severity"] == "FIX")
+    check_count = sum(1 for card in cards if card["severity"] == "CHECK")
 
-    header = [
-        f"File: {filename or 'unknown'}",
-        f"Date: {format_report_date(created_at)}",
-    ]
-    sections.append({"kind": "title", "heading": "Cosmetics.lk Video QC Report", "lines": header})
+    sections: list[dict[str, Any]] = [{
+        "kind": "title",
+        "label": "QUALITY REVIEW",
+        "title": display_filename(filename or report.get("filename")),
+        "analysed": f"Analysed {format_report_date(created_at)} (Sri Lanka time)",
+    }, {
+        "kind": "result",
+        "label": result_label(fix_count, check_count, degraded),
+        "fix": fix_count,
+        "check": check_count,
+    }]
 
-    # A short plain-words notice, only when the report is degraded. No warning
-    # type codes: those stay on the Analyzer page.
-    if report_status == "degraded" or warning_types(artifacts):
+    if degraded:
         sections.append({
-            "kind": "banner",
-            "heading": "DEGRADED REPORT",
-            "lines": ["Some checks did not finish, so this report may be incomplete."],
+            "kind": "degraded",
+            "heading": "Some checks could not run",
+            "sentence": degraded_sentence(degraded_keys),
+            "areas": degraded_area_labels(degraded_keys),
         })
 
-    findings = _finding_items(artifacts)
-    issue_lines: list[str] = []
-    for finding in findings:
-        label = _severity_label(finding.get("severity"))
-        when = finding_timestamp_text(finding)
-        when_text = "" if when == "unknown" else f"  {when}"
-        description = first_sentence(finding.get("description")) or first_sentence(finding.get("title"))
-        issue_lines.append(f"[{label}]{when_text}" + (f" — {description}" if description else ""))
-
     sections.append({
-        "kind": "section",
-        "heading": f"Issues found ({len(findings)})",
-        # P5 STEP 3: the same sentence the Analyzer shows.
-        "lines": issue_lines or ["No actionable QC issues detected."],
+        "kind": "issues",
+        "heading": f"ISSUES ({len(cards)})",
+        "issues": cards,
+        "empty": not cards,
     })
     return sections
 
 
-def _new_pdf() -> FPDF:
+class ReportPDF(FPDF):
+    """A4 report page with the fixed header, rule and footer on every page."""
+
+    def header(self) -> None:
+        if LOGO_PATH.is_file():
+            self.image(str(LOGO_PATH), x=15, y=11, w=13)
+        self.set_y(13)
+        self.set_font(PDF_FONT_FAMILY, size=8)
+        self.set_text_color(*hex_rgb(COLORS["primary"]))
+        self.set_char_spacing(1.4)
+        self.cell(0, 6, "VIDEO QC REPORT", align="R")
+        self.set_char_spacing(0)
+        self.set_draw_color(*hex_rgb(COLORS["bronze"]))
+        self.set_line_width(0.5)
+        self.line(15, 27, self.w - 15, 27)
+        self.set_y(34)
+
+    def footer(self) -> None:
+        self.set_y(-20)
+        self.set_font(PDF_FONT_FAMILY, size=8)
+        self.set_text_color(*hex_rgb(COLORS["muted"]))
+        self.cell(
+            140,
+            6,
+            f"Cosmetics.lk · Generated {format_sri_lanka_now()} (Sri Lanka time)",
+            align="L",
+        )
+        self.cell(0, 6, f"Page {self.page_no()} of {{nb}}", align="R")
+
+
+def _new_pdf(title: str | None = None) -> ReportPDF:
     """A4 PDF that embeds ONE font covering both Latin and Sinhala."""
     font = font_path()
-    pdf = FPDF(format="A4")
-    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf = ReportPDF(format="A4")
+    pdf.alias_nb_pages()
     pdf.set_margins(15, 15, 15)
+    pdf.set_auto_page_break(auto=True, margin=24)
     pdf.add_font(PDF_FONT_FAMILY, "", str(font))
     # Sinhala is a complex script: without HarfBuzz shaping the vowel signs and
     # the virama reordering are wrong, so shaping is mandatory. There is no
     # fallback font: Abhaya Libre draws every glyph in this document.
     pdf.set_text_shaping(True)
+    pdf.set_title(f"Video QC Report - {display_filename(title)}")
+    pdf.set_author("Cosmetics.lk")
+    pdf.set_creator("Cosmetics.lk")
     pdf.add_page()
-    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    pdf.set_y(36)
     return pdf
+
+
+def _wrap(pdf: FPDF, text: str, width: float, size: float) -> list[str]:
+    pdf.set_font(PDF_FONT_FAMILY, size=size)
+    lines = pdf.multi_cell(width, size * 0.5, text or "", dry_run=True, output="LINES")
+    return lines or [""]
+
+
+def _ensure_space(pdf: ReportPDF, height: float) -> None:
+    if pdf.get_y() + height > pdf.h - 24:
+        pdf.add_page()
+
+
+def _draw_title(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_text_color(*hex_rgb(COLORS["primary"]))
+    pdf.set_char_spacing(1.4)
+    pdf.cell(0, 5, str(section.get("label") or "QUALITY REVIEW"),
+             new_x="LMARGIN", new_y="NEXT")
+    pdf.set_char_spacing(0)
+    pdf.set_font(PDF_FONT_FAMILY, size=20)
+    pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+    pdf.multi_cell(0, 9.5, str(section.get("title") or "unknown"),
+                   new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font(PDF_FONT_FAMILY, size=9)
+    pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+    pdf.cell(0, 6, str(section.get("analysed") or "Analysed unknown (Sri Lanka time)"),
+             new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+
+def _result_colors(label: str, fix: int, check: int, degraded: bool) -> tuple[str, str]:
+    if degraded:
+        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
+    if fix > 0:
+        return SWATCH["must_fix"]["fill"], SWATCH["must_fix"]["ink"]
+    if check > 0:
+        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
+    return SWATCH["pass"]["fill"], SWATCH["pass"]["ink"]
+
+
+def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    height = 28.0
+    _ensure_space(pdf, height)
+    x, y, width = 15.0, pdf.get_y(), 180.0
+    label = str(section.get("label") or "No issues found")
+    fix = int(section.get("fix") or 0)
+    check = int(section.get("check") or 0)
+    degraded = label == "Incomplete review"
+    fill, ink = _result_colors(label, fix, check, degraded)
+    pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
+    pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
+    pdf.rect(x, y, width, height, style="DF")
+    pdf.set_fill_color(*hex_rgb(ink))
+    pdf.rect(x, y, 2.5, height, style="F")
+    pdf.set_xy(x + 8, y + 6)
+    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+    pdf.set_char_spacing(1.2)
+    pdf.cell(0, 5, "OVERALL RESULT")
+    pdf.set_char_spacing(0)
+    pdf.set_xy(x + 8, y + 12)
+    pdf.set_font(PDF_FONT_FAMILY, size=15)
+    pdf.set_text_color(*hex_rgb(ink))
+    pdf.cell(0, 8, label)
+    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_xy(x + 122, y + 9)
+    pdf.set_text_color(*hex_rgb(SWATCH["must_fix"]["ink"]))
+    pdf.cell(16, 5, "FIX")
+    pdf.set_font(PDF_FONT_FAMILY, size=13)
+    pdf.cell(16, 5, str(fix))
+    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_xy(x + 156, y + 9)
+    pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
+    pdf.cell(20, 5, "CHECK")
+    pdf.set_font(PDF_FONT_FAMILY, size=13)
+    pdf.cell(0, 5, str(check))
+    pdf.set_y(y + height + 5)
+
+
+def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    sentence = str(section.get("sentence") or "Some checks did not finish, so this report may be incomplete.")
+    lines = _wrap(pdf, sentence, 164, 9)
+    height = 13 + len(lines) * 4.6 + 7
+    _ensure_space(pdf, height)
+    x, y, width = 15.0, pdf.get_y(), 180.0
+    pdf.set_fill_color(*hex_rgb(SWATCH["recommended"]["fill"]))
+    pdf.set_draw_color(*hex_rgb(SWATCH["recommended"]["ink"]))
+    pdf.rect(x, y, width, height, style="DF")
+    pdf.set_xy(x + 7, y + 5)
+    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
+    pdf.cell(0, 5, str(section.get("heading") or "Some checks could not run"))
+    pdf.set_xy(x + 7, y + 11)
+    pdf.set_font(PDF_FONT_FAMILY, size=9)
+    pdf.multi_cell(164, 4.6, sentence)
+    pdf.set_y(y + height + 6)
+
+
+def _draw_issue_card(pdf: ReportPDF, card: dict[str, Any]) -> None:
+    title = str(card.get("title") or "")
+    description = str(card.get("description") or "")
+    title_lines = _wrap(pdf, title, 166, 10) if title else []
+    description_lines = _wrap(pdf, description, 166, 8.5) if description else []
+    height = 5 + 4.5 + len(title_lines) * 4.6 + (1 if description_lines else 0) + len(description_lines) * 4.0 + 5
+    _ensure_space(pdf, height)
+    x, y, width = 15.0, pdf.get_y(), 180.0
+    pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
+    pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
+    pdf.rect(x, y, width, height, style="DF")
+
+    severity = str(card.get("severity") or "CHECK")
+    swatch = SWATCH["must_fix"] if severity == "FIX" else SWATCH["recommended"]
+    pdf.set_fill_color(*hex_rgb(swatch["fill"]))
+    pdf.rect(x + 6, y + 5, 18, 5.5, style="F")
+    pdf.set_xy(x + 6, y + 5)
+    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_text_color(*hex_rgb(swatch["ink"]))
+    pdf.cell(18, 5.5, severity, align="C")
+
+    meta = [str(card.get("category"))] if card.get("category") else []
+    meta.append(str(card.get("time") or "Whole video"))
+    pdf.set_xy(x + 28, y + 6)
+    pdf.set_font(PDF_FONT_FAMILY, size=8)
+    pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+    pdf.cell(0, 5, " · ".join(meta))
+
+    text_y = y + 12.5
+    if title_lines:
+        pdf.set_xy(x + 6, text_y)
+        pdf.set_font(PDF_FONT_FAMILY, size=10)
+        pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+        pdf.multi_cell(166, 4.6, title)
+        text_y += len(title_lines) * 4.6 + 1
+    if description_lines:
+        pdf.set_xy(x + 6, text_y)
+        pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+        pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+        pdf.multi_cell(166, 4.0, description)
+    pdf.set_y(y + height + 3)
+
+
+def _draw_issues(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    pdf.set_text_color(*hex_rgb(COLORS["primary"]))
+    pdf.set_char_spacing(1.2)
+    pdf.cell(0, 6, str(section.get("heading") or "ISSUES (0)"),
+             new_x="LMARGIN", new_y="NEXT")
+    pdf.set_char_spacing(0)
+    pdf.ln(2)
+
+    issues = section.get("issues") if isinstance(section.get("issues"), list) else []
+    if not issues:
+        height = 18.0
+        _ensure_space(pdf, height)
+        x, y, width = 15.0, pdf.get_y(), 180.0
+        pdf.set_fill_color(*hex_rgb(SWATCH["pass"]["fill"]))
+        pdf.set_draw_color(*hex_rgb(SWATCH["pass"]["ink"]))
+        pdf.rect(x, y, width, height, style="DF")
+        pdf.set_xy(x + 7, y + 6)
+        pdf.set_font(PDF_FONT_FAMILY, size=10)
+        pdf.set_text_color(*hex_rgb(SWATCH["pass"]["ink"]))
+        pdf.cell(0, 6, "No actionable QC issues detected.")
+        pdf.set_y(y + height + 4)
+        return
+    for card in issues:
+        _draw_issue_card(pdf, card)
 
 
 def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
     """Lay the sections out and write the PDF. Returns the written path."""
     destination = Path(out_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    pdf = _new_pdf()
+    title = next(
+        (str(section.get("title")) for section in sections if section.get("kind") == "title"),
+        None,
+    )
+    pdf = _new_pdf(title)
     for section in sections:
-        heading = section.get("heading")
-        if heading:
-            pdf.set_font(PDF_FONT_FAMILY, size=16 if section.get("kind") == "title" else 12)
-            pdf.multi_cell(0, 8 if section.get("kind") == "title" else 7, str(heading),
-                           new_x="LMARGIN", new_y="NEXT")
-        if section.get("kind") == "banner":
-            pdf.set_fill_color(255, 243, 205)
-            pdf.set_font(PDF_FONT_FAMILY, size=10)
-            pdf.multi_cell(0, 6, "\n".join(str(line) for line in section.get("lines") or []),
-                           fill=True, new_x="LMARGIN", new_y="NEXT")
-        else:
-            pdf.set_font(PDF_FONT_FAMILY, size=10)
-            for line in section.get("lines") or []:
-                pdf.multi_cell(0, 6, str(line), new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(4)
+        kind = section.get("kind")
+        if kind == "title":
+            _draw_title(pdf, section)
+        elif kind == "result":
+            _draw_result(pdf, section)
+        elif kind == "degraded":
+            _draw_degraded(pdf, section)
+        elif kind == "issues":
+            _draw_issues(pdf, section)
     pdf.output(str(destination))
     return destination
 
