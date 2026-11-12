@@ -1,0 +1,131 @@
+[
+  {
+    "name": "stage_without_status_is_not_degraded",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"ocr": {}}}, "warnings": []}
+    },
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "ok_status_is_not_degraded",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"ocr": {"status": "ok"}}}, "warnings": []}
+    },
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "completed_status_is_not_degraded",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"classification": {"status": "completed"}}}, "warnings": []}
+    },
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "failed_status_counts",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"ocr": {"status": "failed"}}}, "warnings": []}
+    },
+    "expectedKeys": ["ocr"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "degraded_status_counts",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"speech_music": {"status": "degraded"}}}, "warnings": []}
+    },
+    "expectedKeys": ["speech_music"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "error_status_counts",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {"vision_events": {"status": "error"}}}, "warnings": []}
+    },
+    "expectedKeys": ["vision_events"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "warning_agent_counts",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {}}, "warnings": [{"agent": "ocr"}]}
+    },
+    "expectedKeys": ["ocr"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "warning_stage_counts_when_agent_is_absent",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {}}, "warnings": [{"stage": "classification"}]}
+    },
+    "expectedKeys": ["classification"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "warning_name_counts_when_agent_and_stage_are_absent",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {}}, "warnings": [{"name": "vision_events"}]}
+    },
+    "expectedKeys": ["vision_events"],
+    "expectedDegraded": true
+  },
+  {
+    "name": "real_agent_music_stage_speech_music_follows_agent_first",
+    "report": {
+      "status": "completed",
+      "artifacts": {
+        "audit": {"stages": {}},
+        "warnings": [{"agent": "music", "stage": "speech_music", "warning_type": "detector_degraded"}]
+      }
+    },
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "warning_type_alone_is_not_a_stage_key",
+    "report": {
+      "status": "completed",
+      "artifacts": {"audit": {"stages": {}}, "warnings": [{"warning_type": "ocr"}]}
+    },
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "report_status_degraded_falls_back_without_stage_detail",
+    "report": {
+      "status": "degraded",
+      "artifacts": {"audit": {"stages": {}}, "warnings": []}
+    },
+    "expectedKeys": [],
+    "expectedDegraded": true
+  },
+  {
+    "name": "empty_report_is_not_degraded",
+    "report": {"status": "completed", "artifacts": {"audit": {"stages": {}}, "warnings": []}},
+    "expectedKeys": [],
+    "expectedDegraded": false
+  },
+  {
+    "name": "mixed_statuses_keep_only_the_bad_stage",
+    "report": {
+      "status": "completed",
+      "artifacts": {
+        "audit": {"stages": {"ocr": {"status": "failed"}, "qc_checks": {"status": "completed"}}},
+        "warnings": []
+      }
+    },
+    "expectedKeys": ["ocr"],
+    "expectedDegraded": true
+  }
+]

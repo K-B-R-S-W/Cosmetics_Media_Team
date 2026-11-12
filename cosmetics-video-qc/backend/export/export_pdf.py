@@ -317,9 +317,14 @@ def degraded_stage_keys(report: dict[str, Any]) -> list[str]:
     found: set[str] = set()
     bad = {"failed", "degraded", "error"}
 
-    def add_stage(name: Any, state: Any = None) -> None:
+    def add_stage(name: Any, state: Any) -> None:
         key = _normalise_stage(name)
-        if key in DEGRADED_STAGES and (state is None or str(state).strip().lower() in bad):
+        if key in DEGRADED_STAGES and state is not None and str(state).strip().lower() in bad:
+            found.add(key)
+
+    def add_warning(name: Any) -> None:
+        key = _normalise_stage(name)
+        if key in DEGRADED_STAGES:
             found.add(key)
 
     if isinstance(stages, dict):
@@ -335,8 +340,8 @@ def degraded_stage_keys(report: dict[str, Any]) -> list[str]:
         for warning in warnings:
             if not isinstance(warning, dict):
                 continue
-            for candidate in (warning.get("agent"), warning.get("stage"), warning.get("warning_type")):
-                add_stage(candidate, None)
+            # Same order as reportMapping.js: agent || stage || name.
+            add_warning(warning.get("agent") or warning.get("stage") or warning.get("name"))
     return [stage for stage in DEGRADED_STAGES if stage in found]
 
 

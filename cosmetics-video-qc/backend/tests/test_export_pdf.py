@@ -1,5 +1,6 @@
 """P4.3 — PDF export from the saved report (worker upload + content + fonts)."""
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -232,6 +233,16 @@ def test_degraded_stage_list_is_the_five_shared_stages():
     assert export_pdf.DEGRADED_STAGES == (
         "ocr", "qc_checks", "speech_music", "classification", "vision_events",
     )
+
+
+def test_degraded_detection_matches_the_shared_frontend_cases():
+    fixture = Path(__file__).resolve().parents[2] / "shared" / "degraded_cases.json"
+    cases = json.loads(fixture.read_text(encoding="utf-8"))
+    for case in cases:
+        keys = export_pdf.degraded_stage_keys(case["report"])
+        assert keys == case["expectedKeys"], case["name"]
+        degraded = case["report"].get("status") == "degraded" or bool(keys)
+        assert degraded == case["expectedDegraded"], case["name"]
 
 
 def test_the_pdf_has_title_result_degraded_notice_and_issues():
