@@ -34,7 +34,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(BACKEND / ".env")
 
-from agents.openai_compat import chat_completion  # noqa: E402
+from agents.openai_compat import chat_completion_with_meta  # noqa: E402
 from config.api_keys import COMMANDCODE_KEY  # noqa: E402
 from config.llm_provider import commandcode_base_url, commandcode_model, is_openai_compat  # noqa: E402
 
@@ -87,15 +87,25 @@ def _video_path(directory: Path) -> Path:
         return path
 
 
-def _probe(name: str, call) -> dict:
+def _probe_meta(name: str, call) -> dict:
+    """Run one call and record metadata names/counts, never response values."""
     started = time.perf_counter()
     try:
-        text = call()
+        text, meta = call()
         latency = round(time.perf_counter() - started, 3)
-        return {"probe": name, "works": True, "latency_sec": latency, "result": str(text)[:120]}
+        result = {
+            "probe": name,
+            "works": True,
+            "latency_sec": latency,
+            "content_length": len(text),
+            "result": str(text)[:120],
+        }
+        if isinstance(meta, dict):
+            result.update(meta)
+        return result
     except Exception as exc:
         latency = round(time.perf_counter() - started, 3)
-        return {
+        result = {
             "probe": name,
             "works": False,
             "latency_sec": latency,
@@ -103,6 +113,11 @@ def _probe(name: str, call) -> dict:
             "http_status": getattr(exc, "status_code", None),
             "message": str(exc)[:300],
         }
+        meta = getattr(exc, "meta", None)
+        if isinstance(meta, dict):
+            for key, value in meta.items():
+                result.setdefault(key, value)
+        return result
 
 
 def is_plan_refusal(message: str) -> bool:
@@ -159,9 +174,11 @@ def classify_models_result(result: dict, model: str) -> dict:
     return {"action": "continue", "reason": "model present"}
 
 
-def run_text_probe() -> dict:
-    result = _probe("text", lambda: chat_completion(
-        'Reply with only this JSON: {"ok": true}', model_name=commandcode_model(),
+def run_text_probe(max_tokens: int = 16) -> dict:
+    result = _probe_meta("text", lambda: chat_completion_with_meta(
+        'Reply with only this JSON: {"ok": true}',
+        model_name=commandcode_model(),
+        max_tokens=max_tokens,
     ))
     result["stop"] = not result["works"]
     if result["stop"]:
@@ -172,16 +189,16 @@ def run_text_probe() -> dict:
     return result
 
 
-def probe_candidate_models(models: list[str]) -> tuple[str | None, list[dict]]:
+def probe_candidate_models(models: list[str], max_tokens: int = 16) -> tuple[str | None, list[dict]]:
     """Try each model in order with one tiny text call; stop at the first pass."""
     results: list[dict] = []
     for model in models:
-        result = _probe(
+        result = _probe_meta(
             "model",
-            lambda m=model: chat_completion(
+            lambda m=model: chat_completion_with_meta(
                 'Reply with only this JSON: {"ok": true}',
                 model_name=m,
-                max_tokens=16,
+                max_tokens=max_tokens,
                 timeout_ms=25000,
             ),
         )
@@ -200,7 +217,15 @@ def main() -> int:
         "--models",
         help="Comma-separated candidate models: one tiny text call each, stop at the first pass.",
     )
+    parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=16,
+        help="max_tokens for every probe call (default 16, allowed 1-1024).",
+    )
     args = parser.parse_args()
+    if not 1 <= args.max_tokens <= 1024:
+        parser.error("--max-tokens must be between 1 and 1024")
     if not args.go:
         print("Dry run. Pass --go to make live provider calls.")
         return 0
@@ -214,7 +239,7 @@ def main() -> int:
         if not candidates:
             print(json.dumps({"error": "--models contained no model names"}))
             return 2
-        passed, candidate_results = probe_candidate_models(candidates)
+        passed, candidate_results = probe_candidate_models(candidates, args.max_tokens)
         print(json.dumps({
             "summary": {
                 "models_probed": [item["model"] for item in candidate_results],
@@ -251,7 +276,7 @@ def main() -> int:
         print(json.dumps({"stop": "models", **models_action}))
         return 2
 
-    text = run_text_probe()
+    text = run_text_probe(args.max_tokens)
     print(json.dumps(text))
     if text["stop"]:
         print(json.dumps({"stop": text.get("stop_reason"), "http_status": text.get("http_status"), "message": text.get("message")}))
@@ -264,21 +289,21 @@ def main() -> int:
         audio = _audio_path(directory)
         video = _video_path(directory)
 
-        results.append(_probe("image", lambda: chat_completion(
+        results.append(_probe_meta("image", lambda: chat_completion_with_meta(
             'Reply with only this JSON: {"seen": true}',
-            images=[str(image)], model_name=model,
+            images=[str(image)], model_name=model, max_tokens=args.max_tokens,
         )))
         print(json.dumps(results[-1]))
 
-        results.append(_probe("audio", lambda: chat_completion(
+        results.append(_probe_meta("audio", lambda: chat_completion_with_meta(
             'Reply with only this JSON: {"heard": true}',
-            audio_path=str(audio), model_name=model,
+            audio_path=str(audio), model_name=model, max_tokens=args.max_tokens,
         )))
         print(json.dumps(results[-1]))
 
-        results.append(_probe("video", lambda: chat_completion(
+        results.append(_probe_meta("video", lambda: chat_completion_with_meta(
             'Reply with only this JSON: {"watched": true}',
-            video_path=str(video), model_name=model,
+            video_path=str(video), model_name=model, max_tokens=args.max_tokens,
         )))
         print(json.dumps(results[-1]))
 

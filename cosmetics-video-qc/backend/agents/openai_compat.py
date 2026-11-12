@@ -95,20 +95,72 @@ def _content_parts(prompt: str, images, audio_path: str | None, video_path: str 
     return parts
 
 
-def _assistant_text(body: dict) -> str:
+def _response_field_names(response) -> list[str]:
+    """Top-level JSON field names only; never any values or bodies."""
+    try:
+        payload = response.json()
+    except Exception:
+        return []
+    return sorted(payload.keys()) if isinstance(payload, dict) else []
+
+
+def _usage_meta(body: dict) -> dict:
+    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    details = usage.get("completion_tokens_details")
+    reasoning = usage.get("reasoning_tokens")
+    if reasoning is None and isinstance(details, dict):
+        reasoning = details.get("reasoning_tokens")
+    return {
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "reasoning_tokens": reasoning,
+    }
+
+
+def _empty_text_error(meta: dict) -> ProviderResponseError:
+    parts = ["provider returned empty assistant text"]
+    if meta.get("finish_reason") is not None:
+        parts.append(f"finish_reason={meta['finish_reason']}")
+    if meta.get("completion_tokens") is not None:
+        parts.append(f"completion_tokens={meta['completion_tokens']}")
+    if meta.get("reasoning_tokens") is not None:
+        parts.append(f"reasoning_tokens={meta['reasoning_tokens']}")
+    return ProviderResponseError(", ".join(parts))
+
+
+def _assistant_text_with_meta(body: dict, status: int) -> tuple[str, dict]:
+    response_fields = sorted(body.keys()) if isinstance(body, dict) else []
     try:
         message = body["choices"][0]["message"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise ProviderResponseError("provider response has no choices[0].message") from exc
-    content = message.get("content")
+        error = ProviderResponseError("provider response has no choices[0].message")
+        error.meta = {"http_status": status, "response_fields": response_fields}
+        raise error from exc
+    message_fields = sorted(message.keys()) if isinstance(message, dict) else []
+    content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
         content = "".join(
             str(part.get("text", "")) for part in content if isinstance(part, dict)
         )
     text = str(content or "").strip()
+    meta = {
+        "http_status": status,
+        "finish_reason": body["choices"][0].get("finish_reason"),
+        "content_length": len(text),
+        "response_fields": response_fields,
+        "message_fields": message_fields,
+        # Report only that a separate reasoning field exists; never use its value.
+        "has_reasoning_field": any(
+            "reason" in name.lower() or "thinking" in name.lower()
+            for name in message_fields
+        ),
+        **_usage_meta(body),
+    }
     if not text:
-        raise ProviderResponseError("provider returned empty assistant text")
-    return text
+        error = _empty_text_error(meta)
+        error.meta = meta
+        raise error
+    return text, meta
 
 
 def _unsupported_input(status: int, body: str) -> bool:
@@ -118,7 +170,7 @@ def _unsupported_input(status: int, body: str) -> bool:
     return any(word in lowered for word in ("audio", "video", "unsupported", "not supported"))
 
 
-def chat_completion(
+def chat_completion_with_meta(
     prompt: str,
     *,
     images=None,
@@ -127,8 +179,8 @@ def chat_completion(
     model_name: str | None = None,
     timeout_ms: int | None = None,
     max_tokens: int | None = None,
-) -> str:
-    """Send one chat-completions request and return the assistant text."""
+) -> tuple[str, dict]:
+    """Send one chat-completions request and return (assistant text, metadata)."""
     key = COMMANDCODE_KEY.get_key()  # raises MissingProviderKeyError naming the variable
     url = f"{commandcode_base_url()}/chat/completions"
     payload = {
@@ -150,15 +202,22 @@ def chat_completion(
                 )
             if response.status_code >= 400:
                 body = response.text or ""
+                meta = {
+                    "http_status": response.status_code,
+                    "response_fields": _response_field_names(response),
+                }
                 if _unsupported_input(response.status_code, body):
-                    raise ProviderCapabilityError(response.status_code, body)
+                    error = ProviderCapabilityError(response.status_code, body)
+                    error.meta = meta
+                    raise error
                 error = ProviderHTTPError(response.status_code, body)
+                error.meta = meta
                 if response.status_code in RETRYABLE_STATUS and attempt < ATTEMPTS - 1:
                     last_error = error
                     time.sleep(RETRY_BACKOFF_SEC[attempt])
                     continue
                 raise error
-            return _assistant_text(response.json())
+            return _assistant_text_with_meta(response.json(), response.status_code)
         except ProviderHTTPError:
             raise
         except httpx.TimeoutException as exc:
@@ -175,3 +234,26 @@ def chat_completion(
             raise last_error from exc
 
     raise last_error or ProviderResponseError("provider call failed")
+
+
+def chat_completion(
+    prompt: str,
+    *,
+    images=None,
+    audio_path: str | None = None,
+    video_path: str | None = None,
+    model_name: str | None = None,
+    timeout_ms: int | None = None,
+    max_tokens: int | None = None,
+) -> str:
+    """Send one chat-completions request and return only the assistant text."""
+    text, _meta = chat_completion_with_meta(
+        prompt,
+        images=images,
+        audio_path=audio_path,
+        video_path=video_path,
+        model_name=model_name,
+        timeout_ms=timeout_ms,
+        max_tokens=max_tokens,
+    )
+    return text

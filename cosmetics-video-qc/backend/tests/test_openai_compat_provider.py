@@ -11,7 +11,9 @@ import pytest
 from agents.base import GEMINI_KEY, call_gemini
 from agents.openai_compat import (
     ProviderCapabilityError,
+    ProviderResponseError,
     chat_completion,
+    chat_completion_with_meta,
 )
 from config.api_keys import COMMANDCODE_KEY, MissingProviderKeyError
 from config.llm_provider import commandcode_model
@@ -107,6 +109,68 @@ def test_a_429_is_retried_then_succeeds(monkeypatch):
 
     assert client.post.call_count == 2
     assert sleep.call_count == 1
+
+
+def test_empty_content_reports_finish_reason_and_token_counts(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compat")
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "choices": [{
+            "message": {"content": "", "reasoning_content": "secret-reasoning-text"},
+            "finish_reason": "length",
+        }],
+        "usage": {
+            "prompt_tokens": 12,
+            "completion_tokens": 16,
+            "completion_tokens_details": {"reasoning_tokens": 16},
+        },
+    }
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.__exit__.return_value = False
+    client.post.return_value = response
+
+    with patch.object(COMMANDCODE_KEY, "get_key", return_value="fake-key"), \
+         patch("agents.openai_compat.httpx.Client", return_value=client):
+        with pytest.raises(ProviderResponseError) as exc:
+            chat_completion("hello", max_tokens=16)
+
+    message = str(exc.value)
+    assert "finish_reason=length" in message
+    assert "completion_tokens=16" in message
+    assert "reasoning_tokens=16" in message
+    assert "secret-reasoning-text" not in message
+    assert exc.value.meta["has_reasoning_field"] is True
+    assert exc.value.meta["content_length"] == 0
+
+
+def test_a_reasoning_field_is_reported_but_never_used_as_text(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compat")
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "choices": [{
+            "message": {"content": "{\"ok\": true}", "reasoning_details": "secret-reasoning-text"},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 5, "completion_tokens": 9, "reasoning_tokens": 4},
+    }
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.__exit__.return_value = False
+    client.post.return_value = response
+
+    with patch.object(COMMANDCODE_KEY, "get_key", return_value="fake-key"), \
+         patch("agents.openai_compat.httpx.Client", return_value=client):
+        text, meta = chat_completion_with_meta("hello", max_tokens=512)
+
+    assert text == '{"ok": true}'
+    assert "secret-reasoning-text" not in text
+    assert meta["has_reasoning_field"] is True
+    assert "reasoning_details" in meta["message_fields"]
+    assert "secret-reasoning-text" not in str(meta)
+    assert meta["finish_reason"] == "stop"
+    assert meta["completion_tokens"] == 9
+    assert meta["reasoning_tokens"] == 4
 
 
 def test_audio_unsupported_skips_transcription_cleanly(tmp_path, monkeypatch):
