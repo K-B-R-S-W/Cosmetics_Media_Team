@@ -186,4 +186,5 @@ test("the history route uses completed_at and makes the fallback visible", () =>
   assert.match(source, /degraded: false/);
   assert.match(source, /enrichHistoryFallbackRows/);
   assert.match(source, /console\.warn\(/);
+  assert.match(source, /history fallback relation lookup failed/);
 });

@@ -67,7 +67,14 @@ export async function GET() {
     }
 
     const rows = fallback.data || [];
-    const relations = await loadFallbackRelations(supabase, rows);
+    let relations = { videos: [], jobs: [] };
+    try {
+      relations = await loadFallbackRelations(supabase, rows);
+    } catch (relationError) {
+      // The list still renders without file names; never turn a degraded list
+      // into a 500 because the by-id enrichment failed.
+      console.warn(`history fallback relation lookup failed: ${relationError.message}`);
+    }
     return NextResponse.json({
       jobs: enrichHistoryFallbackRows(rows, relations.videos, relations.jobs),
       degraded: true,
