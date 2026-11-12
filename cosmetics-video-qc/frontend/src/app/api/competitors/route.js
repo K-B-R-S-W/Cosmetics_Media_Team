@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
+import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount, scheduleText } from "@/lib/competitorPosts";
@@ -345,6 +346,7 @@ export async function POST(_request) {
     // the row for a worker that may not be running. The claim is atomic, so if a worker
     // already took the row this process exits without doing anything.
     const launched = launchBackend("competitors.ingest_competitor", ["--run-id", runId]);
+    await wakeWorkerSafely({ source: "competitors", runId });
 
     return NextResponse.json({
       success: true,

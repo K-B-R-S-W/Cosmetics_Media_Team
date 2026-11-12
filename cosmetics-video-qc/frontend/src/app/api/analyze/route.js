@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
+import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { buildObjectKey, normalizeContentType, uploadObject } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
@@ -106,6 +107,8 @@ export async function POST(request) {
         { status: 500 }
       );
     }
+
+    await wakeWorkerSafely({ source: "analyze", jobId });
 
     return NextResponse.json({
       success: true,
