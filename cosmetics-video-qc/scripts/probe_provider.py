@@ -172,9 +172,34 @@ def run_text_probe() -> dict:
     return result
 
 
+def probe_candidate_models(models: list[str]) -> tuple[str | None, list[dict]]:
+    """Try each model in order with one tiny text call; stop at the first pass."""
+    results: list[dict] = []
+    for model in models:
+        result = _probe(
+            "model",
+            lambda m=model: chat_completion(
+                'Reply with only this JSON: {"ok": true}',
+                model_name=m,
+                max_tokens=16,
+                timeout_ms=25000,
+            ),
+        )
+        result["model"] = model
+        results.append(result)
+        print(json.dumps(result))
+        if result["works"]:
+            return model, results
+    return None, results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Probe the temporary OpenAI-compatible provider")
     parser.add_argument("--go", action="store_true", help="Run the live probes (default: print usage only)")
+    parser.add_argument(
+        "--models",
+        help="Comma-separated candidate models: one tiny text call each, stop at the first pass.",
+    )
     args = parser.parse_args()
     if not args.go:
         print("Dry run. Pass --go to make live provider calls.")
@@ -183,6 +208,20 @@ def main() -> int:
     if not COMMANDCODE_KEY.has_key:
         print(json.dumps({"error": "COMMANDCODE_API_KEY is empty", "provider": "openai_compat"}))
         return 2
+
+    if args.models is not None:
+        candidates = [item.strip() for item in args.models.split(",") if item.strip()]
+        if not candidates:
+            print(json.dumps({"error": "--models contained no model names"}))
+            return 2
+        passed, candidate_results = probe_candidate_models(candidates)
+        print(json.dumps({
+            "summary": {
+                "models_probed": [item["model"] for item in candidate_results],
+                "passed": passed,
+            }
+        }))
+        return 0 if passed else 2
 
     model = commandcode_model()
     print(json.dumps({

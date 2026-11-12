@@ -126,6 +126,7 @@ def chat_completion(
     video_path: str | None = None,
     model_name: str | None = None,
     timeout_ms: int | None = None,
+    max_tokens: int | None = None,
 ) -> str:
     """Send one chat-completions request and return the assistant text."""
     key = COMMANDCODE_KEY.get_key()  # raises MissingProviderKeyError naming the variable
@@ -134,6 +135,8 @@ def chat_completion(
         "model": model_name or commandcode_model(),
         "messages": [{"role": "user", "content": _content_parts(prompt, images, audio_path, video_path)}],
     }
+    if max_tokens is not None:
+        payload["max_tokens"] = int(max_tokens)
     timeout = httpx.Timeout((timeout_ms or _timeout_ms()) / 1000.0)
 
     last_error: Exception | None = None

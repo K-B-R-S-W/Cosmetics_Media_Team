@@ -63,3 +63,47 @@ def test_plan_refusal_on_text_call_stops_with_status_and_message():
     assert result["stop_reason"] == "model_not_available"
     assert result["http_status"] == 403
     assert "model not available on plan" in result["message"]
+
+
+def test_candidate_probe_stops_at_the_first_passing_model(capsys):
+    calls = []
+
+    def fake_call(prompt, **kwargs):
+        calls.append(kwargs)
+        return '{"ok": true}'
+
+    with patch.object(probe_provider, "chat_completion", side_effect=fake_call):
+        passed, results = probe_provider.probe_candidate_models(["first", "second"])
+
+    assert passed == "first"
+    assert [item["model"] for item in results] == ["first"]
+    assert calls == [{"model_name": "first", "max_tokens": 16, "timeout_ms": 25000}]
+    assert "fake-key" not in capsys.readouterr().out
+
+
+def test_candidate_probe_tries_the_second_model_after_a_refusal(capsys):
+    refusal = ProviderHTTPError(403, '{"error":{"message":"MODEL_NOT_IN_PLAN"}}')
+
+    with patch.object(probe_provider, "chat_completion", side_effect=[refusal, '{"ok": true}']) as call:
+        passed, results = probe_provider.probe_candidate_models(["refused", "allowed"])
+
+    assert passed == "allowed"
+    assert [item["model"] for item in results] == ["refused", "allowed"]
+    assert [item["works"] for item in results] == [False, True]
+    assert [item.get("http_status") for item in results] == [403, None]
+    assert [kwargs["model_name"] for _, kwargs in call.call_args_list] == ["refused", "allowed"]
+    assert "fake-key" not in capsys.readouterr().out
+
+
+def test_candidate_probe_reports_all_refusals_in_order(capsys):
+    refusal = ProviderHTTPError(403, '{"error":{"message":"MODEL_NOT_IN_PLAN"}}')
+    models = ["a", "b", "c", "d"]
+
+    with patch.object(probe_provider, "chat_completion", side_effect=[refusal] * 4) as call:
+        passed, results = probe_provider.probe_candidate_models(models)
+
+    assert passed is None
+    assert [item["model"] for item in results] == models
+    assert all(item["works"] is False for item in results)
+    assert [kwargs["model_name"] for _, kwargs in call.call_args_list] == models
+    assert "fake-key" not in capsys.readouterr().out
