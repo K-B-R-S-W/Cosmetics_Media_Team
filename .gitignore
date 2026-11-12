@@ -9,6 +9,8 @@ node_modules
 .env
 .env.local
 *.log
+_*.out
+_*.err
 .DS_Store
 android/
 ios/
