@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -92,6 +94,27 @@ test("a stale lock is replaced", async () => {
       backend,
       spawnImpl: fakeSpawn(calls),
       isPidAlive: () => false,
+    });
+    assert.equal(result.started, true);
+    assert.equal(calls.length, 1);
+  } finally {
+    fs.rmSync(backend, { recursive: true, force: true });
+  }
+});
+
+test("a lock left by an exited worker is replaced on the next wake", async () => {
+  const backend = tempBackend();
+  const child = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore" });
+  await once(child, "exit");
+  const lock = path.join(backend, "data", "worker.wake.lock");
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, JSON.stringify({ pid: child.pid, startedAt: new Date().toISOString() }));
+  const calls = [];
+  try {
+    const result = await wakeWorker({
+      env: { ON_DEMAND_WAKE: "local" },
+      backend,
+      spawnImpl: fakeSpawn(calls),
     });
     assert.equal(result.started, true);
     assert.equal(calls.length, 1);
