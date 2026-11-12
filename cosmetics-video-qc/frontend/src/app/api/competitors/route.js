@@ -3,6 +3,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
 import { normalizeScrapeDays } from "@/lib/scrapeWindow";
+import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
@@ -275,6 +276,15 @@ export async function GET(request) {
       };
     });
 
+    const onDemandWorker = onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER);
+    await wakeIfStaleQueue({
+      enabled: onDemandWorker,
+      status: scanRow?.status,
+      queuedAt: scanRow?.started_at,
+      source: "competitors-stale",
+      id: scanRow?.id,
+    });
+
     return NextResponse.json({
       status: scraperStatus,
       lastRun: lastSync || "Not run yet",
@@ -285,7 +295,7 @@ export async function GET(request) {
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule: realSchedule(),
-      onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
+      onDemandWorker,
       scan: {
         runId: scanRow?.id || null,
         status: scanRow?.status || null,

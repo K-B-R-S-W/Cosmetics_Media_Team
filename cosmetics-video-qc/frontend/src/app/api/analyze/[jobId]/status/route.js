@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { onDemandWorkerEnabled } from "@/lib/onDemandWorker";
+import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -35,6 +36,15 @@ export async function GET(request, { params }) {
       );
     }
 
+    const onDemandWorker = onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER);
+    await wakeIfStaleQueue({
+      enabled: onDemandWorker,
+      status: job.status,
+      queuedAt: job.created_at,
+      source: "analyze-stale",
+      id: job.id,
+    });
+
     return NextResponse.json(
       {
         jobId: job.id,
@@ -43,7 +53,7 @@ export async function GET(request, { params }) {
         currentStage: job.current_stage,
         progressPct: job.progress_pct ?? 0,
         createdAt: job.created_at,
-        onDemandWorker: onDemandWorkerEnabled(process.env.NEXT_PUBLIC_ON_DEMAND_WORKER),
+        onDemandWorker,
         startedAt: job.started_at,
         completedAt: job.completed_at,
         heartbeatAt: job.heartbeat_at,
