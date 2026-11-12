@@ -12,6 +12,8 @@ import math
 import os
 import subprocess
 
+from worker.subprocess_flags import no_window_creationflags
+
 _default_frames = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "frames")
 FRAMES_DIR = os.getenv("FRAMES_DIR", _default_frames)
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
@@ -34,6 +36,7 @@ def _get_duration(video_path: str) -> float:
         capture_output=True,
         text=True,
         check=True,
+        creationflags=no_window_creationflags(),
     )
     return float(result.stdout.strip())
 
@@ -79,6 +82,7 @@ def extract_keyframes(video_path: str) -> list[dict]:
             ],
             capture_output=True,
             check=True,
+            creationflags=no_window_creationflags(),
         )
         if os.path.exists(out_path):
             frames.append({"timestamp_sec": ts, "path": out_path})
@@ -116,6 +120,7 @@ def extract_frame_at(video_path: str, timestamp_sec: float) -> str:
         ],
         capture_output=True,
         check=True,
+        creationflags=no_window_creationflags(),
     )
     if not os.path.exists(out_path):
         raise RuntimeError(f"extract_frame_at: no frame produced at {timestamp_sec}s")
@@ -166,6 +171,7 @@ def extract_camera_chunked_frames(
             ],
             capture_output=True,
             check=True,
+            creationflags=no_window_creationflags(),
         )
         if os.path.exists(chunk_path):
             chunk_records.append({

@@ -41,6 +41,7 @@ from typing import Any
 from design_tokens.tokens import COLORS  # single source of truth, per design/06
 from fpdf import FPDF
 from preprocessor.issue_gate import approved_issues
+from worker.subprocess_flags import no_window_creationflags
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ def _export_styled(report: dict, out_path: str):
             ["wkhtmltopdf", "--quiet", "--enable-local-file-access", tmp_path, out_path],
             check=True,
             timeout=30,
+            creationflags=no_window_creationflags(),
         )
     finally:
         os.unlink(tmp_path)

@@ -26,6 +26,7 @@ import subprocess
 from pathlib import Path
 
 from music.models import MusicSegment
+from worker.subprocess_flags import no_window_creationflags
 
 logger = logging.getLogger("music.detector")
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
@@ -67,7 +68,7 @@ def extract_full_audio(video_path: str, output_wav_path: str | None = None) -> s
         "-ar", "16000",
         out_path
     ]
-    subprocess.run(cmd, capture_output=True, check=True)
+    subprocess.run(cmd, capture_output=True, check=True, creationflags=no_window_creationflags())
     return out_path
 
 

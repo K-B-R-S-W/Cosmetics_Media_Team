@@ -18,17 +18,22 @@ export function backendDir() {
   return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
 }
 
+export function backendSpawnOptions() {
+  return {
+    cwd: backendDir(),
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  };
+}
+
 export function launchBackend(moduleName, args = []) {
   if (process.env.VERCEL) {
     return { launched: false, reason: "The local backend is required to run a scan" };
   }
   try {
     const python = process.env.BACKEND_PYTHON || "python";
-    const child = spawn(python, ["-m", moduleName, ...args], {
-      cwd: backendDir(),
-      detached: true,
-      stdio: "ignore",
-    });
+    const child = spawn(python, ["-m", moduleName, ...args], backendSpawnOptions());
     child.unref();
     return { launched: true, pid: child.pid ?? null };
   } catch (error) {

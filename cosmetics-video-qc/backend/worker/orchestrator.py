@@ -38,6 +38,7 @@ from config.qc_switch import ai_findings_state
 from config.llm_provider import is_openai_compat
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
+from worker.subprocess_flags import no_window_creationflags
 from music.detector import extract_full_audio
 from music.orchestrator import MusicOrchestrator
 from prediction.calibration import fetch_calibration_factor
@@ -183,6 +184,7 @@ def _git_short_hash() -> str | None:
             text=True,
             timeout=5,
             check=False,
+            creationflags=no_window_creationflags(),
         )
     except Exception:
         return None

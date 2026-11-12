@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { wakeWorker, wakeWorkerSafely } from "../src/lib/wakeWorker.js";
+import { backendSpawnOptions } from "../src/lib/backendLauncher.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -50,6 +51,7 @@ test("local spawns once with the idle-exit flag and holds the lock", async () =>
     assert.deepEqual(calls[0].args, ["-m", "worker.runner"]);
     assert.equal(calls[0].options.env.WORKER_IDLE_EXIT_SEC, "60");
     assert.equal(calls[0].options.detached, true);
+    assert.equal(calls[0].options.windowsHide, true);
 
     const second = await wakeWorker({
       env,
@@ -121,6 +123,10 @@ test("a lock left by an exited worker is replaced on the next wake", async () =>
   } finally {
     fs.rmSync(backend, { recursive: true, force: true });
   }
+});
+
+test("the backend launcher spawn options hide the console window", () => {
+  assert.equal(backendSpawnOptions().windowsHide, true);
 });
 
 test("fly throws not implemented but the safe wrapper does not", async () => {

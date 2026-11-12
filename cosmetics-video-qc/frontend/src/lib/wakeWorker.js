@@ -116,6 +116,7 @@ async function startLocal(options) {
       cwd: backend,
       detached: true,
       stdio: "ignore",
+      windowsHide: true,
       env: {
         ...env,
         WORKER_IDLE_EXIT_SEC: env.WORKER_IDLE_EXIT_SEC || DEFAULT_IDLE_EXIT_SEC,

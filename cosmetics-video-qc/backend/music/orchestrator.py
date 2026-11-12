@@ -18,6 +18,7 @@ from music.detector import (
 from music.models import MusicAnalysisResult, MusicStatus
 from music.providers.acrcloud import ACRCloudProvider
 from music.providers.songfinder import SongFinderProvider
+from worker.subprocess_flags import no_window_creationflags
 
 logger = logging.getLogger("music.orchestrator")
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
@@ -93,7 +94,7 @@ class MusicOrchestrator:
                 "-ar", "16000",
                 sample_path
             ]
-            subprocess.run(cmd, capture_output=True, check=True)
+            subprocess.run(cmd, capture_output=True, check=True, creationflags=no_window_creationflags())
         except Exception as e:
             logger.warning("Failed to slice music sample: %s. Using full audio.", e)
             sample_path = full_wav_path
