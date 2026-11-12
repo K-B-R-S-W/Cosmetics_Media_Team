@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BarChart3, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
-import { IMPORTED_METRICS, monthLabel } from "@/lib/socialKpi";
+import { IMPORTED_METRICS, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
 import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
 import ForecastBars from "../components/ForecastBars";
 import KpiImportDialog from "./KpiImportDialog";
@@ -40,6 +40,12 @@ function CompareView({
   const platforms = comparePlatforms(rows || []);
   const bars = compareBarsByPlatform(visible);
   const accent = "#f43f5e";
+  const metrics = new Set(visible.map((row) => (
+    row.metric || (String(row.platform || "").toLowerCase() === "youtube" ? "subscribers" : "followers")
+  )));
+  const countLabel = metrics.size === 1
+    ? (metrics.has("subscribers") ? "Subscribers" : "Followers")
+    : "Followers / subscribers";
 
   if (ownAccounts === 0) {
     return (
@@ -103,7 +109,9 @@ function CompareView({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "12px", marginBottom: "18px" }} data-testid="compare-charts">
         {bars.map((group) => (
           <div key={group.platform} className="glass-panel" style={{ padding: "12px", minWidth: 0 }} data-testid={`compare-chart-${group.platform}`}>
-            <p style={{ fontSize: "12px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>{group.label} · followers</p>
+            <p style={{ fontSize: "12px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
+              {group.label} · {group.metric === "subscribers" ? "subscribers" : "followers"}
+            </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
               {group.bars.map((bar) => (
                 <div key={bar.account} style={{ display: "grid", gridTemplateColumns: "minmax(70px, 120px) minmax(0, 1fr) auto", gap: "8px", alignItems: "center", fontSize: "10px", minWidth: 0 }}>
@@ -132,7 +140,7 @@ function CompareView({
               {header("rank", "Rank")}
               {header("account", "Account")}
               {header("platform", "Platform")}
-              {header("followers", "Followers")}
+              {header("followers", countLabel)}
               {header("change", "Change")}
               {header("cadence", "Posts/week vs target")}
               {header("format", "Format mix")}
@@ -181,6 +189,7 @@ function CompareView({
 export default function SocialKpi({ accounts = [] }) {
   const [data, setData] = useState({ rows: [], months: [], month: null, targetPerWeek: 5 });
   const [month, setMonth] = useState(null);
+  const [monthOptions, setMonthOptions] = useState([]);
   // P20: own view by default; compare is a separate view model from the same response.
   const [view, setView] = useState("own");
   const [comparePlatform, setComparePlatform] = useState("all");
@@ -207,6 +216,7 @@ export default function SocialKpi({ accounts = [] }) {
         throw new Error("The KPI service returned no months. Check the deployment environment (Supabase URL and service role key).");
       }
       setData(json);
+      setMonthOptions((current) => mergeMonthOptions(current, json.months, json.month));
       if (!month && json.month) setMonth(json.month);
       setError(null);
     } catch (loadError) {
@@ -346,7 +356,7 @@ export default function SocialKpi({ accounts = [] }) {
           <label style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
             Month
             <select value={activeMonth || ""} onChange={(event) => setMonth(event.target.value)} data-testid="kpi-month" style={{ background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "6px", padding: "4px 6px", fontSize: "11px" }}>
-              {(months.length ? months : [activeMonth]).filter(Boolean).map((key) => (
+              {(monthOptions.length ? monthOptions : [activeMonth]).filter(Boolean).map((key) => (
                 <option key={key} value={key}>{monthLabel(key)}</option>
               ))}
             </select>

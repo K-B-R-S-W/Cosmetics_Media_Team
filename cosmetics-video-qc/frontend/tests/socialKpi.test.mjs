@@ -9,6 +9,7 @@ import {
   importedByAccount,
   monthEndSeries,
   monthEndWithChange,
+  mergeMonthOptions,
   monthLabel,
   monthOf,
   monthRange,
@@ -26,6 +27,14 @@ test("P14 month helpers", () => {
   assert.equal(previousMonth("2026-11"), "2026-10");
   assert.equal(monthLabel("2026-11"), "November 2026");
   assert.deepEqual(monthRange("2026-10", "2026-12"), ["2026-10", "2026-11", "2026-12"]);
+});
+
+test("P14 month options keep newer months after an older month is selected", () => {
+  assert.deepEqual(
+    mergeMonthOptions(["2026-09", "2026-10", "2026-11"], ["2026-06", "2026-07", "2026-08"]),
+    ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"],
+  );
+  assert.deepEqual(mergeMonthOptions(null, ["bad", "2026-10", "2026-10"], undefined), ["2026-10"]);
 });
 
 test("P14 the month-end reading is the LAST snapshot inside the month", () => {

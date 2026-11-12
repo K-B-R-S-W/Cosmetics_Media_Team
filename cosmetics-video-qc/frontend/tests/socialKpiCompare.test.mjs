@@ -68,6 +68,16 @@ test("P20 own rows stay flagged and the mix label is compact", () => {
   assert.equal(formatMixLabel({ reel: 0, carousel: 0, photo: 0, other: 0 }), "—");
 });
 
+test("P20 YouTube bars are labelled with the subscribers metric", () => {
+  const rows = [
+    row("Cosmetics.lk", "instagram", 3000, { isOwn: true, metric: "followers" }),
+    row("Glow Skin", "youtube", 9000, { metric: "subscribers" }),
+  ];
+  const groups = compareBarsByPlatform(rankCompareRows(rows));
+  assert.equal(groups.find((group) => group.platform === "youtube").metric, "subscribers");
+  assert.equal(groups.find((group) => group.platform === "instagram").metric, "followers");
+});
+
 test("P20 the bar chart groups per platform and highlights our bars", () => {
   const rows = [
     row("Janet", "instagram", 1000),

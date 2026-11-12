@@ -145,9 +145,12 @@ export function compareBarsByPlatform(rows = []) {
       (a, b) => compareNumbers(knownCount(a?.monthEndValue), knownCount(b?.monthEndValue), "desc"),
     );
     const max = Math.max(1, ...bars.map((bar) => knownCount(bar?.monthEndValue) ?? 0));
+    const metric = bars.find((bar) => bar?.metric)?.metric
+      || (platform === "youtube" ? "subscribers" : "followers");
     return {
       platform,
       label: PLATFORM_LABELS[platform] || platform,
+      metric,
       max,
       bars: bars.map((bar) => ({
         account: bar.account,

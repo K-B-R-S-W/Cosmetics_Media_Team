@@ -326,6 +326,21 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
 /** Aggregate helpers reused by the UI, so it never recomputes a median itself. */
 export const socialKpiMath = { median, mean, round };
 
+/**
+ * The month-picker list: every month seen so far, oldest first. Selecting an older
+ * month must never remove the newer months from the picker.
+ */
+export function mergeMonthOptions(...lists) {
+  const seen = new Set();
+  for (const list of lists) {
+    const items = Array.isArray(list) ? list : [list];
+    for (const key of items) {
+      if (/^\d{4}-\d{2}$/.test(String(key || ""))) seen.add(key);
+    }
+  }
+  return [...seen].sort();
+}
+
 /** The staggered months the deck compares: the last N months ending at `month`. */
 export function recentMonths(month, count = 3) {
   const out = [];
