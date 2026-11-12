@@ -24,12 +24,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from competitors.ad_capture import capture_competitor
+from competitors.ad_capture import ProfileCostBudget, capture_competitor
 from competitors.progress import build_facts, facts_hash, rank_competitors
 from db.retry import retry_db_call
 from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
+    DEFAULT_PROFILE_CALL_EST_COST_USD,
+    DEFAULT_PROFILE_COST_CAP_USD,
     MAX_PARALLEL_CAPTURES,
     tiktok_ads_in_check,
     validate_ads_per_competitor,
@@ -210,18 +212,45 @@ def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
     return list(brands.values())
 
 
-def capture_brands(db, brands: list[dict], *, on_done=None,
-                   ads_per_competitor: int | None = DEFAULT_ADS_PER_COMPETITOR) -> list[dict]:
-    """Capture each brand (max 3 at a time); a failure is recorded, never fatal."""
+def capture_brands(
+    db,
+    brands: list[dict],
+    *,
+    on_done=None,
+    ads_per_competitor: int | None = DEFAULT_ADS_PER_COMPETITOR,
+    profile_fetch=None,
+    profile_budget: ProfileCostBudget | None = None,
+    profile_cost_cap_usd: float | None = None,
+    profile_call_est_usd: float | None = None,
+) -> list[dict]:
+    """Capture each brand (max 3 at a time); a failure is recorded, never fatal.
+
+    One ``ProfileCostBudget`` is shared by every brand, so the cap is per check run, not
+    per brand. Once it is exhausted the remaining profile rows are skipped with a reason
+    while their ad capture still runs.
+    """
     per_competitor = validate_ads_per_competitor(
         ads_per_competitor, default=DEFAULT_ADS_PER_COMPETITOR
+    )
+    budget = profile_budget or ProfileCostBudget(
+        cap_usd=(
+            profile_cost_cap_usd
+            if profile_cost_cap_usd is not None
+            else DEFAULT_PROFILE_COST_CAP_USD
+        ),
+        estimate_usd=(
+            profile_call_est_usd
+            if profile_call_est_usd is not None
+            else DEFAULT_PROFILE_CALL_EST_COST_USD
+        ),
     )
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL_CAPTURES) as pool:
         futures = {
             pool.submit(
                 capture_competitor, brand["competitor_id"], db=db,
-                ads_per_competitor=per_competitor,
+                ads_per_competitor=per_competitor, profile_fetch=profile_fetch,
+                profile_budget=budget,
             ): brand
             for brand in brands
         }

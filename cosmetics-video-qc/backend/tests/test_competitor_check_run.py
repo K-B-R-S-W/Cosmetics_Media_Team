@@ -193,7 +193,7 @@ def test_one_competitor_failing_does_not_abort_the_others(monkeypatch):
     db = FakeDb({"competitors": []})
     brands = [{"competitor_id": "c1", "name": "A"}, {"competitor_id": "c2", "name": "B"}]
 
-    def fake_capture(competitor_id, db=None, ads_per_competitor=None):
+    def fake_capture(competitor_id, db=None, ads_per_competitor=None, **_kwargs):
         if competitor_id == "c1":
             raise RuntimeError("actor exploded")
         return type("R", (), {"to_dict": lambda self: {

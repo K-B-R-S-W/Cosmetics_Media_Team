@@ -1320,8 +1320,15 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         if not items:
             return None
         item = items[0] if isinstance(items[0], dict) else {}
-        followers = item.get("followers") or item.get("followersCount")
-        likes = item.get("likes") or item.get("pageLikes")
+        followers = item.get("followers")
+        if followers is None:
+            followers = item.get("followersCount")
+        likes = item.get("likes")
+        if likes is None:
+            likes = item.get("pageLikes")
+        following = item.get("followings")
+        if following is None:
+            following = item.get("followingCount")
         # P18 STEP 3: the page actor returns the page id under one of these keys. It is
         # persisted on the competitors row so a later Meta ads check can query by id.
         page_id = (
@@ -1330,15 +1337,17 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         )
         return {
             "followers_count": followers,
-            "following_count": None,
+            "following_count": following,
             "post_count": None,
             "likes_total": likes,
             "page_id": str(page_id).strip() if page_id not in (None, "") else None,
             "raw_json": item,
         }
     except Exception as e:
-        print(f"  [Apify] fetch_facebook_page_info error for {page_url}: {e}")
-        return None
+        # Never print a URL/token body; the reason is enough for the per-competitor row.
+        message = f"{type(e).__name__}: the Facebook pages actor failed"
+        print(f"  [Apify] fetch_facebook_page_info error: {message}")
+        return {"error": message, "followers_count": None, "likes_total": None}
 
 
 def fetch_profile_stats(
