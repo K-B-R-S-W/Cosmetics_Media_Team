@@ -1,13 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
+  enrichHistoryFallbackRows,
   formatHistoryDate,
+  formatHistoryPlatforms,
   mapHistoryPlatforms,
   mapHistoryRow,
   mapHistoryRows,
   stripUuidPrefix,
 } from "../src/lib/historyList.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 test("formatHistoryDate formats a timestamp and never invents one", () => {
   assert.equal(formatHistoryDate(null), "unknown");
@@ -126,4 +133,57 @@ test("mapHistoryRows drops junk rows instead of rendering blanks", () => {
   const rows = mapHistoryRows([null, "x", { id: "r1", must_fix_count: "2" }]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].mustFixCount, 2);
+});
+
+test("the platform label names all four platforms as All platforms", () => {
+  assert.equal(formatHistoryPlatforms(["tiktok", "instagram", "facebook", "youtube"]), "All platforms");
+  assert.equal(formatHistoryPlatforms(["TikTok", "Instagram"]), "TikTok, Instagram");
+  assert.equal(formatHistoryPlatforms([]), "unknown");
+  const mapped = mapHistoryRow({
+    id: "report-6",
+    analysis_jobs: { target_platforms: ["tiktok", "instagram", "facebook", "youtube"] },
+  });
+  assert.deepEqual(mapped.platforms, ["tiktok", "instagram", "facebook", "youtube"]);
+  assert.equal(mapped.platformsLabel, "All platforms");
+});
+
+test("the fallback path attaches the real filename and job platforms by id", () => {
+  const rows = [
+    { id: "report-7", job_id: "job-7", video_id: "video-7", platform: "tiktok" },
+    { id: "report-8", job_id: null, video_id: "video-8", platform: "instagram" },
+  ];
+  const videos = [
+    { id: "video-7", filename: "123e4567-e89b-12d3-a456-426614174000_blur-heavy.mp4" },
+    { id: "video-8", filename: "jade_roller.mp4" },
+  ];
+  const jobs = [
+    {
+      id: "job-7",
+      created_by_email: "media@cosmetics.lk",
+      target_platforms: ["tiktok", "instagram", "facebook", "youtube"],
+    },
+  ];
+
+  const enriched = enrichHistoryFallbackRows(rows, videos, jobs);
+  assert.equal(enriched[0].videos.filename, videos[0].filename);
+  assert.deepEqual(enriched[0].analysis_jobs.target_platforms, jobs[0].target_platforms);
+  assert.equal(enriched[1].analysis_jobs, null);
+
+  const mapped = mapHistoryRow(enriched[0]);
+  assert.equal(mapped.filename, "blur-heavy.mp4");
+  assert.equal(mapped.createdByEmail, "media@cosmetics.lk");
+  assert.equal(mapped.platformsLabel, "All platforms");
+});
+
+test("the history route uses completed_at and makes the fallback visible", () => {
+  const source = fs.readFileSync(
+    path.join(HERE, "..", "src", "app", "api", "analyze", "history", "route.js"),
+    "utf8",
+  );
+  assert.match(source, /analysis_jobs\([^)]*completed_at/);
+  assert.doesNotMatch(source, /analysis_jobs\([^)]*finished_at/);
+  assert.match(source, /degraded: true/);
+  assert.match(source, /degraded: false/);
+  assert.match(source, /enrichHistoryFallbackRows/);
+  assert.match(source, /console\.warn\(/);
 });

@@ -917,7 +917,7 @@ export default function AnalyzerPage() {
                         {job.mustFixCount}
                       </td>
                       <td style={{ padding: "9px 10px" }}>
-                        {job.platforms.length > 0 ? job.platforms.join(", ") : "unknown"}
+                        {job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
                       </td>
                     </tr>
                   ))}
