@@ -4,29 +4,51 @@
     "P5 Part 1 STEP 6. One entry per golden video. expected_issues is EMPTY on purpose: the user fills it in. Nothing here is guessed.",
     "Each expected issue is {\"check_id\": \"hard_clipping\", \"severity\": \"must_fix\", \"note\": \"why\"}; the check id is the id in backend/qc_thresholds.json.",
     "Harness check A11 prints the issues found (title, severity, measured value) for each video; while expected_issues is empty it is INFO, and once you fill it in it also flags extra and missing issues.",
-    "Do not fill this in from the hypotheses (blur heavy -> loudness and sustained soft focus; jade_roller -> resolution; camera movement and full edited -> none): they are unconfirmed.",
-    "KNOWN DETECTION GAP (P5 TEXT Part 2, diagnostic only, no action): jade_roller.mp4 audio is digital silence from 49.952 s to 52.197 s while the video runs to 52.233 s. stream_length_mismatch correctly does not fire (0.036 s difference vs the 0.5 s limit) and silence correctly ignores the segment (it starts 0.719 s after the 3 s outro window closes). A trailing-silence check is NOT added in Part 2."
+    "Do not fill this in from the hypotheses (blur heavy -> loudness and sustained soft focus; jade_roller -> resolution; camera movement and full edited -> none): they are unconfirmed."
   ],
   "videos": [
     {
       "file": "cosmetic lk camera movement video + edits.mp4",
       "expected_issues": [],
-      "notes": ""
+      "notes": "shaky camera movement"
     },
     {
       "file": "blur heavy.mp4",
-      "expected_issues": [],
+      "expected_issues": [
+        {
+          "check_id": "loudness_range",
+          "severity": "recommended",
+          "note": "too quiet/unclear"
+        },
+        {
+          "check_id": "sustained_soft",
+          "severity": "recommended",
+          "note": "whole video soft/blurry"
+        }
+      ],
       "notes": ""
     },
     {
       "file": "jade_roller.mp4",
-      "expected_issues": [],
-      "notes": ""
+      "expected_issues": [
+        {
+          "check_id": "loudness_range",
+          "severity": "recommended",
+          "note": "too loud (-10.6 LUFS), music and TTS clash"
+        },
+        {
+          "check_id": "resolution",
+          "severity": "recommended",
+          "note": "576 px width is visibly blurry/low-res"
+        }
+    
+      ],
+      "notes": "Typos on screen ('Flfwlass' at 00:02, 'Roship' instead of 'Rosehip' at 00:08); explicit/uncensored lyrics in background music; audio cuts off abruptly at 00:50 before video ends."
     },
     {
       "file": "full edited.mp4",
       "expected_issues": [],
-      "notes": ""
+      "notes": "On-screen text typos: missing '%' in 'Glycolic Acid 7 Toning Solution' at 00:33, and '2 Day per week' grammar error at 01:01."
     }
   ]
 }
