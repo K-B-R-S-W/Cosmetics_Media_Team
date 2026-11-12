@@ -133,8 +133,24 @@ async function openReport(page, { reportData, history = [] }) {
     if (route.request().method() === "POST") {
       return route.fulfill(json({
         success: true,
-        baseline: { platform: "tiktok", p25: 1000, p50: 4500, p75: 12000, confidence: 85, ownMatchTier: "Cascade Tier" },
+        baseline: {
+          dataStatus: "ok",
+          platform: "tiktok",
+          p25: 1000,
+          p50: 4500,
+          p75: 12000,
+          confidence: 85,
+          ownMatchTier: "product_category+content_type",
+          competitorMatchTier: "product_category+content_type",
+          ownPoolSize: 0,
+          competitorPoolSize: 20,
+          selectedPoolSize: 20,
+          minSample: 10,
+          smallSample: false,
+          sampleLabel: "Based on 20 real tiktok posts.",
+        },
         scenarios: [],
+        assumptions: [],
       }));
     }
     return route.fulfill(json({ success: true, talentOptions: [], timingWindows: [] }));
