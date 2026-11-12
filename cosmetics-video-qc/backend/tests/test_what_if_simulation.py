@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -213,9 +213,15 @@ def test_fetch_comparable_pools_cascades():
         {"views": 1000}, {"views": 2000}, {"views": 3000},
         {"views": 4000}, {"views": 5000}, {"views": 6000}
     ])
+    own_platform_resp = MagicMock(data=[])
+    comp_empty_1 = MagicMock(data=[])
+    comp_empty_2 = MagicMock(data=[])
     comp_resp = MagicMock(data=[{"views": 5000}, {"views": 8000}, {"views": 12000}])
 
-    mock_builder.execute.side_effect = [tier1_resp, tier2_resp, comp_resp]
+    mock_builder.execute.side_effect = [
+        tier1_resp, tier2_resp, own_platform_resp,
+        comp_empty_1, comp_empty_2, comp_resp,
+    ]
 
     result = fetch_comparable_pools(
         platform="instagram_reels",
@@ -225,19 +231,22 @@ def test_fetch_comparable_pools_cascades():
     )
 
     assert len(result.own_post_views) == 6
-    assert result.own_match_tier == "content_type"
+    # Six real rows are below the shared minimum of 10; no fallback is used.
+    assert result.own_match_tier == "insufficient"
 
 
-def test_top_timing_windows_and_preproduction():
+def test_top_timing_windows_has_no_industry_defaults_with_a_thin_sample():
     mock_supabase = MagicMock()
     mock_table = MagicMock()
     mock_supabase.table.return_value = mock_table
     mock_table.select.return_value = mock_table
     mock_table.eq.return_value = mock_table
-    mock_table.not_.return_value = mock_table
+    mock_table.or_.return_value = mock_table
     mock_table.order.return_value = mock_table
     mock_table.limit.return_value = mock_table
 
+    # Three rows: every bucket is below the 5-post minimum, so there is no
+    # Thursday default window and no industry fallback.
     mock_table.execute.return_value = MagicMock(data=[
         {"posted_at": "2026-09-10T18:30:00Z", "likes": 260, "comments": 10, "shares": 5, "views": 5000},
         {"posted_at": "2026-09-17T18:45:00Z", "likes": 280, "comments": 12, "shares": 8, "views": 6000},
@@ -245,30 +254,114 @@ def test_top_timing_windows_and_preproduction():
     ])
 
     windows = get_top_timing_windows(platform="instagram_reels", content_type="product", top_n=3, db=mock_supabase)
-    assert len(windows) >= 1
-    assert "Thursday 18:00-19:00" in [w["bucket"] for w in windows]
+    assert windows == []
 
-    base_fc, base_pools = create_preproduction_baseline(
-        platform="tiktok",
-        content_type="tutorial",
-        product_category="haircare",
-        presenter_signature=PresenterSignature(cluster_id=None, is_new_presenter=False, confidence_spread_multiplier=1.0),
-        target_datetime=datetime(2026, 9, 18, 19, 0),
-        db=None,
-    )
-    assert base_fc.platform == "tiktok"
-    assert base_fc.p50_views > 0
-    assert len(base_pools.own_post_views) >= 4
 
-    sim_dict = run_preproduction_simulation(
-        platform="tiktok",
-        content_type="tutorial",
-        product_category="haircare",
-        presenter_signature=PresenterSignature(cluster_id=None, is_new_presenter=False, confidence_spread_multiplier=1.0),
-        target_datetime=datetime(2026, 9, 18, 19, 0),
-        db=None,
-    )
-    assert "baseline" in sim_dict
-    assert "scenarios" in sim_dict
-    assert sim_dict["baseline"]["p50"] > 0
-    assert len(sim_dict["scenarios"]) >= 3
+def test_top_timing_windows_uses_a_real_bucket_with_five_posts():
+    mock_supabase = MagicMock()
+    mock_table = MagicMock()
+    mock_supabase.table.return_value = mock_table
+    mock_table.select.return_value = mock_table
+    mock_table.eq.return_value = mock_table
+    mock_table.or_.return_value = mock_table
+    mock_table.order.return_value = mock_table
+    mock_table.limit.return_value = mock_table
+
+    mock_table.execute.side_effect = [
+        MagicMock(data=[
+            {"posted_at": "2026-09-10T18:30:00Z", "likes": 260, "comments": 10, "shares": 5, "views": 5000},
+            {"posted_at": "2026-09-10T18:45:00Z", "likes": 280, "comments": 12, "shares": 8, "views": 6000},
+            {"posted_at": "2026-09-10T18:15:00Z", "likes": 250, "comments": 10, "shares": 4, "views": 5500},
+            {"posted_at": "2026-09-10T18:05:00Z", "likes": 240, "comments": 9, "shares": 3, "views": 5200},
+            {"posted_at": "2026-09-10T18:55:00Z", "likes": 270, "comments": 11, "shares": 6, "views": 5800},
+        ]),
+        MagicMock(data=[]),
+    ]
+
+    windows = get_top_timing_windows(platform="instagram_reels", content_type="product", top_n=3, db=mock_supabase)
+    assert len(windows) == 1
+    assert windows[0]["bucket"] == "Thursday 18:00-19:00"
+    assert windows[0]["sample_size"] == 5
+    assert windows[0]["is_industry_baseline"] is False
+
+
+def _real_pool_db(count: int = 10):
+    rows = [
+        {
+            "id": f"post_{i}",
+            "views": 20000 + i * 2000,
+            "posted_at": f"2026-09-{10 + i:02d}T18:30:00Z",
+            "content_type": "product",
+            "product_category": "haircare",
+        }
+        for i in range(count)
+    ]
+    db = MagicMock()
+    table = MagicMock()
+    db.table.return_value = table
+    table.select.return_value = table
+    table.eq.return_value = table
+    table.or_.return_value = table
+    table.gt.return_value = table
+    table.order.return_value = table
+    table.limit.return_value = table
+    table.execute.return_value = MagicMock(data=rows)
+    return db
+
+
+def test_preproduction_without_real_pool_is_insufficient():
+    with patch("prediction.what_if.fetch_comparable_pools", return_value=ComparablePoolsResult()), \
+         patch("prediction.what_if.get_timing_fit", return_value={"percentile_vs_other_buckets": None, "note": "not enough data"}):
+        base_fc, base_pools = create_preproduction_baseline(
+            platform="tiktok",
+            content_type="tutorial",
+            product_category="haircare",
+            presenter_signature=PresenterSignature(cluster_id=None, is_new_presenter=False, confidence_spread_multiplier=1.0),
+            target_datetime=datetime(2026, 9, 18, 19, 0),
+            db=None,
+        )
+        assert base_fc.status == "insufficient_data"
+        assert base_fc.p50_views is None
+        assert base_fc.confidence_score is None
+        assert "found 0 of 10" in base_fc.reason
+        assert base_pools.own_post_views == []
+
+        sim_dict = run_preproduction_simulation(
+            platform="tiktok",
+            content_type="tutorial",
+            product_category="haircare",
+            presenter_signature=PresenterSignature(cluster_id=None, is_new_presenter=False, confidence_spread_multiplier=1.0),
+            target_datetime=datetime(2026, 9, 18, 19, 0),
+            db=None,
+        )
+        assert sim_dict["baseline"]["status"] == "insufficient_data"
+        assert sim_dict["baseline"]["p50"] is None
+        assert sim_dict["scenarios"] == []
+
+
+def test_preproduction_with_real_pool_scores():
+    db = _real_pool_db(10)
+    with patch("prediction.what_if.get_timing_fit", return_value={"percentile_vs_other_buckets": None, "note": "not enough data"}):
+        base_fc, base_pools = create_preproduction_baseline(
+            platform="tiktok",
+            content_type="product",
+            product_category="haircare",
+            presenter_signature=PresenterSignature(cluster_id="talent_001", is_new_presenter=False, confidence_spread_multiplier=0.8),
+            target_datetime=datetime(2026, 9, 18, 19, 0),
+            db=db,
+        )
+        assert base_fc.status == "ok"
+        assert base_fc.p50_views > 0
+        assert len(base_pools.own_post_views) == 10
+
+        sim_dict = run_preproduction_simulation(
+            platform="tiktok",
+            content_type="product",
+            product_category="haircare",
+            presenter_signature=PresenterSignature(cluster_id="talent_001", is_new_presenter=False, confidence_spread_multiplier=0.8),
+            target_datetime=datetime(2026, 9, 18, 19, 0),
+            db=db,
+        )
+        assert sim_dict["baseline"]["p50"] > 0
+        assert sim_dict["baseline"]["status"] == "ok"
+        assert len(sim_dict["scenarios"]) >= 2

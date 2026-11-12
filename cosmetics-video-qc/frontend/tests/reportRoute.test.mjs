@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   formatSec,
@@ -252,3 +255,21 @@ test("mapQuality tolerates a missing resolution and missing seconds", () => {
   assert.equal(mapped.metrics[0].rating, null);
 });
 
+
+test("the report API preserves insufficient_data and the old fallback tier", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(
+    path.join(here, "..", "src", "app", "api", "analyze", "[jobId]", "report", "route.js"),
+    "utf8",
+  );
+  assert.match(source, /predictionInsufficient/);
+  assert.match(source, /p25: predictionInsufficient \? null : prediction\.p25/);
+  assert.match(source, /p50: predictionInsufficient \? null : prediction\.p50/);
+  assert.match(source, /p75: predictionInsufficient \? null : prediction\.p75/);
+  assert.match(source, /status: prediction\.status \|\| "ok"/);
+  assert.match(source, /reason: prediction\.reason \|\| null/);
+  assert.match(source, /ownMatchTier: prediction\.own_match_tier/);
+  assert.match(source, /competitorMatchTier: prediction\.competitor_match_tier/);
+  assert.match(source, /minSample: Number\(prediction\.min_sample/);
+  assert.match(source, /confidence:\s*\n\s*predictionInsufficient\s*\n\s*\? null/);
+});

@@ -256,7 +256,8 @@ test("no hard-coded fallback pool, floor, or industry timing window remains in t
   assert.doesNotMatch(source, /\[10000, 20000, 35000\]/);
   assert.doesNotMatch(source, /Math\.max\(500/);
   assert.doesNotMatch(source, /adjP25 \+ 1000/);
-  assert.match(source, /WHAT_IF_MIN_SAMPLE = 10/);
+  assert.match(source, /forecast_limits\.json/);
+  assert.match(source, /WHAT_IF_MIN_SAMPLE = Number\(forecastLimits\.min_sample\)/);
 });
 
 test("the API and UI use the real-data statuses, strict format pools, and assumptions group", () => {

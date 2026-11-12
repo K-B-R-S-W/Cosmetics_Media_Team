@@ -45,11 +45,12 @@ def test_orchestrator_prediction_pipeline_cascading_and_persistence():
     mock_table.gt.return_value = mock_table
     mock_table.order.return_value = mock_table
     mock_table.limit.return_value = mock_table
+    mock_table.or_.return_value = mock_table
 
     # Mock Tier 1 returning sufficient own and competitor posts
     own_mock_data = [
         {"id": f"own_{i}", "views": 25000 + i * 1000, "posted_at": f"2026-09-0{i+1}T10:00:00Z", "content_type": "product", "product_category": "skincare"}
-        for i in range(6)
+        for i in range(10)
     ]
     mock_execute = MagicMock()
     mock_execute.data = own_mock_data
@@ -82,7 +83,7 @@ def test_orchestrator_prediction_pipeline_cascading_and_persistence():
     assert len(insert_calls) >= 1
 
 
-def test_tier4_fallback_skips_comparables_insert():
+def test_no_real_pool_returns_insufficient_without_inserting():
     orchestrator = AnalysisOrchestrator()
     ctx = JobContext(
         job_id=str(uuid.uuid4()),
@@ -99,8 +100,9 @@ def test_tier4_fallback_skips_comparables_insert():
     mock_table.gt.return_value = mock_table
     mock_table.order.return_value = mock_table
     mock_table.limit.return_value = mock_table
+    mock_table.or_.return_value = mock_table
 
-    # Mock empty data so all tiers fall back to Tier 4
+    # Empty data: no tier has a real pool, so the old fallback list is gone.
     mock_execute = MagicMock()
     mock_execute.data = []
     mock_table.execute.return_value = mock_execute
@@ -121,9 +123,16 @@ def test_tier4_fallback_skips_comparables_insert():
          patch("agents.prediction.call_gemini", return_value={"narrative": "Moderate performance expected."}):
         res = orchestrator._run_prediction_engine(ctx, artifacts)
 
-    assert res["own_match_tier"] == "fallback_pool"
-    assert res["competitor_match_tier"] == "fallback_pool"
-    assert res["novelty_penalty_pct"] == 10.0
+    assert res["status"] == "insufficient_data"
+    assert res["p25"] is None
+    assert res["p50"] is None
+    assert res["p75"] is None
+    assert res["confidence"] is None
+    assert res["own_match_tier"] == "no_data"
+    assert res["competitor_match_tier"] == "no_data"
+    assert "found 0 of 10" in res["reason"]
+    # No prediction row can be stored because the table columns are NOT NULL.
+    assert not [call for call in mock_table.insert.call_args_list]
 
 
 def test_comparables_capping_to_top_15():

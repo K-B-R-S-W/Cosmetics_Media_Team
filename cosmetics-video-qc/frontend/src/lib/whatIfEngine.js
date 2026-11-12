@@ -10,8 +10,10 @@
  * assumption cards (multiplier only), never as forecast ranges.
  */
 
-export const WHAT_IF_MIN_SAMPLE = 10;
-export const MIN_TIMING_SAMPLE = 5;
+import forecastLimits from "../../../shared/forecast_limits.json" with { type: "json" };
+
+export const WHAT_IF_MIN_SAMPLE = Number(forecastLimits.min_sample);
+export const MIN_TIMING_SAMPLE = Number(forecastLimits.min_timing_sample);
 export const SMALL_SAMPLE_LABEL = "Estimate based on a small sample";
 export const NOT_ENOUGH_DATA_LABEL = "Not enough data";
 export const NO_FORMAT_DATA_LABEL = "No data for this format";
