@@ -51,10 +51,30 @@ export function redirect() {}
 export function notFound() { throw new Error("NEXT_NOT_FOUND"); }`,
   ],
   [
+    "next/server",
+    `function jsonResponse(body, init = {}) {
+  const headers = new Headers(init.headers || {});
+  if (!headers.has("content-type")) headers.set("content-type", "application/json");
+  return new Response(JSON.stringify(body), { status: init.status ?? 200, headers });
+}
+export class NextRequest extends Request {}
+export class NextResponse extends Response {
+  static json(body, init) { return jsonResponse(body, init); }
+  static redirect(url, status = 307) { return new Response(null, { status, headers: { location: String(url) } }); }
+  static next(init = {}) { return new Response(null, { status: 200, ...init }); }
+}
+NextResponse.json = (body, init) => jsonResponse(body, init);`,
+  ],
+  [
     "@/lib/supabaseBrowser",
     `export function getBrowserSupabase() { return globalThis.__testSupabase || null; }
 export function createBrowserSupabase() { return getBrowserSupabase(); }
 export default { getBrowserSupabase, createBrowserSupabase };`,
+  ],
+  [
+    "@/lib/supabaseAuthServer",
+    `export async function getCurrentUser() { return globalThis.__testCurrentUser || null; }
+export function getAuthSupabase() { return globalThis.__testAuthSupabase || null; }`,
   ],
   ["css-module", "export default {};"],
 ]);
