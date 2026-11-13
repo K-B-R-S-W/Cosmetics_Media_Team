@@ -506,14 +506,14 @@ export default function CompetitorIntelligencePage() {
     setScheduleOpen(true);
   };
 
-  const saveSchedule = async ({ enabled, weekday, scanOrganic, scanAds, days }) => {
+  const saveSchedule = async ({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days }) => {
     setScheduleBusy(true);
     setScheduleError(null);
     try {
       const response = await fetch("/api/competitors/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, weekday, scanOrganic, scanAds, days }),
+        body: JSON.stringify({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save the schedule");

@@ -23,6 +23,7 @@ DEFAULT_DAYS = 7
 SRI_LANKA_OFFSET = timedelta(hours=5, minutes=30)
 ORGANIC_RUN_TYPE = "competitor_posts"
 ADS_RUN_TYPE = "competitor_ads"
+PROFILES_RUN_TYPE = "competitor_profiles"
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class Schedule:
     scan_organic: bool
     scan_ads: bool
     days: int
+    scan_profiles: bool = False
 
 
 def _parse_days(value: object) -> int:
@@ -81,6 +83,7 @@ def _schedule_from_value(value: dict) -> Schedule | None:
         weekday=weekday,
         scan_organic=_bool_or_default(value.get("scan_organic"), True),
         scan_ads=_bool_or_default(value.get("scan_ads"), False),
+        scan_profiles=_bool_or_default(value.get("scan_profiles"), False),
         days=_parse_days(value.get("days")),
     )
 
@@ -153,6 +156,7 @@ def decision_for(schedule: Schedule, raw_value: dict, now: datetime) -> dict | N
             "include_posts": bool(organic_due),
             "mark_organic": bool(organic_due),
             "mark_ads": True,
+            "mark_profiles": False,
             "days": schedule.days,
         }
     return {
@@ -160,12 +164,35 @@ def decision_for(schedule: Schedule, raw_value: dict, now: datetime) -> dict | N
         "include_posts": True,
         "mark_organic": True,
         "mark_ads": False,
+        "mark_profiles": False,
         "days": schedule.days,
     }
 
 
 def is_due(schedule: Schedule, raw_value: dict, now: datetime) -> bool:
     return decision_for(schedule, raw_value, now) is not None
+
+
+def profile_decision_for(schedule: Schedule, raw_value: dict, now: datetime) -> dict | None:
+    """The profiles-only run this daily check should enqueue, or None.
+
+    It is independent of the organic/ads decision, so one tick may enqueue both.
+    """
+    if not schedule.enabled or not schedule.scan_profiles:
+        return None
+    today_key, today_weekday = sri_lanka_day(now)
+    if today_weekday != schedule.weekday:
+        return None
+    if not _slot_is_due(raw_value.get("last_profiles_enqueued_at"), today_key):
+        return None
+    return {
+        "run_type": PROFILES_RUN_TYPE,
+        "include_posts": False,
+        "mark_organic": False,
+        "mark_ads": False,
+        "mark_profiles": True,
+        "days": schedule.days,
+    }
 
 
 def _active_run_exists(db, run_types: set[str]) -> bool:
@@ -184,30 +211,8 @@ def _active_run_exists(db, run_types: set[str]) -> bool:
     return any(str(row.get("run_type") or "") in run_types for row in rows)
 
 
-def tick(db=None, now: datetime | None = None) -> int:
-    """Enqueue at most one run. Returns 1 when a row was inserted."""
-    if db is None:
-        from db.client import get_db
-
-        db = get_db()
-    now = _as_utc(now or datetime.now(timezone.utc))
-    loaded = read_schedule(db)
-    if loaded is None:
-        return 0
-    schedule, raw_value = loaded
-    decision = decision_for(schedule, raw_value, now)
-    if decision is None:
-        return 0
-
-    run_types = {decision["run_type"]}
-    if decision["include_posts"]:
-        run_types.add(ORGANIC_RUN_TYPE)
-    if _active_run_exists(db, run_types):
-        logger.info("Skipped scheduled competitor run: the same work is already queued/running")
-        return 0
-
+def _enqueue_decision(db, decision: dict, now_iso: str) -> str | None:
     run_id = str(uuid.uuid4())
-    now_iso = now.isoformat()
     try:
         db.table("scraper_runs").insert({
             "id": run_id,
@@ -225,6 +230,50 @@ def tick(db=None, now: datetime | None = None) -> int:
         }).execute()
     except Exception as exc:
         logger.error("Could not enqueue the scheduled competitor run: %s", exc)
+        return None
+    return run_id
+
+
+def tick(db=None, now: datetime | None = None) -> int:
+    """Enqueue the due organic/ads and profiles runs. Returns the number inserted."""
+    if db is None:
+        from db.client import get_db
+
+        db = get_db()
+    now = _as_utc(now or datetime.now(timezone.utc))
+    loaded = read_schedule(db)
+    if loaded is None:
+        return 0
+    schedule, raw_value = loaded
+    decisions = [
+        decision_for(schedule, raw_value, now),
+        profile_decision_for(schedule, raw_value, now),
+    ]
+    now_iso = now.isoformat()
+    inserted: list[dict] = []
+    for decision in decisions:
+        if decision is None:
+            continue
+        run_types = {decision["run_type"]}
+        if decision["include_posts"]:
+            run_types.add(ORGANIC_RUN_TYPE)
+        if _active_run_exists(db, run_types):
+            logger.info(
+                "Skipped scheduled %s run: the same work is already queued/running",
+                decision["run_type"],
+            )
+            continue
+        run_id = _enqueue_decision(db, decision, now_iso)
+        if run_id:
+            inserted.append(decision)
+            logger.info(
+                "Enqueued scheduled competitor run %s (type=%s, days=%d)",
+                run_id,
+                decision["run_type"],
+                decision["days"],
+            )
+
+    if not inserted:
         return 0
 
     updated = dict(raw_value)
@@ -233,12 +282,16 @@ def tick(db=None, now: datetime | None = None) -> int:
         "weekday": schedule.weekday,
         "scan_organic": schedule.scan_organic,
         "scan_ads": schedule.scan_ads,
+        "scan_profiles": schedule.scan_profiles,
         "days": schedule.days,
     })
-    if decision["mark_organic"]:
-        updated["last_enqueued_at"] = now_iso
-    if decision["mark_ads"]:
-        updated["last_ads_enqueued_at"] = now_iso
+    for decision in inserted:
+        if decision["mark_organic"]:
+            updated["last_enqueued_at"] = now_iso
+        if decision["mark_ads"]:
+            updated["last_ads_enqueued_at"] = now_iso
+        if decision["mark_profiles"]:
+            updated["last_profiles_enqueued_at"] = now_iso
     try:
         db.table("settings").upsert({
             "key": SETTINGS_KEY,
@@ -247,14 +300,8 @@ def tick(db=None, now: datetime | None = None) -> int:
             "updated_at": now_iso,
         }, on_conflict="key").execute()
     except Exception as exc:
-        logger.warning("Run %s enqueued but the last enqueue time could not be saved: %s", run_id, exc)
-    logger.info(
-        "Enqueued scheduled competitor run %s (type=%s, days=%d)",
-        run_id,
-        decision["run_type"],
-        decision["days"],
-    )
-    return 1
+        logger.warning("Runs were enqueued but the last enqueue times could not be saved: %s", exc)
+    return len(inserted)
 
 
 def main() -> int:

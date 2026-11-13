@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_SCHEDULE_VALUE,
+  buildDueProfileRun,
   buildDueRun,
   isCronAuthorized,
   normalizeScheduleValue,
@@ -17,6 +18,9 @@ import {
 } from "../src/lib/competitorSchedule.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SHARED_CASES = JSON.parse(
+  fs.readFileSync(path.join(HERE, "..", "..", "shared", "schedule_due_cases.json"), "utf8"),
+);
 const NOW = Date.parse("2026-11-15T03:00:00Z");       // Sunday 08:30 Sri Lanka
 const NEXT_SUNDAY = Date.parse("2026-11-22T03:00:00Z");
 const TUESDAY = Date.parse("2026-11-17T03:00:00Z");
@@ -28,9 +32,11 @@ function saved(overrides = {}) {
     weekday: 0,
     scan_organic: true,
     scan_ads: false,
+    scan_profiles: false,
     days: 7,
     last_enqueued_at: null,
     last_ads_enqueued_at: null,
+    last_profiles_enqueued_at: null,
     ...overrides,
   };
 }
@@ -122,6 +128,60 @@ test("ads due after organic already ran does not rescan posts", () => {
   assert.equal(due.markAds, true);
 });
 
+test("the shared due-check fixture covers scan_profiles in JavaScript", () => {
+  for (const entry of SHARED_CASES) {
+    const decision = buildDueProfileRun(entry.value, Date.parse(entry.now));
+    assert.equal(Boolean(decision), entry.profiles_due, entry.name);
+  }
+});
+
+test("profiles due enqueues competitor_profiles and marks only its slot", () => {
+  const value = saved({ scan_profiles: true });
+  const due = buildDueProfileRun(value, NOW);
+  assert.equal(due.runType, "competitor_profiles");
+  assert.equal(due.markProfiles, true);
+  assert.equal(due.markOrganic, false);
+  assert.equal(due.markAds, false);
+  const after = scheduleValueAfterRun(value, due, NOW);
+  assert.equal(after.last_profiles_enqueued_at, new Date(NOW).toISOString());
+  assert.equal(after.last_enqueued_at, null);
+  assert.equal(buildDueProfileRun(after, NOW), null);
+  assert.equal(buildDueProfileRun(after, NEXT_SUNDAY).runType, "competitor_profiles");
+});
+
+test("profiles and organic can both be due on the same tick", () => {
+  const value = saved({ scan_profiles: true, scan_organic: true });
+  assert.equal(buildDueRun(value, NOW).runType, "competitor_posts");
+  assert.equal(buildDueProfileRun(value, NOW).runType, "competitor_profiles");
+});
+
+test("saving while enabled stamps the profiles slot too", () => {
+  const value = scheduleValueAfterSave({
+    enabled: true,
+    weekday: 0,
+    scanProfiles: true,
+    now: NOW,
+  });
+  assert.equal(value.scan_profiles, true);
+  assert.equal(value.last_profiles_enqueued_at, new Date(NOW).toISOString());
+  assert.equal(buildDueProfileRun(value, NOW), null);
+});
+
+test("disabled or unchecked profiles never enqueue", () => {
+  assert.equal(buildDueProfileRun(saved({ enabled: false, scan_profiles: true }), NOW), null);
+  assert.equal(buildDueProfileRun(saved({ scan_profiles: false }), NOW), null);
+});
+
+test("the status copy exposes the new profiles fields", () => {
+  const status = scheduleStatus(saved({
+    scan_profiles: true,
+    last_profiles_enqueued_at: new Date(NOW).toISOString(),
+  }));
+  assert.equal(status.scanProfiles, true);
+  assert.equal(status.lastProfilesEnqueuedAt, new Date(NOW).toISOString());
+  assert.match(status.lastQueuedText, /^Last queued:/);
+});
+
 test("the status copy names the next weekday and last queue time", () => {
   const value = saved({ last_enqueued_at: new Date(NOW).toISOString() });
   const status = scheduleStatus(value);
@@ -151,6 +211,7 @@ test("the defaults match the product contract", () => {
   assert.equal(DEFAULT_SCHEDULE_VALUE.enabled, false);
   assert.equal(DEFAULT_SCHEDULE_VALUE.scan_organic, true);
   assert.equal(DEFAULT_SCHEDULE_VALUE.scan_ads, false);
+  assert.equal(DEFAULT_SCHEDULE_VALUE.scan_profiles, false);
   assert.equal(DEFAULT_SCHEDULE_VALUE.days, 7);
 });
 
@@ -187,8 +248,15 @@ test("the cron route and the backend tick have no weekday/hour env fallback", ()
   );
   assert.match(route, /CRON_SECRET/);
   assert.match(route, /isCronAuthorized/);
-  assert.match(route, /\.in\("status", \["queued", "running"\]\)/);
+  assert.match(route, /enqueueDueRuns/);
   assert.doesNotMatch(route, /COMPETITOR_SCHEDULE_WEEKDAY|COMPETITOR_SCHEDULE_HOUR/);
+  const cron = fs.readFileSync(
+    path.join(HERE, "..", "src", "lib", "competitorCron.js"),
+    "utf8",
+  );
+  assert.match(cron, /queued/);
+  assert.match(cron, /running/);
+  assert.match(cron, /buildDueProfileRun/);  assert.doesNotMatch(cron, /COMPETITOR_SCHEDULE_WEEKDAY|COMPETITOR_SCHEDULE_HOUR/);
   const tick = fs.readFileSync(
     path.join(HERE, "..", "..", "backend", "competitors", "schedule_tick.py"),
     "utf8",

@@ -1,22 +1,19 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import {
-  buildDueRun,
-  isCronAuthorized,
-  SCHEDULE_RUN_TYPES,
-  scheduleValueAfterRun,
-} from "@/lib/competitorSchedule";
-import { readCompetitorSchedule, writeCompetitorSchedule } from "@/lib/competitorScheduleServer";
+import { isCronAuthorized } from "@/lib/competitorSchedule";
+import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
+import { enqueueDueRuns } from "@/lib/competitorCron";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * V5 H1 — the single daily Vercel cron entry.
+ * V5 H4 — the single daily Vercel cron entry.
  *
  * Authentication is only `Authorization: Bearer $CRON_SECRET`; Vercel adds that
- * header automatically. No session, no query token and no environment fallback.
+ * header automatically. Organic/ads and profiles are independent slots, so one tick
+ * can enqueue both; each is skipped if a matching run is already queued/running.
  */
 export async function GET(request) {
   const secret = process.env.CRON_SECRET;
@@ -32,71 +29,40 @@ export async function GET(request) {
     }
 
     const now = Date.now();
-    const decision = buildDueRun(loaded.value, now);
-    if (!decision) {
-      return NextResponse.json({ success: true, enqueued: 0, reason: "not_due" });
-    }
+    let wakeResult = null;
+    const result = await enqueueDueRuns({
+      supabase,
+      value: loaded.value,
+      now,
+      wake: async ({ runId }) => {
+        wakeResult = await wakeWorkerSafely({ source: "competitor-schedule", runId });
+      },
+    });
 
-    const runTypes = [decision.runType];
-    if (decision.includePosts) runTypes.push(SCHEDULE_RUN_TYPES.organic);
-    const { data: activeRuns, error: activeError } = await supabase
-      .from("scraper_runs")
-      .select("id,run_type,status")
-      .in("status", ["queued", "running"])
-      .in("run_type", runTypes);
-    if (activeError) {
-      return NextResponse.json({ error: activeError.message }, { status: 500 });
-    }
-    if ((activeRuns || []).length > 0) {
+    if (!result.enqueued) {
       return NextResponse.json({
         success: true,
         enqueued: 0,
-        reason: "already_running",
-        activeRunId: activeRuns[0].id,
-        activeRunType: activeRuns[0].run_type,
+        reason: result.reason,
+        skipped: result.skipped,
+        activeRunId: result.skipped[0]?.runId || null,
+        activeRunType: result.skipped[0]?.runType || null,
       });
     }
 
-    const runId = crypto.randomUUID();
-    const nowIso = new Date(now).toISOString();
-    const { error: insertError } = await supabase.from("scraper_runs").insert({
-      id: runId,
-      platform: "all",
-      run_type: decision.runType,
-      source: "schedule_cron",
-      posts_added: 0,
-      status: "queued",
-      started_at: nowIso,
-      details: {
-        days: decision.days,
-        trigger: "schedule_cron",
-        include_posts: decision.includePosts,
-      },
-    });
-    if (insertError) {
-      return NextResponse.json({ error: insertError.message }, { status: 500 });
-    }
-
-    const updated = scheduleValueAfterRun(loaded.value, decision, now);
-    try {
-      await writeCompetitorSchedule(supabase, updated, now);
-    } catch (scheduleError) {
-      // The queued row is the important side-effect; a failed timestamp write must
-      // not hide it. The next check will try again (and may be skipped as active).
-      console.warn(`competitor schedule timestamp write failed: ${scheduleError.message}`);
-    }
-
-    const wake = await wakeWorkerSafely({ source: "competitor-schedule", runId });
+    const first = result.runs[0];
     return NextResponse.json({
       success: true,
-      enqueued: 1,
-      runId,
-      runType: decision.runType,
-      includePosts: decision.includePosts,
+      enqueued: result.enqueued,
+      runs: result.runs,
+      runId: first.runId,
+      runType: first.runType,
+      includePosts: first.includePosts,
+      skipped: result.skipped,
       wake: {
-        started: Boolean(wake.started),
-        provider: wake.provider || null,
-        reason: wake.reason || null,
+        started: Boolean(wakeResult?.started),
+        provider: wakeResult?.provider || null,
+        reason: wakeResult?.reason || null,
       },
     });
   } catch (err) {

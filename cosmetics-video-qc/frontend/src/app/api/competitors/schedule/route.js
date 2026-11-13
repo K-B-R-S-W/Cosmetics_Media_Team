@@ -42,6 +42,7 @@ export async function POST(request) {
       weekday,
       scanOrganic: body.scanOrganic !== false,
       scanAds: body.scanAds === true,
+      scanProfiles: body.scanProfiles === true,
       days: body.days,
       now: Date.now(),
     });
