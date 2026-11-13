@@ -4,6 +4,10 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { signInErrorMessage } from "@/lib/loginErrors";
+import {
+  LOGIN_NAVIGATION_TIMEOUT_MESSAGE,
+  LOGIN_NAVIGATION_TIMEOUT_MS,
+} from "@/lib/loginNavigation";
 import { safeNextPath } from "@/lib/supabaseAuthMiddleware";
 
 const overlay = {
@@ -65,6 +69,19 @@ function LoginForm() {
   useEffect(() => {
     emailRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    // The redirect normally unmounts this page before the timer fires. If it
+    // has not navigated after 15 seconds, let the user retry instead of
+    // leaving a permanently disabled button.
+    const timer = setTimeout(() => {
+      setError(LOGIN_NAVIGATION_TIMEOUT_MESSAGE);
+      setLoading(false);
+      submittingRef.current = false;
+    }, LOGIN_NAVIGATION_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   async function handleSubmit(event) {
     event.preventDefault();

@@ -4,6 +4,7 @@ import { launchBackend } from "@/lib/backendLauncher";
 import { onDemandWakeProvider, onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { normalizeScrapeDays } from "@/lib/scrapeWindow";
 import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
+import { createSupabaseWakeAttemptStore } from "@/lib/wakeAttemptStore";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import { readBackendEnv } from "@/lib/backendEnv";
@@ -290,6 +291,7 @@ export async function GET(request) {
       queuedAt: scanRow?.started_at,
       source: "competitors-stale",
       id: scanRow?.id,
+      attemptStore: createSupabaseWakeAttemptStore(supabase),
       isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
     });
 

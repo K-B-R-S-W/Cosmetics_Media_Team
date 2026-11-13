@@ -132,9 +132,13 @@ export default function SystemStatusBadge() {
           <>
             <div>Worker: {health.worker}</div>
             <div>Heartbeat: {health.heartbeatFreshness}</div>
-            <div>
-              Status: <span style={{ color: "#ef4444", fontWeight: "700" }}>{health.reason}</span>
-            </div>
+            {health.message ? (
+              <div>{health.message}</div>
+            ) : (
+              <div>
+                Status: <span style={{ color: "#ef4444", fontWeight: "700" }}>{health.reason}</span>
+              </div>
+            )}
           </>
         )}
       </div>

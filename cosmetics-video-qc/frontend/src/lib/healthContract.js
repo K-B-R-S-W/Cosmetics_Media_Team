@@ -1,3 +1,5 @@
+import { WAKE_LIMIT_MESSAGE } from "./wakeAttemptStore.js";
+
 export const HEALTH_CONTRACT_VERSION = 1;
 export const HEARTBEAT_STALE_MS = 120_000;
 export const STALE_QUEUE_PROBLEM_SEC = 180;
@@ -64,7 +66,7 @@ function normalizeQueue(queue) {
   };
 }
 
-function attachOnDemand(result, onDemandWorker, queue, now) {
+function attachOnDemand(result, onDemandWorker, queue, now, wakeLimitReached = false) {
   if (!onDemandWorker) return result;
   const q = normalizeQueue(queue);
   const age = q.oldestQueuedAt
@@ -75,6 +77,7 @@ function attachOnDemand(result, onDemandWorker, queue, now) {
   const queued = q.analysisQueued + q.scraperQueued > 0;
   const activeJob = q.analysisRunning > 0;
   const scanRunning = q.scraperRunning > 0;
+  const wakeLimitHit = Boolean(wakeLimitReached && queued && !fresh && !activeJob && !scanRunning);
 
   let displayState;
   if (!queue) {
@@ -82,6 +85,8 @@ function attachOnDemand(result, onDemandWorker, queue, now) {
   } else if (activeJob && !fresh) {
     displayState = "problem";
   } else if (queued && !fresh && age > STALE_QUEUE_PROBLEM_SEC) {
+    displayState = "problem";
+  } else if (wakeLimitHit) {
     displayState = "problem";
   } else if (queued && !fresh) {
     displayState = "starting";
@@ -104,6 +109,7 @@ function attachOnDemand(result, onDemandWorker, queue, now) {
       onDemandWorker: true,
       queue: { ...q, queuedAgeSec: age },
       displayState,
+      ...(wakeLimitHit ? { wakeLimitReached: true, message: WAKE_LIMIT_MESSAGE } : {}),
     },
   };
 }
@@ -115,11 +121,13 @@ export function buildHealthResponse({
   now = Date.now(),
   onDemandWorker = false,
   queue = null,
+  wakeLimitReached = false,
 }) {
   return attachOnDemand(
     baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }),
     onDemandWorker,
     queue,
     now,
+    wakeLimitReached,
   );
 }

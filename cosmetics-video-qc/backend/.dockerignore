@@ -1,0 +1,26 @@
+# Build context is backend/ (see docs/fly-worker-image.md).
+# Secrets are injected at runtime with `fly secrets set`; they are never copied
+# into this image and never live in fly.worker.toml.
+.env
+.env.*
+!.env.example
+*.env.example
+
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+data/
+downloads/
+eval/ground_truth/
+docs/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+_*.out
+_*.err

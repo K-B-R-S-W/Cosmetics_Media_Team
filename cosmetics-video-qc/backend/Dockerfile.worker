@@ -1,0 +1,60 @@
+# On-demand analysis worker image (Fly Machine, no HTTP service).
+#
+# Build context: backend/  (see docs/fly-worker-image.md)
+# Runtime:       python -m worker.runner
+#
+# Secrets are NEVER baked into this image. They are supplied at runtime by
+# `fly secrets set` (names only in the docs) and are not present as ARG/ENV
+# here. The only ENV values below are non-secret paths and Python settings.
+
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    TF_CPP_MIN_LOG_LEVEL=2 \
+    TFHUB_CACHE_DIR=/opt/tfhub_modules \
+    WORKER_DATA_DIR=/data \
+    FRAMES_DIR=/data/frames
+
+# ffmpeg/ffprobe for audio and keyframes; libGL/libglib for OpenCV;
+# libgomp for TensorFlow; libsndfile for audio decoding.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        ffmpeg \
+        libgl1 \
+        libglib2.0-0 \
+        libgomp1 \
+        libsm6 \
+        libsndfile1 \
+        libxext6 \
+        libxrender1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 10001 worker \
+    && useradd --uid 10001 --gid worker --create-home --shell /usr/sbin/nologin worker \
+    && mkdir -p /app /data/downloads /data/frames /opt/tfhub_modules \
+    && chown -R worker:worker /app /data /opt/tfhub_modules
+
+WORKDIR /app
+
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
+
+# Bake the only local model the worker loads lazily (music/detector.py: YAMNet).
+# TFHUB_CACHE_DIR is set above, so a cold start reuses this cache and makes no
+# model download. OCR and speech transcription are Gemini API calls, not local
+# models.
+USER worker
+RUN python - <<'PY'
+import tensorflow_hub as hub
+hub.load("https://tfhub.dev/google/yamnet/1")
+PY
+
+COPY --chown=worker:worker . /app
+
+USER worker
+
+CMD ["python", "-m", "worker.runner"]
