@@ -19,6 +19,11 @@ test("R2-4 the settings toast keeps the generic error and request id", async ({ 
     body: "{}",
   }));
   await installApiMocks(page);
+  await page.route("**/api/settings/competitors", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ competitors: [] }),
+  }));
   await page.route("**/api/settings", (route) => {
     if (route.request().method() === "POST") {
       return route.fulfill({
@@ -30,7 +35,16 @@ test("R2-4 the settings toast keeps the generic error and request id", async ({ 
         }),
       });
     }
-    return route.fallback();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        brand: { prohibitedClaims: "", mandatoryCta: "", transformationDisclaimer: "" },
+        platforms: { hookWindowSec: 3, minSceneChanges: 2, targetLufs: "-14.0 LUFS", voiceMusicHeadroom: "+5.0 dB" },
+        cost: { dailySpendCap: 5, monthlyBudgetCeiling: 50, primaryVisionModel: "gemini-3.1-pro-preview" },
+        modelRouting: {},
+      }),
+    });
   });
 
   await page.goto("/settings");

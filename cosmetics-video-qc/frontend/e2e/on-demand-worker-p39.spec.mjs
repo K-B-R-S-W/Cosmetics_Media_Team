@@ -39,7 +39,14 @@ async function installAnalyzerMocks(page, onDemandWorker) {
   })));
   await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
   await page.route(/\/api\/settings\/qc-ai-findings(\?.*)?$/, (route) => route.fulfill(json({ state: "off" })));
-  await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill(json({ status: "ok", checks: {} })));
+  await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json({
+    status: "ok",
+    worker: "online",
+    heartbeatFreshness: "fresh",
+    workerKind: "fly",
+    busy: false,
+    checks: {},
+  })));
 }
 
 test("the scrape dialog opens on 7 days, sends the chosen window and cancels silently", async ({ page }) => {
@@ -150,7 +157,14 @@ test("an upload still succeeds when the wake hook fails", async ({ page }) => {
   })));
   await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
   await page.route(/\/api\/settings\/qc-ai-findings(\?.*)?$/, (route) => route.fulfill(json({ state: "off" })));
-  await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill(json({ status: "ok", checks: {} })));
+  await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json({
+    status: "ok",
+    worker: "online",
+    heartbeatFreshness: "fresh",
+    workerKind: "fly",
+    busy: false,
+    checks: {},
+  })));
   await page.route(/\/api\/analyze$/, (route) => route.fulfill(json({
     jobId: "job-upload",
     videoId: "video-1",

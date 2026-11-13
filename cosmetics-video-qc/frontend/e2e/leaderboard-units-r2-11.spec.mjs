@@ -50,6 +50,12 @@ function fixture() {
 
 test("R2-11 the All row is honest about the YouTube audience gap", async ({ page }) => {
   const leaderboard = fixture();
+  // Nothing in this spec may reach the real API/Supabase.
+  await page.route("**/api/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: "{}",
+  }));
   await installApiMocks(page);
   await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill({
     status: 200,

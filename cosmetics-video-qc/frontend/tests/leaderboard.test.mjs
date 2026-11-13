@@ -12,6 +12,7 @@ import {
   leaderboardTableMinWidth,
   leaderboardVisibleRows,
   leaderboardMetricLabel,
+  leaderboardColumnLabel,
   platformCountLabel,
   LEADERBOARD_VISIBLE_ROWS,
   mean,
@@ -517,6 +518,10 @@ test("R2-11 follower labels switch to subscribers on the YouTube chip", () => {
   assert.equal(leaderboardMetricLabel("followerGrowth", "instagram"), "Follower growth");
   assert.equal(leaderboardMetricLabel("followers", "all"), "Audience (followers + subscribers)");
   assert.equal(leaderboardMetricLabel("followerGrowth", "all"), "Audience growth");
+  assert.equal(leaderboardColumnLabel("followers", "youtube"), "Subscribers");
+  assert.equal(leaderboardColumnLabel("followers", "all"), "Audience");
+  assert.equal(leaderboardColumnLabel("followers", "tiktok"), "Followers");
+  assert.equal(leaderboardColumnLabel("followerGrowth", "youtube"), "Growth");
 });
 
 test("R2-11 a missing platform is reported, not counted as zero audience", () => {
