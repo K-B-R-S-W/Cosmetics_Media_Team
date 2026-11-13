@@ -315,6 +315,11 @@ export async function GET(request) {
         results: scanResultsOf(scanRow),
         postsAdded: Number(scanRow?.posts_added) || 0,
         costUsd: Number.isFinite(Number(scanDetails.cost_usd)) ? Number(scanDetails.cost_usd) : null,
+        stoppedReason: scanDetails.stopped_reason || null,
+        cancelled: scanDetails.cancelled === true,
+        skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
+          ? Number(scanDetails.skipped_targets)
+          : null,
         cancelled: Boolean(scanDetails.cancelled),
         cancelRequested: Boolean(scanDetails.cancel_requested),
         stoppedReason: scanDetails.stopped_reason || null,
