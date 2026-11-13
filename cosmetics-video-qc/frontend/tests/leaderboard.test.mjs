@@ -459,3 +459,43 @@ test("P16 n posts is reported and a small sample is flagged", () => {
   assert.equal(windowed.n, 1);
   assert.equal(windowed.lowSample, true);
 });
+
+// ------------------------------------------------------------------- B2/B3/B4 ---
+
+test("B2 aggregate growth sums per-platform growth, not the follower totals", () => {
+  const [row] = aggregateByAccount([
+    {
+      account: "Janet", platform: "instagram", followers: 50000, followersPrevious: null,
+      followerGrowth: null, postsForAggregate: [],
+    },
+    {
+      account: "Janet", platform: "tiktok", followers: 1200, followersPrevious: 1000,
+      followerGrowth: 200, postsForAggregate: [],
+    },
+  ]);
+  assert.equal(row.followers, 51200);
+  assert.equal(row.followerGrowth, 200, "one snapshot is not 50,000 of growth");
+});
+
+test("B3 signed follower growth ranks gainers, flat, losers, then unknown", () => {
+  const rows = [
+    { account: "Loss", platform: "all", followerGrowth: -1200 },
+    { account: "Flat", platform: "all", followerGrowth: 0 },
+    { account: "Gain", platform: "all", followerGrowth: 500 },
+    { account: "Unknown", platform: "all", followerGrowth: null },
+  ];
+  assert.deepEqual(
+    rankRows(rows, "followerGrowth").map((row) => [row.account, row.rank, row.rankValue]),
+    [["Gain", 1, 500], ["Flat", 2, 0], ["Loss", 3, -1200], ["Unknown", null, null]],
+  );
+  assert.equal(formatCompact(-1200), "-1.2K");
+  assert.equal(formatCompact(-1_200_000), "-1.2M");
+});
+
+test("B4 engagement per view only counts posts with a known view count", () => {
+  const summary = summariseGroup([
+    { competitor_name: "a", platform: "tiktok", posted_at: daysAgo(1), views: 1000, likes: 10 },
+    { competitor_name: "a", platform: "tiktok", posted_at: daysAgo(1), views: null, likes: 5000 },
+  ], { now: NOW });
+  assert.equal(summary.engagementPerView, 0.01);
+});

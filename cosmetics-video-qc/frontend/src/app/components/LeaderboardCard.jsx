@@ -459,7 +459,7 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, statsWindow, o
 
 export default function LeaderboardCard({ leaderboard, asOf }) {
   const rows = leaderboard?.rows || [];
-  const [metric, setMetric] = useState(leaderboard?.requestedMetric || leaderboard?.metric || "followers");
+  const [metric, setMetric] = useState(leaderboard?.metric || "followers");
   const [platform, setPlatform] = useState("all");
   const [statsWindow, setStatsWindow] = useState("all");
   const [expanded, setExpanded] = useState(null);

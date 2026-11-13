@@ -47,6 +47,20 @@ export function knownCount(value) {
   return number;
 }
 
+/** A signed number (follower growth), or null. Negatives are real values. */
+export function finiteNumber(value) {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Metrics where a negative value is meaningful and must be ranked, not hidden. */
+const SIGNED_METRICS = new Set(["followerGrowth"]);
+
+function metricValueFor(row, metric) {
+  return SIGNED_METRICS.has(metric) ? finiteNumber(row?.[metric]) : knownCount(row?.[metric]);
+}
+
 function knownList(values) {
   return (values || []).map(knownCount).filter((value) => value !== null);
 }
@@ -109,8 +123,21 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
     ? (likes.reduce((t, v) => t + v, 0) + comments.reduce((t, v) => t + v, 0) + shares.reduce((t, v) => t + v, 0))
     : null;
 
-  // Per view: the ratio of the sums, so a post without views does not skew it.
-  const engagementPerView = totalViews && totalEngagement !== null ? totalEngagement / totalViews : null;
+  // Per view: numerator and denominator must cover the same posts. A post whose
+  // views are unknown contributes neither views nor engagement, otherwise a
+  // 5,000-like post with no view count would inflate the ratio.
+  const postsWithViews = statsPosts.filter((post) => knownCount(post.views) !== null);
+  const engagementWithViews = postsWithViews.reduce((total, post) => (
+    total
+    + (knownCount(post.likes) ?? 0)
+    + (knownCount(post.comments) ?? 0)
+    + (knownCount(post.shares) ?? 0)
+  ), 0);
+  const hasEngagementWithViews = postsWithViews.some((post) =>
+    [post.likes, post.comments, post.shares].some((value) => knownCount(value) !== null));
+  const engagementPerView = totalViews && hasEngagementWithViews
+    ? engagementWithViews / totalViews
+    : null;
   const followerCount = knownCount(followers);
   const engagementPerFollower = followerCount && totalEngagement !== null ? totalEngagement / followerCount : null;
 
@@ -221,7 +248,7 @@ export function followerLookup(snapshots = []) {
  * @param {Array} snapshots    competitor_profile_snapshots rows with competitor_id
  * @param {object} options     { metric, platform, now }
  */
-export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now(), includeAll = false } = {}) {
+export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now() } = {}) {
   const ownByName = new Map();
   const idToName = new Map();
   const snapshotsByCompetitor = new Map();
@@ -348,7 +375,7 @@ export function aggregateByAccount(platformRows = [], { now = Date.now() } = {})
       platforms,
       followers,
       followersPrevious,
-      followerGrowth: followers !== null && followersPrevious !== null ? followers - followersPrevious : sumKnown(list.map((row) => row.followerGrowth)),
+      followerGrowth: sumKnown(list.map((row) => row.followerGrowth)),
       reels: list.reduce((total, row) => total + (row.reels || 0), 0),
       reels30d: list.reduce((total, row) => total + (row.reels30d || 0), 0),
       reelsTotal: list.reduce((total, row) => total + (row.reelsTotal || 0), 0),
@@ -454,7 +481,7 @@ export function rowsForPlatform(rows = [], platform = "all") {
  */
 export function rankRows(rows = [], metric = "followers", platform = "all") {
   const filtered = rowsForPlatform(rows, platform);
-  const withValue = filtered.map((row) => ({ row, value: knownCount(row[metric]) }));
+  const withValue = filtered.map((row) => ({ row, value: metricValueFor(row, metric) }));
   const known = withValue
     .filter((entry) => entry.value !== null)
     .sort((a, b) => b.value - a.value || a.row.account.localeCompare(b.row.account));
@@ -473,13 +500,15 @@ export function rankRows(rows = [], metric = "followers", platform = "all") {
   for (const entry of unknown) ranked.push({ ...entry.row, rank: null, rankValue: null });
   return ranked;
 }
-/** "100 -> 1.0M" and "1,000,000" share this compact form. */
+/** "100 -> 1.0M" and "1,000,000" share this compact form; signed values keep their sign. */
 export function formatCompact(value) {
-  const number = knownCount(value);
+  const number = finiteNumber(value);
   if (number === null) return "--";
-  if (number >= 1_000_000) return `${round(number / 1_000_000, 1).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
-  if (number >= 1_000) return `${round(number / 1_000, 1).toLocaleString("en-US", { maximumFractionDigits: 1 })}K`;
-  return number.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const sign = number < 0 ? "-" : "";
+  const magnitude = Math.abs(number);
+  if (magnitude >= 1_000_000) return `${sign}${round(magnitude / 1_000_000, 1).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`;
+  if (magnitude >= 1_000) return `${sign}${round(magnitude / 1_000, 1).toLocaleString("en-US", { maximumFractionDigits: 1 })}K`;
+  return `${sign}${magnitude.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 }
 
 /** "1.2%" / "3.4%" or "--" for a 0-1 ratio. */
