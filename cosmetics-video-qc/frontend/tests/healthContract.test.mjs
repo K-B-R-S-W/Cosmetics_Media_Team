@@ -313,3 +313,77 @@ test("R2-1 old heartbeat rows without active_work keep today's behaviour", () =>
   assert.equal(result.body.status, "ok");
   assert.equal(result.body.busy, false);
 });
+
+// ------------------------------------------------------------------- R3-1 ---
+
+function workRow({ kind = "job", ageSec, hardTimeoutSec, jobHardTimeoutSec }) {
+  const activeWork = {
+    kind,
+    id: "work-1",
+    started_at: (NOW - ageSec * 1000) / 1000,
+  };
+  if (hardTimeoutSec !== undefined) activeWork.hard_timeout_sec = hardTimeoutSec;
+  const value = {
+    ...ONLINE,
+    last_poll_at: (NOW - ageSec * 1000) / 1000,
+    active_work: activeWork,
+  };
+  if (jobHardTimeoutSec !== undefined) value.job_hard_timeout_sec = jobHardTimeoutSec;
+  return { updated_at: new Date(NOW - 10_000).toISOString(), value };
+}
+
+function healthFor(row) {
+  return buildHealthResponse({ databaseOk: true, heartbeatRow: row, now: NOW });
+}
+
+test("R3-1 a 45-minute scrape is busy, not offline", () => {
+  const result = healthFor(workRow({ kind: "scraper", ageSec: 45 * 60, hardTimeoutSec: 3600 }));
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.busy, true);
+  assert.equal(result.body.worker, "online");
+});
+
+test("R3-1 a scrape at 3600 s + 119 s is still busy", () => {
+  const result = healthFor(workRow({ kind: "scraper", ageSec: 3600 + 119, hardTimeoutSec: 3600 }));
+  assert.equal(result.body.busy, true);
+  assert.equal(result.body.reason, "ready");
+});
+
+test("R3-1 a scrape at 3600 s + 121 s is a stalled poll loop", () => {
+  const result = healthFor(workRow({ kind: "scraper", ageSec: 3600 + 121, hardTimeoutSec: 3600 }));
+  assert.equal(result.statusCode, 503);
+  assert.equal(result.body.reason, "poll_loop_stalled");
+  assert.equal(result.body.busy, false);
+});
+
+test("R3-1 a 31-minute job is busy inside its 1800 s deadline", () => {
+  const result = healthFor(workRow({ kind: "job", ageSec: 31 * 60, hardTimeoutSec: 1800 }));
+  assert.equal(result.body.busy, true);
+  assert.equal(result.body.status, "ok");
+});
+
+test("R3-1 a job at 1800 s + 121 s is a stalled poll loop", () => {
+  const result = healthFor(workRow({ kind: "job", ageSec: 1800 + 121, hardTimeoutSec: 1800 }));
+  assert.equal(result.body.reason, "poll_loop_stalled");
+});
+
+test("R3-1 a bogus 10-hour timeout is clamped to 4 hours", () => {
+  const result = healthFor(workRow({ kind: "job", ageSec: 5 * 3600, hardTimeoutSec: 10 * 3600 }));
+  assert.equal(result.statusCode, 503);
+  assert.equal(result.body.reason, "poll_loop_stalled");
+  assert.equal(result.body.busy, false);
+});
+
+test("R3-1 old rows without hard_timeout_sec use the job fallback and per-kind defaults", () => {
+  const jobLegacy = healthFor(workRow({
+    kind: "job", ageSec: 300, jobHardTimeoutSec: 1800,
+  }));
+  assert.equal(jobLegacy.body.busy, true);
+
+  const scraperDefault = healthFor(workRow({ kind: "scraper", ageSec: 45 * 60 }));
+  assert.equal(scraperDefault.body.busy, true, "scrapers default to 3600 s");
+
+  const scraperExpired = healthFor(workRow({ kind: "scraper", ageSec: 3600 + 121 }));
+  assert.equal(scraperExpired.body.reason, "poll_loop_stalled");
+});

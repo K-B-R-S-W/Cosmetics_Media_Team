@@ -667,7 +667,12 @@ class WorkerService:
                 return False
             job = claim_result.data[0]
             run_id = job.get("id")
-            self.active_work = {"kind": "scraper", "id": run_id, "started_at": time.time()}
+            self.active_work = {
+                "kind": "scraper",
+                "id": run_id,
+                "started_at": time.time(),
+                "hard_timeout_sec": self.runtime_config.scraper_hard_timeout_sec,
+            }
             run_type = job.get("run_type") or "competitor_posts"
             platform = job.get("platform") or "all"
             logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
@@ -747,7 +752,12 @@ class WorkerService:
         """Run the complete post-claim lifecycle under one hard deadline."""
         local_path = None
         succeeded = False
-        self.active_work = {"kind": "job", "id": claim.job_id, "started_at": time.time()}
+        self.active_work = {
+            "kind": "job",
+            "id": claim.job_id,
+            "started_at": time.time(),
+            "hard_timeout_sec": self.job_hard_timeout_sec,
+        }
         try:
             v_res = db.table("videos").select("*").eq("id", claim.video_id).limit(1).execute()
             if not v_res.data:

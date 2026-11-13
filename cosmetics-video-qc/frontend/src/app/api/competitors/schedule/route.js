@@ -16,7 +16,7 @@ export async function GET() {
     const supabase = getServerSupabase();
     const loaded = await readCompetitorSchedule(supabase);
     if (loaded.error) {
-      return NextResponse.json({ error: `Could not read the schedule: ${loaded.error}` }, { status: 500 });
+      return internalError(new Error(loaded.error), { route: "competitors/schedule" });
     }
     return NextResponse.json({ schedule: loaded.status, saved: loaded.saved });
   } catch (err) {
@@ -34,7 +34,7 @@ export async function POST(request) {
     const supabase = getServerSupabase();
     const loaded = await readCompetitorSchedule(supabase);
     if (loaded.error) {
-      return NextResponse.json({ error: `Could not read the schedule: ${loaded.error}` }, { status: 500 });
+      return internalError(new Error(loaded.error), { route: "competitors/schedule" });
     }
 
     const value = scheduleValueAfterSave({

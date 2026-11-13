@@ -9,6 +9,9 @@ export const STALE_QUEUE_PROBLEM_SEC = 180;
 export const POLL_STALL_MS = 150_000;
 export const RECENT_JOB_FAILURE_STREAK = 3;
 export const DEFAULT_JOB_HARD_TIMEOUT_SEC = 1800;
+export const DEFAULT_SCRAPER_HARD_TIMEOUT_SEC = 3600;
+// A bogus heartbeat value must never keep the badge busy indefinitely.
+export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
 
 function epochMs(value) {
@@ -77,10 +80,6 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const lastPollAgeSec = Number.isFinite(lastPollAt) ? Math.max(0, Math.round((now - lastPollAt) / 1000)) : null;
   const finishedAtRaw = epochMs(value.last_job_finished_at);
   const streak = Math.max(0, Math.trunc(Number(value.consecutive_degraded_or_failed_jobs) || 0));
-  const hardTimeoutSec = Number(value.job_hard_timeout_sec);
-  const hardTimeoutMs = (Number.isFinite(hardTimeoutSec) && hardTimeoutSec > 0
-    ? hardTimeoutSec
-    : DEFAULT_JOB_HARD_TIMEOUT_SEC) * 1000;
   const rawWork = value.active_work;
   const startedAt = epochMs(rawWork?.started_at);
   const hasActiveWork = Boolean(rawWork)
@@ -88,8 +87,20 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
     && (rawWork.kind === "job" || rawWork.kind === "scraper")
     && Number.isFinite(startedAt);
   // The main loop runs jobs and scrapes inline, so last_poll_at stops moving
-  // while work is active. A fresh heartbeat plus a job inside its hard-timeout
-  // window is busy, not dead.
+  // while work is active. A fresh heartbeat plus work inside its own hard
+  // deadline is busy, not dead. `active_work.hard_timeout_sec` is authoritative;
+  // old rows fall back to job_hard_timeout_sec, then to a per-kind default.
+  const explicitTimeout = Number(rawWork?.hard_timeout_sec);
+  const legacyTimeout = Number(value.job_hard_timeout_sec);
+  const fallbackTimeout = rawWork?.kind === "scraper"
+    ? DEFAULT_SCRAPER_HARD_TIMEOUT_SEC
+    : DEFAULT_JOB_HARD_TIMEOUT_SEC;
+  const timeoutSec = Number.isFinite(explicitTimeout) && explicitTimeout > 0
+    ? explicitTimeout
+    : Number.isFinite(legacyTimeout) && legacyTimeout > 0
+      ? legacyTimeout
+      : fallbackTimeout;
+  const hardTimeoutMs = Math.min(timeoutSec, MAX_ACTIVE_WORK_TIMEOUT_SEC) * 1000;
   const busy = hasActiveWork && now >= startedAt && now - startedAt <= hardTimeoutMs + ACTIVE_WORK_GRACE_MS;
   const extra = {
     workerKind,
