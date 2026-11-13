@@ -424,11 +424,36 @@ export function defaultMetricFor(rows = [], metric = "followers") {
   };
 }
 /**
+ * The rows a platform chip ranks.
+ *
+ * The API's "all" response is one row per ACCOUNT, with the per-platform rows nested in
+ * `row.platforms`. Filtering those top-level rows by `row.platform === platform` finds
+ * nothing, which is why every chip used to show the empty state. This unwraps the nested
+ * rows for the chip (and still accepts an already-flat list of platform rows).
+ */
+export function rowsForPlatform(rows = [], platform = "all") {
+  const list = rows || [];
+  if (platform === "all") return list;
+  const scoped = [];
+  for (const row of list) {
+    if (!row) continue;
+    if (row.platform === platform) {
+      scoped.push(row);
+      continue;
+    }
+    for (const entry of row.platforms || []) {
+      if (entry && entry.platform === platform) scoped.push(entry);
+    }
+  }
+  return scoped;
+}
+
+/**
  * Order ready rows by one metric and assign ranks. The SAME function serves the server
  * build and the "Rank by" selector, so the two can never disagree.
  */
 export function rankRows(rows = [], metric = "followers", platform = "all") {
-  const filtered = platform === "all" ? rows : rows.filter((row) => row.platform === platform);
+  const filtered = rowsForPlatform(rows, platform);
   const withValue = filtered.map((row) => ({ row, value: knownCount(row[metric]) }));
   const known = withValue
     .filter((entry) => entry.value !== null)

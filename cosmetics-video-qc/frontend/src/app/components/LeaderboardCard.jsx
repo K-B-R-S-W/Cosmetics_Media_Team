@@ -266,10 +266,10 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow
       >
         <span style={{ fontSize: "11px", fontWeight: "800", color: row.rank ? "#fff" : "var(--text-muted)" }}>{row.rank ?? "--"}</span>
         <span style={{ minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span data-testid="leaderboard-row-account" style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {row.account}{row.isOwn ? " (us)" : ""}
           </span>
-          <span style={{ display: "block", fontSize: "10px", color: "var(--text-muted)" }}>
+          <span data-testid="leaderboard-row-platform" style={{ display: "block", fontSize: "10px", color: "var(--text-muted)" }}>
             {row.platformLabel || PLATFORM_LABELS[row.platform]}
             {row.platforms ? ` · ${row.platforms.length} platforms` : ""}
           </span>
@@ -471,7 +471,9 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const platformRows = useMemo(() => (rows || []).flatMap((row) => row.platforms || []), [rows]);
   const ordered = useMemo(() => rankRows(rows, metric, platform), [rows, metric, platform]);
   const { visible, hasMore } = leaderboardVisibleRows(ordered);
-  const availablePlatforms = ["all", ...PLATFORMS.filter((key) => (rows || []).some((row) => row.platform === key || (row.platforms || []).some((entry) => entry.platform === key)))];
+  // Every chip stays available so a platform with no data is a visible, testable empty
+  // state instead of a chip that silently disappears.
+  const availablePlatforms = ["all", ...PLATFORMS];
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
   const metricLabel = (LEADERBOARD_METRICS.find((entry) => entry.key === metric) || {}).label || "Followers";
   const notice = leaderboard?.metricNotice || null;
