@@ -1283,6 +1283,8 @@ def fetch_instagram_profile_stats(account: str, run_meta: dict | None = None) ->
         }
     except Exception as e:
         print(f"  [Apify] fetch_instagram_profile_stats error for @{account}: {e}")
+        if is_apify_quota_error(e):
+            raise
         return None
 
 
@@ -1311,6 +1313,8 @@ def fetch_tiktok_profile_stats(account: str, run_meta: dict | None = None) -> di
         }
     except Exception as e:
         print(f"  [Apify] fetch_tiktok_profile_stats error for @{account}: {e}")
+        if is_apify_quota_error(e):
+            raise
         return None
 
 
@@ -1442,6 +1446,8 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         }
     except Exception as e:
         # Never print a URL/token body; the reason is enough for the per-competitor row.
+        if is_apify_quota_error(e):
+            raise
         message = f"{type(e).__name__}: the Facebook pages actor failed"
         print(f"  [Apify] fetch_facebook_page_info error: {message}")
         return {"error": message, "followers_count": None, "likes_total": None}

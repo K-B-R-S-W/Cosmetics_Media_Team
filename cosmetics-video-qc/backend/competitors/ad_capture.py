@@ -50,7 +50,12 @@ from dotenv import load_dotenv
 
 from competitors.ad_fingerprint import derive_ad_archive_id, normalize_text
 from competitors.domains import normalize_domain
-from competitors.apify_client import APIFY_ACTORS, fetch_competitor_ads, fetch_profile_stats
+from competitors.apify_client import (
+    APIFY_ACTORS,
+    fetch_competitor_ads,
+    fetch_profile_stats,
+    is_apify_quota_error,
+)
 from competitors.preview_cache import cache_preview_image
 from config.competitor_check import (
     DEFAULT_ADS_PER_COMPETITOR,
@@ -1006,20 +1011,19 @@ def capture_profiles_only(
 ) -> list[PlatformStatus]:
     """Profile-only capture for a list of rows, with one shared cost ceiling.
 
-    This is the same service function the normal check uses. A row that fails is recorded
-    as an error status and the loop continues; once the budget is exhausted the remaining
-    rows are skipped without an actor call.
+    This is the same service function the normal check uses. An ordinary row failure is
+    recorded as an error status and the loop continues; once the budget is exhausted the
+    remaining rows are skipped without an actor call. An Apify quota/credit error is
+    different: it stops the batch, and the remaining targets are recorded as skipped.
     """
     budget = budget or ProfileCostBudget()
     capture_id = capture_id or str(uuid.uuid4())
     now = now or datetime.now(timezone.utc).isoformat()
     statuses: list[PlatformStatus] = []
-    for row in rows:
+    for index, row in enumerate(rows):
         try:
-            statuses.append(
-                capture_profile_for_row(
-                    db, row, capture_id, now=now, fetch=fetch, budget=budget,
-                )
+            status = capture_profile_for_row(
+                db, row, capture_id, now=now, fetch=fetch, budget=budget,
             )
         except Exception as exc:  # one row failing never aborts the list
             platform = str(row.get("platform") or "").strip().lower()
@@ -1027,8 +1031,24 @@ def capture_profiles_only(
                 platform=platform, kind="profile", status="error",
                 message=f"{type(exc).__name__}: {exc}",
             )
-            statuses.append(status)
             logger.warning("Profile capture failed for %s/%s: %s", row.get("name"), platform, status.message)
+        statuses.append(status)
+        if (
+            status.status == "error"
+            and is_apify_quota_error(status.message or "")
+        ):
+            reason = status.message or "Apify quota/credit exhausted"
+            for skipped_row in rows[index + 1:]:
+                platform = str(skipped_row.get("platform") or "").strip().lower()
+                statuses.append(PlatformStatus(
+                    platform=platform, kind="profile", status="skipped",
+                    message=f"skipped after an Apify quota/credit error: {reason}",
+                ))
+            logger.warning(
+                "Profile capture stopped on an Apify quota/credit error; %d target(s) skipped",
+                len(rows) - index - 1,
+            )
+            break
     return statuses
 
 
