@@ -3,6 +3,17 @@ import { WAKE_LIMIT_MESSAGE } from "./wakeAttemptStore.js";
 export const HEALTH_CONTRACT_VERSION = 1;
 export const HEARTBEAT_STALE_MS = 120_000;
 export const STALE_QUEUE_PROBLEM_SEC = 180;
+// The main poll loop writes last_poll_at every cycle (~3 s). A gap longer than
+// this means the process is alive enough to send a heartbeat but its loop is
+// wedged, so the badge must not claim the system is healthy.
+export const POLL_STALL_MS = 150_000;
+export const RECENT_JOB_FAILURE_STREAK = 3;
+
+function epochMs(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return NaN;
+  return number > 1e11 ? number : number * 1000;
+}
 
 // The worker writes either updated_at or value.timestamp (seconds or ms).
 // Keep the timestamp logic in one place so the health badge and the Fly wake
@@ -20,7 +31,7 @@ export function heartbeatTimestampMs(heartbeatRow) {
   return candidates.length ? Math.max(...candidates) : NaN;
 }
 
-const response = (statusCode, status, reason, worker, deployPaused, heartbeatFreshness, now) => ({
+const response = (statusCode, status, reason, worker, deployPaused, heartbeatFreshness, now, extra = {}) => ({
   statusCode,
   body: {
     version: HEALTH_CONTRACT_VERSION,
@@ -30,29 +41,63 @@ const response = (statusCode, status, reason, worker, deployPaused, heartbeatFre
     deployPaused,
     heartbeatFreshness,
     timestamp: new Date(now).toISOString(),
+    ...extra,
   },
 });
 
+const EMPTY_DIAGNOSTICS = {
+  workerKind: null,
+  lastPollAgeSec: null,
+  lastJobStatus: null,
+  lastJobFinishedAt: null,
+  consecutiveDegradedOrFailedJobs: 0,
+};
+
 function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const deployPaused = pauseValue === true || Boolean(pauseValue && pauseValue.paused === true);
-  if (!databaseOk) return response(503, "error", "database_unavailable", "unknown", deployPaused, "unknown", now);
-  if (!heartbeatRow || !heartbeatRow.value || typeof heartbeatRow.value !== "object") {
-    return response(503, "error", "heartbeat_absent", "offline", deployPaused, "absent", now);
+  if (!databaseOk) {
+    return response(503, "error", "database_unavailable", "unknown", deployPaused, "unknown", now, EMPTY_DIAGNOSTICS);
+  }
+
+  const value = heartbeatRow?.value;
+  if (!heartbeatRow || !value || typeof value !== "object") {
+    return response(503, "error", "heartbeat_absent", "offline", deployPaused, "absent", now, EMPTY_DIAGNOSTICS);
   }
 
   const heartbeatAt = heartbeatTimestampMs(heartbeatRow);
   if (!Number.isFinite(heartbeatAt)) {
-    return response(503, "error", "heartbeat_malformed", "unknown", deployPaused, "unknown", now);
+    return response(503, "error", "heartbeat_malformed", "unknown", deployPaused, "unknown", now, EMPTY_DIAGNOSTICS);
   }
+
+  const workerKind = value.worker_kind === "local" || value.worker_kind === "fly" ? value.worker_kind : null;
+  const lastPollAt = epochMs(value.last_poll_at);
+  const lastPollAgeSec = Number.isFinite(lastPollAt) ? Math.max(0, Math.round((now - lastPollAt) / 1000)) : null;
+  const finishedAtRaw = epochMs(value.last_job_finished_at);
+  const streak = Math.max(0, Math.trunc(Number(value.consecutive_degraded_or_failed_jobs) || 0));
+  const extra = {
+    workerKind,
+    lastPollAgeSec,
+    lastJobStatus: typeof value.last_job_status === "string" ? value.last_job_status : null,
+    lastJobFinishedAt: Number.isFinite(finishedAtRaw) ? new Date(finishedAtRaw).toISOString() : null,
+    consecutiveDegradedOrFailedJobs: streak,
+  };
 
   const age = now - heartbeatAt;
   if (age < 0 || age > HEARTBEAT_STALE_MS) {
-    return response(503, "error", "heartbeat_stale", "offline", deployPaused, "stale", now);
+    return response(503, "error", "heartbeat_stale", "offline", deployPaused, "stale", now, extra);
   }
-  const online = heartbeatRow.value.system_status === "SYSTEM ONLINE" && heartbeatRow.value.status === "200 OK";
-  if (!online) return response(503, "error", "worker_unavailable", "offline", deployPaused, "fresh", now);
-  if (deployPaused) return response(200, "degraded", "deployment_paused", "online", true, "fresh", now);
-  return response(200, "ok", "ready", "online", false, "fresh", now);
+  // Old heartbeat rows (written before last_poll_at existed) keep the previous
+  // behaviour: a fresh heartbeat alone means online.
+  if (Number.isFinite(lastPollAt) && now - lastPollAt > POLL_STALL_MS) {
+    return response(503, "error", "poll_loop_stalled", "offline", deployPaused, "fresh", now, extra);
+  }
+  const online = value.system_status === "SYSTEM ONLINE" && value.status === "200 OK";
+  if (!online) return response(503, "error", "worker_unavailable", "offline", deployPaused, "fresh", now, extra);
+  if (streak >= RECENT_JOB_FAILURE_STREAK) {
+    return response(200, "degraded", "recent_jobs_failing", "online", deployPaused, "fresh", now, extra);
+  }
+  if (deployPaused) return response(200, "degraded", "deployment_paused", "online", true, "fresh", now, extra);
+  return response(200, "ok", "ready", "online", false, "fresh", now, extra);
 }
 
 function normalizeQueue(queue) {

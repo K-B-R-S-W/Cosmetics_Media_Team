@@ -14,6 +14,8 @@ test("health reports ready and paused-online states semantically", () => {
   assert.deepEqual(ready.body, {
     version: 1, status: "ok", reason: "ready", worker: "online", deployPaused: false,
     heartbeatFreshness: "fresh", timestamp: "2026-09-28T00:00:00.000Z",
+    workerKind: null, lastPollAgeSec: null, lastJobStatus: null, lastJobFinishedAt: null,
+    consecutiveDegradedOrFailedJobs: 0,
   });
   const paused = buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat(), pauseValue: { paused: true }, now: NOW });
   assert.equal(paused.statusCode, 200);
@@ -108,7 +110,10 @@ test("health fails closed without leaking internal heartbeat fields", () => {
     buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat({ status: "Error 500", error: "secret upstream detail" }), now: NOW }),
   ]) {
     assert.equal(result.statusCode, 503);
-    assert.deepEqual(Object.keys(result.body).sort(), ["deployPaused", "heartbeatFreshness", "reason", "status", "timestamp", "version", "worker"].sort());
+    assert.deepEqual(Object.keys(result.body).sort(), [
+      "consecutiveDegradedOrFailedJobs", "deployPaused", "heartbeatFreshness", "lastJobFinishedAt",
+      "lastJobStatus", "lastPollAgeSec", "reason", "status", "timestamp", "version", "worker", "workerKind",
+    ].sort());
     assert.doesNotMatch(JSON.stringify(result.body), /secret|model|provider|path|host/i);
   }
 });
@@ -138,4 +143,92 @@ test("a fresh heartbeat wins over a stale wake-limit marker", () => {
   assert.equal(result.body.displayState, "online");
   assert.equal(result.body.wakeLimitReached, undefined);
   assert.equal(result.body.message, undefined);
+});
+
+// ------------------------------------------------------------------- C3 ---
+
+const ONLINE = { system_status: "SYSTEM ONLINE", status: "200 OK" };
+const withValue = (overrides) => ({
+  updated_at: new Date(NOW - 10_000).toISOString(),
+  value: { ...ONLINE, ...overrides },
+});
+
+test("C3 a fresh heartbeat with a stalled poll loop is an error, not online", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 151_000) / 1000, worker_kind: "fly" }),
+    now: NOW,
+  });
+  assert.equal(result.statusCode, 503);
+  assert.equal(result.body.status, "error");
+  assert.equal(result.body.reason, "poll_loop_stalled");
+  assert.equal(result.body.worker, "offline");
+  assert.equal(result.body.workerKind, "fly");
+  assert.equal(result.body.lastPollAgeSec, 151);
+});
+
+test("C3 a poll loop within 150 seconds stays online", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 149_000) / 1000, worker_kind: "local" }),
+    now: NOW,
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.worker, "online");
+  assert.equal(result.body.workerKind, "local");
+});
+
+test("C3 old heartbeat rows without the new fields keep the previous behaviour", () => {
+  const result = buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat(), now: NOW });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.workerKind, null);
+  assert.equal(result.body.lastPollAgeSec, null);
+  assert.equal(result.body.consecutiveDegradedOrFailedJobs, 0);
+});
+
+test("C3 three recent degraded or failed jobs show SYSTEM DEGRADED", () => {
+  const failing = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 3_000) / 1000, consecutive_degraded_or_failed_jobs: 3 }),
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue(),
+  });
+  assert.equal(failing.statusCode, 200);
+  assert.equal(failing.body.status, "degraded");
+  assert.equal(failing.body.reason, "recent_jobs_failing");
+  assert.equal(failing.body.worker, "online");
+  assert.equal(failing.body.consecutiveDegradedOrFailedJobs, 3);
+  assert.equal(failing.body.displayState, "degraded");
+
+  const two = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 3_000) / 1000, consecutive_degraded_or_failed_jobs: 2 }),
+    now: NOW,
+  });
+  assert.equal(two.body.status, "ok");
+});
+
+test("C3 a stalled poll loop is a problem in the on-demand display state", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 200_000) / 1000 }),
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue(),
+  });
+  assert.equal(result.body.displayState, "problem");
+  assert.equal(result.body.reason, "poll_loop_stalled");
+});
+
+test("C3 worker kind is reported but the host is never exposed", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 3_000) / 1000, worker_kind: "fly", host: "private-host" }),
+    now: NOW,
+  });
+  assert.equal(result.body.workerKind, "fly");
+  assert.doesNotMatch(JSON.stringify(result.body), /private-host/);
 });

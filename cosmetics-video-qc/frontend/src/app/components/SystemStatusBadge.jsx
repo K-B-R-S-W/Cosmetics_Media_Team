@@ -67,6 +67,8 @@ export default function SystemStatusBadge() {
   const state = displayStateOf(health);
   const theme = THEMES[state] || THEMES.problem;
   const Icon = theme.icon;
+  const workerLabel = `${health.worker}${health.workerKind ? ` (${health.workerKind})` : ""}`;
+  const recentFailures = Number(health.consecutiveDegradedOrFailedJobs) || 0;
 
   const handleModelClick = () => {
     clickCountRef.current += 1;
@@ -123,13 +125,16 @@ export default function SystemStatusBadge() {
         )}
         {(state === "online" || state === "degraded") && (
           <>
-            <div>Worker: {health.worker}</div>
+            <div>Worker: {workerLabel}</div>
             <div>Heartbeat: {health.heartbeatFreshness}</div>
+            {state === "degraded" && recentFailures >= 3 && (
+              <div>Last {recentFailures} jobs degraded</div>
+            )}
           </>
         )}
         {state === "problem" && (
           <>
-            <div>Worker: {health.worker}</div>
+            <div>Worker: {workerLabel}</div>
             <div>Heartbeat: {health.heartbeatFreshness}</div>
             {health.message ? (
               <div>{health.message}</div>

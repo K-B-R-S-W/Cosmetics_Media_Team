@@ -243,6 +243,7 @@ def main(argv=None) -> int:
         clock.callbacks.append(db.enqueue_second_if_due)
 
     code = service.run_daemon()
+    print(f"LAST_POLL {service.last_poll_at}", flush=True)
     print(f"SLEEPS {clock.sleeps}", flush=True)
     print(f"SLEEPS_AFTER_LAST {clock.sleeps - work['last_sleep']}", flush=True)
     print(f"EXIT {code}", flush=True)
