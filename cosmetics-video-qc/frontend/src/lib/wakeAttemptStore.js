@@ -16,8 +16,18 @@
 export const WAKE_ATTEMPT_PREFIX = "__system_wake_attempt:";
 export const WAKE_ATTEMPT_LIMIT = 3;
 export const WAKE_ATTEMPT_SPACING_MS = 30_000;
+export const WAKE_ATTEMPT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const WAKE_LIMIT_MESSAGE =
   "The worker did not start after 3 attempts. Check the Fly machine, then re-queue the work.";
+
+// The stale sweep is one bounded delete (prefix + age). Per process it runs at
+// most hourly even when a running job is polled every few seconds.
+const WAKE_ATTEMPT_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+
+function cleanupResult(error) {
+  if (!error) return { ok: true };
+  return { ok: false, error: error?.message || String(error) };
+}
 
 export function wakeAttemptPrefix(source, id) {
   return `${WAKE_ATTEMPT_PREFIX}${source}:${id}:`;
@@ -62,6 +72,8 @@ function decideFromRows(rows, { now, limit, spacingMs }) {
 /** In-process store for tests and for callers that do not supply a database. */
 export function createMemoryWakeAttemptStore() {
   const rows = new Map();
+  const cleanedRows = new Set();
+  let lastSweepAt = 0;
 
   function rowsFor(source, id) {
     return [...rows.entries()]
@@ -77,16 +89,46 @@ export function createMemoryWakeAttemptStore() {
       if (!decision.allowed) return decision;
       const key = wakeAttemptKey(source, id, decision.attempts);
       rows.set(key, { source, id, attempt: decision.attempts, at: new Date(now).toISOString() });
+      cleanedRows.delete(wakeAttemptPrefix(source, id));
       return decision;
     },
     async count({ source, id }) {
       return rowsFor(source, id).length;
+    },
+    async cleanup({
+      source,
+      id,
+      now = Date.now(),
+      deleteCurrentRow = true,
+      maxAgeMs = WAKE_ATTEMPT_MAX_AGE_MS,
+    }) {
+      if (deleteCurrentRow && source && id) {
+        const prefix = wakeAttemptPrefix(source, id);
+        if (!cleanedRows.has(prefix)) {
+          for (const key of [...rows.keys()]) {
+            if (key.startsWith(prefix)) rows.delete(key);
+          }
+          cleanedRows.add(prefix);
+        }
+      }
+      if (lastSweepAt === 0 || now < lastSweepAt || now - lastSweepAt >= WAKE_ATTEMPT_SWEEP_INTERVAL_MS) {
+        lastSweepAt = now;
+        const cutoff = now - maxAgeMs;
+        for (const [key, value] of [...rows.entries()]) {
+          const at = Date.parse(value?.at || "");
+          if (Number.isFinite(at) && at < cutoff) rows.delete(key);
+        }
+      }
+      return cleanupResult(null);
     },
   };
 }
 
 /** Supabase-backed store. `settings` already exists, so no migration is needed. */
 export function createSupabaseWakeAttemptStore(supabase) {
+  const cleanedRows = new Set();
+  let lastSweepAt = 0;
+
   async function read(source, id) {
     const { data, error } = await supabase
       .from("settings")
@@ -116,10 +158,58 @@ export function createSupabaseWakeAttemptStore(supabase) {
         if (error.code === "23505") return result(false, decision.attempts, "concurrent");
         throw error;
       }
+      cleanedRows.delete(wakeAttemptPrefix(source, id));
       return decision;
     },
     async count({ source, id }) {
       return (await read(source, id)).length;
+    },
+    async cleanup({
+      source,
+      id,
+      now = Date.now(),
+      deleteCurrentRow = true,
+      maxAgeMs = WAKE_ATTEMPT_MAX_AGE_MS,
+    }) {
+      let failure = null;
+
+      if (deleteCurrentRow && source && id) {
+        const prefix = wakeAttemptPrefix(source, id);
+        if (!cleanedRows.has(prefix)) {
+          try {
+            const { error } = await supabase
+              .from("settings")
+              .delete()
+              .like("key", `${prefix}%`);
+            if (error) {
+              failure = error;
+            } else {
+              cleanedRows.add(prefix);
+            }
+          } catch (error) {
+            failure = error;
+          }
+        }
+      }
+
+      if (lastSweepAt === 0 || now < lastSweepAt || now - lastSweepAt >= WAKE_ATTEMPT_SWEEP_INTERVAL_MS) {
+        lastSweepAt = now;
+        const cutoff = new Date(now - maxAgeMs).toISOString();
+        try {
+          // One bounded delete: only the wake-attempt prefix AND only rows
+          // older than the cutoff. No other settings key can match.
+          const { error } = await supabase
+            .from("settings")
+            .delete()
+            .like("key", `${WAKE_ATTEMPT_PREFIX}%`)
+            .lt("updated_at", cutoff);
+          if (error && !failure) failure = error;
+        } catch (error) {
+          if (!failure) failure = error;
+        }
+      }
+
+      return cleanupResult(failure);
     },
   };
 }
