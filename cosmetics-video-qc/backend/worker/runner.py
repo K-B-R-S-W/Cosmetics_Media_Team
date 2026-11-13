@@ -13,11 +13,14 @@ import uuid
 import socket
 import tempfile
 import urllib.request
+import ntpath
+import posixpath
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 _backend_root = str(Path(__file__).resolve().parent.parent)
 if _backend_root not in sys.path:
@@ -40,6 +43,27 @@ from worker.cleanup import cleanup_job_artifacts  # noqa: E402
 from worker.identity import local_worker_is_alive, parse_worker_id  # noqa: E402
 from worker.hard_deadline import HardDeadline  # noqa: E402
 from worker.runtime_config import RuntimeConfig  # noqa: E402
+
+
+def worker_kind_from_env() -> str:
+    """Who runs this process: an explicit WORKER_KIND wins, then Fly markers."""
+    explicit = (os.getenv("WORKER_KIND") or "").strip().lower()
+    if explicit in ("local", "fly"):
+        return explicit
+    fly_markers = ("FLY_APP_NAME", "FLY_MACHINE_ID", "FLY_ALLOC_ID")
+    return "fly" if any(os.getenv(name) for name in fly_markers) else "local"
+
+
+def supabase_project_ref() -> str:
+    """The Supabase project ref (a hostname label, never a key) for startup logs."""
+    raw = (os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").strip()
+    try:
+        host = urlparse(raw).hostname or ""
+    except ValueError:
+        return "unknown"
+    if host.endswith(".supabase.co"):
+        return host.split(".", 1)[0]
+    return host or "unknown"
 from storage import s3 as storage  # noqa: E402
 from preprocessor.issue_gate import approved_issues, count_by_severity  # noqa: E402
 
@@ -179,13 +203,21 @@ def _profile_payload(per_target: list[dict[str, Any]], budget: Any) -> dict[str,
     }
 
 
+def _path_basename(val: str) -> str:
+    """The final path segment, independent of the OS running the worker."""
+    stripped = val.strip()
+    if re.match(r"^[a-zA-Z]:[\\/]", stripped) or stripped.startswith("\\\\"):
+        return ntpath.basename(stripped)
+    return posixpath.basename(stripped)
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
     if isinstance(data, list):
         return [_sanitize_paths_recursive(item) for item in data]
     if isinstance(data, str) and _is_absolute_path_string(data):
-        return Path(data).name
+        return _path_basename(data)
     return data
 
 
@@ -208,13 +240,21 @@ class WorkerService:
         self.model_state = "Active"
         self.status_code = "200 OK"
         self.last_error = None
+        # Updated by the MAIN loop, never by the heartbeat thread: a fresh
+        # heartbeat with an old last_poll_at means the poll loop is wedged.
+        self.last_poll_at: float | None = None
+        self.last_job_finished_at: float | None = None
+        self.last_job_status: str | None = None
+        self.consecutive_degraded_or_failed_jobs = 0
+        self.host = socket.gethostname()
+        self.worker_kind = worker_kind_from_env()
         self.heartbeat_monitor = HeartbeatMonitor(self._ping_heartbeat, interval_sec=60.0)
 
         signal.signal(signal.SIGINT, self._handle_shutdown)
         signal.signal(signal.SIGTERM, self._handle_shutdown)
 
-    def _ping_heartbeat(self) -> None:
-        payload = {
+    def _heartbeat_payload(self) -> dict[str, Any]:
+        return {
             "system_status": self.system_status,
             "worker": self.worker_state,
             "model": self.model_state,
@@ -222,7 +262,34 @@ class WorkerService:
             "error": self.last_error,
             "timestamp": time.time(),
             "worker_id": self.claim_manager.worker_id,
+            "last_poll_at": getattr(self, "last_poll_at", None),
+            "last_job_finished_at": getattr(self, "last_job_finished_at", None),
+            "last_job_status": getattr(self, "last_job_status", None),
+            "consecutive_degraded_or_failed_jobs": getattr(
+                self, "consecutive_degraded_or_failed_jobs", 0
+            ),
+            "host": getattr(self, "host", socket.gethostname()),
+            "worker_kind": getattr(self, "worker_kind", worker_kind_from_env()),
         }
+
+    def _mark_poll(self) -> None:
+        """Call once per MAIN loop iteration (the heartbeat thread never does)."""
+        self.last_poll_at = time.time()
+
+    def _record_job_outcome(self, status: str) -> None:
+        normalized = str(status or "").strip().lower()
+        self.last_job_status = normalized
+        self.last_job_finished_at = time.time()
+        if normalized in ("degraded", "failed", "error"):
+            self.consecutive_degraded_or_failed_jobs = int(
+                getattr(self, "consecutive_degraded_or_failed_jobs", 0)
+            ) + 1
+        elif normalized in ("completed", "ok"):
+            self.consecutive_degraded_or_failed_jobs = 0
+        self._ping_heartbeat()
+
+    def _ping_heartbeat(self) -> None:
+        payload = self._heartbeat_payload()
         tmp_file = self.heartbeat_file.with_suffix(".tmp")
         try:
             with open(tmp_file, "w", encoding="utf-8") as f:
@@ -580,10 +647,11 @@ class WorkerService:
 
         return None
 
-    def _process_pending_scrapers(self, db: Any) -> bool:
+    def _process_pending_scrapers(self, db: Any, deploy_paused: bool | None = None) -> bool:
         run_id = None
         try:
-            if self._deploy_paused(db):
+            paused = self._deploy_paused(db) if deploy_paused is None else deploy_paused
+            if paused:
                 logger.info("Deployment pause observed before scraper claim")
                 return False
             claim_result = db.rpc(
@@ -697,13 +765,16 @@ class WorkerService:
                 raise RuntimeError("Lost job ownership before completion")
             succeeded = True
             self.clear_error()
+            self._record_job_outcome(result.get("status", "completed"))
         except JobCancelled:
             logger.info("Job %s cancellation observed; discarding generated artifacts", claim.job_id)
+            self._record_job_outcome("cancelled")
         except Exception as job_error:
             logger.exception("Job %s failed", claim.job_id)
             self.claim_manager.complete_job(
                 claim.job_id, status="failed", error_msg=str(job_error), db_client=db
             )
+            self._record_job_outcome("failed")
         finally:
             may_delete_database_artifacts = False
             if not succeeded:
@@ -773,10 +844,16 @@ class WorkerService:
             raise
 
     def run_daemon(self, once: bool = False) -> int:
+        self._mark_poll()
         self._ping_heartbeat()
         self.heartbeat_monitor.start()
-        logger.info("Worker daemon started (worker_id=%s). Polling queue every %.1fs...",
-                    self.claim_manager.worker_id, self.poll_interval_sec)
+        logger.info(
+            "Worker daemon started (worker_id=%s, kind=%s, project=%s). Polling queue every %.1fs...",
+            self.claim_manager.worker_id,
+            getattr(self, "worker_kind", "unknown"),
+            supabase_project_ref(),
+            self.poll_interval_sec,
+        )
         from db.client import get_db
         db = get_db()
         self._recover_stale_jobs(db, allow_idle_cutoff=False)
@@ -788,6 +865,7 @@ class WorkerService:
         try:
             while self.running:
                 try:
+                    self._mark_poll()
                     if time.time() - _last_key_reload > 60.0:
                         try:
                             from config.api_keys import GEMINI_KEY
@@ -801,23 +879,19 @@ class WorkerService:
                         self._reap_stale_scrapers(db)
                         _last_recovery = time.time()
 
-                    if self._deploy_paused(db):
+                    # One read per cycle: the gate cannot flip between the scraper
+                    # and job claims in the same iteration.
+                    deploy_paused = self._deploy_paused(db)
+                    if deploy_paused:
                         self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
                         if once:
                             break
                         time.sleep(self.poll_interval_sec)
                         continue
 
-                    did_scraper = self._process_pending_scrapers(db)
+                    did_scraper = self._process_pending_scrapers(db, deploy_paused=deploy_paused)
                     if did_scraper and idle_policy.enabled:
                         idle_policy.reset()
-
-                    if self._deploy_paused(db):
-                        self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
-                        if once:
-                            break
-                        time.sleep(self.poll_interval_sec)
-                        continue
 
                     budget = self.cost_router.budget_status()
                     if budget.blocked:

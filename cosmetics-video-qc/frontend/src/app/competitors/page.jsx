@@ -1031,7 +1031,7 @@ export default function CompetitorIntelligencePage() {
                 >
                   {PAGE_SIZE_OPTIONS.map((value) => (
                     <option key={String(value)} value={String(value)}>
-                      {value === "all" ? "All" : value}
+                      {value === "all" ? "1000 (max)" : value}
                     </option>
                   ))}
                 </select>

@@ -28,15 +28,19 @@ export function hasSupabaseAuthEnv() {
 
 /**
  * Only same-origin relative paths are accepted for ?next=.
- * Anything absolute, protocol-relative or foreign collapses to "/".
+ * Anything absolute, protocol-relative, backslash-based or containing control
+ * characters (which browsers strip, turning "/\t/evil.com" into "//evil.com")
+ * collapses to "/".
  */
 export function safeNextPath(value) {
   const raw = String(value || "").trim();
-  if (!raw) return "/";
-  if (!raw.startsWith("/")) return "/";
-  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  if (/[\r\n]/.test(raw)) return "/";
-  return raw;
+  if (!raw.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(raw)) return "/";
+  try {
+    const u = new URL(raw, "http://localhost");
+    return u.origin === "http://localhost" ? u.pathname + u.search + u.hash : "/";
+  } catch {
+    return "/";
+  }
 }
 
 export function createMiddlewareSupabase(request, setCookies = () => {}) {

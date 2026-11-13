@@ -23,6 +23,21 @@ def _sleeps_after_last(result) -> int:
     raise AssertionError("missing SLEEPS_AFTER_LAST")
 
 
+def _last_poll(result) -> float:
+    for line in result.stdout.splitlines():
+        if line.startswith("LAST_POLL "):
+            return float(line.split()[1])
+    raise AssertionError("missing LAST_POLL")
+
+
+def test_the_main_loop_marks_each_poll_for_the_heartbeat():
+    result = run_helper("--idle-exit", "0.02")
+    assert result.returncode == 0, result.stderr
+    # The helper pins runner.time.time() to 1000.0 and stubs _ping_heartbeat, so
+    # this value can only come from the MAIN loop's _mark_poll().
+    assert _last_poll(result) == 1000.0
+
+
 def test_a_queued_job_is_claimed_finished_and_the_process_exits_zero():
     result = run_helper("--idle-exit", "0.02")
     assert result.returncode == 0, result.stderr

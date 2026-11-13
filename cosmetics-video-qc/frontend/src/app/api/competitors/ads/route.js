@@ -10,6 +10,7 @@ import {
 } from "@/lib/adVisibility";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
+import { mapChunksInOrder } from "@/lib/supabaseChunk";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -73,13 +74,14 @@ function slimRaw(row) {
 async function snapshotRows(supabase, rows) {
   const adIds = rows.map((row) => row.id).filter(Boolean);
   if (!adIds.length) return [];
-  const { data, error } = await supabase
+  const results = await mapChunksInOrder(adIds, (chunk) => supabase
     .from("competitor_ad_snapshots")
     .select("ad_id,capture_id,captured_at,ads_per_competitor")
-    .in("ad_id", adIds)
-    .order("captured_at", { ascending: false });
+    .in("ad_id", chunk)
+    .order("captured_at", { ascending: false }));
   // History is a nice-to-have: without it, show the rows rather than fail the page.
-  return error ? [] : (data || []);
+  if (results.some((result) => result?.error)) return [];
+  return results.flatMap((result) => result?.data || []);
 }
 
 /**

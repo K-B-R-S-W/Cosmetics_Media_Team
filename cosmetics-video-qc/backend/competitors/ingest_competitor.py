@@ -576,7 +576,8 @@ def ingest_competitor(
             quota_exhausted = True
             error_msg = error_msg or "Apify credit exhausted; remaining targets skipped"
 
-    # P18/P32: persist the paid fetch FIRST. Caption classification has been removed, so the\n    # rows keep whatever content_type/product_category the source supplied (usually NULL).
+    # P18/P32: persist the paid fetch FIRST. Caption classification has been removed, so the
+    # rows keep whatever content_type/product_category the source supplied (usually NULL).
     # A Gemini stall or a process kill can no longer throw away posts that Apify already
     # charged for; the worst case is a row with no content_type until the reclassifier runs.
     try:
@@ -789,7 +790,6 @@ def ingest_all_active_competitors(
         "stopped_reason": None,
         "skipped_targets": 0,
     }
-    last_run_id = None
 
     try:
         for index, target in enumerate(targets):
@@ -828,8 +828,6 @@ def ingest_all_active_competitors(
                         if r.get("error"):
                             results["errors"].append(f"{name} ({platform}/@{handle}): {r['error']}")
                             detail["error"] = r["error"]
-                        if r.get("run_id"):
-                            last_run_id = r["run_id"]
                         if r.get("quota_exhausted") or is_apify_quota_error(r.get("error") or ""):
                             results["stopped_reason"] = "apify_credit_exhausted"
                             results["skipped_targets"] = len(targets) - index - 1

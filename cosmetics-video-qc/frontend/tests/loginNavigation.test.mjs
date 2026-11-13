@@ -105,6 +105,14 @@ test("loginTargetFromSearch decodes next and keeps the fallback safe", () => {
   assert.equal(loginTargetFromSearch("?next=%2Fsettings"), "/settings");
   assert.equal(loginTargetFromSearch(""), "/");
   assert.equal(loginTargetFromSearch("next=%2F%2Fevil.example"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%09%2Fevil.com"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%0B%2Fx"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%00%2Fx"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%5Cevil.com"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%2Fevil.com"), "/");
+  assert.equal(loginTargetFromSearch("next=https%3A%2F%2Fevil.com"), "/");
+  assert.equal(loginTargetFromSearch("next=%2F%2F%2Fevil.com"), "/");
+  assert.equal(loginTargetFromSearch("next=%2Fcompetitors%3Fx%3D1%23a"), "/competitors?x=1#a");
 });
 
 test("navigateHard assigns the target and returns it", () => {

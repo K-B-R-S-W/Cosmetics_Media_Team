@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildHealthResponse } from "@/lib/healthContract";
 import { createHealthCache } from "@/lib/healthCache";
-import { onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { onDemandWakeWarning, onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { WAKE_ATTEMPT_PREFIX, wakeLimitReached } from "@/lib/wakeAttemptStore";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,8 @@ export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
 const healthCache = createHealthCache(2000);
+const wakeWarning = onDemandWakeWarning(process.env);
+if (wakeWarning) console.warn(`[health] ${wakeWarning}`);
 
 function json(result) {
   return NextResponse.json(result.body, {
@@ -75,9 +77,10 @@ async function loadHealth() {
       onDemandWorker,
       queue,
       wakeLimitReached: wakeLimitHit,
+      wakeWarning,
     });
   } catch {
-    return buildHealthResponse({ databaseOk: false, onDemandWorker });
+    return buildHealthResponse({ databaseOk: false, onDemandWorker, wakeWarning });
   }
 }
 

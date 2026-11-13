@@ -69,7 +69,6 @@ def _cascade(db: Any, table: str, platform: str, content_type: str, product_cate
         ("platform_only", None, None),
     ]
     best_rows: list[dict[str, Any]] = []
-    best_tier = "no_data"
     for tier_name, tier_content, tier_category in tiers:
         rows = _tier_rows(
             db,
@@ -80,7 +79,6 @@ def _cascade(db: Any, table: str, platform: str, content_type: str, product_cate
         )
         if len(rows) > len(best_rows):
             best_rows = rows
-            best_tier = tier_name
         if len(rows) >= MIN_SAMPLE:
             return rows, tier_name
     if best_rows:

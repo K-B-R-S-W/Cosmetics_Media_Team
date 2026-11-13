@@ -1,5 +1,15 @@
 # On-demand worker (V2)
 
+## Shared production database warning
+
+The Vercel frontend, the local development backend and the Fly worker all point
+at the SAME production Supabase project. A local worker started on a developer
+machine competes with the Fly worker for the same queue rows, so a successful
+local run does not prove the Fly worker works. The worker logs its
+`worker_kind` (`local` or `fly`) and the Supabase project ref at startup (never
+keys); compare them before diagnosing a missing analysis. `CRON_SECRET` is empty
+locally by design and must be set in the Vercel dashboard.
+
 ## What this changes
 
 Before V2, the analysis worker and the competitor scheduler had to run 24/7.

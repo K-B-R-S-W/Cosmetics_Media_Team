@@ -103,9 +103,18 @@ def test_the_worker_thread_returns_a_value_or_re_raises():
 
 def test_concurrent_calls_do_not_share_state():
     results = []
+    # Every worker thread blocks here until all four are alive: thread idents
+    # can be reused after a thread exits, which made the old version flaky.
+    barrier = threading.Barrier(4)
 
     def call():
-        results.append(ac._run_with_deadline(lambda: threading.get_ident(), 5, "a", "p"))
+        ident = ac._run_with_deadline(
+            lambda: (barrier.wait(timeout=5), threading.get_ident())[1],
+            10,
+            "a",
+            "p",
+        )
+        results.append(ident)
 
     threads = [threading.Thread(target=call) for _ in range(4)]
     for thread in threads:

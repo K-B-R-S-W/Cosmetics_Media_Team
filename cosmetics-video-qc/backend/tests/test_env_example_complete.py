@@ -81,7 +81,7 @@ FRONTEND_DYNAMIC_NAMES = {
     "YOUTUBE_API_KEY",
     *(
         f"APIFY_API_TOKEN_{workload}_{slot}"
-        for workload in ("INSTAGRAM", "TIKTOK", "YOUTUBE", "FACEBOOK", "META_ADS", "TIKTOK_ADS", "RESERVE")
+        for workload in ("INSTAGRAM", "TIKTOK", "YOUTUBE", "FACEBOOK_PAGES", "META_ADS", "TIKTOK_ADS", "RESERVE")
         for slot in (1, 2)
     ),
 }

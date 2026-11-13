@@ -189,16 +189,17 @@ test("cleanup only deletes the wake-attempt prefix and applies the 7-day cutoff"
   assert.equal(result.ok, true);
   assert.equal(deletes.length, 2);
   assert.deepEqual(deletes[0].filters, [
-    ["like", "key", `${WAKE_ATTEMPT_PREFIX}analyze-stale:job-1:%`],
+    ["like", "key", `${WAKE_ATTEMPT_PREFIX.replace(/_/g, "\\_")}analyze-stale:job-1:%`],
   ]);
   assert.deepEqual(deletes[1].filters, [
-    ["like", "key", `${WAKE_ATTEMPT_PREFIX}%`],
+    ["like", "key", `${WAKE_ATTEMPT_PREFIX.replace(/_/g, "\\_")}%`],
     ["lt", "updated_at", new Date(NOW - WAKE_ATTEMPT_MAX_AGE_MS).toISOString()],
   ]);
   for (const entry of deletes) {
     assert.ok(
       entry.filters.some(([op, column, value]) =>
-        op === "like" && column === "key" && value.startsWith(WAKE_ATTEMPT_PREFIX)),
+        op === "like" && column === "key"
+        && value.startsWith(WAKE_ATTEMPT_PREFIX.replace(/_/g, "\\_"))),
       "a delete without the wake-attempt prefix could touch another settings key",
     );
   }

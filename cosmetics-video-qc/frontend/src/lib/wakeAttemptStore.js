@@ -24,6 +24,18 @@ export const WAKE_LIMIT_MESSAGE =
 // most hourly even when a running job is polled every few seconds.
 const WAKE_ATTEMPT_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
+// The API routes build a fresh Supabase store on every request, so this state
+// must be module-scoped or the throttle resets on each poll. The memory store
+// keeps its own per-instance state because tests build several independent ones.
+const supabaseCleanedRows = new Set();
+let supabaseLastSweepAt = 0;
+
+// `_` is a LIKE wildcard. Escape it so the delete can never match another
+// settings key that merely looks similar to the wake-attempt prefix.
+function escapeLikePrefix(prefix) {
+  return prefix.replace(/_/g, "\\_");
+}
+
 function cleanupResult(error) {
   if (!error) return { ok: true };
   return { ok: false, error: error?.message || String(error) };
@@ -66,7 +78,17 @@ function decideFromRows(rows, { now, limit, spacingMs }) {
   if (Number.isFinite(lastAt) && now - lastAt < spacingMs) {
     return result(false, attempts, "spacing");
   }
-  return result(true, attempts + 1, "claimed");
+  // Slot numbers must stay unique after a gap (a slot may have been deleted):
+  // continue after the highest existing attempt, never reuse count + 1.
+  const highest = rows.reduce((max, row) => {
+    const fromKey = attemptNumberFromKey(row?.key);
+    const fromValue = Number(row?.value?.attempt);
+    const attempt = Number.isInteger(fromKey)
+      ? fromKey
+      : Number.isInteger(fromValue) ? fromValue : 0;
+    return attempt > max ? attempt : max;
+  }, 0);
+  return result(true, Math.max(highest + 1, attempts + 1), "claimed");
 }
 
 /** In-process store for tests and for callers that do not supply a database. */
@@ -126,14 +148,11 @@ export function createMemoryWakeAttemptStore() {
 
 /** Supabase-backed store. `settings` already exists, so no migration is needed. */
 export function createSupabaseWakeAttemptStore(supabase) {
-  const cleanedRows = new Set();
-  let lastSweepAt = 0;
-
   async function read(source, id) {
     const { data, error } = await supabase
       .from("settings")
       .select("key, value")
-      .like("key", `${wakeAttemptPrefix(source, id)}%`);
+      .like("key", `${escapeLikePrefix(wakeAttemptPrefix(source, id))}%`);
     if (error) throw error;
     return (data || []).sort((a, b) => attemptNumberFromKey(a.key) - attemptNumberFromKey(b.key));
   }
@@ -158,7 +177,7 @@ export function createSupabaseWakeAttemptStore(supabase) {
         if (error.code === "23505") return result(false, decision.attempts, "concurrent");
         throw error;
       }
-      cleanedRows.delete(wakeAttemptPrefix(source, id));
+      supabaseCleanedRows.delete(wakeAttemptPrefix(source, id));
       return decision;
     },
     async count({ source, id }) {
@@ -175,16 +194,16 @@ export function createSupabaseWakeAttemptStore(supabase) {
 
       if (deleteCurrentRow && source && id) {
         const prefix = wakeAttemptPrefix(source, id);
-        if (!cleanedRows.has(prefix)) {
+        if (!supabaseCleanedRows.has(prefix)) {
           try {
             const { error } = await supabase
               .from("settings")
               .delete()
-              .like("key", `${prefix}%`);
+              .like("key", `${escapeLikePrefix(prefix)}%`);
             if (error) {
               failure = error;
             } else {
-              cleanedRows.add(prefix);
+              supabaseCleanedRows.add(prefix);
             }
           } catch (error) {
             failure = error;
@@ -192,16 +211,21 @@ export function createSupabaseWakeAttemptStore(supabase) {
         }
       }
 
-      if (lastSweepAt === 0 || now < lastSweepAt || now - lastSweepAt >= WAKE_ATTEMPT_SWEEP_INTERVAL_MS) {
-        lastSweepAt = now;
+      if (
+        supabaseLastSweepAt === 0
+        || now < supabaseLastSweepAt
+        || now - supabaseLastSweepAt >= WAKE_ATTEMPT_SWEEP_INTERVAL_MS
+      ) {
+        supabaseLastSweepAt = now;
         const cutoff = new Date(now - maxAgeMs).toISOString();
         try {
           // One bounded delete: only the wake-attempt prefix AND only rows
-          // older than the cutoff. No other settings key can match.
+          // older than the cutoff. Underscores in the prefix are escaped because
+          // `_` is a LIKE wildcard and could otherwise match a similar key.
           const { error } = await supabase
             .from("settings")
             .delete()
-            .like("key", `${WAKE_ATTEMPT_PREFIX}%`)
+            .like("key", `${escapeLikePrefix(WAKE_ATTEMPT_PREFIX)}%`)
             .lt("updated_at", cutoff);
           if (error && !failure) failure = error;
         } catch (error) {
