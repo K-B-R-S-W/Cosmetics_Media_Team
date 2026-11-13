@@ -14,7 +14,10 @@ __pycache__/
 .coverage
 htmlcov/
 tests/
-data/
+# Runtime data is ephemeral; only the common-word guard ships in the image.
+# Docker evaluates these in order and the last matching pattern wins.
+data/*
+!data/text_common_words.txt
 downloads/
 eval/ground_truth/
 docs/
