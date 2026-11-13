@@ -174,7 +174,9 @@ test("Refresh followers shows the estimate, queues the run, and renders the prof
   await expect(page.getByText(/Followers refresh queued/i)).toBeVisible();
   expect(profileRequests).toEqual(["POST"]);
 
-  await shotAtAllViewports(page, "v5-h4", "profiles-banner");
+  await shotAtAllViewports(page, "v5-h4", "profiles-banner", async () => {
+    await page.getByTestId("scan-summary-line").scrollIntoViewIfNeeded();
+  });
 
   await page.getByTestId("schedule-control").click();
   await expect(page.getByTestId("schedule-dialog")).toBeVisible();
@@ -192,7 +194,9 @@ test("Refresh followers shows the estimate, queues the run, and renders the prof
   await expect(page.getByTestId("kpi-last-refreshed").first()).toContainText("Last refreshed: 12 Nov 2026");
   await expect(page.getByTestId("kpi-stale-hint")).toContainText("No snapshot this month");
 
-  await shotAtAllViewports(page, "v5-h4", "kpi-last-refreshed");
+  await shotAtAllViewports(page, "v5-h4", "kpi-last-refreshed", async () => {
+    await page.getByTestId("kpi-last-refreshed").first().scrollIntoViewIfNeeded();
+  });
   assertNoErrors(errors);
 });
 
