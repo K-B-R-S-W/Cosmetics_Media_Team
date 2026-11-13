@@ -75,6 +75,11 @@ LATEST_ADS_PER_PLATFORM = DEFAULT_ADS_PER_COMPETITOR
 ITEMS_REQUESTED_PER_PLATFORM = items_to_request(DEFAULT_ADS_PER_COMPETITOR)
 # Above this many requested items the CLI asks before spending money.
 MAX_ITEMS_WITHOUT_CONFIRMATION = 100
+# The scheduled/manual all-platform profiles batch gets its own ceiling. The per-call
+# estimate is the Free-plan YouTube/Facebook floor; each call is settled to the actor's
+# reported cost.
+PROFILE_BATCH_COST_CAP_USD = 0.50
+PROFILE_BATCH_CALL_EST_COST_USD = 0.008
 # The country the ad query is made for. It is stored as country_captured, so the
 # value always comes from the query (or the payload) and never from a constant in
 # the normaliser.
@@ -1008,6 +1013,7 @@ def capture_profiles_only(
     now: str | None = None,
     fetch=None,
     budget: ProfileCostBudget | None = None,
+    cancel_check=None,
 ) -> list[PlatformStatus]:
     """Profile-only capture for a list of rows, with one shared cost ceiling.
 
@@ -1015,12 +1021,26 @@ def capture_profiles_only(
     recorded as an error status and the loop continues; once the budget is exhausted the
     remaining rows are skipped without an actor call. An Apify quota/credit error is
     different: it stops the batch, and the remaining targets are recorded as skipped.
+    ``cancel_check`` is the worker's Stop scan hook; when it returns true the remaining
+    targets are recorded as skipped and no further actor call is made.
     """
     budget = budget or ProfileCostBudget()
     capture_id = capture_id or str(uuid.uuid4())
     now = now or datetime.now(timezone.utc).isoformat()
     statuses: list[PlatformStatus] = []
     for index, row in enumerate(rows):
+        if cancel_check is not None and cancel_check():
+            for skipped_row in rows[index:]:
+                platform = str(skipped_row.get("platform") or "").strip().lower()
+                statuses.append(PlatformStatus(
+                    platform=platform, kind="profile", status="skipped",
+                    message="skipped because the scan was stopped",
+                ))
+            logger.warning(
+                "Profile capture stopped on a cancel request; %d target(s) skipped",
+                len(rows) - index,
+            )
+            break
         try:
             status = capture_profile_for_row(
                 db, row, capture_id, now=now, fetch=fetch, budget=budget,
