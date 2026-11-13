@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   MIN_TIMING_SAMPLE,
@@ -82,7 +83,7 @@ export async function GET(request) {
       ],
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "what-if" });
   }
 }
 
@@ -319,6 +320,6 @@ export async function POST(request) {
       savedRunId,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "what-if" });
   }
 }

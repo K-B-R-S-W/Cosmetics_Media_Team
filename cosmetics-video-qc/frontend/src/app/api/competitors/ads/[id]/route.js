@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { detailPayload } from "@/lib/adDetailsResponse";
 import { isUuid } from "@/lib/ids";
@@ -28,6 +29,6 @@ export async function GET(request, context) {
     const payload = detailPayload(data);
     return NextResponse.json(payload.body, { status: payload.status });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/ads/id" });
   }
 }

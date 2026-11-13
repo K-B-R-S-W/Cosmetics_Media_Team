@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { dailyBudgetUsd, summarizeCosts } from "@/lib/costSummary";
 import { selectInChunks } from "@/lib/supabaseChunk";
@@ -22,7 +23,7 @@ export async function GET() {
       .limit(5000);
 
     if (error) {
-      return NextResponse.json({ error: `Failed to load usage: ${error.message}` }, { status: 500 });
+      return internalError(error, { route: "settings/costs" });
     }
 
     const jobIds = [...new Set((usageRows || []).map((row) => row.job_id).filter(Boolean))];
@@ -58,6 +59,6 @@ export async function GET() {
       })
     );
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings/costs" });
   }
 }

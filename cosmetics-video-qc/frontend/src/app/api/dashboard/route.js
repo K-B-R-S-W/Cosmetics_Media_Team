@@ -138,6 +138,8 @@ export async function GET() {
       recentReports,
     });
   } catch (err) {
+    const requestId = crypto.randomUUID();
+    console.error(`[dashboard] internal error (request ${requestId}):`, err);
     return NextResponse.json(
       {
         videosAnalyzed: 0,
@@ -148,7 +150,8 @@ export async function GET() {
         leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" },
         asOf: null,
         recentReports: [],
-        error: err.message,
+        error: "Internal server error",
+        requestId,
       },
       { status: 200 }
     );

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
@@ -69,7 +70,7 @@ export async function GET(request) {
     const saved = await savedKeys(supabase);
     return NextResponse.json({ unlocked: true, ...maskConfiguredKeys(saved, process.env, local) });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "settings/keys" });
   }
 }
 
@@ -92,7 +93,7 @@ export async function POST(request) {
     if (error) throw new Error(`Failed to save key settings: ${error.message}`);
     return NextResponse.json({ success: true, updatedKeysCount: Object.keys(updates).length });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "settings/keys" });
   }
 }
 
@@ -131,6 +132,6 @@ export async function DELETE(request) {
       source: environmentFallback ? "environment" : "none",
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "settings/keys" });
   }
 }

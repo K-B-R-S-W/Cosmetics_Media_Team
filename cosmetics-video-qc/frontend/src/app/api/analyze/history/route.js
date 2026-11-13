@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { enrichHistoryFallbackRows } from "@/lib/historyList";
 
@@ -60,10 +61,7 @@ export async function GET() {
       .limit(50);
 
     if (fallback.error) {
-      return NextResponse.json(
-        { error: `Failed to load history: ${fallback.error.message}` },
-        { status: 500 }
-      );
+      return internalError(fallback.error, { route: "analyze/history" });
     }
 
     const rows = fallback.data || [];
@@ -80,6 +78,6 @@ export async function GET() {
       degraded: true,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "analyze/history" });
   }
 }

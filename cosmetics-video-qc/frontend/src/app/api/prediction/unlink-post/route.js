@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
 
@@ -39,10 +40,8 @@ export async function POST(request) {
     const { data: run, error: fetchErr } = await query.maybeSingle();
 
     if (fetchErr || !run) {
-      return NextResponse.json(
-        { error: fetchErr ? fetchErr.message : "Prediction run not found" },
-        { status: 404 }
-      );
+      if (fetchErr) return internalError(fetchErr, { route: "prediction/unlink-post" });
+      return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });
     }
 
     const { data: unlinkRows, error: unlinkErr } = await supabase.rpc(
@@ -54,10 +53,7 @@ export async function POST(request) {
     );
 
     if (unlinkErr) {
-      return NextResponse.json(
-        { error: `Failed to unlink post: ${unlinkErr.message}` },
-        { status: 500 }
-      );
+      return internalError(unlinkErr, { route: "prediction/unlink-post" });
     }
     const result = unlinkRows?.[0];
     if (!result) {
@@ -85,6 +81,6 @@ export async function POST(request) {
       actualsDeletedCount,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/unlink-post" });
   }
 }

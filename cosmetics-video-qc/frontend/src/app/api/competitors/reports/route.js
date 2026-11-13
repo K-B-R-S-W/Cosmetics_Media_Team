@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,6 @@ export async function GET() {
     }));
     return NextResponse.json({ reports });
   } catch (error) {
-    return NextResponse.json({ reports: [], error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/reports", extra: { reports: [] } });
   }
 }

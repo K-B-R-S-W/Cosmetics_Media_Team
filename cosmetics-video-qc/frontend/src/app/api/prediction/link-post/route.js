@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -59,10 +60,8 @@ export async function POST(request) {
     const { data: run, error: fetchErr } = await query.maybeSingle();
 
     if (fetchErr || !run) {
-      return NextResponse.json(
-        { error: fetchErr ? fetchErr.message : "Prediction run not found" },
-        { status: 404 }
-      );
+      if (fetchErr) return internalError(fetchErr, { route: "prediction/link-post" });
+      return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });
     }
 
     if (run.run_type !== "automated_post_qc") {
@@ -114,10 +113,7 @@ export async function POST(request) {
       .select("id");
 
     if (updateErr) {
-      return NextResponse.json(
-        { error: `Failed to link post: ${updateErr.message}` },
-        { status: 500 }
-      );
+      return internalError(updateErr, { route: "prediction/link-post" });
     }
     if (!updated?.length) {
       return NextResponse.json(
@@ -140,6 +136,6 @@ export async function POST(request) {
       isLinkLocked: true,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/link-post" });
   }
 }

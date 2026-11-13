@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { PROFILE_REFRESH_CALL_EST_USD, PROFILE_REFRESH_CAP_USD } from "@/lib/profileRefresh";
@@ -20,7 +21,7 @@ export async function POST() {
       .in("run_type", ["competitor_profiles"])
       .limit(1);
     if (activeError) {
-      return NextResponse.json({ error: activeError.message }, { status: 500 });
+      return internalError(activeError, { route: "competitors/profiles" });
     }
     if ((activeRuns || []).length > 0) {
       return NextResponse.json({
@@ -49,7 +50,7 @@ export async function POST() {
       },
     });
     if (insertError) {
-      return NextResponse.json({ error: `Failed to queue the refresh: ${insertError.message}` }, { status: 500 });
+      return internalError(insertError, { route: "competitors/profiles" });
     }
 
     const wake = await wakeWorkerSafely({ source: "competitors-profiles", runId });
@@ -66,6 +67,6 @@ export async function POST() {
       },
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/profiles" });
   }
 }

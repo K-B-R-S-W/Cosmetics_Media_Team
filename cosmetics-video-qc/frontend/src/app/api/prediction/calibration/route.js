@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,7 @@ export async function GET(request) {
       .order("sample_count", { ascending: false });
 
     if (calErr) {
-      return NextResponse.json(
-        { error: `Failed to query calibration factors: ${calErr.message}` },
-        { status: 500 }
-      );
+      return internalError(calErr, { route: "prediction/calibration" });
     }
 
     // 2. Fetch completed prediction runs with actuals to compute live 5-way diagnostic breakdown
@@ -45,10 +43,7 @@ export async function GET(request) {
       .limit(500);
 
     if (actErr) {
-      return NextResponse.json(
-        { error: `Failed to query actuals: ${actErr.message}` },
-        { status: 500 }
-      );
+      return internalError(actErr, { route: "prediction/calibration" });
     }
 
     // 3. Query content_features to accurately populate 3-state repetition risk
@@ -164,6 +159,6 @@ export async function GET(request) {
       breakdown,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/calibration" });
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { isUuid } from "@/lib/ids";
@@ -33,10 +34,8 @@ export async function GET(request, { params }) {
       .single();
 
     if (error || !job) {
-      return NextResponse.json(
-        { error: error ? error.message : "Job not found" },
-        { status: 404 }
-      );
+      if (error) return internalError(error, { route: "analyze/[jobId]/status" });
+      return NextResponse.json({ error: "Job not found" }, { status: 404 });
     }
 
     const onDemandWorker = onDemandWorkerActive(process.env);
@@ -68,6 +67,6 @@ export async function GET(request, { params }) {
       { headers: NO_STORE_HEADERS },
     );
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "analyze/jobId/status" });
   }
 }

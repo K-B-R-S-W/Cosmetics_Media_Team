@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   normalizeWeekday,
@@ -19,7 +20,7 @@ export async function GET() {
     }
     return NextResponse.json({ schedule: loaded.status, saved: loaded.saved });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/schedule" });
   }
 }
 
@@ -53,6 +54,6 @@ export async function POST(request) {
       saved: true,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/schedule" });
   }
 }

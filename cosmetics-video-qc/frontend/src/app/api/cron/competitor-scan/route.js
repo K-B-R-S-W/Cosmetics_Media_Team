@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isCronAuthorized } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
@@ -66,6 +67,6 @@ export async function GET(request) {
       },
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "cron/competitor-scan" });
   }
 }

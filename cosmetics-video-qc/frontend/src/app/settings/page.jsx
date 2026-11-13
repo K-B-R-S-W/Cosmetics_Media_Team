@@ -545,7 +545,8 @@ export default function SettingsPage() {
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || "Failed to save settings");
+        const detail = errJson.requestId ? ` (request ${errJson.requestId})` : "";
+        throw new Error(`${errJson.error || "Failed to save settings"}${detail}`);
       }
 
       if (isKeysUnlocked && dirtyKeys.size > 0) {
@@ -2309,7 +2310,7 @@ export default function SettingsPage() {
                 Settings, thresholds & API keys saved in real time!
               </span>
             ) : saveError ? (
-              <span style={{ fontSize: "12px", color: "#ef4444", fontWeight: "600" }}>
+              <span data-testid="settings-save-error" style={{ fontSize: "12px", color: "#ef4444", fontWeight: "600" }}>
                 {saveError}
               </span>
             ) : (

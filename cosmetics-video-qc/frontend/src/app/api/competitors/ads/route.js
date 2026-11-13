@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { groupCounts, normalizeScope, ownNameSet, rowIsOwn, scopeRows } from "@/lib/scope";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { adPreview, buildAdDetails } from "@/lib/adDetails";
@@ -420,14 +421,10 @@ export async function GET(request) {
       ads: shownAds,
     });
   } catch (err) {
-    return NextResponse.json(
-      {
-        totalAds: 0,
-        ads: [],
-        error: err.message,
-      },
-      { status: 500 }
-    );
+    return internalError(err, {
+      route: "competitors/ads",
+      extra: { totalAds: 0, ads: [] },
+    });
   }
 }
 
@@ -443,7 +440,7 @@ export async function POST(request) {
     });
 
     if (runErr) {
-      return NextResponse.json({ error: `Failed to queue ad scraper: ${runErr.message}` }, { status: 500 });
+      return internalError(runErr, { route: "competitors/ads" });
     }
 
     return NextResponse.json({
@@ -452,6 +449,6 @@ export async function POST(request) {
       status: "QUEUED",
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/ads" });
   }
 }

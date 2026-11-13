@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
 
@@ -34,6 +35,6 @@ export async function GET(_request, { params }) {
       reportStatus: reportRow?.status ?? null,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/check/runId" });
   }
 }

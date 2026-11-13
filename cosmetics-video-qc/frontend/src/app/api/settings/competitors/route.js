@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
@@ -90,7 +91,7 @@ export async function GET(request) {
     const brands = buildBrandViews(scopedRows, { isOwn: scope === "own" });
     return NextResponse.json(brands);
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings/competitors" });
   }
 }
 
@@ -214,7 +215,7 @@ export async function POST(request) {
       max_own_brands: MAX_OWN_BRANDS,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings/competitors" });
   }
 }
 

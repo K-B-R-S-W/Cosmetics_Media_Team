@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSupabaseCompetitorStore } from "@/lib/competitorStore";
 import { isUuid } from "@/lib/ids";
@@ -23,6 +24,6 @@ export async function DELETE(_request, { params }) {
     const result = await store.remove(id);
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings/competitors/id" });
   }
 }

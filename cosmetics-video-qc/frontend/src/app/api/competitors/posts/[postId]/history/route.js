@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
 
@@ -39,8 +40,9 @@ export async function GET(_request, { params }) {
     }
     if (historyRes.error) {
       // Migration 021 may not be applied yet: say so instead of pretending there is no history.
+      console.error("[competitors/posts/history] history query failed:", historyRes.error);
       return NextResponse.json(
-        { error: `Post history is not available: ${historyRes.error.message}`, post, snapshots: [] },
+        { error: "Post history is not available", post, snapshots: [] },
         { status: 503 },
       );
     }
@@ -60,6 +62,6 @@ export async function GET(_request, { params }) {
       sourceActor: latest?.source_actor || null,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message, snapshots: [] }, { status: 500 });
+    return internalError(error, { route: "competitors/posts/postId/history", extra: { snapshots: [] } });
   }
 }
