@@ -106,8 +106,11 @@ export async function POST(request) {
         is_link_locked: true,
       })
       .eq("id", run.id)
-      .eq("is_link_locked", false)
-      .is("published_post_url", null)
+      // A row is unlinked when the URL is NULL or an empty/whitespace string,
+      // and unlocked when is_link_locked is false or NULL. Two `.or()` calls are
+      // ANDed by PostgREST.
+      .or("published_post_url.is.null,published_post_url.eq.")
+      .or("is_link_locked.is.false,is_link_locked.is.null")
       .select("id");
 
     if (updateErr) {

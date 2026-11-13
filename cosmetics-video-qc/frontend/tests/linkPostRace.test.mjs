@@ -22,23 +22,28 @@ const RUN = {
 
 let locked;
 let patchCalls;
+let rowState;
 
 function installPostgrest() {
   locked = false;
   patchCalls = [];
+  rowState = { published_post_url: null, is_link_locked: false };
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(typeof input === "string" ? input : input.url));
     const method = (init.method || "GET").toUpperCase();
     if (method === "GET") {
-      return new Response(JSON.stringify(RUN), {
+      return new Response(JSON.stringify({ ...RUN, ...rowState }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
     }
     if (method === "PATCH") {
       patchCalls.push(url);
-      const guardsLock = url.searchParams.get("is_link_locked") === "eq.false";
-      const guardsUrl = url.searchParams.get("published_post_url") === "is.null";
+      const orFilters = url.searchParams.getAll("or");
+      const guardsUrl = orFilters.some((value) =>
+        value.includes("published_post_url.is.null") && value.includes("published_post_url.eq."));
+      const guardsLock = orFilters.some((value) =>
+        value.includes("is_link_locked.is.false") && value.includes("is_link_locked.is.null"));
       if (!locked && guardsLock && guardsUrl) {
         locked = true;
         return new Response(JSON.stringify([{ id: RUN.id }]), {
@@ -74,6 +79,40 @@ test("link-post rejects non-http URLs and oversized URLs", async () => {
   }
 });
 
+test("an empty, whitespace-only or null stored URL is still linkable", async () => {
+  for (const stored of ["", "   ", null]) {
+    installPostgrest();
+    rowState = { published_post_url: stored, is_link_locked: false };
+    const response = await linkRequest({
+      predictionRunId: "run-1",
+      publishedPostUrl: "https://instagram.com/p/new",
+    });
+    assert.equal(response.status, 200, `stored=${JSON.stringify(stored)}`);
+  }
+});
+
+test("a null is_link_locked is treated as unlocked", async () => {
+  rowState = { published_post_url: null, is_link_locked: null };
+  const response = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://instagram.com/p/new",
+  });
+  assert.equal(response.status, 200);
+});
+
+test("locked or already-populated rows still return 409", async () => {
+  rowState = { published_post_url: null, is_link_locked: true };
+  assert.equal((await linkRequest({
+    predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/new",
+  })).status, 409);
+
+  installPostgrest();
+  rowState = { published_post_url: "https://instagram.com/p/old", is_link_locked: false };
+  assert.equal((await linkRequest({
+    predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/new",
+  })).status, 409);
+});
+
 test("two simultaneous links produce exactly one success and one conflict", async () => {
   const [first, second] = await Promise.all([
     linkRequest({ predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/abc" }),
@@ -83,17 +122,10 @@ test("two simultaneous links produce exactly one success and one conflict", asyn
   assert.deepEqual(statuses, [200, 409]);
   assert.equal(patchCalls.length, 2, "both requests attempted the guarded update");
   for (const url of patchCalls) {
-    assert.equal(url.searchParams.get("is_link_locked"), "eq.false");
-    assert.equal(url.searchParams.get("published_post_url"), "is.null");
+    const orFilters = url.searchParams.getAll("or").join("&");
+    assert.match(orFilters, /published_post_url\.is\.null/);
+    assert.match(orFilters, /published_post_url\.eq\./);
+    assert.match(orFilters, /is_link_locked\.is\.false/);
+    assert.match(orFilters, /is_link_locked\.is\.null/);
   }
-});
-
-test("a lost race returns 409 instead of overwriting the winner", async () => {
-  installPostgrest();
-  locked = true;
-  const response = await linkRequest({
-    predictionRunId: "run-1",
-    publishedPostUrl: "https://instagram.com/p/late",
-  });
-  assert.equal(response.status, 409);
 });
