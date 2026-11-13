@@ -23,6 +23,15 @@ export async function GET() {
         .eq("verdict", "READY"),
     ]);
 
+    // A Supabase outage resolves with { error, count: null }; without this check
+    // the page would report a perfectly healthy 0/0%.
+    const queryError = [vRes, fTotalRes, mfRes, repTotalRes, passRes]
+      .map((result) => result?.error)
+      .find(Boolean);
+    if (queryError) {
+      throw new Error(queryError.message || "Dashboard query failed");
+    }
+
     const vCount = vRes.count || 0;
     const findingsTotal = fTotalRes.count || 0;
     const mustFix = mfRes.count || 0;
@@ -153,7 +162,7 @@ export async function GET() {
         error: "Internal server error",
         requestId,
       },
-      { status: 200 }
+      { status: 503 }
     );
   }
 }
