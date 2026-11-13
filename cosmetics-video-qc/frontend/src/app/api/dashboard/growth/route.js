@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { snapshotAtCheckpoint, topMovers } from "@/lib/postGrowth";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
@@ -34,8 +35,9 @@ export async function GET(request) {
       .limit(5000);
     if (error) {
       // Migration 021 may not be applied yet.
+      console.error("[dashboard/growth] history query failed:", error);
       return NextResponse.json(
-        { error: `Growth history is not available: ${error.message}`, windows: {} },
+        { error: "Growth history is not available", windows: {} },
         { status: 503 },
       );
     }
@@ -105,6 +107,6 @@ export async function GET(request) {
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message, windows: {} }, { status: 500 });
+    return internalError(error, { route: "dashboard/growth", extra: { windows: {} } });
   }
 }

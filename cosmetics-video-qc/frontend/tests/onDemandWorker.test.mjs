@@ -81,7 +81,7 @@ test("the old NEXT_PUBLIC flag still works when ON_DEMAND_WAKE is unset", () => 
 test("health, status and competitors use the server-side switch", () => {
   const read = (...parts) => fs.readFileSync(path.join(HERE, "..", "src", "app", "api", ...parts), "utf8");
   const files = [
-    read("health", "route.js"),
+    fs.readFileSync(path.join(HERE, "..", "src", "lib", "healthService.js"), "utf8"),
     read("analyze", "[jobId]", "status", "route.js"),
     read("competitors", "route.js"),
   ];

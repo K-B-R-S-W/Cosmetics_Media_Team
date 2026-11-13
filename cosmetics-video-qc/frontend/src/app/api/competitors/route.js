@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 import { onDemandWakeProvider, onDemandWorkerActive } from "@/lib/onDemandWorker";
@@ -343,8 +344,9 @@ export async function GET(request) {
       posts,
     });
   } catch (err) {
-    return NextResponse.json(
-      {
+    return internalError(err, {
+      route: "competitors",
+      extra: {
         status: "STANDBY",
         lastRun: "Not run yet",
         lastSync: null,
@@ -361,10 +363,8 @@ export async function GET(request) {
         sort: "newest",
         scope: "all",
         posts: [],
-        error: err.message,
       },
-      { status: 500 },
-    );
+    });
   }
 }
 
@@ -401,7 +401,7 @@ export async function POST(request) {
     const { error: runErr } = await supabase.from("scraper_runs").insert(runRow);
 
     if (runErr) {
-      return NextResponse.json({ error: `Failed to queue scraper: ${runErr.message}` }, { status: 500 });
+      return internalError(runErr, { route: "competitors" });
     }
 
     // P6 STEP 1c: start the scan the same way the ad check starts, instead of leaving
@@ -421,6 +421,6 @@ export async function POST(request) {
       ...launched,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors" });
   }
 }

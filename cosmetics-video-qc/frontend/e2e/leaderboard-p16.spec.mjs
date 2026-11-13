@@ -138,7 +138,7 @@ test.describe("P16 leaderboard", () => {
     await page.getByTestId("leaderboard-metric").click();
     await expect(page.getByTestId("leaderboard-metric-listbox")).toBeVisible();
 
-    for (const label of ["Follower growth", "Posts per week"]) {
+    for (const label of ["Audience growth", "Posts per week"]) {
       const option = page.getByTestId("rank-option").filter({ hasText: label });
       await expect(option).toHaveCount(1);
       const text = option.locator("span").first();

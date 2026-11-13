@@ -29,7 +29,7 @@ const health = (displayState, overrides = {}) => ({
 });
 
 async function mockHealth(page, body, status = 200) {
-  await page.route("**/api/health", (route) => route.fulfill({
+  await page.route("**/api/health/detail", (route) => route.fulfill({
     status,
     contentType: "application/json",
     body: JSON.stringify(body),

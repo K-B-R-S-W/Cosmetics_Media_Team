@@ -1,7 +1,9 @@
-"""C3 — the heartbeat must carry state written by the MAIN loop, not the thread."""
+"""C3/R2-1 — the heartbeat must carry state written by the MAIN loop, not the thread."""
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import worker.runner as runner
 
@@ -18,6 +20,8 @@ def make_service():
     service.last_job_finished_at = None
     service.last_job_status = None
     service.consecutive_degraded_or_failed_jobs = 0
+    service.active_work = None
+    service.job_hard_timeout_sec = 1800
     service.host = "host-a"
     service.worker_kind = "local"
     service._ping_heartbeat = lambda: None
@@ -82,3 +86,65 @@ def test_worker_kind_comes_from_the_environment(monkeypatch):
 
     monkeypatch.setenv("WORKER_KIND", "local")
     assert runner.worker_kind_from_env() == "local"
+
+
+def test_heartbeat_reports_active_work_and_the_job_timeout():
+    service = make_service()
+    service.active_work = {"kind": "job", "id": "job-1", "started_at": 1000.0}
+    payload = service._heartbeat_payload()
+    assert payload["active_work"] == {"kind": "job", "id": "job-1", "started_at": 1000.0}
+    assert payload["job_hard_timeout_sec"] == 1800
+
+
+def _lifecycle_service(process_job):
+    service = make_service()
+    service.orchestrator = SimpleNamespace(process_job=process_job)
+    service.claim_manager = SimpleNamespace(
+        worker_id="worker-1",
+        assert_job_running=lambda *args, **kwargs: True,
+        complete_job=lambda *args, **kwargs: True,
+    )
+    service._save_results_to_supabase = lambda *args, **kwargs: None
+    service._resolve_video_file = lambda db, row, video_id: Path(__file__)
+    service._record_job_outcome = lambda status: None
+    service.clear_error = lambda: None
+    service.cost_router = None
+    db = MagicMock()
+    video_chain = MagicMock()
+    video_chain.data = [{"id": "video-1", "file_path": "x.mp4"}]
+    db.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value = video_chain
+    return service, db
+
+
+def test_active_work_is_set_inside_process_job_and_cleared_after_success():
+    seen = {}
+
+    def process_job(ctx):
+        seen["active"] = service.active_work
+        return {"status": "completed"}
+
+    service, db = _lifecycle_service(process_job)
+    claim = SimpleNamespace(job_id="job-1", video_id="video-1", target_platforms=["tiktok"])
+    with patch("worker.runner.cleanup_job_artifacts"):
+        service._process_claim_lifecycle(db, claim)
+
+    assert seen["active"]["kind"] == "job"
+    assert seen["active"]["id"] == "job-1"
+    assert isinstance(seen["active"]["started_at"], float)
+    assert service.active_work is None
+
+
+def test_active_work_is_cleared_when_the_job_raises():
+    seen = {}
+
+    def process_job(ctx):
+        seen["active"] = service.active_work
+        raise RuntimeError("provider exploded")
+
+    service, db = _lifecycle_service(process_job)
+    claim = SimpleNamespace(job_id="job-1", video_id="video-1", target_platforms=["tiktok"])
+    with patch("worker.runner.cleanup_job_artifacts"):
+        service._process_claim_lifecycle(db, claim)
+
+    assert seen["active"]["id"] == "job-1", "active_work must be set before the job runs"
+    assert service.active_work is None

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,6 @@ export async function POST(request) {
     if (error) throw new Error(error.message);
     return NextResponse.json({ account, platform, metric, month, target });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/kpi/targets" });
   }
 }

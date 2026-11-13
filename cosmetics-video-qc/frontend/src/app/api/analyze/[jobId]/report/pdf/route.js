@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildPdfExportTarget } from "@/lib/reportExport";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 // storage credentials never leave the server.
 export async function GET(request, { params }) {
   const { jobId } = params || {};
+  if (!isUuid(jobId)) {
+    return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
+  }
 
   const { status, body } = await buildPdfExportTarget({
     jobId,

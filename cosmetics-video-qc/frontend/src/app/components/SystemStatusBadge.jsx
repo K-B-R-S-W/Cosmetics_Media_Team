@@ -37,7 +37,7 @@ export default function SystemStatusBadge() {
 
     async function checkHealth() {
       try {
-        const res = await fetch("/api/health", { cache: "no-store" });
+        const res = await fetch("/api/health/detail", { cache: "no-store" });
         const data = await res.json().catch(() => null);
         if (!data || typeof data !== "object") throw new Error(`HTTP ${res.status}`);
         if (isMounted) setHealth(data);
@@ -67,7 +67,10 @@ export default function SystemStatusBadge() {
   const state = displayStateOf(health);
   const theme = THEMES[state] || THEMES.problem;
   const Icon = theme.icon;
-  const workerLabel = `${health.worker}${health.workerKind ? ` (${health.workerKind})` : ""}`;
+  const workerDisplay = health.busy === true ? "busy" : (health.worker || "unknown");
+  const workerLabel = `${workerDisplay}${health.workerKind ? ` (${health.workerKind})` : ""}`;
+  const heartbeatLabel = health.heartbeatFreshness || "unknown";
+  const reasonLabel = health.reason || "unknown";
   const recentFailures = Number(health.consecutiveDegradedOrFailedJobs) || 0;
 
   const handleModelClick = () => {
@@ -126,7 +129,7 @@ export default function SystemStatusBadge() {
         {(state === "online" || state === "degraded") && (
           <>
             <div>Worker: {workerLabel}</div>
-            <div>Heartbeat: {health.heartbeatFreshness}</div>
+            <div>Heartbeat: {heartbeatLabel}</div>
             {state === "degraded" && recentFailures >= 3 && (
               <div>Last {recentFailures} jobs degraded</div>
             )}
@@ -135,12 +138,12 @@ export default function SystemStatusBadge() {
         {state === "problem" && (
           <>
             <div>Worker: {workerLabel}</div>
-            <div>Heartbeat: {health.heartbeatFreshness}</div>
+            <div>Heartbeat: {heartbeatLabel}</div>
             {health.message ? (
               <div>{health.message}</div>
             ) : (
               <div>
-                Status: <span style={{ color: "#ef4444", fontWeight: "700" }}>{health.reason}</span>
+                Status: <span style={{ color: "#ef4444", fontWeight: "700" }}>{reasonLabel}</span>
               </div>
             )}
           </>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -56,10 +57,7 @@ export async function GET(request) {
       .order("recorded_at", { ascending: true });
 
     if (actErr) {
-      return NextResponse.json(
-        { error: `Failed to query actuals: ${actErr.message}` },
-        { status: 500 }
-      );
+      return internalError(actErr, { route: "prediction/checkpoints" });
     }
 
     const predictedP50 = Number(run?.p50_views ?? 0);
@@ -123,7 +121,7 @@ export async function GET(request) {
       statusGrid,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/checkpoints" });
   }
 }
 
@@ -147,7 +145,7 @@ export async function POST(request) {
 
     const { data: runs, error: runsErr } = await query;
     if (runsErr) {
-      return NextResponse.json({ error: runsErr.message }, { status: 500 });
+      return internalError(runsErr, { route: "prediction/checkpoints" });
     }
 
     const evaluatedRuns = [];
@@ -183,6 +181,6 @@ export async function POST(request) {
       evaluatedRuns,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/checkpoints" });
   }
 }

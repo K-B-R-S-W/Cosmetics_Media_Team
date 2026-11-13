@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 import { CHECK_COOLDOWN_MINUTES, MAX_ITEMS_BEFORE_CONFIRMATION } from "@/lib/competitorCheck";
@@ -34,7 +35,7 @@ export async function GET() {
       maxAdsPerCompetitor: MAX_ADS_PER_COMPETITOR,
     });
   } catch (error) {
-    return NextResponse.json({ runs: [], competitors: [], error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/check", extra: { runs: [], competitors: [] } });
   }
 }
 
@@ -121,6 +122,6 @@ export async function POST(request) {
       ...launched,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/check" });
   }
 }

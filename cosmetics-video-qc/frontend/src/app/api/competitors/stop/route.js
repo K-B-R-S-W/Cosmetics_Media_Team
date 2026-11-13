@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import {
@@ -35,7 +36,7 @@ export async function POST(request) {
       .limit(1);
 
     if (readError) {
-      return NextResponse.json({ error: `Could not read the scan: ${readError.message}` }, { status: 500 });
+      return internalError(readError, { route: "competitors/stop" });
     }
     const row = rows?.[0];
     if (!row) {
@@ -54,7 +55,7 @@ export async function POST(request) {
       .select("id,status");
 
     if (updateError) {
-      return NextResponse.json({ error: `Could not stop the scan: ${updateError.message}` }, { status: 500 });
+      return internalError(updateError, { route: "competitors/stop" });
     }
     if (!updated?.length) {
       return NextResponse.json({ error: "The scan is no longer active" }, { status: 409 });

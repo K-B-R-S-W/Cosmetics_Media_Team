@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { isUuid } from "@/lib/ids";
 import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request, { params }) {
   try {
     const { jobId } = params;
-    if (!jobId) {
-      return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
+    if (!isUuid(jobId)) {
+      return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
     }
 
     const supabase = getServerSupabase();
@@ -20,10 +22,8 @@ export async function GET(request, { params }) {
       .single();
 
     if (jobErr || !job) {
-      return NextResponse.json(
-        { error: jobErr ? jobErr.message : "Job not found" },
-        { status: 404 }
-      );
+      if (jobErr) return internalError(jobErr, { route: "analyze/[jobId]/report" });
+      return NextResponse.json({ error: "Job not found" }, { status: 404 });
     }
 
     if (job.status !== "completed") {
@@ -50,10 +50,7 @@ export async function GET(request, { params }) {
       .order("created_at", { ascending: false });
 
     if (reportErr) {
-      return NextResponse.json(
-        { error: `Failed to query reports: ${reportErr.message}` },
-        { status: 500 }
-      );
+      return internalError(reportErr, { route: "analyze/[jobId]/report" });
     }
 
     const primaryReport = (reports && reports.length > 0) ? reports[0] : null;
@@ -267,6 +264,6 @@ export async function GET(request, { params }) {
         "Analysis successfully processed across all agents.",
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "analyze/jobId/report" });
   }
 }

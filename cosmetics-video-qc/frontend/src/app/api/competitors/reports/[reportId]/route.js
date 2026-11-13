@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -7,6 +9,9 @@ export const revalidate = 0;
 export async function GET(_request, { params }) {
   try {
     const { reportId } = await params;
+    if (!isUuid(reportId)) {
+      return NextResponse.json({ error: "Invalid report id" }, { status: 400 });
+    }
     const supabase = getServerSupabase();
     const { data, error } = await supabase
       .from("competitor_reports")
@@ -28,6 +33,6 @@ export async function GET(_request, { params }) {
       verdict: data.verdict_json,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalError(error, { route: "competitors/reports/reportId" });
   }
 }

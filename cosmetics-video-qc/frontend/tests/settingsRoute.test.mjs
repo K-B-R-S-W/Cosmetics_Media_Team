@@ -83,7 +83,9 @@ test("a failed Supabase upsert returns 500 instead of claiming success", async (
   const response = await settingsRequest({ brand: { prohibitedClaims: "x" } });
   assert.equal(response.status, 500);
   const payload = await response.json();
-  assert.match(payload.error, /insert failed/i);
+  assert.equal(payload.error, "Internal server error");
+  assert.equal(typeof payload.requestId, "string");
+  assert.doesNotMatch(JSON.stringify(payload), /insert failed/i);
 });
 
 test("a partial POST keeps the saved brand, platforms and cost", async () => {
@@ -139,4 +141,94 @@ test("GET and POST share one default vision model", async () => {
   await settingsRequest({ cost: { monthlyBudgetCeiling: 55 } });
   const saved = savedRules();
   assert.equal(saved.budget_guardrails.primary_vision_model, defaultModel);
+});
+
+// ------------------------------------------------------------------- R2-8 ---
+
+test("R2-8 non-object sections are rejected", async () => {
+  supabaseError = null;
+  installPostgrest();
+  const invalid = [
+    { brand: [] },
+    { brand: "prohibited" },
+    { brand: null },
+    { platforms: ["tiktok"] },
+    { platforms: 7 },
+    { cost: [] },
+  ];
+  for (const body of invalid) {
+    resetRules();
+    const response = await settingsRequest(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.match((await response.json()).error, /must be an object/i);
+    assert.deepEqual(savedRules(), RULES, "an invalid body writes nothing");
+  }
+});
+
+test("R2-8 unknown keys are dropped, and a full valid POST round-trips", async () => {
+  resetRules();
+  supabaseError = null;
+  installPostgrest();
+  const body = {
+    brand: {
+      prohibitedClaims: "cure everything",
+      mandatoryCta: "shop now",
+      transformationDisclaimer: "results vary",
+      injected: "DROP TABLE",
+    },
+    platforms: {
+      hookWindowSec: 4,
+      minSceneChanges: 3,
+      targetLufs: "-13.0 LUFS",
+      voiceMusicHeadroom: "+5.0 dB",
+      tiktokMaxDuration: "45s max",
+      reelsMaxDuration: "80s max",
+      shortsMaxDuration: "50s max",
+      injected: "nope",
+    },
+    cost: {
+      dailySpendCap: 7,
+      monthlyBudgetCeiling: 70,
+      primaryVisionModel: "gemini-3.1-pro-preview",
+      transcriptionProvider: "Gemini",
+      fallbackPolicy: "Single key",
+      injected: "nope",
+    },
+  };
+  const response = await settingsRequest(body);
+  assert.equal(response.status, 200);
+  const saved = savedRules();
+  assert.deepEqual(saved.brand, {
+    prohibitedClaims: "cure everything",
+    mandatoryCta: "shop now",
+    transformationDisclaimer: "results vary",
+  });
+  assert.deepEqual(saved.platforms, {
+    hookWindowSec: 4,
+    minSceneChanges: 3,
+    targetLufs: "-13.0 LUFS",
+    voiceMusicHeadroom: "+5.0 dB",
+    tiktokMaxDuration: "45s max",
+    reelsMaxDuration: "80s max",
+    shortsMaxDuration: "50s max",
+  });
+  assert.equal(saved.cost.dailySpendCap, 7);
+  assert.equal(saved.cost.injected, undefined);
+  assert.equal(saved.brand.injected, undefined);
+  assert.equal(saved.platforms.injected, undefined);
+});
+
+test("R2-8 section strings are bounded and reject control characters", async () => {
+  supabaseError = null;
+  installPostgrest();
+  for (const body of [
+    { brand: { prohibitedClaims: "a".repeat(2001) } },
+    { brand: { mandatoryCta: "shop\nnow" } },
+    { platforms: { targetLufs: "-14\u0000" } },
+  ]) {
+    resetRules();
+    const response = await settingsRequest(body);
+    assert.equal(response.status, 400);
+    assert.deepEqual(savedRules(), RULES);
+  }
 });

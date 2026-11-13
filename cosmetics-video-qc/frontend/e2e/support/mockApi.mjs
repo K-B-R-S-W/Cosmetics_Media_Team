@@ -123,7 +123,7 @@ export async function installApiMocks(page, overrides = {}) {
     };
     return route.fulfill(json(filtered));
   });
-  await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill(json(HEALTH_RESPONSE)));
+  await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json(HEALTH_RESPONSE)));
   await page.route(/\/api\/settings(\?.*)?$/, (route) => route.fulfill(json({ competitors: [], keys: {} })));
   await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json({ recent: [], stats: {} })));
   await page.route(/\/api\/prediction(\?.*)?$/, (route) => route.fulfill(json({})));

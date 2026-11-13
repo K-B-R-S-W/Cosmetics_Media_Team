@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { detailPayload } from "@/lib/adDetailsResponse";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,7 +16,7 @@ export async function GET(request, context) {
   try {
     const params = context?.params ? await context.params : {};
     const id = String(params?.id || "").trim();
-    if (!id) return NextResponse.json({ error: "Ad id is required" }, { status: 400 });
+    if (!isUuid(id)) return NextResponse.json({ error: "Invalid ad id" }, { status: 400 });
 
     const supabase = getServerSupabase();
     const { data, error } = await supabase
@@ -27,6 +29,6 @@ export async function GET(request, context) {
     const payload = detailPayload(data);
     return NextResponse.json(payload.body, { status: payload.status });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "competitors/ads/id" });
   }
 }

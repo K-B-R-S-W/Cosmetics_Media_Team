@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { internalError } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -11,6 +12,46 @@ export const revalidate = 0;
 export const DEFAULT_VISION_MODEL = "gemini-3.1-pro-preview";
 export const MAX_DAILY_SPEND_CAP = 1000;
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9._\/:-]{1,80}$/;
+const MAX_TEXT_LENGTH = 2000;
+
+const SECTION_KEYS = Object.freeze({
+  brand: ["prohibitedClaims", "mandatoryCta", "transformationDisclaimer"],
+  platforms: [
+    "hookWindowSec", "minSceneChanges", "targetLufs", "voiceMusicHeadroom",
+    "tiktokMaxDuration", "reelsMaxDuration", "shortsMaxDuration",
+  ],
+  cost: ["dailySpendCap", "monthlyBudgetCeiling", "primaryVisionModel", "transcriptionProvider", "fallbackPolicy"],
+});
+
+export function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Keep only the keys the Settings page sends. Strings are bounded and cannot
+ * contain control characters (they are written to rules JSON and backend/.env).
+ */
+function sanitizeSection(name, section) {
+  if (!isPlainObject(section)) {
+    return { error: `${name} must be an object` };
+  }
+  const allowed = SECTION_KEYS[name];
+  const clean = {};
+  for (const key of allowed) {
+    if (!Object.prototype.hasOwnProperty.call(section, key)) continue;
+    const value = section[key];
+    if (typeof value === "string") {
+      if (value.length > MAX_TEXT_LENGTH) return { error: `${key} must be at most ${MAX_TEXT_LENGTH} characters` };
+      if (/[\u0000-\u001f\u007f]/.test(value)) return { error: `${key} must not contain control characters` };
+      clean[key] = value;
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      clean[key] = value;
+    } else {
+      return { error: `${key} must be a string or a finite number` };
+    }
+  }
+  return { value: clean };
+}
 
 function validateCost(cost) {
   if (cost === undefined) return null;
@@ -202,15 +243,28 @@ export async function GET() {
 
     return NextResponse.json({ brand, platforms, cost, modelRouting });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings GET" });
   }
 }
 
 export async function POST(request) {
   try {
     const body = await request.json();
+    if (!isPlainObject(body)) {
+      return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400 });
+    }
 
-    const costError = validateCost(body.cost);
+    const sections = {};
+    for (const name of Object.keys(SECTION_KEYS)) {
+      if (body[name] === undefined) continue;
+      const sanitized = sanitizeSection(name, body[name]);
+      if (sanitized.error) {
+        return NextResponse.json({ error: sanitized.error }, { status: 400 });
+      }
+      sections[name] = sanitized.value;
+    }
+
+    const costError = validateCost(sections.cost);
     if (costError) {
       return NextResponse.json({ error: costError }, { status: 400 });
     }
@@ -227,73 +281,74 @@ export async function POST(request) {
 
     // A partial POST must never blank out sections it did not include.
     const fullRulesObject = { ...diskRules };
-    if (body.brand !== undefined) {
-      fullRulesObject.brand = { ...(diskRules.brand || {}), ...body.brand };
+    if (sections.brand !== undefined) {
+      fullRulesObject.brand = { ...(diskRules.brand || {}), ...sections.brand };
     }
-    if (body.platforms !== undefined) {
-      fullRulesObject.platforms = { ...(diskRules.platforms || {}), ...body.platforms };
+    if (sections.platforms !== undefined) {
+      fullRulesObject.platforms = { ...(diskRules.platforms || {}), ...sections.platforms };
     }
-    if (body.cost !== undefined) {
-      fullRulesObject.cost = { ...(diskRules.cost || {}), ...body.cost };
+    if (sections.cost !== undefined) {
+      fullRulesObject.cost = { ...(diskRules.cost || {}), ...sections.cost };
     }
 
-    if (body.brand) {
+    if (sections.brand !== undefined) {
       fullRulesObject.brand_rules = {
-        prohibited_claims: body.brand.prohibitedClaims,
-        mandatory_cta: body.brand.mandatoryCta,
-        transformation_disclaimer: body.brand.transformationDisclaimer,
+        prohibited_claims: fullRulesObject.brand.prohibitedClaims,
+        mandatory_cta: fullRulesObject.brand.mandatoryCta,
+        transformation_disclaimer: fullRulesObject.brand.transformationDisclaimer,
       };
     }
 
-    if (body.platforms) {
-      const tiktokSec = parseInt(body.platforms.tiktokMaxDuration, 10) || 60;
-      const reelsSec = parseInt(body.platforms.reelsMaxDuration, 10) || 90;
-      const shortsSec = parseInt(body.platforms.shortsMaxDuration, 10) || 60;
+    if (sections.platforms !== undefined) {
+      const platformRules = fullRulesObject.platforms || {};
+      const hookWindow = parseFloat(platformRules.hookWindowSec) || 3.0;
+      const tiktokSec = parseInt(platformRules.tiktokMaxDuration, 10) || 60;
+      const reelsSec = parseInt(platformRules.reelsMaxDuration, 10) || 90;
+      const shortsSec = parseInt(platformRules.shortsMaxDuration, 10) || 60;
 
       fullRulesObject.platform_thresholds = {
-        hook_window_sec: parseFloat(body.platforms.hookWindowSec) || 3.0,
-        min_scene_changes: parseInt(body.platforms.minSceneChanges, 10) || 2,
-        target_lufs: body.platforms.targetLufs,
-        voice_music_headroom: body.platforms.voiceMusicHeadroom,
-        tiktok_max_duration: body.platforms.tiktokMaxDuration,
-        reels_max_duration: body.platforms.reelsMaxDuration,
-        shorts_max_duration: body.platforms.shortsMaxDuration,
-        tiktok: { max_duration_sec: tiktokSec, hook_window_sec: parseFloat(body.platforms.hookWindowSec) || 3.0 },
-        instagram: { max_duration_sec: reelsSec, hook_window_sec: parseFloat(body.platforms.hookWindowSec) || 3.0 },
-        youtube: { max_duration_sec: shortsSec, hook_window_sec: parseFloat(body.platforms.hookWindowSec) || 3.0 },
+        hook_window_sec: hookWindow,
+        min_scene_changes: parseInt(platformRules.minSceneChanges, 10) || 2,
+        target_lufs: platformRules.targetLufs,
+        voice_music_headroom: platformRules.voiceMusicHeadroom,
+        tiktok_max_duration: platformRules.tiktokMaxDuration,
+        reels_max_duration: platformRules.reelsMaxDuration,
+        shorts_max_duration: platformRules.shortsMaxDuration,
+        tiktok: { max_duration_sec: tiktokSec, hook_window_sec: hookWindow },
+        instagram: { max_duration_sec: reelsSec, hook_window_sec: hookWindow },
+        youtube: { max_duration_sec: shortsSec, hook_window_sec: hookWindow },
       };
     }
 
     let envUpdates = {};
-    if (body.cost) {
+    if (sections.cost !== undefined) {
       const previousGuardrails = diskRules.budget_guardrails || {};
+      const cost = fullRulesObject.cost || {};
       fullRulesObject.budget_guardrails = {
         daily_spend_cap:
-          body.cost.dailySpendCap !== undefined
-            ? body.cost.dailySpendCap
-            : previousGuardrails.daily_spend_cap,
+          cost.dailySpendCap !== undefined ? cost.dailySpendCap : previousGuardrails.daily_spend_cap,
         monthly_budget_ceiling:
-          body.cost.monthlyBudgetCeiling !== undefined
-            ? body.cost.monthlyBudgetCeiling
+          cost.monthlyBudgetCeiling !== undefined
+            ? cost.monthlyBudgetCeiling
             : previousGuardrails.monthly_budget_ceiling,
         primary_vision_model:
-          body.cost.primaryVisionModel || previousGuardrails.primary_vision_model || DEFAULT_VISION_MODEL,
+          cost.primaryVisionModel || previousGuardrails.primary_vision_model || DEFAULT_VISION_MODEL,
         transcription_provider:
-          body.cost.transcriptionProvider !== undefined
-            ? body.cost.transcriptionProvider
+          cost.transcriptionProvider !== undefined
+            ? cost.transcriptionProvider
             : previousGuardrails.transcription_provider,
         fallback_policy:
-          body.cost.fallbackPolicy !== undefined
-            ? body.cost.fallbackPolicy
+          cost.fallbackPolicy !== undefined
+            ? cost.fallbackPolicy
             : previousGuardrails.fallback_policy,
       };
 
       const nextEnvUpdates = {};
-      if (body.cost.dailySpendCap !== undefined) {
-        nextEnvUpdates.DAILY_BUDGET_USD = String(body.cost.dailySpendCap);
+      if (sections.cost.dailySpendCap !== undefined) {
+        nextEnvUpdates.DAILY_BUDGET_USD = String(sections.cost.dailySpendCap);
       }
-      if (body.cost.primaryVisionModel) {
-        nextEnvUpdates.GEMINI_MODEL = body.cost.primaryVisionModel;
+      if (sections.cost.primaryVisionModel) {
+        nextEnvUpdates.GEMINI_MODEL = sections.cost.primaryVisionModel;
       }
       envUpdates = nextEnvUpdates;
     }
@@ -307,11 +362,7 @@ export async function POST(request) {
         updated_at: new Date().toISOString(),
       }, { onConflict: "key" });
       if (upsertError) {
-        console.error("[Settings POST] Failed saving to Supabase settings:", upsertError.message);
-        return NextResponse.json(
-          { error: `Could not save settings: ${upsertError.message}` },
-          { status: 500 },
-        );
+        return internalError(upsertError, { route: "settings POST upsert" });
       }
     } catch (sbErr) {
       // Missing Supabase env only happens outside Vercel, where the disk copy
@@ -333,6 +384,6 @@ export async function POST(request) {
       message: "Settings saved in real-time to Supabase and rules config",
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "settings POST" });
   }
 }

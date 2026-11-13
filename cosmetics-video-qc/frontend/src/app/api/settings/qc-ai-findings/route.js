@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { normaliseAiFindersState, isValidAiFindersState, QC_AI_FINDINGS_KEY } from "@/lib/qcAiFindings";
@@ -18,7 +19,7 @@ export async function GET() {
     .select("value")
     .eq("key", SETTINGS_KEY)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: `Failed to read AI finders setting: ${error.message}` }, { status: 500 });
+  if (error) return internalError(error, { route: "settings/qc-ai-findings" });
   return NextResponse.json({ state: normaliseAiFindersState(data?.value) });
 }
 
@@ -45,7 +46,7 @@ export async function POST(request) {
     description: "Team-wide AI review finders switch (on/off)",
     updated_at: new Date().toISOString(),
   }, { onConflict: "key" });
-  if (error) return NextResponse.json({ error: `Failed to save AI finders setting: ${error.message}` }, { status: 500 });
+  if (error) return internalError(error, { route: "settings/qc-ai-findings" });
 
   console.info("qc_ai_findings changed", { state, userId: user.id, email: user.email || null });
   return NextResponse.json({ state });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 
 export const dynamic = "force-dynamic";
@@ -59,10 +60,8 @@ export async function POST(request) {
     const { data: run, error: fetchErr } = await query.maybeSingle();
 
     if (fetchErr || !run) {
-      return NextResponse.json(
-        { error: fetchErr ? fetchErr.message : "Prediction run not found" },
-        { status: 404 }
-      );
+      if (fetchErr) return internalError(fetchErr, { route: "prediction/link-post" });
+      return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });
     }
 
     if (run.run_type !== "automated_post_qc") {
@@ -106,15 +105,15 @@ export async function POST(request) {
         is_link_locked: true,
       })
       .eq("id", run.id)
-      .eq("is_link_locked", false)
-      .is("published_post_url", null)
+      // A row is unlinked when the URL is NULL or an empty/whitespace string,
+      // and unlocked when is_link_locked is false or NULL. Two `.or()` calls are
+      // ANDed by PostgREST.
+      .or("published_post_url.is.null,published_post_url.eq.")
+      .or("is_link_locked.is.false,is_link_locked.is.null")
       .select("id");
 
     if (updateErr) {
-      return NextResponse.json(
-        { error: `Failed to link post: ${updateErr.message}` },
-        { status: 500 }
-      );
+      return internalError(updateErr, { route: "prediction/link-post" });
     }
     if (!updated?.length) {
       return NextResponse.json(
@@ -137,6 +136,6 @@ export async function POST(request) {
       isLinkLocked: true,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return internalError(err, { route: "prediction/link-post" });
   }
 }

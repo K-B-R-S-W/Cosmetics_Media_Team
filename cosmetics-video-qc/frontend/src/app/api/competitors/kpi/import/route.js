@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { KPI_PLATFORMS, buildRows, diffAgainstStored, parseCsv, parseHeader } from "@/lib/csvImport";
+import { internalError } from "@/lib/apiError";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -9,25 +10,38 @@ export const revalidate = 0;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_ROWS = 20000;
 // PostgREST rejects long URLs; 20k periods in one `.in()` is hundreds of KB.
-const PERIOD_LOOKUP_CHUNK = 200;
+const PERIOD_LOOKUP_CHUNK = 50;
+// Supabase/PostgREST caps one response at 1000 rows by default.
+const LOOKUP_PAGE_SIZE = 1000;
 
 async function readStoredMetrics(supabase, { platform, account, periods }) {
   const stored = [];
   for (let index = 0; index < periods.length; index += PERIOD_LOOKUP_CHUNK) {
     const chunk = periods.slice(index, index + PERIOD_LOOKUP_CHUNK);
-    const { data, error } = await supabase
-      .from("kpi_manual_metrics")
-      .select("metric,platform,account,period_start,value")
-      .eq("platform", platform)
-      .eq("account", account)
-      .in("period_start", chunk)
-      .limit(10000);
-    if (error) {
-      const lookupError = new Error(`Could not read existing KPI rows: ${error.message}`);
-      lookupError.status = 500;
-      throw lookupError;
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("kpi_manual_metrics")
+        .select("metric,platform,account,period_start,value")
+        .eq("platform", platform)
+        .eq("account", account)
+        .in("period_start", chunk)
+        .range(from, from + LOOKUP_PAGE_SIZE - 1);
+      if (error) {
+        const lookupError = new Error(`Could not read existing KPI rows: ${error.message}`);
+        lookupError.status = 500;
+        throw lookupError;
+      }
+      const rows = data || [];
+      stored.push(...rows);
+      if (rows.length < LOOKUP_PAGE_SIZE) break;
+      from += LOOKUP_PAGE_SIZE;
+      if (from >= MAX_ROWS * 11) {
+        const limitError = new Error("Existing KPI rows exceed the safe lookup limit");
+        limitError.status = 500;
+        throw limitError;
+      }
     }
-    stored.push(...(data || []));
   }
   return stored;
 }
@@ -173,6 +187,6 @@ export async function POST(request) {
       unchanged: diff.unchanged,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: error.status || 400 });
+    return internalError(error, { route: "competitors/kpi/import" });
   }
 }

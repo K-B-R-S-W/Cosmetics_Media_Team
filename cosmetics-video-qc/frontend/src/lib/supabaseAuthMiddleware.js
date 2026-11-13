@@ -1,8 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 
-// Public surface: the login page, the health contract and framework/static assets.
-export const PUBLIC_PATHS = ["/login", "/api/health"];
-const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/", "/api/cron/"];
+// Public surface: the login page, the public health contract, the one Vercel
+// cron route (it authenticates with CRON_SECRET itself) and framework/static
+// assets. Cron routes are listed by exact path, never by prefix: a new
+// /api/cron/* route must opt in explicitly or it requires a session.
+export const PUBLIC_PATHS = ["/login", "/api/health", "/api/cron/competitor-scan"];
+const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/"];
 const PUBLIC_FILES = [
   "/favicon.ico",
   "/logo.png",

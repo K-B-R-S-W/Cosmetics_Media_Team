@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { allAccountsFromCompetitors, buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
 
@@ -93,6 +94,6 @@ export async function GET(request) {
       generatedAt: new Date().toISOString(),
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message, rows: [] }, { status: 500 });
+    return internalError(error, { route: "competitors/kpi", extra: { rows: [] } });
   }
 }

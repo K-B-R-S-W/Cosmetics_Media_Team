@@ -15,7 +15,7 @@ test("health reports ready and paused-online states semantically", () => {
     version: 1, status: "ok", reason: "ready", worker: "online", deployPaused: false,
     heartbeatFreshness: "fresh", timestamp: "2026-09-28T00:00:00.000Z",
     workerKind: null, lastPollAgeSec: null, lastJobStatus: null, lastJobFinishedAt: null,
-    consecutiveDegradedOrFailedJobs: 0, wakeWarning: null,
+    consecutiveDegradedOrFailedJobs: 0, wakeWarning: null, busy: false,
   });
   const paused = buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat(), pauseValue: { paused: true }, now: NOW });
   assert.equal(paused.statusCode, 200);
@@ -111,7 +111,7 @@ test("health fails closed without leaking internal heartbeat fields", () => {
   ]) {
     assert.equal(result.statusCode, 503);
     assert.deepEqual(Object.keys(result.body).sort(), [
-      "consecutiveDegradedOrFailedJobs", "deployPaused", "heartbeatFreshness", "lastJobFinishedAt",
+      "busy", "consecutiveDegradedOrFailedJobs", "deployPaused", "heartbeatFreshness", "lastJobFinishedAt",
       "lastJobStatus", "lastPollAgeSec", "reason", "status", "timestamp", "version", "worker", "workerKind",
       "wakeWarning",
     ].sort());
@@ -242,4 +242,74 @@ test("C5 the Fly configuration warning travels through the health body", () => {
     wakeWarning: "Fly wake is not configured: set FLY_API_TOKEN",
   });
   assert.equal(result.body.wakeWarning, "Fly wake is not configured: set FLY_API_TOKEN");
+});
+
+// ------------------------------------------------------------------- R2-1 ---
+
+function busyRow(startedSecondsAgo, overrides = {}) {
+  return withValue({
+    last_poll_at: (NOW - startedSecondsAgo * 1000) / 1000,
+    active_work: {
+      kind: "job",
+      id: "job-1",
+      started_at: (NOW - startedSecondsAgo * 1000) / 1000,
+    },
+    job_hard_timeout_sec: 1800,
+    worker_kind: "fly",
+    ...overrides,
+  });
+}
+
+test("R2-1 a 5-minute job keeps the worker online and busy", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: busyRow(300),
+    now: NOW,
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.reason, "ready");
+  assert.equal(result.body.worker, "online");
+  assert.equal(result.body.busy, true);
+  assert.equal(result.body.workerKind, "fly");
+});
+
+test("R2-1 a job beyond the hard timeout plus grace is stalled, not busy", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: busyRow(1800 + 121),
+    now: NOW,
+  });
+  assert.equal(result.statusCode, 503);
+  assert.equal(result.body.status, "error");
+  assert.equal(result.body.reason, "poll_loop_stalled");
+  assert.equal(result.body.worker, "offline");
+  assert.equal(result.body.busy, false);
+});
+
+test("R2-1 an idle stale poll still stalls", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({ last_poll_at: (NOW - 151_000) / 1000 }),
+    now: NOW,
+  });
+  assert.equal(result.body.reason, "poll_loop_stalled");
+  assert.equal(result.body.busy, false);
+});
+
+test("R2-1 a busy worker is still degraded when recent jobs are failing", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: busyRow(300, { consecutive_degraded_or_failed_jobs: 3 }),
+    now: NOW,
+  });
+  assert.equal(result.body.status, "degraded");
+  assert.equal(result.body.reason, "recent_jobs_failing");
+  assert.equal(result.body.busy, true);
+});
+
+test("R2-1 old heartbeat rows without active_work keep today's behaviour", () => {
+  const result = buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat(), now: NOW });
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.busy, false);
 });

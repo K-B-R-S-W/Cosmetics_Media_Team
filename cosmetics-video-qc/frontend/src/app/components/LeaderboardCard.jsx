@@ -12,8 +12,11 @@ import {
   buildLeaderboardColumns,
   formatCompact,
   formatRate,
+  leaderboardMetricHint,
+  leaderboardMetricLabel,
   leaderboardTableMinWidth,
   leaderboardVisibleRows,
+  platformCountLabel,
   rankRows,
 } from "@/lib/leaderboard";
 import RankSelect from "@/app/components/RankSelect";
@@ -37,23 +40,6 @@ const STATS_WINDOWS = [
   { key: "30d", label: "Last 30 days" },
   { key: "all", label: "All tracked posts" },
 ];
-
-function hintsFor(statsWindow) {
-  const scope = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
-  return {
-    followers: "Audience size, from the last profile snapshot",
-    medianViews: statsWindow === "30d"
-      ? "Typical post, last 30 days, ignores viral outliers"
-      : "Typical post, ignores viral outliers",
-    avgLikes: `Average likes per post, ${scope}`,
-    avgComments: `Average comments per post, ${scope}`,
-    avgShares: `Average shares per post, ${scope}`,
-    engagementPerView: `(likes + comments + shares) / views, ${scope}`,
-    followerGrowth: "Followers now minus the previous snapshot",
-    reels: "Posts in the last 30 days",
-    postsPerWeek: "Posts per week, last 30 days (observed window)",
-  };
-}
 
 const UNKNOWN_TITLE = "Not reported by the platform or not captured yet";
 
@@ -105,13 +91,19 @@ function StatCell({ label, value, format = formatCompact }) {
 }
 
 /** Small IG / TT / FB badges for the platforms the account actually has. */
-function PlatformBadges({ row }) {
+function PlatformBadges({ row, onlyWithFollowers = false }) {
   const raw = row.platforms?.length ? row.platforms.map((entry) => entry.platform) : [row.platform];
   const platforms = [...new Set(raw.filter((platform) => PLATFORMS.includes(platform)))];
-  if (!platforms.length) return <span style={{ color: "var(--text-muted)" }}>--</span>;
+  const visible = onlyWithFollowers
+    ? platforms.filter((platform) => {
+      const entry = (row.platforms || []).find((item) => item.platform === platform);
+      return entry ? entry.followers !== null : row.followers !== null;
+    })
+    : platforms;
+  if (!visible.length) return <span style={{ color: "var(--text-muted)" }}>--</span>;
   return (
     <span data-testid="leaderboard-platform-badges" style={{ display: "inline-flex", gap: "3px", flexWrap: "nowrap" }}>
-      {platforms.map((platform) => (
+      {visible.map((platform) => (
         <span
           key={platform}
           data-platform={platform}
@@ -124,6 +116,37 @@ function PlatformBadges({ row }) {
           {PLATFORM_ABBR[platform] || platform}
         </span>
       ))}
+    </span>
+  );
+}
+
+/** The row's second line: platform badges plus an honest audience-data note. */
+function RowPlatformLine({ row }) {
+  if (row.platform && row.platform !== "all") {
+    return (
+      <span data-testid="leaderboard-row-platform" style={{ display: "block", fontSize: "10px", color: "var(--text-muted)" }}>
+        {row.platformLabel || PLATFORM_LABELS[row.platform]}
+      </span>
+    );
+  }
+  const missing = row.followersMissingPlatforms || [];
+  const known = Number.isFinite(Number(row.followersPlatformsKnown))
+    ? Number(row.followersPlatformsKnown)
+    : (row.platforms || []).filter((entry) => entry.followers !== null).length;
+  const total = known + missing.length;
+  const missingLabels = missing.map((platform) => PLATFORM_LABELS[platform] || platform);
+  return (
+    <span data-testid="leaderboard-row-platform" style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "10px", color: "var(--text-muted)", minWidth: 0 }}>
+      <PlatformBadges row={row} onlyWithFollowers />
+      {missing.length > 0 && (
+        <span
+          data-testid="leaderboard-audience-note"
+          title={`No audience data: ${missingLabels.join(", ")}`}
+          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+        >
+          {` \u00b7 ${known} of ${platformCountLabel(total)} ${total === 1 ? "has" : "have"} audience data`}
+        </span>
+      )}
     </span>
   );
 }
@@ -151,6 +174,9 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
   const sample = Number.isFinite(Number(stats.n)) ? Number(stats.n) : null;
   const lowSample = typeof stats.lowSample === "boolean" ? stats.lowSample : sample !== null && sample < 5;
   const reels = stats.topReels || view.topReels || [];
+  const audienceLabel = leaderboardMetricLabel("followers", view.platform || "all");
+  const growthLabel = leaderboardMetricLabel("followerGrowth", view.platform || "all");
+  const engagementFollowerLabel = view.platform === "youtube" ? "Engagement / subscriber" : "Engagement / follower";
 
   return (
     <div
@@ -185,15 +211,15 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
         <StatBlock title="Reach" testid="leaderboard-block-reach">
           <StatCell label="Median views" value={stats.medianViews} />
           <StatCell label="Avg views" value={stats.avgViews} />
-          <StatCell label="Followers" value={view.followers} />
-          <StatCell label="Follower growth" value={view.followerGrowth} format={(value) => `${value > 0 ? "+" : ""}${formatCompact(value)}`} />
+          <StatCell label={audienceLabel} value={view.followers} />
+          <StatCell label={growthLabel} value={view.followerGrowth} format={(value) => `${value > 0 ? "+" : ""}${formatCompact(value)}`} />
         </StatBlock>
         <StatBlock title="Engagement" testid="leaderboard-block-engagement">
           <StatCell label="Avg likes" value={stats.avgLikes} />
           <StatCell label="Avg comments" value={stats.avgComments} />
           <StatCell label="Avg shares" value={stats.avgShares} />
           <StatCell label="Engagement / view" value={stats.engagementPerView} format={(value) => formatRate(value)} />
-          <StatCell label="Engagement / follower" value={stats.engagementPerFollower} format={(value) => formatRate(value)} />
+          <StatCell label={engagementFollowerLabel} value={stats.engagementPerFollower} format={(value) => formatRate(value)} />
         </StatBlock>
         <StatBlock title="Activity" testid="leaderboard-block-activity">
           <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
@@ -269,12 +295,9 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow
           <span data-testid="leaderboard-row-account" style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {row.account}{row.isOwn ? " (us)" : ""}
           </span>
-          <span data-testid="leaderboard-row-platform" style={{ display: "block", fontSize: "10px", color: "var(--text-muted)" }}>
-            {row.platformLabel || PLATFORM_LABELS[row.platform]}
-            {row.platforms ? ` · ${row.platforms.length} platforms` : ""}
-          </span>
+          <RowPlatformLine row={row} />
         </span>
-        <span style={{ fontSize: "12px", fontWeight: "700", color: "#a5f3fc", textAlign: "right", whiteSpace: "nowrap" }}>{metricCell(row, metric)}</span>
+        <span data-testid="leaderboard-row-metric" style={{ fontSize: "12px", fontWeight: "700", color: "#a5f3fc", textAlign: "right", whiteSpace: "nowrap" }}>{metricCell(row, metric)}</span>
         <ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s ease", color: "var(--text-muted)" }} />
       </button>
       {open && <ExpandedRow row={row} platformRows={platformRows} statsWindow={statsWindow} />}
@@ -283,7 +306,7 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow
 }
 
 /** The "Show all" dialog: same ranking, a table, a search box and the same accordion. */
-function AllRowsDialog({ rows, platformRows, metric, metricLabel, statsWindow, onClose }) {
+function AllRowsDialog({ rows, platformRows, metric, metricLabel, platform, statsWindow, onClose }) {
   const [query, setQuery] = useState("");
   const [openKey, setOpenKey] = useState(null);
   const panelRef = useRef(null);
@@ -325,7 +348,7 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, statsWindow, o
     return needle ? rows.filter((row) => row.account.toLowerCase().includes(needle)) : rows;
   }, [rows, query]);
 
-  const columns = useMemo(() => buildLeaderboardColumns(metric), [metric]);
+  const columns = useMemo(() => buildLeaderboardColumns(metric, platform), [metric, platform]);
   const template = columns.map((column) => column.width).join(" ");
   const minWidth = leaderboardTableMinWidth(columns);
   const gridStyle = { display: "grid", gridTemplateColumns: template, columnGap: `${LEADERBOARD_COLUMN_GAP}px`, alignItems: "center" };
@@ -475,9 +498,8 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   // state instead of a chip that silently disappears.
   const availablePlatforms = ["all", ...PLATFORMS];
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
-  const metricLabel = (LEADERBOARD_METRICS.find((entry) => entry.key === metric) || {}).label || "Followers";
+  const metricLabel = leaderboardMetricLabel(metric, platform);
   const notice = leaderboard?.metricNotice || null;
-  const hints = hintsFor(statsWindow);
   const windowLabel = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
 
   const closeModal = () => {
@@ -507,7 +529,11 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           value={metric}
           testId="leaderboard-metric"
           buttonTestId="leaderboard-metric-listbox"
-          options={LEADERBOARD_METRICS.map((entry) => ({ value: entry.key, label: entry.label, hint: hints[entry.key] }))}
+          options={LEADERBOARD_METRICS.map((entry) => ({
+            value: entry.key,
+            label: leaderboardMetricLabel(entry.key, platform),
+            hint: leaderboardMetricHint(entry.key, platform, statsWindow),
+          }))}
           onChange={setMetric}
         />
         <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
@@ -605,6 +631,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           platformRows={platformRows}
           metric={metric}
           metricLabel={metricLabel}
+          platform={platform}
           statsWindow={statsWindow}
           onClose={closeModal}
         />

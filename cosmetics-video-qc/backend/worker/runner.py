@@ -246,6 +246,10 @@ class WorkerService:
         self.last_job_finished_at: float | None = None
         self.last_job_status: str | None = None
         self.consecutive_degraded_or_failed_jobs = 0
+        # A long inline job/scrape stops the main loop from marking new polls;
+        # the heartbeat reports this so health does not call a busy worker dead.
+        self.active_work: dict[str, Any] | None = None
+        self.job_hard_timeout_sec = self.runtime_config.job_hard_timeout_sec
         self.host = socket.gethostname()
         self.worker_kind = worker_kind_from_env()
         self.heartbeat_monitor = HeartbeatMonitor(self._ping_heartbeat, interval_sec=60.0)
@@ -268,6 +272,8 @@ class WorkerService:
             "consecutive_degraded_or_failed_jobs": getattr(
                 self, "consecutive_degraded_or_failed_jobs", 0
             ),
+            "active_work": getattr(self, "active_work", None),
+            "job_hard_timeout_sec": getattr(self, "job_hard_timeout_sec", None),
             "host": getattr(self, "host", socket.gethostname()),
             "worker_kind": getattr(self, "worker_kind", worker_kind_from_env()),
         }
@@ -661,6 +667,7 @@ class WorkerService:
                 return False
             job = claim_result.data[0]
             run_id = job.get("id")
+            self.active_work = {"kind": "scraper", "id": run_id, "started_at": time.time()}
             run_type = job.get("run_type") or "competitor_posts"
             platform = job.get("platform") or "all"
             logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
@@ -680,7 +687,7 @@ class WorkerService:
                     cap_usd=PROFILE_BATCH_COST_CAP_USD,
                     estimate_usd=PROFILE_BATCH_CALL_EST_COST_USD,
                 )
-                with HardDeadline(scraper_timeout):
+                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
                     statuses = capture_profiles_only(
                         db,
                         profile_rows,
@@ -693,7 +700,7 @@ class WorkerService:
                 include_ads = (run_type == "competitor_ads" or run_type == "ads")
                 raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
                 include_posts = raw_details.get("include_posts", True) is not False
-                with HardDeadline(scraper_timeout):
+                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
                     res = ingest_all_active_competitors(
                         n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
                         force=True,
@@ -733,11 +740,14 @@ class WorkerService:
                 except Exception as update_error:
                     logger.error("Failed to persist scraper error for %s: %s", run_id, update_error)
             return bool(run_id)
+        finally:
+            self.active_work = None
 
     def _process_claim_lifecycle(self, db: Any, claim: Any) -> None:
         """Run the complete post-claim lifecycle under one hard deadline."""
         local_path = None
         succeeded = False
+        self.active_work = {"kind": "job", "id": claim.job_id, "started_at": time.time()}
         try:
             v_res = db.table("videos").select("*").eq("id", claim.video_id).limit(1).execute()
             if not v_res.data:
@@ -776,6 +786,7 @@ class WorkerService:
             )
             self._record_job_outcome("failed")
         finally:
+            self.active_work = None
             may_delete_database_artifacts = False
             if not succeeded:
                 try:
@@ -910,7 +921,7 @@ class WorkerService:
                         self.active_job_id = claim.job_id
                         logger.info("Claimed job %s for video %s", claim.job_id, claim.video_id)
                         try:
-                            with HardDeadline(self.runtime_config.job_hard_timeout_sec):
+                            with HardDeadline(self.runtime_config.job_hard_timeout_sec, label=f"job {claim.job_id}"):
                                 self._process_claim_lifecycle(db, claim)
                         finally:
                             self.active_job_id = None

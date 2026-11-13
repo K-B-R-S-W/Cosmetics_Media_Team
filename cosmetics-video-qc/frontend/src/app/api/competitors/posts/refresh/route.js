@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 
@@ -56,6 +57,6 @@ export async function POST(request) {
       maxUsd: MAX_USD,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message, runId: null }, { status: 500 });
+    return internalError(error, { route: "competitors/posts/refresh", extra: { runId: null } });
   }
 }

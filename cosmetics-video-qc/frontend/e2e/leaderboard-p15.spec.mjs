@@ -49,7 +49,7 @@ test.describe("P15 leaderboard", () => {
     const listbox = page.getByTestId("leaderboard-metric-listbox");
     await expect(listbox).toBeVisible();
     const options = page.getByTestId("rank-option");
-    await expect(options.first()).toContainText("Followers");
+    await expect(options.first()).toContainText("Audience (followers + subscribers)");
     // The option shows its label and a short hint in one row.
     await expect(options.nth(1)).toContainText("Median views");
     await expect(options.nth(1)).toContainText("Typical post, ignores viral outliers");
@@ -85,7 +85,7 @@ test.describe("P15 leaderboard", () => {
     await expect(page.getByTestId("leaderboard-metric-listbox")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("leaderboard-metric-listbox")).toHaveCount(0);
-    await expect(button).toContainText("Followers");
+    await expect(button).toContainText("Audience (followers + subscribers)");
   });
 
   test("one row open at a time, and the card height does not change", async ({ page }) => {
