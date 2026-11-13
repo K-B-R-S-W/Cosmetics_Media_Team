@@ -687,7 +687,7 @@ export default function AnalyzerPage() {
       )}
 
       {/* Upload & Controls */}
-      <div className="glass-panel" style={{ padding: "24px", marginBottom: "32px" }}>
+      <div className="glass-panel" style={{ padding: "24px", marginBottom: "24px" }}>
         <div 
           onDragOver={(e) => {
             e.preventDefault();
@@ -907,7 +907,7 @@ export default function AnalyzerPage() {
 
       {/* Empty State when no analysis has run */}
       {!reportData && !analyzing && (
-        <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center" }}>
+        <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center", marginBottom: "24px" }}>
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
@@ -918,7 +918,7 @@ export default function AnalyzerPage() {
 
       {/* P4.3: History — every saved report, newest first; a row opens that report */}
       {!analyzing && (
-        <div className="glass-panel" style={{ padding: "22px", marginTop: "24px" }}>
+        <div className="glass-panel" data-testid="history-card" style={{ padding: "22px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
               <History size={18} color="var(--accent-pink)" />
@@ -948,8 +948,8 @@ export default function AnalyzerPage() {
           )}
 
           {historyJobs.length > 0 && (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+            <div data-testid="history-scroll" style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
                     {["DATE", "FILE", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
@@ -971,13 +971,13 @@ export default function AnalyzerPage() {
                       }}
                     >
                       <td style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>{job.date}</td>
-                      <td style={{ padding: "9px 10px" }}>
+                      <td data-testid="history-file-cell" style={{ padding: "9px 10px", minWidth: "240px" }}>
                         <span style={{ color: "#fff", fontWeight: "600" }}>{job.filename}</span>
                         {!job.hasPdf && (
-                          <span style={{ color: "var(--text-muted)", fontSize: "10px" }}> · PDF not generated</span>
+                          <span style={{ color: "var(--text-muted)", fontSize: "10px", whiteSpace: "nowrap" }}> · PDF not generated</span>
                         )}
                       </td>
-                      <td style={{ padding: "9px 10px" }}>
+                      <td data-testid="history-status-cell" style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
                         <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
                           {job.status}
                         </span>
@@ -1012,9 +1012,9 @@ export default function AnalyzerPage() {
       {reportData && (
         <>
           {/* Top Verdict Overview Card */}
-          <div className="glass-panel" style={{ padding: "24px", marginBottom: "28px" }}>
+          <div className="glass-panel" data-testid="verdict-card" style={{ padding: "24px", marginTop: "24px", marginBottom: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0, flex: "1 1 320px" }}>
                 <div style={{
                   width: "48px", height: "48px", borderRadius: "12px",
                   background: verdictColors.background,
@@ -1025,9 +1025,9 @@ export default function AnalyzerPage() {
                     : verdictView.tone === "fail" ? <XCircle size={28} color={verdictColors.color} />
                     : <AlertCircle size={28} color={verdictColors.color} />}
                 </div>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", minWidth: 0 }}>
+                    <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
                       Overall Verdict: {verdictView.label}
                     </h2>
                     <span style={{
@@ -1039,7 +1039,7 @@ export default function AnalyzerPage() {
                       {verdictView.label}
                     </span>
                     {reportData.classification && (
-                      <span style={{
+                      <span data-testid="classification-badge" style={{
                         fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
                         background: "rgba(6, 182, 212, 0.15)",
                         color: "var(--brand)",
@@ -1053,20 +1053,10 @@ export default function AnalyzerPage() {
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
                     {reportIsDegraded ? "Results below are partial." : reportData.summary}
                   </p>
-                  {reportData.classification?.needsManualReview && (
-                    <div style={{
-                      padding: "6px 10px", borderRadius: "6px", marginTop: "8px",
-                      background: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.3)",
-                      fontSize: "12px", color: "var(--recommended)", display: "flex", alignItems: "center", gap: "6px"
-                    }}>
-                      <AlertCircle size={14} />
-                      <span>Low classification confidence — content type may need manual verification.</span>
-                    </div>
-                  )}
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: "20px", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: "20px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
                 {/* P5 STEP 3: must_fix shows as FIX, recommended as CHECK, and
                     strategic is not shown at all. The stored values are unchanged. */}
                 <div style={{ textAlign: "center" }}>
@@ -1075,13 +1065,17 @@ export default function AnalyzerPage() {
                     {reportData.mustFixCount}
                   </p>
                 </div>
-                <div style={{ textAlign: "center" }}>
+                <div style={{ textAlign: "center" }} data-testid="verdict-check-block">
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
-                  <p data-testid="verdict-check-count" style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-pink)" }}>
+                  <p data-testid="verdict-check-count" style={{
+                    fontSize: "20px",
+                    fontWeight: "800",
+                    color: reportIsDegraded && reportData.mustFixCount === 0 ? "var(--recommended)" : "var(--accent-pink)",
+                  }}>
                     {reportData.recommendedCount}
                   </p>
                 </div>
-                <div style={{ textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                <div data-testid="verdict-loudness" style={{ textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
                   <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff", marginTop: "4px" }}>
                     {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
@@ -1097,7 +1091,7 @@ export default function AnalyzerPage() {
                   )}
                 </div>
                 {/* P4.3: Export PDF — a presigned GET URL from the server, or "PDF not generated". */}
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                <div data-testid="verdict-export" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
                   <button
                     onClick={exportReportPdf}
                     disabled={pdfBusy}
@@ -1129,7 +1123,7 @@ export default function AnalyzerPage() {
                 alignItems: "center",
                 gap: "12px",
                 padding: "12px 18px",
-                marginBottom: "20px",
+                marginBottom: "16px",
                 borderRadius: "10px",
                 background: "rgba(245, 158, 11, 0.12)",
                 border: "1px solid rgba(245, 158, 11, 0.35)",
@@ -1144,9 +1138,30 @@ export default function AnalyzerPage() {
             </div>
           )}
 
+          {reportData.classification?.needsManualReview && (
+            <div
+              data-testid="low-classification-note"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "12px 18px",
+                marginBottom: "16px",
+                borderRadius: "10px",
+                background: "rgba(245, 158, 11, 0.08)",
+                border: "1px solid rgba(245, 158, 11, 0.3)",
+                color: "var(--recommended)",
+                fontSize: "13px"
+              }}
+            >
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <span>Low classification confidence — content type may need manual verification.</span>
+            </div>
+          )}
+
           {shouldShowAiFindersOffNote(reportData) && (
             <div data-testid="ai-finders-report-note" style={{
-              display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", marginBottom: "20px",
+              display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "16px",
               borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
               color: "var(--text-secondary)", fontSize: "12px",
             }}>
@@ -1156,7 +1171,7 @@ export default function AnalyzerPage() {
           )}
 
           {/* Platform Report Tabs */}
-          <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
+          <div data-testid="platform-report-tabs" style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap", rowGap: "8px" }}>
             {(selectedPlatforms.length > 0 ? selectedPlatforms : platforms.map(p => p.id)).map(p => (
               <button
                 key={p}
