@@ -37,7 +37,9 @@ export default function NavLinks() {
         }
       };
       try {
-        const { error } = await supabase.auth.signOut();
+        // Local scope only: signing out on this device must not revoke every
+        // other session (global scope) for the account.
+        const { error } = await supabase.auth.signOut({ scope: "local" });
         // A network failure must not strand the sidebar on "Signing out…".
         // Drop the local session copy so the next request is signed out even
         // when the server could not be reached, then leave the document.

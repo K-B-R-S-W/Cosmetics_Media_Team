@@ -68,6 +68,17 @@ test("next never becomes an open redirect", () => {
   assert.equal(safeNextPath(null), "/");
   assert.equal(safeNextPath("/settings"), "/settings");
   assert.equal(safeNextPath("/analyzer?tab=2"), "/analyzer?tab=2");
+  assert.equal(safeNextPath("/competitors?x=1#a"), "/competitors?x=1#a");
+});
+
+test("next rejects decoded control characters that collapse into protocol-relative URLs", () => {
+  assert.equal(safeNextPath("/\t/evil.com"), "/");
+  assert.equal(safeNextPath("/\x0b/x"), "/");
+  assert.equal(safeNextPath("/\x00/x"), "/");
+  assert.equal(safeNextPath("/\x7f/x"), "/");
+  assert.equal(safeNextPath("/\r\n/evil.com"), "/");
+  assert.equal(safeNextPath("/\\evil.com"), "/");
+  assert.equal(safeNextPath("/%2F/evil.com"), "/%2F/evil.com");
 });
 
 test("missing Supabase env returns 503", () => {
@@ -122,7 +133,8 @@ test("the login page and sidebar expose sign-in and sign-out", () => {
   assert.match(loginErrors, /Network error/);
 
   const nav = fs.readFileSync(new URL("../src/app/components/NavLinks.jsx", import.meta.url), "utf8");
-  assert.match(nav, /signOut\(\)/);
+  assert.match(nav, /signOut\(\s*\{\s*scope:\s*"local"\s*\}\s*\)/);
+  assert.doesNotMatch(nav, /signOut\(\)/);
   assert.match(nav, /Sign out/);
   // P4.1 guards: the sidebar never renders the signed-in user's email or name.
   assert.doesNotMatch(nav, /user\?\.email|user\.email/);
