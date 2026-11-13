@@ -55,8 +55,7 @@ export function leaderboardMetricLabel(metricKey, platform = "all") {
   return base.label;
 }
 
-export function leaderboardMetricHint(metricKey, platform = "all", statsWindow = "all") {
-  const scope = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
+export function leaderboardMetricHint(metricKey, platform = "all", statsWindow = "all") {  const scope = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
   if (metricKey === "followers") {
     if (platform === "youtube") return "Subscribers, from the last profile snapshot";
     if (platform === "all") {
@@ -81,6 +80,18 @@ export function leaderboardMetricHint(metricKey, platform = "all", statsWindow =
     postsPerWeek: "Posts per week, last 30 days (observed window)",
   };
   return hints[metricKey] || "";
+}
+
+/** Short table headers (the long unit label lives in the dropdown and panel). */
+export function leaderboardColumnLabel(metricKey, platform = "all") {
+  if (metricKey === "followers") {
+    if (platform === "youtube") return "Subscribers";
+    if (platform === "all") return "Audience";
+    return "Followers";
+  }
+  if (metricKey === "followerGrowth") return "Growth";
+  const base = LEADERBOARD_METRICS.find((entry) => entry.key === metricKey) || LEADERBOARD_METRICS[0];
+  return base.label;
 }
 
 export const PLATFORMS = ["instagram", "tiktok", "facebook", "youtube"];
@@ -631,7 +642,7 @@ export function buildLeaderboardColumns(metricKey = "followers", platform = "all
   const columns = LEADERBOARD_TABLE_COLUMNS.map((column) => ({
     ...column,
     label: column.metricKey === "followers" || column.metricKey === "followerGrowth"
-      ? leaderboardMetricLabel(column.metricKey, platform)
+      ? leaderboardColumnLabel(column.metricKey, platform)
       : column.label,
     active: column.metricKey === metric.key,
   }));
@@ -640,7 +651,7 @@ export function buildLeaderboardColumns(metricKey = "followers", platform = "all
   columns.splice(platformIndex + 1, 0, {
     key: "selected",
     label: metric.key === "followers" || metric.key === "followerGrowth"
-      ? leaderboardMetricLabel(metric.key, platform)
+      ? leaderboardColumnLabel(metric.key, platform)
       : metric.label,
     width: "112px",
     numeric: true,

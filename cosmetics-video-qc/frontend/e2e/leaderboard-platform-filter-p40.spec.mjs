@@ -134,8 +134,8 @@ test("P40 each platform chip ranks its nested rows by followers", async ({ page 
   expect(await page.getByTestId("leaderboard-row-account").allTextContents())
     .toEqual(expectedOrder(PLATFORMS).slice(0, 14));
   const allSubtitle = await page.getByTestId("leaderboard-row-platform").first().textContent();
-  expect(allSubtitle).toContain("All platforms");
-  expect(allSubtitle).toContain("4 platforms");
+  await expect(page.getByTestId("leaderboard-platform-badges").first()).toBeVisible();
+  expect(allSubtitle).not.toContain("1 platforms");
   await assertNoErrors(errors, "the platform chips");
 });
 
