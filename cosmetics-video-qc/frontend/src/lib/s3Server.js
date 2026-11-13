@@ -81,8 +81,16 @@ export function validateUploadRequest({ contentType, fileSize } = {}) {
       contentType: normalized,
     };
   }
-  const size = Number(fileSize || 0);
-  if (Number.isFinite(size) && size > maxUploadMb() * 1024 * 1024) {
+  const size = Number(fileSize);
+  if (!Number.isFinite(size) || !Number.isInteger(size) || size < 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "fileSize must be a non-negative integer",
+      contentType: normalized,
+    };
+  }
+  if (size > maxUploadMb() * 1024 * 1024) {
     return {
       ok: false,
       status: 400,
@@ -137,6 +145,13 @@ export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS) {
 export async function createUploadTarget({ filename, contentType, fileSize } = {}) {
   if (!isStorageConfigured()) {
     return { status: 503, body: { error: "Object storage is not configured" } };
+  }
+
+  if (fileSize === undefined || fileSize === null || fileSize === "") {
+    return { status: 400, body: { error: "fileSize is required" } };
+  }
+  if (Number(fileSize) <= 0) {
+    return { status: 400, body: { error: "fileSize must be greater than 0" } };
   }
 
   const validation = validateUploadRequest({ contentType: contentType || "video/mp4", fileSize });

@@ -7,11 +7,32 @@ import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { onDemandWakeProvider } from "@/lib/onDemandWorker";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
-import { buildObjectKey, normalizeContentType, uploadObject } from "../../../lib/s3Server.js";
+import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_PLATFORMS = new Set(["tiktok", "instagram", "facebook", "youtube"]);
+
+function isUuid(value) {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+function normalizePlatforms(value) {
+  const list = Array.isArray(value)
+    ? value
+    : String(value || "").split(",").map((item) => item.trim());
+  const platforms = [...new Set(list.filter(Boolean).map((item) => String(item).trim().toLowerCase()))];
+  return platforms.every((platform) => ALLOWED_PLATFORMS.has(platform)) ? platforms : null;
+}
+
+function serverError(requestId, context, error) {
+  console.error(`[analyze] ${context} failed (request ${requestId}):`, error);
+  return NextResponse.json({ error: "Internal server error", requestId }, { status: 500 });
+}
+
 export async function POST(request) {
+  const requestId = crypto.randomUUID();
   try {
     const supabase = getServerSupabase();
     const contentType = request.headers.get("content-type") || "";
@@ -22,19 +43,51 @@ export async function POST(request) {
     let storagePath = "";
     let fileSize = 0;
     let platforms = ["tiktok", "instagram"];
+    let checkExistingVideo = false;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
       if (!body.storagePath && !body.filePath) {
         return NextResponse.json({ error: "Missing storagePath for pre-uploaded video" }, { status: 400 });
       }
-      videoId = body.videoId || videoId;
-      jobId = body.jobId || jobId;
+      if (body.videoId !== undefined) {
+        if (!isUuid(body.videoId)) {
+          return NextResponse.json({ error: "videoId must be a UUID" }, { status: 400 });
+        }
+        videoId = body.videoId;
+        checkExistingVideo = true;
+      }
+      if (body.jobId !== undefined) {
+        if (!isUuid(body.jobId)) {
+          return NextResponse.json({ error: "jobId must be a UUID" }, { status: 400 });
+        }
+        jobId = body.jobId;
+      }
       filename = body.filename || "uploaded_video.mp4";
       storagePath = body.storagePath || body.filePath;
-      fileSize = body.fileSize || 0;
-      if (body.platforms) {
-        platforms = Array.isArray(body.platforms) ? body.platforms : String(body.platforms).split(",").map((s) => s.trim());
+      const hasTraversal = typeof storagePath === "string"
+        && storagePath.split("/").some((segment) => segment === ".." || segment === "." || segment.includes("\\"));
+      if (typeof storagePath !== "string" || hasTraversal || !storagePath.startsWith(`uploads/${videoId}/`)) {
+        return NextResponse.json(
+          { error: `storagePath must start with uploads/${videoId}/` },
+          { status: 400 },
+        );
+      }
+      if (body.fileSize !== undefined) {
+        if (!Number.isInteger(body.fileSize) || body.fileSize < 0) {
+          return NextResponse.json({ error: "fileSize must be a non-negative integer" }, { status: 400 });
+        }
+        fileSize = body.fileSize;
+      }
+      if (body.platforms !== undefined) {
+        const normalized = normalizePlatforms(body.platforms);
+        if (!normalized) {
+          return NextResponse.json(
+            { error: `platforms must be a subset of ${[...ALLOWED_PLATFORMS].join(", ")}` },
+            { status: 400 },
+          );
+        }
+        platforms = normalized;
       }
     } else {
       const formData = await request.formData();
@@ -42,11 +95,20 @@ export async function POST(request) {
       const platformsRaw = formData.get("platforms");
 
       if (platformsRaw) {
+        let parsedPlatforms = platformsRaw;
         try {
-          platforms = JSON.parse(platformsRaw);
+          parsedPlatforms = JSON.parse(platformsRaw);
         } catch (e) {
-          platforms = String(platformsRaw).split(",").map((s) => s.trim());
+          parsedPlatforms = String(platformsRaw).split(",").map((s) => s.trim());
         }
+        const normalized = normalizePlatforms(parsedPlatforms);
+        if (!normalized) {
+          return NextResponse.json(
+            { error: `platforms must be a subset of ${[...ALLOWED_PLATFORMS].join(", ")}` },
+            { status: 400 },
+          );
+        }
+        platforms = normalized;
       }
 
       if (!file || typeof file === "string") {
@@ -56,11 +118,17 @@ export async function POST(request) {
       filename = file.name;
       const buffer = Buffer.from(await file.arrayBuffer());
       fileSize = buffer.length;
+      const uploadValidation = validateUploadRequest({
+        contentType: normalizeContentType(file.type || "video/mp4"),
+        fileSize,
+      });
+      if (!uploadValidation.ok) {
+        return NextResponse.json({ error: uploadValidation.error }, { status: uploadValidation.status });
+      }
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const contentType = normalizeContentType(file.type || "video/mp4");
       storagePath = buildObjectKey(videoId, file.name);
 
-      await uploadObject(storagePath, buffer, contentType);
+      await uploadObject(storagePath, buffer, uploadValidation.contentType);
 
       if (!process.env.VERCEL) {
         try {
@@ -73,6 +141,24 @@ export async function POST(request) {
       }
     }
 
+    if (checkExistingVideo) {
+      const { data: existingVideo, error: existingError } = await supabase
+        .from("videos")
+        .select("id,file_path,storage_path")
+        .eq("id", videoId)
+        .maybeSingle();
+      if (existingError) {
+        return serverError(requestId, "video lookup", existingError);
+      }
+      const existingPath = existingVideo?.storage_path || existingVideo?.file_path || "";
+      if (existingVideo && existingPath && existingPath !== storagePath) {
+        return NextResponse.json(
+          { error: "videoId already belongs to a different upload" },
+          { status: 400 },
+        );
+      }
+    }
+
     const { error: videoError } = await supabase.from("videos").upsert({
       id: videoId,
       filename: filename,
@@ -82,10 +168,7 @@ export async function POST(request) {
     }, { onConflict: "id" });
 
     if (videoError) {
-      return NextResponse.json(
-        { error: `Database error creating video record: ${videoError.message}` },
-        { status: 500 }
-      );
+      return serverError(requestId, "video upsert", videoError);
     }
 
     // Attribution is read from the Supabase Auth session on the server.
@@ -104,10 +187,7 @@ export async function POST(request) {
     });
 
     if (jobError) {
-      return NextResponse.json(
-        { error: `Database error queueing analysis job: ${jobError.message}` },
-        { status: 500 }
-      );
+      return serverError(requestId, "job insert", jobError);
     }
 
     const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
@@ -125,6 +205,6 @@ export async function POST(request) {
       status: "queued",
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return serverError(requestId, "request", err);
   }
 }

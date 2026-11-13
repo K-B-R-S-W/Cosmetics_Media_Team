@@ -60,6 +60,15 @@ test("accepts the other allowlisted video types", async () => {
   }
 });
 
+test("requires a positive fileSize before presigning", async () => {
+  applyEnv();
+  for (const fileSize of [undefined, null, "", 0, -1, "abc"]) {
+    const { status, body } = await post({ filename: "clip.mp4", contentType: "video/mp4", fileSize });
+    assert.equal(status, 400, `fileSize=${JSON.stringify(fileSize)}`);
+    assert.match(body.error, /fileSize/i);
+  }
+});
+
 test("rejects a file over MAX_UPLOAD_MB", async () => {
   applyEnv();
 
