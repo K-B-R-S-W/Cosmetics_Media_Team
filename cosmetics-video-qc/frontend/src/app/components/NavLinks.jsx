@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { LayoutDashboard, Sparkles, TrendingUp, Settings, LogOut } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
+import { navigateHard } from "@/lib/loginNavigation";
 
 /**
  * The sidebar navigation (P4.1 guards).
@@ -15,7 +16,6 @@ import { getBrowserSupabase } from "@/lib/supabaseBrowser";
  */
 export default function NavLinks() {
   const pathname = usePathname();
-  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
   const links = [
@@ -29,14 +29,26 @@ export default function NavLinks() {
     setSigningOut(true);
     const supabase = getBrowserSupabase();
     if (supabase) {
+      const clearLocalSession = async () => {
+        try {
+          await supabase.auth.signOut({ scope: "local" });
+        } catch {
+          // Nothing else can be cleared locally.
+        }
+      };
       try {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        // A network failure must not strand the sidebar on "Signing out…".
+        // Drop the local session copy so the next request is signed out even
+        // when the server could not be reached, then leave the document.
+        if (error) await clearLocalSession();
       } catch {
-        // The redirect below still clears the local view.
+        await clearLocalSession();
       }
     }
-    router.replace("/login");
-    router.refresh();
+    // Hard navigation drops the cached router tree and lets the middleware
+    // evaluate the cleared cookie on a fresh document request.
+    navigateHard("/login");
   }
 
   return (

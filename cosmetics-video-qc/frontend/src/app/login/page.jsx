@@ -1,14 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { signInErrorMessage } from "@/lib/loginErrors";
 import {
   LOGIN_NAVIGATION_TIMEOUT_MESSAGE,
   LOGIN_NAVIGATION_TIMEOUT_MS,
+  loginTargetFromSearch,
+  navigateHard,
 } from "@/lib/loginNavigation";
-import { safeNextPath } from "@/lib/supabaseAuthMiddleware";
 
 const overlay = {
   position: "fixed",
@@ -57,7 +58,6 @@ const input = {
 };
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const emailRef = useRef(null);
   const submittingRef = useRef(false);
@@ -108,11 +108,12 @@ function LoginForm() {
         submittingRef.current = false;
         return;
       }
-      // Keep the button disabled and "Signing in..." visible until the redirect
-      // unmounts this page. Resetting here made the button look idle while the
-      // next page was still loading, and people clicked it again.
-      router.replace(safeNextPath(searchParams.get("next")));
-      router.refresh();
+      // Keep the button disabled and "Signing in..." visible until the new
+      // document unloads this page. A hard navigation (not a client-router
+      // transition) makes the middleware read the freshly written session
+      // cookie and drops the cached router tree that caused the redirect back
+      // to /login.
+      navigateHard(loginTargetFromSearch(searchParams.toString()));
     } catch (err) {
       setError(signInErrorMessage(err));
       setLoading(false);
