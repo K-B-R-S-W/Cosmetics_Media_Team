@@ -10,6 +10,8 @@ import {
   formatCompact,
   formatRate,
   leaderboardTableMinWidth,
+  leaderboardVisibleRows,
+  LEADERBOARD_VISIBLE_ROWS,
   mean,
   median,
   summariseGroup,
@@ -327,6 +329,27 @@ test("P16 the stats window switch changes the numbers without touching the defau
   assert.equal(row.medianViews, 50500);
   assert.equal(row.stats30d.medianViews, 1000);
   assert.equal(row.stats30d.avgLikes, 100);
+});
+
+test("P34 the card lists 14 rows and only then offers Show all", () => {
+  assert.equal(LEADERBOARD_VISIBLE_ROWS, 14);
+  const rows = (count) => Array.from({ length: count }, (_, index) => ({ account: `account ${index}` }));
+
+  const many = leaderboardVisibleRows(rows(17));
+  assert.equal(many.visible.length, 14);
+  assert.equal(many.hasMore, true);
+
+  const exact = leaderboardVisibleRows(rows(14));
+  assert.equal(exact.visible.length, 14);
+  assert.equal(exact.hasMore, false);
+
+  const twelve = leaderboardVisibleRows(rows(12));
+  assert.equal(twelve.visible.length, 12);
+  assert.equal(twelve.hasMore, false);
+
+  const few = leaderboardVisibleRows(rows(5));
+  assert.equal(few.visible.length, 5);
+  assert.equal(few.hasMore, false);
 });
 
 test("P16 n posts is reported and a small sample is flagged", () => {

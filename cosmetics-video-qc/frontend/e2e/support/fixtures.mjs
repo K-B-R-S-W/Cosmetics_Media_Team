@@ -1485,19 +1485,45 @@ const P16_ACCOUNTS = [
   "watsan.lk",
 ];
 
+const buildAccountRows = (names) => aggregateByAccount(
+  names.flatMap((name, index) =>
+    Object.keys(P16_PLATFORM_SPECS).map((platform) => P16_PLATFORM_ROW(name, platform, index === 0, index)),
+  ),
+  { now: P16_NOW },
+);
+
 export const P16_PLATFORM_ROWS = P16_ACCOUNTS.flatMap((name, index) =>
   Object.keys(P16_PLATFORM_SPECS).map((platform) => P16_PLATFORM_ROW(name, platform, index === 0, index)),
 );
 
 export const P16_ACCOUNT_ROWS = aggregateByAccount(P16_PLATFORM_ROWS, { now: P16_NOW });
 
-export const P15_DASHBOARD_RESPONSE = {
+// 17 accounts: 14 visible rows plus "Show all (17)".
+const P15_MANY_ACCOUNTS = [
+  ...P16_ACCOUNTS,
+  "skin studio",
+  "beauty box lk",
+  "glow haven",
+  "the lip bar",
+  "aura beauty",
+];
+export const P15_MANY_ACCOUNT_ROWS = buildAccountRows(P15_MANY_ACCOUNTS);
+
+// 5 accounts: short list, no "Show all".
+export const P15_FEW_ACCOUNT_ROWS = buildAccountRows(P16_ACCOUNTS.slice(0, 5));
+
+const leaderboardResponse = (rows) => ({
   ...P13_DASHBOARD_RESPONSE,
   leaderboard: {
     metric: "followers", requestedMetric: "followers", metricLabel: "Followers", metricNotice: null,
-    platform: "all", total: P16_ACCOUNT_ROWS.length, accounts: P16_ACCOUNT_ROWS.length,
-    rows: P16_ACCOUNT_ROWS,
+    platform: "all", total: rows.length, accounts: rows.length,
+    rows,
   },
-};
+});
 
-export const P16_DASHBOARD_RESPONSE = P15_DASHBOARD_RESPONSE;
+export const P15_DASHBOARD_RESPONSE = leaderboardResponse(P16_ACCOUNT_ROWS);
+export const P15_MANY_DASHBOARD_RESPONSE = leaderboardResponse(P15_MANY_ACCOUNT_ROWS);
+export const P15_FEW_DASHBOARD_RESPONSE = leaderboardResponse(P15_FEW_ACCOUNT_ROWS);
+
+// P16's Show all tests need more than the visible-row limit.
+export const P16_DASHBOARD_RESPONSE = P15_MANY_DASHBOARD_RESPONSE;

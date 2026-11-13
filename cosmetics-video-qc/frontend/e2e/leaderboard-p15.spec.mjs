@@ -3,25 +3,38 @@
  *
  * Covers: readable listbox + keyboard selection, the "Show all" modal (focus trap, Esc,
  * focus return), single-open accordion, a card height that does not change on expand, the
- * fixed-height list, NULL values as "--", and the 30-day reels headline.
+ * 14-row list (and the fixed 520px list when stacked), NULL values as "--", the 30-day
+ * reels headline, and the equal-height dashboard cards.
  */
 import { test, expect } from "@playwright/test";
 import { installApiMocks, watchErrors, assertNoErrors } from "./support/mockApi.mjs";
-import { P15_DASHBOARD_RESPONSE } from "./support/fixtures.mjs";
+import {
+  P15_DASHBOARD_RESPONSE,
+  P15_FEW_DASHBOARD_RESPONSE,
+  P15_MANY_DASHBOARD_RESPONSE,
+} from "./support/fixtures.mjs";
+
 import { shot } from "./support/shots.mjs";
 
 const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
-async function openBoard(page) {
+async function openBoard(page, response = P15_DASHBOARD_RESPONSE) {
   await installApiMocks(page);
   // Last matching handler wins, so this comes after installApiMocks.
   await page.route(/\/api\/dashboard\/growth(\?.*)?$/, (route) => route.fulfill(json({ windows: {}, postsWithHistory: 0 })));
-  await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json(P15_DASHBOARD_RESPONSE)));
+  await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json(response)));
   await page.goto("/");
   const card = page.getByTestId("leaderboard-card");
   await expect(card).toBeVisible();
   await expect(page.getByTestId("leaderboard-row").first()).toBeVisible();
   return card;
+}
+
+async function cards(page) {
+  return {
+    left: await page.getByTestId("leaderboard-card").boundingBox(),
+    right: await page.getByTestId("forecast-card").boundingBox(),
+  };
 }
 
 test.describe("P15 leaderboard", () => {
@@ -79,6 +92,8 @@ test.describe("P15 leaderboard", () => {
     const errors = watchErrors(page);
     const card = await openBoard(page);
     const before = await card.boundingBox();
+    const list = page.getByTestId("leaderboard-rows");
+    const listBefore = await list.boundingBox();
 
     const rows = page.getByTestId("leaderboard-row");
     await rows.nth(0).click();
@@ -92,10 +107,68 @@ test.describe("P15 leaderboard", () => {
     await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "false");
     await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
 
-    // The list scrolls inside its own fixed height.
-    const listHeight = await page.getByTestId("leaderboard-rows").evaluate((node) => node.getBoundingClientRect().height);
-    expect(listHeight).toBeLessThanOrEqual(521);
+    // The list scrolls inside its own height, and opening a row never resizes the list.
+    const listAfter = await list.boundingBox();
+    expect(Math.abs((listAfter?.height ?? 0) - (listBefore?.height ?? 0))).toBeLessThanOrEqual(1);
     await assertNoErrors(errors, "the accordion");
+  });
+
+  test("stacked cards keep the fixed 520px list at 1180 and below", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openBoard(page);
+    const listHeight = await page.getByTestId("leaderboard-rows").evaluate((node) => node.getBoundingClientRect().height);
+    expect(Math.abs(listHeight - 520)).toBeLessThanOrEqual(1);
+    const scrollsInside = await page.getByTestId("leaderboard-rows").evaluate((node) => node.scrollHeight > node.clientHeight);
+    expect(scrollsInside).toBe(true);
+  });
+
+  test("17 accounts show 14 rows, a Show all (17) button and all 17 in the dialog", async ({ page }) => {
+    const errors = watchErrors(page);
+    await openBoard(page, P15_MANY_DASHBOARD_RESPONSE);
+    const rows = page.getByTestId("leaderboard-row");
+    await expect(rows).toHaveCount(14);
+    const opener = page.getByTestId("leaderboard-show-all");
+    await expect(opener).toContainText("Show all (17)");
+    await opener.click();
+    await expect(page.getByTestId("leaderboard-modal")).toBeVisible();
+    await expect(page.getByTestId("leaderboard-all-row")).toHaveCount(17);
+    await assertNoErrors(errors, "the 17-account board");
+  });
+
+  test("12 accounts are all shown with no Show all button", async ({ page }) => {
+    await openBoard(page);
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(12);
+    await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
+  });
+
+  test("5 accounts show without Show all or layout break", async ({ page }) => {
+    await openBoard(page, P15_FEW_DASHBOARD_RESPONSE);
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(5);
+    await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("both cards are equal height with and without Where we stand", async ({ page }) => {
+    const withoutStand = {
+      ...P15_MANY_DASHBOARD_RESPONSE,
+      leaderboard: {
+        ...P15_MANY_DASHBOARD_RESPONSE.leaderboard,
+        rows: P15_MANY_DASHBOARD_RESPONSE.leaderboard.rows.map((row) => ({ ...row, isOwn: false })),
+      },
+    };
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(viewport);
+      for (const [label, response] of [["with Where we stand", P15_MANY_DASHBOARD_RESPONSE], ["without Where we stand", withoutStand]]) {
+        await openBoard(page, response);
+        await expect(page.getByTestId("where-we-stand")).toHaveCount(label === "with Where we stand" ? 1 : 0);
+        await page.waitForTimeout(100);
+        const boxes = await cards(page);
+        const left = boxes.left?.height ?? 0;
+        const right = boxes.right?.height ?? 0;
+        expect(Math.abs(left - right), `${label} at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(2);
+      }
+    }
   });
 
   test("the stat grid shows -- for unknown values and the top reels as rows", async ({ page }) => {
@@ -132,9 +205,9 @@ test.describe("P15 leaderboard", () => {
 
   test("Show all opens a modal with a search box, a focus trap and Esc", async ({ page }) => {
     const errors = watchErrors(page);
-    await openBoard(page);
+    await openBoard(page, P15_MANY_DASHBOARD_RESPONSE);
     const opener = page.getByTestId("leaderboard-show-all");
-    await expect(opener).toContainText("Show all (12)");
+    await expect(opener).toContainText("Show all (17)");
     await opener.click();
 
     const modal = page.getByTestId("leaderboard-modal");
@@ -160,27 +233,18 @@ test.describe("P15 leaderboard", () => {
     await assertNoErrors(errors, "the Show all modal");
   });
 
-  test("screenshots at 1366, 1918 and 390", async ({ page }) => {
-    for (const viewport of [{ width: 1918, height: 1080 }, { width: 1366, height: 900 }]) {
+  test("screenshots at 1440x900, 1280x800, 1024x768 and 390x844", async ({ page }) => {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 800 },
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
       await page.setViewportSize(viewport);
-      const card = await openBoard(page);
-      await page.getByTestId("leaderboard-metric").click();
-      await shot(page, "p15", "dropdown-open");
-      await page.keyboard.press("Escape");
-      await page.getByTestId("leaderboard-row").first().click();
-      await shot(page, "p15", "row-expanded");
-      await page.getByTestId("leaderboard-row").first().click();
-      await page.getByTestId("leaderboard-show-all").click();
-      await expect(page.getByTestId("leaderboard-modal")).toBeVisible();
-      await shot(page, "p15", "modal-open");
-      await page.getByTestId("leaderboard-modal-close").click();
-      await expect(card).toBeVisible();
+      await openBoard(page, P15_MANY_DASHBOARD_RESPONSE);
+      await page.locator(".dashboard-split").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(100);
+      await shot(page, "p34-dashboard-split", "dashboard-split");
     }
-    // The modal is a full sheet on a phone.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openBoard(page);
-    await page.getByTestId("leaderboard-show-all").click();
-    await expect(page.getByTestId("leaderboard-modal")).toBeVisible();
-    await shot(page, "p15", "modal-sheet-390");
   });
 });
