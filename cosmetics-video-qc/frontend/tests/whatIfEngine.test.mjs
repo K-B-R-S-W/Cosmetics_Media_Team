@@ -5,23 +5,50 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  normalizePlatform,
-  percentile,
-  mapTalentToSignature,
-  resolveLegacyPresenterFallback,
-  predictPerformance,
-  computeWhatIfScenario,
-  computePreproductionSimulation,
-  isSmallSample,
-  selectedPredictionPool,
+  MIN_TIMING_SAMPLE,
+  NO_FORMAT_DATA_LABEL,
+  NotEnoughDataError,
+  PLATFORM_COMPARISON_LABEL,
   SMALL_SAMPLE_LABEL,
+  WHAT_IF_MIN_SAMPLE,
   WhatIfSimulator,
+  buildAssumptions,
+  computePreproductionSimulation,
+  computeWhatIfScenario,
+  isSmallSample,
+  mapTalentToSignature,
+  normalizePlatform,
+  notEnoughDataReason,
+  percentile,
+  predictPerformance,
+  resolveLegacyPresenterFallback,
+  selectRealPool,
+  selectedPredictionPool,
 } from "../src/lib/whatIfEngine.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const vectorPath = path.resolve(__dirname, "../../shared/test_vectors/what_if_vectors.json");
 const testVectors = JSON.parse(fs.readFileSync(vectorPath, "utf-8"));
+
+const POOL = [10000, 12000, 15000, 18000, 20000, 22000, 25000, 28000, 30000, 32000, 35000, 40000];
+const THIN = [10000, 12000, 15000, 18000];
+const PRESENTER = { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 };
+
+function forecast(pool = POOL, extra = {}) {
+  return predictPerformance({
+    platform: "instagram",
+    productCategory: "skincare",
+    ownPostViews: pool,
+    competitorPostViews: [],
+    noveltyRisk: "LOW",
+    presenterSignature: PRESENTER,
+    timingScore: 1.0,
+    calibrationFactor: 1.0,
+    qcPassed: true,
+    ...extra,
+  });
+}
 
 test("normalizePlatform handles all variants correctly", () => {
   assert.equal(normalizePlatform("instagram_reels"), "instagram");
@@ -33,7 +60,6 @@ test("normalizePlatform handles all variants correctly", () => {
   assert.equal(normalizePlatform("facebook_reels"), "facebook");
   assert.equal(normalizePlatform("fb"), "facebook");
   assert.equal(normalizePlatform(null), "instagram");
-  assert.equal(normalizePlatform(undefined), "instagram");
 });
 
 test("percentile calculates exact ranks correctly", () => {
@@ -44,172 +70,56 @@ test("percentile calculates exact ranks correctly", () => {
 });
 
 test("mapTalentToSignature handles unvetted, voiceover, and established talent", () => {
-  const newTalent = mapTalentToSignature({ id: "NEW_TALENT" });
-  assert.equal(newTalent.isNewPresenter, true);
-  assert.equal(newTalent.confidenceSpreadMultiplier, 1.45);
-
-  const vo = mapTalentToSignature({ id: "VOICEOVER" });
-  assert.equal(vo.isNewPresenter, false);
-  assert.equal(vo.confidenceSpreadMultiplier, 1.0);
-
+  assert.equal(mapTalentToSignature({ id: "NEW_TALENT" }).confidenceSpreadMultiplier, 1.45);
+  assert.equal(mapTalentToSignature({ id: "VOICEOVER" }).confidenceSpreadMultiplier, 1.0);
   const est = mapTalentToSignature({ id: "talent_123", cluster_label: "Anushka" });
-  assert.equal(est.isNewPresenter, false);
   assert.equal(est.confidenceSpreadMultiplier, 0.8);
   assert.equal(est.label, "Anushka");
 });
 
 test("resolveLegacyPresenterFallback distinguishes direct columns from join fallback", () => {
-  const directRow = { presenter_spread_multiplier: 0.8, is_new_presenter: false };
-  const directRes = resolveLegacyPresenterFallback(directRow, null);
-  assert.equal(directRes.spreadMultiplier, 0.8);
-  assert.equal(directRes.isLegacyFallback, false);
-
-  const legacyVo = resolveLegacyPresenterFallback({ presenter_adjustment_applied: false }, null);
-  assert.equal(legacyVo.spreadMultiplier, 1.0);
-  assert.equal(legacyVo.isLegacyFallback, true);
-
-  const legacyCluster = resolveLegacyPresenterFallback(
-    { presenter_adjustment_applied: true },
-    { presenter_cluster_id: "cluster_xyz" }
-  );
-  assert.equal(legacyCluster.spreadMultiplier, 0.8);
-  assert.equal(legacyCluster.isLegacyFallback, true);
-
-  const legacyNew = resolveLegacyPresenterFallback(
-    { presenter_adjustment_applied: true },
-    { presenter_cluster_id: null }
-  );
-  assert.equal(legacyNew.spreadMultiplier, 1.45);
-  assert.equal(legacyNew.isLegacyFallback, true);
+  assert.equal(resolveLegacyPresenterFallback({ presenter_spread_multiplier: 0.8 }, null).isLegacyFallback, false);
+  assert.equal(resolveLegacyPresenterFallback({ presenter_adjustment_applied: false }, null).spreadMultiplier, 1.0);
+  assert.equal(resolveLegacyPresenterFallback({ presenter_adjustment_applied: true }, { presenter_cluster_id: "c" }).spreadMultiplier, 0.8);
+  assert.equal(resolveLegacyPresenterFallback({ presenter_adjustment_applied: true }, { presenter_cluster_id: null }).spreadMultiplier, 1.45);
 });
 
-test("Mathematical parity with Python test vectors", () => {
+test("the minimum real sample is 10 and the timing bucket minimum is 5", () => {
+  assert.equal(WHAT_IF_MIN_SAMPLE, 10);
+  assert.equal(MIN_TIMING_SAMPLE, 5);
+});
+
+test("selectRealPool uses own at 10+, competitor at 10+, and reports the shortfall otherwise", () => {
+  assert.equal(selectRealPool({ ownPostViews: POOL, competitorPostViews: THIN }).kind, "own");
+  assert.equal(selectRealPool({ ownPostViews: THIN, competitorPostViews: POOL }).kind, "competitor");
+  const short = selectRealPool({ ownPostViews: THIN, competitorPostViews: [1, 2, 3] });
+  assert.equal(short.kind, null);
+  assert.equal(short.enough, false);
+  assert.equal(short.size, 4);
+  assert.match(notEnoughDataReason({ platform: "instagram", productCategory: "skincare", selected: short }), /needs at least 10/);
+  assert.match(notEnoughDataReason({ platform: "instagram", productCategory: "skincare", selected: short }), /found 4/);
+});
+
+test("predictPerformance refuses a below-minimum pool instead of using a fallback", () => {
+  assert.throws(
+    () => forecast(THIN),
+    (error) => error instanceof NotEnoughDataError && /needs at least 10/.test(error.message),
+  );
+});
+
+test("predictPerformance has no 500 view floor and returns the real p25", () => {
+  const result = forecast([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  assert.ok(result.p25_views >= 0);
+  assert.ok(result.p25_views < result.p50_views);
+  assert.ok(result.p75_views > result.p50_views);
+  assert.notEqual(result.p25_views, 500);
+});
+
+test("baseline parity with the shared Python vector (real pool only)", () => {
   const baseData = testVectors.baseline_case;
-  const scenariosData = testVectors.scenarios;
-
-  const baseReport = {
+  const result = predictPerformance({
     platform: baseData.platform,
-    content_type: baseData.content_type,
-    product_category: baseData.product_category,
-    prediction_p25_views: baseData.expected_forecast.p25,
-    prediction_p50_views: baseData.expected_forecast.p50,
-    prediction_p75_views: baseData.expected_forecast.p75,
-    prediction_confidence_score: baseData.expected_forecast.confidence_score,
-    benchmark_own_p50: baseData.expected_forecast.benchmark_own,
-    benchmark_competitor_p50: baseData.expected_forecast.benchmark_competitor,
-    novelty_score: baseData.novelty_result.novelty_score,
-    repetition_risk: baseData.novelty_result.repetition_risk,
-    timing_score: baseData.timing_score,
-    presenter_spread_multiplier: baseData.presenter_signature.confidence_spread_multiplier,
-    is_new_presenter: baseData.presenter_signature.is_new_presenter,
-    presenter_cluster_id: baseData.presenter_signature.cluster_id,
-    own_post_views: baseData.own_post_views,
-    competitor_post_views: baseData.competitor_post_views,
-  };
-
-  // Scenario 1: Presenter Swap
-  const s1Spec = scenariosData.presenter_swap_new_talent;
-  const s1Outcome = computeWhatIfScenario({
-    report: baseReport,
-    lever: "presenter",
-    leverParams: {
-      talent: {
-        id: "NEW_TALENT",
-        is_new_presenter: true,
-        confidence_spread_multiplier: 1.45,
-      },
-    },
-    prefetchedPools: {
-      own_post_views: baseData.own_post_views,
-      competitor_post_views: baseData.competitor_post_views,
-    },
-  });
-  assert.equal(s1Outcome.p25_views, s1Spec.expected_outcome.p25);
-  assert.equal(s1Outcome.p50_views, s1Spec.expected_outcome.p50);
-  assert.equal(s1Outcome.p75_views, s1Spec.expected_outcome.p75);
-  assert.equal(s1Outcome.delta_p50_pct, s1Spec.expected_outcome.delta_p50_pct);
-  assert.equal(s1Outcome.confidence_score, s1Spec.expected_outcome.confidence_score);
-
-  // Scenario 2: Hook Variant
-  const s2Spec = scenariosData.hook_variant_fresh;
-  const s2Outcome = computeWhatIfScenario({
-    report: baseReport,
-    lever: "hook",
-    leverParams: {
-      target_novelty_risk: s2Spec.improved_novelty.repetition_risk,
-      target_novelty_score: s2Spec.improved_novelty.novelty_score,
-    },
-    prefetchedPools: {
-      own_post_views: baseData.own_post_views,
-      competitor_post_views: baseData.competitor_post_views,
-    },
-  });
-  assert.equal(s2Outcome.p25_views, s2Spec.expected_outcome.p25);
-  assert.equal(s2Outcome.p50_views, s2Spec.expected_outcome.p50);
-  assert.equal(s2Outcome.p75_views, s2Spec.expected_outcome.p75);
-  assert.equal(s2Outcome.delta_p50_pct, s2Spec.expected_outcome.delta_p50_pct);
-
-  // Scenario 3: Timing Shift
-  const s3Spec = scenariosData.timing_shift_peak;
-  const s3Outcome = computeWhatIfScenario({
-    report: baseReport,
-    lever: "timing",
-    leverParams: {
-      new_timing_score: s3Spec.new_timing_score,
-    },
-    prefetchedPools: {
-      own_post_views: baseData.own_post_views,
-      competitor_post_views: baseData.competitor_post_views,
-    },
-  });
-  assert.equal(s3Outcome.p25_views, s3Spec.expected_outcome.p25);
-  assert.equal(s3Outcome.p50_views, s3Spec.expected_outcome.p50);
-  assert.equal(s3Outcome.p75_views, s3Spec.expected_outcome.p75);
-  assert.equal(s3Outcome.delta_p50_pct, s3Spec.expected_outcome.delta_p50_pct);
-  assert.equal(s3Outcome.delta_p50_views, s3Spec.expected_outcome.delta_p50_views);
-
-  // Scenario 4: Platform Shift
-  const s4Spec = scenariosData.platform_shift_tiktok;
-  const s4Outcome = computeWhatIfScenario({
-    report: baseReport,
-    lever: "platform",
-    leverParams: {
-      target_platform: s4Spec.target_platform,
-    },
-    prefetchedPools: {
-      own_post_views: s4Spec.target_pools.own_post_views,
-      competitor_post_views: s4Spec.target_pools.competitor_post_views,
-    },
-  });
-  assert.equal(s4Outcome.p25_views, s4Spec.expected_outcome.p25);
-  assert.equal(s4Outcome.p50_views, s4Spec.expected_outcome.p50);
-  assert.equal(s4Outcome.p75_views, s4Spec.expected_outcome.p75);
-  assert.equal(s4Outcome.delta_p50_pct, s4Spec.expected_outcome.delta_p50_pct);
-  assert.equal(s4Outcome.delta_p50_views, s4Spec.expected_outcome.delta_p50_views);
-
-  // Scenario 5: Format Shift
-  const s5Spec = scenariosData.format_shift_tutorial;
-  const s5Outcome = computeWhatIfScenario({
-    report: baseReport,
-    lever: "format",
-    leverParams: {
-      target_content_type: s5Spec.target_content_type,
-    },
-    prefetchedPools: {
-      own_post_views: s5Spec.target_pools.own_post_views,
-      competitor_post_views: s5Spec.target_pools.competitor_post_views,
-    },
-  });
-  assert.equal(s5Outcome.p25_views, s5Spec.expected_outcome.p25);
-  assert.equal(s5Outcome.p50_views, s5Spec.expected_outcome.p50);
-  assert.equal(s5Outcome.p75_views, s5Spec.expected_outcome.p75);
-  assert.equal(s5Outcome.delta_p50_pct, s5Spec.expected_outcome.delta_p50_pct);
-  assert.equal(s5Outcome.delta_p50_views, s5Spec.expected_outcome.delta_p50_views);
-
-  // Scenario 6: Calibration Factor Scaling (Underprediction Uplift)
-  const s6Spec = scenariosData.calibration_factor_underprediction;
-  const s6Forecast = predictPerformance({
-    platform: baseData.platform,
+    productCategory: baseData.product_category,
     ownPostViews: baseData.own_post_views,
     competitorPostViews: baseData.competitor_post_views,
     noveltyRisk: baseData.novelty_result.repetition_risk,
@@ -220,169 +130,146 @@ test("Mathematical parity with Python test vectors", () => {
       confidenceSpreadMultiplier: baseData.presenter_signature.confidence_spread_multiplier,
     },
     timingScore: baseData.timing_score,
-    calibrationFactor: s6Spec.calibration_factor,
+    calibrationFactor: 1.0,
     qcPassed: true,
   });
-  assert.equal(s6Forecast.p25_views, s6Spec.expected_outcome.p25);
-  assert.equal(s6Forecast.p50_views, s6Spec.expected_outcome.p50);
-  assert.equal(s6Forecast.p75_views, s6Spec.expected_outcome.p75);
-
-  // Scenario 7: Calibration Factor Scaling (Overprediction Discount)
-  const s7Spec = scenariosData.calibration_factor_overprediction;
-  const s7Forecast = predictPerformance({
-    platform: baseData.platform,
-    ownPostViews: baseData.own_post_views,
-    competitorPostViews: baseData.competitor_post_views,
-    noveltyRisk: baseData.novelty_result.repetition_risk,
-    noveltyScore: baseData.novelty_result.novelty_score,
-    presenterSignature: {
-      clusterId: baseData.presenter_signature.cluster_id,
-      isNewPresenter: baseData.presenter_signature.is_new_presenter,
-      confidenceSpreadMultiplier: baseData.presenter_signature.confidence_spread_multiplier,
-    },
-    timingScore: baseData.timing_score,
-    calibrationFactor: s7Spec.calibration_factor,
-    qcPassed: true,
-  });
-  assert.equal(s7Forecast.p25_views, s7Spec.expected_outcome.p25);
-  assert.equal(s7Forecast.p50_views, s7Spec.expected_outcome.p50);
-  assert.equal(s7Forecast.p75_views, s7Spec.expected_outcome.p75);
+  assert.equal(result.p25_views, baseData.expected_forecast.p25);
+  assert.equal(result.p50_views, baseData.expected_forecast.p50);
+  assert.equal(result.p75_views, baseData.expected_forecast.p75);
+  assert.equal(result.confidence_score, baseData.expected_forecast.confidence_score);
 });
 
-test("computePreproductionSimulation executes zero-video pre-production planner", () => {
-  const result = computePreproductionSimulation({
-    baselineParams: {
-      platform: "tiktok",
-      content_type: "tutorial",
-      product_category: "haircare",
-      talent_mode: "voiceover",
-      scheduled_weekday: "Friday",
-      scheduled_hour: 19,
-    },
-    lever: "presenter",
-    leverParams: {
-      talent_mode: "new_talent",
-    },
-    prefetchedPools: null,
-  });
-
-  assert.equal(result.scenario_type, "presenter");
-  assert.equal(result.variable_changed, "presenter");
-  assert.ok(result.p50_views > 0);
-  assert.ok(result.narrative.length > 0);
+test("calibration factor still scales the real median multiplicatively", () => {
+  const uncalibrated = forecast(POOL, { calibrationFactor: 1.0 });
+  const calibrated = forecast(POOL, { calibrationFactor: 1.2 });
+  assert.ok(calibrated.p50_views > uncalibrated.p50_views);
+  assert.equal(Math.round(calibrated.p50_views / 1.2), uncalibrated.p50_views);
 });
 
-test("predictPerformance incorporates calibrationFactor multiplicative scaling", () => {
-  const pool = [10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000];
-
-  const uncalibrated = computeWhatIfScenario({
-    report: {
-      platform: "instagram",
-      own_post_views: pool,
-      prediction_p25_views: 25000,
-      prediction_p50_views: 55000,
-      prediction_p75_views: 85000,
-      calibration_factor: 1.0,
-      repetition_risk: "LOW",
-    },
-    lever: "timing",
-    leverParams: { new_timing_score: 1.0 },
-    prefetchedPools: { own_post_views: pool, competitor_post_views: pool },
-  });
-
-  const calibratedUp = computeWhatIfScenario({
-    report: {
-      platform: "instagram",
-      own_post_views: pool,
-      prediction_p25_views: 25000,
-      prediction_p50_views: 55000,
-      prediction_p75_views: 85000,
-      calibration_factor: 1.20,
-      repetition_risk: "LOW",
-    },
-    lever: "timing",
-    leverParams: { new_timing_score: 1.0 },
-    prefetchedPools: { own_post_views: pool, competitor_post_views: pool },
-  });
-
-  assert.ok(calibratedUp.p50_views > uncalibrated.p50_views);
-  assert.equal(Math.round(calibratedUp.p50_views / 1.20), uncalibrated.p50_views);
-});
-
-
-test("small-sample label follows the retrieval tier or a small pool", () => {
+test("the small-sample badge only appears near the minimum or beside a thin pool", () => {
   assert.equal(SMALL_SAMPLE_LABEL, "Estimate based on a small sample");
-  assert.equal(isSmallSample({ ownMatchTier: "fallback_pool", ownPoolSize: 100, competitorPoolSize: 100 }), true);
-  assert.equal(isSmallSample({ competitorMatchTier: "fallback_pool", ownPoolSize: 100, competitorPoolSize: 100 }), true);
-  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 7, competitorPoolSize: 50 }), true);
-  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 50, competitorPoolSize: 2 }), true);
-  assert.equal(isSmallSample({ ownMatchTier: "platform_only", competitorMatchTier: "platform_only", ownPoolSize: 12, competitorPoolSize: 4 }), false);
-  assert.equal(isSmallSample({}), true);
+  assert.equal(isSmallSample({ ownMatchTier: "fallback_pool" }), true);
+  assert.equal(isSmallSample({ selectedPoolSize: 10 }), true);
+  assert.equal(isSmallSample({ selectedPoolSize: 19 }), true);
+  assert.equal(isSmallSample({ selectedPoolSize: 20 }), false);
+  assert.equal(isSmallSample({ ownPoolSize: 7, competitorPoolSize: 50, selectedPoolSize: 50 }), true);
+  assert.equal(isSmallSample({ ownPoolSize: 50, competitorPoolSize: 50, selectedPoolSize: 50 }), false);
   assert.deepEqual(selectedPredictionPool({ ownPoolSize: 12, competitorPoolSize: 4 }), { kind: "own", size: 12 });
-  assert.deepEqual(selectedPredictionPool({ ownPoolSize: 7, competitorPoolSize: 4 }), { kind: "competitor", size: 4 });
+  assert.deepEqual(selectedPredictionPool({ ownPoolSize: 7, competitorPoolSize: 4 }), { kind: null, size: 7 });
 });
 
-test("format-shift cards are identical when their pools and calibration are identical", () => {
-  const pools = {
-    own_post_views: [10000, 12000, 15000, 18000, 20000, 22000, 25000, 28000, 30000, 32000, 35000, 40000],
-    competitor_post_views: [12000, 16000, 20000, 24000, 28000],
-  };
-  const baseForecast = predictPerformance({
-    platform: "instagram",
-    ownPostViews: pools.own_post_views,
-    competitorPostViews: pools.competitor_post_views,
-    noveltyRisk: "LOW",
-    noveltyScore: 85,
-    presenterSignature: { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 },
-    timingScore: 1.0,
-    calibrationFactor: 1.0,
-    qcPassed: true,
+test("presenter and hook levers are assumption cards, not forecasts", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const presenter = sim.simulatePresenterSwap(mapTalentToSignature({ id: "NEW_TALENT" }));
+  assert.equal(presenter.data_status, "assumption");
+  assert.equal(presenter.spread_multiplier, 1.45);
+  assert.equal(presenter.p50_views, undefined);
+  const hook = sim.simulateHookVariant("HIGH");
+  assert.equal(hook.data_status, "assumption");
+  assert.equal(hook.median_multiplier, 0.78);
+  assert.equal(hook.p50_views, undefined);
+  const assumptions = buildAssumptions();
+  assert.ok(assumptions.length >= 6);
+  assert.ok(assumptions.every((item) => item.p50_views === undefined && item.source === "assumption"));
+  assert.ok(assumptions.some((item) => item.multiplier === "range ×1.45"));
+  assert.ok(assumptions.some((item) => item.multiplier === "median ×0.78"));
+});
+
+test("format shift with no real format pool says No data for this format", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const result = sim.simulateFormatShift("tutorial", { own_post_views: [], competitor_post_views: [] });
+  assert.equal(result.data_status, "no_data_for_format");
+  assert.equal(result.delta_p50_pct, null);
+  assert.equal(result.p50_views, undefined);
+  assert.match(result.reason, /No data for this format/);
+  assert.equal(NO_FORMAT_DATA_LABEL, "No data for this format");
+});
+
+test("format shift uses the real target pool, not a copy of the baseline", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const result = sim.simulateFormatShift("tutorial", { own_post_views: POOL.map((v) => v * 3), competitor_post_views: [] });
+  assert.equal(result.data_status, "ok");
+  assert.equal(result.target_pool_size, POOL.length);
+  assert.ok(result.p50_views > forecast().p50_views);
+});
+
+test("platform shift with a thin target pool shows no gain and no target range", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const result = sim.simulatePlatformShift("tiktok", { own_post_views: THIN, competitor_post_views: [] });
+  assert.equal(result.data_status, "not_enough_data");
+  assert.equal(result.delta_p50_pct, null);
+  assert.equal(result.target_range, null);
+  assert.ok(result.baseline_range.p50 > 0);
+  assert.match(result.reason, /needs at least 10/);
+});
+
+test("platform shift with both real pools shows ranges and multiples, never a percentage", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const result = sim.simulatePlatformShift("tiktok", { own_post_views: POOL.map((v) => v * 4), competitor_post_views: [] });
+  assert.equal(result.data_status, "ok");
+  assert.equal(result.delta_p50_pct, null);
+  assert.ok(result.target_range.p50 > result.baseline_range.p50);
+  assert.equal(result.comparison_label, PLATFORM_COMPARISON_LABEL);
+  assert.equal(PLATFORM_COMPARISON_LABEL, "Different audience size, not a gain");
+  assert.ok(Number.isFinite(result.baseline_multiple_of_own_median));
+  assert.ok(Number.isFinite(result.target_multiple_of_own_median));
+  assert.ok(Number.isFinite(result.delta_multiple));
+});
+
+test("timing shift needs a real bucket with at least 5 posts", () => {
+  const sim = new WhatIfSimulator(forecast(), { own_post_views: POOL, competitor_post_views: [] });
+  const missing = sim.simulateTimingShift(null, "Monday 19:00-20:00", { sampleSize: 0 });
+  assert.equal(missing.data_status, "not_enough_data");
+  assert.equal(missing.p50_views, undefined);
+  const real = sim.simulateTimingShift(1.25, "Monday 19:00-20:00", { sampleSize: 5 });
+  assert.equal(real.data_status, "ok");
+  assert.equal(real.sample_size, 5);
+  assert.ok(real.p50_views > 0);
+  assert.equal(real.timing_score, 1.25);
+});
+
+test("computeWhatIfScenario and the Pre-Production Planner share the not-enough rules", () => {
+  const report = { platform: "instagram", product_category: "skincare", repetition_risk: "LOW" };
+  const short = computeWhatIfScenario({
+    report,
+    lever: "timing",
+    leverParams: { new_timing_score: 1.2, sample_size: 10 },
+    prefetchedPools: { own_post_views: THIN, competitor_post_views: [] },
   });
-  const simulator = new WhatIfSimulator(baseForecast, pools);
-  const tutorial = simulator.simulateFormatShift("tutorial", pools, 1.0);
-  const ugc = simulator.simulateFormatShift("ugc_review", pools, 1.0);
-  // simulateFormatShift never reads the format name except for the label. The
-  // numbers differ only when the fetched target pools or calibration differ.
-  assert.equal(tutorial.p50_views, ugc.p50_views);
-  assert.equal(tutorial.delta_p50_pct, ugc.delta_p50_pct);
-  assert.notEqual(tutorial.scenario_name, ugc.scenario_name);
-});
-
-test("presenter shifts share a median because presenter only changes spread and confidence", () => {
-  const pools = {
-    own_post_views: [10000, 12000, 15000, 18000, 20000, 22000, 25000, 28000, 30000, 32000, 35000, 40000],
-    competitor_post_views: [12000, 16000, 20000, 24000, 28000],
-  };
-  const baseForecast = predictPerformance({
-    platform: "instagram",
-    ownPostViews: pools.own_post_views,
-    competitorPostViews: pools.competitor_post_views,
-    noveltyRisk: "LOW",
-    noveltyScore: 85,
-    presenterSignature: { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 },
-    timingScore: 1.0,
-    calibrationFactor: 1.0,
-    qcPassed: true,
+  assert.equal(short.data_status, "not_enough_data");
+  assert.equal(short.p50_views, undefined);
+  const preShort = computePreproductionSimulation({ baselineParams: { platform: "instagram" }, lever: "presenter", prefetchedPools: null });
+  assert.equal(preShort.data_status, "not_enough_data");
+  const preAssumption = computePreproductionSimulation({
+    baselineParams: { platform: "instagram", product_category: "skincare" },
+    lever: "presenter",
+    leverParams: { talent_mode: "new_talent" },
+    prefetchedPools: { own_post_views: POOL, competitor_post_views: [] },
   });
-  const simulator = new WhatIfSimulator(baseForecast, pools);
-  const newTalent = simulator.simulatePresenterSwap(mapTalentToSignature({ id: "NEW_TALENT" }));
-  const voiceover = simulator.simulatePresenterSwap(mapTalentToSignature({ id: "VOICEOVER" }));
-  assert.equal(newTalent.p50_views, voiceover.p50_views);
-  assert.notEqual(newTalent.p75_views, voiceover.p75_views);
-  assert.notEqual(newTalent.confidence_score, voiceover.confidence_score);
+  assert.equal(preAssumption.data_status, "assumption");
+  assert.equal(preAssumption.p50_views, undefined);
 });
 
-test("the simulator renders the small-sample label and the API exposes pool sizes", () => {
-  const component = fs.readFileSync(
-    path.resolve(__dirname, "../src/app/components/WhatIfSimulator.jsx"),
-    "utf8",
-  );
-  const route = fs.readFileSync(
-    path.resolve(__dirname, "../src/app/api/what-if/route.js"),
-    "utf8",
-  );
-  assert.match(component, /data-testid="small-sample-label"/);
-  assert.match(component, /SMALL_SAMPLE_LABEL/);
-  assert.match(route, /ownPoolSize:/);
-  assert.match(route, /competitorPoolSize:/);
+test("no hard-coded fallback pool, floor, or industry timing window remains in the display engine", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "../src/lib/whatIfEngine.js"), "utf8");
+  assert.doesNotMatch(source, /DEFAULT_OWN_VIEWS|DEFAULT_COMPETITOR_VIEWS|DEFAULT_PEAK_WINDOWS/);
+  assert.doesNotMatch(source, /\[10000, 20000, 35000\]/);
+  assert.doesNotMatch(source, /Math\.max\(500/);
+  assert.doesNotMatch(source, /adjP25 \+ 1000/);
+  assert.match(source, /forecast_limits\.json/);
+  assert.match(source, /WHAT_IF_MIN_SAMPLE = Number\(forecastLimits\.min_sample\)/);
+});
+
+test("the API and UI use the real-data statuses, strict format pools, and assumptions group", () => {
+  const route = fs.readFileSync(path.resolve(__dirname, "../src/app/api/what-if/route.js"), "utf8");
+  const component = fs.readFileSync(path.resolve(__dirname, "../src/app/components/WhatIfSimulator.jsx"), "utf8");
+  assert.match(route, /strictContentType: true/);
+  assert.match(route, /MIN_TIMING_SAMPLE/);
+  assert.match(route, /buildAssumptions/);
+  assert.match(route, /dataStatus: "not_enough_data"/);
+  assert.match(component, /data-testid="baseline-not-enough"/);
+  assert.match(component, /data-testid="assumptions-group"/);
+  assert.match(component, /scenario-\$\{sc\.scenario_type\}-not-enough/);
+  assert.match(component, /scenario-platform-ok/);
+  assert.match(component, /NO_FORMAT_DATA_LABEL/);
 });

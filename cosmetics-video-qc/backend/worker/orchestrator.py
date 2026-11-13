@@ -1631,16 +1631,59 @@ class AnalysisOrchestrator:
             timing_score=timing_score,
             calibration_factor=calibration_factor,
             qc_passed=True,
+            product_category=product_category,
         )
+
+        if forecast.status == "insufficient_data":
+            # prediction_runs.p25/p50/p75/confidence are NOT NULL. Keeping the
+            # insufficient result in the report JSON avoids a migration and
+            # leaves every stored prediction row untouched.
+            return {
+                "prediction_run_id": None,
+                "platform": forecast.platform,
+                "status": "insufficient_data",
+                "reason": forecast.reason,
+                "p25": None,
+                "p50": None,
+                "p75": None,
+                "confidence": None,
+                "confidence_range_width": None,
+                "benchmark_own": forecast.benchmark_own,
+                "benchmark_competitor": forecast.benchmark_competitor,
+                "presenter_spread_multiplier": float(presenter_sig.confidence_spread_multiplier),
+                "is_new_presenter": bool(presenter_sig.is_new_presenter),
+                "novelty_risk": forecast.novelty_risk,
+                "novelty_penalty_pct": 0.0,
+                "presenter_cluster_id": forecast.presenter_cluster_id,
+                "timing_score": timing_score,
+                "calibration_factor": forecast.calibration_factor,
+                "timing_note": timing_note,
+                "narrative_summary": forecast.reason,
+                "key_positive_signals": [],
+                "key_negative_signals": [],
+                "content_type": content_type,
+                "product_category": product_category,
+                "own_match_tier": pools.own_match_tier,
+                "competitor_match_tier": pools.competitor_match_tier,
+                "own_pool_size": len(pools.own_post_views),
+                "competitor_pool_size": len(pools.competitor_post_views),
+                "selected_pool_size": max(len(pools.own_post_views), len(pools.competitor_post_views)),
+                "min_sample": forecast.min_sample,
+            }
 
         key_pos = list(forecast.key_positive_signals)
         key_neg = list(forecast.key_negative_signals)
         judge_findings = artifacts.get("findings", {}).get("items", [])
 
         own_median = percentile(pools.own_post_views, 50)
+        own_sufficient = len(pools.own_post_views) >= forecast.min_sample
         own_summary = {
-            "summary": f"Based on {len(pools.own_post_views)} own posts ({pools.own_match_tier}), median {own_median:,} views" if pools.own_match_tier != "fallback_pool" else "Baseline own view model",
-            "sufficient": pools.own_match_tier != "fallback_pool",
+            "summary": (
+                f"Based on {len(pools.own_post_views)} own posts ({pools.own_match_tier}), median {own_median:,} views"
+                if own_sufficient
+                else f"Own pool has {len(pools.own_post_views)} posts; needs {forecast.min_sample} for a real baseline."
+            ),
+            "sufficient": own_sufficient,
             "match_tier": pools.own_match_tier,
             "predicted_views_p25": forecast.p25_views,
             "predicted_views_p75": forecast.p75_views,
@@ -1648,9 +1691,14 @@ class AnalysisOrchestrator:
         }
 
         comp_median = percentile(pools.competitor_post_views, 50)
+        comp_sufficient = len(pools.competitor_post_views) >= forecast.min_sample
         competitor_summary = {
-            "summary": f"Based on {len(pools.competitor_post_views)} competitor posts ({pools.competitor_match_tier}), median {comp_median:,} views" if pools.competitor_match_tier != "fallback_pool" else "Baseline competitor view model",
-            "sufficient": pools.competitor_match_tier != "fallback_pool",
+            "summary": (
+                f"Based on {len(pools.competitor_post_views)} competitor posts ({pools.competitor_match_tier}), median {comp_median:,} views"
+                if comp_sufficient
+                else f"Competitor pool has {len(pools.competitor_post_views)} posts; needs {forecast.min_sample} for a real baseline."
+            ),
+            "sufficient": comp_sufficient,
             "match_tier": pools.competitor_match_tier,
             "predicted_views_p25": percentile(pools.competitor_post_views, 25),
             "predicted_views_p75": percentile(pools.competitor_post_views, 75),
@@ -1805,6 +1853,12 @@ class AnalysisOrchestrator:
             "product_category": product_category,
             "own_match_tier": pools.own_match_tier,
             "competitor_match_tier": pools.competitor_match_tier,
+            "status": "ok",
+            "reason": None,
+            "own_pool_size": len(pools.own_post_views),
+            "competitor_pool_size": len(pools.competitor_post_views),
+            "selected_pool_size": max(len(pools.own_post_views), len(pools.competitor_post_views)),
+            "min_sample": forecast.min_sample,
         }
 
     def _run_final_report(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:

@@ -1,3 +1,9 @@
+"""Real-post timing recommendations only.
+
+There are no industry default windows. A day/hour bucket is usable only when it
+has at least MIN_TIMING_SAMPLE real posts; otherwise the caller gets a plain
+"not enough data" note.
+"""
 import statistics
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -5,18 +11,10 @@ from typing import Any, Optional
 
 from db.client import get_db
 from prediction.retrieval import normalize_platform
+from prediction.limits import MIN_TIMING_SAMPLE
 from agents.content_types import content_type_predicate
 
-MIN_BUCKET_SAMPLE = 5
-DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-
-DEFAULT_PEAK_WINDOWS = [
-    {"weekday": "Wednesday", "hour": 18, "bucket": "Wednesday 18:00-19:00", "avg_engagement_rate": 0.045, "sample_size": 0, "is_industry_baseline": True},
-    {"weekday": "Friday", "hour": 19, "bucket": "Friday 19:00-20:00", "avg_engagement_rate": 0.042, "sample_size": 0, "is_industry_baseline": True},
-    {"weekday": "Sunday", "hour": 11, "bucket": "Sunday 11:00-12:00", "avg_engagement_rate": 0.039, "sample_size": 0, "is_industry_baseline": True},
-    {"weekday": "Thursday", "hour": 12, "bucket": "Thursday 12:00-13:00", "avg_engagement_rate": 0.036, "sample_size": 0, "is_industry_baseline": True},
-    {"weekday": "Monday", "hour": 19, "bucket": "Monday 19:00-20:00", "avg_engagement_rate": 0.034, "sample_size": 0, "is_industry_baseline": True},
-]
+MIN_BUCKET_SAMPLE = MIN_TIMING_SAMPLE
 
 
 def _parse_timestamp(val: Any) -> Optional[datetime]:
@@ -97,7 +95,7 @@ def get_timing_fit(
             "total_pool_size": 0,
             "avg_engagement_rate_in_bucket": None,
             "percentile_vs_other_buckets": None,
-            "note": f"Could not evaluate timing fit: {e}",
+            "note": f"Timing not enough data: could not evaluate the bucket ({e}).",
         }
 
     all_rows = list(own_rows) + list(comp_rows)
@@ -108,7 +106,7 @@ def get_timing_fit(
             "total_pool_size": 0,
             "avg_engagement_rate_in_bucket": None,
             "percentile_vs_other_buckets": None,
-            "note": f"No historical timestamped data found for {c_type} on {norm_plat}.",
+            "note": f"Not enough data: no historical timestamped posts for {c_type} on {norm_plat}.",
         }
 
     bucket_rates = defaultdict(list)
@@ -138,24 +136,17 @@ def get_timing_fit(
     target_rates = bucket_rates.get(target_key, [])
     sample_size = len(target_rates)
 
-    if total_valid < MIN_BUCKET_SAMPLE:
+    if sample_size < MIN_BUCKET_SAMPLE:
         return {
             "bucket": target_bucket_name,
             "sample_size": sample_size,
             "total_pool_size": total_valid,
             "avg_engagement_rate_in_bucket": None,
             "percentile_vs_other_buckets": None,
-            "note": f"Insufficient timestamped data ({total_valid} posts across all buckets; need {MIN_BUCKET_SAMPLE}+).",
-        }
-
-    if sample_size == 0:
-        return {
-            "bucket": target_bucket_name,
-            "sample_size": 0,
-            "total_pool_size": total_valid,
-            "avg_engagement_rate_in_bucket": None,
-            "percentile_vs_other_buckets": None,
-            "note": f"No historical posts found in the {target_bucket_name} window.",
+            "note": (
+                f"Not enough data: needs at least {MIN_BUCKET_SAMPLE} posts in "
+                f"{target_bucket_name}; found {sample_size}."
+            ),
         }
 
     target_avg = statistics.mean(target_rates)
@@ -163,7 +154,7 @@ def get_timing_fit(
     bucket_averages = {
         k: statistics.mean(v)
         for k, v in bucket_rates.items()
-        if len(v) > 0
+        if len(v) >= MIN_BUCKET_SAMPLE
     }
 
     if len(bucket_averages) <= 1:
@@ -188,10 +179,7 @@ def get_top_timing_windows(
     top_n: int = 5,
     db: Any = None,
 ) -> list[dict[str, Any]]:
-    """
-    Ranks 168 (weekday, hour) buckets by historical average engagement rate.
-    Falls back to industry baseline peak windows if historical sample size is insufficient.
-    """
+    """Rank real (weekday, hour) buckets; never pad with industry defaults."""
     norm_plat = normalize_platform(platform)
     c_type = str(content_type or "product").strip().lower()
 
@@ -199,7 +187,7 @@ def get_top_timing_windows(
         try:
             db = get_db()
         except Exception:
-            return list(DEFAULT_PEAK_WINDOWS[:top_n])
+            return []
 
     try:
         own_res = (
@@ -232,7 +220,7 @@ def get_top_timing_windows(
 
         scored_buckets = []
         for (wday, hr), rates in bucket_rates.items():
-            if len(rates) >= 2:
+            if len(rates) >= MIN_TIMING_SAMPLE:
                 avg_rate = statistics.mean(rates)
                 bucket_name = f"{wday} {hr:02d}:00-{(hr + 1) % 24:02d}:00"
                 scored_buckets.append({
@@ -245,20 +233,6 @@ def get_top_timing_windows(
                 })
 
         scored_buckets.sort(key=lambda x: x["avg_engagement_rate"], reverse=True)
-
-        if len(scored_buckets) >= top_n:
-            return scored_buckets[:top_n]
-
-        # Pad with default peak windows if needed
-        seen_keys = {(b["weekday"], b["hour"]) for b in scored_buckets}
-        for default_w in DEFAULT_PEAK_WINDOWS:
-            key = (default_w["weekday"], default_w["hour"])
-            if key not in seen_keys:
-                scored_buckets.append(default_w)
-                seen_keys.add(key)
-                if len(scored_buckets) >= top_n:
-                    break
-
         return scored_buckets[:top_n]
     except Exception:
-        return list(DEFAULT_PEAK_WINDOWS[:top_n])
+        return []

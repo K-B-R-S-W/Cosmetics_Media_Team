@@ -23,7 +23,7 @@ def test_prediction_requires_mandatory_inputs():
 
 def test_novelty_penalty_reduces_forecast():
     presenter = PresenterSignature(cluster_id="c1", is_new_presenter=False)
-    views_pool = [20000, 30000, 40000, 50000, 60000]
+    views_pool = [20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000, 60000, 65000]
 
     # Clean / Fresh content
     fresh_novelty = NoveltyScoreResult(novelty_score=92.0, repetition_risk="LOW")
@@ -54,7 +54,7 @@ def test_novelty_penalty_reduces_forecast():
 
 def test_new_presenter_expands_uncertainty():
     fresh_novelty = NoveltyScoreResult(novelty_score=90.0, repetition_risk="LOW")
-    views_pool = [20000, 30000, 40000, 50000, 60000]
+    views_pool = [20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000, 60000, 65000]
 
     known_presenter = PresenterSignature(cluster_id="proven_host", is_new_presenter=False, confidence_spread_multiplier=0.8)
     new_presenter = PresenterSignature(cluster_id="new_host", is_new_presenter=True, confidence_spread_multiplier=1.45)

@@ -296,11 +296,21 @@ def _call_actor_with_failover(
                     cost = run.get("usageTotalUsd")
                 # P18: the actor-call response does not always carry usage; read the run
                 # detail so every actor run's cost reaches the check's recorded total.
-                if cost is None and run_id:
+                # A pay-per-event actor can return 0.0 at call time (compute only) while
+                # the final run detail carries the event charges, so always prefer the
+                # larger detail value instead of only filling a missing one.
+                if run_id:
                     try:
-                        cost = client.run(run_id).get().usage_total_usd
+                        detail = client.run(run_id).get()
+                        detail_cost = getattr(detail, "usage_total_usd", None)
+                        if detail_cost is None and isinstance(detail, dict):
+                            detail_cost = detail.get("usageTotalUsd")
+                        if detail_cost is not None and (
+                            cost is None or float(detail_cost) > float(cost)
+                        ):
+                            cost = detail_cost
                     except Exception:
-                        cost = None
+                        pass
                 run_meta["cost_usd"] = cost
                 run_meta["elapsed_sec"] = round(_time.monotonic() - started, 1)
             if dataset_id:

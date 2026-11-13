@@ -211,7 +211,7 @@ def test_scorer_applies_calibration_factor():
 
     uncalibrated = PerformancePredictor.predict_performance(
         platform="instagram",
-        own_post_views=[10000, 20000, 30000, 40000],
+        own_post_views=[10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000],
         competitor_post_views=[15000, 25000, 35000],
         novelty_result=novelty,
         presenter_signature=presenter,
@@ -220,7 +220,7 @@ def test_scorer_applies_calibration_factor():
 
     calibrated_up = PerformancePredictor.predict_performance(
         platform="instagram",
-        own_post_views=[10000, 20000, 30000, 40000],
+        own_post_views=[10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000],
         competitor_post_views=[15000, 25000, 35000],
         novelty_result=novelty,
         presenter_signature=presenter,
@@ -229,7 +229,7 @@ def test_scorer_applies_calibration_factor():
 
     calibrated_down = PerformancePredictor.predict_performance(
         platform="instagram",
-        own_post_views=[10000, 20000, 30000, 40000],
+        own_post_views=[10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000],
         competitor_post_views=[15000, 25000, 35000],
         novelty_result=novelty,
         presenter_signature=presenter,

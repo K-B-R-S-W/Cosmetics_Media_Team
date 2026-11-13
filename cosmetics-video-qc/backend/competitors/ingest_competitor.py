@@ -734,6 +734,7 @@ def ingest_all_active_competitors(
     n: int = 30,
     force: bool = False,
     include_ads: bool = False,
+    include_posts: bool = True,
     worker_id: str | None = None,
     batch_run_id: str | None = None,
     only_own: bool = False,
@@ -812,33 +813,34 @@ def ingest_all_active_competitors(
             }
             quota_stop = False
             try:
-                try:
-                    r = ingest_competitor(
-                        platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
-                        allow_own=bool(target.get("is_own")), days=days,
-                    )
-                    if r.get("skipped"):
-                        results["skipped"] += 1
-                        detail["skipped"] = True
-                    results["posts_added"] += r.get("added", 0)
-                    detail["posts_added"] = r.get("added", 0)
-                    detail["posts_skipped"] = r.get("skipped_items", 0)
-                    if r.get("error"):
-                        results["errors"].append(f"{name} ({platform}/@{handle}): {r['error']}")
-                        detail["error"] = r["error"]
-                    if r.get("run_id"):
-                        last_run_id = r["run_id"]
-                    if r.get("quota_exhausted") or is_apify_quota_error(r.get("error") or ""):
-                        results["stopped_reason"] = "apify_credit_exhausted"
-                        results["skipped_targets"] = len(targets) - index - 1
-                        quota_stop = True
-                except Exception as e:
-                    results["errors"].append(f"{name} ({platform}/@{handle}): {e}")
-                    detail["error"] = str(e)
-                    if is_apify_quota_error(e):
-                        results["stopped_reason"] = "apify_credit_exhausted"
-                        results["skipped_targets"] = len(targets) - index - 1
-                        quota_stop = True
+                if include_posts:
+                    try:
+                        r = ingest_competitor(
+                            platform, handle, n, force=force, worker_id=worker_id, competitor_name=name,
+                            allow_own=bool(target.get("is_own")), days=days,
+                        )
+                        if r.get("skipped"):
+                            results["skipped"] += 1
+                            detail["skipped"] = True
+                        results["posts_added"] += r.get("added", 0)
+                        detail["posts_added"] = r.get("added", 0)
+                        detail["posts_skipped"] = r.get("skipped_items", 0)
+                        if r.get("error"):
+                            results["errors"].append(f"{name} ({platform}/@{handle}): {r['error']}")
+                            detail["error"] = r["error"]
+                        if r.get("run_id"):
+                            last_run_id = r["run_id"]
+                        if r.get("quota_exhausted") or is_apify_quota_error(r.get("error") or ""):
+                            results["stopped_reason"] = "apify_credit_exhausted"
+                            results["skipped_targets"] = len(targets) - index - 1
+                            quota_stop = True
+                    except Exception as e:
+                        results["errors"].append(f"{name} ({platform}/@{handle}): {e}")
+                        detail["error"] = str(e)
+                        if is_apify_quota_error(e):
+                            results["stopped_reason"] = "apify_credit_exhausted"
+                            results["skipped_targets"] = len(targets) - index - 1
+                            quota_stop = True
 
                 ad_platform = ad_platform_for(platform) if include_ads else None
                 if ad_platform and not quota_stop:
@@ -1094,11 +1096,13 @@ def run_scraper_run(run_id: str) -> dict:
     include_ads = run_type in ("competitor_ads", "ads")
     details = rows[0].get("details") if isinstance(rows[0].get("details"), dict) else {}
     days = normalize_scrape_days(details.get("days"))
+    include_posts = details.get("include_posts", True) is not False
     try:
         result = ingest_all_active_competitors(
             n=_posts_per_account(),
             force=True,
             include_ads=include_ads,
+            include_posts=include_posts,
             worker_id=worker_id,
             batch_run_id=run_id,
             days=days,

@@ -1,16 +1,27 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
-  normalizePlatform,
-  fetchComparablePools,
+  MIN_TIMING_SAMPLE,
+  WHAT_IF_MIN_SAMPLE,
+  buildAssumptions,
   fetchCalibrationFactor,
+  fetchComparablePools,
   getTopTimingWindows,
+  isSmallSample,
   mapTalentToSignature,
+  normalizePlatform,
   predictPerformance,
   WhatIfSimulator,
 } from "@/lib/whatIfEngine";
 
 export const dynamic = "force-dynamic";
+
+const PLATFORM_LABELS = {
+  tiktok: "TikTok",
+  instagram: "Instagram Reels",
+  youtube: "YouTube Shorts",
+  facebook: "Facebook Reels",
+};
 
 export async function GET(request) {
   try {
@@ -19,8 +30,6 @@ export async function GET(request) {
     const contentType = searchParams.get("contentType") || "product";
 
     const supabase = getServerSupabase();
-
-    // 1. Fetch available presenter talent clusters
     const { data: clusters } = await supabase
       .from("presenter_clusters")
       .select("id, cluster_label, sample_count, avg_views")
@@ -28,55 +37,35 @@ export async function GET(request) {
       .limit(20);
 
     const talentOptions = [
-      {
-        id: "NEW_TALENT",
-        label: "New / Unvetted Presenter",
-        cluster_label: "New Presenter",
-        is_new_presenter: true,
-        confidence_spread_multiplier: 1.45,
-        avg_views: 0,
-        sample_count: 0,
-      },
-      {
-        id: "VOICEOVER",
-        label: "Voiceover / Product Only",
-        cluster_label: "VOICEOVER",
-        is_new_presenter: false,
-        confidence_spread_multiplier: 1.0,
-        avg_views: 0,
-        sample_count: 0,
-      },
+      { id: "NEW_TALENT", label: "New / Unvetted Presenter", cluster_label: "New Presenter", is_new_presenter: true, confidence_spread_multiplier: 1.45, avg_views: 0, sample_count: 0, source: "assumption" },
+      { id: "VOICEOVER", label: "Voiceover / Product Only", cluster_label: "VOICEOVER", is_new_presenter: false, confidence_spread_multiplier: 1.0, avg_views: 0, sample_count: 0, source: "assumption" },
     ];
-
-    if (clusters && clusters.length > 0) {
-      for (const c of clusters) {
-        talentOptions.push({
-          id: c.id,
-          label: `${c.cluster_label || "Talent " + c.id.slice(0, 6)} (${Number(c.avg_views || 0).toLocaleString()} avg views)`,
-          cluster_label: c.cluster_label,
-          is_new_presenter: false,
-          confidence_spread_multiplier: 0.8,
-          avg_views: c.avg_views,
-          sample_count: c.sample_count,
-        });
-      }
+    for (const c of clusters || []) {
+      talentOptions.push({
+        id: c.id,
+        label: `${c.cluster_label || "Talent " + c.id.slice(0, 6)} (${Number(c.avg_views || 0).toLocaleString()} avg views)`,
+        cluster_label: c.cluster_label,
+        is_new_presenter: false,
+        confidence_spread_multiplier: 0.8,
+        avg_views: c.avg_views,
+        sample_count: c.sample_count,
+        source: "assumption",
+      });
     }
 
-    // 2. Fetch top ranked timing windows
     const timingWindows = await getTopTimingWindows(supabase, platform, contentType, 5);
-
     return NextResponse.json({
       success: true,
       platform,
       contentType,
       talentOptions,
       timingWindows,
-      platforms: [
-        { id: "tiktok", label: "TikTok" },
-        { id: "instagram", label: "Instagram Reels" },
-        { id: "youtube", label: "YouTube Shorts" },
-        { id: "facebook", label: "Facebook Reels" },
-      ],
+      timingNote: timingWindows.length
+        ? null
+        : `No day/hour bucket has at least ${MIN_TIMING_SAMPLE} real posts for this platform and format.`,
+      minSample: WHAT_IF_MIN_SAMPLE,
+      minTimingSample: MIN_TIMING_SAMPLE,
+      platforms: Object.entries(PLATFORM_LABELS).map(([id, label]) => ({ id, label })),
       contentTypes: [
         { id: "product", label: "Product Review / Showcase" },
         { id: "tutorial", label: "Step-by-Step Tutorial" },
@@ -95,6 +84,61 @@ export async function GET(request) {
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+function baselineFromPools({ basePools, baseForecast, platform, contentType, productCategory, assumptions }) {
+  const enough = Boolean(basePools?.enough && baseForecast);
+  if (!enough) {
+    return {
+      baseline: {
+        dataStatus: "not_enough_data",
+        reason: basePools?.reason || "Not enough real posts to forecast this platform, category and format.",
+        platform,
+        contentType,
+        productCategory,
+        ownMatchTier: basePools?.own_match_tier || "no_data",
+        competitorMatchTier: basePools?.competitor_match_tier || "no_data",
+        ownPoolSize: basePools?.own_pool_size || 0,
+        competitorPoolSize: basePools?.competitor_pool_size || 0,
+        selectedPoolSize: basePools?.selected_pool_size || 0,
+        minSample: WHAT_IF_MIN_SAMPLE,
+        smallSample: true,
+      },
+      assumptions,
+    };
+  }
+  return {
+    baseline: {
+      dataStatus: "ok",
+      platform: baseForecast.platform,
+      contentType,
+      productCategory,
+      p25: baseForecast.p25_views,
+      p50: baseForecast.p50_views,
+      p75: baseForecast.p75_views,
+      confidence: Math.round(baseForecast.confidence_score * 100),
+      benchmarkOwn: baseForecast.benchmark_own,
+      benchmarkCompetitor: baseForecast.benchmark_competitor,
+      noveltyRisk: baseForecast.novelty_risk,
+      narrative: baseForecast.narrative_summary,
+      ownMatchTier: basePools.own_match_tier,
+      competitorMatchTier: basePools.competitor_match_tier,
+      ownPoolSize: basePools.own_pool_size || 0,
+      competitorPoolSize: basePools.competitor_pool_size || 0,
+      selectedPool: baseForecast.selected_pool,
+      selectedPoolSize: baseForecast.selected_pool_size,
+      minSample: WHAT_IF_MIN_SAMPLE,
+      smallSample: isSmallSample({
+        ownMatchTier: basePools.own_match_tier,
+        competitorMatchTier: basePools.competitor_match_tier,
+        ownPoolSize: basePools.own_pool_size,
+        competitorPoolSize: basePools.competitor_pool_size,
+        selectedPoolSize: baseForecast.selected_pool_size,
+      }),
+      sampleLabel: `Based on ${baseForecast.selected_pool_size} real ${platform} posts (${basePools.competitor_match_tier === "platform_only" ? "platform-wide pool" : basePools.competitor_match_tier === "content_type" ? "format pool" : "category + format pool"}).`,
+    },
+    assumptions,
+  };
 }
 
 export async function POST(request) {
@@ -119,29 +163,37 @@ export async function POST(request) {
 
     const supabase = getServerSupabase();
     const normPlat = normalizePlatform(platform);
-
-    // Fetch cascading pools for the baseline
     const basePools = await fetchComparablePools(supabase, normPlat, contentType, productCategory);
-
-    // Map presenter signature
+    const baseSelected = basePools.enough;
     const activePresenter = mapTalentToSignature(presenterSignature);
+    const assumptions = buildAssumptions();
 
-    // Determine calibration factor
-    let baseCalFactor = 1.0;
-    if (calibrationFactor !== null && calibrationFactor !== undefined) {
-      baseCalFactor = Number(calibrationFactor);
-    } else {
-      baseCalFactor = await fetchCalibrationFactor({
-        supabase,
+    const baseCalFactor = calibrationFactor !== null && calibrationFactor !== undefined
+      ? Number(calibrationFactor)
+      : await fetchCalibrationFactor({ supabase, platform: normPlat, contentType, productCategory });
+
+    if (!baseSelected) {
+      const { baseline } = baselineFromPools({
+        basePools,
+        baseForecast: null,
         platform: normPlat,
         contentType,
         productCategory,
+        assumptions,
+      });
+      return NextResponse.json({
+        success: true,
+        mode,
+        baseline,
+        scenarios: [],
+        assumptions,
+        savedRunId: null,
       });
     }
 
-    // Calculate baseline prediction
     const baseForecast = predictPerformance({
       platform: normPlat,
+      productCategory,
       ownPostViews: basePools.own_post_views,
       competitorPostViews: basePools.competitor_post_views,
       noveltyRisk,
@@ -151,131 +203,119 @@ export async function POST(request) {
       calibrationFactor: baseCalFactor,
       qcPassed: true,
     });
-
     const simulator = new WhatIfSimulator(baseForecast, basePools);
-    let scenarios = [];
+    const scenarios = [];
 
     if (customScenarios && Array.isArray(customScenarios) && customScenarios.length > 0) {
       for (const cs of customScenarios) {
         if (cs.type === "presenter") {
-          const talentSig = mapTalentToSignature(cs.talent);
-          scenarios.push(simulator.simulatePresenterSwap(talentSig));
+          assumptions.push(simulator.simulatePresenterSwap(mapTalentToSignature(cs.talent)));
         } else if (cs.type === "hook") {
-          scenarios.push(simulator.simulateHookVariant(cs.noveltyRisk || "LOW", cs.noveltyScore || 90.0));
+          assumptions.push(simulator.simulateHookVariant(cs.noveltyRisk || "LOW"));
         } else if (cs.type === "timing") {
-          scenarios.push(simulator.simulateTimingShift(Number(cs.timingScore || 1.15), cs.label || "Peak Window"));
+          const windows = await getTopTimingWindows(supabase, normPlat, contentType, 10);
+          const bucket = windows.find((item) => item.bucket === cs.bucket) || null;
+          scenarios.push(simulator.simulateTimingShift(
+            bucket ? bucket.timing_score : null,
+            bucket ? bucket.bucket : (cs.label || "Time bucket"),
+            { sampleSize: bucket ? bucket.sample_size : 0 },
+          ));
         } else if (cs.type === "platform") {
           const targetPools = await fetchComparablePools(supabase, cs.platform, contentType, productCategory);
-          const targetCalFactor = await fetchCalibrationFactor({
-            supabase,
-            platform: cs.platform,
-            contentType,
-            productCategory,
-          });
-          scenarios.push(simulator.simulatePlatformShift(cs.platform, targetPools, targetCalFactor));
+          const targetCal = await fetchCalibrationFactor({ supabase, platform: cs.platform, contentType, productCategory });
+          scenarios.push(simulator.simulatePlatformShift(cs.platform, targetPools, targetCal));
         } else if (cs.type === "format") {
-          const targetPools = await fetchComparablePools(supabase, normPlat, cs.contentType, productCategory);
-          const targetCalFactor = await fetchCalibrationFactor({
-            supabase,
-            platform: normPlat,
-            contentType: cs.contentType,
-            productCategory,
-          });
-          scenarios.push(simulator.simulateFormatShift(cs.contentType, targetPools, targetCalFactor));
+          const targetPools = await fetchComparablePools(supabase, normPlat, cs.contentType, productCategory, { strictContentType: true });
+          const targetCal = await fetchCalibrationFactor({ supabase, platform: normPlat, contentType: cs.contentType, productCategory });
+          scenarios.push(simulator.simulateFormatShift(cs.contentType, targetPools, targetCal));
         }
       }
     } else {
-      // Generate default comprehensive matrix
-      const altPlatforms = {};
-      for (const ap of ["tiktok", "instagram", "youtube"]) {
-        if (normalizePlatform(ap) !== normPlat) {
-          altPlatforms[ap] = await fetchComparablePools(supabase, ap, contentType, productCategory);
-        }
+      for (const targetPlatform of ["tiktok", "instagram", "youtube", "facebook"]) {
+        if (normalizePlatform(targetPlatform) === normPlat) continue;
+        const targetPools = await fetchComparablePools(supabase, targetPlatform, contentType, productCategory);
+        const targetCal = await fetchCalibrationFactor({ supabase, platform: targetPlatform, contentType, productCategory });
+        scenarios.push(simulator.simulatePlatformShift(targetPlatform, targetPools, targetCal));
       }
 
-      const altFormats = {};
-      for (const af of ["tutorial", "ugc_review", "transformation"]) {
-        if (af !== contentType) {
-          altFormats[af] = await fetchComparablePools(supabase, normPlat, af, productCategory);
-        }
+      for (const format of ["tutorial", "ugc_review", "transformation", "routine"]) {
+        if (format === contentType) continue;
+        const targetPools = await fetchComparablePools(supabase, normPlat, format, productCategory, { strictContentType: true });
+        const targetCal = await fetchCalibrationFactor({ supabase, platform: normPlat, contentType: format, productCategory });
+        scenarios.push(simulator.simulateFormatShift(format, targetPools, targetCal));
       }
 
-      scenarios = simulator.generateMatrixScenarios({
-        talentOptions: [
-          mapTalentToSignature({ id: "NEW_TALENT", is_new_presenter: true }),
-          mapTalentToSignature({ id: "VOICEOVER", is_new_presenter: false, cluster_label: "VOICEOVER" }),
-        ],
-        peakTimingScore: 1.15,
-        altPlatforms,
-        altFormats,
-      });
+      const timingWindows = await getTopTimingWindows(supabase, normPlat, contentType, 1);
+      const timingBucket = timingWindows[0] || null;
+      scenarios.push(simulator.simulateTimingShift(
+        timingBucket ? timingBucket.timing_score : null,
+        timingBucket ? timingBucket.bucket : "Time bucket",
+        { sampleSize: timingBucket ? timingBucket.sample_size : 0 },
+      ));
     }
 
     let savedRunId = null;
-    if (saveScenario && scenarioToSave) {
+    if (saveScenario && scenarioToSave && scenarioToSave.data_status === "ok") {
       const runType = mode === "pre_production" ? "what_if_preproduction" : "what_if_scenario";
-      const { data: insertRes, error: insertErr } = await supabase
-        .from("prediction_runs")
-        .insert({
-          video_id: videoId || null,
-          job_id: jobId || null,
-          platform: normPlat,
-          run_type: runType,
-          scenario_name: scenarioToSave.scenario_name || "Counterfactual Scenario",
-          scenario_params: {
-            mode,
-            variable_changed: scenarioToSave.variable_changed,
-            old_val: scenarioToSave.old_val,
-            new_val: scenarioToSave.new_val,
-            delta_p50_pct: scenarioToSave.delta_p50_pct,
-            delta_p50_views: scenarioToSave.delta_p50_views,
-          },
-          p25_views: scenarioToSave.p25_views,
-          p50_views: scenarioToSave.p50_views,
-          p75_views: scenarioToSave.p75_views,
-          calibration_factor: baseCalFactor,
-          content_type: contentType,
-          product_category: productCategory,
-          timing_score: Number(timingScore) || 1.0,
-          confidence_score: scenarioToSave.confidence_score,
-          confidence_range_width: Math.abs(scenarioToSave.p75_views - scenarioToSave.p25_views),
-          benchmark_own: baseForecast.benchmark_own,
-          benchmark_competitor: baseForecast.benchmark_competitor,
-          presenter_spread_multiplier: activePresenter.confidenceSpreadMultiplier,
-          is_new_presenter: activePresenter.isNewPresenter,
-          explanation_text: scenarioToSave.narrative,
-          novelty_penalty_applied: Boolean(baseForecast.novelty_penalty_pct > 0),
-          presenter_adjustment_applied: Boolean(activePresenter.confidenceSpreadMultiplier !== 1.0 || activePresenter.isNewPresenter),
-        })
-        .select("id")
-        .single();
-
-      if (!insertErr && insertRes) {
-        savedRunId = insertRes.id;
+      const p25 = scenarioToSave.p25_views ?? scenarioToSave.target_range?.p25;
+      const p50 = scenarioToSave.p50_views ?? scenarioToSave.target_range?.p50;
+      const p75 = scenarioToSave.p75_views ?? scenarioToSave.target_range?.p75;
+      if ([p25, p50, p75].every((value) => Number.isFinite(Number(value)))) {
+        const { data: insertRes, error: insertErr } = await supabase
+          .from("prediction_runs")
+          .insert({
+            video_id: videoId || null,
+            job_id: jobId || null,
+            platform: normPlat,
+            run_type: runType,
+            scenario_name: scenarioToSave.scenario_name || "Counterfactual Scenario",
+            scenario_params: {
+              mode,
+              variable_changed: scenarioToSave.variable_changed,
+              old_val: scenarioToSave.old_val,
+              new_val: scenarioToSave.new_val,
+              delta_p50_pct: scenarioToSave.delta_p50_pct ?? null,
+              delta_p50_views: scenarioToSave.delta_p50_views ?? null,
+              delta_multiple: scenarioToSave.delta_multiple ?? null,
+            },
+            p25_views: Number(p25),
+            p50_views: Number(p50),
+            p75_views: Number(p75),
+            calibration_factor: baseCalFactor,
+            content_type: contentType,
+            product_category: productCategory,
+            timing_score: Number(timingScore) || 1.0,
+            confidence_score: scenarioToSave.confidence_score ?? Math.round(baseForecast.confidence_score * 100) / 100,
+            confidence_range_width: Math.abs(Number(p75) - Number(p25)),
+            benchmark_own: baseForecast.benchmark_own,
+            benchmark_competitor: baseForecast.benchmark_competitor,
+            presenter_spread_multiplier: activePresenter.confidenceSpreadMultiplier,
+            is_new_presenter: activePresenter.isNewPresenter,
+            explanation_text: scenarioToSave.narrative,
+            novelty_penalty_applied: Boolean(baseForecast.novelty_penalty_pct > 0),
+            presenter_adjustment_applied: Boolean(activePresenter.confidenceSpreadMultiplier !== 1.0 || activePresenter.isNewPresenter),
+          })
+          .select("id")
+          .single();
+        if (!insertErr && insertRes) savedRunId = insertRes.id;
       }
     }
+
+    const { baseline } = baselineFromPools({
+      basePools,
+      baseForecast,
+      platform: normPlat,
+      contentType,
+      productCategory,
+      assumptions,
+    });
 
     return NextResponse.json({
       success: true,
       mode,
-      baseline: {
-        platform: baseForecast.platform,
-        contentType,
-        productCategory,
-        p25: baseForecast.p25_views,
-        p50: baseForecast.p50_views,
-        p75: baseForecast.p75_views,
-        confidence: Math.round(baseForecast.confidence_score * 100),
-        benchmarkOwn: baseForecast.benchmark_own,
-        benchmarkCompetitor: baseForecast.benchmark_competitor,
-        noveltyRisk: baseForecast.novelty_risk,
-        narrative: baseForecast.narrative_summary,
-        ownMatchTier: basePools.own_match_tier,
-        competitorMatchTier: basePools.competitor_match_tier,
-        ownPoolSize: (basePools.own_post_views || []).length,
-        competitorPoolSize: (basePools.competitor_post_views || []).length,
-      },
+      baseline,
       scenarios,
+      assumptions,
       savedRunId,
     });
   } catch (err) {

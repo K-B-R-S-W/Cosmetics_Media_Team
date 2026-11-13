@@ -160,16 +160,6 @@ export function weekdayName(value) {
   return "Sunday";
 }
 
-/** "Scheduled weekly: Sundays 03:00" from the scheduler's weekday/hour settings. */
-export function scheduleText(weekday, hour) {
-  const name = weekdayName(weekday);
-  const parsedHour = Number(hour);
-  const safeHour = Number.isInteger(parsedHour) && parsedHour >= 0 && parsedHour <= 23
-    ? parsedHour
-    : 3;
-  return `Scheduled weekly: ${name}s ${String(safeHour).padStart(2, "0")}:00`;
-}
-
 function aliasKey(value) {
   return String(value ?? "")
     .trim()

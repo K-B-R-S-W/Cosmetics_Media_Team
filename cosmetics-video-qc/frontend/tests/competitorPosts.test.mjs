@@ -13,7 +13,6 @@ import {
   knownCount,
   mapPostForDisplay,
   scanSummaryLine,
-  scheduleText,
   summariseScanResults,
 } from "../src/lib/competitorPosts.js";
 
@@ -46,13 +45,6 @@ test("P6 hashtags always read with a hash and spaces", () => {
   assert.equal(formatHashtags("skincare microneedling prp"), "#skincare #microneedling #prp");
   assert.equal(formatHashtags("#skincare,#prp"), "#skincare #prp");
   assert.equal(formatHashtags([]), "");
-});
-
-test("P6 schedule text is the real weekly schedule, never Nightly", () => {
-  assert.equal(scheduleText("sunday", 3), "Scheduled weekly: Sundays 03:00");
-  assert.equal(scheduleText("0", 3), "Scheduled weekly: Sundays 03:00");
-  assert.equal(scheduleText("monday", "2"), "Scheduled weekly: Mondays 02:00");
-  assert.doesNotMatch(scheduleText("sunday", 3), /nightly/i);
 });
 
 test("P6 read-time mapping groups an old handle row under the brand", () => {

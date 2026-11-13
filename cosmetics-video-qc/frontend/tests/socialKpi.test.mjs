@@ -194,6 +194,26 @@ test("P17 buildSocialKpi renders one set of rows per deduplicated brand", () => 
 });
 
 
+test("V4 YouTube subscribers come from the followers snapshot column", () => {
+  const rows = buildSocialKpi({
+    accounts: [{ name: "Spa Ceylon", isOwn: false }],
+    snapshots: [
+      {
+        competitor_name: "Spa Ceylon",
+        platform: "youtube",
+        captured_at: "2026-11-12T23:43:12Z",
+        followers: 661000,
+      },
+    ],
+    month: "2026-11",
+  });
+  const youtube = rows.find((row) => row.platform === "youtube");
+  assert.equal(youtube.metric, "subscribers");
+  assert.equal(youtube.monthEndValue, 661000);
+  assert.deepEqual(kpiColumnValues(youtube), { followers: null, subscribers: 661000 });
+});
+
+
 test("V4 followers and subscribers are separate columns from the same month-end value", () => {
   const instagram = kpiColumnValues({ platform: "instagram", metric: "followers", monthEndValue: 1400 });
   assert.deepEqual(instagram, { followers: 1400, subscribers: null });

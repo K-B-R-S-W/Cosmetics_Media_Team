@@ -21,6 +21,14 @@ export const SNAPSHOT_METRICS = {
   youtube: "subscribers",
 };
 
+/** The snapshot column holding the audience number. YouTube subscribers share `followers`. */
+export const SNAPSHOT_FIELDS = {
+  facebook: "followers",
+  instagram: "followers",
+  tiktok: "followers",
+  youtube: "followers",
+};
+
 /** The metric a row's single value belongs to: YouTube is subscribers, the rest followers. */
 export function rowMetric(row) {
   const platform = String(row?.platform || "").toLowerCase();
@@ -291,7 +299,8 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
   const rows = [];
   for (const account of accounts) {
     for (const platform of PLATFORMS) {
-      const field = SNAPSHOT_METRICS[platform];
+      const field = SNAPSHOT_FIELDS[platform];
+      const metric = SNAPSHOT_METRICS[platform];
       const accountSnapshots = (snapshots || []).filter(
         (row) => String(row.competitor_name || row.account || "").toLowerCase() === String(account.name).toLowerCase()
           && String(row.platform || "").toLowerCase() === platform,
@@ -319,7 +328,7 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
         isOwn: Boolean(account.isOwn),
         platform,
         platformLabel: PLATFORM_LABELS[platform],
-        metric: field,
+        metric,
         series,
         monthEnd: endOfMonth,
         monthEndValue: endOfMonth?.value ?? null,

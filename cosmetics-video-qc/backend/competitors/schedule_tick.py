@@ -1,44 +1,37 @@
-"""Enqueue the weekly competitor scan without running it.
+"""Enqueue the daily competitor scan without running it.
 
-The web app is hosted on Vercel, so it cannot spawn a process. This module is the
-local/worker-side tick: it reads one settings value, decides whether the weekly
-slot is due, and inserts exactly one queued ``scraper_runs`` row. The existing
-worker claims that row and does the scraping.
+The settings row is the only schedule source. There is no environment fallback:
+a missing or disabled row means nothing is ever enqueued. The weekday is evaluated
+in Sri Lanka time (fixed UTC+05:30); the time of day is fixed by the external cron
+entry, so this module has no hour setting.
 
 Run with ``python -m competitors.schedule_tick``.
 """
 from __future__ import annotations
 
 import logging
-import os
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from competitors.weekday import normalize_weekday, to_python_weekday
+from competitors.weekday import normalize_weekday
 
 logger = logging.getLogger("competitors.schedule_tick")
 
 SETTINGS_KEY = "competitor_schedule"
 DEFAULT_DAYS = 7
+SRI_LANKA_OFFSET = timedelta(hours=5, minutes=30)
+ORGANIC_RUN_TYPE = "competitor_posts"
+ADS_RUN_TYPE = "competitor_ads"
 
 
 @dataclass(frozen=True)
 class Schedule:
     enabled: bool
     weekday: int
-    hour: int
+    scan_organic: bool
+    scan_ads: bool
     days: int
-
-
-def _parse_hour(value: object) -> int | None:
-    if isinstance(value, bool):
-        return None
-    try:
-        hour = int(value)
-    except (TypeError, ValueError):
-        return None
-    return hour if 0 <= hour <= 23 else None
 
 
 def _parse_days(value: object) -> int:
@@ -68,46 +61,35 @@ def _parse_last_enqueued_at(value: object) -> datetime | None:
     return None
 
 
+def _bool_or_default(value: object, default: bool) -> bool:
+    return value if isinstance(value, bool) else default
+
+
 def _schedule_from_value(value: dict) -> Schedule | None:
-    enabled = value.get("enabled", True)
+    if not isinstance(value, dict):
+        return None
+    enabled = value.get("enabled", False)
     if not isinstance(enabled, bool):
         return None
     weekday = normalize_weekday(value.get("weekday"))
-    hour = _parse_hour(value.get("hour"))
-    if not enabled:
-        return Schedule(
-            enabled=False,
-            weekday=weekday if weekday is not None else 0,
-            hour=hour if hour is not None else 0,
-            days=_parse_days(value.get("days")),
-        )
-    if weekday is None or hour is None:
-        return None
-    return Schedule(enabled=True, weekday=weekday, hour=hour, days=_parse_days(value.get("days")))
-
-
-def _schedule_from_env() -> Schedule | None:
-    weekday_raw = os.getenv("COMPETITOR_SCHEDULE_WEEKDAY")
-    hour_raw = os.getenv("COMPETITOR_SCHEDULE_HOUR")
-    if weekday_raw in (None, "") or hour_raw in (None, ""):
-        return None
-    weekday = normalize_weekday(weekday_raw)
-    hour = _parse_hour(hour_raw)
-    if weekday is None or hour is None:
-        logger.warning(
-            "COMPETITOR_SCHEDULE_WEEKDAY/HOUR are invalid (%r/%r); schedule disabled",
-            weekday_raw,
-            hour_raw,
-        )
-        return None
-    return Schedule(enabled=True, weekday=weekday, hour=hour, days=DEFAULT_DAYS)
+    if weekday is None:
+        if enabled:
+            return None
+        weekday = 0
+    return Schedule(
+        enabled=enabled,
+        weekday=weekday,
+        scan_organic=_bool_or_default(value.get("scan_organic"), True),
+        scan_ads=_bool_or_default(value.get("scan_ads"), False),
+        days=_parse_days(value.get("days")),
+    )
 
 
 def read_schedule(db) -> tuple[Schedule, dict] | None:
     """Return (schedule, raw settings value), or None when it cannot be used.
 
-    A settings read failure is deliberately fail-closed: no row is inserted. Only a
-    missing key falls back to the two existing environment variables.
+    Missing, malformed and read-failure states are all fail-closed. The two old
+    COMPETITOR_SCHEDULE_* environment variables are deliberately ignored.
     """
     try:
         response = (
@@ -123,40 +105,83 @@ def read_schedule(db) -> tuple[Schedule, dict] | None:
 
     data = getattr(response, "data", None)
     value = data.get("value") if isinstance(data, dict) else data
-    if isinstance(value, dict):
-        schedule = _schedule_from_value(value)
-        if schedule is None:
-            logger.warning("%s is invalid; no run enqueued", SETTINGS_KEY)
-            return None
-        return schedule, value
-
-    if value is not None:
-        logger.warning("%s is not an object; falling back to environment", SETTINGS_KEY)
-    schedule = _schedule_from_env()
-    if schedule is None:
-        logger.info(
-            "No %s setting and no COMPETITOR_SCHEDULE_WEEKDAY/HOUR env; schedule disabled",
-            SETTINGS_KEY,
-        )
+    if not isinstance(value, dict):
+        logger.info("No %s setting; schedule disabled", SETTINGS_KEY)
         return None
-    return schedule, {}
+    schedule = _schedule_from_value(value)
+    if schedule is None:
+        logger.warning("%s is invalid; schedule disabled", SETTINGS_KEY)
+        return None
+    return schedule, value
 
 
-def most_recent_slot(now: datetime, weekday: int, hour: int) -> datetime:
-    """The latest occurrence of ``weekday`` at ``hour`` at or before ``now``."""
-    now = _as_utc(now)
-    target = now.replace(hour=hour, minute=0, second=0, microsecond=0)
-    candidate = target + timedelta(days=(to_python_weekday(weekday) - now.weekday()) % 7)
-    if candidate > now:
-        candidate -= timedelta(days=7)
-    return candidate
+def sri_lanka_day(now: datetime) -> tuple[str, int]:
+    """Return (YYYY-MM-DD, cron weekday 0=Sunday) in Sri Lanka time."""
+    local = _as_utc(now) + SRI_LANKA_OFFSET
+    return local.date().isoformat(), (local.weekday() + 1) % 7
 
 
-def is_due(schedule: Schedule, last_enqueued_at: datetime | None, now: datetime) -> bool:
+def _last_date_key(value: object) -> str | None:
+    parsed = _parse_last_enqueued_at(value)
+    if parsed is None:
+        return None
+    local = parsed + SRI_LANKA_OFFSET
+    return local.date().isoformat()
+
+
+def _slot_is_due(last_value: object, today_key: str) -> bool:
+    last_key = _last_date_key(last_value)
+    return last_key is None or last_key < today_key
+
+
+def decision_for(schedule: Schedule, raw_value: dict, now: datetime) -> dict | None:
+    """The one run this daily check should enqueue, or None."""
     if not schedule.enabled:
-        return False
-    slot = most_recent_slot(now, schedule.weekday, schedule.hour)
-    return last_enqueued_at is None or _as_utc(last_enqueued_at) < slot
+        return None
+    today_key, today_weekday = sri_lanka_day(now)
+    if today_weekday != schedule.weekday:
+        return None
+
+    organic_due = schedule.scan_organic and _slot_is_due(raw_value.get("last_enqueued_at"), today_key)
+    ads_due = schedule.scan_ads and _slot_is_due(raw_value.get("last_ads_enqueued_at"), today_key)
+    if not organic_due and not ads_due:
+        return None
+
+    if ads_due:
+        return {
+            "run_type": ADS_RUN_TYPE,
+            "include_posts": bool(organic_due),
+            "mark_organic": bool(organic_due),
+            "mark_ads": True,
+            "days": schedule.days,
+        }
+    return {
+        "run_type": ORGANIC_RUN_TYPE,
+        "include_posts": True,
+        "mark_organic": True,
+        "mark_ads": False,
+        "days": schedule.days,
+    }
+
+
+def is_due(schedule: Schedule, raw_value: dict, now: datetime) -> bool:
+    return decision_for(schedule, raw_value, now) is not None
+
+
+def _active_run_exists(db, run_types: set[str]) -> bool:
+    try:
+        rows = (
+            db.table("scraper_runs")
+            .select("id,run_type,status")
+            .in_("status", ["queued", "running"])
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        logger.warning("Could not check active scraper runs; no run enqueued: %s", exc)
+        return True
+    return any(str(row.get("run_type") or "") in run_types for row in rows)
 
 
 def tick(db=None, now: datetime | None = None) -> int:
@@ -170,7 +195,15 @@ def tick(db=None, now: datetime | None = None) -> int:
     if loaded is None:
         return 0
     schedule, raw_value = loaded
-    if not is_due(schedule, _parse_last_enqueued_at(raw_value.get("last_enqueued_at")), now):
+    decision = decision_for(schedule, raw_value, now)
+    if decision is None:
+        return 0
+
+    run_types = {decision["run_type"]}
+    if decision["include_posts"]:
+        run_types.add(ORGANIC_RUN_TYPE)
+    if _active_run_exists(db, run_types):
+        logger.info("Skipped scheduled competitor run: the same work is already queued/running")
         return 0
 
     run_id = str(uuid.uuid4())
@@ -179,12 +212,16 @@ def tick(db=None, now: datetime | None = None) -> int:
         db.table("scraper_runs").insert({
             "id": run_id,
             "platform": "all",
-            "run_type": "competitor_posts",
+            "run_type": decision["run_type"],
             "source": "schedule_tick",
             "posts_added": 0,
             "status": "queued",
             "started_at": now_iso,
-            "details": {"days": schedule.days, "trigger": "schedule_tick"},
+            "details": {
+                "days": decision["days"],
+                "trigger": "schedule_tick",
+                "include_posts": decision["include_posts"],
+            },
         }).execute()
     except Exception as exc:
         logger.error("Could not enqueue the scheduled competitor run: %s", exc)
@@ -194,20 +231,29 @@ def tick(db=None, now: datetime | None = None) -> int:
     updated.update({
         "enabled": schedule.enabled,
         "weekday": schedule.weekday,
-        "hour": schedule.hour,
+        "scan_organic": schedule.scan_organic,
+        "scan_ads": schedule.scan_ads,
         "days": schedule.days,
-        "last_enqueued_at": now_iso,
     })
+    if decision["mark_organic"]:
+        updated["last_enqueued_at"] = now_iso
+    if decision["mark_ads"]:
+        updated["last_ads_enqueued_at"] = now_iso
     try:
         db.table("settings").upsert({
             "key": SETTINGS_KEY,
             "value": updated,
-            "description": "Weekly competitor scan schedule and last enqueue time",
+            "description": "Daily competitor scan schedule and last enqueue times",
             "updated_at": now_iso,
         }, on_conflict="key").execute()
     except Exception as exc:
-        logger.warning("Run %s enqueued but last_enqueued_at could not be saved: %s", run_id, exc)
-    logger.info("Enqueued scheduled competitor run %s (days=%d)", run_id, schedule.days)
+        logger.warning("Run %s enqueued but the last enqueue time could not be saved: %s", run_id, exc)
+    logger.info(
+        "Enqueued scheduled competitor run %s (type=%s, days=%d)",
+        run_id,
+        decision["run_type"],
+        decision["days"],
+    )
     return 1
 
 

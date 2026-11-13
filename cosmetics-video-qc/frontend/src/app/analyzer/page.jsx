@@ -14,6 +14,7 @@ import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
 import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
+import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
@@ -538,10 +539,13 @@ export default function AnalyzerPage() {
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
   const classificationMissing = classificationIncomplete(reportData);
-  const forecastLocked = isLocked || classificationMissing;
-  const forecastLockedReason = classificationMissing
-    ? "Content type could not be classified, so no video-specific forecast."
-    : "Performance predictions unlock once all critical Must-Fix issues are addressed.";
+  const forecastState = forecastDisplayState({
+    isLocked,
+    classificationMissing,
+    prediction: reportData?.prediction || null,
+  });
+  const forecastLocked = forecastState.locked;
+  const forecastLockedReason = forecastState.reason;
   const analysisCompleted = jobStatus === "completed";
   const pipelineActive = Boolean(activeJobId) || analysisCompleted;
   const shownProgress = pipelineActive ? displayPct : progressPct;
@@ -1397,23 +1401,37 @@ export default function AnalyzerPage() {
 
             {/* Prediction Panel */}
             <div>
-              <div className="glass-panel" style={{ padding: "24px" }}>
+              <div className="glass-panel" data-testid="performance-forecast-card" style={{ padding: "24px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <BarChart3 size={18} color="var(--accent-pink)" />
                     <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Performance Forecast</h3>
                   </div>
-                  {forecastLocked ? (
-                    <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                      <Lock size={12} />
-                      <span>LOCKED</span>
-                    </span>
-                  ) : (
-                    <span className="badge pass" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                      <Unlock size={12} />
-                      <span>UNLOCKED</span>
-                    </span>
-                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    {forecastLocked ? (
+                      <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                        <Lock size={12} />
+                        <span>LOCKED</span>
+                      </span>
+                    ) : (
+                      <span className="badge pass" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                        <Unlock size={12} />
+                        <span>UNLOCKED</span>
+                      </span>
+                    )}
+                    {forecastState.fallbackPool && (
+                      <span
+                        data-testid="fallback-pool-label"
+                        style={{
+                          padding: "3px 8px", borderRadius: "6px",
+                          background: "rgba(245, 158, 11, 0.14)", border: "1px solid rgba(245, 158, 11, 0.35)",
+                          color: "#fcd34d", fontSize: "10px", fontWeight: "800",
+                        }}
+                      >
+                        {FALLBACK_POOL_LABEL}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {forecastLocked ? (
@@ -1422,7 +1440,9 @@ export default function AnalyzerPage() {
                     background: "rgba(239, 68, 68, 0.08)", border: "1px dashed var(--must-fix)"
                   }}>
                     <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
-                    <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast Distribution Locked</p>
+                    <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      {forecastState.insufficient ? "Not enough data to forecast" : "Forecast Distribution Locked"}
+                    </p>
                     <p data-testid="forecast-locked-reason" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
                       {forecastLockedReason}
                     </p>

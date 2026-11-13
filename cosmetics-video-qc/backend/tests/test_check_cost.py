@@ -26,6 +26,21 @@ def test_actor_cost_is_read_from_the_run_detail_when_the_call_omits_it():
     assert meta["run_id"] == "run-1"
 
 
+def test_a_zero_call_cost_is_replaced_by_the_run_detail_total():
+    client = MagicMock()
+    run = SimpleNamespace(id="run-1", default_dataset_id="ds-1", usage_total_usd=0.0)
+    client.actor.return_value.call.return_value = run
+    client.run.return_value.get.return_value = SimpleNamespace(usage_total_usd=0.008)
+    client.dataset.return_value.iterate_items.return_value = []
+
+    with patch("competitors.apify_client._get_tokens", return_value=("t1", "")), \
+         patch("competitors.apify_client._get_client_for_token", return_value=client):
+        meta = {}
+        ac._call_actor_with_failover("youtube", "streamers/youtube-scraper", {"k": 1}, run_meta=meta)
+
+    assert meta["cost_usd"] == 0.008, "a zero call-time cost is replaced by the run detail total"
+
+
 def test_profile_snapshot_records_its_actor_cost():
     db = MagicMock()
 

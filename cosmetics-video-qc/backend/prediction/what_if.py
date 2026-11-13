@@ -16,10 +16,20 @@ from prediction.retrieval import (
     fetch_comparable_pools,
     normalize_platform,
 )
+from prediction.limits import MIN_SAMPLE
 from prediction.scorer import PerformancePredictor, PredictionForecast
 from prediction.timing import get_timing_fit
 
 logger = logging.getLogger("prediction.what_if")
+
+
+def _pool_is_enough(pools: ComparablePoolsResult | None) -> bool:
+    if not pools:
+        return False
+    return (
+        len(pools.own_post_views) >= MIN_SAMPLE
+        or len(pools.competitor_post_views) >= MIN_SAMPLE
+    )
 
 
 @dataclass
@@ -44,6 +54,8 @@ class WhatIfSimulator:
     def __init__(self, base_forecast: PredictionForecast, base_pools: ComparablePoolsResult):
         if base_pools is None:
             raise ValueError("base_pools (ComparablePoolsResult) is required for WhatIfSimulator.")
+        if getattr(base_forecast, "status", "ok") == "insufficient_data":
+            raise ValueError("What-If scenarios require a scoreable baseline; the real pool is insufficient.")
         self.base_forecast = base_forecast
         self.base_pools = base_pools
 
@@ -198,6 +210,8 @@ class WhatIfSimulator:
     ) -> ScenarioOutcome:
         if not target_pools or not isinstance(target_pools, ComparablePoolsResult):
             raise ValueError("target_pools (ComparablePoolsResult) is strictly required for platform shift simulation.")
+        if not _pool_is_enough(target_pools):
+            raise ValueError("Platform shift needs a real target pool of at least 10 posts.")
 
         norm_plat = normalize_platform(new_platform)
         active_novelty = novelty_result or NoveltyScoreResult(
@@ -255,6 +269,8 @@ class WhatIfSimulator:
     ) -> ScenarioOutcome:
         if not target_pools or not isinstance(target_pools, ComparablePoolsResult):
             raise ValueError("target_pools (ComparablePoolsResult) is strictly required for format shift simulation.")
+        if not _pool_is_enough(target_pools):
+            raise ValueError("Format shift needs a real format pool of at least 10 posts.")
 
         c_type = str(new_content_type).strip().lower()
         active_novelty = novelty_result or NoveltyScoreResult(
@@ -304,7 +320,7 @@ class WhatIfSimulator:
     def generate_matrix_scenarios(
         self,
         talent_options: list[PresenterSignature] | None = None,
-        peak_timing_score: float = 1.15,
+        peak_timing_score: float | None = None,
         alternative_platforms: dict[str, ComparablePoolsResult] | None = None,
         alternative_formats: dict[str, ComparablePoolsResult] | None = None,
     ) -> list[ScenarioOutcome]:
@@ -320,20 +336,21 @@ class WhatIfSimulator:
         if self.base_forecast.novelty_risk != "LOW":
             scenarios.append(self.simulate_hook_variant(target_novelty_risk="LOW", target_novelty_score=90.0))
 
-        # 3. Peak Timing Window
-        if peak_timing_score != 1.0:
-            scenarios.append(self.simulate_timing_shift(new_timing_score=peak_timing_score, new_target_datetime_str="Peak Wednesday 18:00"))
+        # 3. Peak Timing Window: only a caller-supplied measured score.
+        if peak_timing_score is not None and peak_timing_score != 1.0:
+            scenarios.append(self.simulate_timing_shift(new_timing_score=peak_timing_score, new_target_datetime_str="Measured time bucket"))
 
         # 4. Alternative Platform Benchmarks
         if alternative_platforms:
             for plat_name, pools in alternative_platforms.items():
-                if normalize_platform(plat_name) != normalize_platform(self.base_forecast.platform):
+                if normalize_platform(plat_name) != normalize_platform(self.base_forecast.platform) and _pool_is_enough(pools):
                     scenarios.append(self.simulate_platform_shift(plat_name, target_pools=pools))
 
         # 5. Alternative Formats
         if alternative_formats:
             for fmt_name, pools in alternative_formats.items():
-                scenarios.append(self.simulate_format_shift(fmt_name, target_pools=pools))
+                if _pool_is_enough(pools):
+                    scenarios.append(self.simulate_format_shift(fmt_name, target_pools=pools))
 
         return scenarios
 
@@ -387,6 +404,7 @@ def create_preproduction_baseline(
         presenter_signature=active_presenter,
         timing_score=timing_score,
         qc_passed=True,
+        product_category=product_category,
     )
 
     return forecast, pools
@@ -417,6 +435,26 @@ def run_preproduction_simulation(
         db=db,
     )
 
+    if getattr(forecast, "status", "ok") == "insufficient_data":
+        return {
+            "baseline": {
+                "platform": forecast.platform,
+                "status": "insufficient_data",
+                "reason": forecast.reason,
+                "p25": None,
+                "p50": None,
+                "p75": None,
+                "confidence": None,
+                "benchmark_own": forecast.benchmark_own,
+                "benchmark_competitor": forecast.benchmark_competitor,
+                "novelty_risk": forecast.novelty_risk,
+                "narrative": forecast.reason,
+                "own_match_tier": pools.own_match_tier,
+                "competitor_match_tier": pools.competitor_match_tier,
+            },
+            "scenarios": [],
+        }
+
     simulator = WhatIfSimulator(base_forecast=forecast, base_pools=pools)
 
     # Prepare alternative platform pools
@@ -435,7 +473,7 @@ def run_preproduction_simulation(
 
     scenarios = simulator.generate_matrix_scenarios(
         talent_options=alternative_presenters,
-        peak_timing_score=1.15,
+        peak_timing_score=None,
         alternative_platforms=alt_platforms,
         alternative_formats=alt_formats,
     )
@@ -443,6 +481,8 @@ def run_preproduction_simulation(
     return {
         "baseline": {
             "platform": forecast.platform,
+            "status": "ok",
+            "reason": None,
             "p25": forecast.p25_views,
             "p50": forecast.p50_views,
             "p75": forecast.p75_views,

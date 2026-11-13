@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 
 // Public surface: the login page, the health contract and framework/static assets.
 export const PUBLIC_PATHS = ["/login", "/api/health"];
-const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/"];
+const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/", "/api/cron/"];
 const PUBLIC_FILES = [
   "/favicon.ico",
   "/logo.png",

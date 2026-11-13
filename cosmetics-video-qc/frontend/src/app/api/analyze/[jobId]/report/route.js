@@ -164,6 +164,7 @@ export async function GET(request, { params }) {
     const productCategory = classification.product_category || prediction?.product_category || "skincare";
     const platform = predRunRow?.platform || prediction?.platform || "instagram";
     const calFactor = Number(predRunRow?.calibration_factor ?? prediction?.calibration_factor ?? 1.0);
+    const predictionInsufficient = String(prediction?.status || "").toLowerCase() === "insufficient_data";
 
     return NextResponse.json({
       success: true,
@@ -197,20 +198,34 @@ export async function GET(request, { params }) {
             platform,
             contentType,
             productCategory,
-            p25: prediction.p25,
-            p50: prediction.p50,
-            p75: prediction.p75,
+            p25: predictionInsufficient ? null : prediction.p25,
+            p50: predictionInsufficient ? null : prediction.p50,
+            p75: predictionInsufficient ? null : prediction.p75,
             confidence:
-              prediction.confidence !== undefined && prediction.confidence !== null
-                ? Math.round(
-                    prediction.confidence <= 1
-                      ? prediction.confidence * 100
-                      : prediction.confidence
-                  )
-                : 85,
+              predictionInsufficient
+                ? null
+                : prediction.confidence !== undefined && prediction.confidence !== null
+                  ? Math.round(
+                      prediction.confidence <= 1
+                        ? prediction.confidence * 100
+                        : prediction.confidence
+                    )
+                  : 85,
+            status: prediction.status || "ok",
+            reason: prediction.reason || null,
+            ownMatchTier: prediction.own_match_tier || null,
+            competitorMatchTier: prediction.competitor_match_tier || null,
+            ownPoolSize: Number(prediction.own_pool_size ?? 0),
+            competitorPoolSize: Number(prediction.competitor_pool_size ?? 0),
+            selectedPoolSize: Number(prediction.selected_pool_size ?? 0),
+            minSample: Number(prediction.min_sample ?? 10),
             calibrationFactor: calFactor,
-            benchmarkOwn: Number(predRunRow?.benchmark_own ?? prediction.benchmark_own ?? prediction.p50 ?? 0),
-            benchmarkCompetitor: Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor ?? prediction.p50 ?? 0),
+            benchmarkOwn: predictionInsufficient
+              ? null
+              : Number(predRunRow?.benchmark_own ?? prediction.benchmark_own ?? prediction.p50 ?? 0),
+            benchmarkCompetitor: predictionInsufficient
+              ? null
+              : Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor ?? prediction.p50 ?? 0),
             presenterClusterId: prediction.presenter_cluster_id || contentFeaturesRow?.presenter_cluster_id || intel.presenter_cluster || null,
             presenterSpreadMultiplier: Number(spreadMult),
             isNewPresenter: Boolean(isNewPresenter),

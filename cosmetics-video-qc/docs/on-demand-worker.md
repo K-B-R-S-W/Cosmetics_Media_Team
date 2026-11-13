@@ -25,7 +25,8 @@ flag at its default, behaviour is the old behaviour.
 | Fly heartbeat guard | `frontend/src/lib/workerHeartbeat.js` | read-only "is a worker already alive?" check before a Fly start |
 | Machine template | `fly.worker.toml`, `docs/fly-on-demand.md` | documentation only; never executed by this repository |
 | Wake calls | `frontend/src/app/api/analyze/route.js`, `frontend/src/app/api/competitors/route.js` | best-effort wake after the row insert |
-| Schedule tick | `backend/competitors/schedule_tick.py` | read the schedule, enqueue one run, never scrape |
+| Schedule tick | `backend/competitors/schedule_tick.py` | read the schedule, enqueue one organic/ads run, never scrape |
+| Vercel cron | `frontend/vercel.json`, `frontend/src/app/api/cron/competitor-scan/route.js` | one daily protected check; `CRON_SECRET` bearer only |
 | Scheduler flag | `backend/competitors/scheduler.py` | optional immediate run at start-up |
 | Weekday normaliser | `backend/competitors/weekday.py` | one cron convention for both scheduler paths |
 | Scrape dialog | `frontend/src/app/competitors/ScrapeWindowDialog.jsx` | 7/14/30-day choice |
@@ -42,28 +43,32 @@ flag at its default, behaviour is the old behaviour.
 | `FLY_APP_NAME` | unset | Server-only Fly app that owns the worker Machine. |
 | `FLY_WORKER_MACHINE_ID` | unset | Server-only id of the stopped worker Machine. |
 | `NEXT_PUBLIC_ON_DEMAND_WORKER` | `off` | Legacy fallback only. When `ON_DEMAND_WAKE` is unset, `on` behaves like `local`; an explicit `ON_DEMAND_WAKE` always wins. |
-| `COMPETITOR_SCHEDULE_WEEKDAY` | `sunday` in `scheduler.py`; unset in the tick falls back to disabled | Weekday with the cron convention: `0` = Sunday, `1` = Monday, … `6` = Saturday. Names and abbreviations are accepted (`sun`, `sunday`, `mon`, `monday`, …), case-insensitive and trimmed. An unknown value logs an error and disables the schedule. |
-| `COMPETITOR_SCHEDULE_HOUR` | `3` in `scheduler.py`; `2` in `backend/.env.example` | Local hour (0–23) of the weekly run. Set it explicitly if the two values matter. |
+| `CRON_SECRET` | unset | Vercel Cron sends `Authorization: Bearer $CRON_SECRET` to `/api/cron/competitor-scan`; every other request gets 401. |
 | `COMPETITOR_POSTS_PER_ACCOUNT` | `30` | Item cap per account for the organic scan. The same number becomes the actor `resultsLimit` / `resultsPerPage` / `maxResults`. |
 | `BACKEND_PYTHON` | `python` | Executable used by `launchBackend` and by the local wake. On this host `python` is the Anaconda interpreter; there is no project virtualenv. |
 | `WORKER_WAKE_LOCK_FILE` | `<backend>/data/worker.wake.lock` | Optional override for the wake lock. Normally leave it unset. |
 
-The settings key `competitor_schedule` is the only settings key `schedule_tick.py`
-reads or writes. Its value is:
+The settings key `competitor_schedule` is the only settings key the schedule code
+reads or writes. There is **no** `COMPETITOR_SCHEDULE_WEEKDAY` or
+`COMPETITOR_SCHEDULE_HOUR` fallback. Its value is:
 
 ```json
 {
-  "enabled": true,
+  "enabled": false,
   "weekday": 0,
-  "hour": 3,
+  "scan_organic": true,
+  "scan_ads": false,
   "days": 7,
-  "last_enqueued_at": "2026-11-15T03:00:00+00:00"
+  "last_enqueued_at": null,
+  "last_ads_enqueued_at": null
 }
 ```
 
-When the key is missing, the tick falls back to `COMPETITOR_SCHEDULE_WEEKDAY` and
-`COMPETITOR_SCHEDULE_HOUR`; if neither exists, the schedule is disabled. A settings
-read failure is fail-closed: nothing is inserted and a warning is logged.
+`weekday` is evaluated in Sri Lanka time (fixed UTC+05:30). There is no hour
+setting: the time of day is fixed by the one daily Vercel cron entry. When the key
+is missing, malformed, disabled, or the read fails, nothing is enqueued. Saving
+with `enabled=true` stamps both `last_*_enqueued_at` values to now, so saving never
+triggers an immediate scan; only the next future slot may fire.
 
 ## How it works
 
@@ -99,14 +104,21 @@ read failure is fail-closed: nothing is inserted and a warning is logged.
 
 ### Schedule tick
 
-`python -m competitors.schedule_tick`:
-- reads `competitor_schedule` (or the env fallback);
-- computes the most recent scheduled occurrence;
-- if it has not been enqueued, inserts exactly one queued `scraper_runs` row with
-  `platform='all'`, `run_type='competitor_posts'`, `source='schedule_tick'` and
-  `details.days`;
-- writes `last_enqueued_at` back into the same settings value;
-- never scrapes and never passes the work to `launchBackend`.
+`python -m competitors.schedule_tick` and the daily cron route:
+- read `competitor_schedule` (no env fallback);
+- compare the Sri Lanka weekday (fixed UTC+05:30) with the saved weekday;
+- enqueue only when today's slot has not already been stamped;
+- organic only → one `competitor_posts` row;
+- ads only → one `competitor_ads` row with `details.include_posts=false`;
+- both due → one `competitor_ads` row with `details.include_posts=true` and both
+  timestamps stamped, so organic is not scanned twice;
+- skip when a run of the same type is queued/running;
+- never scrape; the cron route calls `wakeWorkerSafely` after inserting.
+
+The Vercel entry is `0 20 * * *` UTC = **01:30 Sri Lanka time** (Hobby may fire
+anywhere inside 20:00–20:59 UTC = 01:30–02:29 Sri Lanka). It calls
+`/api/cron/competitor-scan`; that path is public to the middleware but the route
+itself accepts only `Authorization: Bearer $CRON_SECRET`.
 
 ### Scrape window
 
@@ -221,8 +233,8 @@ that misses an S3 object or a `videos` row.
 - The organic scan has no per-run USD cap. `COMPETITOR_POSTS_PER_ACCOUNT` caps items
   per account, and the worker's daily budget gate applies to analysis jobs, not
   scraper runs.
-- `schedule_tick` is not scheduled by anything in this repository yet. It needs a
-  Windows Task Scheduler task, cron, or a Fly scheduled machine.
+- The competitor schedule is now one daily Vercel cron entry; the video-analyzer
+  side has no schedule and is not wanted.
 - `launchBackend` is still in the production path; it is not removed in V2.
 
 ## Behaviour changes to be aware of
@@ -257,8 +269,8 @@ Still manual before production:
 2. Set the worker secrets/env on the machine, including `WORKER_IDLE_EXIT_SEC=60`,
    and set `ON_DEMAND_WAKE=fly`, `FLY_API_TOKEN`, `FLY_APP_NAME` and
    `FLY_WORKER_MACHINE_ID` on the web host (Vercel), never as `NEXT_PUBLIC_*`.
-3. Add a scheduled trigger for `python -m competitors.schedule_tick`
-   (report only in this phase; see G8(h) in `docs/fly-on-demand.md`).
+3. The daily competitor trigger is the Vercel cron in `frontend/vercel.json`
+   calling the protected `/api/cron/competitor-scan` route.
 4. Remove `launchBackend` from the production path; the wake hook becomes the only
    way work starts.
 5. Add monitoring for missed wakes, machine starts, idle exits and the schedule

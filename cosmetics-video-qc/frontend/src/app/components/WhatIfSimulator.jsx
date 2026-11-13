@@ -17,7 +17,12 @@ import {
   Calendar,
   Zap,
 } from "lucide-react";
-import { isSmallSample, SMALL_SAMPLE_LABEL } from "@/lib/whatIfEngine";
+import {
+  isSmallSample,
+  NO_FORMAT_DATA_LABEL,
+  NOT_ENOUGH_DATA_LABEL,
+  SMALL_SAMPLE_LABEL,
+} from "@/lib/whatIfEngine";
 
 export default function WhatIfSimulator({
   mode = "video_linked",
@@ -64,8 +69,6 @@ export default function WhatIfSimulator({
   const [productCategory, setProductCategory] = useState(baseContext?.productCategory || "skincare");
   const [selectedTalentId, setSelectedTalentId] = useState(baseContext?.presenterClusterId || "talent_alpha");
   const [noveltyRisk, setNoveltyRisk] = useState(baseContext?.noveltyRisk || "LOW");
-  const [timingScore, setTimingScore] = useState(baseContext?.timingScore || 1.0);
-  const [selectedTimingBucket, setSelectedTimingBucket] = useState("Standard Cadence");
 
   // Simulation output
   const [simulationData, setSimulationData] = useState(null);
@@ -105,7 +108,6 @@ export default function WhatIfSimulator({
           presenterSignature: { id: selectedTalentId },
           noveltyRisk,
           noveltyScore: noveltyRisk === "LOW" ? 90.0 : (noveltyRisk === "MODERATE" ? 50.0 : 25.0),
-          timingScore,
         };
 
         const res = await fetch("/api/what-if", {
@@ -126,7 +128,7 @@ export default function WhatIfSimulator({
 
     const timer = setTimeout(evaluateSimulation, 250);
     return () => clearTimeout(timer);
-  }, [activeMode, jobId, videoId, platform, contentType, productCategory, selectedTalentId, noveltyRisk, timingScore]);
+  }, [activeMode, jobId, videoId, platform, contentType, productCategory, selectedTalentId, noveltyRisk]);
 
   const handleSaveScenario = async (scenario) => {
     setSaving(true);
@@ -141,7 +143,6 @@ export default function WhatIfSimulator({
         presenterSignature: { id: selectedTalentId },
         noveltyRisk,
         noveltyScore: noveltyRisk === "LOW" ? 90.0 : 50.0,
-        timingScore,
         saveScenario: true,
         scenarioToSave: scenario,
       };
@@ -166,17 +167,20 @@ export default function WhatIfSimulator({
 
   const baseline = simulationData?.baseline;
   const scenarios = simulationData?.scenarios || [];
+  const assumptions = simulationData?.assumptions || [];
+  const baselineOk = baseline?.dataStatus === "ok";
   const smallSample = baseline
     ? isSmallSample({
         ownMatchTier: baseline.ownMatchTier,
         competitorMatchTier: baseline.competitorMatchTier,
         ownPoolSize: baseline.ownPoolSize,
         competitorPoolSize: baseline.competitorPoolSize,
+        selectedPoolSize: baseline.selectedPoolSize,
       })
     : false;
 
   return (
-    <div className="what-if-container glass-panel" style={{ padding: "24px", marginTop: "24px" }}>
+    <div data-testid="what-if-container" className="what-if-container glass-panel" style={{ padding: "24px", marginTop: "24px" }}>
       {/* Header & Mode Switcher */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -358,35 +362,26 @@ export default function WhatIfSimulator({
           </div>
         </div>
 
-        {/* Timing Window */}
+        {/* Timing Window: measured buckets only, no hard-coded uplift. */}
         <div>
           <label style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px" }}>
             <Clock size={13} /> PUBLISHING TIME
           </label>
-          <select
-            value={timingScore}
-            onChange={(e) => {
-              const val = Number(e.target.value);
-              setTimingScore(val);
-              const found = options.timingWindows.find((w) => w.avg_engagement_rate === val);
-              setSelectedTimingBucket(found?.bucket || (val > 1.0 ? "Peak Hour" : "Standard Hour"));
-            }}
-            style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "13px", fontWeight: "600", outline: "none" }}
+          <p
+            data-testid="timing-data-note"
+            style={{ margin: 0, padding: "9px 10px", borderRadius: "8px", background: "rgba(0,0,0,0.2)", border: "1px solid var(--border-subtle)", fontSize: "11px", color: "var(--text-secondary)", lineHeight: 1.45 }}
           >
-            <option value="1.0">Standard Time Slot (Baseline)</option>
-            {options.timingWindows.map((tw, idx) => (
-              <option key={idx} value="1.15">
-                {tw.bucket} {tw.is_industry_baseline ? "(Industry Peak)" : `(${Math.round(tw.avg_engagement_rate * 1000) / 10}% eng)`}
-              </option>
-            ))}
-            <option value="0.92">Off-Peak / Late Night (-8%)</option>
-          </select>
+            Timing uses the strongest real day/hour bucket with at least 5 posts.
+            {options.timingWindows.length > 0
+              ? ` Best real bucket: ${options.timingWindows[0].bucket} (${options.timingWindows[0].sample_size} posts).`
+              : " No bucket has enough real posts for this platform and format."}
+          </p>
         </div>
       </div>
 
       {/* Baseline Overview Strip */}
-      {baseline && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "rgba(244, 63, 94, 0.06)", borderRadius: "10px", border: "1px solid rgba(244, 63, 94, 0.2)", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+      {baseline && baselineOk && (
+        <div data-testid="baseline-range" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "rgba(244, 63, 94, 0.06)", borderRadius: "10px", border: "1px solid rgba(244, 63, 94, 0.2)", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
           <div>
             <span style={{ fontSize: "11px", fontWeight: "800", color: "var(--accent-pink)", letterSpacing: "0.5px" }}>
               {genericBaseline ? "GENERIC BASELINE" : "CURRENT BASELINE FORECAST"} ({baseline.platform.toUpperCase()})
@@ -406,7 +401,7 @@ export default function WhatIfSimulator({
             {smallSample && (
               <span
                 data-testid="small-sample-label"
-                title="The comparison pool has fewer than 10 own posts or 3 competitor posts, or the retrieval fell back to the built-in pool."
+                title={`Selected real pool has ${baseline.selectedPoolSize} posts; the minimum is ${baseline.minSample}.`}
                 style={{
                   marginLeft: "8px", padding: "2px 7px", borderRadius: "5px",
                   background: "rgba(245, 158, 11, 0.14)", border: "1px solid rgba(245, 158, 11, 0.35)",
@@ -424,6 +419,9 @@ export default function WhatIfSimulator({
                 Median ~{Number(baseline.p50 || 0).toLocaleString()} views
               </span>
             </div>
+            <p style={{ marginTop: "4px", fontSize: "11px", color: "var(--text-muted)" }}>
+              {baseline.sampleLabel}
+            </p>
           </div>
 
           <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
@@ -438,6 +436,26 @@ export default function WhatIfSimulator({
               </p>
             </div>
           </div>
+        </div>
+      )}
+
+      {baseline && !baselineOk && (
+        <div
+          data-testid="baseline-not-enough"
+          style={{ padding: "18px 20px", background: "rgba(245, 158, 11, 0.07)", borderRadius: "10px", border: "1px solid rgba(245, 158, 11, 0.35)", marginBottom: "20px" }}
+        >
+          <span style={{ fontSize: "11px", fontWeight: "800", color: "#fcd34d", letterSpacing: "0.5px" }}>
+            BASELINE
+          </span>
+          <h4 style={{ fontSize: "16px", fontWeight: "800", color: "#fff", marginTop: "4px" }}>
+            {NOT_ENOUGH_DATA_LABEL}
+          </h4>
+          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.5 }}>
+            {baseline.reason}
+          </p>
+          <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+            No range and no percentage are shown. This simulator never uses a built-in fallback pool.
+          </p>
         </div>
       )}
 
@@ -456,6 +474,103 @@ export default function WhatIfSimulator({
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "16px" }}>
           {scenarios.map((sc, i) => {
+            const ok = sc.data_status === "ok";
+            if (!ok) {
+              const isFormat = sc.scenario_type === "format";
+              return (
+                <div
+                  key={i}
+                  data-testid={`scenario-${sc.scenario_type}-not-enough`}
+                  style={{
+                    padding: "18px", borderRadius: "12px", background: "rgba(245, 158, 11, 0.06)",
+                    border: "1px solid rgba(245, 158, 11, 0.3)", display: "flex", flexDirection: "column", gap: "10px",
+                  }}
+                >
+                  <div>
+                    <span style={{ fontSize: "10px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                      {sc.scenario_type} SHIFT
+                    </span>
+                    <h5 style={{ fontSize: "14px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
+                      {sc.scenario_name}
+                    </h5>
+                    <p style={{ display: "inline-block", marginTop: "8px", padding: "3px 8px", borderRadius: "6px", background: "rgba(245, 158, 11, 0.14)", color: "#fcd34d", fontSize: "11px", fontWeight: "800" }}>
+                      {isFormat ? NO_FORMAT_DATA_LABEL : NOT_ENOUGH_DATA_LABEL}
+                    </p>
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "8px", lineHeight: 1.5 }}>
+                      {sc.reason}
+                    </p>
+                    <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+                      No range and no percentage are shown.
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+
+            if (sc.scenario_type === "platform") {
+              const baseRange = sc.baseline_range || { p25: baseline?.p25, p50: baseline?.p50, p75: baseline?.p75 };
+              const targetRange = sc.target_range;
+              return (
+                <div
+                  key={i}
+                  data-testid="scenario-platform-ok"
+                  style={{
+                    padding: "18px", borderRadius: "12px", background: "rgba(0, 0, 0, 0.35)",
+                    border: "1px solid var(--border-subtle)", display: "flex", flexDirection: "column", gap: "14px",
+                  }}
+                >
+                  <div>
+                    <span style={{ fontSize: "10px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                      PLATFORM SHIFT
+                    </span>
+                    <h5 style={{ fontSize: "14px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
+                      {sc.scenario_name}
+                    </h5>
+                    <p style={{ display: "inline-block", marginTop: "8px", padding: "3px 8px", borderRadius: "6px", background: "rgba(59, 130, 246, 0.14)", color: "#93c5fd", fontSize: "10px", fontWeight: "800" }}>
+                      {sc.comparison_label}
+                    </p>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "10px" }}>
+                      <div style={{ padding: "9px", borderRadius: "8px", background: "rgba(255,255,255,0.03)" }}>
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700" }}>CURRENT PLATFORM</span>
+                        <p style={{ fontSize: "15px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
+                          {Number(baseRange.p25).toLocaleString()} – {Number(baseRange.p75).toLocaleString()}
+                        </p>
+                        <p style={{ fontSize: "11px", color: "var(--text-secondary)" }}>median {Number(baseRange.p50).toLocaleString()}</p>
+                      </div>
+                      <div style={{ padding: "9px", borderRadius: "8px", background: "rgba(255,255,255,0.03)" }}>
+                        <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700" }}>TARGET PLATFORM</span>
+                        <p style={{ fontSize: "15px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
+                          {Number(targetRange?.p25).toLocaleString()} – {Number(targetRange?.p75).toLocaleString()}
+                        </p>
+                        <p style={{ fontSize: "11px", color: "var(--text-secondary)" }}>median {Number(targetRange?.p50).toLocaleString()}</p>
+                      </div>
+                    </div>
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px", lineHeight: 1.5 }}>
+                      Target is {sc.target_multiple_of_own_median}× its own median. Baseline is {sc.baseline_multiple_of_own_median}× its own median.
+                      {sc.delta_multiple != null ? ` Relative multiple ${sc.delta_multiple}× (not a percentage gain).` : ""}
+                    </p>
+                    <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+                      Real pool: {sc.target_pool_size} target posts.
+                    </p>
+                  </div>
+                  <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "12px", display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      onClick={() => handleSaveScenario(sc)}
+                      disabled={saving}
+                      data-testid="save-platform-scenario"
+                      style={{
+                        display: "flex", alignItems: "center", gap: "6px", padding: "6px 14px", borderRadius: "8px",
+                        fontSize: "11px", fontWeight: "700", background: "rgba(255,255,255,0.06)",
+                        border: "1px solid var(--border-subtle)", color: "#fff", cursor: saving ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      <Bookmark size={12} /> Save Scenario
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             const isPositive = Number(sc.delta_p50_pct) >= 0;
             const maxRange = Math.max(baseline?.p75 || 100000, sc.p75_views || 100000) * 1.15;
             const p25Pct = (sc.p25_views / maxRange) * 100;
@@ -465,6 +580,7 @@ export default function WhatIfSimulator({
             return (
               <div
                 key={i}
+                data-testid={`scenario-${sc.scenario_type}-ok`}
                 style={{
                   padding: "18px",
                   borderRadius: "12px",
@@ -543,6 +659,11 @@ export default function WhatIfSimulator({
                   </div>
 
                   {/* Narrative summary */}
+                  <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "6px" }}>
+                    {sc.scenario_type === "timing"
+                      ? `Real bucket sample: ${sc.sample_size} posts; timing ×${sc.timing_score}.`
+                      : `Real format pool: ${sc.target_pool_size} posts.`}
+                  </p>
                   <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.45, marginTop: "8px" }}>
                     {sc.narrative}
                   </p>
@@ -584,6 +705,38 @@ export default function WhatIfSimulator({
           })}
         </div>
       </div>
+
+      <details
+        data-testid="assumptions-group"
+        style={{ marginTop: "20px", padding: "14px 16px", borderRadius: "10px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}
+      >
+        <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "800", color: "var(--text-secondary)" }}>
+          Assumptions (not measured) ({assumptions.length})
+        </summary>
+        <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px" }}>
+          These are exact multipliers only. They are not forecasts, have no measured elasticity, and are not mixed into the outcome cards above.
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "10px", marginTop: "12px" }}>
+          {assumptions.map((assumption, index) => (
+            <div
+              key={`${assumption.name}-${index}`}
+              data-testid="assumption-card"
+              style={{ padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.28)", border: "1px solid var(--border-subtle)" }}
+            >
+              <h5 style={{ fontSize: "12px", fontWeight: "800", color: "#fff" }}>{assumption.name}</h5>
+              <p style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px", lineHeight: 1.45 }}>
+                {assumption.detail}
+              </p>
+              <div style={{ display: "flex", gap: "10px", marginTop: "8px", fontFamily: "var(--font-mono)", fontSize: "11px" }}>
+                <span style={{ color: "#fcd34d", fontWeight: "700" }}>{assumption.multiplier}</span>
+                {assumption.median_multiplier && (
+                  <span style={{ color: "var(--text-muted)" }}>median {assumption.median_multiplier}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
