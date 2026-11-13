@@ -29,6 +29,60 @@ export const LEADERBOARD_METRICS = [
   { key: "postsPerWeek", label: "Posts per week", numeric: true },
 ];
 
+/** "1 platform" / "3 platforms" — never "1 platforms". */
+export function platformCountLabel(count) {
+  const value = Math.max(0, Math.trunc(Number(count) || 0));
+  return `${value} platform${value === 1 ? "" : "s"}`;
+}
+
+/**
+ * Followers and subscribers are different units. YouTube's snapshot column is
+ * `followers` but the public count is subscribers, so every label follows the
+ * selected chip.
+ */
+export function leaderboardMetricLabel(metricKey, platform = "all") {
+  const base = LEADERBOARD_METRICS.find((entry) => entry.key === metricKey) || LEADERBOARD_METRICS[0];
+  if (metricKey === "followers") {
+    if (platform === "youtube") return "Subscribers";
+    if (platform === "all") return "Audience (followers + subscribers)";
+    return "Followers";
+  }
+  if (metricKey === "followerGrowth") {
+    if (platform === "youtube") return "Subscriber growth";
+    if (platform === "all") return "Audience growth";
+    return "Follower growth";
+  }
+  return base.label;
+}
+
+export function leaderboardMetricHint(metricKey, platform = "all", statsWindow = "all") {
+  const scope = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
+  if (metricKey === "followers") {
+    if (platform === "youtube") return "Subscribers, from the last profile snapshot";
+    if (platform === "all") {
+      return "Followers on Instagram, TikTok and Facebook plus YouTube subscribers, from the last profile snapshots";
+    }
+    return "Followers, from the last profile snapshot";
+  }
+  if (metricKey === "followerGrowth") {
+    if (platform === "youtube") return "Subscribers now minus the previous snapshot";
+    if (platform === "all") return "Audience now minus the previous snapshot";
+    return "Followers now minus the previous snapshot";
+  }
+  const hints = {
+    medianViews: statsWindow === "30d"
+      ? "Typical post, last 30 days, ignores viral outliers"
+      : "Typical post, ignores viral outliers",
+    avgLikes: `Average likes per post, ${scope}`,
+    avgComments: `Average comments per post, ${scope}`,
+    avgShares: `Average shares per post, ${scope}`,
+    engagementPerView: `(likes + comments + shares) / views, ${scope}`,
+    reels: "Posts in the last 30 days",
+    postsPerWeek: "Posts per week, last 30 days (observed window)",
+  };
+  return hints[metricKey] || "";
+}
+
 export const PLATFORMS = ["instagram", "tiktok", "facebook", "youtube"];
 export const PLATFORM_LABELS = {
   instagram: "Instagram",
@@ -309,7 +363,14 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
   // P15: under "All" the board is one row per ACCOUNT. Followers, reels and growth are the
   // sum of the known platform values; medians and engagement use every post of the account,
   // so a missing platform contributes nothing instead of dragging a median to zero.
-  const rows = platform === "all" ? aggregateByAccount(platformRows, { now }) : platformRows;
+  const profilePlatformsByAccount = new Map();
+  for (const [account, snapshotsForAccount] of snapshotsByCompetitor) {
+    const lookup = followerLookup(snapshotsForAccount);
+    profilePlatformsByAccount.set(account.toLowerCase(), new Set(lookup.keys()));
+  }
+  const rows = platform === "all"
+    ? aggregateByAccount(platformRows, { now, profilePlatformsByAccount })
+    : platformRows;
 
   const metricDef = LEADERBOARD_METRICS.find((entry) => entry.key === metric) || LEADERBOARD_METRICS[0];
   // P15: a metric nobody has yet (followers before the first profile snapshot) must not
@@ -343,7 +404,7 @@ function sumKnown(values) {
  * over the account's posts by the caller. `platforms` keeps the per-platform rows so the
  * expanded panel can offer tabs without another request.
  */
-export function aggregateByAccount(platformRows = [], { now = Date.now() } = {}) {
+export function aggregateByAccount(platformRows = [], { now = Date.now(), profilePlatformsByAccount = new Map() } = {}) {
   const byAccount = new Map();
   for (const row of platformRows || []) {
     const key = row.account.toLowerCase();
@@ -351,10 +412,20 @@ export function aggregateByAccount(platformRows = [], { now = Date.now() } = {})
     byAccount.get(key).push(row);
   }
   const out = [];
-  for (const list of byAccount.values()) {
+  for (const [accountKey, list] of byAccount) {
     const first = list[0];
     const followers = sumKnown(list.map((row) => row.followers));
     const followersPrevious = sumKnown(list.map((row) => row.followersPrevious));
+    // A platform the account has posts or a profile for but no follower snapshot
+    // must be visible as missing, never silently counted as zero.
+    const expectedPlatforms = new Set(list.map((row) => row.platform));
+    for (const platform of profilePlatformsByAccount.get(accountKey) || []) {
+      expectedPlatforms.add(platform);
+    }
+    const knownPlatforms = new Set(
+      list.filter((row) => knownCount(row.followers) !== null).map((row) => row.platform),
+    );
+    const followersMissingPlatforms = [...expectedPlatforms].filter((platform) => !knownPlatforms.has(platform));
     const totalPosts = list.reduce((total, row) => total + (row.postsForAggregate || []).length, 0);
     // Weighted aggregates: re-sum the per-platform totals only when the caller gave us the
     // raw post lists (the API does); otherwise fall back to null rather than a fake mean.
@@ -375,6 +446,8 @@ export function aggregateByAccount(platformRows = [], { now = Date.now() } = {})
       platforms,
       followers,
       followersPrevious,
+      followersPlatformsKnown: [...expectedPlatforms].filter((platform) => knownPlatforms.has(platform)).length,
+      followersMissingPlatforms,
       followerGrowth: sumKnown(list.map((row) => row.followerGrowth)),
       reels: list.reduce((total, row) => total + (row.reels || 0), 0),
       reels30d: list.reduce((total, row) => total + (row.reels30d || 0), 0),
@@ -553,17 +626,22 @@ export const LEADERBOARD_TABLE_COLUMNS = [
  * column (it is only highlighted); a metric that does not (avg comments, avg shares, posts
  * per week) is inserted ONCE after Platforms.
  */
-export function buildLeaderboardColumns(metricKey = "followers") {
+export function buildLeaderboardColumns(metricKey = "followers", platform = "all") {
   const metric = LEADERBOARD_METRICS.find((entry) => entry.key === metricKey) || LEADERBOARD_METRICS[0];
   const columns = LEADERBOARD_TABLE_COLUMNS.map((column) => ({
     ...column,
+    label: column.metricKey === "followers" || column.metricKey === "followerGrowth"
+      ? leaderboardMetricLabel(column.metricKey, platform)
+      : column.label,
     active: column.metricKey === metric.key,
   }));
   if (columns.some((column) => column.metricKey === metric.key)) return columns;
   const platformIndex = columns.findIndex((column) => column.key === "platform");
   columns.splice(platformIndex + 1, 0, {
     key: "selected",
-    label: metric.label,
+    label: metric.key === "followers" || metric.key === "followerGrowth"
+      ? leaderboardMetricLabel(metric.key, platform)
+      : metric.label,
     width: "112px",
     numeric: true,
     metricKey: metric.key,

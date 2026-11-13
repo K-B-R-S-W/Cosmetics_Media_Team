@@ -11,6 +11,8 @@ import {
   formatRate,
   leaderboardTableMinWidth,
   leaderboardVisibleRows,
+  leaderboardMetricLabel,
+  platformCountLabel,
   LEADERBOARD_VISIBLE_ROWS,
   mean,
   median,
@@ -498,4 +500,41 @@ test("B4 engagement per view only counts posts with a known view count", () => {
     { competitor_name: "a", platform: "tiktok", posted_at: daysAgo(1), views: null, likes: 5000 },
   ], { now: NOW });
   assert.equal(summary.engagementPerView, 0.01);
+});
+
+// ------------------------------------------------------------------- R2-11 ---
+
+test("R2-11 platform counts are pluralised, never '1 platforms'", () => {
+  assert.equal(platformCountLabel(0), "0 platforms");
+  assert.equal(platformCountLabel(1), "1 platform");
+  assert.equal(platformCountLabel(3), "3 platforms");
+});
+
+test("R2-11 follower labels switch to subscribers on the YouTube chip", () => {
+  assert.equal(leaderboardMetricLabel("followers", "youtube"), "Subscribers");
+  assert.equal(leaderboardMetricLabel("followerGrowth", "youtube"), "Subscriber growth");
+  assert.equal(leaderboardMetricLabel("followers", "instagram"), "Followers");
+  assert.equal(leaderboardMetricLabel("followerGrowth", "instagram"), "Follower growth");
+  assert.equal(leaderboardMetricLabel("followers", "all"), "Audience (followers + subscribers)");
+  assert.equal(leaderboardMetricLabel("followerGrowth", "all"), "Audience growth");
+});
+
+test("R2-11 a missing platform is reported, not counted as zero audience", () => {
+  const [row] = aggregateByAccount([
+    {
+      account: "A", platform: "instagram", followers: 1000, followersPrevious: 900,
+      followerGrowth: 100, postsForAggregate: [],
+    },
+    {
+      account: "A", platform: "youtube", followers: null, followersPrevious: null,
+      followerGrowth: null, postsForAggregate: [],
+    },
+  ], {
+    now: NOW,
+    profilePlatformsByAccount: new Map([["a", new Set(["instagram", "youtube", "tiktok"])]]),
+  });
+
+  assert.equal(row.followers, 1000, "unknown platforms do not add zero or a guessed value");
+  assert.equal(row.followersPlatformsKnown, 1);
+  assert.deepEqual([...row.followersMissingPlatforms].sort(), ["tiktok", "youtube"]);
 });
