@@ -6,6 +6,7 @@ import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidComp
 import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
 import { buildBrandViews } from "@/lib/competitorSettings";
 import { preventResurrection } from "@/lib/competitorActive";
+import { selectInChunks } from "@/lib/supabaseChunk";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -150,11 +151,17 @@ export async function POST(request) {
 
     // P33: never resurrect a superseded inactive duplicate through a stale save.
     const names = [...new Set(built.records.map((record) => record.name))];
-    const { data: existingRows } = await supabase
-      .from("competitors")
-      .select("name,platform,handle,is_active")
-      .in("name", names);
-    const guarded = preventResurrection(built.records, existingRows || []);
+    let existingRows = [];
+    if (names.length) {
+      const { data } = await selectInChunks(supabase, {
+        table: "competitors",
+        columns: "name,platform,handle,is_active",
+        column: "name",
+        values: names,
+      });
+      existingRows = data || [];
+    }
+    const guarded = preventResurrection(built.records, existingRows);
     const inactiveKeys = new Set(
       guarded
         .filter((record) => record.is_active === false)
