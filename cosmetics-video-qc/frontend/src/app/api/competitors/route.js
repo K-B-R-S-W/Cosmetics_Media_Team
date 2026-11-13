@@ -23,6 +23,7 @@ import {
   paginatePosts,
   sortPosts,
 } from "@/lib/postOrdering";
+import { selectInChunks } from "@/lib/supabaseChunk";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -85,10 +86,13 @@ async function pagedSelect(supabase, columns, platform) {
 /** Full card rows for the ids on this page, returned in the page's order. */
 async function postsByIds(supabase, ids) {
   if (!ids.length) return [];
-  const { data, error } = await supabase
-    .from("competitor_posts")
-    .select(POST_COLUMNS)
-    .in("id", ids);
+  // "All" is 1000 ids: one `.in()` would be ~40 KB and PostgREST answers 400.
+  const { data, error } = await selectInChunks(supabase, {
+    table: "competitor_posts",
+    columns: POST_COLUMNS,
+    column: "id",
+    values: ids,
+  });
   if (error) throw new Error(`Failed to query competitor posts: ${error.message}`);
   const byId = new Map((data || []).map((row) => [String(row.id), row]));
   return ids.map((id) => byId.get(String(id))).filter(Boolean);

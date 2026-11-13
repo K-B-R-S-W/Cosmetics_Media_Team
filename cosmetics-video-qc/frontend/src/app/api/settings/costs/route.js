@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { dailyBudgetUsd, summarizeCosts } from "@/lib/costSummary";
+import { selectInChunks } from "@/lib/supabaseChunk";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +28,23 @@ export async function GET() {
     const jobIds = [...new Set((usageRows || []).map((row) => row.job_id).filter(Boolean))];
     let jobRows = [];
     if (jobIds.length > 0) {
-      const { data } = await supabase.from("analysis_jobs").select("id, video_id").in("id", jobIds);
+      // Up to 5,000 usage rows: chunk the id list so the URL stays small.
+      const { data } = await selectInChunks(supabase, {
+        table: "analysis_jobs",
+        columns: "id, video_id",
+        values: jobIds,
+      });
       jobRows = data || [];
     }
 
     const videoIds = [...new Set(jobRows.map((job) => job.video_id).filter(Boolean))];
     let videoRows = [];
     if (videoIds.length > 0) {
-      const { data } = await supabase.from("videos").select("id, filename").in("id", videoIds);
+      const { data } = await selectInChunks(supabase, {
+        table: "videos",
+        columns: "id, filename",
+        values: videoIds,
+      });
       videoRows = data || [];
     }
 
