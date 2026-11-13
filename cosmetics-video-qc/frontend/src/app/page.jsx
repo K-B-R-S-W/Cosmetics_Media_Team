@@ -63,6 +63,7 @@ function WhereWeStand({ rows = [] }) {
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
+  const [dashboardError, setDashboardError] = useState(null);
   const [data, setData] = useState({
     videosAnalyzed: 0,
     mustFixRate: "0.0%",
@@ -77,11 +78,20 @@ export default function DashboardPage() {
   const fetchDashboardData = async () => {
     try {
       const res = await fetch("/api/dashboard");
+      const json = await res.json().catch(() => ({}));
+      // The failure payload still carries the fallback layout, so render it
+      // behind an explicit banner instead of presenting it as live data.
+      setData((current) => ({ ...current, ...json }));
       if (res.ok) {
-        const json = await res.json();
-        setData(json);
+        setDashboardError(null);
+      } else {
+        setDashboardError({
+          message: json.error || "Dashboard data is unavailable",
+          requestId: json.requestId || null,
+        });
       }
-    } catch (e) {
+    } catch (err) {
+      setDashboardError({ message: "Dashboard data is unavailable", requestId: null });
     } finally {
       setLoading(false);
     }
@@ -98,15 +108,15 @@ export default function DashboardPage() {
   const stats = [
     { 
       label: "VIDEOS ANALYZED", 
-      val: String(data.videosAnalyzed ?? 0), 
-      sub: (data.videosAnalyzed ?? 0) === 0 ? "No uploads yet" : `${data.videosAnalyzed} reels processed`, 
+      val: dashboardError ? "--" : String(data.videosAnalyzed ?? 0), 
+      sub: dashboardError ? "Data unavailable" : (data.videosAnalyzed ?? 0) === 0 ? "No uploads yet" : `${data.videosAnalyzed} reels processed`, 
       icon: Film, 
       color: "var(--accent-pink)" 
     },
     { 
       label: "CRITICAL FIX RATE", 
-      val: data.mustFixRate || "0.0%", 
-      sub: data.videosAnalyzed === 0 ? "No critical issues" : "Share of critical issues", 
+      val: dashboardError ? "--" : data.mustFixRate || "0.0%", 
+      sub: dashboardError ? "Data unavailable" : data.videosAnalyzed === 0 ? "No critical issues" : "Share of critical issues", 
       icon: AlertTriangle, 
       color: "var(--must-fix)" 
     },
@@ -114,14 +124,14 @@ export default function DashboardPage() {
       // P13: this number is passCount / totalReports, so it is labelled for what it is.
       label: "QC PASS RATE", 
       val: data.avgQcScore || "--", 
-      sub: data.avgQcScore === "--" ? "Awaiting first review" : "Reports with a PASS verdict", 
+      sub: dashboardError ? "Data unavailable" : data.avgQcScore === "--" ? "Awaiting first review" : "Reports with a PASS verdict", 
       icon: CheckCircle2, 
       color: "var(--pass)" 
     },
     { 
       label: "FORECAST ACCURACY", 
       val: data.calibrationMape || "--", 
-      sub: data.calibrationMape === "--" ? "Awaiting post actuals" : "Prediction accuracy score", 
+      sub: dashboardError ? "Data unavailable" : data.calibrationMape === "--" ? "Awaiting post actuals" : "Prediction accuracy score", 
       icon: BarChart4, 
       color: "var(--strategic)" 
     },
@@ -153,12 +163,29 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      {dashboardError && (
+        <div
+          data-testid="dashboard-error"
+          style={{
+            display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "24px",
+            borderRadius: "10px", background: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.35)",
+            color: "#fca5a5", fontSize: "13px",
+          }}
+        >
+          <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+          <span>
+            {dashboardError.message}. Showing fallback layout, not live data
+            {dashboardError.requestId ? ` (request ${dashboardError.requestId})` : ""}.
+          </span>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "16px", marginBottom: "32px" }}>
         {stats.map(s => {
           const Icon = s.icon;
           return (
-            <div key={s.label} className="glass-panel" style={{ padding: "22px" }}>
+            <div key={s.label} className="glass-panel" data-testid="dashboard-stat" data-label={s.label} style={{ padding: "22px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)" }}>{s.label}</span>
                 <Icon size={18} color={s.color} />
