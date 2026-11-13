@@ -1,6 +1,19 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export const ADMIN_HEADER = "x-admin-key";
+export const MIN_ADMIN_KEY_LENGTH = 24;
+
+let warnedShortAdminKey = false;
+
+function rejectShortAdminKey() {
+  if (!warnedShortAdminKey) {
+    warnedShortAdminKey = true;
+    console.warn(
+      `ADMIN_OVERRIDE_KEY is shorter than ${MIN_ADMIN_KEY_LENGTH} characters; admin authorization is unavailable.`,
+    );
+  }
+  return "";
+}
 
 export function constantTimeEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
@@ -11,9 +24,13 @@ export function constantTimeEqual(left, right) {
 
 export function resolveAdminOverrideKey(localEnv = {}) {
   const configured = process.env.ADMIN_OVERRIDE_KEY;
-  if (configured) return configured;
+  if (configured) {
+    return configured.length >= MIN_ADMIN_KEY_LENGTH ? configured : rejectShortAdminKey();
+  }
   if (process.env.NODE_ENV === "development" && !process.env.VERCEL) {
-    return typeof localEnv.ADMIN_OVERRIDE_KEY === "string" ? localEnv.ADMIN_OVERRIDE_KEY : "";
+    const localKey = typeof localEnv.ADMIN_OVERRIDE_KEY === "string" ? localEnv.ADMIN_OVERRIDE_KEY : "";
+    if (localKey && localKey.length < MIN_ADMIN_KEY_LENGTH) return rejectShortAdminKey();
+    return localKey;
   }
   return "";
 }

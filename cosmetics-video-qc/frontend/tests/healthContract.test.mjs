@@ -15,7 +15,7 @@ test("health reports ready and paused-online states semantically", () => {
     version: 1, status: "ok", reason: "ready", worker: "online", deployPaused: false,
     heartbeatFreshness: "fresh", timestamp: "2026-09-28T00:00:00.000Z",
     workerKind: null, lastPollAgeSec: null, lastJobStatus: null, lastJobFinishedAt: null,
-    consecutiveDegradedOrFailedJobs: 0,
+    consecutiveDegradedOrFailedJobs: 0, wakeWarning: null,
   });
   const paused = buildHealthResponse({ databaseOk: true, heartbeatRow: heartbeat(), pauseValue: { paused: true }, now: NOW });
   assert.equal(paused.statusCode, 200);
@@ -113,6 +113,7 @@ test("health fails closed without leaking internal heartbeat fields", () => {
     assert.deepEqual(Object.keys(result.body).sort(), [
       "consecutiveDegradedOrFailedJobs", "deployPaused", "heartbeatFreshness", "lastJobFinishedAt",
       "lastJobStatus", "lastPollAgeSec", "reason", "status", "timestamp", "version", "worker", "workerKind",
+      "wakeWarning",
     ].sort());
     assert.doesNotMatch(JSON.stringify(result.body), /secret|model|provider|path|host/i);
   }
@@ -231,4 +232,14 @@ test("C3 worker kind is reported but the host is never exposed", () => {
   });
   assert.equal(result.body.workerKind, "fly");
   assert.doesNotMatch(JSON.stringify(result.body), /private-host/);
+});
+
+test("C5 the Fly configuration warning travels through the health body", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: heartbeat(),
+    now: NOW,
+    wakeWarning: "Fly wake is not configured: set FLY_API_TOKEN",
+  });
+  assert.equal(result.body.wakeWarning, "Fly wake is not configured: set FLY_API_TOKEN");
 });

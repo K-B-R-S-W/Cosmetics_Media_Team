@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
-import { extractDirtyKeyUpdates, isAllowedKeyName, maskConfiguredKeys } from "@/lib/settingsKeyPolicy";
+import { extractDirtyKeyUpdates, isAllowedKeyName, maskConfiguredKeys, migrateLegacyKeyNames } from "@/lib/settingsKeyPolicy";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -28,7 +28,23 @@ function parseEnv(filePath) {
 async function savedKeys(supabase = getServerSupabase()) {
   const { data, error } = await supabase.from("settings").select("value").eq("key", "__system_api_keys").maybeSingle();
   if (error) throw new Error(`Failed to read key settings: ${error.message}`);
-  return data?.value && typeof data.value === "object" ? data.value : {};
+  const saved = data?.value && typeof data.value === "object" ? data.value : {};
+  const migrated = migrateLegacyKeyNames(saved);
+  if (JSON.stringify(migrated) !== JSON.stringify(saved)) {
+    // Persist once so the backend (which reads this row directly) picks up the
+    // current names; a migration failure must not hide the configured keys.
+    try {
+      await supabase.from("settings").upsert({
+        key: "__system_api_keys",
+        value: migrated,
+        description: "Admin configured API key credentials",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "key" });
+    } catch (migrationError) {
+      console.warn("[settings/keys] legacy key rename was not persisted:", migrationError.message);
+    }
+  }
+  return migrated;
 }
 
 async function authorize(request, local, supabase) {

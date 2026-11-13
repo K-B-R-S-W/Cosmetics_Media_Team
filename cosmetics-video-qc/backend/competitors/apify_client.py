@@ -100,6 +100,9 @@ def _get_tokens(workload: str) -> tuple[str, str]:
             "APIFY_API_TOKEN_FACEBOOK_PAGES_1",
             "APIFY_API_TOKEN_FACEBOOK_PAGES_2",
             "APIFY_API_TOKEN_FACEBOOK_PAGES",
+            # Old Settings names, kept as aliases for rows saved before the rename.
+            "APIFY_API_TOKEN_FACEBOOK_1",
+            "APIFY_API_TOKEN_FACEBOOK_2",
         ])
     if workload in ("profile_reserve", "reserve"):
         names.extend([
@@ -117,9 +120,14 @@ def _get_tokens(workload: str) -> tuple[str, str]:
         slot1 = (
             resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES_1")
             or resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES")
+            or resolved.get("APIFY_API_TOKEN_FACEBOOK_1")
             or ""
         )
-        slot2 = resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES_2") or ""
+        slot2 = (
+            resolved.get("APIFY_API_TOKEN_FACEBOOK_PAGES_2")
+            or resolved.get("APIFY_API_TOKEN_FACEBOOK_2")
+            or ""
+        )
 
     # Workload alias fallbacks
     if not slot1 and workload in ("profile_reserve", "reserve"):

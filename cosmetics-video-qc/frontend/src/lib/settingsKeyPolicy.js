@@ -13,12 +13,32 @@ export const KEY_GROUPS = Object.freeze({
     "APIFY_API_TOKEN_INSTAGRAM_1", "APIFY_API_TOKEN_INSTAGRAM_2",
     "APIFY_API_TOKEN_TIKTOK_1", "APIFY_API_TOKEN_TIKTOK_2",
     "APIFY_API_TOKEN_YOUTUBE_1", "APIFY_API_TOKEN_YOUTUBE_2",
-    "APIFY_API_TOKEN_FACEBOOK_1", "APIFY_API_TOKEN_FACEBOOK_2",
+    "APIFY_API_TOKEN_FACEBOOK_PAGES_1", "APIFY_API_TOKEN_FACEBOOK_PAGES_2",
     "APIFY_API_TOKEN_META_ADS_1", "APIFY_API_TOKEN_META_ADS_2",
     "APIFY_API_TOKEN_TIKTOK_ADS_1", "APIFY_API_TOKEN_TIKTOK_ADS_2",
     "APIFY_API_TOKEN_RESERVE_1", "APIFY_API_TOKEN_RESERVE_2",
   ],
 });
+
+/**
+ * Old Settings names -> the names the backend actually reads.
+ * A key saved before this rename is migrated when the settings row is read.
+ */
+export const LEGACY_KEY_NAMES = Object.freeze({
+  APIFY_API_TOKEN_FACEBOOK_1: "APIFY_API_TOKEN_FACEBOOK_PAGES_1",
+  APIFY_API_TOKEN_FACEBOOK_2: "APIFY_API_TOKEN_FACEBOOK_PAGES_2",
+});
+
+/** Copy legacy saved names to their current names (the legacy entry is kept). */
+export function migrateLegacyKeyNames(saved = {}) {
+  const migrated = { ...(saved || {}) };
+  for (const [legacy, current] of Object.entries(LEGACY_KEY_NAMES)) {
+    if (Object.prototype.hasOwnProperty.call(migrated, legacy) && !migrated[current]) {
+      migrated[current] = migrated[legacy];
+    }
+  }
+  return migrated;
+}
 
 const NON_SECRET = new Set(["ACRCLOUD_HOST", "FACEPP_API_URL"]);
 

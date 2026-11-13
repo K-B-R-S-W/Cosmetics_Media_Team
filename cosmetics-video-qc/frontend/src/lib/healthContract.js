@@ -167,9 +167,11 @@ export function buildHealthResponse({
   onDemandWorker = false,
   queue = null,
   wakeLimitReached = false,
+  wakeWarning = null,
 }) {
+  const base = baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now });
   return attachOnDemand(
-    baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }),
+    { ...base, body: { ...base.body, wakeWarning } },
     onDemandWorker,
     queue,
     now,
