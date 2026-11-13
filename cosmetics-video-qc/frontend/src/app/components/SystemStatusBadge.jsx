@@ -93,7 +93,11 @@ export default function SystemStatusBadge() {
         transition: "all 0.3s ease",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+      <div
+        data-testid="system-status-label"
+        onClick={handleModelClick}
+        style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", cursor: "default", userSelect: "none" }}
+      >
         <Icon size={16} color={theme.color} />
         <span style={{ fontSize: "12px", fontWeight: "700", color: theme.color, letterSpacing: "0.04em" }}>
           {theme.label}
@@ -120,12 +124,7 @@ export default function SystemStatusBadge() {
         {(state === "online" || state === "degraded") && (
           <>
             <div>Worker: {health.worker}</div>
-            <div
-              onClick={handleModelClick}
-              style={{ cursor: "default", userSelect: "none" }}
-            >
-              Heartbeat: {health.heartbeatFreshness}
-            </div>
+            <div>Heartbeat: {health.heartbeatFreshness}</div>
           </>
         )}
         {state === "problem" && (
