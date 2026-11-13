@@ -45,6 +45,32 @@ test("the cron route is public because the route itself checks CRON_SECRET", () 
   assert.equal(isPublicPath("/api/cron/competitor-scan"), true);
   assert.deepEqual(evaluateRequest({ pathname: "/api/cron/competitor-scan", user: null }), { type: "next" });
   assert.equal(isPublicPath("/api/cron"), false);
+  // R2-10: a new cron route must not inherit the public prefix.
+  assert.equal(isPublicPath("/api/cron/anything-else"), false);
+  assert.deepEqual(evaluateRequest({ pathname: "/api/cron/anything-else", user: null }), {
+    type: "json",
+    status: 401,
+    body: { error: "Authentication required" },
+  });
+});
+
+test("R2-10 every cron route calls isCronAuthorized", () => {
+  const root = new URL("../src/app/api/cron/", import.meta.url);
+  const stack = [root];
+  const found = [];
+  while (stack.length) {
+    const dir = stack.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const url = new URL(`${entry.name}${entry.isDirectory() ? "/" : ""}`, dir);
+      if (entry.isDirectory()) stack.push(url);
+      else if (entry.name === "route.js") found.push(url);
+    }
+  }
+  assert.ok(found.length > 0, "no cron routes found");
+  for (const url of found) {
+    const source = fs.readFileSync(url, "utf8");
+    assert.match(source, /isCronAuthorized\(/, `${url.pathname} must call isCronAuthorized`);
+  }
 });
 
 test("framework and icon assets stay public", () => {
