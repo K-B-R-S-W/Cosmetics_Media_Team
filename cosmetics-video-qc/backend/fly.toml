@@ -30,7 +30,7 @@ kill_timeout = "60s"
 # A clean idle exit must leave the Machine stopped. Do not use --rm /
 # auto_destroy=true: a destroyed Machine cannot be started again.
 [[restart]]
-  policy = "no"
+  policy = "never"
   processes = ["worker"]
 
 [env]
