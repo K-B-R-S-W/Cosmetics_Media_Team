@@ -18,6 +18,7 @@ from competitors.ad_capture import (
     ProfileCostBudget,
     capture_competitor,
     capture_profile_for_row,
+    capture_profiles_only,
     facebook_page_url_for,
     merge_profile_stats,
     print_profile_plan,
@@ -370,6 +371,63 @@ def test_youtube_reason_is_recorded_when_the_count_is_hidden():
     assert status.status == "empty"
     assert "hides its subscriber count" in status.message
     assert db.tables["competitor_profile_snapshots"][0]["followers"] is None
+
+
+def test_a_quota_error_stops_the_profile_batch_and_records_skipped_targets():
+    rows = [
+        _competitor(platform="youtube", id="c-yt-1"),
+        _competitor(platform="youtube", id="c-yt-2"),
+        _competitor(platform="youtube", id="c-yt-3"),
+    ]
+    db = FakeDb(rows)
+    calls: list[str] = []
+
+    def fetch(platform, account, run_meta=None):
+        calls.append(account)
+        raise RuntimeError("Apify quota exceeded: not enough remaining usage")
+
+    statuses = capture_profiles_only(db, rows, fetch=fetch)
+
+    assert [status.status for status in statuses] == ["error", "skipped", "skipped"]
+    assert "quota" in statuses[0].message.lower()
+    assert all("skipped after an Apify quota/credit error" in status.message for status in statuses[1:])
+    assert calls == ["https://www.youtube.com/@spacelyon"], "only the first target is called"
+    snapshots = db.tables["competitor_profile_snapshots"]
+    assert len(snapshots) == 1, "the failed row keeps its normal NULL snapshot; skipped rows write none"
+    assert snapshots[0]["competitor_id"] == "c-yt-1"
+    assert snapshots[0]["followers"] is None
+
+
+def test_an_ordinary_error_does_not_stop_the_profile_batch():
+    rows = [
+        _competitor(platform="youtube", id="c-yt-1"),
+        _competitor(platform="youtube", id="c-yt-2"),
+    ]
+    db = FakeDb(rows)
+    calls: list[str] = []
+
+    def fetch(platform, account, run_meta=None):
+        calls.append(account)
+        if len(calls) == 1:
+            raise RuntimeError("temporary scrape failure")
+        return {"followers_count": 12345, "raw_json": {"numberOfSubscribers": 12345}}
+
+    statuses = capture_profiles_only(db, rows, fetch=fetch)
+
+    assert statuses[0].status == "error"
+    assert statuses[1].status == "ok"
+    assert statuses[1].followers == 12345
+    assert len(calls) == 2, "an ordinary error still lets the next row run"
+
+
+def test_facebook_page_info_reraises_a_quota_error(monkeypatch):
+    def quota(*_args, **_kwargs):
+        raise RuntimeError("Apify quota exceeded: not enough remaining usage")
+
+    monkeypatch.setattr(ac, "_call_actor_with_failover", quota)
+
+    with pytest.raises(RuntimeError, match="quota"):
+        ac.fetch_facebook_page_info("https://www.facebook.com/spacelyon")
 
 
 def test_the_cli_platform_filter_limits_the_plan_to_one_platform(monkeypatch, capsys):

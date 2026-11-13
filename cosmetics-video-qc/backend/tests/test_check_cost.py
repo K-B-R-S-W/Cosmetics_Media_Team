@@ -41,6 +41,35 @@ def test_a_zero_call_cost_is_replaced_by_the_run_detail_total():
     assert meta["cost_usd"] == 0.008, "a zero call-time cost is replaced by the run detail total"
 
 
+def test_a_pay_per_event_cost_is_computed_when_usage_is_still_zero():
+    client = MagicMock()
+    run = SimpleNamespace(id="run-1", default_dataset_id="ds-1", usage_total_usd=0.0)
+    client.actor.return_value.call.return_value = run
+    detail = SimpleNamespace(
+        usage_total_usd=0.0,
+        charged_event_counts={"apify-default-dataset-item": 1, "page": 0},
+        pricing_info=SimpleNamespace(
+            pricing_per_event=SimpleNamespace(
+                actor_charge_events={
+                    "apify-default-dataset-item": SimpleNamespace(event_price_usd=0.012),
+                    "page": SimpleNamespace(event_price_usd=0.012),
+                }
+            )
+        ),
+    )
+    client.run.return_value.get.return_value = detail
+    client.dataset.return_value.iterate_items.return_value = []
+
+    with patch("competitors.apify_client._get_tokens", return_value=("t1", "")), \
+         patch("competitors.apify_client._get_client_for_token", return_value=client):
+        meta = {}
+        ac._call_actor_with_failover(
+            "facebook_pages", "apify/facebook-pages-scraper", {"k": 1}, run_meta=meta,
+        )
+
+    assert meta["cost_usd"] == 0.012, "charged events make the per-page cost explicit"
+
+
 def test_profile_snapshot_records_its_actor_cost():
     db = MagicMock()
 

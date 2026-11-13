@@ -241,6 +241,36 @@ def is_apify_quota_error(error_or_text: object) -> bool:
     return any(marker in text for marker in _APIFY_QUOTA_MARKERS)
 
 
+def _field(obj, attribute: str, key: str):
+    """Read one field from an apify-client model or a plain dict."""
+    value = getattr(obj, attribute, None)
+    if value is None and isinstance(obj, dict):
+        value = obj.get(key)
+    return value
+
+
+def _charged_event_cost(detail) -> float | None:
+    """The pay-per-event total Apify reports for a run, or None.
+
+    ``usage_total_usd`` can still be 0.0 at call time while the charged events are
+    already final, so the event counts and their prices are the reliable total.
+    """
+    counts = _field(detail, "charged_event_counts", "chargedEventCounts")
+    pricing = _field(detail, "pricing_info", "pricingInfo")
+    per_event = _field(pricing, "pricing_per_event", "pricingPerEvent")
+    events = _field(per_event, "actor_charge_events", "actorChargeEvents")
+    if not isinstance(counts, dict) or not isinstance(events, dict):
+        return None
+    total = 0.0
+    for name, count in counts.items():
+        price = _field(events.get(name), "event_price_usd", "eventPriceUsd")
+        try:
+            total += float(count) * float(price)
+        except (TypeError, ValueError):
+            continue
+    return total or None
+
+
 def _call_actor_with_failover(
     workload: str,
     actor_id: str,
@@ -305,6 +335,11 @@ def _call_actor_with_failover(
                         detail_cost = getattr(detail, "usage_total_usd", None)
                         if detail_cost is None and isinstance(detail, dict):
                             detail_cost = detail.get("usageTotalUsd")
+                        event_cost = _charged_event_cost(detail)
+                        if event_cost is not None and (
+                            detail_cost is None or event_cost > detail_cost
+                        ):
+                            detail_cost = event_cost
                         if detail_cost is not None and (
                             cost is None or float(detail_cost) > float(cost)
                         ):
@@ -1283,6 +1318,8 @@ def fetch_instagram_profile_stats(account: str, run_meta: dict | None = None) ->
         }
     except Exception as e:
         print(f"  [Apify] fetch_instagram_profile_stats error for @{account}: {e}")
+        if is_apify_quota_error(e):
+            raise
         return None
 
 
@@ -1311,6 +1348,8 @@ def fetch_tiktok_profile_stats(account: str, run_meta: dict | None = None) -> di
         }
     except Exception as e:
         print(f"  [Apify] fetch_tiktok_profile_stats error for @{account}: {e}")
+        if is_apify_quota_error(e):
+            raise
         return None
 
 
@@ -1442,6 +1481,8 @@ def fetch_facebook_page_info(page_url: str, run_meta: dict | None = None) -> dic
         }
     except Exception as e:
         # Never print a URL/token body; the reason is enough for the per-competitor row.
+        if is_apify_quota_error(e):
+            raise
         message = f"{type(e).__name__}: the Facebook pages actor failed"
         print(f"  [Apify] fetch_facebook_page_info error: {message}")
         return {"error": message, "followers_count": None, "likes_total": None}

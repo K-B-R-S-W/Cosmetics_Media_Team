@@ -24,6 +24,33 @@ Costs seen in practice: a 61-target organic run was ~$1.40; profiles ~$0.004 eac
 ~$0.006–0.12 per brand depending on results; Google ~$0.11 for 17 domains (66 ads).
 Always run a `--dry-run`/`--plan` first and keep a per-run budget.
 
+## Profiles-only capture
+
+Run from `cosmetics-video-qc/backend`. `--dry-run` prints the targets and the cap without
+calling Apify. `--platform` accepts one platform or a comma list; `--name` selects one brand.
+
+```powershell
+# One platform, one competitor (YouTube)
+python -m competitors.ad_capture --name "Spa Ceylon" --profiles-only --platform youtube --max-profile-cost 0.10 --profile-call-est 0.008
+
+# One platform, one competitor (Facebook)
+python -m competitors.ad_capture --name "Spa Ceylon" --profiles-only --platform facebook --max-profile-cost 0.10 --profile-call-est 0.012
+
+# One platform, every active competitor
+python -m competitors.ad_capture --all-active --profiles-only --platform youtube --max-profile-cost 0.25 --profile-call-est 0.008 --dry-run
+
+# All four platforms, every active competitor
+python -m competitors.ad_capture --all-active --profiles-only --max-profile-cost 0.50 --profile-call-est 0.008 --dry-run
+```
+
+Remove `--dry-run` to capture. The cap is a hard ceiling checked before each call; the estimate
+is the per-call reserve, and each call is settled to the actor-reported cost.
+
+Expected Free-plan event costs (2026-11): YouTube `$0.004 × 2 events = $0.008` per channel,
+Facebook `$0.012` per page, Instagram `$0.0026` per profile, TikTok `$0.0037/result + $0.001
+actor start = $0.0047` per profile. With 10 YouTube, 16 Facebook, 17 Instagram and 17 TikTok
+rows, one full all-active capture is about **$0.40**; use `--max-profile-cost 0.50`.
+
 ## Token slots
 
 Per-workload `APIFY_API_TOKEN_*` slots, in priority order (fallback is the next slot):
