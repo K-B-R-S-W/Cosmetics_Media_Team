@@ -34,12 +34,13 @@ async function savedKeys(supabase = getServerSupabase()) {
     // Persist once so the backend (which reads this row directly) picks up the
     // current names; a migration failure must not hide the configured keys.
     try {
-      await supabase.from("settings").upsert({
+      const { error: migrationError } = await supabase.from("settings").upsert({
         key: "__system_api_keys",
         value: migrated,
         description: "Admin configured API key credentials",
         updated_at: new Date().toISOString(),
       }, { onConflict: "key" });
+      if (migrationError) throw migrationError;
     } catch (migrationError) {
       console.warn("[settings/keys] legacy key rename was not persisted:", migrationError.message);
     }
