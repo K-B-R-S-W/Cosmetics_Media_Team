@@ -66,7 +66,7 @@ async function openBadge(page, state) {
     });
   });
   await installApiMocks(page);
-  await page.route("**/api/health", (route) => route.fulfill({
+  await page.route("**/api/health/detail", (route) => route.fulfill({
     status: state.status,
     contentType: "application/json",
     body: JSON.stringify(state.body),

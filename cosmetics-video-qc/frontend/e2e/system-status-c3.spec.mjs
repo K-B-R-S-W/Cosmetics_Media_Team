@@ -74,7 +74,7 @@ const STATES = [
 for (const state of STATES) {
   test(`C3 ${state.name} badge is honest at every width`, async ({ page }) => {
     await installApiMocks(page);
-    await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill({
+    await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill({
       status: state.health.status === "error" ? 503 : 200,
       contentType: "application/json",
       body: JSON.stringify(state.health),
