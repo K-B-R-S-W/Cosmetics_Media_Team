@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -7,6 +8,9 @@ export const revalidate = 0;
 export async function GET(_request, { params }) {
   try {
     const { runId } = await params;
+    if (!isUuid(runId)) {
+      return NextResponse.json({ error: "Invalid check run id" }, { status: 400 });
+    }
     const supabase = getServerSupabase();
     const { data, error } = await supabase
       .from("competitor_check_runs")

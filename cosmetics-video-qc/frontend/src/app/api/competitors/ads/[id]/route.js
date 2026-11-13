@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { detailPayload } from "@/lib/adDetailsResponse";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,7 +15,7 @@ export async function GET(request, context) {
   try {
     const params = context?.params ? await context.params : {};
     const id = String(params?.id || "").trim();
-    if (!id) return NextResponse.json({ error: "Ad id is required" }, { status: 400 });
+    if (!isUuid(id)) return NextResponse.json({ error: "Invalid ad id" }, { status: 400 });
 
     const supabase = getServerSupabase();
     const { data, error } = await supabase

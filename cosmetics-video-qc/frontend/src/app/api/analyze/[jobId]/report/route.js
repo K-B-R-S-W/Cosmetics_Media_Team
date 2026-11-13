@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { isUuid } from "@/lib/ids";
 import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request, { params }) {
   try {
     const { jobId } = params;
-    if (!jobId) {
-      return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
+    if (!isUuid(jobId)) {
+      return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
     }
 
     const supabase = getServerSupabase();

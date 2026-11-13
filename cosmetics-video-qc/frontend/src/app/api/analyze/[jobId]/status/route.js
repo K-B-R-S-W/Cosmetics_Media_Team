@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { isUuid } from "@/lib/ids";
 import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
 import { createSupabaseWakeAttemptStore } from "@/lib/wakeAttemptStore";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
@@ -20,8 +21,8 @@ const NO_STORE_HEADERS = {
 export async function GET(request, { params }) {
   try {
     const { jobId } = params;
-    if (!jobId) {
-      return NextResponse.json({ error: "Missing jobId" }, { status: 400 });
+    if (!isUuid(jobId)) {
+      return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
     }
 
     const supabase = getServerSupabase();

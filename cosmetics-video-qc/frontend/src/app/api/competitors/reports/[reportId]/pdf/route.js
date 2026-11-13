@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { execFile } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { promisify } from "util";
+import { internalError } from "@/lib/apiError";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,17 +24,26 @@ function backendDir() {
 /**
  * P4.1 A2: the PDF is rendered by the backend from the STORED report JSON (never
  * recomputed here). fpdf2 + the bundled OFL font, so no browser is involved.
+ *
+ * The output path is derived from a private mkdtemp directory, never from the
+ * URL. Only that directory is removed, and only when this request created it.
  */
 export async function GET(_request, { params }) {
   const { reportId } = await params;
-  const out = path.join(os.tmpdir(), `competitor-report-${reportId}.pdf`);
+  if (!isUuid(reportId)) {
+    return NextResponse.json({ error: "Invalid report id" }, { status: 400 });
+  }
+  if (process.env.VERCEL) {
+    return NextResponse.json(
+      { error: "PDF generation runs on the backend host, not on Vercel" },
+      { status: 503 },
+    );
+  }
+
+  let tempDir = null;
   try {
-    if (process.env.VERCEL) {
-      return NextResponse.json(
-        { error: "PDF generation runs on the backend host, not on Vercel" },
-        { status: 503 },
-      );
-    }
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "competitor-report-"));
+    const out = path.join(tempDir, `${crypto.randomUUID()}.pdf`);
     const python = process.env.BACKEND_PYTHON || "python";
     await run(python, ["-m", "export.competitor_report_pdf", "--report-id", reportId, "--out", out], {
       cwd: backendDir(),
@@ -42,7 +54,6 @@ export async function GET(_request, { params }) {
       return NextResponse.json({ error: "The PDF was not produced" }, { status: 500 });
     }
     const buffer = fs.readFileSync(out);
-    fs.unlinkSync(out);
     return new NextResponse(buffer, {
       status: 200,
       headers: {
@@ -53,12 +64,11 @@ export async function GET(_request, { params }) {
       },
     });
   } catch (error) {
-    const detail = error?.stderr ? String(error.stderr).slice(-400) : error.message;
-    return NextResponse.json({ error: `PDF generation failed: ${detail}` }, { status: 500 });
+    return internalError(error, { route: "competitors/reports/[reportId]/pdf" });
   } finally {
-    if (fs.existsSync(out)) {
+    if (tempDir) {
       try {
-        fs.unlinkSync(out);
+        fs.rmSync(tempDir, { recursive: true, force: true });
       } catch (_) {}
     }
   }

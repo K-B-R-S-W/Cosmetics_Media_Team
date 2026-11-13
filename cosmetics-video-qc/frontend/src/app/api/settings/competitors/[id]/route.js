@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSupabaseCompetitorStore } from "@/lib/competitorStore";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,8 +15,8 @@ export const revalidate = 0;
 export async function DELETE(_request, { params }) {
   try {
     const id = String(params?.id || "").trim();
-    if (!id) {
-      return NextResponse.json({ error: "A competitor id is required" }, { status: 400 });
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: "Invalid competitor id" }, { status: 400 });
     }
 
     const store = createSupabaseCompetitorStore(getServerSupabase());

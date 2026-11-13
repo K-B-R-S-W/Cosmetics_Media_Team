@@ -24,6 +24,14 @@ const STUB_URLS = new Map();
 
 const STUBS = new Map([
   [
+    "child_process",
+    `import { execFile as realExecFile, spawn, exec } from "node:child_process";
+export { spawn, exec };
+export function execFile(...args) {
+  return (globalThis.__testExecFile || realExecFile)(...args);
+}`,
+  ],
+  [
     "next/link",
     `import React from "react";
 export default function Link({ href, children, replace, scroll, prefetch, shallow, passHref, legacyBehavior, ...rest }) {

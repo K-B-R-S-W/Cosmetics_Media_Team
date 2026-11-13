@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,8 +14,8 @@ export const revalidate = 0;
 export async function GET(_request, { params }) {
   try {
     const { postId } = await params;
-    if (!postId) {
-      return NextResponse.json({ error: "A post id is required" }, { status: 400 });
+    if (!isUuid(postId)) {
+      return NextResponse.json({ error: "Invalid post id", snapshots: [] }, { status: 400 });
     }
     const supabase = getServerSupabase();
 
