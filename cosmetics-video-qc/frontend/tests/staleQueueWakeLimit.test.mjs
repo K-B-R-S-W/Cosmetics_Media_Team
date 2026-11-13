@@ -8,7 +8,10 @@ import { wakeIfStaleQueue } from "../src/lib/staleQueueWake.js";
 import { wakeWorker } from "../src/lib/wakeWorker.js";
 import {
   WAKE_ATTEMPT_LIMIT,
+  WAKE_ATTEMPT_MAX_AGE_MS,
+  WAKE_ATTEMPT_PREFIX,
   createMemoryWakeAttemptStore,
+  createSupabaseWakeAttemptStore,
   wakeAttemptKey,
   wakeLimitReached,
 } from "../src/lib/wakeAttemptStore.js";
@@ -44,6 +47,7 @@ function poll({ now, store, fetchImpl, id = "job-1", source = "analyze-stale", h
     now,
     attemptStore: store,
     isHeartbeatFresh: heartbeat,
+    logger: { warn() {} },
     wake: (options) => wakeWorker({ ...options, env: ENV, fetchImpl }),
   });
 }
@@ -131,4 +135,107 @@ test("both stale-queue routes pass the durable attempt store", () => {
   const competitors = fs.readFileSync(path.join(root, "competitors", "route.js"), "utf8");
   assert.match(analyze, /createSupabaseWakeAttemptStore\(supabase\)/);
   assert.match(competitors, /createSupabaseWakeAttemptStore\(supabase\)/);
+});
+
+test("cleanup removes the claimed row and 7-day-stale rows but leaves fresh other rows", async () => {
+  const store = createMemoryWakeAttemptStore();
+  await store.claim({ source: "analyze-stale", id: "job-1", now: NOW });
+  await store.claim({ source: "analyze-stale", id: "job-2", now: NOW });
+  await store.claim({
+    source: "analyze-stale",
+    id: "job-old",
+    now: NOW - WAKE_ATTEMPT_MAX_AGE_MS - 1_000,
+  });
+
+  const result = await store.cleanup({ source: "analyze-stale", id: "job-1", now: NOW });
+
+  assert.equal(result.ok, true);
+  assert.equal(await store.count({ source: "analyze-stale", id: "job-1" }), 0, "claimed row removed");
+  assert.equal(await store.count({ source: "analyze-stale", id: "job-old" }), 0, "7-day-stale row removed");
+  assert.equal(await store.count({ source: "analyze-stale", id: "job-2" }), 1, "fresh other row untouched");
+});
+
+test("cleanup only deletes the wake-attempt prefix and applies the 7-day cutoff", async () => {
+  const deletes = [];
+  let builder;
+  builder = {
+    like(column, value) {
+      deletes[deletes.length - 1].filters.push(["like", column, value]);
+      return builder;
+    },
+    lt(column, value) {
+      deletes[deletes.length - 1].filters.push(["lt", column, value]);
+      return builder;
+    },
+    then(resolve) {
+      resolve({ error: null });
+    },
+  };
+  const supabase = {
+    from(table) {
+      assert.equal(table, "settings");
+      return {
+        delete() {
+          deletes.push({ filters: [] });
+          return builder;
+        },
+      };
+    },
+  };
+
+  const store = createSupabaseWakeAttemptStore(supabase);
+  const result = await store.cleanup({ source: "analyze-stale", id: "job-1", now: NOW });
+
+  assert.equal(result.ok, true);
+  assert.equal(deletes.length, 2);
+  assert.deepEqual(deletes[0].filters, [
+    ["like", "key", `${WAKE_ATTEMPT_PREFIX}analyze-stale:job-1:%`],
+  ]);
+  assert.deepEqual(deletes[1].filters, [
+    ["like", "key", `${WAKE_ATTEMPT_PREFIX}%`],
+    ["lt", "updated_at", new Date(NOW - WAKE_ATTEMPT_MAX_AGE_MS).toISOString()],
+  ]);
+  for (const entry of deletes) {
+    assert.ok(
+      entry.filters.some(([op, column, value]) =>
+        op === "like" && column === "key" && value.startsWith(WAKE_ATTEMPT_PREFIX)),
+      "a delete without the wake-attempt prefix could touch another settings key",
+    );
+  }
+});
+
+test("cleanup runs when the row is claimed or finished", async () => {
+  for (const status of ["running", "completed", "failed", "cancelled"]) {
+    const store = createMemoryWakeAttemptStore();
+    await store.claim({ source: "analyze-stale", id: "job-1", now: NOW });
+    const result = await wakeIfStaleQueue({
+      enabled: true,
+      status,
+      queuedAt: queuedAt(31),
+      source: "analyze-stale",
+      id: "job-1",
+      now: NOW,
+      attemptStore: store,
+    });
+    assert.equal(result.woken, false);
+    assert.equal(result.reason, "not_stale");
+    assert.equal(await store.count({ source: "analyze-stale", id: "job-1" }), 0, status);
+  }
+});
+
+test("a cleanup failure is swallowed and a queued wake still proceeds", async () => {
+  const store = {
+    async claim() {
+      return { allowed: true, attempts: 1, reason: "claimed" };
+    },
+    async cleanup() {
+      throw new Error("settings delete failed");
+    },
+  };
+  const { state, fetchImpl } = countingFetch();
+
+  const result = await poll({ now: NOW, store, fetchImpl });
+
+  assert.equal(result.woken, true);
+  assert.equal(state.calls, 1);
 });
