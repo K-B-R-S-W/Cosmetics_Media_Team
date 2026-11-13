@@ -3,6 +3,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildHealthResponse } from "@/lib/healthContract";
 import { createHealthCache } from "@/lib/healthCache";
 import { onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { WAKE_ATTEMPT_PREFIX, wakeLimitReached } from "@/lib/wakeAttemptStore";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -39,31 +40,41 @@ async function loadHealth() {
   const onDemandWorker = onDemandWorkerActive(process.env);
   try {
     const supabase = getServerSupabase();
-    const [settingsResult, jobsResult, runsResult] = await Promise.all([
+    const [settingsResult, jobsResult, runsResult, attemptsResult] = await Promise.all([
       supabase
         .from("settings")
         .select("key, value, updated_at")
         .in("key", ["__system_worker_heartbeat", "__system_deploy_paused"]),
       supabase
         .from("analysis_jobs")
-        .select("status, created_at, started_at")
+        .select("id, status, created_at, started_at")
         .in("status", ["queued", "running", "waiting"]),
       supabase
         .from("scraper_runs")
-        .select("status, started_at")
+        .select("id, status, started_at")
         .in("status", ["queued", "running"]),
+      supabase
+        .from("settings")
+        .select("key")
+        .like("key", `${WAKE_ATTEMPT_PREFIX}%`),
     ]);
     if (settingsResult.error) return buildHealthResponse({ databaseOk: false, onDemandWorker });
     const rows = settingsResult.data || [];
-    const queue = jobsResult.error || runsResult.error
-      ? null
-      : buildQueue(jobsResult.data || [], runsResult.data || []);
+    const jobs = jobsResult.data || [];
+    const runs = runsResult.data || [];
+    const queue = jobsResult.error || runsResult.error ? null : buildQueue(jobs, runs);
+    const wakeLimitHit = !attemptsResult.error && wakeLimitReached({
+      attemptKeys: (attemptsResult.data || []).map((row) => row.key),
+      queuedJobIds: jobs.filter((row) => row.status === "queued").map((row) => row.id),
+      queuedRunIds: runs.filter((row) => row.status === "queued").map((row) => row.id),
+    });
     return buildHealthResponse({
       databaseOk: true,
       heartbeatRow: rows.find((row) => row.key === "__system_worker_heartbeat"),
       pauseValue: rows.find((row) => row.key === "__system_deploy_paused")?.value,
       onDemandWorker,
       queue,
+      wakeLimitReached: wakeLimitHit,
     });
   } catch {
     return buildHealthResponse({ databaseOk: false, onDemandWorker });

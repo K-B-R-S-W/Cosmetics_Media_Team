@@ -112,3 +112,30 @@ test("health fails closed without leaking internal heartbeat fields", () => {
     assert.doesNotMatch(JSON.stringify(result.body), /secret|model|provider|path|host/i);
   }
 });
+
+test("a queued row that spent its wake attempts is a problem with a plain message", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ analysisQueued: 1, oldestQueuedAt: new Date(NOW - 31_000).toISOString() }),
+    wakeLimitReached: true,
+  });
+  assert.equal(result.body.displayState, "problem");
+  assert.equal(result.body.wakeLimitReached, true);
+  assert.match(result.body.message, /did not start after 3 attempts/i);
+});
+
+test("a fresh heartbeat wins over a stale wake-limit marker", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: heartbeat(),
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ analysisQueued: 1, oldestQueuedAt: new Date(NOW - 31_000).toISOString() }),
+    wakeLimitReached: true,
+  });
+  assert.equal(result.body.displayState, "online");
+  assert.equal(result.body.wakeLimitReached, undefined);
+  assert.equal(result.body.message, undefined);
+});

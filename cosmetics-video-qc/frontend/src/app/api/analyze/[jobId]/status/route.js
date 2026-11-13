@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
+import { createSupabaseWakeAttemptStore } from "@/lib/wakeAttemptStore";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export async function GET(request, { params }) {
       queuedAt: job.created_at,
       source: "analyze-stale",
       id: job.id,
+      attemptStore: createSupabaseWakeAttemptStore(supabase),
       isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
     });
 
