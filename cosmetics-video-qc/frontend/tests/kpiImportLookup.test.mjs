@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 
+import { KPI_METRICS } from "../src/lib/csvImport.js";
+
 register("./support/jsxLoader.mjs", import.meta.url);
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
@@ -10,21 +12,26 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 
 const { POST } = await import("../src/app/api/competitors/kpi/import/route.js");
 
-function csvForDays(count) {
-  const lines = ["date,views"];
+const METRICS = KPI_METRICS.slice(0, 10);
+const PERIODS = 200;
+
+function dates(count) {
   const start = Date.UTC(2024, 0, 1);
-  for (let index = 0; index < count; index += 1) {
-    const date = new Date(start + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    lines.push(`${date},${100 + index}`);
-  }
-  return lines.join("\n");
+  return Array.from({ length: count }, (_, index) =>
+    new Date(start + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
 }
 
-function formRequest(count) {
+function csvFor(periodList) {
+  const header = ["date", ...METRICS].join(",");
+  const lines = periodList.map((date) => [date, ...METRICS.map((_, index) => 100 + index)].join(","));
+  return [header, ...lines].join("\n");
+}
+
+function formRequest(count = PERIODS) {
   const form = new FormData();
-  form.append("file", new File([csvForDays(count)], "kpi.csv", { type: "text/csv" }));
+  form.append("file", new File([csvFor(dates(count))], "kpi.csv", { type: "text/csv" }));
   form.append("dateColumn", "0");
-  form.append("mappings", JSON.stringify([{ column: 1, metric: "views" }]));
+  form.append("mappings", JSON.stringify(METRICS.map((metric, index) => ({ column: index + 1, metric }))));
   form.append("platform", "instagram");
   form.append("account", "brand");
   return POST(new Request("http://localhost/api/competitors/kpi/import?mode=preview", {
@@ -33,41 +40,69 @@ function formRequest(count) {
   }));
 }
 
-test("a large period list is looked up in chunks of at most 200", async () => {
+function installStored({ failSecondPage = false, forceFullFirstPage = false } = {}) {
   const requests = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(typeof input === "string" ? input : input.url));
     requests.push(url);
-    return new Response(JSON.stringify([]), {
+    const filter = url.searchParams.get("period_start") || "";
+    const chunk = filter.startsWith("in.(")
+      ? filter.slice(4, -1).split(",").filter(Boolean)
+      : [];
+    const offset = Number(url.searchParams.get("offset") || 0);
+    const requestedLimit = Number(url.searchParams.get("limit") || 10000);
+    const pageLimit = Math.min(requestedLimit, 1000);
+
+    if (failSecondPage && offset > 0) {
+      return new Response(JSON.stringify({ message: "page read failed" }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+    }
+
+    const rows = [];
+    for (const period of chunk) {
+      for (const metric of METRICS) {
+        rows.push({ metric, platform: "instagram", account: "brand", period_start: period, value: 100 + METRICS.indexOf(metric) });
+      }
+    }
+    if (forceFullFirstPage && offset === 0) {
+      while (rows.length < 1000) {
+        rows.push({ ...rows[rows.length % Math.max(rows.length, 1)] });
+      }
+    }
+    return new Response(JSON.stringify(rows.slice(offset, offset + pageLimit)), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
   };
+  return requests;
+}
 
-  const response = await formRequest(450);
+test("R2-6 200 periods x 10 metrics are all read and nothing looks new", async () => {
+  const requests = installStored();
+  const response = await formRequest(PERIODS);
   assert.equal(response.status, 200);
-  assert.equal(requests.length, 3, "450 periods split into 200 + 200 + 50");
+  const payload = await response.json();
+  assert.equal(payload.parsed, PERIODS * METRICS.length);
+  assert.equal(payload.diff.conflicts.length, PERIODS * METRICS.length);
+  assert.equal(payload.diff.needsConfirmation, true);
+  assert.equal(payload.parsed - payload.diff.conflicts.length, 0, "no row is falsely new");
+
+  assert.equal(requests.length, Math.ceil(PERIODS / 50), "200 periods split into 50-period chunks");
   for (const url of requests) {
     assert.ok(url.toString().length < 8 * 1024, "no PostgREST URL exceeds 8 KB");
-    const periodFilter = url.searchParams.get("period_start");
-    assert.ok(periodFilter.startsWith("in.("), periodFilter);
-    const values = periodFilter.slice(4, -1).split(",").filter(Boolean);
-    assert.ok(values.length <= 200, `${values.length} ids in one query`);
+    const filter = url.searchParams.get("period_start");
+    assert.ok(filter.startsWith("in.("));
+    assert.ok(filter.slice(4, -1).split(",").length <= 50);
   }
-
-  const payload = await response.json();
-  assert.equal(payload.parsed, 450);
 });
 
-test("a failed stored-row lookup is an error, not a preview of 450 new rows", async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify({ message: "lookup exploded" }), {
-    status: 500,
-    headers: { "content-type": "application/json" },
-  });
-
-  const response = await formRequest(450);
-  assert.notEqual(response.status, 200);
+test("R2-6 a failed second page returns 500 instead of a partial diff", async () => {
+  installStored({ failSecondPage: true, forceFullFirstPage: true });
+  const response = await formRequest(50);
+  assert.equal(response.status, 500);
   const payload = await response.json();
-  assert.match(payload.error, /lookup|existing|KPI/i);
   assert.equal(payload.preview, undefined);
+  assert.doesNotMatch(JSON.stringify(payload), /page read failed/i);
 });
