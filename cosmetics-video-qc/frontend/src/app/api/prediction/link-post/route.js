@@ -14,9 +14,28 @@ export async function POST(request) {
       publishedAt = null,
     } = body;
 
-    if (!publishedPostUrl || !publishedPostUrl.trim()) {
+    const rawUrl = typeof publishedPostUrl === "string" ? publishedPostUrl.trim() : "";
+    if (!rawUrl) {
       return NextResponse.json(
         { error: "publishedPostUrl is required" },
+        { status: 400 }
+      );
+    }
+    if (rawUrl.length > 2048) {
+      return NextResponse.json(
+        { error: "publishedPostUrl must be at most 2048 characters" },
+        { status: 400 }
+      );
+    }
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      parsedUrl = null;
+    }
+    if (!parsedUrl || (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:")) {
+      return NextResponse.json(
+        { error: "publishedPostUrl must be an http(s) URL" },
         { status: 400 }
       );
     }
@@ -77,16 +96,19 @@ export async function POST(request) {
       } catch (_) {}
     }
 
-    const { error: updateErr } = await supabase
+    const { data: updated, error: updateErr } = await supabase
       .from("prediction_runs")
       .update({
-        published_post_url: publishedPostUrl.trim(),
+        published_post_url: rawUrl,
         published_platform_post_id: publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null,
         published_at: publishIso,
         post_linked_at: now,
         is_link_locked: true,
       })
-      .eq("id", run.id);
+      .eq("id", run.id)
+      .eq("is_link_locked", false)
+      .is("published_post_url", null)
+      .select("id");
 
     if (updateErr) {
       return NextResponse.json(
@@ -94,12 +116,21 @@ export async function POST(request) {
         { status: 500 }
       );
     }
+    if (!updated?.length) {
+      return NextResponse.json(
+        {
+          error: "Video is already linked to a published post. Admin override required to unlink.",
+          isLocked: true,
+        },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
       predictionRunId: run.id,
       jobId: run.job_id,
-      publishedPostUrl: publishedPostUrl.trim(),
+      publishedPostUrl: rawUrl,
       publishedPlatformPostId: publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null,
       publishedAt: publishIso,
       postLinkedAt: now,
