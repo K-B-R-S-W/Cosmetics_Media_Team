@@ -1030,7 +1030,7 @@ export default function AnalyzerPage() {
                     <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
                       Overall Verdict: {verdictView.label}
                     </h2>
-                    <span style={{
+                    <span data-testid="verdict-tone-badge" style={{
                       fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
                       background: verdictColors.background,
                       color: verdictColors.color,
@@ -1059,7 +1059,7 @@ export default function AnalyzerPage() {
               <div style={{ display: "flex", gap: "20px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
                 {/* P5 STEP 3: must_fix shows as FIX, recommended as CHECK, and
                     strategic is not shown at all. The stored values are unchanged. */}
-                <div style={{ textAlign: "center" }}>
+                <div style={{ textAlign: "center" }} data-testid="verdict-fix-block">
                   <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
                   <p data-testid="verdict-fix-count" style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                     {reportData.mustFixCount}

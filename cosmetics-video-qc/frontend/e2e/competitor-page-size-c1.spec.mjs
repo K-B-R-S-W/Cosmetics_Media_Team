@@ -3,7 +3,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { installApiMocks } from "./support/mockApi.mjs";
-import { shot } from "./support/shots.mjs";
+import { shotAtAllViewports } from "./support/shots.mjs";
 
 test("C1 the maximum page size renders cards without the Bad Request banner", async ({ page }) => {
   await installApiMocks(page);
@@ -22,5 +22,10 @@ test("C1 the maximum page size renders cards without the Bad Request banner", as
   await expect(page.getByText(/Live refresh has failed three times/i)).toHaveCount(0);
   await expect(page.getByTestId("feed-range")).toContainText("Showing 1-");
 
-  await shot(page, "c1", "page-size-max");
+  await shotAtAllViewports(page, "c1", "page-size-max", async (viewport) => {
+    await expect(page.getByText("New turmeric glow serum for the festive season"),
+      `card at ${viewport.name}`).toBeVisible();
+    await expect(page.getByText(/Failed to query competitor posts/i),
+      `no feed error at ${viewport.name}`).toHaveCount(0);
+  });
 });
