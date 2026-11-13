@@ -8,6 +8,8 @@ export const STALE_QUEUE_PROBLEM_SEC = 180;
 // wedged, so the badge must not claim the system is healthy.
 export const POLL_STALL_MS = 150_000;
 export const RECENT_JOB_FAILURE_STREAK = 3;
+export const DEFAULT_JOB_HARD_TIMEOUT_SEC = 1800;
+export const ACTIVE_WORK_GRACE_MS = 120_000;
 
 function epochMs(value) {
   const number = Number(value);
@@ -51,6 +53,7 @@ const EMPTY_DIAGNOSTICS = {
   lastJobStatus: null,
   lastJobFinishedAt: null,
   consecutiveDegradedOrFailedJobs: 0,
+  busy: false,
 };
 
 function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
@@ -74,12 +77,27 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const lastPollAgeSec = Number.isFinite(lastPollAt) ? Math.max(0, Math.round((now - lastPollAt) / 1000)) : null;
   const finishedAtRaw = epochMs(value.last_job_finished_at);
   const streak = Math.max(0, Math.trunc(Number(value.consecutive_degraded_or_failed_jobs) || 0));
+  const hardTimeoutSec = Number(value.job_hard_timeout_sec);
+  const hardTimeoutMs = (Number.isFinite(hardTimeoutSec) && hardTimeoutSec > 0
+    ? hardTimeoutSec
+    : DEFAULT_JOB_HARD_TIMEOUT_SEC) * 1000;
+  const rawWork = value.active_work;
+  const startedAt = epochMs(rawWork?.started_at);
+  const hasActiveWork = Boolean(rawWork)
+    && typeof rawWork === "object"
+    && (rawWork.kind === "job" || rawWork.kind === "scraper")
+    && Number.isFinite(startedAt);
+  // The main loop runs jobs and scrapes inline, so last_poll_at stops moving
+  // while work is active. A fresh heartbeat plus a job inside its hard-timeout
+  // window is busy, not dead.
+  const busy = hasActiveWork && now >= startedAt && now - startedAt <= hardTimeoutMs + ACTIVE_WORK_GRACE_MS;
   const extra = {
     workerKind,
     lastPollAgeSec,
     lastJobStatus: typeof value.last_job_status === "string" ? value.last_job_status : null,
     lastJobFinishedAt: Number.isFinite(finishedAtRaw) ? new Date(finishedAtRaw).toISOString() : null,
     consecutiveDegradedOrFailedJobs: streak,
+    busy,
   };
 
   const age = now - heartbeatAt;
@@ -87,8 +105,9 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
     return response(503, "error", "heartbeat_stale", "offline", deployPaused, "stale", now, extra);
   }
   // Old heartbeat rows (written before last_poll_at existed) keep the previous
-  // behaviour: a fresh heartbeat alone means online.
-  if (Number.isFinite(lastPollAt) && now - lastPollAt > POLL_STALL_MS) {
+  // behaviour: a fresh heartbeat alone means online. A busy worker is exempt
+  // from the poll-stall rule until its own hard deadline expires.
+  if (Number.isFinite(lastPollAt) && now - lastPollAt > POLL_STALL_MS && !busy) {
     return response(503, "error", "poll_loop_stalled", "offline", deployPaused, "fresh", now, extra);
   }
   const online = value.system_status === "SYSTEM ONLINE" && value.status === "200 OK";

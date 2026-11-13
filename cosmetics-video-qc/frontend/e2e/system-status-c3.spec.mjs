@@ -32,6 +32,26 @@ const STATES = [
     text: /Worker: online \(local\)/,
   },
   {
+    name: "busy-job",
+    health: {
+      version: 1,
+      status: "ok",
+      reason: "ready",
+      worker: "online",
+      workerKind: "fly",
+      deployPaused: false,
+      heartbeatFreshness: "fresh",
+      busy: true,
+      lastPollAgeSec: 300,
+      lastJobStatus: "completed",
+      lastJobFinishedAt: "2026-11-13T05:00:00.000Z",
+      consecutiveDegradedOrFailedJobs: 0,
+      timestamp: "2026-11-13T05:00:03.000Z",
+    },
+    label: "SYSTEM ONLINE",
+    text: /Worker: busy \(fly\)/,
+  },
+  {
     name: "degraded-streak",
     health: {
       version: 1,

@@ -90,6 +90,7 @@ test("R2-5 a signed-in detail response has the diagnostics and never a public ca
   const body = await response.json();
   assert.equal(body.workerKind, "fly");
   assert.equal(body.lastJobStatus, "completed");
+  assert.equal(body.busy, false);
   assert.equal(typeof body.lastPollAgeSec, "number");
   assert.equal(body.consecutiveDegradedOrFailedJobs, 0);
   assert.ok(body.queue);
