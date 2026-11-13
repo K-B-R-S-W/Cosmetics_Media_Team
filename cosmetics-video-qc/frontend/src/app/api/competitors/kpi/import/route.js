@@ -8,6 +8,29 @@ export const revalidate = 0;
 /** Hard upload limit; the file is parsed in this route, never stored. */
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_ROWS = 20000;
+// PostgREST rejects long URLs; 20k periods in one `.in()` is hundreds of KB.
+const PERIOD_LOOKUP_CHUNK = 200;
+
+async function readStoredMetrics(supabase, { platform, account, periods }) {
+  const stored = [];
+  for (let index = 0; index < periods.length; index += PERIOD_LOOKUP_CHUNK) {
+    const chunk = periods.slice(index, index + PERIOD_LOOKUP_CHUNK);
+    const { data, error } = await supabase
+      .from("kpi_manual_metrics")
+      .select("metric,platform,account,period_start,value")
+      .eq("platform", platform)
+      .eq("account", account)
+      .in("period_start", chunk)
+      .limit(10000);
+    if (error) {
+      const lookupError = new Error(`Could not read existing KPI rows: ${error.message}`);
+      lookupError.status = 500;
+      throw lookupError;
+    }
+    stored.push(...(data || []));
+  }
+  return stored;
+}
 
 /**
  * P14 — the CSV import, in two steps and never silently.
@@ -79,17 +102,13 @@ export async function POST(request) {
 
     // What is already stored for these exact keys, so a re-import shows a diff.
     const periods = [...new Set(parsed.rows.map((row) => row.periodStart))];
-    let stored = [];
-    if (periods.length) {
-      const { data } = await supabase
-        .from("kpi_manual_metrics")
-        .select("metric,platform,account,period_start,value")
-        .eq("platform", upload.platform)
-        .eq("account", upload.account)
-        .in("period_start", [...new Set(parsed.rows.map((row) => row.periodStart))])
-        .limit(10000);
-      stored = data || [];
-    }
+    const stored = periods.length
+      ? await readStoredMetrics(supabase, {
+        platform: upload.platform,
+        account: upload.account,
+        periods,
+      })
+      : [];
     const diff = diffAgainstStored(parsed.rows, stored);
 
     const preview = {
@@ -154,6 +173,6 @@ export async function POST(request) {
       unchanged: diff.unchanged,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: error.message }, { status: error.status || 400 });
   }
 }
