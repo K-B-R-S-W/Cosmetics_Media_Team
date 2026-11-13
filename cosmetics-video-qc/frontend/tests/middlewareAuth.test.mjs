@@ -112,8 +112,11 @@ test("the login page and sidebar expose sign-in and sign-out", () => {
   const login = fs.readFileSync(new URL("../src/app/login/page.jsx", import.meta.url), "utf8");
   assert.match(login, /signInWithPassword/);
   assert.match(login, /signInErrorMessage/);
-  assert.match(login, /safeNextPath/);
+  assert.match(login, /navigateHard/);
+  assert.doesNotMatch(login, /router\.(replace|refresh)/);
   assert.doesNotMatch(login, /signUp\(|signInWithOAuth|signInWithOtp|resetPasswordForEmail/);
+  const navigation = fs.readFileSync(new URL("../src/lib/loginNavigation.js", import.meta.url), "utf8");
+  assert.match(navigation, /safeNextPath/);
   const loginErrors = fs.readFileSync(new URL("../src/lib/loginErrors.js", import.meta.url), "utf8");
   assert.match(loginErrors, /Invalid email or password/);
   assert.match(loginErrors, /Network error/);

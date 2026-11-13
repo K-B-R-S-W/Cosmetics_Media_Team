@@ -12,6 +12,10 @@ import { ensureFakeSupabase, FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupaba
 const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const FAKE_SUPABASE_URL = `http://127.0.0.1:${FAKE_SUPABASE_PORT}`;
+// `next dev` hides some router-cache behaviour that only the production bundle
+// shows. Set PLAYWRIGHT_PROD=1 for the specs that must run against `next build`
+// + `next start`; the default full run stays on the fast dev server.
+const PRODUCTION_WEB_SERVER = process.env.PLAYWRIGHT_PROD === "1";
 
 // Started here (and again per worker) so the identity provider is up before the web
 // server answers its first request. EADDRINUSE is swallowed inside the helper.
@@ -47,9 +51,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx next dev -p ${PORT}`,
+    command: PRODUCTION_WEB_SERVER
+      ? `npx next build && npx next start -p ${PORT}`
+      : `npx next dev -p ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: PRODUCTION_WEB_SERVER ? false : !process.env.CI,
     timeout: 180_000,
     stdout: "pipe",
     stderr: "pipe",

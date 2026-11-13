@@ -46,7 +46,8 @@ test("the login page keeps loading on success and blocks double submits", () => 
   assert.match(source, /signInErrorMessage/);
   assert.match(source, /data-testid="login-submit"/);
   assert.match(source, /disabled=\{loading\}/);
-  assert.match(source, /router\.replace\(/);
+  assert.match(source, /navigateHard\(/);
+  assert.doesNotMatch(source, /router\.(replace|refresh)\(/);
   // The old bug was a finally block that always reset loading after replace().
   assert.doesNotMatch(source, /finally\s*\{\s*setLoading\(false\)/s);
   // Loading is only reset on the failure paths, never after a successful sign-in.
