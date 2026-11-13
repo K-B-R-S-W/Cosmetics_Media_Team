@@ -680,7 +680,7 @@ class WorkerService:
                     cap_usd=PROFILE_BATCH_COST_CAP_USD,
                     estimate_usd=PROFILE_BATCH_CALL_EST_COST_USD,
                 )
-                with HardDeadline(scraper_timeout):
+                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
                     statuses = capture_profiles_only(
                         db,
                         profile_rows,
@@ -693,7 +693,7 @@ class WorkerService:
                 include_ads = (run_type == "competitor_ads" or run_type == "ads")
                 raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
                 include_posts = raw_details.get("include_posts", True) is not False
-                with HardDeadline(scraper_timeout):
+                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
                     res = ingest_all_active_competitors(
                         n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
                         force=True,
@@ -910,7 +910,7 @@ class WorkerService:
                         self.active_job_id = claim.job_id
                         logger.info("Claimed job %s for video %s", claim.job_id, claim.video_id)
                         try:
-                            with HardDeadline(self.runtime_config.job_hard_timeout_sec):
+                            with HardDeadline(self.runtime_config.job_hard_timeout_sec, label=f"job {claim.job_id}"):
                                 self._process_claim_lifecycle(db, claim)
                         finally:
                             self.active_job_id = None
