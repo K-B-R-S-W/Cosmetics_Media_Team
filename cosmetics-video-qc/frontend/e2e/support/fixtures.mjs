@@ -505,6 +505,19 @@ export const CHECK_RESPONSE = {
   maxAdsPerCompetitor: 10,
 };
 
+export const PROFILE_ESTIMATE = {
+  accounts: 60,
+  totalUsd: 0.3961,
+  capUsd: 0.5,
+  callEstUsd: 0.008,
+  byPlatform: {
+    instagram: { count: 17, unitUsd: 0.0026, subtotalUsd: 0.0442 },
+    tiktok: { count: 17, unitUsd: 0.0047, subtotalUsd: 0.0799 },
+    youtube: { count: 10, unitUsd: 0.008, subtotalUsd: 0.08 },
+    facebook: { count: 16, unitUsd: 0.012, subtotalUsd: 0.192 },
+  },
+};
+
 export const POSTS_RESPONSE = {
   status: "STANDBY",
   lastRun: "2026-11-05T14:19:12Z",
