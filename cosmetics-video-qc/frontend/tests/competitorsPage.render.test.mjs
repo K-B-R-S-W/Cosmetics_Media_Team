@@ -36,7 +36,8 @@ after(() => cleanup());
 
 /** Mount the page with the API routes it calls stubbed (ads last so it can vary). */
 function mountPage({ ads = ADS_RESPONSE, posts = POSTS_RESPONSE } = {}) {
-  installFetchMock([
+  const calls = installFetchMock([
+    ["/api/competitors/profiles", { json: { success: true, enqueued: 1, runId: "profile-run", status: "QUEUED" } }],
     ["/api/competitors/ads", { json: ads }],
     ["/api/competitors/check", { json: CHECK_CONFIG_RESPONSE }],
     ["/api/competitors?platform=", ({ url }) => {
@@ -48,7 +49,7 @@ function mountPage({ ads = ADS_RESPONSE, posts = POSTS_RESPONSE } = {}) {
       return { json: filtered };
     }],
   ]);
-  return render(createElement(CompetitorIntelligencePage));
+  return { calls, ...render(createElement(CompetitorIntelligencePage)) };
 }
 
 async function openAdsTab() {
@@ -61,6 +62,24 @@ test("the organic tab renders the captured posts", async () => {
   await waitFor(() => assert.ok(screen.getByText(/New turmeric glow serum for the festive season/i)));
   assert.ok(screen.getByText(/Three-step night routine/i));
   assert.ok(screen.getByText(/SOCIAL FEED MONITOR/i));
+  assertNoUndefinedErrors();
+});
+
+test("Refresh followers shows the estimated cost and queues a profiles run", async () => {
+  const { calls } = mountPage();
+  await waitFor(() => assert.ok(screen.getByTestId("refresh-followers")));
+  fireEvent.click(screen.getByTestId("refresh-followers"));
+
+  const dialog = await screen.findByTestId("refresh-followers-dialog");
+  assert.match(within(dialog).getByTestId("refresh-followers-estimate").textContent, /\$0\.40/);
+  assert.match(dialog.textContent, /Apify credit/);
+  assert.match(dialog.textContent, /60 active accounts/);
+  assert.equal(within(dialog).getByTestId("refresh-followers-confirm").textContent, "Refresh followers");
+
+  fireEvent.click(within(dialog).getByTestId("refresh-followers-confirm"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(screen.queryByTestId("refresh-followers-dialog"), null);
+  assert.ok(calls.some((call) => call.url.includes("/api/competitors/profiles") && call.method === "POST"));
   assertNoUndefinedErrors();
 });
 
