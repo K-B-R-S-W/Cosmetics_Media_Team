@@ -7,7 +7,12 @@ import {
   LEGACY_KEY_NAMES,
   migrateLegacyKeyNames,
 } from "../src/lib/settingsKeyPolicy.js";
-import { MIN_ADMIN_KEY_LENGTH, resolveAdminOverrideKey } from "../src/lib/adminAuth.js";
+import {
+  ADMIN_HEADER,
+  MIN_ADMIN_KEY_LENGTH,
+  authorizeAdminRequest,
+  resolveAdminOverrideKey,
+} from "../src/lib/adminAuth.js";
 import { onDemandWakeWarning } from "../src/lib/onDemandWorker.js";
 
 test("C5 the Facebook Apify slots use the names the backend reads", () => {
@@ -59,7 +64,7 @@ test("C5 Fly wake warns about missing or placeholder server vars", () => {
 });
 
 test("C5 a short ADMIN_OVERRIDE_KEY fails closed and warns once", () => {
-  assert.equal(MIN_ADMIN_KEY_LENGTH, 24);
+  assert.equal(MIN_ADMIN_KEY_LENGTH, 12);
   const previous = process.env.ADMIN_OVERRIDE_KEY;
   const warnings = [];
   const originalWarn = console.warn;
@@ -70,10 +75,43 @@ test("C5 a short ADMIN_OVERRIDE_KEY fails closed and warns once", () => {
     assert.equal(resolveAdminOverrideKey({}), "");
     assert.equal(warnings.filter((line) => /ADMIN_OVERRIDE_KEY/.test(line)).length, 1);
 
-    process.env.ADMIN_OVERRIDE_KEY = "a".repeat(24);
-    assert.equal(resolveAdminOverrideKey({}), "a".repeat(24));
+    process.env.ADMIN_OVERRIDE_KEY = "a".repeat(12);
+    assert.equal(resolveAdminOverrideKey({}), "a".repeat(12));
   } finally {
     console.warn = originalWarn;
+    if (previous === undefined) delete process.env.ADMIN_OVERRIDE_KEY;
+    else process.env.ADMIN_OVERRIDE_KEY = previous;
+  }
+});
+
+test("R4-1 an 11-character admin key is rejected with 503", async () => {
+  const previous = process.env.ADMIN_OVERRIDE_KEY;
+  process.env.ADMIN_OVERRIDE_KEY = "k".repeat(11);
+  try {
+    const request = new Request("http://localhost/api/settings/keys", {
+      headers: { [ADMIN_HEADER]: "k".repeat(11) },
+    });
+    const result = await authorizeAdminRequest(request);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 503);
+    assert.equal(result.error, "Admin authorization unavailable");
+  } finally {
+    if (previous === undefined) delete process.env.ADMIN_OVERRIDE_KEY;
+    else process.env.ADMIN_OVERRIDE_KEY = previous;
+  }
+});
+
+test("R4-1 a 12-character admin key is accepted", async () => {
+  const previous = process.env.ADMIN_OVERRIDE_KEY;
+  process.env.ADMIN_OVERRIDE_KEY = "k".repeat(12);
+  try {
+    const request = new Request("http://localhost/api/settings/keys", {
+      headers: { [ADMIN_HEADER]: "k".repeat(12) },
+    });
+    const result = await authorizeAdminRequest(request);
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 200);
+  } finally {
     if (previous === undefined) delete process.env.ADMIN_OVERRIDE_KEY;
     else process.env.ADMIN_OVERRIDE_KEY = previous;
   }

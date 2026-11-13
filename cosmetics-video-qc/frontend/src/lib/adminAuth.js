@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export const ADMIN_HEADER = "x-admin-key";
-export const MIN_ADMIN_KEY_LENGTH = 24;
+export const MIN_ADMIN_KEY_LENGTH = 12;
 
 let warnedShortAdminKey = false;
 
