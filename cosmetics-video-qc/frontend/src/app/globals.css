@@ -452,9 +452,40 @@ option {
   }
 }
 
-/* P33: cards keep their natural height in the dashboard split. */
+/* P33: stacked cards keep their natural height. */
 .dashboard-split {
   align-items: start;
+}
+
+/* Above the stack breakpoint the two cards share the grid row height; the leaderboard
+   list scrolls inside its own card instead of stretching the card. */
+@media (min-width: 1181px) {
+  .dashboard-split {
+    align-items: stretch;
+  }
+}
+
+.leaderboard-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.leaderboard-rows {
+  height: 520px;
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+@media (min-width: 1181px) {
+  .leaderboard-rows {
+    flex: 1 1 0;
+    /* A zero basis (not auto) plus size containment keeps expanded rows from growing
+       the card; the list fills the grid row and scrolls instead. */
+    height: 0;
+    max-height: none;
+    min-height: 520px;
+    contain: size;
+  }
 }
 
 /* V3 F7: the report body stacks before the 340px forecast column clips on mobile. */

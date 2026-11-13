@@ -13,6 +13,7 @@ import {
   formatCompact,
   formatRate,
   leaderboardTableMinWidth,
+  leaderboardVisibleRows,
   rankRows,
 } from "@/lib/leaderboard";
 import RankSelect from "@/app/components/RankSelect";
@@ -469,7 +470,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   // aggregated; ranking is shared with the card's own filter, so both always agree.
   const platformRows = useMemo(() => (rows || []).flatMap((row) => row.platforms || []), [rows]);
   const ordered = useMemo(() => rankRows(rows, metric, platform), [rows, metric, platform]);
-  const visible = ordered.slice(0, 10);
+  const { visible, hasMore } = leaderboardVisibleRows(ordered);
   const availablePlatforms = ["all", ...PLATFORMS.filter((key) => (rows || []).some((row) => row.platform === key || (row.platforms || []).some((entry) => entry.platform === key)))];
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
   const metricLabel = (LEADERBOARD_METRICS.find((entry) => entry.key === metric) || {}).label || "Followers";
@@ -484,7 +485,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   };
 
   return (
-    <div className="glass-panel" style={{ padding: "24px", position: "relative", zIndex: 1 }} data-testid="leaderboard-card">
+    <div className="glass-panel leaderboard-card" style={{ padding: "24px", position: "relative", zIndex: 1 }} data-testid="leaderboard-card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px", flexWrap: "wrap", gap: "8px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <Users size={18} color="var(--accent-purple)" />
@@ -559,12 +560,13 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>Run a scan on Competitor Intel to load public post counts.</p>
         </div>
       ) : (
-        // A fixed height keeps the card (and the Forecast card beside it) steady when a row opens.
-        // A FIXED height (not max-height): the card must not grow when a row expands, and
-        // the list scrolls internally instead.
+        // The list owns the scroll: above 1180px it fills the grid row so both cards match,
+        // and the card height never changes when a row expands. The fixed 520px height stays
+        // at 1180px and below, where the cards stack.
         <div
+          className="leaderboard-rows"
           data-testid="leaderboard-rows"
-          style={{ display: "flex", flexDirection: "column", gap: "6px", height: "520px", maxHeight: "520px", overflowY: "auto", paddingRight: "2px" }}
+          style={{ display: "flex", flexDirection: "column", gap: "6px", paddingRight: "2px" }}
         >
           {visible.map((row) => {
             const key = `${row.account}::${row.platform}`;
@@ -583,7 +585,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
         </div>
       )}
 
-      {ordered.length > 10 && (
+      {hasMore && (
         <button
           type="button"
           ref={showAllRef}

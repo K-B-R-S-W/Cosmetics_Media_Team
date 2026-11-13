@@ -468,6 +468,14 @@ export function formatRate(ratio, digits = 2) {
 /** The gap between two leaderboard columns; also used to size the scroll container. */
 export const LEADERBOARD_COLUMN_GAP = 12;
 
+/** How many ranked accounts the card lists before "Show all" becomes necessary. */
+export const LEADERBOARD_VISIBLE_ROWS = 14;
+
+/** The card's visible slice and the "Show all" decision, from the SAME limit. */
+export function leaderboardVisibleRows(rows = [], limit = LEADERBOARD_VISIBLE_ROWS) {
+  return { visible: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
 /**
  * The one definition of the "All ranked accounts" columns. The header and every row read
  * this list, so a label can never appear twice and the two can never drift apart.
