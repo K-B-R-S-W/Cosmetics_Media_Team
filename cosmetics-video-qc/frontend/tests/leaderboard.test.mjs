@@ -14,6 +14,8 @@ import {
   LEADERBOARD_VISIBLE_ROWS,
   mean,
   median,
+  rankRows,
+  rowsForPlatform,
   summariseGroup,
 } from "../src/lib/leaderboard.js";
 
@@ -288,6 +290,88 @@ test("P16 the real platform rows survive aggregation for tabs and chips", () => 
   assert.ok(row.platforms.every((entry) => Array.isArray(entry.topReels)));
   assert.ok(row.platforms.every((entry) => entry.stats30d));
   assert.equal(row.platforms[0].postsForAggregate, undefined);
+});
+
+// ------------------------------------------------------------------- P40 ---
+
+test("P40 rowsForPlatform unwraps the nested rows the API aggregates", () => {
+  const rowFor = (account, platform, followers) => {
+    const posts = [post(account, platform, { posted_at: daysAgo(2), views: 1000 })];
+    return {
+      account,
+      platform,
+      platformLabel: { tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook" }[platform],
+      followers,
+      postsForAggregate: posts,
+      ...summariseGroup(posts, { now: NOW, followers }),
+    };
+  };
+  const accounts = aggregateByAccount([
+    rowFor("Janet", "tiktok", 1000),
+    rowFor("Janet", "instagram", 500),
+    rowFor("Beta", "facebook", 900),
+    rowFor("Beta", "instagram", 1500),
+    rowFor("Gamma", "tiktok", 200),
+    rowFor("Gamma", "instagram", null),
+  ], { now: NOW });
+  // A row with no platforms is still an account row, but it belongs to no platform chip.
+  accounts.push({ account: "No platforms", platform: "all", platformLabel: "All platforms", platforms: [], followers: 50 });
+
+  assert.equal(rowsForPlatform(accounts, "all").length, 4);
+  assert.deepEqual(rowsForPlatform(accounts, "facebook").map((row) => row.account), ["Beta"]);
+  // The Instagram rows are the REAL nested rows (with their own followers/platformLabel),
+  // not the top-level account rows whose platform is "all".
+  assert.deepEqual(
+    rowsForPlatform(accounts, "instagram").map((row) => [row.account, row.platform, row.followers]),
+    [["Janet", "instagram", 500], ["Beta", "instagram", 1500], ["Gamma", "instagram", null]],
+  );
+  assert.deepEqual(
+    rowsForPlatform(accounts, "instagram").map((row) => row.platformLabel),
+    ["Instagram", "Instagram", "Instagram"],
+  );
+  assert.deepEqual(rowsForPlatform(accounts, "youtube"), []);
+  for (const platform of ["instagram", "tiktok", "facebook", "youtube"]) {
+    assert.ok(!rowsForPlatform(accounts, platform).some((row) => row.account === "No platforms"));
+  }
+
+  // Already-flat platform rows keep working without being unwrapped twice.
+  const flat = [{ account: "Flat", platform: "youtube", followers: 7 }];
+  assert.deepEqual(rowsForPlatform(flat, "youtube").map((row) => row.account), ["Flat"]);
+  assert.deepEqual(rowsForPlatform(flat, "instagram"), []);
+});
+
+test("P40 rankRows ranks one platform's nested rows, unknowns last", () => {
+  const rowFor = (account, platform, followers) => {
+    const posts = [post(account, platform, { posted_at: daysAgo(2), views: 1000 })];
+    return {
+      account,
+      platform,
+      platformLabel: "Instagram",
+      followers,
+      postsForAggregate: posts,
+      ...summariseGroup(posts, { now: NOW, followers }),
+    };
+  };
+  const accounts = aggregateByAccount([
+    rowFor("Janet", "instagram", 500),
+    rowFor("Beta", "instagram", 1500),
+    rowFor("Gamma", "instagram", null),
+    rowFor("Beta", "tiktok", 900),
+  ], { now: NOW });
+
+  assert.deepEqual(
+    rankRows(accounts, "followers", "instagram").map((row) => [row.account, row.platform, row.rank]),
+    [["Beta", "instagram", 1], ["Janet", "instagram", 2], ["Gamma", "instagram", null]],
+  );
+  assert.deepEqual(
+    rankRows(accounts, "followers", "tiktok").map((row) => [row.account, row.platform, row.rank]),
+    [["Beta", "tiktok", 1]],
+  );
+  // "all" still ranks the account rows themselves.
+  assert.deepEqual(
+    rankRows(accounts, "followers", "all").map((row) => row.platform),
+    ["all", "all", "all"],
+  );
 });
 
 test("P16 the selected metric is never a duplicate column", () => {
