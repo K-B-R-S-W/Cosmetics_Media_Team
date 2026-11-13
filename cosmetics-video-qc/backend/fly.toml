@@ -1,0 +1,60 @@
+# ==============================================================================
+# On-demand worker Machine (template; this repository never calls Fly itself).
+# ==============================================================================
+# Build and machine-creation commands, secrets, sizing and cutover are in
+# docs/fly-worker-image.md. There is deliberately NO [http_service] and NO
+# [[services]] section: a Machine without services is not managed by the Fly
+# proxy, so it starts only through the Machines API and stops only when the
+# worker exits.
+# ==============================================================================
+
+app = "cosmetics-media-worker"   # must be unique on Fly; must equal FLY_APP_NAME on Vercel
+primary_region = "sin"
+
+# Deliberate graceful shutdown: runner.py handles SIGTERM (sets running=false,
+# stops the heartbeat, exits). 60 s gives the loop time to leave the current
+# poll without waiting for a full job. If it is killed sooner, the next worker's
+# startup recovery (_recover_stale_jobs/_reap_stale_scrapers) reclaims the row.
+kill_signal = "SIGTERM"
+kill_timeout = "60s"
+
+[build]
+  # Build context is backend/. Run the remote build from backend/:
+  #   (GitHub launch: working directory = backend, this file saved as backend/fly.toml)
+  dockerfile = "Dockerfile.worker"
+  ignorefile = ".dockerignore"
+
+[processes]
+  worker = "python -m worker.runner"
+
+# A clean idle exit must leave the Machine stopped. Do not use --rm /
+# auto_destroy=true: a destroyed Machine cannot be started again.
+[[restart]]
+  policy = "no"
+  processes = ["worker"]
+
+[env]
+  PYTHONUNBUFFERED = "1"
+  WORKER_IDLE_EXIT_SEC = "60"
+  # Baked into the image so a cold start downloads no model.
+  TFHUB_CACHE_DIR = "/opt/tfhub_modules"
+  # Ephemeral scratch; the worker deletes job artifacts after each job and
+  # keeps its durable state in Supabase/S3, not on this disk.
+  WORKER_DATA_DIR = "/data"
+  FRAMES_DIR = "/data/frames"
+
+[[vm]]
+  # First-run recommendation: 2 shared CPUs and 4 GB. TensorFlow + librosa +
+  # OpenCV + ffmpeg peak well above 1 GB; measure the first real run and
+  # downsize only after reading the cgroup peak (docs/fly-worker-image.md).
+  size = "shared-cpu-2x"
+  memory = "4gb"
+
+# No [http_service].
+# No [[services]].
+# No auto_stop_machines / auto_start_machines / min_machines_running.
+# auto_destroy is false by default; never pass --rm.
+#
+# After creating the Machine, verify:
+#   fly machine status <machine-id> --app <fly-app>
+# Expected: state=stopped, restart.policy=no, auto_destroy=false, services=[].
