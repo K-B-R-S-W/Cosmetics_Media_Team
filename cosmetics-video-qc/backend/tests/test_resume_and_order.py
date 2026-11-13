@@ -8,8 +8,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from competitors.ingest_competitor import (
     _already_snapshotted_today,
     _normalise_account_key,

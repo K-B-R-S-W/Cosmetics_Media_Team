@@ -1,4 +1,7 @@
-from worker.runner import _is_absolute_path_string, _sanitize_paths_recursive
+import ntpath
+import posixpath
+
+from worker.runner import _is_absolute_path_string, _path_basename, _sanitize_paths_recursive
 
 
 def _write_fake_pdf(report, out_path, **kwargs):
@@ -23,6 +26,16 @@ def test_is_absolute_path_string():
     assert _is_absolute_path_string("Shop Now") is False
     assert _is_absolute_path_string("https://instagram.com/reel/123") is False
     assert _is_absolute_path_string("") is False
+
+
+def test_path_basename_is_independent_of_the_host_os():
+    # The expected value is computed with the matching path module, so this test
+    # passes on Windows and POSIX and still proves the Windows path is split.
+    windows_path = "C:\\data\\frames\\frame_001.jpg"
+    posix_path = "/home/ubuntu/frames/frame_000.jpg"
+    assert _path_basename(windows_path) == ntpath.basename(windows_path) == "frame_001.jpg"
+    assert _path_basename(posix_path) == posixpath.basename(posix_path) == "frame_000.jpg"
+    assert _path_basename("\\\\server\\share\\video.mp4") == "video.mp4"
 
 
 def test_sanitize_paths_recursive_walks_entire_json():

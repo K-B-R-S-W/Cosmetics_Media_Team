@@ -13,11 +13,14 @@ import uuid
 import socket
 import tempfile
 import urllib.request
+import ntpath
+import posixpath
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 _backend_root = str(Path(__file__).resolve().parent.parent)
 if _backend_root not in sys.path:
@@ -49,6 +52,18 @@ def worker_kind_from_env() -> str:
         return explicit
     fly_markers = ("FLY_APP_NAME", "FLY_MACHINE_ID", "FLY_ALLOC_ID")
     return "fly" if any(os.getenv(name) for name in fly_markers) else "local"
+
+
+def supabase_project_ref() -> str:
+    """The Supabase project ref (a hostname label, never a key) for startup logs."""
+    raw = (os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").strip()
+    try:
+        host = urlparse(raw).hostname or ""
+    except ValueError:
+        return "unknown"
+    if host.endswith(".supabase.co"):
+        return host.split(".", 1)[0]
+    return host or "unknown"
 from storage import s3 as storage  # noqa: E402
 from preprocessor.issue_gate import approved_issues, count_by_severity  # noqa: E402
 
@@ -188,13 +203,21 @@ def _profile_payload(per_target: list[dict[str, Any]], budget: Any) -> dict[str,
     }
 
 
+def _path_basename(val: str) -> str:
+    """The final path segment, independent of the OS running the worker."""
+    stripped = val.strip()
+    if re.match(r"^[a-zA-Z]:[\\/]", stripped) or stripped.startswith("\\\\"):
+        return ntpath.basename(stripped)
+    return posixpath.basename(stripped)
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
     if isinstance(data, list):
         return [_sanitize_paths_recursive(item) for item in data]
     if isinstance(data, str) and _is_absolute_path_string(data):
-        return Path(data).name
+        return _path_basename(data)
     return data
 
 
@@ -824,8 +847,13 @@ class WorkerService:
         self._mark_poll()
         self._ping_heartbeat()
         self.heartbeat_monitor.start()
-        logger.info("Worker daemon started (worker_id=%s). Polling queue every %.1fs...",
-                    self.claim_manager.worker_id, self.poll_interval_sec)
+        logger.info(
+            "Worker daemon started (worker_id=%s, kind=%s, project=%s). Polling queue every %.1fs...",
+            self.claim_manager.worker_id,
+            getattr(self, "worker_kind", "unknown"),
+            supabase_project_ref(),
+            self.poll_interval_sec,
+        )
         from db.client import get_db
         db = get_db()
         self._recover_stale_jobs(db, allow_idle_cutoff=False)
