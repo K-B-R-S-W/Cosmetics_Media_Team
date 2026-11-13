@@ -26,7 +26,7 @@ export async function GET(request) {
     const supabase = getServerSupabase();
     const loaded = await readCompetitorSchedule(supabase);
     if (loaded.error) {
-      return NextResponse.json({ error: `Could not read the schedule: ${loaded.error}` }, { status: 500 });
+      return internalError(new Error(loaded.error), { route: "cron/competitor-scan" });
     }
 
     const now = Date.now();

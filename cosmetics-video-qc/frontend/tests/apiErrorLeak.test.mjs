@@ -29,6 +29,10 @@ const LEAK_PATTERNS = [
   /error:\s*[A-Za-z_$][\w$]*\.message\b/,
   /error:\s*`[^`]*\$\{[^}]*\.message\b[^`]*`/,
   /error:\s*`[^`]*\$\{[^}]*\?[^}]*\.message\b[^`]*`/,
+  // Any interpolated identifier that looks like an error object, even without
+  // `.message` (for example `${loaded.error}` or `${countResult.error}`).
+  /error:\s*`[^`]*\$\{[^}]*(?:err|error)[^}]*\}[^`]*`/i,
+  /error:\s*String\([^)]*(?:err|error)[^)]*\)/i,
 ];
 
 test("R2-4 API responses never echo a caught error message", () => {
