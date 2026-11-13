@@ -27,6 +27,17 @@ function monthShort(label) {
   return String(label || "").split(" ")[0].slice(0, 3);
 }
 
+function formatRefreshDate(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "unknown";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Colombo",
+  }).format(parsed);
+}
+
 function CompareView({
   rows = [],
   ownAccounts = 0,
@@ -134,6 +145,7 @@ function CompareView({
               {header("rank", "Rank")}
               {header("account", "Account")}
               {header("platform", "Platform")}
+              <th scope="col" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>Refreshed</th>
               {header("followers", "Followers")}
               {header("subscribers", "Subscribers")}
               {header("change", "Change")}
@@ -162,6 +174,12 @@ function CompareView({
                   {row.account}{row.isOwn ? " (us)" : ""}
                 </td>
                 <td style={{ padding: "9px 10px" }}><span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{row.platformLabel}</span></td>
+                <td data-testid="compare-refreshed" style={{ padding: "7px 8px", whiteSpace: "nowrap", color: row.hasSnapshotThisMonth === false ? "#fcd34d" : "var(--text-muted)" }}>
+                  {row.lastSnapshotAt ? formatRefreshDate(row.lastSnapshotAt) : "never"}
+                  {row.hasSnapshotThisMonth === false && (
+                    <span style={{ display: "block", fontSize: "9px" }}>no snapshot this month</span>
+                  )}
+                </td>
                 <td data-testid="compare-followers" style={{ padding: "7px 8px", color: values.followers === null ? "var(--text-muted)" : "#fff", fontWeight: "700", whiteSpace: "nowrap" }}>
                   {values.followers === null ? "--" : formatCompact(values.followers)}
                 </td>
@@ -462,7 +480,17 @@ export default function SocialKpi({ accounts = [] }) {
                 {rows.map((row) => (
                   <tr key={`${row.account}-${row.platform}`} data-testid="kpi-row" className="list-item-hover" style={{ borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)", background: row.isOwn ? "rgba(244,63,94,0.05)" : "transparent" }}>
                     <td style={{ padding: "9px 10px", color: "#fff", fontWeight: "700" }}>{row.account}</td>
-                    <td style={{ padding: "9px 10px" }}>{row.platformLabel}</td>
+                    <td style={{ padding: "9px 10px" }}>
+                      {row.platformLabel}
+                      <span data-testid="kpi-last-refreshed" style={{ display: "block", fontSize: "9px", color: row.hasSnapshotThisMonth === false ? "#fcd34d" : "var(--text-muted)" }}>
+                        Last refreshed: {row.lastSnapshotAt ? formatRefreshDate(row.lastSnapshotAt) : "never"}
+                      </span>
+                      {row.hasSnapshotThisMonth === false && (
+                        <span data-testid="kpi-stale-hint" style={{ display: "block", fontSize: "9px", color: "#fcd34d" }}>
+                          No snapshot this month
+                        </span>
+                      )}
+                    </td>
                     <td style={{ padding: "9px 10px" }}>
                       <span style={{ color: "#fff", fontWeight: "700" }} data-testid="kpi-month-end">{formatCompact(row.monthEndValue)}</span>
                       <span style={{ display: "block", fontSize: "9px", color: "var(--text-muted)" }}>Scraped (public) · {row.metric}</span>
