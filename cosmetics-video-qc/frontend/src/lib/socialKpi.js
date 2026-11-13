@@ -295,7 +295,7 @@ export function ownAccountsFromCompetitors(competitors = []) {
   return accounts;
 }
 
-export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5 } = {}) {
+export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5, currentMonth = null } = {}) {
   const rows = [];
   for (const account of accounts) {
     for (const platform of PLATFORMS) {
@@ -310,6 +310,16 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
           && String(row.platform || "").toLowerCase() === platform,
       );
       const series = monthEndWithChange(accountSnapshots, field);
+      const knownSnapshots = accountSnapshots.filter((row) => knownCount(row[field]) !== null);
+      const newestKnown = knownSnapshots.reduce((latest, row) => {
+        const time = Date.parse(row.captured_at);
+        if (!Number.isFinite(time)) return latest;
+        return !latest || time > latest.time ? { time, capturedAt: row.captured_at } : latest;
+      }, null);
+      const lastSnapshotAt = newestKnown?.capturedAt || null;
+      const hasSnapshotThisMonth = currentMonth
+        ? knownSnapshots.some((row) => monthOf(row.captured_at) === currentMonth)
+        : null;
       const endOfMonth = series.find((entry) => entry.month === month) || null;
       const target = (targets || []).find(
         (row) => String(row.account).toLowerCase() === String(account.name).toLowerCase()
@@ -332,6 +342,8 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
         series,
         monthEnd: endOfMonth,
         monthEndValue: endOfMonth?.value ?? null,
+        lastSnapshotAt,
+        hasSnapshotThisMonth,
         change: endOfMonth?.change ?? null,
         changePercent: endOfMonth?.percent ?? null,
         label: "Scraped (public)",

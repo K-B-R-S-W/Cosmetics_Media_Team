@@ -252,8 +252,54 @@ export function redactLinks(text) {
 }
 
 /** Readable, non-clickable summary for the scan result banner. */
+function isProfileScan(scan, results) {
+  return scan?.runType === "competitor_profiles"
+    || (results || []).some((row) => row?.kind === "profile");
+}
+
+function profileCounts(results) {
+  return {
+    updated: results.filter((row) => row?.status === "ok" && Number.isFinite(Number(row?.followers))).length,
+    hidden: results.filter((row) => row?.status === "empty").length,
+    failed: results.filter((row) => row?.status === "error" || row?.error).length,
+    skipped: results.filter((row) => row?.status === "skipped" || row?.skipped).length,
+  };
+}
+
+function profileSuffix(counts) {
+  const parts = [];
+  if (counts.hidden) parts.push(`${counts.hidden} hidden count${counts.hidden === 1 ? "" : "s"}`);
+  if (counts.failed) parts.push(`${counts.failed} failed`);
+  if (counts.skipped) parts.push(`${counts.skipped} skipped`);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+}
+
+function profileSummary(scan, results) {
+  const counts = profileCounts(results);
+  if (scan.stoppedReason === "apify_credit_exhausted") {
+    return {
+      tone: "amber",
+      text: `Apify credit is used up. ${counts.updated} profiles refreshed; ${counts.skipped} skipped. Add credit or wait for the monthly reset.`,
+    };
+  }
+  if (scan.cancelled) {
+    return { tone: "neutral", text: `Refresh stopped. ${counts.updated} profiles refreshed, ${counts.skipped} skipped.` };
+  }
+  if (counts.failed || counts.skipped) {
+    return {
+      tone: "amber",
+      text: `Followers refreshed: ${counts.updated} updated${profileSuffix(counts)}.`,
+    };
+  }
+  if (!counts.updated && counts.hidden) {
+    return { tone: "neutral", text: `Followers refreshed: no public counts (${counts.hidden} hidden).` };
+  }
+  return { tone: "green", text: `Followers refreshed: ${counts.updated} updated${profileSuffix(counts)}.` };
+}
+
 export function scanResultSummary(scan = {}) {
   const results = Array.isArray(scan.results) ? scan.results : [];
+  if (isProfileScan(scan, results)) return profileSummary(scan, results);
   const posts = results.reduce((sum, row) => sum + (Number(row?.posts_added) || 0), 0);
   const failed = results.filter((row) => row?.error).length;
   if (scan.stoppedReason === "apify_credit_exhausted") {
@@ -273,6 +319,25 @@ export function scanResultSummary(scan = {}) {
 
 export function scanDetailLines(scan = {}) {
   const results = Array.isArray(scan.results) ? scan.results : [];
+  if (isProfileScan(scan, results)) {
+    const lines = results.map((row) => {
+      const parts = [`${row?.competitor || row?.account || "Target"} (${row?.platform || "unknown"})`];
+      if (row?.status === "ok" && Number.isFinite(Number(row?.followers))) {
+        parts.push(`${Number(row.followers).toLocaleString("en-GB")} followers`);
+      } else if (row?.status === "empty") {
+        parts.push(`no public count${row?.reason ? `: ${redactLinks(row.reason)}` : ""}`);
+      } else if (row?.status === "skipped" || row?.skipped) {
+        parts.push(redactLinks(row?.reason || "skipped"));
+      } else if (row?.status === "error" || row?.error) {
+        parts.push(`failed: ${redactLinks(row?.error || row?.reason || "unknown")}`);
+      }
+      return parts.join(" · ");
+    });
+    if (Number.isFinite(Number(scan.costUsd))) {
+      lines.push(`Apify cost: $${Number(scan.costUsd).toFixed(4)}`);
+    }
+    return lines;
+  }
   return results.map((row) => {
     const parts = [`${row?.competitor || row?.account || "Target"} (${row?.platform || "unknown"})`];
     parts.push(`${Number(row?.posts_added) || 0} new posts`);

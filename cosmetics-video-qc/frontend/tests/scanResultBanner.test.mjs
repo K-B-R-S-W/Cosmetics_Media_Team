@@ -48,3 +48,61 @@ test("per-target details are plain text and redact billing URLs", () => {
   assert.doesNotMatch(lines[0], /https?:\/\//);
   assert.equal(redactLinks("https://example.com/x"), "[link]");
 });
+
+const profileResults = [
+  { competitor: "One", platform: "youtube", kind: "profile", status: "ok", followers: 1000 },
+  { competitor: "Two", platform: "facebook", kind: "profile", status: "ok", followers: 2000 },
+];
+
+test("a clean profiles refresh is green and says profiles, not posts", () => {
+  const summary = scanResultSummary({ runType: "competitor_profiles", results: profileResults });
+  assert.equal(summary.tone, "green");
+  assert.equal(summary.text, "Followers refreshed: 2 updated.");
+});
+
+test("hidden counts and failures turn the profiles banner amber", () => {
+  const summary = scanResultSummary({
+    runType: "competitor_profiles",
+    results: [
+      profileResults[0],
+      { competitor: "Hidden", platform: "instagram", kind: "profile", status: "empty", followers: null },
+      { competitor: "Broken", platform: "tiktok", kind: "profile", status: "error", error: "timeout" },
+    ],
+  });
+  assert.equal(summary.tone, "amber");
+  assert.match(summary.text, /1 updated/);
+  assert.match(summary.text, /1 hidden count/);
+  assert.match(summary.text, /1 failed/);
+});
+
+test("a profiles quota stop is amber and keeps the skipped count", () => {
+  const summary = scanResultSummary({
+    runType: "competitor_profiles",
+    results: [profileResults[0], { ...profileResults[1], status: "skipped", skipped: true, reason: "skipped after an Apify quota/credit error" }],
+    stoppedReason: "apify_credit_exhausted",
+    skippedTargets: 1,
+  });
+  assert.equal(summary.tone, "amber");
+  assert.match(summary.text, /^Apify credit is used up\. 1 profiles refreshed; 1 skipped\./);
+});
+
+test("a stopped profiles refresh is neutral and detail lines include the cost, never a URL", () => {
+  const scan = {
+    runType: "competitor_profiles",
+    cancelled: true,
+    costUsd: 0.012,
+    results: [
+      profileResults[0],
+      { competitor: "Two", platform: "facebook", kind: "profile", status: "skipped", skipped: true, reason: "skipped because the scan was stopped" },
+    ],
+  };
+  const summary = scanResultSummary(scan);
+  assert.equal(summary.tone, "neutral");
+  assert.match(summary.text, /Refresh stopped\. 1 profiles refreshed, 1 skipped\./);
+  const lines = scanDetailLines(scan);
+  assert.match(lines[0], /1,000 followers/);
+  assert.match(lines[1], /skipped/);
+  assert.equal(lines[2], "Apify cost: $0.0120");
+  assert.doesNotMatch(lines.join("\n"), /https?:\/\//);
+});
+

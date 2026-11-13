@@ -1,9 +1,15 @@
 from datetime import datetime, timezone
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from competitors import schedule_tick
+
+SHARED_CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared" / "schedule_due_cases.json").read_text(encoding="utf-8")
+)
 
 
 NOW = datetime(2026, 11, 15, 3, 0, tzinfo=timezone.utc)       # Sunday, 08:30 Sri Lanka
@@ -92,9 +98,11 @@ def _settings(**overrides):
         "weekday": 0,
         "scan_organic": True,
         "scan_ads": False,
+        "scan_profiles": False,
         "days": 7,
         "last_enqueued_at": None,
         "last_ads_enqueued_at": None,
+        "last_profiles_enqueued_at": None,
     }
     value.update(overrides)
     return value
@@ -215,6 +223,53 @@ def test_settings_read_failure_enqueues_nothing_and_warns(caplog):
 
 def test_enabled_with_an_invalid_weekday_is_disabled():
     db = FakeDb(_settings(weekday="not-a-day"))
+    assert schedule_tick.tick(db, now=NOW) == 0
+    assert db.inserts == []
+
+
+@pytest.mark.parametrize("case", SHARED_CASES, ids=[case["name"] for case in SHARED_CASES])
+def test_shared_due_cases_cover_scan_profiles(case):
+    schedule = schedule_tick._schedule_from_value(case["value"])
+    assert schedule is not None
+    decision = schedule_tick.profile_decision_for(
+        schedule,
+        case["value"],
+        datetime.fromisoformat(case["now"].replace("Z", "+00:00")),
+    )
+    assert (decision is not None) is case["profiles_due"]
+
+
+def test_profiles_due_enqueues_one_profiles_run_and_marks_only_that_slot():
+    db = FakeDb(_settings(scan_organic=False, scan_profiles=True))
+    assert schedule_tick.tick(db, now=NOW) == 1
+    assert len(db.inserts) == 1
+    row = db.inserts[0][1]
+    assert row["run_type"] == schedule_tick.PROFILES_RUN_TYPE == "competitor_profiles"
+    assert row["details"]["include_posts"] is False
+    assert db.settings_value["last_profiles_enqueued_at"] == NOW.isoformat()
+    assert db.settings_value["last_enqueued_at"] is None
+    assert db.settings_value["last_ads_enqueued_at"] is None
+
+
+def test_profiles_and_organic_due_enqueue_two_runs_in_one_tick():
+    db = FakeDb(_settings(scan_profiles=True, scan_organic=True))
+    assert schedule_tick.tick(db, now=NOW) == 2
+    assert [row["run_type"] for _, row in db.inserts] == ["competitor_posts", "competitor_profiles"]
+    assert db.settings_value["last_enqueued_at"] == NOW.isoformat()
+    assert db.settings_value["last_profiles_enqueued_at"] == NOW.isoformat()
+
+
+def test_a_queued_profiles_run_is_skipped_without_blocking_organic():
+    db = FakeDb(
+        _settings(scan_profiles=True, scan_organic=True),
+        scraper_runs=[{"id": "run-p", "run_type": "competitor_profiles", "status": "queued"}],
+    )
+    assert schedule_tick.tick(db, now=NOW) == 1
+    assert [row["run_type"] for _, row in db.inserts] == ["competitor_posts"]
+
+
+def test_profiles_saved_today_do_not_run_on_the_next_check():
+    db = FakeDb(_settings(scan_organic=False, scan_profiles=True, last_profiles_enqueued_at=NOW.isoformat()))
     assert schedule_tick.tick(db, now=NOW) == 0
     assert db.inserts == []
 

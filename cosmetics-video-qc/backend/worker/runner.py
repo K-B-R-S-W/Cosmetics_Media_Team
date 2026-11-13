@@ -113,6 +113,72 @@ def _scrape_days_from_details(details: Any) -> int | None:
     return days if days > 0 else None
 
 
+def _profile_per_target(rows: list[dict[str, Any]], statuses: list[Any]) -> list[dict[str, Any]]:
+    """Banner-shaped per-target rows for a profiles-only run (no URLs)."""
+    per_target: list[dict[str, Any]] = []
+    for index, row in enumerate(rows):
+        status = statuses[index] if index < len(statuses) else None
+        state = getattr(status, "status", "skipped")
+        platform = str(getattr(status, "platform", None) or row.get("platform") or "").strip().lower()
+        message = getattr(status, "message", None)
+        per_target.append({
+            "competitor": str(row.get("name") or ""),
+            "platform": platform,
+            "kind": "profile",
+            "status": state,
+            "followers": getattr(status, "followers", None),
+            "posts_added": 0,
+            "ads_added": 0,
+            "skipped": state == "skipped",
+            "error": message if state == "error" else None,
+            "reason": message if state in ("empty", "skipped") else None,
+            "cost_usd": getattr(status, "cost_usd", None),
+        })
+    return per_target
+
+
+def _profile_stopped_reason(per_target: list[dict[str, Any]]) -> str | None:
+    for item in per_target:
+        if item.get("status") == "skipped" and "quota/credit" in str(item.get("reason") or "").lower():
+            return "apify_credit_exhausted"
+    return None
+
+
+def _profile_payload(per_target: list[dict[str, Any]], budget: Any) -> dict[str, Any]:
+    errors = [item for item in per_target if item.get("status") == "error"]
+    skipped = [item for item in per_target if item.get("status") == "skipped"]
+    ok = [item for item in per_target if item.get("status") == "ok"]
+    stopped = _profile_stopped_reason(per_target)
+    cancelled = any(
+        "scan was stopped" in str(item.get("reason") or "").lower() for item in skipped
+    )
+    if stopped:
+        status = "partial"
+    elif errors:
+        status = "partial" if ok else "error"
+    elif skipped:
+        status = "partial"
+    else:
+        status = "success"
+    messages = [str(item.get("error") or item.get("reason") or "") for item in errors[:3]]
+    return {
+        "posts_added": 0,
+        "status": status,
+        "error_msg": "; ".join(messages) or None,
+        "finished_at": datetime.now(timezone.utc).isoformat(),
+        "details": {
+            "per_target": per_target,
+            "kind": "profiles",
+            "cost_usd": round(float(getattr(budget, "spent_usd", 0.0) or 0.0), 6),
+            "profile_cap_usd": getattr(budget, "cap_usd", None),
+            "profile_call_est_usd": getattr(budget, "estimate_usd", None),
+            "skipped_targets": len(skipped),
+            "stopped_reason": stopped,
+            "cancelled": cancelled,
+        },
+    }
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
@@ -530,39 +596,63 @@ class WorkerService:
             run_type = job.get("run_type") or "competitor_posts"
             platform = job.get("platform") or "all"
             logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
-            from competitors.ingest_competitor import ingest_all_active_competitors
-            include_ads = (run_type == "competitor_ads" or run_type == "ads")
-            raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
-            include_posts = raw_details.get("include_posts", True) is not False
             scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
-            with HardDeadline(scraper_timeout):
-                res = ingest_all_active_competitors(
-                    n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
-                    force=True,
-                    include_ads=include_ads,
-                    include_posts=include_posts,
-                    worker_id=self.claim_manager.worker_id,
-                    batch_run_id=run_id,
-                    days=_scrape_days_from_details(job.get("details")),
+            if run_type == "competitor_profiles":
+                from competitors.ad_capture import (
+                    PROFILE_BATCH_CALL_EST_COST_USD,
+                    PROFILE_BATCH_COST_CAP_USD,
+                    ProfileCostBudget,
+                    active_profile_rows,
+                    capture_profiles_only,
                 )
+                from competitors.ingest_competitor import _cancel_requested
 
-            total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
-            status = "success" if not res.get("errors") else ("partial" if total_added > 0 else "error")
-            err_msg = "; ".join(res.get("errors", [])[:3]) if res.get("errors") else None
+                profile_rows = active_profile_rows(db)
+                budget = ProfileCostBudget(
+                    cap_usd=PROFILE_BATCH_COST_CAP_USD,
+                    estimate_usd=PROFILE_BATCH_CALL_EST_COST_USD,
+                )
+                with HardDeadline(scraper_timeout):
+                    statuses = capture_profiles_only(
+                        db,
+                        profile_rows,
+                        budget=budget,
+                        cancel_check=lambda: _cancel_requested(db, run_id),
+                    )
+                payload = _profile_payload(_profile_per_target(profile_rows, statuses), budget)
+            else:
+                from competitors.ingest_competitor import ingest_all_active_competitors
+                include_ads = (run_type == "competitor_ads" or run_type == "ads")
+                raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
+                include_posts = raw_details.get("include_posts", True) is not False
+                with HardDeadline(scraper_timeout):
+                    res = ingest_all_active_competitors(
+                        n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
+                        force=True,
+                        include_ads=include_ads,
+                        include_posts=include_posts,
+                        worker_id=self.claim_manager.worker_id,
+                        batch_run_id=run_id,
+                        days=_scrape_days_from_details(job.get("details")),
+                    )
 
-            payload = {
-                "posts_added": total_added,
-                "status": status,
-                "error_msg": err_msg,
-                "finished_at": datetime.now(timezone.utc).isoformat(),
-                "details": {"per_target": res.get("per_target", [])},
-            }
+                total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
+                status = "success" if not res.get("errors") else ("partial" if total_added > 0 else "error")
+                err_msg = "; ".join(res.get("errors", [])[:3]) if res.get("errors") else None
+
+                payload = {
+                    "posts_added": total_added,
+                    "status": status,
+                    "error_msg": err_msg,
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                    "details": {"per_target": res.get("per_target", [])},
+                }
             try:
                 db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
             except Exception:
                 payload.pop("details", None)
                 db.table("scraper_runs").update(payload).eq("id", run_id).eq("worker_id", self.claim_manager.worker_id).execute()
-            logger.info("Finished scraper run %s with status %s", run_id, status)
+            logger.info("Finished scraper run %s with status %s", run_id, payload.get("status"))
             return True
         except Exception as e:
             logger.exception("Error processing queued scraper: %s", e)

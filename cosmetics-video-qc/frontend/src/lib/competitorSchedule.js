@@ -12,6 +12,7 @@ export const SRI_LANKA_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 export const SCHEDULE_RUN_TYPES = {
   organic: "competitor_posts",
   ads: "competitor_ads",
+  profiles: "competitor_profiles",
 };
 export const SCHEDULE_WEEKDAYS = [
   { value: 0, label: "Sunday" },
@@ -38,9 +39,11 @@ export const DEFAULT_SCHEDULE_VALUE = {
   weekday: 0,
   scan_organic: true,
   scan_ads: false,
+  scan_profiles: false,
   days: SCHEDULE_DAYS,
   last_enqueued_at: null,
   last_ads_enqueued_at: null,
+  last_profiles_enqueued_at: null,
 };
 
 export function normalizeWeekday(value) {
@@ -103,9 +106,11 @@ export function normalizeScheduleValue(value) {
     weekday: weekday ?? 0,
     scan_organic: typeof value.scan_organic === "boolean" ? value.scan_organic : true,
     scan_ads: typeof value.scan_ads === "boolean" ? value.scan_ads : false,
+    scan_profiles: typeof value.scan_profiles === "boolean" ? value.scan_profiles : false,
     days: positiveDays(value.days),
     last_enqueued_at: value.last_enqueued_at || null,
     last_ads_enqueued_at: value.last_ads_enqueued_at || null,
+    last_profiles_enqueued_at: value.last_profiles_enqueued_at || null,
   };
 }
 
@@ -113,7 +118,12 @@ export function scheduleStatus(value) {
   const schedule = normalizeScheduleValue(value);
   const lastOrganic = formatScheduleTimestamp(schedule.last_enqueued_at);
   const lastAds = formatScheduleTimestamp(schedule.last_ads_enqueued_at);
-  const lastCandidates = [schedule.last_enqueued_at, schedule.last_ads_enqueued_at]
+  const lastProfiles = formatScheduleTimestamp(schedule.last_profiles_enqueued_at);
+  const lastCandidates = [
+    schedule.last_enqueued_at,
+    schedule.last_ads_enqueued_at,
+    schedule.last_profiles_enqueued_at,
+  ]
     .map((raw) => (raw ? new Date(raw).getTime() : NaN))
     .filter((time) => Number.isFinite(time));
   const lastAt = lastCandidates.length ? formatScheduleTimestamp(new Date(Math.max(...lastCandidates))) : null;
@@ -123,10 +133,13 @@ export function scheduleStatus(value) {
     weekdayLabel: weekdayName(schedule.weekday),
     scanOrganic: schedule.scan_organic,
     scanAds: schedule.scan_ads,
+    scanProfiles: schedule.scan_profiles,
     lastEnqueuedAt: schedule.last_enqueued_at,
     lastAdsEnqueuedAt: schedule.last_ads_enqueued_at,
+    lastProfilesEnqueuedAt: schedule.last_profiles_enqueued_at,
     lastOrganicText: lastOrganic,
     lastAdsText: lastAds,
+    lastProfilesText: lastProfiles,
     text: enabled
       ? `Next scan: ${weekdayName(schedule.weekday)}, early morning (Sri Lanka time)`
       : "Manual only",
@@ -162,6 +175,7 @@ export function buildDueRun(value, now = Date.now()) {
       includePosts: organicDue,
       markOrganic: organicDue,
       markAds: true,
+      markProfiles: false,
       days: schedule.days,
     };
   }
@@ -170,6 +184,27 @@ export function buildDueRun(value, now = Date.now()) {
     includePosts: true,
     markOrganic: true,
     markAds: false,
+    markProfiles: false,
+    days: schedule.days,
+  };
+}
+
+/**
+ * The profiles-only run the daily check should enqueue, or null. It is independent of
+ * the organic/ads decision, so one tick can enqueue both when both slots are due.
+ */
+export function buildDueProfileRun(value, now = Date.now()) {
+  const schedule = normalizeScheduleValue(value);
+  if (!schedule.enabled || !schedule.scan_profiles) return null;
+  const { dateKey, weekday } = sriLankaParts(now);
+  if (weekday !== schedule.weekday) return null;
+  if (!slotIsDue(schedule.last_profiles_enqueued_at, dateKey)) return null;
+  return {
+    runType: SCHEDULE_RUN_TYPES.profiles,
+    includePosts: false,
+    markOrganic: false,
+    markAds: false,
+    markProfiles: true,
     days: schedule.days,
   };
 }
@@ -181,6 +216,7 @@ export function scheduleValueAfterSave({
   weekday = 0,
   scanOrganic = true,
   scanAds = false,
+  scanProfiles = false,
   days = SCHEDULE_DAYS,
   now = Date.now(),
 } = {}) {
@@ -193,9 +229,11 @@ export function scheduleValueAfterSave({
     weekday: normalizedWeekday,
     scan_organic: scanOrganic !== false,
     scan_ads: scanAds === true,
+    scan_profiles: scanProfiles === true,
     days: positiveDays(days),
     last_enqueued_at: enabled === true ? timestamp : previous.last_enqueued_at,
     last_ads_enqueued_at: enabled === true ? timestamp : previous.last_ads_enqueued_at,
+    last_profiles_enqueued_at: enabled === true ? timestamp : previous.last_profiles_enqueued_at,
   };
 }
 
@@ -206,6 +244,7 @@ export function scheduleValueAfterRun(value, decision, now = Date.now()) {
     ...schedule,
     last_enqueued_at: decision.markOrganic ? timestamp : schedule.last_enqueued_at,
     last_ads_enqueued_at: decision.markAds ? timestamp : schedule.last_ads_enqueued_at,
+    last_profiles_enqueued_at: decision.markProfiles ? timestamp : schedule.last_profiles_enqueued_at,
   };
 }
 

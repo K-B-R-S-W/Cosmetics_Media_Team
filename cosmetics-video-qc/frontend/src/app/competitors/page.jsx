@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
@@ -16,6 +16,7 @@ import {
 import CheckProgressDialog from "./CheckProgressDialog";
 import ScrapeWindowDialog from "./ScrapeWindowDialog";
 import StopScanDialog from "./StopScanDialog";
+import RefreshFollowersDialog from "./RefreshFollowersDialog";
 import ScanResultBanner from "./ScanResultBanner";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
@@ -145,6 +146,10 @@ export default function CompetitorIntelligencePage() {
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [scrapeDialogOpen, setScrapeDialogOpen] = useState(false);
+  const [triggeringProfiles, setTriggeringProfiles] = useState(false);
+  const [profilesConfirmOpen, setProfilesConfirmOpen] = useState(false);
+  const [profilesError, setProfilesError] = useState(null);
+  const [profileEstimate, setProfileEstimate] = useState(null);
   const [scrapeDays, setScrapeDays] = useState(DEFAULT_SCRAPE_WINDOW_DAYS);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [stopBusy, setStopBusy] = useState(false);
@@ -377,6 +382,7 @@ export default function CompetitorIntelligencePage() {
       setScan(data.scan || null);
       setPlatformCounts(data.platformCounts || {});
       setPlatformRows(data.platformRows || {});
+      setProfileEstimate(data.profileEstimate || null);
       setYoutube(data.youtube || { rows: 0, token: false, dataApiKey: false });
       setOwnBrandNames(data.ownBrands || []);
       setPosts(data.posts || []);
@@ -500,14 +506,14 @@ export default function CompetitorIntelligencePage() {
     setScheduleOpen(true);
   };
 
-  const saveSchedule = async ({ enabled, weekday, scanOrganic, scanAds, days }) => {
+  const saveSchedule = async ({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days }) => {
     setScheduleBusy(true);
     setScheduleError(null);
     try {
       const response = await fetch("/api/competitors/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, weekday, scanOrganic, scanAds, days }),
+        body: JSON.stringify({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save the schedule");
@@ -552,6 +558,36 @@ export default function CompetitorIntelligencePage() {
     const days = scrapeDays;
     setScrapeDialogOpen(false);
     handleRunScraper(days);
+  };
+
+  const openProfilesDialog = () => {
+    setProfilesError(null);
+    setProfilesConfirmOpen(true);
+  };
+
+  const confirmRefreshFollowers = async () => {
+    setTriggeringProfiles(true);
+    setProfilesError(null);
+    setStopMessage(null);
+    try {
+      const response = await fetch("/api/competitors/profiles", { method: "POST" });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.success) {
+        throw new Error(json.error || "Could not queue the followers refresh");
+      }
+      setProfilesConfirmOpen(false);
+      if (json.enqueued === 0 && json.reason === "already_running") {
+        setMessage("A followers refresh is already queued or running.");
+      } else {
+        setScraperStatus(prev => ({ ...prev, status: "QUEUED" }));
+        setMessage("Followers refresh queued. It uses Apify credit.");
+      }
+      setTimeout(() => fetchCompetitorData(platform), 2000);
+    } catch (error) {
+      setProfilesError(error.message || "Could not queue the followers refresh");
+    } finally {
+      setTriggeringProfiles(false);
+    }
   };
 
   const openStopDialog = () => {
@@ -857,6 +893,21 @@ export default function CompetitorIntelligencePage() {
               >
                 <Calendar size={14} />
                 <span>Schedule</span>
+              </button>
+              <button
+                onClick={openProfilesDialog}
+                disabled={triggeringProfiles}
+                data-testid="refresh-followers"
+                style={{
+                  background: triggeringProfiles ? "rgba(255,255,255,0.06)" : "rgba(56,189,248,0.14)",
+                  border: "1px solid rgba(56,189,248,0.45)",
+                  color: "#bae6fd", padding: "10px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                  display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap",
+                  cursor: triggeringProfiles ? "not-allowed" : "pointer",
+                }}
+              >
+                <Users size={14} className={triggeringProfiles ? "animate-pulse" : ""} />
+                <span>{triggeringProfiles ? "Refreshing..." : "Refresh followers"}</span>
               </button>
               <button
                 onClick={openScrapeDialog}
@@ -1692,6 +1743,14 @@ export default function CompetitorIntelligencePage() {
         </>
       )}
 
+      <RefreshFollowersDialog
+        open={profilesConfirmOpen}
+        estimate={profileEstimate}
+        busy={triggeringProfiles}
+        error={profilesError}
+        onConfirm={confirmRefreshFollowers}
+        onCancel={() => setProfilesConfirmOpen(false)}
+      />
       <ScrapeWindowDialog
         open={scrapeDialogOpen}
         value={scrapeDays}

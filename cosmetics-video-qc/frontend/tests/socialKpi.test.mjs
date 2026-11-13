@@ -233,3 +233,49 @@ test("V4 a row without a reading keeps both columns empty, never zero", () => {
     subscribers: null,
   });
 });
+
+test("V5 H4 last refreshed comes from the newest known snapshot", () => {
+  const rows = buildSocialKpi({
+    accounts: [{ name: "Spa Ceylon", isOwn: true }],
+    snapshots: [
+      { competitor_name: "Spa Ceylon", platform: "facebook", captured_at: "2026-10-31T03:00:00Z", followers: 100 },
+      { competitor_name: "Spa Ceylon", platform: "facebook", captured_at: "2026-11-12T03:00:00Z", followers: 120 },
+    ],
+    month: "2026-11",
+    currentMonth: "2026-11",
+  });
+  const row = rows.find((item) => item.platform === "facebook");
+  assert.equal(row.lastSnapshotAt, "2026-11-12T03:00:00Z");
+  assert.equal(row.hasSnapshotThisMonth, true);
+  assert.equal(row.monthEndValue, 120);
+});
+
+test("V5 H4 a month with no snapshot is marked stale without losing the last date", () => {
+  const rows = buildSocialKpi({
+    accounts: [{ name: "Spa Ceylon", isOwn: true }],
+    snapshots: [
+      { competitor_name: "Spa Ceylon", platform: "facebook", captured_at: "2026-10-31T03:00:00Z", followers: 100 },
+    ],
+    month: "2026-11",
+    currentMonth: "2026-11",
+  });
+  const row = rows.find((item) => item.platform === "facebook");
+  assert.equal(row.lastSnapshotAt, "2026-10-31T03:00:00Z");
+  assert.equal(row.hasSnapshotThisMonth, false);
+});
+
+test("V5 H4 a newer NULL snapshot does not move the last refreshed date", () => {
+  const rows = buildSocialKpi({
+    accounts: [{ name: "Spa Ceylon", isOwn: true }],
+    snapshots: [
+      { competitor_name: "Spa Ceylon", platform: "facebook", captured_at: "2026-11-12T03:00:00Z", followers: 120 },
+      { competitor_name: "Spa Ceylon", platform: "facebook", captured_at: "2026-11-13T03:00:00Z", followers: null },
+    ],
+    month: "2026-11",
+    currentMonth: "2026-11",
+  });
+  const row = rows.find((item) => item.platform === "facebook");
+  assert.equal(row.lastSnapshotAt, "2026-11-12T03:00:00Z");
+  assert.equal(row.monthEndValue, 120);
+});
+

@@ -11,6 +11,7 @@ import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount } from "@/lib/competitorPosts";
 import { scheduleStatus } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
+import { estimateProfileRefresh } from "@/lib/profileRefresh";
 import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
@@ -29,6 +30,7 @@ export const maxDuration = 60;
 
 const PLATFORMS = ["instagram", "tiktok", "youtube", "facebook"];
 const ORGANIC_RUN_TYPES = ["competitor", "competitor_posts"];
+const SCAN_RUN_TYPES = [...ORGANIC_RUN_TYPES, "competitor_profiles"];
 
 /** P7: the YouTube tab must say which of the two inputs is missing. */
 function youtubeInputs() {
@@ -152,9 +154,17 @@ export async function GET(request) {
       countQuery,
       postsByPlatform(supabase),
       configuredPlatformRows(supabase),
-      supabase.from("competitors").select("name,platform,handle,profile_url"),
+      supabase.from("competitors").select("name,platform,handle,profile_url,is_active"),
     ]);
     const totalPosts = countRes.count || 0;
+    const activeCounts = Object.fromEntries(PLATFORMS.map((platform) => [platform, 0]));
+    for (const row of competitorRows.data || []) {
+      const rowPlatform = String(row?.platform || "").toLowerCase();
+      if (rowPlatform in activeCounts && row?.is_active !== false) {
+        activeCounts[rowPlatform] += 1;
+      }
+    }
+    const profileEstimate = estimateProfileRefresh(activeCounts);
 
     let scraperStatus = "STANDBY";
     let lastSync = null;
@@ -181,7 +191,7 @@ export async function GET(request) {
           .from("scraper_runs")
           .select("id,status,started_at,finished_at,error_msg,details,run_type,source,posts_added")
           .eq("platform", "all")
-          .in("run_type", ORGANIC_RUN_TYPES)
+          .in("run_type", SCAN_RUN_TYPES)
           .order("started_at", { ascending: false })
           .limit(1),
       ]);
@@ -294,14 +304,22 @@ export async function GET(request) {
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
       schedule,
       onDemandWorker,
+      profileEstimate,
       scan: {
         runId: scanRow?.id || null,
         status: scanRow?.status || null,
+        runType: scanRow?.run_type || null,
         startedAt: scanRow?.started_at || null,
         finishedAt: scanRow?.finished_at || null,
         error: scanRow?.error_msg || null,
         results: scanResultsOf(scanRow),
         postsAdded: Number(scanRow?.posts_added) || 0,
+        costUsd: Number.isFinite(Number(scanDetails.cost_usd)) ? Number(scanDetails.cost_usd) : null,
+        stoppedReason: scanDetails.stopped_reason || null,
+        cancelled: scanDetails.cancelled === true,
+        skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
+          ? Number(scanDetails.skipped_targets)
+          : null,
         cancelled: Boolean(scanDetails.cancelled),
         cancelRequested: Boolean(scanDetails.cancel_requested),
         stoppedReason: scanDetails.stopped_reason || null,

@@ -40,6 +40,7 @@ export default function ScheduleDialog({
   const [weekday, setWeekday] = useState(0);
   const [scanOrganic, setScanOrganic] = useState(true);
   const [scanAds, setScanAds] = useState(false);
+  const [scanProfiles, setScanProfiles] = useState(false);
   const [days, setDays] = useState(7);
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export default function ScheduleDialog({
     setWeekday(Number(current.weekday) || 0);
     setScanOrganic(current.scanOrganic !== false);
     setScanAds(current.scanAds === true);
+    setScanProfiles(current.scanProfiles === true);
     setDays(Number(current.days) || 7);
   }, [open, schedule]);
 
@@ -59,14 +61,20 @@ export default function ScheduleDialog({
     weekday,
     scan_organic: scanOrganic,
     scan_ads: scanAds,
+    scan_profiles: scanProfiles,
     days,
     last_enqueued_at: schedule?.lastEnqueuedAt || schedule?.last_enqueued_at || null,
     last_ads_enqueued_at: schedule?.lastAdsEnqueuedAt || schedule?.last_ads_enqueued_at || null,
+    last_profiles_enqueued_at: schedule?.lastProfilesEnqueuedAt || schedule?.last_profiles_enqueued_at || null,
   });
-  const lastQueued = formatScheduleTimestamp(
-    schedule?.lastEnqueuedAt || schedule?.last_enqueued_at
-      || schedule?.lastAdsEnqueuedAt || schedule?.last_ads_enqueued_at,
-  );
+  const lastQueuedTimestamps = [
+    schedule?.lastEnqueuedAt || schedule?.last_enqueued_at,
+    schedule?.lastAdsEnqueuedAt || schedule?.last_ads_enqueued_at,
+    schedule?.lastProfilesEnqueuedAt || schedule?.last_profiles_enqueued_at,
+  ].filter(Boolean);
+  const lastQueued = lastQueuedTimestamps.length
+    ? formatScheduleTimestamp(new Date(Math.max(...lastQueuedTimestamps.map((raw) => new Date(raw).getTime()))))
+    : null;
 
   return createPortal(
     <div
@@ -174,6 +182,19 @@ export default function ScheduleDialog({
               Adds Apify ad-library cost. Organic posts are charged per post.
             </span>
           </label>
+          <label style={{ display: "flex", alignItems: "center", gap: "9px", fontSize: "12px", color: "#fff", fontWeight: "600", cursor: "pointer", flexWrap: "wrap" }}>
+            <input
+              type="checkbox"
+              checked={scanProfiles}
+              onChange={(event) => setScanProfiles(event.target.checked)}
+              data-testid="schedule-profiles"
+              style={{ width: "16px", height: "16px", accentColor: "#38bdf8" }}
+            />
+            Followers/subscribers (about $0.40)
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "500" }}>
+              Separate profiles-only capture for every active account. Uses Apify credit.
+            </span>
+          </label>
         </div>
 
         <div
@@ -215,7 +236,7 @@ export default function ScheduleDialog({
           </button>
           <button
             type="button"
-            onClick={() => onSave({ enabled, weekday, scanOrganic, scanAds, days })}
+            onClick={() => onSave({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days })}
             disabled={busy}
             data-testid="schedule-save"
             style={{

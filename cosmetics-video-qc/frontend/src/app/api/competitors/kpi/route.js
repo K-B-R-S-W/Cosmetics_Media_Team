@@ -19,6 +19,7 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const now = new Date();
+    const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const month = /^\d{4}-\d{2}$/.test(searchParams.get("month") || "")
       ? searchParams.get("month")
       : `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -65,6 +66,7 @@ export async function GET(request) {
       targets: targets || [],
       month,
       targetPerWeek,
+      currentMonth,
     });
 
     // P20: a second view model with every brand (own + competitors), same maths.
@@ -76,6 +78,7 @@ export async function GET(request) {
       targets: targets || [],
       month,
       targetPerWeek,
+      currentMonth,
     });
 
     return NextResponse.json({
