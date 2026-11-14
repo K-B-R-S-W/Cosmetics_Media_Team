@@ -39,7 +39,13 @@ LIFECYCLE_DAYS = 14
 DEFAULT_CORS_ORIGINS = "http://localhost:3000"
 CORS_METHODS = ["GET", "PUT", "HEAD"]
 CORS_EXPOSE_HEADERS = ["ETag"]
-LIFECYCLE_RULE_ID = "expire-objects-14-days"
+# P-IMG: only prefixes whose objects are regenerable may expire. The two preview
+# prefixes are deliberately absent: Post Growth tracks posts older than the CDN link, so
+# its cached poster must survive. S3 lifecycle has no "exclude prefix", hence one scoped
+# expiration rule per expiring prefix instead of the old whole-bucket rule.
+# videos/ and frames/ are legacy prefixes with no current writer in this repo, but old
+# objects may still exist; keeping an expiry rule is harmless and avoids orphaned media.
+EXPIRING_PREFIXES = ("uploads/", "reports/", "videos/", "frames/", "healthcheck/")
 
 _client = None
 
@@ -190,19 +196,23 @@ def cors_rule() -> dict:
     }
 
 
+def _expiry_rule(prefix: str) -> dict:
+    """One pure expiration rule for one regenerable prefix."""
+    slug = prefix.strip("/").replace("/", "-") or "objects"
+    return {
+        "ID": f"expire-{slug}-{LIFECYCLE_DAYS}-days",
+        "Status": "Enabled",
+        "Filter": {"Prefix": prefix},
+        "Expiration": {"Days": LIFECYCLE_DAYS},
+    }
+
+
 def lifecycle_configuration() -> dict:
     # Tigris (and some other S3-compatible services) only accept a pure expiration
-    # rule, so no AbortIncompleteMultipartUpload here.
-    return {
-        "Rules": [
-            {
-                "ID": LIFECYCLE_RULE_ID,
-                "Status": "Enabled",
-                "Filter": {"Prefix": ""},
-                "Expiration": {"Days": LIFECYCLE_DAYS},
-            }
-        ]
-    }
+    # rule, so no AbortIncompleteMultipartUpload here. The whole-bucket rule used to
+    # delete competitor-posts/previews and competitor-ads/previews after 14 days; the
+    # scoped rules below deliberately leave both preview prefixes without any expiry.
+    return {"Rules": [_expiry_rule(prefix) for prefix in EXPIRING_PREFIXES]}
 
 
 def _error_payload(exc: Exception) -> dict:
@@ -217,7 +227,11 @@ def _error_payload(exc: Exception) -> dict:
 
 
 def configure_bucket() -> dict:
-    """Apply the CORS rule and the 14-day expiry through the S3 API."""
+    """Apply the CORS rule and the scoped 14-day expiry rules through the S3 API.
+
+    Applying REPLACES the bucket's current lifecycle configuration (S3 has no append
+    operation), so the two preview prefixes are left with no rule at all.
+    """
     client = get_client()
     bucket = bucket_name()
     results = {"bucket": bucket, "cors": "ok", "lifecycle": "ok", "errors": {}}
@@ -273,15 +287,31 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m storage.s3",
         description="Configure and check the S3-compatible object storage bucket.",
     )
-    parser.add_argument("--configure", action="store_true", help="apply the CORS rule and 14-day expiry")
+    parser.add_argument("--configure", action="store_true", help="apply the CORS rule and the scoped 14-day expiry rules")
     parser.add_argument("--check", action="store_true", help="put/head/get/delete one tiny object")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the CORS and lifecycle rule set that WOULD be applied; change nothing",
+    )
     args = parser.parse_args(argv)
 
-    if not args.configure and not args.check:
-        parser.error("choose --configure and/or --check")
+    if not args.configure and not args.check and not args.dry_run:
+        parser.error("choose --configure, --check and/or --dry-run")
 
     exit_code = 0
     try:
+        if args.dry_run:
+            print(f"bucket: {bucket_name()}")
+            print(f"CORS origins: {cors_origins()}")
+            print("Lifecycle rule set that WOULD be applied:")
+            print(json.dumps(lifecycle_configuration(), indent=2))
+            print(
+                "Dry run only: nothing was changed. Applying with --configure REPLACES the "
+                "bucket's current lifecycle rules."
+            )
+            return 0
+
         if args.configure:
             results = configure_bucket()
             print(f"bucket: {results['bucket']}")
@@ -298,7 +328,11 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
             else:
-                print(f"OK: CORS {cors_origins()} and {LIFECYCLE_DAYS}-day expiry applied.")
+                prefixes = ", ".join(EXPIRING_PREFIXES)
+                print(
+                    f"OK: CORS {cors_origins()} and {LIFECYCLE_DAYS}-day expiry on "
+                    f"{prefixes} applied; competitor previews are kept."
+                )
 
         if args.check:
             result = check_bucket()
