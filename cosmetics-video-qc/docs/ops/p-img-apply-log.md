@@ -60,5 +60,48 @@ Rollback: none required; the cache rows/objects are additive. To force a retry, 
 
 ## 4. Ship
 
-Pending at the time this log was created; see the final section after the commits,
-Vercel deployment and Fly image update.
+Branch: `fix/audit-nov13-r5` (pushed without force).
+
+Commits:
+
+| Commit | Message |
+|---|---|
+| `d7c8c3b` | P-IMG: cache-first post growth and image fallback chains |
+| `7d263f7` | P-IMG: durable previews, ad poster sources, and free re-cache tools |
+| `94df230` | P-IMG: clean CI tests, fly update runbook, and apply log |
+
+Vercel: the Git push succeeded. `https://cosmetics-media-team.vercel.app/login` returned
+HTTP 200 with `X-Vercel-Cache: PRERENDER`; the local Vercel CLI token is invalid, so the
+deployment id/commit could not be queried. The Git integration owns the deployment.
+
+Fly worker image (built from `backend/` with `--config fly.toml`):
+
+- `registry.fly.io/cosmetics-media-worker:94df230` — digest
+  `sha256:f7cf2ba3cede5c74e06f9375defcbe4984d4b968eefcd8803011e274d6c1c07f`
+- `registry.fly.io/cosmetics-media-worker:worker` — same manifest digest
+
+Machine update:
+
+```powershell
+fly machine update 8365e4f7904568 --app cosmetics-media-worker \
+  --image registry.fly.io/cosmetics-media-worker:94df230 \
+  --skip-start --yes
+```
+
+Final state (verified): machine `8365e4f7904568` (`quiet-wave-8220`, region `sin`,
+process group `worker`), `state=stopped`, image `94df230` at digest
+`sha256:f7cf2ba3...`, `restart.policy=no`, `auto_destroy=false`, `services=0`.
+The command was never run without `--skip-start`; the Machine was not started by this
+change. (The status history already showed two external start/exit events around
+05:15–05:17Z before the update; no P-IMG command was the source.)
+
+Previous image (rollback):
+
+`registry.fly.io/cosmetics-media-worker:deployment-01M7A8R7HRBJYND071JTF5S1PC`
+(digest `sha256:e6da6bb9f66111553b5a7dd9679abeacfc7cc7c86cd72bf24a4b6cb48b9d1443`)
+
+```powershell
+fly machine update 8365e4f7904568 --app cosmetics-media-worker \
+  --image registry.fly.io/cosmetics-media-worker:deployment-01M7A8R7HRBJYND071JTF5S1PC \
+  --skip-start --yes
+```
