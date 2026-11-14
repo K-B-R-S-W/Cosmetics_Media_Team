@@ -14,7 +14,7 @@ import {
   platformLabel,
   postCategory,
   postDurationLabel,
-  postImages,
+  postImageCandidates,
   postOpenLabel,
   postStatTiles,
   engagementRateLabel,
@@ -30,8 +30,12 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
   const [showAllText, setShowAllText] = useState(false);
 
   const preview = useMemo(() => {
-    if (!post) return { kind: "none", posterUrl: null, imageUrls: [], videoUrls: [] };
-    const images = postImages(post);
+    if (!post) {
+      return { kind: "none", posterUrl: null, imageUrls: [], videoUrls: [], fallbackUrls: [] };
+    }
+    const candidates = postImageCandidates(post);
+    const images = candidates.filter((entry) => !entry.fallback).map((entry) => entry.url);
+    const fallbackUrls = candidates.filter((entry) => entry.fallback).map((entry) => entry.url);
     const kind = isVideoMedia(post.mediaType)
       ? "video"
       : (images.length > 1 ? "carousel" : (images.length === 1 ? "image" : "none"));
@@ -40,6 +44,7 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
       posterUrl: images[0] || null,
       imageUrls: images,
       videoUrls: [],
+      fallbackUrls,
     };
   }, [post]);
 
