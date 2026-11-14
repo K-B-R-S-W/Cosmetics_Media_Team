@@ -193,8 +193,10 @@ def test_get_tokens_safe_fallback(tmp_path, monkeypatch):
     monkeypatch.delenv("APIFY_API_TOKEN_META_ADS_1", raising=False)
     monkeypatch.delenv("APIFY_API_TOKEN_META_ADS_2", raising=False)
     monkeypatch.delenv("APIFY_API_TOKEN_META_ADS", raising=False)
+    # Patch the resolver, not db.client: importing db.client runs load_dotenv(), which
+    # would put the real APIFY_API_TOKEN_META_ADS_1 back after monkeypatch.delenv().
     with patch("competitors.apify_client._env_file", tmp_path / "non_existent.env"), \
-         patch("db.client.get_db", side_effect=Exception("no db")):
+         patch("config.provider_settings._load_saved", return_value={}):
         slot1, slot2 = _get_tokens("meta_ads")
         assert slot1 == ""
         assert slot2 == ""
@@ -290,7 +292,10 @@ def test_ingest_competitor_ads_db():
         records = mock_table.upsert.call_args.args[0]
         assert "id" not in records[0]
         assert "captured_at" not in records[0]
-        assert mock_table.upsert.call_args.kwargs == {"on_conflict": "platform,ad_archive_id"}
+        assert mock_table.upsert.call_args.kwargs == {
+        "on_conflict": "platform,ad_archive_id",
+        "ignore_duplicates": False,
+    }
 
 
 def test_ingest_competitor_ads_skips_synthetic_identity_without_competitor():
@@ -379,7 +384,10 @@ def test_ads_scraped_twice_keep_identity_and_move_last_seen():
     for payload in (first_payload, second_payload):
         assert "id" not in payload[0]
         assert "captured_at" not in payload[0]
-    assert mock_table.upsert.call_args.kwargs == {"on_conflict": "platform,ad_archive_id"}
+    assert mock_table.upsert.call_args.kwargs == {
+        "on_conflict": "platform,ad_archive_id",
+        "ignore_duplicates": False,
+    }
 
 
 def test_clean_date_and_timestamp_never_return_empty_strings():

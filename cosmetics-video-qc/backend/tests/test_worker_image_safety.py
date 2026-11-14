@@ -41,13 +41,16 @@ def test_dockerignore_excludes_env_data_tests_eval_and_caches():
     rules = _rules()
     required = {
         ".env",
-        "data/",
+        # The runtime file data/text_common_words.txt must ship, so the pattern is
+        # data/* plus a negation (last matching pattern wins), not data/.
+        "data/*",
         "tests/",
         "eval/ground_truth/",
         "__pycache__/",
         ".pytest_cache/",
         ".ruff_cache/",
         ".coverage",
+        "!data/text_common_words.txt",
     }
     missing = sorted(item for item in required if item not in rules)
     assert not missing, f".dockerignore is missing: {missing}"
@@ -107,5 +110,6 @@ def test_fly_config_holds_no_secret_values():
 def test_docs_send_secrets_only_through_fly_secrets_set():
     text = DOCS.read_text(encoding="utf-8")
     assert "fly secrets set" in text
-    assert re.search(r"never\s+put\s+secrets?\s+in\s+`?fly\.worker\.toml", text, re.IGNORECASE)
+    assert re.search(r"never\s+put\s+secrets?\s+in\s+`?(?:backend/)?fly\.(?:worker\.)?toml", text, re.IGNORECASE)
     assert "fly deploy --remote-only" in text
+    assert "fly machine update" in text and "--skip-start" in text

@@ -166,6 +166,7 @@ def test_orchestrator_no_music_skips_providers():
     ],
 )
 def test_yamnet_segment_counts_on_golden_audio(filename: str, expected_segments: int):
+    pytest.importorskip("tensorflow_hub", reason="YAMNet needs tensorflow_hub; skip when it is not installed")
     audio = GOLDEN_AUDIO_DIR / filename
     if not audio.exists():
         pytest.skip(f"{filename} is not present")

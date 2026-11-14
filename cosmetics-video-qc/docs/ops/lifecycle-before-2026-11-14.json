@@ -1,0 +1,16 @@
+{
+  "bucket": "cosmetics-lk-media-videos",
+  "captured_at": "2026-11-14T04:37:54.043595+00:00",
+  "source": "get_bucket_lifecycle_configuration",
+  "LifecycleConfiguration": {
+    "Rules": [
+      {
+        "Expiration": {
+          "Days": 14
+        },
+        "ID": "expire-objects-14-days",
+        "Status": "Enabled"
+      }
+    ]
+  }
+}
