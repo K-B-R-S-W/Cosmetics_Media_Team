@@ -312,7 +312,8 @@ To roll back through GitHub:
 
 The script skips the build, discovers the worker Machine, waits for it to be
 stopped, updates only the image, and verifies the same five fields. It never
-starts the Machine.
+starts the Machine and it does not run the worker-label step; the supplied
+`image_tag` remains the source of truth.
 
 ## Manual order for changes that touch the database
 
