@@ -9,6 +9,11 @@
 
 FROM python:3.11-slim-bookworm
 
+# Non-secret build stamp. The worker audit trail falls back to this when the
+# image has no .git directory (which is always true in the Fly image).
+ARG GIT_SHA=""
+ENV GIT_SHA=${GIT_SHA}
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \

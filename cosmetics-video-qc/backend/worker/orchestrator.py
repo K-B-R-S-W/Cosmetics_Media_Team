@@ -5,6 +5,7 @@ Master Spec v1 (§1, §3, §7, §11, §15)
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import threading
@@ -175,7 +176,11 @@ def _is_degrading_warning(warning: dict[str, Any]) -> bool:
 # P3.3 B2 (A8): the per-stage audit trail that is saved with the report
 # --------------------------------------------------------------------------- #
 def _git_short_hash() -> str | None:
-    """Short git hash of the checked-out commit, or None when git is unavailable."""
+    """Short git hash of the checked-out commit, or None when git is unavailable.
+
+    The Fly image has no .git directory, so the Docker build stamps the commit
+    into GIT_SHA and that value is the fallback.
+    """
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -186,10 +191,16 @@ def _git_short_hash() -> str | None:
             check=False,
             creationflags=no_window_creationflags(),
         )
+        short_hash = (result.stdout or "").strip()
+        if short_hash:
+            return short_hash
     except Exception:
-        return None
-    short_hash = (result.stdout or "").strip()
-    return short_hash or None
+        pass
+
+    stamped = os.environ.get("GIT_SHA", "").strip()
+    if stamped:
+        return stamped[:7]
+    return None
 
 
 class _StageAudit:
