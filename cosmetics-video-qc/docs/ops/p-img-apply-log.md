@@ -105,3 +105,38 @@ fly machine update 8365e4f7904568 --app cosmetics-media-worker \
   --image registry.fly.io/cosmetics-media-worker:deployment-01M7A8R7HRBJYND071JTF5S1PC \
   --skip-start --yes
 ```
+
+## 5. Paid post-media backfill (approved 2026-11-18)
+
+Three gap-mode scans were run with `--since-days 400`, each with its own hard cap.
+No worker Machine was started; it remained stopped before and after these commands.
+No secret values are recorded.
+
+```powershell
+python -m db.backfill_post_media --since-days 400 --platform tiktok --budget-usd 0.60 --apply
+python -m db.backfill_post_media --since-days 400 --platform facebook --budget-usd 0.60 --apply
+python -m db.backfill_post_media --since-days 400 --platform instagram --budget-usd 0.10 --apply
+```
+
+| Platform | Estimate | Applied | Added rows | Estimated spend | Still missing |
+|---|---:|---:|---:|---:|---:|
+| TikTok | $0.487 | 6 accounts | 14 | $0.561 | 96 |
+| Facebook | $0.515 | 4 accounts | 66 | $0.504 | 100 |
+| Instagram | $0.010 | 1 account | 10 | $0.058 | 3 |
+
+Total estimated spend: **$1.123**. The loop stopped at each per-command cap before the
+next account (TikTok 6/13, Facebook 4/15, Instagram 1/3).
+
+Post state after the run: **1,787 rows**, 1,558 cached, 132 failed, 97 null status,
+201 without a cache key, 75 without a live thumbnail URL. Before the run: 1,697 rows,
+1,435 cached, 166 failed, 96 null status, 230 without a key, 74 without a live URL.
+
+Remaining read-only estimate: **$0.889** for Facebook 100, Instagram 3, TikTok 96.
+Gap mode scans only the newest 25 posts per account, so some older missing posts remain
+outside that window even after a scan. Instagram logged `Poster download failed after 3
+attempts: ConnectTimeout` for some posters; those rows should be retried by the next
+scan.
+
+Rollback: no rollback is needed. The scan only adds/updates its own posts and cache
+columns; no destructive update was made. Deleting the 90 newly added posts would be a
+separate, destructive decision and is not recommended.
