@@ -77,6 +77,19 @@ def test_configure_bucket_applies_cors_and_lifecycle(monkeypatch):
     rules = client.get_bucket_lifecycle_configuration(Bucket=BUCKET)["Rules"]
     assert rules[0]["Expiration"]["Days"] == 14
     assert rules[0]["Status"] == "Enabled"
+    assert {rule["Filter"]["Prefix"] for rule in rules} == set(storage.EXPIRING_PREFIXES)
+
+
+def test_lifecycle_rules_never_cover_the_preview_prefixes():
+    rules = storage.lifecycle_configuration()["Rules"]
+    expiring = {rule["Filter"]["Prefix"] for rule in rules}
+    assert expiring == set(storage.EXPIRING_PREFIXES)
+    for rule in rules:
+        assert rule["Expiration"]["Days"] == 14
+        assert rule["Status"] == "Enabled"
+        assert rule["Filter"]["Prefix"].endswith("/")
+        for preview in ("competitor-posts/previews", "competitor-ads/previews"):
+            assert not preview.startswith(rule["Filter"]["Prefix"])
 
 
 @mock_aws

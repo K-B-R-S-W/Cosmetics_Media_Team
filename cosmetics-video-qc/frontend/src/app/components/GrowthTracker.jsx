@@ -5,6 +5,7 @@ import { ArrowUpRight, Clock, RefreshCw } from "lucide-react";
 
 import { formatCompact } from "@/lib/leaderboard";
 import { formatDelta, formatGrowthCount } from "@/lib/postGrowth";
+import { postImageCandidates } from "@/lib/postMedia";
 import { sharedGrowthMax } from "@/lib/sparklineScale";
 import Sparkline from "./Sparkline";
 import GrowthDialog from "./GrowthDialog";
@@ -30,6 +31,47 @@ function perDay(mover) {
   const days = (new Date(mover.toAt).getTime() - new Date(mover.fromAt).getTime()) / (24 * 3600 * 1000);
   if (!Number.isFinite(days) || days <= 0) return "--";
   return `${formatCompact(mover.absolute / days)}/day`;
+}
+
+/**
+ * P-IMG: the small row poster. The presigned cached copy is tried first, then the live
+ * platform URL, then the existing platform chip. A dead CDN link never leaves a broken
+ * image box (and never an empty slot) in the Post Growth list.
+ */
+function GrowthThumbnail({ mover }) {
+  const [failed, setFailed] = useState([]);
+  const cached = mover.cachedThumbnailUrl || null;
+  const live = mover.liveThumbnailUrl || mover.thumbnailUrl || null;
+  const candidates = postImageCandidates(
+    { previewCacheUrl: cached, thumbnailUrl: live },
+    { thumbnailOnly: true },
+  );
+  const current = candidates.find((entry) => !failed.includes(entry.url)) || null;
+  if (current) {
+    return (
+      <img
+        src={current.url}
+        alt=""
+        width={30}
+        height={38}
+        data-testid="growth-thumb"
+        data-media-source={current.source}
+        onError={() => setFailed((previous) => (
+          previous.includes(current.url) ? previous : [...previous, current.url]
+        ))}
+        style={{ width: "30px", height: "38px", objectFit: "cover", borderRadius: "6px", border: "1px solid var(--border-subtle)" }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="growth-media-placeholder"
+      style={{ width: "30px", height: "38px", borderRadius: "6px", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.25)", display: "grid", placeItems: "center", fontSize: "9px", fontWeight: "800", color: "#a5f3fc" }}
+    >
+      {String(mover.platform || "?").slice(0, 2).toUpperCase()}
+    </span>
+  );
 }
 
 export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
@@ -197,23 +239,8 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
                 background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
               }}
             >
-              {/* Small thumbnail: the cached poster, else a platform chip (never an empty box). */}
-              {mover.thumbnailUrl ? (
-                <img
-                  src={mover.thumbnailUrl}
-                  alt=""
-                  width={30}
-                  height={38}
-                  style={{ width: "30px", height: "38px", objectFit: "cover", borderRadius: "6px", border: "1px solid var(--border-subtle)" }}
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  style={{ width: "30px", height: "38px", borderRadius: "6px", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.25)", display: "grid", placeItems: "center", fontSize: "9px", fontWeight: "800", color: "#a5f3fc" }}
-                >
-                  {String(mover.platform || "?").slice(0, 2).toUpperCase()}
-                </span>
-              )}
+              {/* Small thumbnail: the cached poster, else the live URL, else a platform chip. */}
+              <GrowthThumbnail mover={mover} />
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: "11px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{mover.competitor || "Unknown"} <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>· {mover.platform}</span></p>
                 <p style={{ fontSize: "10px", color: "var(--text-secondary)" }}>

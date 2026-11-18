@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Film, ImageOff, Play } from "lucide-react";
 
 /**
@@ -18,13 +18,24 @@ import { Film, ImageOff, Play } from "lucide-react";
  */
 export default function AdMediaTile({ ad, onOpen, height = 180 }) {
   const preview = ad.preview || { kind: "none", posterUrl: null, imageUrls: [], videoUrls: [] };
-  const [failed, setFailed] = useState(false);
+  const [failedUrls, setFailedUrls] = useState([]);
   // P25: keep the whole creative visible; clamp its natural ratio to 4:5..16:9.
   const [ratio, setRatio] = useState("16 / 10");
-  const showImage = Boolean(preview.posterUrl) && !failed && preview.kind !== "none";
+  useEffect(() => {
+    setFailedUrls([]);
+    setRatio("16 / 10");
+  }, [ad?.id]);
+  // P-IMG: the cached poster, then every live image, then the designed placeholder.
+  const candidates = [...new Set([preview.posterUrl, ...(preview.imageUrls || [])])]
+    .filter((url) => typeof url === "string" && (url.startsWith("http") || url.startsWith("/")));
+  const poster = preview.kind === "none"
+    ? null
+    : (candidates.find((url) => !failedUrls.includes(url)) || null);
+  const showImage = Boolean(poster);
   const isVideo = preview.kind === "video" || (preview.videoUrls || []).length > 0;
+  const failed = candidates.length > 0 && !poster;
 
-  const label = preview.posterUrl
+  const label = poster
     ? `Open the details of this ${isVideo ? "video" : "image"} ad`
     : "Open the details of this ad";
 
@@ -61,9 +72,12 @@ export default function AdMediaTile({ ad, onOpen, height = 180 }) {
     >
       {showImage ? (
         <img
-          src={preview.posterUrl}
+          src={poster}
           alt={isVideo ? "Video preview" : "Ad creative"}
-          onError={() => setFailed(true)}
+          data-testid="ad-media-image"
+          onError={() => setFailedUrls((previous) => (
+            previous.includes(poster) ? previous : [...previous, poster]
+          ))}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;
             if (!naturalWidth || !naturalHeight) return;

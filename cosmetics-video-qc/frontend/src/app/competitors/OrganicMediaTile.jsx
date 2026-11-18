@@ -23,6 +23,8 @@ import {
  */
 export default function OrganicMediaTile({ post, onOpen }) {
   const candidates = postImageCandidates(post);
+  const primaries = candidates.filter((entry) => !entry.fallback);
+  const fallbacks = candidates.filter((entry) => entry.fallback);
   const isVideo = isVideoMedia(post.mediaType);
   const [index, setIndex] = useState(0);
   // The candidate list position per image slot, so a broken cache URL falls through.
@@ -30,9 +32,11 @@ export default function OrganicMediaTile({ post, onOpen }) {
   const [touchStart, setTouchStart] = useState(null);
   const swipeRef = useRef(false);
   // A photo carousel has one candidate list; a reel lists cache first, live second, so a
-  // failed cache URL still shows the live thumbnail.
-  const isCarousel = !isVideo && candidates.length > 1;
-  const slots = isVideo ? [candidates] : candidates.map((entry) => [entry]);
+  // failed cache URL still shows the live thumbnail. A dead cached FIRST photo also
+  // falls back to the live CDN copy without becoming a second carousel slide.
+  const slots = isVideo
+    ? [candidates]
+    : primaries.map((entry, slotIndex) => (slotIndex === 0 ? [entry, ...fallbacks] : [entry]));
   const usable = [];
   const usableSources = [];
   for (const slot of slots) {

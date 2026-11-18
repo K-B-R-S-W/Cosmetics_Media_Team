@@ -61,15 +61,22 @@ export async function GET(request) {
       const key = String(row.post_id);
       const post = row.competitor_posts || {};
       if (!byPost.has(key)) {
+        // P-IMG: the presigned cached copy is the durable one; a Meta/TikTok CDN URL
+        // carries an expiry (the ``oe=`` parameter) and must only be the fallback.
+        const liveThumbnailUrl = (post.thumbnail_url && /^https?:/i.test(post.thumbnail_url))
+          ? post.thumbnail_url
+          : null;
+        const cachedThumbnailUrl = await thumbnailFor(post.preview_cache_key);
         byPost.set(key, {
           postId: key,
           competitor: row.competitor_name,
           platform: row.platform,
           postUrl: post.post_url || null,
           caption: post.caption || null,
-          thumbnailUrl: (post.thumbnail_url && /^https?:/i.test(post.thumbnail_url))
-            ? post.thumbnail_url
-            : await thumbnailFor(post.preview_cache_key),
+          // Kept for existing clients: the best URL, cached first.
+          thumbnailUrl: cachedThumbnailUrl || liveThumbnailUrl,
+          cachedThumbnailUrl,
+          liveThumbnailUrl,
           snapshots: [],
         });
       }

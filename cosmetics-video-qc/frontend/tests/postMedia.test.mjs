@@ -11,6 +11,7 @@ import {
   platformLabel,
   postCategory,
   postDurationLabel,
+  postImageCandidates,
   postImages,
   postOpenLabel,
   postStatTiles,
@@ -63,6 +64,31 @@ test("P7 post images are ordered, deduped and cached first", () => {
 
   assert.deepEqual(postImages({ mediaType: "photo", thumbnailUrl: "https://cdn/one.jpg" }), ["https://cdn/one.jpg"]);
   assert.deepEqual(postImages({}), []);
+});
+
+test("P-IMG cache and live are ordered, with the live copy marked as a rescue path", () => {
+  const photo = {
+    mediaType: "photo",
+    previewCacheUrl: "https://storage/cached.jpg",
+    thumbnailUrl: "https://cdn/live.jpg",
+    mediaUrls: [],
+  };
+  assert.deepEqual(postImageCandidates(photo), [
+    { url: "https://storage/cached.jpg", source: "cache" },
+    { url: "https://cdn/live.jpg", source: "live", fallback: true },
+  ]);
+  // The rescue path never becomes a second carousel photo.
+  assert.deepEqual(postImages(photo), ["https://storage/cached.jpg"]);
+
+  assert.deepEqual(postImageCandidates(photo, { thumbnailOnly: true }), [
+    { url: "https://storage/cached.jpg", source: "cache" },
+    { url: "https://cdn/live.jpg", source: "live", fallback: true },
+  ]);
+  // No cache key: the live URL is the primary, not a fallback.
+  assert.deepEqual(
+    postImageCandidates({ thumbnailUrl: "https://cdn/live.jpg" }, { thumbnailOnly: true }),
+    [{ url: "https://cdn/live.jpg", source: "live" }],
+  );
 });
 
 test("P7 stat tiles show known values, including a real zero", () => {

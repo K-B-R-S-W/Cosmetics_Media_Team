@@ -261,6 +261,9 @@ export function topMovers(posts = [], { metric = "likes", windowDays = 7 } = {})
         competitor: post.competitor ?? post.competitor_name ?? null,
         platform: post.platform ?? null,
         thumbnailUrl: post.thumbnailUrl ?? null,
+        // P-IMG: the client needs both URLs to fall back cache -> live.
+        cachedThumbnailUrl: post.cachedThumbnailUrl ?? null,
+        liveThumbnailUrl: post.liveThumbnailUrl ?? null,
         postUrl: post.postUrl ?? null,
         metric,
         from,

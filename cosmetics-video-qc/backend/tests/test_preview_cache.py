@@ -66,6 +66,35 @@ def test_the_resized_image_on_the_item_is_used_last():
     assert preview_image_url(ad) == IMAGE
 
 
+def test_a_meta_item_nested_one_level_down_is_read():
+    # 163 legacy Meta rows stored the normalized row in raw_json and the provider item
+    # in raw_json.raw_json; the snapshot image there was previously invisible.
+    ad = _ad(raw_json={"raw_json": {"snapshot": {"images": [{"originalImageUrl": IMAGE}]}}})
+    assert preview_image_url(ad) == IMAGE
+    assert preview_image_url(_ad(raw_json={"raw_json": {"snapshot": {"cards": [{"resizedImageUrl": IMAGE}]}}})) == IMAGE
+
+
+def test_a_spark_thumbnail_url_is_a_poster():
+    ad = _ad(raw_json={"aweme_id": "7703", "thumbnail_url": IMAGE}, creative_urls=[])
+    assert preview_image_url(ad) == IMAGE
+
+
+def test_google_image_url_and_media_urls_are_read():
+    ad = _ad(raw_json={"imageUrl": IMAGE}, creative_urls=[])
+    assert preview_image_url(ad) == IMAGE
+    ad = _ad(raw_json={"mediaUrls": [MP4, IMAGE]}, creative_urls=[])
+    assert preview_image_url(ad) == IMAGE
+
+
+def test_meta_extra_images_and_videos_are_read():
+    assert preview_image_url(_ad(
+        raw_json={"snapshot": {"extraImages": [{"originalImageUrl": IMAGE}]}},
+    )) == IMAGE
+    assert preview_image_url(_ad(
+        raw_json={"snapshot": {"extraVideos": [{"thumbnail_url": POSTER}]}},
+    )) == POSTER
+
+
 def test_a_successful_cache_stores_the_bytes_under_a_stable_key():
     ad = _ad(raw_json={"snapshot": {"videos": [{"videoPreviewImageUrl": POSTER}]}})
     recorder = _Recorder(store_result={"preview_cache_key": "competitor-ads/previews/x.jpg"})

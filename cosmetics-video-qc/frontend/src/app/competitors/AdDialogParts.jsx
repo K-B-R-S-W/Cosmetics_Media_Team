@@ -151,13 +151,18 @@ export function Hero({
   preview, videoUrl, adLibraryUrl, onImageIndex, imageIndex,
   videoMode = false, fallbackText, fallbackUrl, fallbackLinkLabel, durationLabel,
   failureText, videoUnavailableText = "Video ad - preview unavailable",
+  fallbackUrls = [],
 }) {
   const [failedUrls, setFailedUrls] = useState([]);
   const [videoFailed, setVideoFailed] = useState(false);
   const allImages = preview.imageUrls || [];
   const images = allImages.filter((url) => !failedUrls.includes(url));
+  const fallbackImages = (fallbackUrls || [])
+    .filter((url) => !failedUrls.includes(url) && !images.includes(url));
   const posterCandidate = images[imageIndex] || preview.posterUrl || null;
-  const poster = posterCandidate && !failedUrls.includes(posterCandidate) ? posterCandidate : null;
+  const poster = (posterCandidate && !failedUrls.includes(posterCandidate) ? posterCandidate : null)
+    || fallbackImages[0]
+    || null;
   const isVideo = preview.kind === "video" || (preview.videoUrls || []).length > 0;
   const fallbackLink = fallbackUrl || adLibraryUrl;
   const failedMessage = failureText || fallbackText || "Preview expired - open in Ad Library";

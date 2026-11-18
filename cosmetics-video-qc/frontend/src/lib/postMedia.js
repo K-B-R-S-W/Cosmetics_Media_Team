@@ -78,7 +78,9 @@ function httpImages(values) {
 
 /** The ordered media images for the tile/popup; the cached first image wins. */
 export function postImages(post = {}) {
-  return postImageCandidates(post).map((entry) => entry.url);
+  return postImageCandidates(post)
+    .filter((entry) => !entry.fallback)
+    .map((entry) => entry.url);
 }
 
 /**
@@ -92,16 +94,22 @@ export function postImages(post = {}) {
  * the live URL, and only when BOTH fail does the tile show the designed placeholder —
  * never an empty box.
  */
-export function postImageCandidates(post = {}) {
+export function postImageCandidates(post = {}, { thumbnailOnly = false } = {}) {
   const mediaType = String(post.mediaType || "").toLowerCase();
   const cached = String(post.previewCacheUrl || "").trim();
   const live = String(post.thumbnailUrl || "").trim();
   const candidates = [];
-  const push = (url, source) => {
+  const push = (url, source, { fallback = false } = {}) => {
     if (!isImageUrl(url)) return;
     if (candidates.some((entry) => entry.url === url)) return;
-    candidates.push({ url, source });
+    candidates.push(fallback ? { url, source, fallback: true } : { url, source });
   };
+  if (thumbnailOnly) {
+    push(cached, "cache");
+    // The live CDN copy is the rescue path when the cached object is gone.
+    push(live, "live", { fallback: candidates.length > 0 });
+    return candidates;
+  }
   if (isVideoMedia(mediaType)) {
     push(cached, "cache");
     push(live, "live");
@@ -112,10 +120,14 @@ export function postImageCandidates(post = {}) {
     // The cache replaces the FIRST carousel image (it is that same image), not the order.
     const ordered = isImageUrl(cached) ? [cached, ...stored.slice(1)] : stored;
     for (const url of ordered) push(url, url === cached ? "cache" : "media");
+    // A dead cache object must not hide the live first image.
+    if (isImageUrl(live) && live !== candidates[0]?.url) {
+      push(live, "live", { fallback: true });
+    }
     return candidates;
   }
-  if (isImageUrl(cached)) return [{ url: cached, source: "cache" }];
-  push(live, "live");
+  push(cached, "cache");
+  push(live, "live", { fallback: candidates.length > 0 });
   return candidates;
 }
 

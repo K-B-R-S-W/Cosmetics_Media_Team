@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
 
 import { formatAdDate, googleDaysShown, googleSourceLabel } from "@/lib/adDetails";
@@ -21,7 +22,17 @@ export default function GoogleTextAdTile({ ad, onOpen }) {
   }
   const raw = (ad.google && ad.google.raw) || {};
   const transparencyUrl = raw.adUrl || ad.adDetailUrl || null;
-  const poster = ad?.preview?.posterUrl || (Array.isArray(ad.imageUrls) ? ad.imageUrls[0] : null);
+  const [failedUrls, setFailedUrls] = useState([]);
+  const posterCandidates = [
+    ad?.preview?.posterUrl,
+    ...(Array.isArray(ad?.preview?.imageUrls) ? ad.preview.imageUrls : []),
+    ...(Array.isArray(ad.imageUrls) ? ad.imageUrls : []),
+  ].filter((url, index, all) => (
+    typeof url === "string"
+    && (url.startsWith("http") || url.startsWith("/"))
+    && all.indexOf(url) === index
+  ));
+  const poster = posterCandidates.find((url) => !failedUrls.includes(url)) || null;
   const days = googleDaysShown(ad);
   const facts = [
     ["First shown", formatAdDate(ad.firstShown)],
@@ -67,6 +78,9 @@ export default function GoogleTextAdTile({ ad, onOpen }) {
           alt=""
           loading="lazy"
           data-testid="google-ad-image"
+          onError={() => setFailedUrls((previous) => (
+            previous.includes(poster) ? previous : [...previous, poster]
+          ))}
           style={{
             width: "100%", height: "132px", objectFit: "cover", borderRadius: "8px",
             border: "1px solid var(--border-subtle)", marginBottom: "4px",

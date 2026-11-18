@@ -48,7 +48,7 @@ so a broken cache is caught before the first paid job.
 
 ## Secrets and environment (names only)
 
-Never put secrets in `fly.worker.toml`. Set them only with `fly secrets set`
+Never put secrets in `backend/fly.toml` or the `fly.worker.toml` template. Set them only with `fly secrets set`
 on the Fly app; the values are injected into the Machine at start and are not
 visible in this repository or in the image. There is no `ARG`/`ENV` for a
 credential in `backend/Dockerfile.worker`, and `backend/tests/test_worker_image_safety.py`
@@ -186,7 +186,7 @@ POST_REFRESH_ACTOR_TIKTOK
 ```
 
 `WORKER_IDLE_EXIT_SEC`, `TFHUB_CACHE_DIR`, `WORKER_DATA_DIR`, `FRAMES_DIR` and
-the Python settings are non-secret and are already in `fly.worker.toml`.
+the Python settings are non-secret and are already in `backend/fly.toml`.
 
 Example shape (names only; substitute values from the existing backend `.env`):
 
@@ -199,7 +199,7 @@ fly secrets set --app <fly-app> \
 ```
 
 Do this while the worker Machine is stopped. Never echo a secret in a log,
-shell history or CI output, and never add one to `fly.worker.toml`.
+shell history or CI output, and never add one to either config file.
 
 ## Build and push
 
@@ -214,17 +214,23 @@ From `backend/`:
 
 ```bash
 fly deploy --remote-only --build-only --push --image-label worker \
-  --config ../fly.worker.toml
+  --config fly.toml
 ```
 
 `--remote-only` is the default and builds on a Fly builder; `--build-only`
 stops before deploying; `--push` pushes the image; `--image-label worker` tags it
-`registry.fly.io/<fly-app>:worker`. Verified against the current
+`registry.fly.io/cosmetics-media-worker:worker`. Verified against the current
 [`fly deploy` reference](https://fly.io/docs/flyctl/deploy/) (global
 `--remote-only`, `--build-only`, `--push`, `--image-label`). `[build] dockerfile`
-and `[build] ignorefile` in `fly.worker.toml` are relative to the build directory;
+and `[build] ignorefile` in `backend/fly.toml` are relative to the build directory;
 the Fly configuration reference notes that `fly deploy <directory>` sets the
 context root ([App configuration](https://fly.io/docs/reference/configuration/)).
+
+The live app config is `backend/fly.toml` (`app = "cosmetics-media-worker"`,
+`primary_region = "sin"`, `restart.policy = "never"`). The root
+`fly.worker.toml` is a reusable template with `<fly-app>` / `<region>`
+placeholders and `restart.policy = "no"`; it is not used by the command above.
+Do not merge or silently edit either file without a separate deployment review.
 
 ### Manual build/push (optional, needs a real Docker CLI)
 
@@ -286,7 +292,36 @@ Expected: `state=stopped`, `restart.policy=no`, `auto_destroy=false`, no
 services. The create command may boot the Machine once; stopping it is the
 supported on-demand state.
 
-`kill_signal` and `kill_timeout` are deliberate in `fly.worker.toml`:
+## Update an existing Machine (never start it)
+
+Record the current image first, then update while stopped. `--skip-start` is
+required: without it `fly machine update` can start the Machine and spend trial
+minutes. The flag is documented in the current
+[`fly machine update` reference](https://docs.fly.io/flyctl/cmd/fly_machine_update)
+under "Updates machine without starting it."
+
+```bash
+fly machine status <machine-id> --app cosmetics-media-worker
+fly machine update <machine-id> \
+  --app cosmetics-media-worker \
+  --image registry.fly.io/cosmetics-media-worker:<short-sha> \
+  --skip-start
+fly machine status <machine-id> --app cosmetics-media-worker
+```
+
+Rollback uses the exact previous image reference recorded from the first status:
+
+```bash
+fly machine update <machine-id> \
+  --app cosmetics-media-worker \
+  --image <previous-image-reference> \
+  --skip-start
+```
+
+Expected after either update: new image, `state=stopped`,
+`restart.policy=no/never`, `auto_destroy=false`, no services.
+
+`kill_signal` and `kill_timeout` are deliberate in `backend/fly.toml`:
 `SIGTERM` is handled by `runner.py` (`_handle_shutdown` sets `running=false`,
 then the loop stops the heartbeat and exits), and `60s` is long enough to leave
 the current poll without waiting for a whole job. If Fly kills the process
@@ -343,7 +378,7 @@ values so the running deployment picks them up.
 
 ## Recommended first VM size
 
-Start at `shared-cpu-2x` with **4 GB** (`[[vm]]` in `fly.worker.toml`).
+Start at `shared-cpu-2x` with **4 GB** (`[[vm]]` in `backend/fly.toml`).
 
 Reason: TensorFlow CPU import alone is typically several hundred MB; YAMNet,
 librosa/scipy audio arrays, OpenCV frame extraction and the ffmpeg child process

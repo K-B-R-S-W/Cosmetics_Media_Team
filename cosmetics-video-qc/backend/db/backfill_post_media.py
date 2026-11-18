@@ -85,7 +85,12 @@ def missing_posts(since_days: int = DEFAULT_SINCE_DAYS, platform: str | None = N
 
     by_platform = defaultdict(lambda: {"missing": 0, "no_thumbnail": 0, "no_caption": 0, "outside_window": 0, "undated": 0, "targets": set()})
     for row in rows:
-        needs_thumb = not row.get("thumbnail_url") and not row.get("preview_cache_key")
+        needs_thumb = (
+            (not row.get("thumbnail_url") and not row.get("preview_cache_key"))
+            # P-IMG: a failed cache download can only be repaired by a scan that sees the
+            # post again, even when the row still carries an old live URL.
+            or row.get("thumbnail_cache_status") == "failed"
+        )
         needs_caption = not (row.get("caption") or "").strip()
         if not needs_thumb and not needs_caption:
             continue

@@ -150,9 +150,123 @@ def test_lifecycle_check_never_raises():
     assert "denied" in status["message"]
 
 
+def test_the_new_scoped_rules_leave_both_preview_prefixes_out():
+    from storage import s3 as storage
+
+    with patch("storage.s3.is_configured", return_value=True), \
+         patch("storage.s3.get_client") as client, \
+         patch("storage.s3.bucket_name", return_value="b"):
+        client.return_value.get_bucket_lifecycle_configuration.return_value = \
+            storage.lifecycle_configuration()
+        status = preview_cache.lifecycle_status()
+    assert status["exposed"] is False
+    assert [rule["id"] for rule in status["rules"]] == [
+        f"expire-{prefix.strip('/').replace('/', '-')}-14-days"
+        for prefix in storage.EXPIRING_PREFIXES
+    ]
+    assert all(rule["covers_previews"] == [] for rule in status["rules"])
+
+
+# ------------------------------------------------- P-IMG download robustness ---
+
+def _noise_png(size=1200):
+    import io
+    import os
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.frombytes("RGB", (size, size), os.urandom(size * size * 3)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _static_client(status=200, content_type="image/png", payload=b"", calls=None):
+    class _Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def get(self, _url):
+            if calls is not None:
+                calls["n"] += 1
+            return type("R", (), {
+                "status_code": status,
+                "headers": {"content-type": content_type},
+                "content": payload,
+            })()
+
+    return _Client()
+
+
+def test_an_oversized_image_is_downscaled_instead_of_dropped():
+    import io
+
+    from PIL import Image
+
+    original = _noise_png()
+    assert len(original) > preview_cache.MAX_PREVIEW_BYTES
+    with patch("httpx.Client", return_value=_static_client(payload=original)):
+        result = preview_cache.download_image("https://x/poster.png?token=SECRET")
+    assert result is not None
+    payload, content_type = result
+    assert content_type == "image/jpeg"
+    assert 0 < len(payload) <= preview_cache.MAX_PREVIEW_BYTES
+    with Image.open(io.BytesIO(payload)) as image:
+        assert max(image.size) <= preview_cache.MAX_PREVIEW_LONG_SIDE
+
+
+def test_a_failed_download_logs_status_class_and_type_but_never_the_url(caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="competitors.preview_cache")
+    with patch("httpx.Client", return_value=_static_client(status=404, content_type="image/png")):
+        assert preview_cache.download_image("https://scontent.xx.fbcdn.net/p.jpg?token=SECRET") is None
+    text = caplog.text
+    assert "status=404 (4xx)" in text
+    assert "image/png" in text
+    assert "SECRET" not in text
+    assert "scontent" not in text
+
+
+def test_a_non_image_response_logs_its_content_type(caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="competitors.preview_cache")
+    with patch("httpx.Client", return_value=_static_client(content_type="text/html", payload=b"<html>")):
+        assert preview_cache.download_image("https://x/cover.jpg") is None
+    assert "text/html" in caplog.text
+
+
+def test_a_post_thumbnail_download_uses_a_browser_user_agent():
+    seen = {}
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            seen.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def get(self, _url):
+            return type("R", (), {
+                "status_code": 200,
+                "headers": {"content-type": "image/jpeg"},
+                "content": b"jpeg",
+            })()
+
+    with patch("httpx.Client", _Client):
+        assert preview_cache.download_image("https://x/thumb.jpg") == (b"jpeg", "image/jpeg")
+    assert "Mozilla/5.0" in (seen.get("headers") or {}).get("User-Agent", "")
+
+
 # ---------------------------------------------------------------- gap mode (3b) ---
 
-def _post_row(platform="tiktok", days_ago=1, thumbnail="https://x/t.jpg", caption="hi"):
+def _post_row(platform="tiktok", days_ago=1, thumbnail="https://x/t.jpg", caption="hi", status=None):
     stamp = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
     return {
         "id": f"{platform}-{days_ago}",
@@ -165,7 +279,7 @@ def _post_row(platform="tiktok", days_ago=1, thumbnail="https://x/t.jpg", captio
         "caption": caption,
         "posted_at": stamp,
         "post_date": stamp[:10],
-        "thumbnail_cache_status": None,
+        "thumbnail_cache_status": status,
     }
 
 
@@ -211,6 +325,14 @@ def test_gap_mode_counts_missing_thumbnails_inside_the_window():
     assert gaps["tiktok"]["no_thumbnail"] == 1
     assert gaps["tiktok"]["no_caption"] == 1
     assert gaps["tiktok"]["outside_window"] == 1
+
+
+def test_gap_mode_retries_a_failed_cache_even_when_the_live_url_is_present():
+    rows = [_post_row(thumbnail="https://x/old.jpg", caption="ok", status="failed")]
+    with patch("db.client.get_db", return_value=_RowsDb(rows)):
+        gaps = backfill.missing_posts(120, "all")
+    assert gaps["tiktok"]["missing"] == 1
+    assert gaps["tiktok"]["no_thumbnail"] == 1
 
 
 def test_gap_estimate_is_per_platform_and_never_exceeds_the_scan_window():

@@ -100,8 +100,43 @@ def test_apply_merges_the_key_into_metrics_without_touching_the_id():
     assert db.eq == [("id", "ad-1")]
 
 
+def test_a_deleted_cache_object_is_repaired_again():
+    db = FakeDb([ROW_ALREADY_CACHED])
+    result = backfill.backfill(
+        db, apply=True,
+        object_exists=lambda key: False,
+        cache=lambda row: {
+            "preview_cache_key": "competitor-ads/previews/2002-new.jpg",
+            "preview_cache_url": "https://x",
+        },
+    )
+    assert result["candidates"] == 1
+    assert result["cached"] == 1
+    assert db.updated[0]["metrics"]["preview_cache_key"].endswith("2002-new.jpg")
+
+
+def test_an_existing_cache_object_is_left_alone():
+    db = FakeDb([ROW_ALREADY_CACHED])
+    result = backfill.backfill(
+        db, apply=False,
+        object_exists=lambda key: True,
+        cache=lambda row: {"preview_cache_key": "should-not-run"},
+    )
+    assert result["candidates"] == 0
+    assert result["already_present"] == 1
+
+
 def test_a_failed_cache_is_counted_and_not_written():
     db = FakeDb([ROW_WITH_POSTER])
     result = backfill.backfill(db, apply=True, cache=lambda row: {})
     assert result["failed"] == 1
     assert db.updated == []
+
+
+def test_main_keeps_signed_cdn_urls_out_of_httpx_logs(monkeypatch):
+    import logging
+
+    monkeypatch.setattr(backfill, "get_db", lambda: FakeDb([]))
+    assert backfill.main(["--limit", "1"]) == 0
+    assert logging.getLogger("httpx").level >= logging.WARNING
+    assert logging.getLogger("httpcore").level >= logging.WARNING
