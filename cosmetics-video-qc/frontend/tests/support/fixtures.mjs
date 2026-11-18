@@ -5,6 +5,8 @@
  * config, reports) so a render test exercises the same fields the browser sees.
  */
 
+import { scheduleStatus } from "../../src/lib/competitorSchedule.js";
+
 export const PROFILE_ESTIMATE = {
   accounts: 60,
   totalUsd: 0.3961,
@@ -26,7 +28,15 @@ export const POSTS_RESPONSE = {
   profileEstimate: PROFILE_ESTIMATE,
   platformCounts: { instagram: 2, tiktok: 1, youtube: 1, facebook: 1 },
   platformRows: { instagram: 16, tiktok: 16, youtube: 0, facebook: 15 },
-  schedule: { weekday: "sunday", hour: 3, text: "Scheduled weekly: Sundays 03:00" },
+  schedule: scheduleStatus({
+    enabled: true,
+    weekday: 0,
+    scan_organic: true,
+    scan_ads: false,
+    scan_profiles: false,
+    days: 7,
+    last_enqueued_at: "2026-11-05T14:19:12Z",
+  }),
   scan: {
     runId: "scan-1",
     status: "completed",

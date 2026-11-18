@@ -6,7 +6,7 @@
  * Intelligence tab. Any thrown error fails the test, and so does a console.error that
  * mentions an undefined value (assertNoUndefinedErrors).
  */
-import test, { after, beforeEach } from "node:test";
+import test, { after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import {
@@ -163,11 +163,22 @@ test("P6: the organic cards never print -1, raw ISO or run-together hashtags", a
 });
 
 test("P6: the schedule and last sync are the real values, in Sri Lanka time", async () => {
-  mountPage();
-  await waitFor(() => assert.ok(screen.getByText(/Scheduled weekly: Sundays 03:00/i)));
-  assert.match(document.body.textContent, /5 Nov 2026, 19:49 \(Sri Lanka time\)/);
-  assert.doesNotMatch(document.body.textContent, /Nightly/i);
-  assertNoUndefinedErrors();
+  // The fixture's last sync is 5 Nov 2026. Freeze the clock to the next day so
+  // the 8-day stale-sync banner does not (correctly) hide the schedule text as
+  // the calendar advances.
+  mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-11-06T00:00:00Z").getTime(),
+  });
+  try {
+    mountPage();
+    await waitFor(() => assert.ok(screen.getByText(/Next scan: Sunday, early morning \(Sri Lanka time\)/i)));
+    assert.match(document.body.textContent, /5 Nov 2026, 19:49 \(Sri Lanka time\)/);
+    assert.doesNotMatch(document.body.textContent, /Nightly/i);
+    assertNoUndefinedErrors();
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("P6: an empty YouTube tab explains that no channel is configured", async () => {
