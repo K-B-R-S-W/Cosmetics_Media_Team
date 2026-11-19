@@ -3,7 +3,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from config.competitor_check import CHECK_RUN_KIND, POST_REFRESH_KIND
 from worker.runner import WorkerService
+
+ALLOWED_KINDS = {CHECK_RUN_KIND, POST_REFRESH_KIND}
 
 
 class Query:
@@ -31,6 +34,8 @@ class Query:
         return self
 
     def update(self, payload):
+        if "kind" in payload and payload["kind"] not in ALLOWED_KINDS:
+            raise ValueError("competitor_check_runs_kind_check")
         self.op, self.payload = "update", payload
         return self
 
@@ -57,7 +62,7 @@ class Db:
 
 def _service():
     service = WorkerService.__new__(WorkerService)
-    service.runtime_config = SimpleNamespace(competitor_check_hard_timeout_sec=1800)
+    service.runtime_config = SimpleNamespace(competitor_check_hard_timeout_sec=3600)
     service.active_work = None
     service.running = True
     service.heartbeat_monitor = MagicMock()
@@ -71,8 +76,8 @@ def test_runner_processes_a_queued_check_once_and_skips_post_refresh(monkeypatch
 
     service = _service()
     rows = [
-        {"id": "refresh-1", "status": "queued", "kind": "post_refresh", "started_at": "1"},
-        {"id": "check-1", "status": "queued", "kind": "competitor_check", "started_at": "2"},
+        {"id": "refresh-1", "status": "queued", "kind": POST_REFRESH_KIND, "started_at": "1"},
+        {"id": "check-1", "status": "queued", "kind": CHECK_RUN_KIND, "started_at": "2"},
     ]
     db = Db({"competitor_check_runs": rows})
     calls = []
@@ -88,19 +93,19 @@ def test_runner_processes_a_queued_check_once_and_skips_post_refresh(monkeypatch
     assert service._process_pending_check_runs(db) is False
     assert calls == [("check-1", True, {"kind": "competitor_check", "id": "check-1",
                                         "started_at": calls[0][2]["started_at"],
-                                        "hard_timeout_sec": 1800})]
+                                        "hard_timeout_sec": 3600})]
     assert service.active_work is None
 
 
 def test_idle_exit_keeps_the_worker_alive_for_queued_and_running_checks():
     service = _service()
     queued = Db({"analysis_jobs": [], "scraper_runs": [],
-                 "competitor_check_runs": [{"id": "c1", "status": "queued", "kind": "competitor_check"}]})
+                 "competitor_check_runs": [{"id": "c1", "status": "queued", "kind": CHECK_RUN_KIND}]})
     running = Db({"analysis_jobs": [], "scraper_runs": [],
-                  "competitor_check_runs": [{"id": "c2", "status": "running", "kind": "competitor_check"}]})
+                  "competitor_check_runs": [{"id": "c2", "status": "running", "kind": CHECK_RUN_KIND}]})
     post_refresh_only = Db({"analysis_jobs": [], "scraper_runs": [],
                             "competitor_check_runs": [{"id": "r1", "status": "queued",
-                                                       "kind": "post_refresh"}]})
+                                                       "kind": POST_REFRESH_KIND}]})
     assert service._queues_have_work(queued) is True
     assert service._queues_have_work(running) is True
     assert service._queues_have_work(post_refresh_only) is False

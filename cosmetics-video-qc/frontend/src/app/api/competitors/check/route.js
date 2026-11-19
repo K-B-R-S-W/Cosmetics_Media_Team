@@ -7,6 +7,7 @@ import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import {
   CHECK_COOLDOWN_MINUTES,
+  CHECK_RUN_KIND,
   MAX_ITEMS_BEFORE_CONFIRMATION,
   checkRunBlocksCooldown,
 } from "@/lib/competitorCheck";
@@ -114,7 +115,7 @@ export async function POST(request) {
     const { error: insertError } = await supabase.from("competitor_check_runs").insert({
       id: runId,
       status: "queued",
-      kind: "competitor_check",
+      kind: CHECK_RUN_KIND,
       requested_by: "ui",
       started_at: new Date().toISOString(),
       competitor_ids: ids,

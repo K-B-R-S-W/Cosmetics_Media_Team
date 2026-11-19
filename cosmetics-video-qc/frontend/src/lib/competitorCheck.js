@@ -6,6 +6,8 @@
  */
 export const CHECK_COOLDOWN_MINUTES = 60;
 export const CHECK_STALE_QUEUE_MINUTES = 10;
+export const CHECK_RUN_KIND = "brand_check";
+export const POST_REFRESH_KIND = "post_refresh";
 export const STATUS_POLL_SECONDS = 3;
 export const MAX_ITEMS_BEFORE_CONFIRMATION = 10;
 // Stop polling a run that never leaves queued; the worker may be offline.

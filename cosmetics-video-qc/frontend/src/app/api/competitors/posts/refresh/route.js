@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
+import { POST_REFRESH_KIND } from "@/lib/competitorCheck";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -11,7 +12,7 @@ const MAX_ITEMS = Number.parseInt(process.env.POST_REFRESH_MAX_ITEMS || "30", 10
 const MAX_USD = Number.parseFloat(process.env.POST_REFRESH_MAX_USD || "0.25") || 0.25;
 
 /**
- * P13 — queue a watchlist post refresh, the same way Check progress does.
+ * P13 - queue a watchlist post refresh, the same way Check progress does.
  *
  * The route only writes one queued `competitor_check_runs` row (kind='post_refresh') and
  * launches the detached backend module; the scrape itself happens there, never inside the
@@ -19,7 +20,7 @@ const MAX_USD = Number.parseFloat(process.env.POST_REFRESH_MAX_USD || "0.25") ||
  * "needs the backend" reason instead of a half-started run.
  */
 export async function GET() {
-  return NextResponse.json({ maxItems: MAX_ITEMS, maxUsd: MAX_USD, kind: "post_refresh" });
+  return NextResponse.json({ maxItems: MAX_ITEMS, maxUsd: MAX_USD, kind: POST_REFRESH_KIND });
 }
 
 export async function POST(request) {
@@ -31,7 +32,7 @@ export async function POST(request) {
     const { error } = await supabase.from("competitor_check_runs").insert({
       id: runId,
       status: "queued",
-      kind: "post_refresh",
+      kind: POST_REFRESH_KIND,
       requested_by: body.requestedBy || "competitors-page",
       competitor_ids: [],
       per_competitor_results: [],
@@ -52,7 +53,7 @@ export async function POST(request) {
     return NextResponse.json({
       runId,
       status: "queued",
-      kind: "post_refresh",
+      kind: POST_REFRESH_KIND,
       maxItems: MAX_ITEMS,
       maxUsd: MAX_USD,
     });

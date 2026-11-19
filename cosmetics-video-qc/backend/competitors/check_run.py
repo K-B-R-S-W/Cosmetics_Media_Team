@@ -29,6 +29,7 @@ from competitors.progress import build_facts, facts_hash, rank_competitors
 from db.retry import retry_db_call
 from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
+    CHECK_RUN_KIND,
     CHECK_STALE_QUEUE_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
     DEFAULT_PROFILE_CALL_EST_COST_USD,
@@ -152,6 +153,7 @@ def start_check_run(
     db.table("competitor_check_runs").insert({
         "id": run_id,
         "status": "queued",
+        "kind": CHECK_RUN_KIND,
         "requested_by": requested_by or "unknown",
         "competitor_ids": competitor_ids,
         "per_competitor_results": [],
@@ -181,7 +183,11 @@ def claim_run(db, run_id: str) -> bool:
 
 
 def mark_interrupted(db, run_id: str | None) -> None:
-    """Best-effort terminal state for a check killed by SIGTERM."""
+    """Best-effort terminal state for a check killed by SIGTERM.
+
+    It filters by id + running status (no kind query), so a post_refresh row can
+    never be touched: the caller only passes the active brand-check run id.
+    """
     if not run_id:
         return
     try:
@@ -195,21 +201,32 @@ def mark_interrupted(db, run_id: str | None) -> None:
 
 
 def recover_interrupted(db) -> int:
-    """A worker start means any leftover running check belongs to a dead process."""
+    """A worker start means any leftover running brand check belongs to a dead process.
+
+    ``post_refresh`` rows are a different, locally launched job and must never be
+    touched by check recovery.
+    """
     try:
-        result = (
+        rows = (
             db.table("competitor_check_runs")
-            .update({
+            .select("id,kind")
+            .eq("status", "running")
+            .execute()
+            .data
+            or []
+        )
+        run_ids = [
+            row.get("id")
+            for row in rows
+            if (row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND
+        ]
+        for run_id in run_ids:
+            db.table("competitor_check_runs").update({
                 "status": "failed",
                 "finished_at": _now().isoformat(),
                 "error_message": "interrupted",
-            })
-            .eq("status", "running")
-            .select("id")
-            .execute()
-        )
-        rows = getattr(result, "data", None) or []
-        return len(rows)
+            }).eq("id", run_id).eq("status", "running").execute()
+        return len(run_ids)
     except Exception as exc:
         logger.warning("Could not recover interrupted check runs: %s", type(exc).__name__)
         return 0
