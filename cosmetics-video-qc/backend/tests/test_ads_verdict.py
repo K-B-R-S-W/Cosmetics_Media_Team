@@ -191,7 +191,7 @@ def test_progress_on_a_baseline_run_is_rejected():
 class _FakeClient:
     """Returns the queued answers in order and records the prompts."""
 
-    model = "nvidia/nemotron-3.5-lightning:free"
+    model = "gemini-3.7-flash"
 
     def __init__(self, answers):
         self.answers = list(answers)
@@ -205,6 +205,16 @@ class _FakeClient:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+
+def test_a_clean_answer_is_used_without_a_retry():
+    client = _FakeClient([_verdict()])
+    result = generate_verdict(FACTS, facts_hash_value="h0", db=None, client=client, allow_cache=False)
+    assert result["available"] is True
+    assert result["source"] == "ai"
+    assert result["attempts"] == 1
+    assert result["model"] == "gemini-3.7-flash"
+    assert result["verdict"]["overall_summary"] == "3 active ads across the board."
 
 
 def test_a_rejected_answer_is_retried_once_with_the_reason():
@@ -238,21 +248,45 @@ def test_a_malformed_json_answer_is_retried_then_dropped():
 
 
 def test_a_missing_key_still_returns_the_rules_verdict(monkeypatch):
-    from intelligence import openrouter_client
+    from intelligence import gemini_ads_client
 
-    monkeypatch.setattr(openrouter_client.OpenRouterClient, "ask_json",
-                        lambda *a, **k: (_ for _ in ()).throw(openrouter_client.OpenRouterKeyError(
-                            "OPENROUTER_API_KEY is not set")))
+    # A dummy key lets the client be created; the call itself then refuses.
+    monkeypatch.setattr(
+        gemini_ads_client, "resolve_provider_value",
+        lambda name, *, aliases=(), default="", force=False: (
+            "test-ads-key" if name == gemini_ads_client.KEY_ENV else default
+        ),
+    )
+    monkeypatch.setattr(gemini_ads_client.GeminiAdsClient, "ask_json",
+                        lambda *a, **k: (_ for _ in ()).throw(gemini_ads_client.GeminiAdsKeyError(
+                            "GEMINI_API_KEY_ADS is not set")))
     result = generate_verdict(FACTS, facts_hash_value="h4", db=None, allow_cache=False)
     assert result["available"] is False
-    assert "OPENROUTER_API_KEY" in (result["error"] or "")
+    assert "GEMINI_API_KEY_ADS" in (result["error"] or "")
+    assert result["verdict"]["overall_summary"].startswith(FALLBACK_LABEL)
+
+
+def test_a_client_that_cannot_be_created_returns_the_no_key_fallback(monkeypatch):
+    from intelligence import gemini_ads_client
+
+    class _NoKeyClient:
+        def __init__(self, *a, **k):
+            raise gemini_ads_client.GeminiAdsKeyError("GEMINI_API_KEY_ADS is not set")
+
+    # generate_verdict imports the class inside its own try block, so patching
+    # the module attribute is what replaces the constructor it calls.
+    monkeypatch.setattr(gemini_ads_client, "GeminiAdsClient", _NoKeyClient)
+    result = generate_verdict(FACTS, facts_hash_value="h4b", db=None, allow_cache=False)
+    assert result["available"] is False
+    assert result["error"] == "GEMINI_API_KEY_ADS is not set"
+    assert result["attempts"] == 0
     assert result["verdict"]["overall_summary"].startswith(FALLBACK_LABEL)
 
 
 class _TruncatingClient:
-    """Raises the truncation error a finish_reason=length produces, N times."""
+    """Raises the truncation error a finish_reason=MAX_TOKENS produces, N times."""
 
-    model = "nvidia/nemotron-3.5-lightning:free"
+    model = "gemini-3.7-flash"
 
     def __init__(self, failures):
         self.failures = failures
@@ -261,13 +295,15 @@ class _TruncatingClient:
         self.budgets = []
 
     async def ask_json(self, prompt, schema, *, system=None, stage=None):
-        from intelligence.openrouter_client import OpenRouterEmptyContentError
+        from intelligence.gemini_ads_client import GeminiAdsEmptyContentError
 
         self.budgets.append(self.max_tokens)
         if self.failures > 0:
             self.failures -= 1
-            raise OpenRouterEmptyContentError(
-                "OpenRouter returned empty message content (finish_reason='length')"
+            # The ads client normalises Gemini MAX_TOKENS to "length" before raising.
+            self.last_result = type("R", (), {"finish_reason": "length"})()
+            raise GeminiAdsEmptyContentError(
+                "Gemini returned empty message content (finish_reason='length')"
             )
         return _verdict()
 
@@ -307,11 +343,11 @@ def test_a_non_truncation_error_is_not_retried_with_a_bigger_budget():
 
 
 def test_truncated_json_with_finish_reason_length_also_doubles_the_budget():
-    """The live run produced a JSON object cut off mid-string at 16384 tokens."""
-    from intelligence.openrouter_client import OpenRouterJSONError
+    """A real run can return a JSON object cut off mid-string at 16384 tokens."""
+    from intelligence.gemini_ads_client import GeminiAdsJSONError
 
     class _CutOffClient:
-        model = "m"
+        model = "gemini-3.7-flash"
         max_tokens = 4096
 
         def __init__(self):
@@ -322,7 +358,7 @@ def test_truncated_json_with_finish_reason_length_also_doubles_the_budget():
             self.budgets.append(self.max_tokens)
             if len(self.budgets) == 1:
                 self.last_result = type("R", (), {"finish_reason": "length"})()
-                raise OpenRouterJSONError("OpenRouter returned non-JSON content: '{ \"overall_summary\": \"The Sri La")
+                raise GeminiAdsJSONError("Gemini returned non-JSON content: '{ \"overall_summary\": \"The Sri La")
             self.last_result = type("R", (), {"finish_reason": "stop"})()
             return _verdict()
 

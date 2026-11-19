@@ -3,14 +3,14 @@
 The numbers always come from ``competitors/progress.py``; the model only writes
 judgement text about them. Contract:
 
-* ONE OpenRouter call for the whole report, stage ``ads_report`` (usage_events row,
-  cost 0 on the free variant, counted by the existing ledger);
+* ONE Gemini call for the whole report, stage ``ads_report`` (usage_events row
+  with provider ``gemini`` at the gemini-3.7-flash rate, counted by the ledger);
 * the input is a compact facts JSON (names, numbers, labels) - never ad text, never
   an image;
 * the answer must be JSON matching :class:`AdsVerdict`, every ``competitor_id`` must
   match the input exactly, every number in the text must exist in the facts, and a
   baseline run may not claim progress. A violation is retried once, then dropped;
-* on any final failure (or an empty OPENROUTER_API_KEY) the caller still renders the
+* on any final failure (or a missing GEMINI_API_KEY_ADS) the caller still renders the
   report from the code facts and shows "AI summary unavailable";
 * cached by ``facts_hash``, so re-clicking with no new data makes no call.
 """
@@ -29,10 +29,10 @@ logger = logging.getLogger("intelligence.ads_verdict")
 
 STAGE = "ads_report"
 MAX_ATTEMPTS = 2
-# The model is a reasoning model: on a real facts payload it can spend tens of
-# thousands of tokens thinking before writing a word, and a truncated answer arrives as
-# empty content (finish_reason=length). The verdict therefore starts at 16384 and doubles
-# up to 40000 (the model's ceiling is 65536) on each truncation.
+# Gemini thinks before writing: on a real facts payload it can spend thousands of
+# tokens thinking before writing a word, and a truncated answer arrives as empty
+# content (finish_reason MAX_TOKENS, normalised to "length" by the ads client). The
+# verdict therefore starts at 16384 and doubles up to 40000 on each truncation.
 VERDICT_MIN_MAX_TOKENS = 16384
 VERDICT_MAX_MAX_TOKENS = 40000
 MAX_TRUNCATION_RETRIES = 2
@@ -423,9 +423,9 @@ def generate_verdict(
 
     payload = compact_facts(facts)
     try:
-        from intelligence.openrouter_client import OpenRouterClient
+        from intelligence.gemini_ads_client import GeminiAdsClient
 
-        client = client or OpenRouterClient()
+        client = client or GeminiAdsClient()
         if int(getattr(client, "max_tokens", 0) or 0) < VERDICT_MIN_MAX_TOKENS:
             client.max_tokens = VERDICT_MIN_MAX_TOKENS
     except Exception as exc:  # a missing key must not break the report
@@ -436,7 +436,7 @@ def generate_verdict(
             "source": "rules",
             "model": None,
             "cached": False,
-            "error": "OPENROUTER_API_KEY is not set",
+            "error": "GEMINI_API_KEY_ADS is not set",
             "attempts": 0,
         }
 
