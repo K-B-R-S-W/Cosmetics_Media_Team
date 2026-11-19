@@ -138,6 +138,15 @@ def test_cooldown_ignores_failed_and_stale_queued_rows():
     assert cr.cooldown_block(db, ["c1"], now=now) is None
 
 
+def test_stale_boundary_is_strictly_older_than_ten_minutes():
+    now = datetime.now(timezone.utc)
+    exactly = {"status": "queued", "started_at": (now - timedelta(minutes=10)).isoformat()}
+    older = {"status": "queued", "started_at": (now - timedelta(minutes=10, seconds=1)).isoformat()}
+    assert cr.is_stale_queued_run(exactly, now=now) is False
+    assert cr.is_stale_queued_run(older, now=now) is True
+    assert cr.is_stale_queued_run({"status": "failed", "started_at": older["started_at"]}, now=now) is False
+
+
 @pytest.mark.parametrize("status", ["queued", "running"])
 def test_a_fresh_active_row_still_blocks(status):
     now = datetime.now(timezone.utc)

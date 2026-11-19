@@ -34,6 +34,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(Path(_backend_root) / ".env")
 
 from config.competitor_check import CHECK_RUN_KIND  # noqa: E402
+from db.resilience import is_transient_error, with_retries  # noqa: E402
 
 from worker.cost_router import CostRouter  # noqa: E402
 from worker.heartbeat import HeartbeatMonitor  # noqa: E402
@@ -251,6 +252,11 @@ class WorkerService:
         # A long inline job/scrape stops the main loop from marking new polls;
         # the heartbeat reports this so health does not call a busy worker dead.
         self.active_work: dict[str, Any] | None = None
+        # Resilience state: a transient DB blip is tolerated; 10 continuous
+        # minutes makes the process exit visibly. The clock is injectable in tests.
+        self._clock = time.monotonic
+        self._db_failure_since: float | None = None
+        self._interrupted_checks_recovered = False
         self.job_hard_timeout_sec = self.runtime_config.job_hard_timeout_sec
         self.host = socket.gethostname()
         self.worker_kind = worker_kind_from_env()
@@ -553,6 +559,9 @@ class WorkerService:
             value = (result.data or {}).get("value")
             return is_pause_value(value)
         except Exception as exc:
+            if is_transient_error(exc):
+                # Let the loop's 10-minute unreachable rule see the sustained outage.
+                raise
             logger.error("Unable to read deploy pause setting; pausing claims: %s", exc)
             return True
 
@@ -620,28 +629,44 @@ class WorkerService:
             logger.warning("Marked %s interrupted competitor check run(s) as failed", count)
 
     def _process_pending_check_runs(self, db: Any) -> bool:
-        rows = (
-            db.table("competitor_check_runs")
-            .select("id,kind,started_at")
+        from competitors.check_run import (
+            RunAlreadyClaimed,
+            is_stale_queued_run,
+            run_check,
+        )
+
+        rows = self._retry_db(
+            lambda client: client.table("competitor_check_runs")
+            .select("id,kind,status,started_at")
             .eq("status", "queued")
             .order("started_at")
-            .limit(10)
+            .limit(50)
             .execute()
-            .data
-            or []
         )
+        from db.client import get_db
+        db = get_db()
+        rows = getattr(rows, "data", None) or []
+        now = datetime.now(timezone.utc)
+        brand_rows = [
+            row for row in rows
+            if str(row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND
+        ]
+        stale_rows = [row for row in brand_rows if is_stale_queued_run(row, now=now)]
+        if stale_rows:
+            for row in stale_rows:
+                self._expire_stale_check_run(db, row.get("id"))
+                db = get_db()
+            logger.warning(
+                "Expired %d stale queued competitor check run(s); they were never claimed",
+                len(stale_rows),
+            )
+
         run_id = next(
-            (
-                row.get("id")
-                for row in rows
-                if str(row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND
-            ),
+            (row.get("id") for row in brand_rows if row not in stale_rows),
             None,
         )
         if not run_id:
             return False
-
-        from competitors.check_run import RunAlreadyClaimed, run_check
 
         timeout = getattr(self.runtime_config, "competitor_check_hard_timeout_sec", 3600)
         self.active_work = {
@@ -665,7 +690,6 @@ class WorkerService:
             return True
         finally:
             self.active_work = None
-
     def _queues_have_work(self, db: Any) -> bool:
         jobs = (
             db.table("analysis_jobs")
@@ -691,14 +715,22 @@ class WorkerService:
             return True
         checks = (
             db.table("competitor_check_runs")
-            .select("id,kind")
+            .select("id,kind,status,started_at")
             .in_("status", ["queued", "running"])
-            .limit(20)
+            .limit(50)
             .execute()
             .data
             or []
         )
-        return any(str(row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND for row in checks)
+        from competitors.check_run import is_stale_queued_run
+
+        for row in checks:
+            if str(row.get("kind") or CHECK_RUN_KIND) != CHECK_RUN_KIND:
+                continue
+            if str(row.get("status") or "").lower() == "queued" and is_stale_queued_run(row):
+                continue
+            return True
+        return False
 
     def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str) -> None:
         if idle_policy.enabled and idle_policy.idle_since is not None:
@@ -953,22 +985,84 @@ class WorkerService:
             cleanup_job_artifacts(None, job_id, v_id, path, database=False)
             raise
 
+    def _retry_db(self, operation):
+        """Retry a read/idempotent write through the shared client."""
+        from db.client import get_db, reset_db_client
+
+        return with_retries(operation, get_client=get_db, reset_client=reset_db_client)
+
+    def _startup_recovery(self, db):
+        """Run the three startup recoveries; exhaustion must not kill the worker."""
+        recoveries = (
+            ("stale jobs", lambda client: self._recover_stale_jobs(client, allow_idle_cutoff=False)),
+            ("stale scrapers", self._reap_stale_scrapers),
+            ("interrupted checks", self._recover_interrupted_checks),
+        )
+        for name, recovery in recoveries:
+            try:
+                self._retry_db(recovery)
+                from db.client import get_db
+                db = get_db()
+                if name == "interrupted checks":
+                    self._interrupted_checks_recovered = True
+            except Exception as exc:  # noqa: BLE001 - continue into the loop
+                logger.error(
+                    "Startup recovery (%s) failed after retries: %s; continuing",
+                    name,
+                    type(exc).__name__,
+                )
+        return db
+
+    def _maybe_recover_interrupted_checks(self, db):
+        """Retry the startup-only check recovery each loop until it succeeds once."""
+        if self._interrupted_checks_recovered:
+            return db
+        try:
+            self._retry_db(self._recover_interrupted_checks)
+            from db.client import get_db
+            db = get_db()
+            self._interrupted_checks_recovered = True
+        except Exception as exc:  # noqa: BLE001 - keep polling
+            logger.error(
+                "Interrupted-check recovery failed after retries: %s; will retry",
+                type(exc).__name__,
+            )
+        return db
+
+    def _note_db_failure(self, exc: BaseException) -> bool:
+        """Track continuous transient DB failure; True means the 10-min limit hit."""
+        if not is_transient_error(exc):
+            self._db_failure_since = None
+            return False
+        now = self._clock()
+        if self._db_failure_since is None:
+            self._db_failure_since = now
+            return False
+        return now - self._db_failure_since >= 600.0
+
+    def _db_ok(self) -> None:
+        self._db_failure_since = None
+
+    def _expire_stale_check_run(self, db, run_id: str) -> None:
+        from competitors.check_run import expire_stale_queued_run
+
+        self._retry_db(lambda client: expire_stale_queued_run(client, run_id))
+
     def run_daemon(self, once: bool = False) -> int:
         self._mark_poll()
         self._ping_heartbeat()
         self.heartbeat_monitor.start()
         logger.info(
-            "Worker daemon started (worker_id=%s, kind=%s, project=%s). Polling queue every %.1fs...",
+            "Worker daemon started (worker_id=%s, kind=%s, project=%s, git_sha=%s). Polling queue every %.1fs...",
             self.claim_manager.worker_id,
             getattr(self, "worker_kind", "unknown"),
             supabase_project_ref(),
+            (os.getenv("GIT_SHA") or "unknown").strip() or "unknown",
             self.poll_interval_sec,
         )
         from db.client import get_db
         db = get_db()
-        self._recover_stale_jobs(db, allow_idle_cutoff=False)
-        self._reap_stale_scrapers(db)
-        self._recover_interrupted_checks(db)
+        db = self._startup_recovery(db)
         _last_key_reload = 0.0
         _last_recovery = 0.0
         _budget_blocked_logged = False
@@ -985,15 +1079,25 @@ class WorkerService:
                         except Exception as k_err:
                             logger.warning("Periodic key reload failed: %s", k_err)
 
+                    db = self._maybe_recover_interrupted_checks(db)
+
                     if time.time() - _last_recovery > 60.0:
-                        self._recover_stale_jobs(db, allow_idle_cutoff=True)
-                        self._reap_stale_scrapers(db)
+                        self._retry_db(
+                            lambda client: self._recover_stale_jobs(client, allow_idle_cutoff=True),
+                        )
+                        from db.client import get_db
+                        db = get_db()
+                        self._retry_db(self._reap_stale_scrapers)
+                        db = get_db()
                         _last_recovery = time.time()
 
                     # One read per cycle: the gate cannot flip between the scraper
                     # and job claims in the same iteration.
-                    deploy_paused = self._deploy_paused(db)
+                    deploy_paused = self._retry_db(self._deploy_paused)
+                    from db.client import get_db
+                    db = get_db()
                     if deploy_paused:
+                        self._db_ok()
                         self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
                         if once:
                             break
@@ -1014,6 +1118,7 @@ class WorkerService:
                             logger.error("%s", budget.message)
                             _budget_blocked_logged = True
                         self._keep_alive_for_gate(idle_policy, "the daily budget gate is blocking")
+                        self._db_ok()
                         if once:
                             break
                         time.sleep(self.poll_interval_sec)
@@ -1033,13 +1138,16 @@ class WorkerService:
                                 idle_policy.reset()
 
                     if idle_policy.enabled:
-                        queue_empty = not self._queues_have_work(db)
+                        queue_empty = not self._retry_db(self._queues_have_work)
+                        from db.client import get_db
+                        db = get_db()
                         if idle_policy.observe(
                             time.monotonic(),
                             queue_empty=queue_empty,
                             active_job=self.active_job_id is not None,
                         ):
-                            if self._queues_have_work(db):
+                            if self._retry_db(self._queues_have_work):
+                                db = get_db()
                                 idle_policy.reset()
                             else:
                                 logger.info(
@@ -1047,7 +1155,7 @@ class WorkerService:
                                     self.idle_exit_sec,
                                 )
                                 break
-
+                    self._db_ok()
                     if once:
                         break
                     if not claim:
@@ -1055,6 +1163,11 @@ class WorkerService:
                 except Exception as e:
                     logger.exception("Error in daemon loop: %s", e)
                     self.set_error("Error 500", str(e))
+                    if self._note_db_failure(e):
+                        logger.error(
+                            "Database unreachable for 10 continuous minutes; exiting with code 1"
+                        )
+                        return 1
                     time.sleep(self.poll_interval_sec)
         finally:
             self.system_status = "SYSTEM OFFLINE"
