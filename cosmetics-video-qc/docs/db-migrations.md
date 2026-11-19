@@ -41,6 +41,9 @@ python -m db.migrate --bootstrap-ledger
 # record only migrations whose parsed objects all exist (review output first)
 python -m db.migrate --backfill
 
+# record one migration proven applied by non-object evidence (RLS/index/no-op)
+python -m db.migrate --record migration_007_rls_lockdown.sql --note "RLS + no policies"
+
 # apply pending additive/idempotent migrations in numeric order
 python -m db.migrate --apply
 ```
@@ -62,21 +65,22 @@ only with the matching `_down.sql` file, by hand, after checking the ledger and
 taking a backup. `migration_025_applied_migrations_down.sql` drops the ledger
 and is itself destructive.
 
-## Current state (P-DBSYNC, 2026-11-19)
+## Current state (P-DBSYNC-APPLY, 2026-11-19)
 
-- The ledger migration `migration_025_applied_migrations.sql` has been written
-  but **not applied**: this environment has only the Supabase REST service-role
-  key, no Postgres DDL connection, and no Supabase access token.
-- `migration_009_ads_dedup.sql` is **not applied** (its
-  `competitor_ads_dedup_backup_009` table is absent) and is **destructive**
-  (unbounded dedup UPDATE/DELETE plus a unique constraint). It needs your
-  decision before it is applied, and it is older than the already-applied 010.
-- `migration_024_competitor_page_indexes.sql` is **deferred**. It can only be
-  justified after the P-PERF EXPLAIN queries show a real cost (sequential scan
-  plus sort over >20k rows or >20 ms). Those plans need the Postgres connection.
-- See `docs/ops/migration-apply-log.md` for the read-only inventory action and
-  the exact access gap.
-- The migration scripts `001–008`, `010`, `012`, `014–023` have observable
-  tables/columns/functions present; `007` passed the anon-permission probe but
-  its policies are not observable through REST; `011` touches storage and was
-  not inspected; `024`/`025` are not applied.
+- `public.applied_migrations` exists (migration 025 applied). RLS is on with no
+  policies; `anon`/`authenticated` have no SELECT; `service_role` has access.
+- `001–023` are recorded with their sha256 checksums. `007` was verified by RLS
+  (`relrowsecurity` on every public base table, zero policies, anon probe 401);
+  `009` was verified by index `uq_competitor_ads_platform_archive` and zero
+  duplicate `(platform, ad_archive_id)` groups (the backup table is absent and
+  the migration was **not** executed); `011` is recorded as a no-op because
+  `storage.buckets` is empty. The `storage` schema was not modified.
+- `024_competitor_page_indexes.sql` **was applied** after the P-PERF EXPLAIN
+  checks showed real cost: `posted_at` seq scan + sort over 1,786 rows took
+  **320.6 ms**, and the ads seq scan + sort over 473 rows took **34.3 ms**
+  (both above the 20 ms threshold). After the nine indexes: posted page
+  **0.328 ms** via `competitor_posts_posted_at_id_idx`, ads page **0.568 ms** via
+  `competitor_ads_last_seen_captured_idx`, likes page **0.573 ms**. All nine
+  indexes now exist.
+- `025_applied_migrations.sql` is applied and recorded.
+- The ledger is at 24 rows: 001–023 (except the missing 013) plus 024 and 025.
