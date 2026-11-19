@@ -1,0 +1,261 @@
+name: CI
+
+# Every pushed branch runs the checks. PRs whose branch is in this repository
+# are covered by their branch push; PRs from forks are not checked. `workflow_call`
+# lets the deploy workflow reuse this exact pipeline as its gate for the same commit.
+on:
+  push:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: Changed paths and migration notice
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Diff changed paths
+        id: diff
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base="${PR_BASE_SHA:-${BEFORE_SHA:-}}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            base="$(git rev-parse "${GITHUB_SHA}^" 2>/dev/null || true)"
+          fi
+
+          if [[ -z "$base" ]]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed="$(git diff --name-only "$base" "$GITHUB_SHA" || true)"
+          if grep -q '^cosmetics-video-qc/frontend/' <<<"$changed"; then
+            frontend=true
+          else
+            frontend=false
+          fi
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+
+          migrations="$(git diff --name-only --diff-filter=AM "$base" "$GITHUB_SHA" -- 'cosmetics-video-qc/backend/db/migration_*.sql' || true)"
+          if [[ -n "$migrations" ]]; then
+            {
+              echo "## WARNING: manual database migration required"
+              echo ""
+              echo "This change adds or modifies SQL migrations."
+              echo ""
+              echo "**Apply this migration manually BEFORE merging/deploying:**"
+              echo ""
+              while IFS= read -r file; do
+                if [[ -n "$file" ]]; then
+                  echo "- \`$file\`"
+                fi
+              done <<<"$migrations"
+              echo ""
+              echo "CI and CD never apply migrations."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Manual database migration::Apply the changed backend/db/migration_*.sql files manually BEFORE merging/deploying."
+          fi
+
+  backend:
+    name: Backend (Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      LLM_PROVIDER: gemini
+      SUPABASE_URL: http://127.0.0.1:9
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy
+      SUPABASE_DB_URL: postgresql://ci:ci@127.0.0.1:9/ci
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:9/ci
+      GEMINI_API_KEY_VIDEO: ci-dummy
+      GEMINI_API_KEY_COMPETITOR: ci-dummy
+      OPENROUTER_API_KEY: ci-dummy
+      YOUTUBE_API_KEY: ci-dummy
+      ACRCLOUD_ACCESS_KEY: ci-dummy
+      ACRCLOUD_ACCESS_SECRET: ci-dummy
+      APIFY_API_TOKEN_TIKTOK_1: ci-dummy
+      APIFY_API_TOKEN_INSTAGRAM_1: ci-dummy
+      APIFY_API_TOKEN_FACEBOOK_1: ci-dummy
+      APIFY_API_TOKEN_YOUTUBE_1: ci-dummy
+      APIFY_API_TOKEN_META_ADS_1: ci-dummy
+      APIFY_API_TOKEN_RESERVE_1: ci-dummy
+      S3_ENDPOINT_URL: http://127.0.0.1:9
+      S3_ENDPOINT_URL_S3: http://127.0.0.1:9
+      S3_ACCESS_KEY_ID: ci-dummy
+      S3_SECRET_ACCESS_KEY: ci-dummy
+      S3_BUCKET: ci-dummy
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: cosmetics-video-qc/backend/requirements.lock
+
+      - name: Install the production lock
+        working-directory: cosmetics-video-qc/backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+
+      - name: Install ffmpeg (matches the worker image)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Ruff
+        working-directory: cosmetics-video-qc/backend
+        run: python -m ruff check .
+
+      - name: Pytest (offline; dummy service env)
+        working-directory: cosmetics-video-qc/backend
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: 127.0.0.1,localhost
+        run: python -m pytest -q --durations=15
+
+  frontend:
+    name: Frontend (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cosmetics-video-qc/frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: https://ci-dummy.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy
+      SUPABASE_URL: https://ci-dummy.supabase.co
+      SUPABASE_ANON_KEY: ci-dummy
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy
+      S3_ENDPOINT_URL: https://ci-dummy.invalid
+      S3_ENDPOINT_URL_S3: https://ci-dummy.invalid
+      S3_REGION: auto
+      S3_ACCESS_KEY_ID: ci-dummy
+      S3_SECRET_ACCESS_KEY: ci-dummy
+      S3_BUCKET: ci-dummy
+      ON_DEMAND_WAKE: "off"
+      CRON_SECRET: ci-dummy
+      ADMIN_OVERRIDE_KEY: ci-dummy
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cosmetics-video-qc/frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Next build
+        run: npm run build
+
+  deploy-script:
+    name: Deploy script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install pytest only
+        run: python -m pip install "pytest==8.4.2"
+
+      - name: Run the fake-flyctl tests
+        working-directory: cosmetics-video-qc
+        run: python -m pytest -q scripts/ci/test_deploy_worker.py
+
+  playwright:
+    name: Playwright (P-IMG, chromium)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cosmetics-video-qc/frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: https://ci-dummy.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy
+      SUPABASE_URL: https://ci-dummy.supabase.co
+      SUPABASE_ANON_KEY: ci-dummy
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy
+      ON_DEMAND_WAKE: "off"
+      CRON_SECRET: ci-dummy
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cosmetics-video-qc/frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: P-IMG image fallback spec
+        run: npx playwright test p-img-image-fallbacks.spec.mjs
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.4.0
+
+      - name: Install actionlint 1.7.12
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          curl -fsSL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color

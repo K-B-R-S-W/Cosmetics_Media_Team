@@ -8,6 +8,13 @@ ignore file is `backend/.dockerignore`.
 Related contract: `docs/fly-on-demand.md` (Machines API wake path) and
 `docs/on-demand-worker.md` (idle exit, schedule tick, wake flags).
 
+Automated CI/CD for this image is in `docs/ci-cd.md`: GitHub Actions runs the
+offline suites, builds `sha-<12-char-sha>` from `backend/` on the Fly remote
+builder when a backend change merges to `main`, and updates the stopped worker
+Machine with `--skip-start --yes` (no `fly deploy` release, no `--config`).
+`cosmetics-video-qc/deploy.sh` is the legacy EC2/systemd deployment script; it
+does not touch Fly and is not used by this pipeline.
+
 ## What the worker needs to run
 
 The process is `python -m worker.runner` started from `backend/`
@@ -320,6 +327,12 @@ fly machine update <machine-id> \
 
 Expected after either update: new image, `state=stopped`,
 `restart.policy=no/never`, `auto_destroy=false`, no services.
+
+The same procedure is automated in `docs/ci-cd.md` (`deploy-worker.yml` and
+`scripts/ci/deploy_worker.sh`). The automation discovers the one `worker`
+Machine, waits for it to be stopped, updates only the image and verifies those
+five fields. It does not start the Machine and does not pass `--config` to
+`machine update`.
 
 `kill_signal` and `kill_timeout` are deliberate in `backend/fly.toml`:
 `SIGTERM` is handled by `runner.py` (`_handle_shutdown` sets `running=false`,
