@@ -10,6 +10,7 @@ export const POLL_STALL_MS = 150_000;
 export const RECENT_JOB_FAILURE_STREAK = 3;
 export const DEFAULT_JOB_HARD_TIMEOUT_SEC = 1800;
 export const DEFAULT_SCRAPER_HARD_TIMEOUT_SEC = 3600;
+export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 1800;
 // A bogus heartbeat value must never keep the badge busy indefinitely.
 export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
@@ -84,7 +85,7 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const startedAt = epochMs(rawWork?.started_at);
   const hasActiveWork = Boolean(rawWork)
     && typeof rawWork === "object"
-    && (rawWork.kind === "job" || rawWork.kind === "scraper")
+    && (rawWork.kind === "job" || rawWork.kind === "scraper" || rawWork.kind === "competitor_check")
     && Number.isFinite(startedAt);
   // The main loop runs jobs and scrapes inline, so last_poll_at stops moving
   // while work is active. A fresh heartbeat plus work inside its own hard
@@ -94,7 +95,9 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const legacyTimeout = Number(value.job_hard_timeout_sec);
   const fallbackTimeout = rawWork?.kind === "scraper"
     ? DEFAULT_SCRAPER_HARD_TIMEOUT_SEC
-    : DEFAULT_JOB_HARD_TIMEOUT_SEC;
+    : rawWork?.kind === "competitor_check"
+      ? DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC
+      : DEFAULT_JOB_HARD_TIMEOUT_SEC;
   const timeoutSec = Number.isFinite(explicitTimeout) && explicitTimeout > 0
     ? explicitTimeout
     : Number.isFinite(legacyTimeout) && legacyTimeout > 0

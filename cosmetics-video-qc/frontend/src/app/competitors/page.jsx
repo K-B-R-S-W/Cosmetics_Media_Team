@@ -7,7 +7,7 @@ import {
   Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
-import { CHECK_COOLDOWN_MINUTES, checkStatusLabel, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
+import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -141,6 +141,8 @@ export default function CompetitorIntelligencePage() {
   const [checkReportId, setCheckReportId] = useState(null);
   const [checkMessage, setCheckMessage] = useState(null);
   const [checkError, setCheckError] = useState(false);
+  const [checkCooldown, setCheckCooldown] = useState(false);
+  const [checkWakeFailed, setCheckWakeFailed] = useState(false);
   const [checkProgress, setCheckProgress] = useState([]);
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
@@ -625,6 +627,7 @@ export default function CompetitorIntelligencePage() {
 
   const pollCheckRun = (runId) => {
     stopPolling();
+    const queuedSince = Date.now();
     // Never poll faster than every 3 s (P4.1 A2).
     checkTimer.current = setInterval(async () => {
       try {
@@ -640,11 +643,21 @@ export default function CompetitorIntelligencePage() {
         const googleLines = (json.run?.per_competitor_results || [])
           .map((row) => row?.google_ads?.lines)
           .find((lines) => Array.isArray(lines) && lines.length);
+        const statusText = checkRunStatusMessage(json.run);
         setCheckMessage(
-          `${checkStatusLabel(json.run)} · cost ${formatCost(json.run.cost_usd)}`
+          statusText
+          + (json.run?.cost_usd != null ? ` · cost ${formatCost(json.run.cost_usd)}` : "")
           + (tiktokLines ? ` · ${tiktokLines.join(" · ")}` : "")
           + (googleLines ? ` · ${googleLines.join(" · ")}` : ""),
         );
+        if (String(json.run?.status) === "queued" && Date.now() - queuedSince > CHECK_START_TIMEOUT_MS) {
+          stopPolling();
+          setChecking(false);
+          setCheckError(true);
+          setCheckMessage("The worker did not start the check within 3 minutes. It may be offline.");
+          setConfirmOpen(true);
+          return;
+        }
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
@@ -662,9 +675,10 @@ export default function CompetitorIntelligencePage() {
 
   const handleCheckProgress = async (force = false) => {
     setChecking(true);
-    setConfirmOpen(false);
     setCheckError(false);
-    setCheckMessage("Starting the check…");
+    setCheckCooldown(false);
+    setCheckWakeFailed(false);
+    setCheckMessage("Starting the worker…");
     setCheckProgress([]);
     try {
       const res = await fetch("/api/competitors/check", {
@@ -681,16 +695,28 @@ export default function CompetitorIntelligencePage() {
       if (res.status === 429) {
         setChecking(false);
         setCheckError(true);
+        setCheckCooldown(true);
         setCheckMessage(cooldownMessage(json.cooldownMinutes || CHECK_COOLDOWN_MINUTES));
+        setConfirmOpen(true);
         return;
       }
-      if (!res.ok || json.error) throw new Error(json.error || "Failed to start the check");
-      setCheckMessage(`Check queued for ${json.competitorCount} competitor(s)…`);
+      if (!res.ok || json.error) {
+        setCheckWakeFailed(Boolean(json.wakeFailed));
+        throw new Error(json.error || "Failed to start the check");
+      }
+      setCheckRun({
+        id: json.runId,
+        status: "queued",
+        started_at: new Date().toISOString(),
+      });
+      setCheckMessage("Starting the worker…");
+      setConfirmOpen(true);
       pollCheckRun(json.runId);
     } catch (error) {
       setChecking(false);
       setCheckError(true);
       setCheckMessage(error.message);
+      setConfirmOpen(true);
     }
   };
 
@@ -1730,6 +1756,10 @@ export default function CompetitorIntelligencePage() {
             adsPerCompetitor={adsPerCompetitor}
             cooldownMinutes={CHECK_COOLDOWN_MINUTES}
             busy={checking}
+            run={checkRun}
+            message={checkMessage}
+            cooldown={checkCooldown}
+            wakeFailed={checkWakeFailed}
             error={checkError ? checkMessage : null}
             onAdsPerCompetitorChange={(value) => {
               setAdsPerCompetitor(rememberAdsPerCompetitor(
@@ -1738,6 +1768,7 @@ export default function CompetitorIntelligencePage() {
               ));
             }}
             onStart={() => handleCheckProgress()}
+            onRunAnyway={() => handleCheckProgress(true)}
             onCancel={() => setConfirmOpen(false)}
           />
         </>
