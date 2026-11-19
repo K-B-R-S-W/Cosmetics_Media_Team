@@ -661,6 +661,7 @@ export default function CompetitorIntelligencePage() {
         if (["completed", "failed", "refused"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
+          setConfirmOpen(false);
           if (json.reportId) setCheckReportId(json.reportId);
           await fetchCompetitorAds(adPlatform, adStatus);
         }
