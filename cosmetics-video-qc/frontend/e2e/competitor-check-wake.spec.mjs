@@ -43,7 +43,28 @@ test.describe("the check dialog follows the worker", () => {
     await page.getByRole("button", { name: /^Start check/i }).click();
     await expect(page.getByTestId("check-run-status")).toContainText("Starting the worker\u2026");
     await expect(page.getByTestId("check-run-status")).toContainText("Running the check\u2026", { timeout: 10_000 });
-    await expect(page.getByTestId("check-run-status")).toContainText("Completed", { timeout: 10_000 });
+    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByText(/Completed .*cost/i)).toBeVisible();
+    assertNoErrors(errors.filter((message) => !/status of (404|503)/i.test(message)));
+  });
+
+  test("a terminal failed run also closes the dialog", async ({ page }) => {
+    const errors = watchErrors(page);
+    await openCheckDialog(page);
+    await page.route("**/api/competitors/check", (route) => {
+      if (route.request().method() === "GET") return route.fulfill(json(CHECK_RESPONSE));
+      return route.fulfill(json({
+        runId: "run-e2e", status: "queued", competitorCount: 2, adsPerCompetitor: 2,
+        wake: { started: true, provider: "fly", reason: null },
+      }));
+    });
+    await page.route("**/api/competitors/check/run-e2e", (route) => route.fulfill(json({
+      run: { id: "run-e2e", status: "failed", error_message: "boom", per_competitor_results: [] },
+      reportId: null,
+    })));
+
+    await page.getByRole("button", { name: /^Start check/i }).click();
+    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
     assertNoErrors(errors.filter((message) => !/status of (404|503)/i.test(message)));
   });
 
@@ -76,7 +97,8 @@ test.describe("the check dialog follows the worker", () => {
     await expect(page.getByRole("dialog").getByText(/Estimated ads cost/i)).toBeVisible();
     await expect(page.getByTestId("check-run-anyway")).toBeVisible();
     await page.getByTestId("check-run-anyway").click();
-    await expect(page.getByTestId("check-run-status")).toContainText("Completed", { timeout: 10_000 });
+    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByText(/Completed .*cost/i)).toBeVisible();
 
     expect(posts).toHaveLength(2);
     expect(posts[0].force).toBe(false);

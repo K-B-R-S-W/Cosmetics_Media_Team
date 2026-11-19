@@ -78,6 +78,17 @@ if args[0] == "machine" and args[1:2] == ["list"]:
 if args[0] == "machine" and args[1:2] == ["update"]:
     if os.environ.get("FAKE_UPDATE_FAIL") == "1":
         sys.exit(7)
+    data = load()
+    sequence = data.get("update_fail_sequence") or []
+    if sequence:
+        outcome = sequence.pop(0)
+        save(data)
+        if outcome == "manifest":
+            print("Error: MANIFEST_UNKNOWN: manifest unknown", file=sys.stderr)
+            sys.exit(1)
+        if outcome == "other":
+            print("Error: some other update failure", file=sys.stderr)
+            sys.exit(8)
     machine_id = args[2]
     image = None
     skip_start = False
@@ -188,6 +199,8 @@ def _run(
     state_sequence: dict[str, list[str]] | None = None,
     bad_field: str | None = None,
     deploy_fail: bool = False,
+    update_fail_sequence: list[str] | None = None,
+    fast_sleep: bool = False,
     args: list[str] | None = None,
     env_extra: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[dict], str]:
@@ -199,6 +212,10 @@ def _run(
 
     _write_executable(fly, FAKE_FLY)
     _write_executable(docker, FAKE_DOCKER)
+    if fast_sleep:
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        _write_executable(bin_dir / "sleep", "#!/usr/bin/env bash\nexit 0\n")
     state_file.write_text(
         json.dumps(
             {
@@ -206,6 +223,7 @@ def _run(
                 "state_sequence": state_sequence or {},
                 "bad_field": bad_field,
                 "deploy_fail": deploy_fail,
+                "update_fail_sequence": update_fail_sequence or [],
             }
         ),
         encoding="utf-8",
@@ -228,6 +246,8 @@ def _run(
         "FLY_API_TOKEN": SECRET,
         "GITHUB_STEP_SUMMARY": _bash_path(summary),
     }
+    if fast_sleep:
+        overrides["PATH"] = f"{_bash_path(bin_dir)}:{overrides['PATH']}"
     if env_extra:
         overrides.update(env_extra)
 
@@ -504,3 +524,55 @@ def test_no_secret_value_is_ever_printed_or_passed_on_the_command_line(tmp_path)
     assert SECRET not in combined
     for call in calls:
         assert "--access-token" not in call["args"]
+
+
+def test_manifest_unknown_retries_then_succeeds(tmp_path):
+    result, calls, summary = _run(
+        tmp_path,
+        machines=[_machine()],
+        update_fail_sequence=["manifest", "ok"],
+        fast_sleep=True,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "MANIFEST_UNKNOWN" in result.stdout + result.stderr
+    assert "retrying" in result.stdout
+    updates = _update_calls(calls)
+    assert len(updates) == 2
+    assert "VERIFY OK" in result.stdout
+    assert f"registry.fly.io/test-app:sha-{SHORT}" in summary
+    assert "registry.fly.io/test-app:old" in summary
+    assert "machine update m-1" in summary
+
+
+def test_manifest_unknown_exhausts_three_attempts_and_fails(tmp_path):
+    result, calls, _ = _run(
+        tmp_path,
+        machines=[_machine()],
+        update_fail_sequence=["manifest", "manifest", "manifest"],
+        fast_sleep=True,
+    )
+
+    assert result.returncode != 0
+    text = result.stdout + result.stderr
+    assert len(_update_calls(calls)) == 3
+    assert "was NOT changed" in text
+    assert "rollback:" in text
+    assert "registry.fly.io/test-app:old" in text
+    assert "VERIFY OK" not in result.stdout
+
+
+def test_non_manifest_update_failure_does_not_retry(tmp_path):
+    result, calls, _ = _run(
+        tmp_path,
+        machines=[_machine()],
+        update_fail_sequence=["other"],
+    )
+
+    assert result.returncode != 0
+    text = result.stdout + result.stderr
+    assert len(_update_calls(calls)) == 1
+    assert "some other update failure" in text
+    assert "was NOT changed" in text
+    assert "rollback:" in text
+    assert "VERIFY OK" not in result.stdout

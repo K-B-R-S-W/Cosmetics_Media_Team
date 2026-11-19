@@ -406,12 +406,26 @@ fi
 log "rollback command: ${ROLLBACK_CMD}"
 
 log "updating machine ${MACHINE_ID} to ${NEW_IMAGE}"
-"$FLY_BIN" machine update \
-  "$MACHINE_ID" \
-  --app "$FLY_APP" \
-  --image "$NEW_IMAGE" \
-  --skip-start \
-  --yes
+update_attempt=1
+while :; do
+  if update_output="$("$FLY_BIN" machine update \
+    "$MACHINE_ID" \
+    --app "$FLY_APP" \
+    --image "$NEW_IMAGE" \
+    --skip-start \
+    --yes 2>&1)"; then
+    printf '%s\n' "$update_output"
+    break
+  fi
+  printf '%s\n' "$update_output" >&2
+  if [[ "$update_output" == *MANIFEST_UNKNOWN* ]] && (( update_attempt < 3 )); then
+    log "machine update hit MANIFEST_UNKNOWN (attempt ${update_attempt}/3); retrying"
+    sleep $(( update_attempt * 15 ))
+    update_attempt=$(( update_attempt + 1 ))
+    continue
+  fi
+  die "machine ${MACHINE_ID} was NOT changed (update failed: ${update_output}); rollback: ${ROLLBACK_CMD}"
+done
 
 machines_json="$(list_machines)"
 probe_json="$(machine_probe "$machines_json" "$MACHINE_ID")"
