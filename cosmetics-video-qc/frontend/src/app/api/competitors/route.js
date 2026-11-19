@@ -14,7 +14,7 @@ import { buildBrandAlias, brandForName, knownCount } from "@/lib/competitorPosts
 import { scheduleStatus } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { estimateProfileRefresh } from "@/lib/profileRefresh";
-import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, rowIsOwn, scopeRows } from "@/lib/scope";
+import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
   filterByContentType,
@@ -25,6 +25,8 @@ import {
   sortPosts,
 } from "@/lib/postOrdering";
 import { selectInChunks } from "@/lib/supabaseChunk";
+import { POST_SORT_COLUMNS, fetchOrderedPostPage } from "@/lib/postPageQuery";
+import { createServerTiming } from "@/lib/serverTiming";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -59,10 +61,6 @@ function youtubeInputs() {
  * 50 rows by likes was why the feed looked like a top-50 list with no date order.
  */
 const POST_COLUMNS = "id, platform, competitor_name, post_url, posted_at, post_date, content_type, product_category, media_type, thumbnail_url, media_urls, preview_cache_key, preview_cache_url, duration_seconds, views, likes, comments, shares, saves, caption, hashtags";
-// P24: sorting needs these fields only. Fetching the full card payload for every row moved
-// ~2.6 MB through the server; the keys are ~0.3 MB and the full rows are fetched once for
-// the page that is actually returned.
-const POST_SORT_COLUMNS = "id, platform, competitor_name, posted_at, post_date, content_type, likes, views, comments, shares";
 
 async function pagedSelect(supabase, columns, platform) {
   const rows = [];
@@ -112,16 +110,6 @@ async function postsByPlatform(supabase) {
   return Object.fromEntries(entries);
 }
 
-async function configuredPlatformRows(supabase) {
-  const counts = Object.fromEntries(PLATFORMS.map((platform) => [platform, 0]));
-  const { data } = await supabase.from("competitors").select("platform");
-  for (const row of data || []) {
-    const platform = String(row?.platform || "").toLowerCase();
-    if (platform in counts) counts[platform] += 1;
-  }
-  return counts;
-}
-
 function scanDetailsOf(row) {
   const details = row?.details;
   if (!details) return {};
@@ -148,35 +136,25 @@ export async function GET(request) {
     const scope = normalizeScope(searchParams.get("scope"));
 
     const supabase = getServerSupabase();
-    const scheduleResult = await readCompetitorSchedule(supabase);
-    const schedule = scheduleResult.status;
+    const timing = createServerTiming();
+    const sort = normalizeSort(searchParams.get("sort") || DEFAULT_SORT);
+    const limit = normalizeLimit(searchParams.get("limit"));
+    const offset = normalizeOffset(searchParams.get("offset"));
+    const contentType = (searchParams.get("contentType") || "all").toLowerCase();
 
     let countQuery = supabase.from("competitor_posts").select("id", { count: "exact", head: true });
     if (platform !== "all") {
       countQuery = countQuery.eq("platform", platform);
     }
 
-    const [countRes, platformCounts, platformRows, competitorRows] = await Promise.all([
-      countQuery,
-      postsByPlatform(supabase),
-      configuredPlatformRows(supabase),
-      supabase.from("competitors").select("name,platform,handle,profile_url,is_active"),
-    ]);
-    const totalPosts = countRes.count || 0;
-    const activeCounts = Object.fromEntries(PLATFORMS.map((platform) => [platform, 0]));
-    for (const row of competitorRows.data || []) {
-      const rowPlatform = String(row?.platform || "").toLowerCase();
-      if (rowPlatform in activeCounts && row?.is_active !== false) {
-        activeCounts[rowPlatform] += 1;
-      }
-    }
-    const profileEstimate = estimateProfileRefresh(activeCounts);
-
-    let scraperStatus = "STANDBY";
-    let lastSync = null;
-    let scanRow = null;
-    try {
-      const [{ data: runningRuns }, { data: finishedRuns }, { data: scanRows }] = await Promise.all([
+    const [scheduleResult, countRes, platformCounts, competitorRes, scraperData] = await Promise.all([
+      timing.measure("schedule", readCompetitorSchedule(supabase)),
+      timing.measure("count", countQuery),
+      timing.measure("platformCounts", postsByPlatform(supabase)),
+      timing.measure("competitors", supabase
+        .from("competitors")
+        .select("name,platform,handle,profile_url,is_active,is_own")),
+      timing.measure("scraperRuns", Promise.all([
         supabase
           .from("scraper_runs")
           .select("status, started_at")
@@ -187,8 +165,6 @@ export async function GET(request) {
           .from("scraper_runs")
           .select("finished_at")
           .in("run_type", ORGANIC_RUN_TYPES)
-          // P6: a partial run that stored posts is still a real sync; only a total
-          // error leaves the last-sync time unchanged.
           .in("status", ["success", "partial"])
           .not("finished_at", "is", null)
           .order("finished_at", { ascending: false })
@@ -200,8 +176,33 @@ export async function GET(request) {
           .in("run_type", SCAN_RUN_TYPES)
           .order("started_at", { ascending: false })
           .limit(1),
-      ]);
+      ])).catch(() => null),
+    ]);
+    const schedule = scheduleResult.status;
+    const totalPosts = countRes.count || 0;
+    const competitorRows = competitorRes.data || [];
+    const platformRows = Object.fromEntries(PLATFORMS.map((name) => [name, 0]));
+    const activeCounts = Object.fromEntries(PLATFORMS.map((name) => [name, 0]));
+    for (const row of competitorRows) {
+      const rowPlatform = String(row?.platform || "").toLowerCase();
+      if (rowPlatform in platformRows) platformRows[rowPlatform] += 1;
+      if (rowPlatform in activeCounts && row?.is_active !== false) {
+        activeCounts[rowPlatform] += 1;
+      }
+    }
+    const ownRows = competitorRows.filter((row) => row?.is_own === true);
+    const ownBrands = [...new Set(ownRows.map((row) => row.name))];
+    const ownNames = ownNameSet(ownBrands);
+    const profileEstimate = estimateProfileRefresh(activeCounts);
 
+    let scraperStatus = "STANDBY";
+    let lastSync = null;
+    let scanRow = null;
+    try {
+      const scraperResults = scraperData || [];
+      const runningRuns = scraperResults[0]?.data;
+      const finishedRuns = scraperResults[1]?.data;
+      const scanRows = scraperResults[2]?.data;
       if (runningRuns && runningRuns.length > 0) {
         scraperStatus = runningRuns[0].status === "queued" ? "QUEUED" : "RUNNING";
       }
@@ -211,35 +212,63 @@ export async function GET(request) {
       scanRow = (scanRows || [])[0] || null;
     } catch (_) {}
 
-    // P19: order on the server (effective date, fallback post_date, nulls last, id tie),
-    // then slice. The browser only renders what it is given.
-    const sort = normalizeSort(searchParams.get("sort") || DEFAULT_SORT);
-    const limit = normalizeLimit(searchParams.get("limit"));
-    const offset = normalizeOffset(searchParams.get("offset"));
-    const contentType = (searchParams.get("contentType") || "all").toLowerCase();
-    // P24: sort keys only, then the full card columns for this page. The independent
-    // count queries above already run in the same Promise.all.
-    const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
-    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
-    const ownNames = ownNameSet((ownRows || []).map((row) => row.name));
-    // P31: filter by scope BEFORE sorting/paging so totals and counts describe the whole
-    // scope. The browser no longer filters the loaded page.
-    const scopedRows = scopeRows(allRows, scope, ownNames);
-    const scopedPlatformCounts = platformCountsFor(scopedRows);
-    const visibleRows = filterByContentType(scopedRows, contentType);
     // P31c: per-competitor counts for the pickers (real scope totals, not the page).
     if (searchParams.get("countsOnly") === "1" && searchParams.get("groupBy") === "competitor") {
-      return NextResponse.json({
+      const countsRows = await timing.measure(
+        "countsRows",
+        pagedSelect(supabase, "id,competitor_name,platform,content_type", platform),
+      );
+      const countScoped = scopeRows(countsRows, scope, ownNames);
+      const countVisible = filterByContentType(countScoped, contentType);
+      const response = NextResponse.json({
         countsOnly: true, scope, platform,
-        counts: groupCounts(visibleRows),
-        total: visibleRows.length,
-        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+        counts: groupCounts(countVisible),
+        total: countVisible.length,
+        ownBrands,
       });
+      response.headers.set("Cache-Control", "private, max-age=30, stale-while-revalidate=30");
+      return timing.apply(response);
     }
-    const page = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
-    const rows = await postsByIds(supabase, page.rows.map((row) => row.id));
 
-    const alias = buildBrandAlias(competitorRows.data || []);
+    const resolvePage = async () => {
+      if (scope === "all") {
+        const dbPage = await fetchOrderedPostPage(supabase, {
+          platform, sort, limit, offset, contentType, scope, totalWhenUnfiltered: totalPosts,
+        });
+        if (dbPage.mode === "db") return dbPage;
+      }
+      const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
+      const scopedRows = scopeRows(allRows, scope, ownNames);
+      const visibleRows = filterByContentType(scopedRows, contentType);
+      const orderedPage = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
+      return {
+        mode: "fallback",
+        rows: orderedPage.rows,
+        total: orderedPage.total,
+        offset: orderedPage.offset,
+        limit: orderedPage.limit,
+        scopedPlatformCounts: platformCountsFor(scopedRows),
+      };
+    };
+
+    const [page] = await Promise.all([
+      timing.measure("page", resolvePage()),
+      timing.measure("wake", wakeIfStaleQueue({
+        enabled: onDemandWorkerActive(process.env),
+        status: scanRow?.status,
+        queuedAt: scanRow?.started_at,
+        source: "competitors-stale",
+        id: scanRow?.id,
+        attemptStore: createSupabaseWakeAttemptStore(supabase),
+        isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
+      })),
+    ]);
+    const rows = await timing.measure(
+      "rows",
+      postsByIds(supabase, page.rows.map((row) => row.id)),
+    );
+
+    const alias = buildBrandAlias(competitorRows);
     const presignCache = new Map();
     const presignPostPreview = async (key) => {
       if (!key || !isStorageConfigured()) return null;
@@ -290,22 +319,13 @@ export async function GET(request) {
 
     const scanDetails = scanDetailsOf(scanRow);
     const onDemandWorker = onDemandWorkerActive(process.env);
-    await wakeIfStaleQueue({
-      enabled: onDemandWorker,
-      status: scanRow?.status,
-      queuedAt: scanRow?.started_at,
-      source: "competitors-stale",
-      id: scanRow?.id,
-      attemptStore: createSupabaseWakeAttemptStore(supabase),
-      isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
-    });
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       status: scraperStatus,
       lastRun: lastSync || "Not run yet",
       lastSync,
       postsIngested: totalPosts,
-      platformCounts: scope === "all" ? platformCounts : scopedPlatformCounts,
+      platformCounts: scope === "all" ? platformCounts : (page.scopedPlatformCounts || {}),
       scope,
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },
@@ -335,7 +355,7 @@ export async function GET(request) {
           : null,
       },
       // P19: the true total for the platform tab and the slice that was returned.
-      ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+      ownBrands,
       total: page.total,
       offset: page.offset,
       limit: page.limit,
@@ -343,6 +363,8 @@ export async function GET(request) {
       contentType,
       posts,
     });
+    response.headers.set("Cache-Control", "no-store");
+    return timing.apply(response);
   } catch (err) {
     return internalError(err, {
       route: "competitors",

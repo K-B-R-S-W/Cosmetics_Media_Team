@@ -12,6 +12,7 @@ import {
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
 import { mapChunksInOrder } from "@/lib/supabaseChunk";
+import { createServerTiming } from "@/lib/serverTiming";
 import { onDemandWakeProvider } from "@/lib/onDemandWorker";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
@@ -115,13 +116,13 @@ async function fillSourceGroups(supabase, applyFilters, rows) {
   const groups = [...new Set(rows.map((row) => `${row.competitor_name}::${sourceKey(row)}`))];
   if (!groups.length) return rows;
   const seen = new Set(rows.map((row) => String(row.id)));
-  const extra = [];
-  for (const group of groups) {
+  const results = await mapChunksInOrder(groups, async (chunk) => {
+    const group = chunk[0];
     const split = group.indexOf("::");
     const competitorName = group.slice(0, split);
     const key = group.slice(split + 2);
     const [platform, source] = key.split(":");
-    if (!competitorName) continue;
+    if (!competitorName) return [];
     let builder = applyFilters(supabase.from("competitor_ads").select(LIST_COLUMNS))
       .eq("competitor_name", competitorName)
       .eq("platform", platform);
@@ -130,6 +131,10 @@ async function fillSourceGroups(supabase, applyFilters, rows) {
       .order("last_seen_at", { ascending: false })
       .order("captured_at", { ascending: false })
       .limit(PER_SOURCE_LIMIT);
+    return data || [];
+  }, { size: 1, concurrency: 6 });
+  const extra = [];
+  for (const data of results) {
     for (const row of data || []) {
       if (seen.has(String(row.id))) continue;
       seen.add(String(row.id));
@@ -150,6 +155,7 @@ export async function GET(request) {
     const scope = normalizeScope(searchParams.get("scope"));
 
     const supabase = getServerSupabase();
+    const timing = createServerTiming();
 
     // P11: the stored is_active column is never false for Google/TikTok (the scrapers write
     // True), so it cannot filter. Only the platform and competitor filters reach SQL; the
@@ -163,15 +169,19 @@ export async function GET(request) {
       return filtered;
     };
 
-    const countResult = await applyFilters(
-      supabase.from("competitor_ads").select("id", { count: "exact", head: true })
-    );
+    const [countResult, visibleResult, competitorResult] = await Promise.all([
+      timing.measure("count", applyFilters(
+        supabase.from("competitor_ads").select("id", { count: "exact", head: true }),
+      )),
+      timing.measure("visible", selectVisibleRows(supabase, applyFilters)),
+      timing.measure("competitors", supabase.from("competitors").select("name,is_own")),
+    ]);
     if (countResult.error) throw new Error(`Failed to count competitor ads: ${countResult.error.message}`);
-
-    // P9 STEP 1: latest capture PER SOURCE, not per competitor name.
-    const { visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup } = await selectVisibleRows(supabase, applyFilters);
-    const { data: ownRows } = await supabase.from("competitors").select("name").eq("is_own", true);
-    const ownNames = ownNameSet((ownRows || []).map((row) => row.name));
+    const {
+      visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup,
+    } = visibleResult;
+    const ownRows = (competitorResult.data || []).filter((row) => row?.is_own === true);
+    const ownNames = ownNameSet(ownRows.map((row) => row.name));
     // P31: scope is applied on the server before counts and mapping.
     const scopedRows = scopeRows(visibleRows, scope, ownNames);
 
@@ -189,9 +199,9 @@ export async function GET(request) {
       }
       const counts = { active: activeCount, inactive: scopedRows.length - activeCount, total: scopedRows.length };
       const statusAsOf = [...latestByGroup.values()].map((entry) => entry.capturedAt).filter(Boolean).sort().pop() || null;
-      return NextResponse.json({
+      const response = NextResponse.json({
         countsOnly: true,
-        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+        ownBrands: [...new Set(ownRows.map((row) => row.name))],
         totalAds: counts.total,
         counts,
         status: "all",
@@ -203,6 +213,8 @@ export async function GET(request) {
         competitorCounts: [],
         ads: [],
       });
+      response.headers.set("Cache-Control", "private, max-age=30, stale-while-revalidate=30");
+      return timing.apply(response);
     }
 
     const previewUrls = new Map();
@@ -382,21 +394,23 @@ export async function GET(request) {
     // ads-per-competitor limit, not ended, so it is never pulled into the Historical tab.
     const olderCaptureExcluded = excludedRows.length;
 
-    if (countsOnly && searchParams.get("groupBy") === "competitor") {
-      return NextResponse.json({
-        countsOnly: true, scope,
-        counts: groupCounts(shownAds),
-        total: shownAds.length,
-        platforms: [...new Set(shownAds.map((ad) => ad.platform))].sort(),
-        ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
-      });
-    }
-
     const shownAds = status === "active"
       ? activeAds
       : (status === "inactive"
         ? [...inactiveAds].sort((a, b) => String(b.statusSortDate || "").localeCompare(String(a.statusSortDate || "")))
         : ads);
+
+    if (countsOnly && searchParams.get("groupBy") === "competitor") {
+      const response = NextResponse.json({
+        countsOnly: true, scope,
+        counts: groupCounts(shownAds),
+        total: shownAds.length,
+        platforms: [...new Set(shownAds.map((ad) => ad.platform))].sort(),
+        ownBrands: [...new Set(ownRows.map((row) => row.name))],
+      });
+      response.headers.set("Cache-Control", "private, max-age=30, stale-while-revalidate=30");
+      return timing.apply(response);
+    }
 
     // The most recent capture the status was judged against, in Sri Lanka time.
     const statusAsOf = [...latestByGroup.values()]
@@ -405,9 +419,9 @@ export async function GET(request) {
       .sort()
       .pop() || null;
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       // The badge counts what is actually shown (each source's latest capture).
-      ownBrands: [...new Set((ownRows || []).map((row) => row.name))],
+      ownBrands: [...new Set(ownRows.map((row) => row.name))],
       totalAds: shownAds.length,
       scope,
       counts,
@@ -423,6 +437,8 @@ export async function GET(request) {
       })),
       ads: shownAds,
     });
+    response.headers.set("Cache-Control", "no-store");
+    return timing.apply(response);
   } catch (err) {
     return internalError(err, {
       route: "competitors/ads",

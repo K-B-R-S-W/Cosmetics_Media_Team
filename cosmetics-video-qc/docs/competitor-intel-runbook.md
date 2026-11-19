@@ -6,6 +6,22 @@ Hosting (Vercel + Fly.io) is a later phase; nothing here assumes a deployed work
 
 Never commit `backend/.env`, and never print token values.
 
+## Vercel function region and feed load (P-PERF, 2026-11-19)
+
+- `frontend/vercel.json` pins serverless functions to **`sin1`** (Singapore), next
+  to Supabase. Do not set a conflicting region in the Vercel dashboard
+  (Settings -> Functions -> Region); leave it on the project default or set the
+  same `sin1`. A dashboard region overrides/conflicts with `vercel.json`.
+- The organic feed and ads routes now order/page in Postgres for the default
+  `scope=all` views instead of reading every row. Engagement, unclassified and
+  own/competitors scope still use the exact full-read fallback.
+- `GET /api/competitors` and `GET /api/competitors/ads` return a `Server-Timing`
+  header with per-step durations (`schedule`, `count`, `page`, `rows`, `visible`,
+  etc.). Counts-only responses may be cached privately for 30 s; list responses
+  are `no-store`.
+- The index migration is `backend/db/migration_024_competitor_page_indexes.sql`
+  (and its down file). It is applied by hand; the API does not apply it.
+
 ## Quick reference
 
 | Job | Command | Cost model |
