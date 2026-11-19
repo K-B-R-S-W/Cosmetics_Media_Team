@@ -19,7 +19,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT.parent / ".env")
 LEDGER_TABLE = "public.applied_migrations"
 LEDGER_MIGRATION = "migration_025_applied_migrations.sql"
 
@@ -281,6 +284,26 @@ def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False) -> i
     return 0
 
 
+def record_migration(conn, *, name: str, note: str, applied_by: str) -> int:
+    """Record a migration proven applied by non-catalog evidence (RLS/index/no-op)."""
+    cur = conn.cursor()
+    if not ledger_exists(cur):
+        print("Ledger is missing; bootstrap migration_025 first.", file=sys.stderr)
+        return 2
+    migration = next((item for item in discover() if item.name == name), None)
+    if migration is None:
+        print(f"Unknown migration: {name}", file=sys.stderr)
+        return 2
+    cur.execute(
+        f"INSERT INTO {LEDGER_TABLE} (name, checksum, applied_by, notes) "
+        "VALUES (%s, %s, %s, %s) ON CONFLICT (name) DO NOTHING",
+        (migration.name, migration.checksum, applied_by, note),
+    )
+    conn.commit()
+    print(f"recorded {migration.name}")
+    return 0
+
+
 def backfill(conn, *, applied_by: str) -> int:
     """Record only migrations whose every parsed object exists in the catalog."""
     cur = conn.cursor()
@@ -309,8 +332,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Apply pending migrations (default is dry run)")
     parser.add_argument("--bootstrap-ledger", action="store_true", help="Apply migration_025 only")
     parser.add_argument("--backfill", action="store_true", help="Record catalog-proven migrations")
+    parser.add_argument("--record", metavar="NAME", help="Record one migration proven by manual evidence")
+    parser.add_argument("--note", default="", help="Evidence note for --record")
     parser.add_argument("--applied-by", default=(getpass.getuser() or "operator"))
     args = parser.parse_args(argv)
+
+    if args.record:
+        if not args.note.strip():
+            print("--record requires --note with the evidence.", file=sys.stderr)
+            return 2
+        conn = _connect()
+        try:
+            return record_migration(
+                conn, name=args.record, note=args.note.strip(), applied_by=args.applied_by
+            )
+        finally:
+            conn.close()
 
     if not (args.status or args.apply or args.bootstrap_ledger or args.backfill):
         print("Dry run. Pending migrations:")
@@ -318,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
             reasons = destructive_reasons(migration.sql)
             flags = f" [{'/'.join(reasons)}]" if reasons else ""
             print(f"  {migration.name}{flags}")
-        print("Use --status, --apply, --bootstrap-ledger or --backfill.")
+        print("Use --status, --apply, --bootstrap-ledger, --backfill or --record.")
         return 0
 
     conn = _connect()
