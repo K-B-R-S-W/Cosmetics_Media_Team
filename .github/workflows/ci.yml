@@ -89,7 +89,6 @@ jobs:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:9/ci
       GEMINI_API_KEY_VIDEO: ci-dummy
       GEMINI_API_KEY_COMPETITOR: ci-dummy
-      OPENROUTER_API_KEY: ci-dummy
       YOUTUBE_API_KEY: ci-dummy
       ACRCLOUD_ACCESS_KEY: ci-dummy
       ACRCLOUD_ACCESS_SECRET: ci-dummy

@@ -7,16 +7,17 @@ test("key responses mask secrets and updates ignore unchanged masks", () => {
   assert.equal(masked.gemini.GEMINI_API_KEY_VIDEO, MASKED_SECRET);
   assert.equal(masked.supabase, undefined);
   assert.deepEqual(
-    extractDirtyKeyUpdates({ gemini: { GEMINI_API_KEY_VIDEO: MASKED_SECRET }, openrouter: { OPENROUTER_API_KEY: "new" } }),
-    { OPENROUTER_API_KEY: "new" }
+    extractDirtyKeyUpdates({ gemini: { GEMINI_API_KEY_VIDEO: MASKED_SECRET }, youtube: { YOUTUBE_API_KEY: "new" } }),
+    { YOUTUBE_API_KEY: "new" }
   );
 });
 
-test("the gemini group is ONE video key and openrouter is its own group", () => {
-  const masked = maskConfiguredKeys({ OPENROUTER_API_KEY: "secret" });
+test("the gemini group is ONE video key and there is no openrouter group", () => {
+  const masked = maskConfiguredKeys({ YOUTUBE_API_KEY: "secret" });
   assert.deepEqual(Object.keys(masked.gemini), ["GEMINI_API_KEY_VIDEO"]);
-  assert.deepEqual(Object.keys(masked.openrouter), ["OPENROUTER_API_KEY"]);
-  assert.equal(masked.openrouter.OPENROUTER_API_KEY, MASKED_SECRET);
+  assert.equal(masked.openrouter, undefined);
+  assert.deepEqual(Object.keys(masked.youtube), ["YOUTUBE_API_KEY"]);
+  assert.equal(masked.youtube.YOUTUBE_API_KEY, MASKED_SECRET);
   // the old pool slots are not accepted any more
   assert.deepEqual(extractDirtyKeyUpdates({ gemini: { GEMINI_API_KEY_1: "legacy" } }), {});
 });

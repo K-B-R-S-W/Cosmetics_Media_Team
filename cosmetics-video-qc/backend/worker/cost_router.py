@@ -146,8 +146,8 @@ class CostRouter:
             queries_count=queries_count,
         )
         if cost_usd is not None:
-            # A provider that reports its own cost (OpenRouter) is authoritative;
-            # an unpriced model would otherwise be recorded as free.
+            # A provider that reports its own cost is authoritative; an unpriced
+            # model would otherwise be recorded as free.
             cost = round(float(cost_usd), 6)
         record = UsageRecord(
             job_id=job_id,

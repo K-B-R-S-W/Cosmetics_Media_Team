@@ -5,14 +5,14 @@ from config.provider_settings import clear_provider_settings_cache, resolve_prov
 
 
 def test_saved_provider_value_precedes_environment(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "environment-value")
+    monkeypatch.setenv("RAPIDAPI_KEY", "environment-value")
     db = MagicMock()
     db.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value.data = {
-        "value": {"OPENROUTER_API_KEY": "saved-value"}
+        "value": {"RAPIDAPI_KEY": "saved-value"}
     }
     clear_provider_settings_cache()
     with patch("db.client.get_db", return_value=db):
-        assert resolve_provider_value("OPENROUTER_API_KEY", force=True) == "saved-value"
+        assert resolve_provider_value("RAPIDAPI_KEY", force=True) == "saved-value"
 
 
 def test_provider_value_falls_back_to_environment_without_exposing_value(monkeypatch, caplog):
