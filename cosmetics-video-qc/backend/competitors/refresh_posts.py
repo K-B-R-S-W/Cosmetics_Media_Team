@@ -26,10 +26,12 @@ import os
 import uuid
 from datetime import datetime, timezone
 
+from config.competitor_check import POST_REFRESH_KIND
+
 logger = logging.getLogger(__name__)
 
 RUN_TABLE = "competitor_check_runs"
-KIND = "post_refresh"
+KIND = POST_REFRESH_KIND
 DEFAULT_MAX_ITEMS = 30
 DEFAULT_MAX_USD = 0.25
 DEFAULT_TIMEOUT_SEC = 120

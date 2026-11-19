@@ -7,8 +7,22 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from competitors import check_run as cr
-from config.competitor_check import DEFAULT_ADS_PER_COMPETITOR
+from config.competitor_check import (
+    CHECK_RUN_KIND,
+    DEFAULT_ADS_PER_COMPETITOR,
+    POST_REFRESH_KIND,
+)
 from export.competitor_report_pdf import build_competitor_report_pdf, latin_or_placeholder
+
+ALLOWED_KINDS = {CHECK_RUN_KIND, POST_REFRESH_KIND}
+
+
+def _enforce_kind(payload):
+    if "kind" in payload and payload["kind"] not in ALLOWED_KINDS:
+        raise ValueError(
+            "new row for relation competitor_check_runs violates check constraint "
+            "competitor_check_runs_kind_check"
+        )
 
 
 class FakeQuery:
@@ -35,11 +49,17 @@ class FakeQuery:
         return self
 
     def insert(self, payload):
-        self.op, self.payload = "insert", payload
-        self.db.inserted.setdefault(self.name, []).append(payload)
+        stored = dict(payload)
+        if self.name == "competitor_check_runs":
+            stored.setdefault("kind", CHECK_RUN_KIND)
+            _enforce_kind(stored)
+        self.op, self.payload = "insert", stored
+        self.db.inserted.setdefault(self.name, []).append(stored)
         return self
 
     def update(self, payload):
+        if self.name == "competitor_check_runs":
+            _enforce_kind(payload)
         self.op, self.payload = "update", payload
         self.db.updated.setdefault(self.name, []).append((payload, list(self.filters)))
         return self
@@ -140,14 +160,33 @@ def test_a_recent_completed_row_still_blocks():
 def test_startup_recovery_marks_running_checks_interrupted():
     now = datetime.now(timezone.utc)
     db = FakeDb({"competitor_check_runs": [
-        {"id": "run-1", "status": "running", "started_at": (now - timedelta(minutes=5)).isoformat()},
-        {"id": "run-2", "status": "completed", "started_at": (now - timedelta(minutes=5)).isoformat()},
+        {"id": "run-1", "status": "running", "kind": CHECK_RUN_KIND,
+         "started_at": (now - timedelta(minutes=5)).isoformat()},
+        {"id": "run-2", "status": "completed", "kind": CHECK_RUN_KIND,
+         "started_at": (now - timedelta(minutes=5)).isoformat()},
+        {"id": "refresh-1", "status": "running", "kind": POST_REFRESH_KIND,
+         "started_at": (now - timedelta(minutes=5)).isoformat()},
     ]})
     cr.recover_interrupted(db)
     rows = {row["id"]: row for row in db.tables["competitor_check_runs"]}
     assert rows["run-1"]["status"] == "failed"
     assert rows["run-1"]["error_message"] == "interrupted"
     assert rows["run-2"]["status"] == "completed"
+    assert rows["refresh-1"]["status"] == "running", "post_refresh is never check recovery"
+
+
+def test_start_check_run_inserts_the_database_brand_kind():
+    db = FakeDb({"competitor_check_runs": []})
+    cr.start_check_run(db, ["c1"])
+    assert db.inserted["competitor_check_runs"][0]["kind"] == CHECK_RUN_KIND == "brand_check"
+
+
+def test_the_fake_rejects_a_kind_outside_the_migration_constraint():
+    db = FakeDb({"competitor_check_runs": []})
+    with pytest.raises(ValueError, match="competitor_check_runs_kind_check"):
+        db.table("competitor_check_runs").insert({
+            "id": "bad", "status": "queued", "kind": "competitor_check",
+        }).execute()
 
 
 def test_mark_interrupted_only_touches_the_running_row():

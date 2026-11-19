@@ -12,6 +12,10 @@ CHECK_COOLDOWN_MINUTES = 60
 # A queued row that was never claimed within this window is ignored by the cooldown;
 # it cannot block a retry forever after a failed worker launch.
 CHECK_STALE_QUEUE_MINUTES = 10
+# The database CHECK constraint (migration_021) allows exactly these two kinds.
+# brand_check is the default for every real progress check; post_refresh is local-only.
+CHECK_RUN_KIND = "brand_check"
+POST_REFRESH_KIND = "post_refresh"
 # Captures run this many competitors at a time (a platform failure never aborts the rest).
 MAX_PARALLEL_CAPTURES = 3
 # The frontend may not poll faster than this.

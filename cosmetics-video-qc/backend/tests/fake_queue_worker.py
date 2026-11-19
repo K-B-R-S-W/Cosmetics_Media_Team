@@ -18,7 +18,10 @@ if str(BACKEND) not in sys.path:
 
 import db.client as db_client  # noqa: E402
 import worker.runner as runner  # noqa: E402
+from config.competitor_check import CHECK_RUN_KIND, POST_REFRESH_KIND  # noqa: E402
 from worker.job_claim import JobClaimManager  # noqa: E402
+
+ALLOWED_KINDS = {CHECK_RUN_KIND, POST_REFRESH_KIND}
 
 
 class FakeResult:
@@ -53,6 +56,8 @@ class FakeQuery:
         return self
 
     def update(self, payload):
+        if "kind" in payload and payload["kind"] not in ALLOWED_KINDS:
+            raise ValueError("competitor_check_runs_kind_check")
         self.operation = "update"
         self.payload = payload
         return self

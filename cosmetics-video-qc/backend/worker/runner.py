@@ -33,6 +33,8 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(Path(_backend_root) / ".env")
 
+from config.competitor_check import CHECK_RUN_KIND  # noqa: E402
+
 from worker.cost_router import CostRouter  # noqa: E402
 from worker.heartbeat import HeartbeatMonitor  # noqa: E402
 from worker.idle_exit import IdleExitPolicy  # noqa: E402
@@ -346,6 +348,8 @@ class WorkerService:
         self.status_code = "Error 503"
         self.last_error = "Worker stopped"
         active = self.active_work or {}
+        # active_work.kind is a heartbeat label, NOT a competitor_check_runs.kind
+        # value; the database kind is CHECK_RUN_KIND ("brand_check").
         if active.get("kind") == "competitor_check":
             try:
                 from db.client import get_db
@@ -630,7 +634,7 @@ class WorkerService:
             (
                 row.get("id")
                 for row in rows
-                if str(row.get("kind") or "") in ("", "competitor_check")
+                if str(row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND
             ),
             None,
         )
@@ -639,8 +643,9 @@ class WorkerService:
 
         from competitors.check_run import RunAlreadyClaimed, run_check
 
-        timeout = getattr(self.runtime_config, "competitor_check_hard_timeout_sec", 1800)
+        timeout = getattr(self.runtime_config, "competitor_check_hard_timeout_sec", 3600)
         self.active_work = {
+            # Heartbeat kind label, not the database kind (see _handle_shutdown).
             "kind": "competitor_check",
             "id": run_id,
             "started_at": time.time(),
@@ -693,7 +698,7 @@ class WorkerService:
             .data
             or []
         )
-        return any(str(row.get("kind") or "") in ("", "competitor_check") for row in checks)
+        return any(str(row.get("kind") or CHECK_RUN_KIND) == CHECK_RUN_KIND for row in checks)
 
     def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str) -> None:
         if idle_policy.enabled and idle_policy.idle_since is not None:

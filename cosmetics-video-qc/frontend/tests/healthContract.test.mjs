@@ -363,16 +363,16 @@ test("R3-1 a 31-minute job is busy inside its 1800 s deadline", () => {
   assert.equal(result.body.status, "ok");
 });
 
-test("a competitor check is busy inside its own 1800 s deadline", () => {
+test("a competitor check is busy inside its own 3600 s deadline", () => {
   const result = healthFor(workRow({
-    kind: "competitor_check", ageSec: 31 * 60, hardTimeoutSec: 1800,
+    kind: "competitor_check", ageSec: 45 * 60, hardTimeoutSec: 3600,
   }));
   assert.equal(result.body.busy, true);
   assert.equal(result.body.status, "ok");
 });
 
-test("an old competitor check row without hard_timeout_sec defaults to 1800 s", () => {
-  const result = healthFor(workRow({ kind: "competitor_check", ageSec: 31 * 60 }));
+test("an old competitor check row without hard_timeout_sec defaults to 3600 s", () => {
+  const result = healthFor(workRow({ kind: "competitor_check", ageSec: 45 * 60 }));
   assert.equal(result.body.busy, true);
 });
 

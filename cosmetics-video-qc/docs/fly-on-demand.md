@@ -151,12 +151,12 @@ services.
    `analysis_jobs` row whose `video_id` has no `videos` row: the worker claims
    it, fails with "Video record not found" before any model call, and marks the
    job failed. Use a clearly marked id.
-3. Watch the sidebar state: `Standby` (no queue, no heartbeat) → `Starting`
-   (queued, no fresh heartbeat) → `Online` (fresh heartbeat) → `Standby` after
+3. Watch the sidebar state: `Standby` (no queue, no heartbeat) â†’ `Starting`
+   (queued, no fresh heartbeat) â†’ `Online` (fresh heartbeat) â†’ `Standby` after
    the idle exit.
 4. Confirm the Fly Machine `start` call returns 2xx or an already-started
    response; confirm the first heartbeat appears; confirm the job moves
-   `queued` → `running` → `failed`.
+   `queued` â†’ `running` â†’ `failed`.
 5. Let `WORKER_IDLE_EXIT_SEC=60` expire. The worker exits 0 and the Machine stays
    stopped (`restart.policy = no`). It must not restart itself.
 6. In a `finally` block, delete only the test row and any test-created
@@ -172,20 +172,20 @@ Measured from stored timestamps (read-only; no job was run) on the current host:
 
 | Segment | Measured / expected |
 | --- | --- |
-| Queue insert → job claimed | 6 jobs: min 2.609 s, median 3.326 s, p95 5.902 s. This is the worker's 3 s poll interval on an already-running host. |
+| Queue insert â†’ job claimed | 6 jobs: min 2.609 s, median 3.326 s, p95 5.902 s. This is the worker's 3 s poll interval on an already-running host. |
 | Start API call | Mocked code overhead 0-0.5 ms; a mocked 150 ms API added ~152 ms. Real Fly round-trip is expected ~100-300 ms, unmeasured. |
 | First heartbeat | Expected machine boot + Python import + startup recovery; the heartbeat thread's first ping is immediate after startup. Not measured on Fly. |
-| Job claimed after online | Expected ≤3 s (existing poll interval). Not measured on Fly. |
+| Job claimed after online | Expected â‰¤3 s (existing poll interval). Not measured on Fly. |
 
-What is measured: existing queue→claim timestamps, and the local code overhead of
+What is measured: existing queueâ†’claim timestamps, and the local code overhead of
 the awaited start call. What is only expected: Fly boot time, the real Fly API
-round-trip, the first heartbeat, and Fly queue→claim latency.
+round-trip, the first heartbeat, and Fly queueâ†’claim latency.
 
 ## Scheduled competitor scans (V5 H1, built)
 
 The daily trigger is the single Vercel cron in `frontend/vercel.json`:
 `0 20 * * *` UTC = 01:30 Sri Lanka time (Hobby may fire anywhere in the
-20:00–20:59 UTC hour). It calls `/api/cron/competitor-scan`, which is public to
+20:00â€“20:59 UTC hour). It calls `/api/cron/competitor-scan`, which is public to
 the middleware but accepts only `Authorization: Bearer $CRON_SECRET`.
 
 The route reads the `competitor_schedule` settings row, compares today's Sri Lanka
@@ -201,7 +201,7 @@ scheduled and is not wanted.
 ## Competitor check runs (P-ADCHECK, 2026-11-19)
 
 `POST /api/competitors/check` inserts one `competitor_check_runs` row
-(`kind = "competitor_check"`, status `queued`) and then wakes the worker through
+(`kind = "brand_check"`, status `queued`) and then wakes the worker through
 `wakeWorkerSafely({ source: "competitors-check", runId, heartbeatFresh })`. The
 same pattern is used by the competitors, profiles, ads, analyze and cron routes.
 If the worker cannot be woken (disabled/off, missing Fly config, API error), the
@@ -211,22 +211,26 @@ returns a plain 503 message; it never leaves an orphan queued row.
 The worker claims the queued row in-process with the atomic
 `competitor_check_runs` update (`queued -> running`, so two workers cannot both
 win), then runs `competitors.check_run.run_check` with the same Apify captures
-the local CLI uses. The job is covered by the heartbeat `active_work` record with
-`kind = "competitor_check"` and `hard_timeout_sec = 1800` (30 minutes; override
-with `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC`). The health contract treats it
-as busy until its own timeout, not as an analysis job.
+the local CLI uses. The database kind for a progress check is `brand_check`
+(migration_021's CHECK allows `brand_check` and `post_refresh`); the route and
+runner use the shared `CHECK_RUN_KIND` constants. The job is covered by the
+heartbeat `active_work` record with the label `kind = "competitor_check"` (a
+heartbeat label, not a database `kind`) and `hard_timeout_sec = 3600` (60
+minutes; override with `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC`). The health
+contract treats it as busy until its own timeout, not as an analysis job.
 
-On startup the worker marks any leftover `running` check rows `failed` with
-`error_message = "interrupted"`. On SIGTERM it marks the active check
-`interrupted` and exits immediately (143) instead of waiting for a long Apify
-call; scraper and analysis jobs keep their existing graceful behaviour. The
-idle-exit queue check counts queued/running `competitor_check` rows as work, so
-the worker neither exits while a check is queued nor stays asleep when one is
+On startup the worker marks any leftover `running` `brand_check` rows `failed`
+with `error_message = "interrupted"`; `post_refresh` runs are never touched. On
+SIGTERM it marks the active check `interrupted` and exits immediately (143)
+instead of waiting for a long Apify call; scraper and analysis jobs keep their
+existing graceful behaviour. The idle-exit queue check counts queued/running
+`brand_check` rows as work, so the worker neither exits while a check is queued
+nor stays asleep when one is
 waiting; `post_refresh` rows are excluded because they are a local-only job.
 
 The cooldown ignores `failed` rows and `queued` rows older than 10 minutes that
 were never claimed, while still blocking a fresh queued/running row and a recent
-completed row. `force: true` bypasses it. The dialog shows "Starting the worker…"
+completed row. `force: true` bypasses it. The dialog shows "Starting the workerâ€¦"
 while queued, the real running/completed state afterwards, stops polling after
 three minutes if the row was never claimed, and offers an explicit **Run anyway**
 button (with the existing cost estimate) after a cooldown or wake failure.

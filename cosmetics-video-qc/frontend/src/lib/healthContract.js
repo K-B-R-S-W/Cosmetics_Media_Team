@@ -10,7 +10,7 @@ export const POLL_STALL_MS = 150_000;
 export const RECENT_JOB_FAILURE_STREAK = 3;
 export const DEFAULT_JOB_HARD_TIMEOUT_SEC = 1800;
 export const DEFAULT_SCRAPER_HARD_TIMEOUT_SEC = 3600;
-export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 1800;
+export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 3600;
 // A bogus heartbeat value must never keep the badge busy indefinitely.
 export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
