@@ -276,18 +276,18 @@ def test_a_failed_ai_call_still_stores_verdict_text(monkeypatch):
     monkeypatch.setattr(cr, "_load_snapshots", lambda db, brands: ([], [], {}))
     monkeypatch.setattr(cr, "_previous_facts", lambda db: None)
 
-    import intelligence.openrouter_client as openrouter_client
+    import intelligence.gemini_ads_client as gemini_ads_client
 
     class _FailingClient:
-        model = "m"
-        max_tokens = 4096
+        model = "gemini-3.7-flash"
+        max_tokens = 16384
         last_result = None
 
         async def ask_json(self, *a, **k):
-            raise RuntimeError("OpenRouter call failed with HTTP 500")
+            raise RuntimeError("Gemini ads call failed with HTTP 500")
 
-    # generate_verdict builds OpenRouterClient() itself, so the class is what gets replaced.
-    monkeypatch.setattr(openrouter_client, "OpenRouterClient", _FailingClient)
+    # generate_verdict builds GeminiAdsClient() itself, so the class is what gets replaced.
+    monkeypatch.setattr(gemini_ads_client, "GeminiAdsClient", _FailingClient)
 
     db = FakeDb({
         "competitor_check_runs": [{
