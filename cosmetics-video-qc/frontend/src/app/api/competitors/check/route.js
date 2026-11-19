@@ -123,8 +123,11 @@ export async function POST(request) {
     });
     if (insertError) throw new Error(`Failed to queue the check: ${insertError.message}`);
 
-    const launched = launchBackend("competitors.check_run", ["--run-id", runId]);
+    const onVercel = Boolean(process.env.VERCEL);
     const provider = onDemandWakeProvider(process.env);
+    const launched = !onVercel && provider !== "fly"
+      ? launchBackend("competitors.check_run", ["--run-id", runId])
+      : { launched: false };
     const heartbeatFresh = provider === "fly"
       ? await hasFreshWorkerHeartbeat(supabase)
       : false;
