@@ -30,6 +30,12 @@ def test_non_idempotent_scanner():
     assert migrate.non_idempotent_reasons("CREATE INDEX IF NOT EXISTS x_idx ON public.x (id);") == []
 
 
+def test_safety_scanners_ignore_comments():
+    sql = "-- Plain CREATE INDEX (not CONCURRENTLY)\nCREATE INDEX IF NOT EXISTS x_idx ON public.x (id);"
+    assert migrate.non_idempotent_reasons(sql) == []
+    assert migrate.destructive_reasons("-- DROP TABLE is only mentioned here\nSELECT 1;") == []
+
+
 def test_transaction_wrapper_is_removed_and_internal_commit_is_refused():
     assert migrate.strip_transaction_wrapper("BEGIN;\nSELECT 1;\nCOMMIT;") == "SELECT 1;"
     with pytest.raises(ValueError):

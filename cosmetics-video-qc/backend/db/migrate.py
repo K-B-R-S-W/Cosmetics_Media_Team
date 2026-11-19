@@ -69,17 +69,25 @@ def discover(root: Path = ROOT) -> list[Migration]:
     return sorted(migrations, key=lambda migration: (migration.number, migration.name))
 
 
+def _scan_text(sql: str) -> str:
+    """Remove SQL comments before safety scans so prose cannot trip the checks."""
+    without_blocks = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
+    return re.sub(r"--[^\n]*", " ", without_blocks)
+
+
 def destructive_reasons(sql: str) -> list[str]:
-    return [reason for pattern, reason in DESTRUCTIVE_PATTERNS if pattern.search(sql)]
+    text = _scan_text(sql)
+    return [reason for pattern, reason in DESTRUCTIVE_PATTERNS if pattern.search(text)]
 
 
 def non_idempotent_reasons(sql: str) -> list[str]:
+    text = _scan_text(sql)
     reasons = []
-    if re.search(r"\bCREATE\s+TABLE\s+(?!IF\s+NOT\s+EXISTS\b)", sql, re.I):
+    if re.search(r"\bCREATE\s+TABLE\s+(?!IF\s+NOT\s+EXISTS\b)", text, re.I):
         reasons.append("CREATE TABLE without IF NOT EXISTS")
-    if re.search(r"\bADD\s+COLUMN\s+(?!IF\s+NOT\s+EXISTS\b)", sql, re.I):
+    if re.search(r"\bADD\s+COLUMN\s+(?!IF\s+NOT\s+EXISTS\b)", text, re.I):
         reasons.append("ADD COLUMN without IF NOT EXISTS")
-    if re.search(r"\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?!IF\s+NOT\s+EXISTS\b)", sql, re.I):
+    if re.search(r"\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?!IF\s+NOT\s+EXISTS\b)", text, re.I):
         reasons.append("CREATE INDEX without IF NOT EXISTS")
     return reasons
 
