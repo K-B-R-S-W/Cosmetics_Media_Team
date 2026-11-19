@@ -119,20 +119,31 @@ def _parse_json_content(text: str) -> dict[str, Any]:
 
 
 def _looks_like_schema_rejection(msg: str) -> bool:
-    """True when the API refused the response_schema itself (not a rate limit).
+    """True only when the API refused the response_schema itself.
 
-    The marker list mirrors ``agents/base.py`` on purpose; it is copied rather
-    than imported so the ads client shares no code path with the video pipeline.
+    Other 400s (a bad thinking level, a bad key, an unknown model) must raise
+    immediately: retrying those without the schema cannot help and the log would
+    wrongly blame the schema. Rate-limit/quota messages are handled by the caller
+    and are never schema rejections either.
     """
     lowered = msg.lower()
-    if any(marker in lowered for marker in ("429", "rate limit", "quota", "resourceexhausted")):
-        return False
-    markers = (
-        "response_schema", "response schema", "response_json_schema",
-        "invalid_argument", "invalid argument", "unsupported", "not supported",
-        "schema", "400",
+    not_schema = (
+        "429", "rate limit", "quota", "resourceexhausted",
+        "thinking", "thinking_level",
+        "api key", "api_key", "permission", "unauthenticated",
     )
-    return any(marker in lowered for marker in markers)
+    if any(marker in lowered for marker in not_schema):
+        return False
+    if "model" in lowered and "not found" in lowered:
+        return False
+    if any(
+        marker in lowered
+        for marker in ("response_schema", "response schema", "response_json_schema", "responseschema")
+    ):
+        return True
+    return "schema" in lowered and any(
+        marker in lowered for marker in ("invalid", "unsupported", "not supported", "400")
+    )
 
 
 def _finish_reason(response) -> str | None:
@@ -184,9 +195,9 @@ def resolve_thinking_level(value: str | None = None) -> str:
 class GeminiAdsClient:
     """Async Gemini client for the ads verdict; independent of the video pipeline.
 
-    Drop-in for the interface ``intelligence/ads_verdict.py`` uses from the old
-    OpenRouter client: ``.model``, a settable ``.max_tokens``, ``.last_result``
-    and ``await ask_json(prompt, schema, system=..., stage=...)``.
+    Drop-in for the interface ``intelligence/ads_verdict.py`` uses: ``.model``,
+    a settable ``.max_tokens``, ``.last_result`` and
+    ``await ask_json(prompt, schema, system=..., stage=...)``.
     """
 
     def __init__(

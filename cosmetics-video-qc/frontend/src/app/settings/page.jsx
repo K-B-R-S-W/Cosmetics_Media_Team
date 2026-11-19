@@ -33,9 +33,6 @@ const EMPTY_KEYS = {
   gemini: {
     GEMINI_API_KEY_VIDEO: "",
   },
-  openrouter: {
-    OPENROUTER_API_KEY: "",
-  },
   supabase: {
     SUPABASE_URL: "",
     SUPABASE_SERVICE_ROLE_KEY: "",
@@ -248,7 +245,6 @@ export default function SettingsPage() {
       if (data.unlocked) {
         setKeysData({
           gemini: { ...EMPTY_KEYS.gemini, ...data.gemini },
-          openrouter: { ...EMPTY_KEYS.openrouter, ...data.openrouter },
           acrcloud: { ...EMPTY_KEYS.acrcloud, ...data.acrcloud },
           facepp: { ...EMPTY_KEYS.facepp, ...data.facepp },
           rapidapi: { ...EMPTY_KEYS.rapidapi, ...data.rapidapi },
@@ -1193,54 +1189,6 @@ export default function SettingsPage() {
                       }}
                     >
                       {revealed.GEMINI_API_KEY_VIDEO ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-                    <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                      OPENROUTER (ADS & REPORTING)
-                    </label>
-                    <span style={{ fontSize: "11px", color: keysData.openrouter?.OPENROUTER_API_KEY ? "#10b981" : "var(--text-muted)", fontWeight: "600" }}>
-                      {keysData.openrouter?.OPENROUTER_API_KEY ? "Configured" : "Not configured"}
-                    </span>
-                  </div>
-                  <p style={{ margin: "0 0 12px", fontSize: "11px", lineHeight: 1.6, color: "var(--text-muted)" }}>
-                    Competitor ad analysis and reporting only. The configured model is text-only; Gemini is never used here.
-                  </p>
-                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                    <input
-                      type={revealed.OPENROUTER_API_KEY ? "text" : "password"}
-                      value={keysData.openrouter?.OPENROUTER_API_KEY || ""}
-                      onChange={(e) => updateKeyField("openrouter", "OPENROUTER_API_KEY", e.target.value)}
-                      placeholder="Enter OPENROUTER_API_KEY"
-                      style={{
-                        width: "100%",
-                        padding: "12px 42px 12px 14px",
-                        borderRadius: "8px",
-                        background: "rgba(0,0,0,0.3)",
-                        border: "1px solid var(--border-subtle)",
-                        color: "#fff",
-                        fontSize: "13px",
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => toggleReveal("OPENROUTER_API_KEY")}
-                      style={{
-                        position: "absolute",
-                        right: "12px",
-                        background: "transparent",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        padding: "4px",
-                      }}
-                    >
-                      {revealed.OPENROUTER_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
                 </div>

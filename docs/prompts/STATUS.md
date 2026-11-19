@@ -42,7 +42,7 @@ APIFY_API_TOKEN_TIKTOK_ADS_1, ADYNTEL_API_KEY, ADYNTEL_EMAIL, ADYNTEL_ENABLED, A
 - No source gives ALL TikTok ads of a Sri Lankan brand. Creative Center shows ranked "top ads" only. Budget level and CTR rank are relative, not amounts. No spend, reach or audience for TikTok in Sri Lanka.
 - SilentFlow's keyword search is not the same as TikTok's website search (it falls back to a generic ~300-ad list when nothing matches). Janet's "Glow Booster Facial Kit" ad seen by hand was not returned.
 - Meta ads: no spend, reach or impressions for Sri Lanka. Image links from Meta expire.
-- Ads reporting model: OpenRouter nvidia/nemotron-3.5-lightning:free (no Gemini key for ads).
+- Ads reporting model: Gemini gemini-3.7-flash (GEMINI_API_KEY_ADS falls back to GEMINI_API_KEY_VIDEO).
 
 ## Prompt files (in the chat outputs)
 P4.2-ads-ui-fixes-prompt.md, T1-tiktok-sources-test-prompt.md, P5-tiktok-competitor-ads-prompt.md, P5.1-tiktok-ad-details-prompt.md, P5.2-tiktok-auto-search-prompt.md, P6-organic-feed-fix-prompt.md. Put them into the repo (for example docs/prompts/) so they are not lost.

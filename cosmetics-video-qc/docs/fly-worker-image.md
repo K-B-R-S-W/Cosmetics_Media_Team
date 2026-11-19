@@ -28,7 +28,7 @@ The process is `python -m worker.runner` started from `backend/`
 | Database | Supabase over HTTPS using `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (service role, server-side only). `SUPABASE_DB_URL` / `DATABASE_URL` are only needed by `python -m db.init_db --verify`. |
 | Object storage | S3-compatible storage (Tigris by default) via `S3_*`. The worker downloads the source video, uploads report PDFs and frames, and deletes generated artifacts. |
 | Local disk | `WORKER_DATA_DIR` (image: `/data`) for `downloads/` and `frames/`. The worker downloads a video, extracts frames/audio, and `worker/cleanup.py` deletes the downloaded video, generated audio and frame directories after the job. Reports and heartbeat/settings live in S3/Supabase. **No durable local state is required**; a stopped Fly Machine resets its root filesystem, and `/data` is scratch. |
-| Network | Supabase, Gemini, S3/Tigris, Apify, YouTube, and optional ACRCloud/OpenRouter/Adyntel/healthchecks endpoints. Nothing listens on a port, so the Machine has no services. |
+| Network | Supabase, Gemini, S3/Tigris, Apify, YouTube, and optional ACRCloud/Adyntel/healthchecks endpoints. Nothing listens on a port, so the Machine has no services. |
 
 ## Models: what loads, when, and where it caches
 
@@ -93,8 +93,11 @@ LLM_PROVIDER
 COMMANDCODE_BASE_URL
 COMMANDCODE_MODEL
 COMMANDCODE_API_KEY
-OPENROUTER_API_KEY
-OPENROUTER_MODEL_ADS
+# Competitor ads verdict (Gemini, text only): the ads key is optional and
+# falls back to GEMINI_API_KEY_VIDEO when blank.
+GEMINI_API_KEY_ADS
+GEMINI_MODEL_ADS
+GEMINI_THINKING_LEVEL_ADS
 
 ACRCLOUD_HOST
 ACRCLOUD_ACCESS_KEY

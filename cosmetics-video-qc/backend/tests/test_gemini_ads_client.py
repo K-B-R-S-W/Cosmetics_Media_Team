@@ -210,6 +210,57 @@ def test_a_rate_limit_is_not_treated_as_a_schema_rejection(monkeypatch, resolver
     assert len(calls) == 1
 
 
+def test_an_unsupported_thinking_level_is_not_a_schema_rejection(monkeypatch, resolver):
+    error = RuntimeError(
+        "400 INVALID_ARGUMENT: thinking level MINIMAL is not supported by this model"
+    )
+    calls = _install_fake_sdk(monkeypatch, [error])
+    client = _client()
+
+    with pytest.raises(RuntimeError, match="thinking level"):
+        _run(client.ask_json("p", _Answer))
+
+    assert len(calls) == 1
+
+
+def test_a_bad_api_key_is_not_treated_as_a_schema_rejection(monkeypatch, resolver):
+    error = RuntimeError(
+        "400 INVALID_ARGUMENT: API key not valid. Please pass a valid API key."
+    )
+    calls = _install_fake_sdk(monkeypatch, [error])
+    client = _client()
+
+    with pytest.raises(RuntimeError, match="API key not valid"):
+        _run(client.ask_json("p", _Answer))
+
+    assert len(calls) == 1
+
+
+def test_a_plain_400_is_not_a_schema_rejection(monkeypatch, resolver):
+    error = RuntimeError("400 INVALID_ARGUMENT: request is malformed")
+    calls = _install_fake_sdk(monkeypatch, [error])
+    client = _client()
+
+    with pytest.raises(RuntimeError, match="malformed"):
+        _run(client.ask_json("p", _Answer))
+
+    assert len(calls) == 1
+
+
+def test_a_schema_mention_with_a_400_still_retries_once(monkeypatch, resolver):
+    error = RuntimeError("400 INVALID_ARGUMENT: request schema is unsupported")
+    calls = _install_fake_sdk(
+        monkeypatch, [error, _response('{"verdict": "ok", "score": 4}')]
+    )
+    client = _client()
+
+    answer = _run(client.ask_json("p", _Answer))
+
+    assert answer.score == 4
+    assert len(calls) == 2
+    assert calls[1]["config"].response_schema is None
+
+
 def test_usage_is_recorded_as_gemini_at_the_ads_stage(monkeypatch, resolver):
     _install_fake_sdk(monkeypatch, [_response('{"verdict": "ok", "score": 1}')])
     router = CostRouter(persist=False)

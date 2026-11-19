@@ -36,7 +36,7 @@ test("a comparison report renders its facts, ranking and AI summary", async () =
   mountReport(reportFixture());
   await waitFor(() => assert.ok(screen.getByText(/Competitor progress report/i)));
   assert.ok(screen.getByText(/Spa Ceylon grew its Instagram audience/i));
-  assert.ok(screen.getByText(/Written by nvidia\/nemotron-3\.5-lightning:free/i));
+  assert.ok(screen.getByText(/Written by gemini-3\.7-flash/i));
   assert.ok(screen.getByText(/Recommended actions/i));
   assert.ok(screen.getAllByText(/Spa Ceylon/).length > 0);
   assert.equal(screen.queryByText(/Baseline recorded/i), null);

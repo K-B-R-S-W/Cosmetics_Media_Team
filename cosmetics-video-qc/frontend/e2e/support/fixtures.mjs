@@ -638,7 +638,7 @@ export const REPORT_RESPONSE = {
   id: "720171ee-0000-4000-8000-000000000000",
   createdAt: "2026-11-05T04:10:00.000Z",
   status: "ready",
-  model: "nvidia/nemotron-3.5-lightning:free",
+  model: "gemini-3.7-flash",
   factsHash: "abc123",
   checkRunId: "3415efc7-0000-4000-8000-000000000000",
   hasPdf: false,
@@ -709,7 +709,7 @@ export const REPORT_RESPONSE = {
 
 export const REPORTS_LIST_RESPONSE = {
   reports: [
-    { id: "720171ee-0000-4000-8000-000000000000", createdAt: "2026-11-05T04:10:00.000Z", status: "ready", model: "nvidia/nemotron-3.5-lightning:free" },
+    { id: "720171ee-0000-4000-8000-000000000000", createdAt: "2026-11-05T04:10:00.000Z", status: "ready", model: "gemini-3.7-flash" },
     { id: "11111111-0000-4000-8000-000000000000", createdAt: "2026-11-01T03:20:00.000Z", status: "ai_unavailable", model: null },
   ],
 };
