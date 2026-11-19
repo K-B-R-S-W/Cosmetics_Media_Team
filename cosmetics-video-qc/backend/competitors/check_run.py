@@ -29,6 +29,7 @@ from competitors.progress import build_facts, facts_hash, rank_competitors
 from db.retry import retry_db_call
 from config.competitor_check import (
     CHECK_COOLDOWN_MINUTES,
+    CHECK_STALE_QUEUE_MINUTES,
     DEFAULT_ADS_PER_COMPETITOR,
     DEFAULT_PROFILE_CALL_EST_COST_USD,
     DEFAULT_PROFILE_COST_CAP_USD,
@@ -58,6 +59,10 @@ class CooldownError(RuntimeError):
     def __init__(self, message: str, retry_after_seconds: int):
         super().__init__(message)
         self.retry_after_seconds = retry_after_seconds
+
+
+class RunAlreadyClaimed(RuntimeError):
+    """Another worker claimed the queued check run first; this one must do nothing."""
 
 
 def _now() -> datetime:
@@ -99,7 +104,11 @@ def cooldown_block(db, competitor_ids: list[str], *, now: datetime | None = None
         started = _parse(run.get("started_at"))
         if started is None or started < window_start:
             continue
-        if run.get("status") not in RUN_ACTIVE_STATES + ("completed",):
+        status = run.get("status")
+        if status not in RUN_ACTIVE_STATES + ("completed",):
+            continue
+        # A queued row that no worker ever claimed must not block a retry forever.
+        if status == "queued" and started < now - timedelta(minutes=CHECK_STALE_QUEUE_MINUTES):
             continue
         touched = {str(value) for value in (run.get("competitor_ids") or [])}
         if touched & wanted:
@@ -156,13 +165,54 @@ def start_check_run(
 
 
 def claim_run(db, run_id: str) -> bool:
-    """queued -> running. False when another process already claimed it."""
-    db.table("competitor_check_runs").update({
-        "status": "running",
-        "started_at": _now().isoformat(),
-    }).eq("id", run_id).eq("status", "queued").execute()
-    rows = db.table("competitor_check_runs").select("status").eq("id", run_id).limit(1).execute().data
-    return bool(rows) and rows[0].get("status") == "running"
+    """queued -> running atomically. False when another process already claimed it."""
+    result = (
+        db.table("competitor_check_runs")
+        .update({
+            "status": "running",
+            "started_at": _now().isoformat(),
+        })
+        .eq("id", run_id)
+        .eq("status", "queued")
+        .select("id")
+        .execute()
+    )
+    return bool(result.data)
+
+
+def mark_interrupted(db, run_id: str | None) -> None:
+    """Best-effort terminal state for a check killed by SIGTERM."""
+    if not run_id:
+        return
+    try:
+        db.table("competitor_check_runs").update({
+            "status": "failed",
+            "finished_at": _now().isoformat(),
+            "error_message": "interrupted",
+        }).eq("id", run_id).eq("status", "running").execute()
+    except Exception as exc:
+        logger.warning("Could not mark check run %s interrupted: %s", run_id, type(exc).__name__)
+
+
+def recover_interrupted(db) -> int:
+    """A worker start means any leftover running check belongs to a dead process."""
+    try:
+        result = (
+            db.table("competitor_check_runs")
+            .update({
+                "status": "failed",
+                "finished_at": _now().isoformat(),
+                "error_message": "interrupted",
+            })
+            .eq("status", "running")
+            .select("id")
+            .execute()
+        )
+        rows = getattr(result, "data", None) or []
+        return len(rows)
+    except Exception as exc:
+        logger.warning("Could not recover interrupted check runs: %s", type(exc).__name__)
+        return 0
 
 
 def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
@@ -347,7 +397,7 @@ def _previous_facts(db) -> dict | None:
 def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
     """Claim the run, capture, build facts + ranking + verdict, store the report."""
     if not claim_run(db, run_id):
-        raise RuntimeError(f"run {run_id} is not queued any more")
+        raise RunAlreadyClaimed(f"run {run_id} is not queued any more")
     run_rows = (
         db.table("competitor_check_runs").select("*").eq("id", run_id).limit(1).execute().data or []
     )

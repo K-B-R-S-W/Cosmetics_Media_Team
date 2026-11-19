@@ -27,6 +27,7 @@ class RuntimeConfig:
     scraper_hard_timeout_sec: int
     reclaim_after_sec: int
     reclaim_safety_margin_sec: int
+    competitor_check_hard_timeout_sec: int = 1800
 
     @classmethod
     def from_env(cls) -> "RuntimeConfig":
@@ -35,6 +36,9 @@ class RuntimeConfig:
             scraper_hard_timeout_sec=_positive_int("WORKER_SCRAPER_HARD_TIMEOUT_SEC", 3600, "SCRAPER_TIMEOUT_SEC"),
             reclaim_after_sec=_positive_int("WORKER_RECLAIM_AFTER_SEC", 2100, "JOB_STALE_AFTER_SEC"),
             reclaim_safety_margin_sec=_positive_int("WORKER_RECLAIM_SAFETY_MARGIN_SEC", 300),
+            competitor_check_hard_timeout_sec=_positive_int(
+                "WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC", 1800
+            ),
         )
         minimum = config.job_hard_timeout_sec + config.reclaim_safety_margin_sec
         if config.reclaim_after_sec < minimum:

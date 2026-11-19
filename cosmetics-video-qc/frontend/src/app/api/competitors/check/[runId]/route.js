@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
+import { createSupabaseWakeAttemptStore } from "@/lib/wakeAttemptStore";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,6 +24,16 @@ export async function GET(_request, { params }) {
       .maybeSingle();
     if (error) throw new Error(`Failed to load the check run: ${error.message}`);
     if (!data) return NextResponse.json({ error: "Check run not found" }, { status: 404 });
+
+    await wakeIfStaleQueue({
+      enabled: onDemandWorkerActive(process.env),
+      status: data.status,
+      queuedAt: data.started_at,
+      source: "competitors-check-stale",
+      id: data.id,
+      attemptStore: createSupabaseWakeAttemptStore(supabase),
+      isHeartbeatFresh: () => hasFreshWorkerHeartbeat(supabase),
+    });
 
     const { data: report } = await supabase
       .from("competitor_reports")

@@ -12,6 +12,9 @@ import {
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
 import { mapChunksInOrder } from "@/lib/supabaseChunk";
+import { onDemandWakeProvider } from "@/lib/onDemandWorker";
+import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -431,7 +434,9 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const supabase = getServerSupabase();
+    const runId = crypto.randomUUID();
     const { error: runErr } = await supabase.from("scraper_runs").insert({
+      id: runId,
       platform: "all",
       run_type: "competitor_ads",
       source: "frontend_manual_trigger",
@@ -443,10 +448,42 @@ export async function POST(request) {
       return internalError(runErr, { route: "competitors/ads" });
     }
 
+    const provider = onDemandWakeProvider(process.env);
+    const heartbeatFresh = provider === "fly"
+      ? await hasFreshWorkerHeartbeat(supabase)
+      : false;
+    const wake = await wakeWorkerSafely({
+      source: "competitors-ads",
+      runId,
+      heartbeatFresh,
+    });
+    const wakeHealthy = Boolean(wake.started)
+      || wake.reason === "worker heartbeat is fresh"
+      || wake.reason === "a worker wake is already in progress";
+
+    if (!wakeHealthy) {
+      await supabase.from("scraper_runs").update({
+        status: "error",
+        error_msg: "worker unavailable",
+        finished_at: new Date().toISOString(),
+      }).eq("id", runId).eq("status", "queued");
+      return NextResponse.json({
+        error: "The ad scan could not start because the worker is unavailable. Please try again in a minute.",
+        runId: null,
+        status: "error",
+      }, { status: 503 });
+    }
+
     return NextResponse.json({
       success: true,
+      runId,
       message: "Competitor ad intelligence scan queued for background worker.",
       status: "QUEUED",
+      wake: {
+        started: Boolean(wake.started),
+        provider: wake.provider || null,
+        reason: wake.reason || null,
+      },
     });
   } catch (err) {
     return internalError(err, { route: "competitors/ads" });

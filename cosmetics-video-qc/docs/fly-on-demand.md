@@ -198,6 +198,43 @@ one ads run and stamp both slots. There is no env weekday/hour fallback.
 `docs/on-demand-worker.md` has the full contract. The video-analyzer side is not
 scheduled and is not wanted.
 
+## Competitor check runs (P-ADCHECK, 2026-11-19)
+
+`POST /api/competitors/check` inserts one `competitor_check_runs` row
+(`kind = "competitor_check"`, status `queued`) and then wakes the worker through
+`wakeWorkerSafely({ source: "competitors-check", runId, heartbeatFresh })`. The
+same pattern is used by the competitors, profiles, ads, analyze and cron routes.
+If the worker cannot be woken (disabled/off, missing Fly config, API error), the
+route marks the row `failed` with `error_message = "worker unavailable"` and
+returns a plain 503 message; it never leaves an orphan queued row.
+
+The worker claims the queued row in-process with the atomic
+`competitor_check_runs` update (`queued -> running`, so two workers cannot both
+win), then runs `competitors.check_run.run_check` with the same Apify captures
+the local CLI uses. The job is covered by the heartbeat `active_work` record with
+`kind = "competitor_check"` and `hard_timeout_sec = 1800` (30 minutes; override
+with `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC`). The health contract treats it
+as busy until its own timeout, not as an analysis job.
+
+On startup the worker marks any leftover `running` check rows `failed` with
+`error_message = "interrupted"`. On SIGTERM it marks the active check
+`interrupted` and exits immediately (143) instead of waiting for a long Apify
+call; scraper and analysis jobs keep their existing graceful behaviour. The
+idle-exit queue check counts queued/running `competitor_check` rows as work, so
+the worker neither exits while a check is queued nor stays asleep when one is
+waiting; `post_refresh` rows are excluded because they are a local-only job.
+
+The cooldown ignores `failed` rows and `queued` rows older than 10 minutes that
+were never claimed, while still blocking a fresh queued/running row and a recent
+completed row. `force: true` bypasses it. The dialog shows "Starting the worker…"
+while queued, the real running/completed state afterwards, stops polling after
+three minutes if the row was never claimed, and offers an explicit **Run anyway**
+button (with the existing cost estimate) after a cooldown or wake failure.
+
+`POST /api/competitors/ads` now also wakes the worker. Post refresh remains
+intentionally local-only: its route spawns the local backend and marks the row
+refused on Vercel.
+
 ## What is deliberately not built here
 
 - No `worker_mode` setting, Settings toggle, or always-on mode was added.

@@ -268,10 +268,20 @@ test("a spawn failure never throws through the safe wrapper", async () => {
   }
 });
 
-test("both API routes wake after inserting the queue row", () => {
+test("the queue routes wake after inserting the queue row", () => {
   const analyze = fs.readFileSync(path.join(HERE, "..", "src", "app", "api", "analyze", "route.js"), "utf8");
   const competitors = fs.readFileSync(path.join(HERE, "..", "src", "app", "api", "competitors", "route.js"), "utf8");
+  const check = fs.readFileSync(path.join(HERE, "..", "src", "app", "api", "competitors", "check", "route.js"), "utf8");
+  const ads = fs.readFileSync(path.join(HERE, "..", "src", "app", "api", "competitors", "ads", "route.js"), "utf8");
 
   assert.ok(analyze.indexOf("await wakeWorkerSafely(") > analyze.indexOf('from("analysis_jobs")'));
   assert.ok(competitors.indexOf("await wakeWorkerSafely(") > competitors.indexOf('from("scraper_runs")'));
+  assert.ok(check.indexOf("await wakeWorkerSafely(") > check.indexOf('from("competitor_check_runs")'));
+  assert.match(check, /source:\s*"competitors-check"/);
+  assert.ok(check.indexOf('status: "failed"') > check.indexOf("await wakeWorkerSafely("));
+  assert.ok(ads.indexOf("await wakeWorkerSafely(") > ads.indexOf('from("scraper_runs").insert'));
+
+  assert.match(check, /wakeFailed:\s*true/);
+  assert.match(check, /The check could not start because the worker is unavailable/);
+  assert.doesNotMatch(check, /wake\.error/);
 });

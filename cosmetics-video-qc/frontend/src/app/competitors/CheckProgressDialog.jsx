@@ -8,7 +8,7 @@ import {
   stepAdsPerCompetitor,
 } from "@/lib/adsPerCompetitor";
 import { useDialogBehaviour } from "./useDialogBehaviour";
-import { CHECK_COOLDOWN_MINUTES } from "@/lib/competitorCheck";
+import { CHECK_COOLDOWN_MINUTES, checkRunStatusMessage } from "@/lib/competitorCheck";
 
 const panelStyle = {
   width: "min(520px, calc(100vw - 32px))",
@@ -113,7 +113,7 @@ function AdsPerCompetitorControl({ adsPerCompetitor, estimate, onChange }) {
   );
 }
 
-function DialogActions({ busy, disabled, onStart, onCancel }) {
+function DialogActions({ busy, disabled, onStart, onCancel, runAnyway, onRunAnyway }) {
   return (
     <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "18px" }}>
       <button
@@ -125,8 +125,9 @@ function DialogActions({ busy, disabled, onStart, onCancel }) {
       </button>
       <button
         type="button"
-        onClick={onStart}
+        onClick={runAnyway ? onRunAnyway : onStart}
         disabled={busy || disabled}
+        data-testid={runAnyway ? "check-run-anyway" : "check-start"}
         style={{
           ...buttonBase,
           background: busy || disabled ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #0284c7, #0369a1)",
@@ -134,7 +135,7 @@ function DialogActions({ busy, disabled, onStart, onCancel }) {
           cursor: busy || disabled ? "not-allowed" : "pointer",
         }}
       >
-        {busy ? "Starting…" : "Start check"}
+        {busy ? "Starting…" : runAnyway ? "Run anyway" : "Start check"}
       </button>
     </div>
   );
@@ -154,9 +155,14 @@ export default function CheckProgressDialog({
   adsPerCompetitor,
   cooldownMinutes = CHECK_COOLDOWN_MINUTES,
   busy = false,
+  run = null,
+  message = null,
+  cooldown = false,
+  wakeFailed = false,
   error = null,
   onAdsPerCompetitorChange,
   onStart,
+  onRunAnyway,
   onCancel,
 }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onCancel);
@@ -209,6 +215,22 @@ export default function CheckProgressDialog({
           onChange={onAdsPerCompetitorChange}
         />
 
+        {(busy || run) && (
+          <div
+            data-testid="check-run-status"
+            style={{
+              marginTop: "14px", padding: "10px 12px", borderRadius: "8px", fontSize: "12px",
+              background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.28)",
+              color: "#bae6fd",
+            }}
+          >
+            <strong>{checkRunStatusMessage(run) || (busy ? "Starting the worker…" : "")}</strong>
+            {message && message !== checkRunStatusMessage(run) && (
+              <div style={{ marginTop: "4px", color: "var(--text-secondary)" }}>{message}</div>
+            )}
+          </div>
+        )}
+
         <div style={{
           marginTop: "16px", padding: "10px 12px", borderRadius: "8px", fontSize: "11px",
           background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.35)", color: "#fbbf24",
@@ -224,6 +246,8 @@ export default function CheckProgressDialog({
         <DialogActions
           busy={busy}
           disabled={competitorNames.length === 0}
+          runAnyway={cooldown || wakeFailed}
+          onRunAnyway={onRunAnyway}
           onStart={onStart}
           onCancel={onCancel}
         />
