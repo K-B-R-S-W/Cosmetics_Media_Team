@@ -9,6 +9,9 @@ import os
 # Refuse a new check for a competitor that was checked within this window unless the
 # caller passes force=true.
 CHECK_COOLDOWN_MINUTES = 60
+# A queued row that was never claimed within this window is ignored by the cooldown;
+# it cannot block a retry forever after a failed worker launch.
+CHECK_STALE_QUEUE_MINUTES = 10
 # Captures run this many competitors at a time (a platform failure never aborts the rest).
 MAX_PARALLEL_CAPTURES = 3
 # The frontend may not poll faster than this.

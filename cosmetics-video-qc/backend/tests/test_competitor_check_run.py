@@ -97,6 +97,71 @@ def test_an_old_check_does_not_block():
     assert cr.cooldown_block(db, ["c1"]) is None
 
 
+def test_only_one_claim_wins():
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "run-1", "status": "queued", "started_at": datetime.now(timezone.utc).isoformat(),
+         "competitor_ids": ["c1"]},
+    ]})
+    assert cr.claim_run(db, "run-1") is True
+    assert cr.claim_run(db, "run-1") is False
+    assert db.tables["competitor_check_runs"][0]["status"] == "running"
+
+
+def test_cooldown_ignores_failed_and_stale_queued_rows():
+    now = datetime.now(timezone.utc)
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "failed", "status": "failed", "started_at": (now - timedelta(minutes=2)).isoformat(),
+         "competitor_ids": ["c1"]},
+        {"id": "stale", "status": "queued",
+         "started_at": (now - timedelta(minutes=11)).isoformat(), "competitor_ids": ["c1"]},
+    ]})
+    assert cr.cooldown_block(db, ["c1"], now=now) is None
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+def test_a_fresh_active_row_still_blocks(status):
+    now = datetime.now(timezone.utc)
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "run-1", "status": status, "started_at": (now - timedelta(minutes=2)).isoformat(),
+         "competitor_ids": ["c1"]},
+    ]})
+    assert cr.cooldown_block(db, ["c1"], now=now)["run_id"] == "run-1"
+
+
+def test_a_recent_completed_row_still_blocks():
+    now = datetime.now(timezone.utc)
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "run-1", "status": "completed", "started_at": (now - timedelta(minutes=2)).isoformat(),
+         "competitor_ids": ["c1"]},
+    ]})
+    assert cr.cooldown_block(db, ["c1"], now=now)["run_id"] == "run-1"
+
+
+def test_startup_recovery_marks_running_checks_interrupted():
+    now = datetime.now(timezone.utc)
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "run-1", "status": "running", "started_at": (now - timedelta(minutes=5)).isoformat()},
+        {"id": "run-2", "status": "completed", "started_at": (now - timedelta(minutes=5)).isoformat()},
+    ]})
+    cr.recover_interrupted(db)
+    rows = {row["id"]: row for row in db.tables["competitor_check_runs"]}
+    assert rows["run-1"]["status"] == "failed"
+    assert rows["run-1"]["error_message"] == "interrupted"
+    assert rows["run-2"]["status"] == "completed"
+
+
+def test_mark_interrupted_only_touches_the_running_row():
+    db = FakeDb({"competitor_check_runs": [
+        {"id": "run-1", "status": "running"},
+        {"id": "run-2", "status": "queued"},
+    ]})
+    cr.mark_interrupted(db, "run-1")
+    rows = {row["id"]: row for row in db.tables["competitor_check_runs"]}
+    assert rows["run-1"]["status"] == "failed"
+    assert rows["run-1"]["error_message"] == "interrupted"
+    assert rows["run-2"]["status"] == "queued"
+
+
 def test_ads_per_competitor_is_validated_and_stored_on_the_run():
     """P4.1 A2 follow-up: N is chosen at click time, 1-30, default 2."""
     db = FakeDb({"competitor_check_runs": []})

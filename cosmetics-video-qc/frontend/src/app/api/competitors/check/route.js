@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
-import { CHECK_COOLDOWN_MINUTES, MAX_ITEMS_BEFORE_CONFIRMATION } from "@/lib/competitorCheck";
+import { onDemandWakeProvider } from "@/lib/onDemandWorker";
+import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
+import {
+  CHECK_COOLDOWN_MINUTES,
+  MAX_ITEMS_BEFORE_CONFIRMATION,
+  checkRunBlocksCooldown,
+} from "@/lib/competitorCheck";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   MAX_ADS_PER_COMPETITOR,
@@ -88,7 +95,8 @@ export async function POST(request) {
         .in("status", ["queued", "running", "completed"])
         .limit(20);
       const blocked = (recent || []).find((run) =>
-        (run.competitor_ids || []).some((id) => ids.includes(id)),
+        checkRunBlocksCooldown(run)
+        && (run.competitor_ids || []).some((id) => ids.includes(id)),
       );
       if (blocked) {
         return NextResponse.json(
@@ -106,7 +114,9 @@ export async function POST(request) {
     const { error: insertError } = await supabase.from("competitor_check_runs").insert({
       id: runId,
       status: "queued",
+      kind: "competitor_check",
       requested_by: "ui",
+      started_at: new Date().toISOString(),
       competitor_ids: ids,
       per_competitor_results: [],
       ads_per_competitor: adsPerCompetitor,
@@ -114,11 +124,48 @@ export async function POST(request) {
     if (insertError) throw new Error(`Failed to queue the check: ${insertError.message}`);
 
     const launched = launchBackend("competitors.check_run", ["--run-id", runId]);
+    const provider = onDemandWakeProvider(process.env);
+    const heartbeatFresh = provider === "fly"
+      ? await hasFreshWorkerHeartbeat(supabase)
+      : false;
+    const wake = await wakeWorkerSafely({
+      source: "competitors-check",
+      runId,
+      heartbeatFresh,
+    });
+    const wakeHealthy = Boolean(launched.launched)
+      || Boolean(wake.started)
+      || wake.reason === "worker heartbeat is fresh"
+      || wake.reason === "a worker wake is already in progress";
+
+    if (!wakeHealthy) {
+      await supabase
+        .from("competitor_check_runs")
+        .update({
+          status: "failed",
+          finished_at: new Date().toISOString(),
+          error_message: "worker unavailable",
+        })
+        .eq("id", runId)
+        .eq("status", "queued");
+      return NextResponse.json({
+        error: "The check could not start because the worker is unavailable. Please try again in a minute.",
+        runId,
+        status: "failed",
+        wakeFailed: true,
+      }, { status: 503 });
+    }
+
     return NextResponse.json({
       runId,
       status: "queued",
       competitorCount: ids.length,
       adsPerCompetitor,
+      wake: {
+        started: Boolean(wake.started),
+        provider: wake.provider || null,
+        reason: wake.reason || null,
+      },
       ...launched,
     });
   } catch (error) {

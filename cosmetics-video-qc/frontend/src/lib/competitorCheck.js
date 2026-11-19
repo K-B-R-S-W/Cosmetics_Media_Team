@@ -5,8 +5,11 @@
  * drive the copy and the confirmation prompt, so a drift can never change behaviour.
  */
 export const CHECK_COOLDOWN_MINUTES = 60;
+export const CHECK_STALE_QUEUE_MINUTES = 10;
 export const STATUS_POLL_SECONDS = 3;
 export const MAX_ITEMS_BEFORE_CONFIRMATION = 10;
+// Stop polling a run that never leaves queued; the worker may be offline.
+export const CHECK_START_TIMEOUT_MS = 3 * 60 * 1000;
 
 export function formatCost(value) {
   if (value === null || value === undefined || value === "") return "not available";
@@ -16,7 +19,37 @@ export function formatCost(value) {
 }
 
 export function cooldownMessage(minutes = CHECK_COOLDOWN_MINUTES) {
-  return `Checked within the last ${minutes} minutes. Use force to run again.`;
+  return `Checked within the last ${minutes} minutes. Run anyway to start it now.`;
+}
+
+/**
+ * Whether a stored run blocks a new check. Failed rows never block; a queued
+ * row that no worker ever claimed is stale after CHECK_STALE_QUEUE_MINUTES.
+ */
+export function checkRunBlocksCooldown(
+  run,
+  { now = Date.now(), staleQueueMinutes = CHECK_STALE_QUEUE_MINUTES } = {},
+) {
+  const status = String(run?.status || "").toLowerCase();
+  if (!["queued", "running", "completed"].includes(status)) return false;
+  const started = Date.parse(String(run?.started_at || ""));
+  if (!Number.isFinite(started)) return false;
+  if (status === "queued" && now - started > staleQueueMinutes * 60 * 1000) return false;
+  return true;
+}
+
+/** The live dialog line for the run's real state. */
+export function checkRunStatusMessage(run) {
+  if (!run) return "";
+  const status = String(run.status || "").toLowerCase();
+  if (status === "queued") return "Starting the worker…";
+  if (status === "running") return "Running the check…";
+  if (status === "completed") return "Completed";
+  if (status === "failed") {
+    return run.error_message === "interrupted" ? "The check was interrupted." : "The check failed.";
+  }
+  if (status === "refused") return "Refused (cooldown)";
+  return status || "Unknown";
 }
 
 /** The label under the "Check progress" control. */
