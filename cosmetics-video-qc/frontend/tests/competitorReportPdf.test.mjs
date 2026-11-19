@@ -8,8 +8,17 @@ import { register } from "node:module";
 register("./support/jsxLoader.mjs", import.meta.url);
 
 const VALID = "123e4567-e89b-12d3-a456-426614174000";
-const PARENT = path.resolve(os.tmpdir(), "..");
-const DECOY = path.join(PARENT, `r2-pdf-decoy-${Date.now()}.pdf`);
+// The route calls os.tmpdir() at request time. Give the test its own writable
+// sandbox and point the temp env at a directory inside it, so the decoy lives
+// outside the temp dir on Linux (where os.tmpdir() is /tmp and its parent is
+// "/") as well as on Windows.
+const ROOT = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "r2-pdf-test-"));
+const TMP = path.join(ROOT, "tmp");
+fs.mkdirSync(TMP);
+process.env.TMPDIR = TMP;
+process.env.TEMP = TMP;
+process.env.TMP = TMP;
+const DECOY = path.join(ROOT, `r2-pdf-decoy-${Date.now()}.pdf`);
 const TRAVERSAL = `x/../../${path.basename(DECOY, ".pdf")}`;
 
 let mode = "success";
@@ -48,7 +57,7 @@ before(() => {
 });
 
 after(() => {
-  try { fs.rmSync(DECOY, { force: true }); } catch {}
+  fs.rmSync(ROOT, { recursive: true, force: true });
 });
 
 beforeEach(() => {
