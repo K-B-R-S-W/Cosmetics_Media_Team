@@ -21,7 +21,7 @@ from postgrest.exceptions import APIError
 logger = logging.getLogger(__name__)
 
 TRANSIENT_STATUS = {502, 503, 504, 520, 521, 522, 523, 524}
-DEFAULT_ATTEMPTS = 4
+DEFAULT_ATTEMPTS = 5
 DEFAULT_BASE_DELAY = 0.5
 DEFAULT_MAX_DELAY = 4.0
 

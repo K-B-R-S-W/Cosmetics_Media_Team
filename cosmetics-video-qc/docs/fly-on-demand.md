@@ -242,8 +242,8 @@ refused on Vercel.
 ## Worker resilience (P-WORKER-RESILIENCE, 2026-11-19)
 
 - Startup recovery (`_recover_stale_jobs`, `_reap_stale_scrapers`,
-  `_recover_interrupted_checks`) runs through `db/resilience.py` with 4 attempts
-  and jittered backoff (about 0.5, 1, 2 s). Transient `httpx` transport errors and
+  `_recover_interrupted_checks`) runs through `db/resilience.py` with 5 attempts
+  and jittered backoff (about 0.5, 1, 2, 4 s). Transient `httpx` transport errors and
   PostgREST 502/503/504/520–524 are retried; 4xx errors are never retried. The
   shared client is reset between attempts. If recovery still fails, the worker
   logs the exception type and continues into the polling loop.
