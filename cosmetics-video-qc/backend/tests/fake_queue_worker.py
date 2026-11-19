@@ -68,6 +68,9 @@ class FakeQuery:
     def limit(self, _count):
         return self
 
+    def order(self, *_args, **_kwargs):
+        return self
+
     def execute(self):
         if self.operation == "update":
             if self.table == "scraper_runs":

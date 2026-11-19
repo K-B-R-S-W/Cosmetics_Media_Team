@@ -345,8 +345,28 @@ class WorkerService:
         self.model_state = "Inactive"
         self.status_code = "Error 503"
         self.last_error = "Worker stopped"
+        active = self.active_work or {}
+        if active.get("kind") == "competitor_check":
+            try:
+                from db.client import get_db
+                from competitors.check_run import mark_interrupted
+
+                mark_interrupted(get_db(), active.get("id"))
+                logger.warning(
+                    "SIGTERM: competitor check %s marked interrupted; exiting without waiting for the capture",
+                    active.get("id"),
+                )
+            except Exception as exc:  # noqa: BLE001 - shutdown must still be prompt
+                logger.warning("SIGTERM: could not mark competitor check interrupted: %s", exc)
+            self._ping_heartbeat()
+            self.heartbeat_monitor.stop()
+            self._exit_now(143)
+            return
         self._ping_heartbeat()
         self.heartbeat_monitor.stop()
+
+    def _exit_now(self, code: int) -> None:
+        os._exit(code)
 
     def _save_results_to_supabase(
         self,
@@ -588,6 +608,59 @@ class WorkerService:
             query = query.eq("worker_id", owner) if owner else query.is_("worker_id", "null")
             query.execute()
 
+    def _recover_interrupted_checks(self, db: Any) -> None:
+        from competitors.check_run import recover_interrupted
+
+        count = recover_interrupted(db)
+        if count:
+            logger.warning("Marked %s interrupted competitor check run(s) as failed", count)
+
+    def _process_pending_check_runs(self, db: Any) -> bool:
+        rows = (
+            db.table("competitor_check_runs")
+            .select("id,kind,started_at")
+            .eq("status", "queued")
+            .order("started_at")
+            .limit(10)
+            .execute()
+            .data
+            or []
+        )
+        run_id = next(
+            (
+                row.get("id")
+                for row in rows
+                if str(row.get("kind") or "") in ("", "competitor_check")
+            ),
+            None,
+        )
+        if not run_id:
+            return False
+
+        from competitors.check_run import RunAlreadyClaimed, run_check
+
+        timeout = getattr(self.runtime_config, "competitor_check_hard_timeout_sec", 1800)
+        self.active_work = {
+            "kind": "competitor_check",
+            "id": run_id,
+            "started_at": time.time(),
+            "hard_timeout_sec": timeout,
+        }
+        try:
+            try:
+                with HardDeadline(timeout, label=f"competitor_check {run_id}"):
+                    run_check(db, run_id, allow_ai=True)
+            except RunAlreadyClaimed:
+                logger.info("Competitor check %s was claimed by another worker", run_id)
+                return False
+            except Exception as exc:
+                logger.exception("Error processing competitor check %s: %s", run_id, exc)
+                return True
+            logger.info("Finished competitor check run %s", run_id)
+            return True
+        finally:
+            self.active_work = None
+
     def _queues_have_work(self, db: Any) -> bool:
         jobs = (
             db.table("analysis_jobs")
@@ -609,7 +682,18 @@ class WorkerService:
             .data
             or []
         )
-        return bool(runs)
+        if runs:
+            return True
+        checks = (
+            db.table("competitor_check_runs")
+            .select("id,kind")
+            .in_("status", ["queued", "running"])
+            .limit(20)
+            .execute()
+            .data
+            or []
+        )
+        return any(str(row.get("kind") or "") in ("", "competitor_check") for row in checks)
 
     def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str) -> None:
         if idle_policy.enabled and idle_policy.idle_since is not None:
@@ -879,6 +963,7 @@ class WorkerService:
         db = get_db()
         self._recover_stale_jobs(db, allow_idle_cutoff=False)
         self._reap_stale_scrapers(db)
+        self._recover_interrupted_checks(db)
         _last_key_reload = 0.0
         _last_recovery = 0.0
         _budget_blocked_logged = False
@@ -912,6 +997,10 @@ class WorkerService:
 
                     did_scraper = self._process_pending_scrapers(db, deploy_paused=deploy_paused)
                     if did_scraper and idle_policy.enabled:
+                        idle_policy.reset()
+
+                    did_check = self._process_pending_check_runs(db)
+                    if did_check and idle_policy.enabled:
                         idle_policy.reset()
 
                     budget = self.cost_router.budget_status()
