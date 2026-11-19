@@ -376,6 +376,15 @@ re-run the workflow (the build is repeated) or use `workflow_dispatch` with
 printed in the failed run and in the job summary when the update stage was
 reached.
 
+`MANIFEST_UNKNOWN` is different: the push succeeded but the Fly registry has not
+propagated the manifest to the Machines API yet. The script now retries that
+specific error automatically up to **3 attempts** (15 s, then 30 s). A single
+`MANIFEST_UNKNOWN` is transient. If it still fails after the third attempt, the
+digest is not visible to the Machines service: check that the build/push really
+targeted the expected app and tag, then re-run or use the printed rollback
+command. The failure message states that the Machine was **not** changed and
+includes the exact rollback command.
+
 ### `docker buildx` or registry copy failed
 
 The Machine has already been updated and verified on `sha-<12>`; the script
