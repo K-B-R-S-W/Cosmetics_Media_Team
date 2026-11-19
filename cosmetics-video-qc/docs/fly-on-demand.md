@@ -230,7 +230,7 @@ waiting; `post_refresh` rows are excluded because they are a local-only job.
 
 The cooldown ignores `failed` rows and `queued` rows older than 10 minutes that
 were never claimed, while still blocking a fresh queued/running row and a recent
-completed row. `force: true` bypasses it. The dialog shows "Starting the workerâ€¦"
+completed row. `force: true` bypasses it. The dialog shows "Starting the worker…"
 while queued, the real running/completed state afterwards, stops polling after
 three minutes if the row was never claimed, and offers an explicit **Run anyway**
 button (with the existing cost estimate) after a cooldown or wake failure.
@@ -238,6 +238,33 @@ button (with the existing cost estimate) after a cooldown or wake failure.
 `POST /api/competitors/ads` now also wakes the worker. Post refresh remains
 intentionally local-only: its route spawns the local backend and marks the row
 refused on Vercel.
+
+## Worker resilience (P-WORKER-RESILIENCE, 2026-11-19)
+
+- Startup recovery (`_recover_stale_jobs`, `_reap_stale_scrapers`,
+  `_recover_interrupted_checks`) runs through `db/resilience.py` with 5 attempts
+  and jittered backoff (about 0.5, 1, 2, 4 s). Transient `httpx` transport errors and
+  PostgREST 502/503/504/520–524 are retried; 4xx errors are never retried. The
+  shared client is reset between attempts. If recovery still fails, the worker
+  logs the exception type and continues into the polling loop.
+- `_recover_interrupted_checks` remains a startup-only action. Until it succeeds
+  once, each loop iteration retries it; after the flag flips it never runs again.
+- A transient database blip inside the loop sleeps one poll interval and
+  continues. Ten continuous minutes of transient DB failure logs an error and
+  exits with code 1 so the failure is visible; a single blip never ends the
+  worker.
+- Queued `brand_check` rows strictly older than `CHECK_STALE_QUEUE_MINUTES` (10)
+  are expired to `failed` with `error_message = "expired before the worker could
+  run it"` instead of being run. Exactly 10 minutes is still fresh. The guarded
+  update filters `id`, `status = queued` and `brand_check` (NULL/empty tolerated);
+  `post_refresh` is never touched. Expired rows do not keep the worker alive.
+- The "Worker daemon started" log includes `git_sha=<GIT_SHA or unknown>`.
+- `SUPABASE_HTTP2` is **not implemented**: supabase-py 2.31.0 does not expose the
+  underlying httpx client in `ClientOptions`; postgrest does, but wiring it through
+  supabase would require a private attribute hack. No switch was added.
+  If one is added later, stage it without starting the stopped machine with
+  `fly secrets set SUPABASE_HTTP2=0 --app cosmetics-media-worker --stage` and
+  deploy only when you intend to wake it.
 
 ## What is deliberately not built here
 

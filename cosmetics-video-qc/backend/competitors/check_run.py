@@ -96,6 +96,22 @@ def recent_runs(db, *, limit: int = 20) -> list[dict]:
         return []
 
 
+def is_stale_queued_run(row: dict, now: datetime | None = None) -> bool:
+    """A queued row that is STRICTLY older than the stale window.
+
+    Exactly CHECK_STALE_QUEUE_MINUTES old is still fresh, matching the frontend
+    checkRunBlocksCooldown predicate (now - started > minutes) and cooldown_block.
+    Failed rows and post_refresh rows return False; kind is checked by callers.
+    """
+    if str(row.get("status") or "").lower() != "queued":
+        return False
+    started = _parse(row.get("started_at"))
+    if started is None:
+        return False
+    current = now or _now()
+    return started < current - timedelta(minutes=CHECK_STALE_QUEUE_MINUTES)
+
+
 def cooldown_block(db, competitor_ids: list[str], *, now: datetime | None = None) -> dict | None:
     """The run that blocks a new check (same competitor, inside the window), if any."""
     now = now or _now()
@@ -109,7 +125,7 @@ def cooldown_block(db, competitor_ids: list[str], *, now: datetime | None = None
         if status not in RUN_ACTIVE_STATES + ("completed",):
             continue
         # A queued row that no worker ever claimed must not block a retry forever.
-        if status == "queued" and started < now - timedelta(minutes=CHECK_STALE_QUEUE_MINUTES):
+        if is_stale_queued_run(run, now=now):
             continue
         touched = {str(value) for value in (run.get("competitor_ids") or [])}
         if touched & wanted:
@@ -198,6 +214,28 @@ def mark_interrupted(db, run_id: str | None) -> None:
         }).eq("id", run_id).eq("status", "running").execute()
     except Exception as exc:
         logger.warning("Could not mark check run %s interrupted: %s", run_id, type(exc).__name__)
+
+
+def expire_stale_queued_run(db, run_id: str) -> bool:
+    """queued -> failed for one stale brand check, safe to race with a claimer.
+
+    The guard is id + status='queued' + brand_check kind (NULL/empty tolerated);
+    post_refresh rows can never match.
+    """
+    result = (
+        db.table("competitor_check_runs")
+        .update({
+            "status": "failed",
+            "finished_at": _now().isoformat(),
+            "error_message": "expired before the worker could run it",
+        })
+        .eq("id", run_id)
+        .eq("status", "queued")
+        .or_(f"kind.is.null,kind.eq.,kind.eq.{CHECK_RUN_KIND}")
+        .select("id")
+        .execute()
+    )
+    return bool(getattr(result, "data", None))
 
 
 def recover_interrupted(db) -> int:
