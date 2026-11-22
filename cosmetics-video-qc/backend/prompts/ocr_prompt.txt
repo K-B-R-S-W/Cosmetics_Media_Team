@@ -17,9 +17,10 @@ Rules (absolute):
 - language: "en" for Latin/English text, "si" for Sinhala, "other" for anything else.
 - legibility: "clear" when every character is readable, "partial" when some are not,
   "unreadable" when the line cannot be transcribed at all.
-- box_2d: [ymin, xmin, ymax, xmax] on a 0-1000 scale of THAT CELL only, tight around
-  the text line. Do not use sheet coordinates: 0 is the top of the cell and 1000 is
-  the bottom of the same cell. Use one entry per visible text line.
+- box_2d: [ymin, xmin, ymax, xmax] on a 0-1000 scale of the WHOLE SHEET image, tight
+  around the text line. 0 is the top/left of the entire sheet and 1000 is the
+  bottom/right of the entire sheet. Do NOT use coordinates relative to the cell.
+  Use one entry per visible text line.
 - cell_index: the number printed beside the cell this text was found in (1-4). Never
   merge text from two cells into one entry.
 - text_kind: where the text physically comes from.

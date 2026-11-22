@@ -1,0 +1,827 @@
+[
+ {
+  "sheet": 1,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.188,
+   0.143,
+   0.196,
+   0.203
+  ],
+  "text": "PALMER'S",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.198,
+   0.127,
+   0.209,
+   0.214
+  ],
+  "text": "COCOA BUTTER",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.204,
+   0.137,
+   0.213,
+   0.203
+  ],
+  "text": "FORMULA",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.188,
+   0.642,
+   0.196,
+   0.703
+  ],
+  "text": "PALMER'S",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.198,
+   0.626,
+   0.209,
+   0.712
+  ],
+  "text": "COCOA BUTTER",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.204,
+   0.636,
+   0.213,
+   0.703
+  ],
+  "text": "FORMULA",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.51,
+   0.039,
+   0.526,
+   0.296
+  ],
+  "text": "LANKA (PVT) LTD.",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.561,
+   0.085,
+   0.58,
+   0.412
+  ],
+  "text": "\u2728Flfwlass Facial Massager",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 1,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.585,
+   0.059,
+   0.604,
+   0.429
+  ],
+  "text": "Jade Roller and Gua Sha Stone",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 1,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.51,
+   0.521,
+   0.526,
+   0.778
+  ],
+  "text": "LANKA (PVT) LTD.",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 1,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.561,
+   0.567,
+   0.58,
+   0.894
+  ],
+  "text": "\u2728Flfwlass Facial Massager",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 1,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.585,
+   0.541,
+   0.604,
+   0.911
+  ],
+  "text": "Jade Roller and Gua Sha Stone",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.058,
+   0.086,
+   0.092,
+   0.403
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.355,
+   0.093,
+   0.388,
+   0.365
+  ],
+  "text": "Rs. 2,840/-",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.39,
+   0.089,
+   0.408,
+   0.351
+  ],
+  "text": "Retail price Rs. 3,300/-",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.058,
+   0.568,
+   0.092,
+   0.885
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.114,
+   0.569,
+   0.133,
+   0.693
+  ],
+  "text": "FLFWLASS",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 23,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.112,
+   0.706,
+   0.129,
+   0.81
+  ],
+  "text": "Contow",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 23,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.553,
+   0.086,
+   0.584,
+   0.403
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.592,
+   0.288,
+   0.599,
+   0.328
+  ],
+  "text": "NEW",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 23,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.607,
+   0.088,
+   0.624,
+   0.211
+  ],
+  "text": "FLFWLASS",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 23,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.553,
+   0.568,
+   0.584,
+   0.885
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 23,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.592,
+   0.77,
+   0.599,
+   0.81
+  ],
+  "text": "NEW",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 23,
+  "cell": 4,
+  "placement": {
+   "box": [
+    672,
+    1120,
+    1248,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.607,
+   0.569,
+   0.624,
+   0.693
+  ],
+  "text": "FLFWLASS",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.133,
+   0.04,
+   0.151,
+   0.08
+  ],
+  "text": "on",
+  "clipped": true,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.063,
+   0.09,
+   0.093,
+   0.408
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 24,
+  "cell": 1,
+  "placement": {
+   "box": [
+    48,
+    48,
+    624,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.102,
+   0.292,
+   0.108,
+   0.321
+  ],
+  "text": "NEW",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.133,
+   0.521,
+   0.151,
+   0.56
+  ],
+  "text": "on",
+  "clipped": true,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.063,
+   0.569,
+   0.092,
+   0.888
+  ],
+  "text": "Don't miss out",
+  "clipped": false,
+  "kind": "overlay"
+ },
+ {
+  "sheet": 24,
+  "cell": 2,
+  "placement": {
+   "box": [
+    672,
+    48,
+    1248,
+    1072
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.102,
+   0.772,
+   0.108,
+   0.801
+  ],
+  "text": "NEW",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.553,
+   0.04,
+   0.584,
+   0.175
+  ],
+  "text": ".lk (P",
+  "clipped": true,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.554,
+   0.21,
+   0.583,
+   0.269
+  ],
+  "text": "ltd",
+  "clipped": false,
+  "kind": "scene"
+ },
+ {
+  "sheet": 24,
+  "cell": 3,
+  "placement": {
+   "box": [
+    48,
+    1120,
+    624,
+    2144
+   ],
+   "cell_w": 576,
+   "cell_h": 1024,
+   "sheet_w": 1296,
+   "sheet_h": 2192
+  },
+  "box": [
+   0.621,
+   0.04,
+   0.64,
+   0.08
+  ],
+  "text": "on",
+  "clipped": true,
+  "kind": "scene"
+ }
+]
