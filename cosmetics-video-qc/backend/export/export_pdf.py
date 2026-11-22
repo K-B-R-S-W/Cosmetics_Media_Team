@@ -614,6 +614,16 @@ def build_pdf_sections(
             ),
         })
 
+    ai_suggestions = artifacts.get("ai_suggestions")
+    if isinstance(ai_suggestions, dict):
+        ai_note = str(ai_suggestions.get("note") or "").strip()
+        if ai_note:
+            sections.append({
+                "kind": "note",
+                "heading": "AI review",
+                "sentence": ai_note,
+            })
+
     sections.append({
         "kind": "issues",
         "heading": f"ISSUES ({len(cards)})",
@@ -621,7 +631,6 @@ def build_pdf_sections(
         "empty": not cards,
     })
 
-    ai_suggestions = artifacts.get("ai_suggestions")
     if isinstance(ai_suggestions, dict):
         suggestions = ai_suggestions.get("items")
         suggestions = suggestions if isinstance(suggestions, list) else []

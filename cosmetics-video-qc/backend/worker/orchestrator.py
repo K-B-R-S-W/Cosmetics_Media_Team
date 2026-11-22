@@ -16,7 +16,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from agents.ai_suggestions import build_ai_suggestions
+from agents.ai_suggestions import (
+    AI_FINDER_STAGES,
+    ai_finders_max_cost_usd,
+    build_ai_suggestions,
+)
 from agents.audio import review_audio
 from agents.base import (
     call_gemini_embedding,
@@ -158,19 +162,28 @@ def _record_agent_warnings(
     stage: str,
     warnings: Any,
     message: str,
+    *,
+    ai_finder: bool = False,
 ) -> None:
     """Copy an agent's own warning list into artifacts["warnings"] (P3.3 B1)."""
     for warning in warnings or []:
-        artifacts.setdefault("warnings", []).append({
+        row = {
             "agent": agent,
             "stage": stage,
             "warning_type": str(warning),
             "message": message,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        }
+        if ai_finder:
+            row["ai_finder"] = True
+        artifacts.setdefault("warnings", []).append(row)
 
 
 def _is_degrading_warning(warning: dict[str, Any]) -> bool:
+    # An optional AI finder can never fail the report: its failure is reported as
+    # "AI review did not run (...)" and the measured checks stand on their own.
+    if warning.get("ai_finder") is True:
+        return False
     warning_type = str(warning.get("warning_type") or "")
     # P3.3 B1: a wrong-shape agent response (*_invalid_shape) degrades like a failure.
     return (
@@ -230,6 +243,11 @@ PIPELINE_TO_USAGE_STAGE: dict[str, tuple[str, ...]] = {
     "speech_music": ("transcribe",),
     "intelligence": ("narrative", "intelligence"),
     "ocr": ("ocr",),
+    # RUN 6: each AI finder records its own ledger stage, so Run details names
+    # that finder's model instead of attributing it to the vision stage.
+    "visual_review": ("visual_review",),
+    "brand_review": ("brand_review",),
+    "audio_review": ("audio_review",),
 }
 
 
@@ -784,6 +802,58 @@ class AnalysisOrchestrator:
             build_ai_suggestions(findings, agent=agent, model=model)
         )
 
+    def _note_ai_review(self, artifacts: dict[str, Any], reason: str) -> None:
+        if not _ai_findings_enabled(artifacts):
+            return
+        bucket = self._ai_suggestions_bucket(artifacts)
+        reason = str(reason or "unknown")
+        if reason not in bucket["reasons"]:
+            bucket["reasons"].append(reason)
+
+    def _ai_finder_spend(self, job_id: str) -> float:
+        return round(sum(
+            record.estimated_cost_usd
+            for record in self.cost_router.records
+            if record.job_id == job_id and record.stage in AI_FINDER_STAGES
+        ), 6)
+
+    def _ai_finder_gate(self, ctx: JobContext, stage: str) -> tuple[bool, str | None]:
+        cap = ai_finders_max_cost_usd()
+        spent = self._ai_finder_spend(ctx.job_id)
+        if spent >= cap:
+            logger.info(
+                "AI finder %s skipped: finder spend $%.6f reached the $%.2f per-job cap",
+                stage, spent, cap,
+            )
+            return False, "cost cap reached"
+        return True, None
+
+    @staticmethod
+    def _ai_finder_failure_reason(exc: BaseException) -> str:
+        text = f"{type(exc).__name__}: {exc}".lower()
+        if any(marker in text for marker in ("quota", "exhaust", "402", "429")):
+            return "quota"
+        if any(marker in text for marker in ("stall", "timeout", "timed out")):
+            return "timeout"
+        return type(exc).__name__
+
+    @staticmethod
+    def _run_ai_finder(audit: Any, stage: str, call):
+        """Time one finder and keep its audit row separate from the enclosing stage."""
+        started = time.perf_counter()
+        previous = getattr(audit, "current", None) if audit is not None else None
+        if audit is not None:
+            audit.start(stage)
+        success = False
+        try:
+            result = call()
+            success = True
+            return result
+        finally:
+            if audit is not None:
+                audit.finish(stage, time.perf_counter() - started, success)
+                audit.current = previous
+
     def _finalize_ai_suggestions(self, artifacts: dict[str, Any]) -> None:
         bucket = artifacts.get("ai_suggestions")
         if not isinstance(bucket, dict):
@@ -1288,37 +1358,57 @@ class AnalysisOrchestrator:
                 if audit is not None:
                     audit.skip("visual_review", "AI finders are off")
             elif keyframes or video is not None:
-                from agents.visual import review_visual
-                content_type = artifacts.get("classification", {}).get("content_type", "product")
-                res = review_visual(
-                    keyframes,
-                    content_type=content_type,
-                    video=video,
-                    known_events=video_events,
-                )
-                self._record_ai_suggestions(artifacts, "visual", res.get("findings", []))
-                for warning in res.get("warnings", []) or []:
-                    artifacts.setdefault("warnings", []).append({
-                        "agent": "visual",
-                        "stage": "vision_events",
-                        "warning_type": str(warning),
-                        "message": "The visual review response had an unusable shape; no visual findings were used.",
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                    })
-                if video is None:
-                    parsed_events = EventExtractor.parse_visual_response(res)
+                self._ai_suggestions_bucket(artifacts)
+                allowed, skip_reason = self._ai_finder_gate(ctx, "visual_review")
+                if not allowed:
+                    self._note_ai_review(artifacts, skip_reason or "skipped")
+                    if audit is not None:
+                        audit.skip("visual_review", f"AI finder skipped: {skip_reason}")
+                else:
+                    from agents.visual import review_visual
+                    content_type = artifacts.get("classification", {}).get("content_type", "product")
+                    res = self._run_ai_finder(
+                        audit,
+                        "visual_review",
+                        lambda: review_visual(
+                            keyframes,
+                            content_type=content_type,
+                            video=video,
+                            known_events=video_events,
+                        ),
+                    )
+                    self._record_ai_suggestions(artifacts, "visual", res.get("findings", []))
+                    for warning in res.get("warnings", []) or []:
+                        artifacts.setdefault("warnings", []).append({
+                            "agent": "visual",
+                            "stage": "vision_events",
+                            "warning_type": str(warning),
+                            "message": "The visual review response had an unusable shape; no visual findings were used.",
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                            "ai_finder": True,
+                        })
+                        self._note_ai_review(artifacts, "invalid response")
+                    if video is None:
+                        parsed_events = EventExtractor.parse_visual_response(res)
+            else:
+                self._ai_suggestions_bucket(artifacts)
+                self._note_ai_review(artifacts, "no video frames")
+                if audit is not None:
+                    audit.skip("visual_review", "AI finder skipped: no video frames")
         except Exception as e:
             logger.warning(
                 "Multimodal vision analysis skipped or failed (%s%s)",
                 type(e).__name__,
                 f", http_status={http_status(e)}" if http_status(e) is not None else "",
             )
+            self._note_ai_review(artifacts, self._ai_finder_failure_reason(e))
             artifacts.setdefault("warnings", []).append({
                 "agent": "visual",
                 "stage": "vision_events",
                 "warning_type": "agent_failure",
                 "message": "Multimodal vision analysis skipped or failed.",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
+                "ai_finder": True,
             })
 
         return {
@@ -1426,30 +1516,46 @@ class AnalysisOrchestrator:
             if audit is not None:
                 audit.skip("audio_review", "AI finders are off")
         else:
-            try:
-                audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
-                _record_agent_warnings(
-                    artifacts, "audio", "qc_judge", audio_res.get("warnings"),
-                    "The audio review response had an unusable shape; no audio findings were used.",
-                )
-                self._record_ai_suggestions(artifacts, "audio", audio_res.get("findings", []))
-                for finding in audio_res.get("findings", []):
-                    finding.setdefault("category", "audio")
-                    raw_findings.append(finding)
-            except Exception as e:
-                # P3.3 A4 instrumentation: class + HTTP status only (never the body).
-                logger.warning(
-                    "Audio QC review skipped or failed (%s%s)",
-                    type(e).__name__,
-                    f", http_status={http_status(e)}" if http_status(e) is not None else "",
-                )
-                artifacts.setdefault("warnings", []).append({
-                    "agent": "audio",
-                    "stage": "qc_judge",
-                    "warning_type": "agent_failure",
-                    "message": "Audio QC review skipped or failed.",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                })
+            self._ai_suggestions_bucket(artifacts)
+            allowed, skip_reason = self._ai_finder_gate(ctx, "audio_review")
+            if not allowed:
+                self._note_ai_review(artifacts, skip_reason or "skipped")
+                if audit is not None:
+                    audit.skip("audio_review", f"AI finder skipped: {skip_reason}")
+            else:
+                try:
+                    audio_res = self._run_ai_finder(
+                        audit,
+                        "audio_review",
+                        lambda: review_audio(transcript_dict, loudness_dict, content_type=content_type),
+                    )
+                    _record_agent_warnings(
+                        artifacts, "audio", "qc_judge", audio_res.get("warnings"),
+                        "The audio review response had an unusable shape; no audio findings were used.",
+                        ai_finder=True,
+                    )
+                    if audio_res.get("warnings"):
+                        self._note_ai_review(artifacts, "invalid response")
+                    self._record_ai_suggestions(artifacts, "audio", audio_res.get("findings", []))
+                    for finding in audio_res.get("findings", []):
+                        finding.setdefault("category", "audio")
+                        raw_findings.append(finding)
+                except Exception as e:
+                    # P3.3 A4 instrumentation: class + HTTP status only (never the body).
+                    logger.warning(
+                        "Audio QC review skipped or failed (%s%s)",
+                        type(e).__name__,
+                        f", http_status={http_status(e)}" if http_status(e) is not None else "",
+                    )
+                    self._note_ai_review(artifacts, self._ai_finder_failure_reason(e))
+                    artifacts.setdefault("warnings", []).append({
+                        "agent": "audio",
+                        "stage": "qc_judge",
+                        "warning_type": "agent_failure",
+                        "message": "Audio QC review skipped or failed.",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "ai_finder": True,
+                    })
 
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         transcript_text = audio_art.get("transcript", "")
@@ -1473,29 +1579,45 @@ class AnalysisOrchestrator:
             if audit is not None:
                 audit.skip("brand_review", "AI finders are off")
         elif rules is not None:
-            try:
-                brand_res = review_brand(keyframes, transcript_text, rules, video=video)
-                _record_agent_warnings(
-                    artifacts, "brand", "qc_judge", brand_res.get("warnings"),
-                    "The brand review response had an unusable shape; no brand findings were used.",
-                )
-                self._record_ai_suggestions(artifacts, "brand", brand_res.get("findings", []))
-                for finding in brand_res.get("findings", []):
-                    finding["category"] = "brand"
-                    raw_findings.append(finding)
-            except Exception as e:
-                logger.warning(
-                    "Brand compliance review skipped or failed (%s%s)",
-                    type(e).__name__,
-                    f", http_status={http_status(e)}" if http_status(e) is not None else "",
-                )
-                artifacts.setdefault("warnings", []).append({
-                    "agent": "brand",
-                    "stage": "qc_judge",
-                    "warning_type": "agent_failure",
-                    "message": "Brand compliance review skipped or failed.",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                })
+            self._ai_suggestions_bucket(artifacts)
+            allowed, skip_reason = self._ai_finder_gate(ctx, "brand_review")
+            if not allowed:
+                self._note_ai_review(artifacts, skip_reason or "skipped")
+                if audit is not None:
+                    audit.skip("brand_review", f"AI finder skipped: {skip_reason}")
+            else:
+                try:
+                    brand_res = self._run_ai_finder(
+                        audit,
+                        "brand_review",
+                        lambda: review_brand(keyframes, transcript_text, rules, video=video),
+                    )
+                    _record_agent_warnings(
+                        artifacts, "brand", "qc_judge", brand_res.get("warnings"),
+                        "The brand review response had an unusable shape; no brand findings were used.",
+                        ai_finder=True,
+                    )
+                    if brand_res.get("warnings"):
+                        self._note_ai_review(artifacts, "invalid response")
+                    self._record_ai_suggestions(artifacts, "brand", brand_res.get("findings", []))
+                    for finding in brand_res.get("findings", []):
+                        finding["category"] = "brand"
+                        raw_findings.append(finding)
+                except Exception as e:
+                    logger.warning(
+                        "Brand compliance review skipped or failed (%s%s)",
+                        type(e).__name__,
+                        f", http_status={http_status(e)}" if http_status(e) is not None else "",
+                    )
+                    self._note_ai_review(artifacts, self._ai_finder_failure_reason(e))
+                    artifacts.setdefault("warnings", []).append({
+                        "agent": "brand",
+                        "stage": "qc_judge",
+                        "warning_type": "agent_failure",
+                        "message": "Brand compliance review skipped or failed.",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "ai_finder": True,
+                    })
 
         platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
         video_meta = {"id": ctx.video_id, "filename": Path(ctx.video_path).name}
@@ -1533,6 +1655,7 @@ class AnalysisOrchestrator:
             "checks": dict((artifacts.get("issues") or {}).get("checks") or {}),
         })
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
+        self._finalize_ai_suggestions(artifacts)
         return qc_report
 
     def _attach_evidence_frames(

@@ -8,6 +8,7 @@ anything that does not is dropped rather than shown as an unsupported claim.
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
@@ -15,6 +16,20 @@ AI_SUGGESTION_LABEL = "AI suggestion (not measured)"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
 DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30
+
+
+def ai_finders_max_cost_usd() -> float:
+    """Per-job finder spend cap; a bad value falls back to the $0.30 default."""
+    raw = (os.getenv(AI_FINDERS_MAX_COST_ENV) or "").strip()
+    if not raw:
+        return DEFAULT_AI_FINDERS_MAX_COST_USD
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_AI_FINDERS_MAX_COST_USD
+    if value != value or value in (float("inf"), float("-inf")) or value < 0:
+        return DEFAULT_AI_FINDERS_MAX_COST_USD
+    return value
 
 # Categories a finder must never raise: deterministic checks already own them.
 # Both the prompts and this post-filter enforce the rule, so a model that ignores

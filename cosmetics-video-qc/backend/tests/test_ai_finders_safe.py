@@ -6,12 +6,25 @@ paid provider.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from agents.ai_suggestions import AI_SUGGESTION_LABEL, build_ai_suggestions
+import pytest
+
+from agents.ai_suggestions import (
+    AI_SUGGESTION_LABEL,
+    ai_finders_max_cost_usd,
+    build_ai_suggestions,
+)
+from agents.base import QuotaExhausted, call_gemini, resolve_model
 from export import export_pdf
-from worker.cost_router import CostRouter
-from worker.orchestrator import AnalysisOrchestrator, JobContext
+from worker.cost_router import CostRouter, UsageRecord
+from worker.orchestrator import (
+    PIPELINE_TO_USAGE_STAGE,
+    AnalysisOrchestrator,
+    JobContext,
+    _is_degrading_warning,
+)
 
 
 def _ctx() -> JobContext:
@@ -216,4 +229,150 @@ def test_the_prompts_also_forbid_each_category():
                        "Transcript events", "Camera moves"):
             assert phrase in source, (name, phrase)
         assert "evidence" in source, name
+
+
+# --------------------------------------------------------------------------- #
+# Step 4: failures never fail the report, and finder spend is capped
+# --------------------------------------------------------------------------- #
+def _finder_failure(exc: BaseException):
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    with patch("worker.orchestrator.review_audio", side_effect=exc), \
+         patch("worker.orchestrator.review_brand", side_effect=exc), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        report = orchestrator._run_qc_judge(_ctx(), artifacts)
+    artifacts["findings"] = report
+    return orchestrator, artifacts, report
+
+
+@pytest.mark.parametrize(
+    ("exc", "reason"),
+    [
+        (RuntimeError("boom"), "RuntimeError"),
+        (TimeoutError("timed out"), "timeout"),
+        (QuotaExhausted("mock-model", 429), "quota"),
+    ],
+)
+def test_a_finder_failure_never_fails_the_report(exc, reason):
+    _orchestrator, artifacts, report = _finder_failure(exc)
+
+    assert report["verdict"] == "READY"
+    assert report["check_count"] == 0
+    note = artifacts["ai_suggestions"]["note"]
+    assert note == f"AI review did not run ({reason})"
+    assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
+    failed_stages = sorted({
+        str(warning.get("stage") or "?")
+        for warning in artifacts["warnings"]
+        if _is_degrading_warning(warning)
+    })
+    assert failed_stages == []
+
+    pdf_sections = export_pdf.build_pdf_sections(
+        {"status": "completed", "artifacts": artifacts}, status="completed",
+    )
+    note_section = next(section for section in pdf_sections if section["kind"] == "note")
+    assert note_section["sentence"] == note
+
+
+def test_the_cost_cap_skips_the_remaining_finders_and_keeps_partial_results():
+    cost_router = CostRouter(persist=False)
+    cost_router.records.append(UsageRecord(
+        job_id="job-ai-suggestions",
+        provider="gemini",
+        model="mock-visual",
+        input_tokens=10,
+        output_tokens=10,
+        estimated_cost_usd=0.30,
+        stage="visual_review",
+    ))
+    orchestrator = AnalysisOrchestrator(cost_router=cost_router)
+    artifacts = _artifacts("on")
+    artifacts["ai_suggestions"] = {
+        "items": [{
+            "id": "ai-visual-1",
+            "source": "ai_finder",
+            "agent": "visual",
+            "measured": False,
+            "title": "Partial result",
+            "evidence": "A shadow at 2.0s.",
+            "timestamp_start_sec": 2.0,
+            "timestamp_end_sec": 4.0,
+        }],
+        "reasons": [],
+        "status": "ok",
+        "note": None,
+    }
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")) as audio, \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")) as brand, \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        report = orchestrator._run_qc_judge(_ctx(), artifacts)
+
+    audio.assert_not_called()
+    brand.assert_not_called()
+    assert report["verdict"] == "READY"
+    assert artifacts["ai_suggestions"]["items"][0]["title"] == "Partial result"
+    assert artifacts["ai_suggestions"]["status"] == "partial"
+    assert "cost cap reached" in artifacts["ai_suggestions"]["note"]
+    assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
+
+
+def test_the_default_finder_cap_is_thirty_cents(monkeypatch):
+    monkeypatch.delenv("AI_FINDERS_MAX_COST_USD", raising=False)
+    assert ai_finders_max_cost_usd() == 0.30
+    monkeypatch.setenv("AI_FINDERS_MAX_COST_USD", "0.75")
+    assert ai_finders_max_cost_usd() == 0.75
+    monkeypatch.setenv("AI_FINDERS_MAX_COST_USD", "not-a-number")
+    assert ai_finders_max_cost_usd() == 0.30
+
+
+def _fake_gemini_client(captured: dict):
+    class Models:
+        def generate_content(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                text='{"ok": true}',
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=1,
+                    candidates_token_count=1,
+                    thoughts_token_count=0,
+                    total_token_count=2,
+                    prompt_tokens_details=[],
+                ),
+            )
+
+    return SimpleNamespace(models=Models())
+
+
+@pytest.mark.parametrize(
+    ("stage", "usage_stage"),
+    [
+        ("vision", "visual_review"),
+        ("vision", "brand_review"),
+        (None, "audio_review"),
+    ],
+)
+def test_usage_stage_labels_the_ledger_without_changing_model_resolution(stage, usage_stage):
+    captured: dict = {}
+    recorded: dict = {}
+
+    def record(model, response, fallback_text=None, usage_out=None, stage=None):
+        recorded["stage"] = stage
+        return 1, 1, 0, 2
+
+    with patch("agents.base._gemini_client", return_value=_fake_gemini_client(captured)), \
+         patch("agents.base.GEMINI_KEY.get_key", return_value="mock-key"), \
+         patch("agents.base._record_usage", side_effect=record):
+        result = call_gemini("probe", stage=stage, usage_stage=usage_stage)
+
+    assert result == {"ok": True}
+    assert recorded["stage"] == usage_stage
+    assert captured["model"] == resolve_model(stage)
+
+
+def test_the_alias_map_names_each_finder_stage():
+    assert PIPELINE_TO_USAGE_STAGE["visual_review"] == ("visual_review",)
+    assert PIPELINE_TO_USAGE_STAGE["brand_review"] == ("brand_review",)
+    assert PIPELINE_TO_USAGE_STAGE["audio_review"] == ("audio_review",)
+
 

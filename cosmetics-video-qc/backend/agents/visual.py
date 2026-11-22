@@ -96,9 +96,11 @@ def review_visual(keyframes: list[dict], content_type: str, video=None, known_ev
     )
 
     if video is not None:
-        result = call_gemini(prompt, video=video, stage="vision")
+        result = call_gemini(prompt, video=video, stage="vision", usage_stage="visual_review")
     else:
-        result = call_gemini(prompt, images=_load_images(keyframes), stage="vision")
+        result = call_gemini(
+            prompt, images=_load_images(keyframes), stage="vision", usage_stage="visual_review",
+        )
 
     raw_findings, warning = _extract_findings(result)
     if warning is not None:

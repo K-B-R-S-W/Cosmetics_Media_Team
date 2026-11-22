@@ -118,9 +118,11 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None
 
     images = _load_images(keyframes)
     if video is not None:
-        result = call_gemini(prompt, video=video, stage="vision")
+        result = call_gemini(prompt, video=video, stage="vision", usage_stage="brand_review")
     else:
-        result = call_gemini(prompt, images=images, stage="vision")
+        result = call_gemini(
+            prompt, images=images, stage="vision", usage_stage="brand_review",
+        )
 
     raw_findings, warning = _extract_findings(result)
     if warning is not None:

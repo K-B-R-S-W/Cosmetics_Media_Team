@@ -108,7 +108,7 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
         transcript_segments=segments_text,
     )
 
-    result = call_gemini(prompt)
+    result = call_gemini(prompt, usage_stage="audio_review")
     raw_findings, warning = _extract_findings(result)
     warnings: list[str] = []
     if warning is not None:

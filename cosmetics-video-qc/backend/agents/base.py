@@ -464,6 +464,7 @@ def call_gemini(
     video=None,
     model_name: str | None = None,
     stage: str | None = None,
+    usage_stage: str | None = None,
     response_schema: dict | None = None,
     usage_out: dict | None = None,
     thinking_level: str | None = None,
@@ -485,6 +486,10 @@ def call_gemini(
     ``response_schema`` (P5 TEXT Part 2, optional) asks the model for structured
     output. A schema the model rejects is not fatal: the call is retried once with
     the JSON-only prompt, so a plain JSON answer still works.
+
+    ``usage_stage`` (optional) labels the usage ledger row without changing model
+    resolution: visual/brand keep ``stage="vision"`` and audio keeps no stage,
+    while the ledger records ``visual_review`` / ``brand_review`` / ``audio_review``.
     """
     model_name = model_name or resolve_model(stage)
     if _prompt_sink is not None:
@@ -531,7 +536,10 @@ def call_gemini(
                     timing_out["api_sec"] = round(
                         timing_out["api_sec"] + time.perf_counter() - api_started, 3,
                     )
-                tokens = _record_usage(model_name, response, stage=_stage_name(stage))
+                tokens = _record_usage(
+                    model_name, response,
+                    stage=_stage_name(usage_stage if usage_stage is not None else stage),
+                )
                 if usage_out is not None:
                     usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + tokens[0]
                     usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + tokens[1]
