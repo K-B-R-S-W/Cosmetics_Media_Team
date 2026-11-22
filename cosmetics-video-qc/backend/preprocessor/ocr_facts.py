@@ -596,9 +596,10 @@ def remap_cell_box(
     cell_xmin = (xmin - left) / width
     cell_xmax = (xmax - left) / width
 
-    # Fail closed: a box that is not within its own cell (small tolerance) cannot be
-    # attributed to this frame's geometry. It is NOT clamped, because clamping would
-    # invent a position and text_cutoff would then read a fabricated edge distance.
+    # RUN 5i: a small overhang is REAL edge contact, not an error. The model boxes a
+    # line that runs off the frame slightly past the cell boundary, and clamping that
+    # to the cell is honest: the visible text really does reach the edge. Anything
+    # past the tolerance is a coordinate error and fails closed.
     if (
         cell_ymin < -BOX_CELL_TOLERANCE
         or cell_xmin < -BOX_CELL_TOLERANCE
@@ -611,6 +612,28 @@ def remap_cell_box(
         round(min(1.0, max(0.0, cell_xmin)), 6),
         round(min(1.0, max(0.0, cell_ymax)), 6),
         round(min(1.0, max(0.0, cell_xmax)), 6),
+    )
+
+
+# RUN 5i: how close to a frame edge a box must be to count as touching it.
+EDGE_CONTACT_FRACTION = 0.015
+
+
+def edge_contact(box: Any) -> bool:
+    """True when a frame-fraction box touches an edge within EDGE_CONTACT_FRACTION.
+
+    Derived from the BOX, never from the model's own ``clipped_by_edge`` flag: the
+    flag was false on every one of the 632 saved observations even where the geometry
+    clearly reached an edge, so it cannot be trusted.
+    """
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return False
+    ymin, xmin, ymax, xmax = (float(value) for value in box)
+    return (
+        ymin <= EDGE_CONTACT_FRACTION
+        or xmin <= EDGE_CONTACT_FRACTION
+        or ymax >= 1.0 - EDGE_CONTACT_FRACTION
+        or xmax >= 1.0 - EDGE_CONTACT_FRACTION
     )
 
 
@@ -694,7 +717,11 @@ def _read_sheet(
                 "box_unreliable": box_unreliable,
                 "language": language if language in LANGUAGES else "other",
                 "legibility": legibility if legibility in LEGIBILITY else "partial",
+                # The model's own flag is kept for reference only; the checks derive
+                # edge contact from the box (RUN 5i), because this flag was false on
+                # every saved observation even where the geometry reached the edge.
                 "clipped_by_edge": clipped,
+                "edge_contact": (not box_unreliable) and edge_contact(box),
                 "text_kind": text_kind if text_kind in TEXT_KINDS else "scene",
             })
         watermarks: list[dict[str, Any]] = []

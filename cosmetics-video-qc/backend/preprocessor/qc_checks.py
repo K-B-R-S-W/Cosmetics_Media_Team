@@ -1418,7 +1418,11 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
             "raw_text": raw_text,
             "normalised": normalise_for_match(raw_text),
             "box_2d": tuple(float(value) for value in box),
-            "clipped_by_edge": bool(entry.get("clipped_by_edge")),
+            # RUN 5i: derive edge contact from the BOX. The model's own flag was false
+            # on every saved observation, so trusting it made text_cutoff unreachable.
+            "clipped_by_edge": bool(entry.get("edge_contact"))
+            if "edge_contact" in entry
+            else bool(entry.get("clipped_by_edge")),
             "legibility": str(entry.get("legibility") or ""),
             "language": str(entry.get("language") or ""),
             # P5 TEXT Part 2: only overlay text may raise an issue; scene text stays
