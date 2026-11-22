@@ -76,6 +76,7 @@ def _normalise_findings(raw_findings: list, rules: dict | None = None) -> list:
             "agent": "brand",
             "title": title,
             "description": description,
+            "evidence": str(f.get("evidence") or description),
             "severity": severity,
             "timestamp_start_sec": f.get("timestamp_start_sec"),
             "timestamp_end_sec": f.get("timestamp_end_sec"),

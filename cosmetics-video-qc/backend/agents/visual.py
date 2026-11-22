@@ -72,6 +72,7 @@ def _normalise_findings(raw_findings: list) -> list:
             "agent": "visual",
             "title": str(f.get("title", "Visual finding")),
             "description": str(f.get("description", "")),
+            "evidence": str(f.get("evidence") or f.get("description", "")),
             "severity": severity,
             "timestamp_start_sec": f.get("timestamp_start_sec"),
             "timestamp_end_sec": f.get("timestamp_end_sec"),

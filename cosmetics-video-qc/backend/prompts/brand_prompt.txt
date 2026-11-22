@@ -20,6 +20,16 @@ If you cannot detect any on-screen price or product name, note this as a
 Give timestamps in SECONDS from the start of the video (for example 11.5).
 If you cannot tell when something happens, use null — never guess.
 
+Never raise any of these as findings (deterministic checks own them):
+- Price, pricing or a price mismatch.
+- CTA text or a missing CTA ("Shop Now", "Buy Now", "link in bio", "call to action").
+- A product, logo or label covered by an overlay, text, caption or sticker.
+- "Best solution" or similar superlative product claims.
+- Transcript events or what is spoken.
+- Camera moves, transitions, zoom, pan, tilt or camera shake.
+Every finding must include a timestamp in seconds and one short sentence of
+evidence. A finding without both is discarded.
+
 Transcript:
 {transcript}
 
@@ -29,6 +39,7 @@ Return ONLY this JSON, no other text:
     {{
       "title": "short label",
       "description": "what was found vs what rules.json specifies",
+      "evidence": "one sentence of visual evidence",
       "severity": "must_fix | recommended | strategic",
       "timestamp_start_sec": number or null,
       "timestamp_end_sec": number or null

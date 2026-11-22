@@ -146,3 +146,74 @@ def test_the_saved_report_carries_suggestions_separately():
     assert report["check_count"] == 0
     assert report["ai_suggestions"]["items"][0]["title"] == "Audio note"
     assert report["ai_suggestions"]["items"][0]["measured"] is False
+
+
+FORBIDDEN_CATEGORIES = [
+    ("price", "Price mismatch", "The on-screen price is Rs. 3,990 at 2s."),
+    ("cta", "Shop Now missing", "Shop Now is not shown anywhere."),
+    (
+        "product_covered_by_overlay",
+        "Product covered",
+        "The product bottle is covered by a text overlay from 3s.",
+    ),
+    ("best_solution_claim", "Best solution", "The video calls the serum the best solution."),
+    ("transcript_event", "Transcript event", "The transcript says the offer ends today."),
+    ("camera_move", "Camera move", "A camera pan happens at 4s."),
+]
+
+
+def test_mocked_model_output_trying_each_forbidden_category_is_dropped():
+    for category, title, evidence in FORBIDDEN_CATEGORIES:
+        finding = {
+            "title": title,
+            "description": evidence,
+            "evidence": evidence,
+            "severity": "must_fix",
+            "timestamp_start_sec": 1.0,
+            "timestamp_end_sec": 2.0,
+        }
+        suggestions = build_ai_suggestions([finding], agent="visual")
+        assert suggestions == [], category
+
+
+def test_the_orchestrator_drops_forbidden_suggestions_for_every_finder():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    mocked_output = [
+        {
+            "title": title,
+            "description": evidence,
+            "evidence": evidence,
+            "timestamp_start_sec": 1.0,
+            "timestamp_end_sec": 2.0,
+        }
+        for _category, title, evidence in FORBIDDEN_CATEGORIES
+    ]
+    for agent in ("visual", "brand", "audio"):
+        orchestrator._record_ai_suggestions(artifacts, agent, mocked_output)
+    assert artifacts["ai_suggestions"]["items"] == []
+
+
+def test_an_allowed_suggestion_still_survives():
+    finding = {
+        "title": "Face is half in shadow",
+        "description": "The left side of the face is dark from 2s to 4s.",
+        "evidence": "The left side of the face is dark at 2.0s.",
+        "timestamp_start_sec": 2.0,
+        "timestamp_end_sec": 4.0,
+    }
+    assert len(build_ai_suggestions([finding], agent="visual")) == 1
+
+
+def test_the_prompts_also_forbid_each_category():
+    from pathlib import Path
+
+    prompts = Path(__file__).resolve().parents[1] / "prompts"
+    for name in ("visual_prompt.txt", "brand_prompt.txt", "audio_prompt.txt"):
+        source = (prompts / name).read_text(encoding="utf-8")
+        assert "Never raise" in source, name
+        for phrase in ("Price", "CTA", "covered by an overlay", "Best solution",
+                       "Transcript events", "Camera moves"):
+            assert phrase in source, (name, phrase)
+        assert "evidence" in source, name
+
