@@ -418,9 +418,16 @@ while :; do
     break
   fi
   printf '%s\n' "$update_output" >&2
-  if [[ "$update_output" == *MANIFEST_UNKNOWN* ]] && (( update_attempt < 3 )); then
-    log "machine update hit MANIFEST_UNKNOWN (attempt ${update_attempt}/3); retrying"
-    sleep $(( update_attempt * 15 ))
+  if [[ "$update_output" == *MANIFEST_UNKNOWN* ]] && (( update_attempt < 5 )); then
+    log "machine update hit MANIFEST_UNKNOWN (attempt ${update_attempt}/5); retrying"
+    # RUN 5l: five attempts. The registry publish race cleared on the second
+    # invocation three deploys running, so three in-process attempts were not
+    # enough. Back-off stays 15 s, 30 s, then capped at 30 s.
+    back_off=$(( update_attempt * 15 ))
+    if (( back_off > 30 )); then
+      back_off=30
+    fi
+    sleep "$back_off"
     update_attempt=$(( update_attempt + 1 ))
     continue
   fi
