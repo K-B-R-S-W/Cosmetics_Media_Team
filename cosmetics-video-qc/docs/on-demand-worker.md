@@ -39,6 +39,7 @@ flag at its default, behaviour is the old behaviour.
 | Vercel cron | `frontend/vercel.json`, `frontend/src/app/api/cron/competitor-scan/route.js` | one daily protected check; `CRON_SECRET` bearer only |
 | Scheduler flag | `backend/competitors/scheduler.py` | optional immediate run at start-up |
 | Weekday normaliser | `backend/competitors/weekday.py` | one cron convention for both scheduler paths |
+| Prediction feedback | `backend/competitors/prediction_feedback.py` | checkpoint evaluation + calibration after a check completes, time-boxed, never fails the check |
 | Scrape dialog | `frontend/src/app/competitors/ScrapeWindowDialog.jsx` | 7/14/30-day choice |
 | Starting note | `frontend/src/app/components/StartingNote.jsx` | 10-second neutral note |
 

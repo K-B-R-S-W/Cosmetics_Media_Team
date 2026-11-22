@@ -23,6 +23,31 @@ class JobClaim:
     target_platforms: list[str]
     worker_id: str
     claimed_at: datetime
+    # W8: allow-listed optional QC checks selected for this job, or None.
+    optional_checks: list[str] | None = None
+
+
+def _optional_checks_from(job: dict) -> list[str] | None:
+    """The job's optional-check selection, or None when it has none (W8).
+
+    ``options`` is nullable (migration 030), and PostgREST may return it as a dict
+    or a JSON string. Anything unreadable is treated as "no selection", which keeps
+    the global behaviour rather than failing the job.
+    """
+    raw = job.get("options")
+    if isinstance(raw, str):
+        try:
+            import json
+
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if not isinstance(raw, dict):
+        return None
+    selected = raw.get("optional_checks")
+    if not isinstance(selected, list):
+        return None
+    return [str(value) for value in selected]
 
 
 class JobClaimManager:
@@ -102,6 +127,10 @@ class JobClaimManager:
                         target_platforms=targets,
                         worker_id=self.worker_id,
                         claimed_at=datetime.now(timezone.utc),
+                        # W8: the per-job optional-check selection (migration 030).
+                        # Absent or NULL means "no selection". The allow-list is
+                        # enforced again in qc_checks.resolve_job_config.
+                        optional_checks=_optional_checks_from(claimed_job),
                     )
                 elif rpc_res.data is not None and len(rpc_res.data) == 0:
                     return None

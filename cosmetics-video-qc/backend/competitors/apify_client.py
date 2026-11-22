@@ -20,6 +20,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from config.provider_settings import resolve_provider_values
+from competitors.post_identity import external_id
 
 _backend_root = Path(__file__).resolve().parent.parent
 _env_file = _backend_root / ".env"
@@ -519,8 +520,12 @@ def _normalize_instagram(item: dict, competitor_name: str) -> dict:
     for tag in _caption_hashtags(caption):
         if tag not in tags:
             tags.append(tag)
+    # W7: keep the platform's own identifier so a re-fetch maps onto the same row.
+    # The uuid stays as the local primary key for rows without one.
+    source_id = external_id("instagram", item)
     return {
         "id": str(uuid.uuid4()),
+        "external_id": source_id,
         "platform": "instagram",
         "competitor_name": competitor_name,
         "post_url": item.get("url") or f"https://www.instagram.com/p/{item.get('shortCode', '')}/",

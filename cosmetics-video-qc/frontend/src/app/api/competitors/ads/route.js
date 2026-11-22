@@ -13,9 +13,8 @@ import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
 import { mapChunksInOrder } from "@/lib/supabaseChunk";
 import { createServerTiming } from "@/lib/serverTiming";
-import { onDemandWakeProvider } from "@/lib/onDemandWorker";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
-import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
+import { detailsWithScope, scopeKey } from "@/lib/runScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -451,6 +450,8 @@ export async function POST(request) {
   try {
     const supabase = getServerSupabase();
     const runId = crypto.randomUUID();
+    // W5: one active ads run at a time, enforced by the partial unique index.
+    const key = scopeKey("competitor_ads", "all", "all");
     const { error: runErr } = await supabase.from("scraper_runs").insert({
       id: runId,
       platform: "all",
@@ -458,23 +459,37 @@ export async function POST(request) {
       source: "frontend_manual_trigger",
       status: "queued",
       started_at: new Date().toISOString(),
+      scope_key: key,
+      details: detailsWithScope({}, key),
     });
 
     if (runErr) {
+      if (/duplicate key|23505/i.test(runErr.message || "")) {
+        return NextResponse.json(
+          { error: "An ad scan is already queued or running.", status: "already_running" },
+          { status: 409 },
+        );
+      }
       return internalError(runErr, { route: "competitors/ads" });
     }
 
-    const provider = onDemandWakeProvider(process.env);
-    const heartbeatFresh = provider === "fly"
-      ? await hasFreshWorkerHeartbeat(supabase)
-      : false;
+    // W3: start unconditionally. The old "heartbeat is fresh" short-circuit could
+    // suppress the Fly start while the worker was already exiting, leaving the row
+    // queued forever. This route keeps the wake synchronous because its result
+    // decides the 503, but it no longer reads the heartbeat first (one less
+    // round trip before the response).
     const wake = await wakeWorkerSafely({
       source: "competitors-ads",
       runId,
-      heartbeatFresh,
+      wakeErrorWriter: async ({ message }) => {
+        await supabase
+          .from("scraper_runs")
+          .update({ wake_error: message })
+          .eq("id", runId)
+          .eq("status", "queued");
+      },
     });
     const wakeHealthy = Boolean(wake.started)
-      || wake.reason === "worker heartbeat is fresh"
       || wake.reason === "a worker wake is already in progress";
 
     if (!wakeHealthy) {

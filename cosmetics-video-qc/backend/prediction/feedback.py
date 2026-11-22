@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from db.client import get_db
+from prediction.error_pct import error_pct_for_checkpoint, within_predicted_range
 from scrapers.single_post import refetch_single_post_metrics
 
 logger = logging.getLogger("prediction.feedback")
@@ -34,6 +35,7 @@ def log_actual_performance(
     actual_saves: int = 0,
     predicted_p25: int | None = None,
     predicted_p75: int | None = None,
+    predicted_p50: int | None = None,
 ) -> dict[str, Any]:
     """
     Logs actual metrics for a specific post-publish checkpoint.
@@ -45,9 +47,11 @@ def log_actual_performance(
     within_range = None
     error_pct = None
     if predicted_p25 is not None and predicted_p75 is not None:
-        within_range = (predicted_p25 <= actual_views <= predicted_p75)
-        p50 = (predicted_p25 + predicted_p75) / 2.0
-        error_pct = round(abs(actual_views - p50) / float(p50) * 100.0, 2) if p50 > 0 else 0.0
+        within_range = within_predicted_range(actual_views, predicted_p25, predicted_p75)
+        # W6: one canonical rule (p50 baseline, 1 decimal) shared with the UI.
+        error_pct = error_pct_for_checkpoint(
+            actual_views, predicted_p50, predicted_p25, predicted_p75
+        )
 
     eng_sum = actual_likes + actual_comments + actual_shares + actual_saves
     eng_rate = round(eng_sum / float(actual_views), 4) if actual_views > 0 else 0.0
@@ -157,6 +161,8 @@ def evaluate_and_log_checkpoints(db: Any = None) -> list[dict[str, Any]]:
         snapshot_metrics = refetch_single_post_metrics(platform=platform, post_url=post_url)
         p25 = int(run.get("p25_views") or 0)
         p75 = int(run.get("p75_views") or 0)
+        # W6: the stored median is the canonical baseline; p25/p75 are the fallback.
+        p50 = int(run.get("p50_views") or 0) or None
 
         for cp in due_checkpoints:
             rec = log_actual_performance(
@@ -169,6 +175,7 @@ def evaluate_and_log_checkpoints(db: Any = None) -> list[dict[str, Any]]:
                 actual_saves=snapshot_metrics["actual_saves"],
                 predicted_p25=p25,
                 predicted_p75=p75,
+                predicted_p50=p50,
             )
 
             try:

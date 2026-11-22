@@ -192,9 +192,6 @@ async function startFly(options = {}) {
   if (missing.length) {
     throw flyError(`Fly wake is not configured: missing ${missing.join(", ")}`, { retryable: false });
   }
-  if (options.heartbeatFresh) {
-    return { started: false, provider: "fly", reason: "worker heartbeat is fresh" };
-  }
 
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   if (typeof fetchImpl !== "function") {
@@ -266,6 +263,29 @@ export async function wakeWorkerSafely(options = {}) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.warn?.(`on-demand worker wake failed: ${message}`);
-    return { started: false, provider: providerOf(env), error: message };
+    const result = { started: false, provider: providerOf(env), error: message };
+    // W3: persist the failure so the UI can offer "start the worker manually"
+    // instead of the job sitting queued with no explanation. Never throws.
+    await persistWakeError({ ...options, env, message, logger });
+    return result;
+  }
+}
+
+/**
+ * Record a wake failure on the queued row. `wakeErrorWriter` is injectable so a
+ * unit test needs no database; the routes pass one bound to the service-role
+ * client. A write failure is logged and swallowed: waking is best-effort and
+ * must never break the submit response.
+ */
+export async function persistWakeError(options = {}) {
+  const writer = options.wakeErrorWriter;
+  if (typeof writer !== "function") return false;
+  try {
+    await writer({ source: options.source ?? null, jobId: options.jobId ?? null, message: options.message ?? "" });
+    return true;
+  } catch (error) {
+    const logger = options.logger || console;
+    logger.warn?.(`could not record the wake failure: ${error instanceof Error ? error.message : error}`);
+    return false;
   }
 }

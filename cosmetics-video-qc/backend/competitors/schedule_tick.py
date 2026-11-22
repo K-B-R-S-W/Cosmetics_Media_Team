@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from competitors.weekday import normalize_weekday
+from competitors.run_scope import details_with_scope, scope_key
 
 logger = logging.getLogger("competitors.schedule_tick")
 
@@ -196,10 +197,16 @@ def profile_decision_for(schedule: Schedule, raw_value: dict, now: datetime) -> 
 
 
 def _active_run_exists(db, run_types: set[str]) -> bool:
+    """True when the same work is already queued or running (W5, scope-aware).
+
+    Prefers the scope key when the row carries one; a row without a key (created
+    before migration 028 or by an older build) falls back to the run_type match, so
+    the guard keeps working during the transition.
+    """
     try:
         rows = (
             db.table("scraper_runs")
-            .select("id,run_type,status")
+            .select("id,run_type,status,platform,scope_key")
             .in_("status", ["queued", "running"])
             .execute()
             .data
@@ -208,11 +215,23 @@ def _active_run_exists(db, run_types: set[str]) -> bool:
     except Exception as exc:
         logger.warning("Could not check active scraper runs; no run enqueued: %s", exc)
         return True
-    return any(str(row.get("run_type") or "") in run_types for row in rows)
+    for row in rows:
+        row_key = str(row.get("scope_key") or "")
+        if row_key:
+            wanted = {
+                scope_key(run_type, row.get("platform") or "all", "all")
+                for run_type in run_types
+            }
+            if row_key in wanted:
+                return True
+        elif str(row.get("run_type") or "") in run_types:
+            return True
+    return False
 
 
 def _enqueue_decision(db, decision: dict, now_iso: str) -> str | None:
     run_id = str(uuid.uuid4())
+    key = scope_key(decision["run_type"], "all", "all", decision.get("days"))
     try:
         db.table("scraper_runs").insert({
             "id": run_id,
@@ -222,13 +241,23 @@ def _enqueue_decision(db, decision: dict, now_iso: str) -> str | None:
             "posts_added": 0,
             "status": "queued",
             "started_at": now_iso,
-            "details": {
+            "scope_key": key,
+            "details": details_with_scope({
                 "days": decision["days"],
                 "trigger": "schedule_tick",
                 "include_posts": decision["include_posts"],
-            },
+            }, key),
         }).execute()
     except Exception as exc:
+        # W5: migration 028 adds a partial unique index on the active scope key, so
+        # a concurrent enqueue of the same work now fails here instead of creating a
+        # duplicate. That is the intended outcome, not an error.
+        if "duplicate key" in str(exc).lower() or "23505" in str(exc):
+            logger.info(
+                "Skipped scheduled %s run: another path claimed scope %s first",
+                decision["run_type"], key,
+            )
+            return None
         logger.error("Could not enqueue the scheduled competitor run: %s", exc)
         return None
     return run_id

@@ -4,7 +4,6 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
 import { onDemandWakeProvider } from "@/lib/onDemandWorker";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
-import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import {
   CHECK_COOLDOWN_MINUTES,
   CHECK_RUN_KIND,
@@ -129,17 +128,21 @@ export async function POST(request) {
     const launched = !onVercel && provider !== "fly"
       ? launchBackend("competitors.check_run", ["--run-id", runId])
       : { launched: false };
-    const heartbeatFresh = provider === "fly"
-      ? await hasFreshWorkerHeartbeat(supabase)
-      : false;
+    // W3: start unconditionally; the heartbeat short-circuit is gone. Synchronous
+    // here because the wake result decides the 503 and the run's final status.
     const wake = await wakeWorkerSafely({
       source: "competitors-check",
       runId,
-      heartbeatFresh,
+      wakeErrorWriter: async ({ message }) => {
+        await supabase
+          .from("competitor_check_runs")
+          .update({ error_message: `wake failed: ${message}` })
+          .eq("id", runId)
+          .eq("status", "queued");
+      },
     });
     const wakeHealthy = Boolean(launched.launched)
       || Boolean(wake.started)
-      || wake.reason === "worker heartbeat is fresh"
       || wake.reason === "a worker wake is already in progress";
 
     if (!wakeHealthy) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { errorPct as computeErrorPct, withinPredictedRange as isWithinPredictedRange } from "@/lib/errorPct";
 
 export const dynamic = "force-dynamic";
 
@@ -67,8 +68,9 @@ export async function GET(request) {
     const enrichedCheckpoints = (actuals || []).map((cp) => {
       const actualViews = Number(cp.actual_views || 0);
       const diff = actualViews - predictedP50;
-      const errorPct = predictedP50 > 0 ? Math.round((Math.abs(diff) / predictedP50) * 1000) / 10 : 0.0;
-      const withinRange = actualViews >= predictedP25 && actualViews <= predictedP75;
+      // W6: the same error_pct rule the backend stores, so the two never disagree.
+      const errorPct = computeErrorPct(actualViews, predictedP50);
+      const withinRange = isWithinPredictedRange(actualViews, predictedP25, predictedP75);
 
       return {
         id: cp.id,

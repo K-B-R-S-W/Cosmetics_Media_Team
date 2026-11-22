@@ -31,10 +31,26 @@ import tempfile
 
 import numpy as np
 
+from agents.rules_compat import VOICE_MUSIC_ENV, load_compat_rules, voice_music_min_diff_db
 from worker.subprocess_flags import no_window_creationflags
 
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
-VOICE_MUSIC_THRESHOLD_DB = float(os.getenv("AUDIO_VOICE_MUSIC_MIN_DIFF_DB", "-6"))
+
+
+def _threshold_db() -> float:
+    """The voice-over-music margin, env first then the stored rules (W1).
+
+    ``AUDIO_VOICE_MUSIC_MIN_DIFF_DB`` keeps winning when set, so a deployment can
+    override without a config change. Otherwise the stored rules are read through
+    the one compatibility parser, which accepts both "-6" and "+6.0 dB".
+    """
+    raw = (os.getenv(VOICE_MUSIC_ENV) or "").strip()
+    if raw:
+        return float(raw)
+    return voice_music_min_diff_db(load_compat_rules())
+
+
+VOICE_MUSIC_THRESHOLD_DB = _threshold_db()
 
 
 def _rms_dbfs(samples: np.ndarray) -> float:

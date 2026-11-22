@@ -71,7 +71,14 @@ export class NextResponse extends Response {
   static redirect(url, status = 307) { return new Response(null, { status, headers: { location: String(url) } }); }
   static next(init = {}) { return new Response(null, { status: 200, ...init }); }
 }
-NextResponse.json = (body, init) => jsonResponse(body, init);`,
+NextResponse.json = (body, init) => jsonResponse(body, init);
+// Tests run a route handler directly, so there is no response lifecycle for
+// after() to hook into. Record the callbacks so a test can run them explicitly
+// instead of letting them fire unpredictably after the assertion.
+export function after(callback) {
+  (globalThis.__testAfterCallbacks ||= []).push(callback);
+  return undefined;
+}`,
   ],
   [
     "@/lib/supabaseBrowser",

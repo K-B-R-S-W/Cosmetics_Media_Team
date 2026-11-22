@@ -324,12 +324,31 @@ class WorkerService:
             }, on_conflict="key").execute()
         except Exception as e:
             logger.warning("Failed to write Supabase heartbeat: %s", e)
+        self._ping_job_heartbeat()
         healthcheck_url = os.getenv("HEALTHCHECKS_PROCESS_URL") or os.getenv("HEALTHCHECK_PROCESS_URL")
         if healthcheck_url:
             try:
                 urllib.request.urlopen(healthcheck_url, timeout=5).close()
             except Exception as e:
                 logger.warning("Process healthcheck ping failed: %s", e)
+
+    def _ping_job_heartbeat(self) -> None:
+        """Refresh ``analysis_jobs.heartbeat_at`` for the running job (W2).
+
+        ``ClaimManager.heartbeat`` had no caller, so a silent stage (OCR, vision)
+        wrote nothing between progress updates and its row could look stale. This
+        runs on the existing 60 s heartbeat thread, so a running job costs one
+        single-row UPDATE per minute and nothing new is polled.
+
+        A failure is logged and swallowed: a heartbeat must never disturb a job.
+        """
+        job_id = getattr(self, "active_job_id", None)
+        if not job_id:
+            return
+        try:
+            self.claim_manager.heartbeat(job_id)
+        except Exception as e:
+            logger.warning("Failed to refresh job heartbeat for %s: %s", job_id, e)
 
     def set_error(self, status_code: str, error_msg: str, model_state: str = "Active") -> None:
         self.system_status = "SYSTEM OFFLINE"
@@ -894,6 +913,7 @@ class WorkerService:
                 cost_router=self.cost_router,
                 claim_manager=self.claim_manager,
                 db_client=db,
+                optional_checks=getattr(claim, "optional_checks", None),
             )
             result = self.orchestrator.process_job(ctx)
             if result.get("status") not in ("completed", "degraded"):

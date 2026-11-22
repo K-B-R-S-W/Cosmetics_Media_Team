@@ -1,12 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
-import { onDemandWakeProvider } from "@/lib/onDemandWorker";
-import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
+import { normalizeOptionalChecks } from "@/lib/optionalChecks";
 import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +43,7 @@ export async function POST(request) {
     let fileSize = 0;
     let platforms = ["tiktok", "instagram"];
     let checkExistingVideo = false;
+    let optionalChecks = null;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
@@ -89,6 +89,8 @@ export async function POST(request) {
         }
         platforms = normalized;
       }
+      // W8: the optional checks this job opts into, validated against the allow-list.
+      optionalChecks = normalizeOptionalChecks(body.optionalChecks);
     } else {
       const formData = await request.formData();
       const file = formData.get("file");
@@ -109,6 +111,17 @@ export async function POST(request) {
           );
         }
         platforms = normalized;
+      }
+
+      const optionalRaw = formData.get("optionalChecks");
+      if (optionalRaw) {
+        let parsedChecks = optionalRaw;
+        try {
+          parsedChecks = JSON.parse(optionalRaw);
+        } catch (e) {
+          parsedChecks = String(optionalRaw).split(",").map((s) => s.trim());
+        }
+        optionalChecks = normalizeOptionalChecks(parsedChecks);
       }
 
       if (!file || typeof file === "string") {
@@ -184,16 +197,32 @@ export async function POST(request) {
       progress_pct: 0,
       created_by: user?.id ?? null,
       created_by_email: user?.email ?? null,
+      // W8: NULL when the caller selected nothing, which preserves today's
+      // behaviour; otherwise only the allow-listed ids survive.
+      options: optionalChecks === null ? null : { optional_checks: optionalChecks },
     });
 
     if (jobError) {
       return serverError(requestId, "job insert", jobError);
     }
 
-    const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
-      ? await hasFreshWorkerHeartbeat(supabase)
-      : false;
-    await wakeWorkerSafely({ source: "analyze", jobId, heartbeatFresh });
+    // W3: the wake must not block the submit response. `after()` runs it once the
+    // response has been flushed, so a slow or failing Fly call cannot add latency
+    // to the uploader's submit. A failure is recorded on the job row instead.
+    const wakeJobId = jobId;
+    after(async () => {
+      await wakeWorkerSafely({
+        source: "analyze",
+        jobId: wakeJobId,
+        wakeErrorWriter: async ({ message }) => {
+          await supabase
+            .from("analysis_jobs")
+            .update({ wake_error: message })
+            .eq("id", wakeJobId)
+            .eq("status", "queued");
+        },
+      });
+    });
 
     return NextResponse.json({
       success: true,

@@ -30,6 +30,7 @@ characters (a Sinhala quote is shown as "[Sinhala text]" plus the time).
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import math
@@ -44,6 +45,12 @@ from typing import Any
 
 import numpy as np
 
+from agents.rules_compat import (
+    canonical_platform,
+    duration_limit_sec,
+    duration_limits,
+    load_compat_rules,
+)
 from worker.subprocess_flags import no_window_creationflags
 
 logger = logging.getLogger("preprocessor.qc_checks")
@@ -174,6 +181,59 @@ def is_enabled(check_id: str, config: dict[str, Any] | None = None) -> bool:
         return bool(check_config(check_id, config).get("enabled"))
     except (CheckUnavailable, OSError, ValueError):
         return False
+
+
+# RUN 2 / W8: the ONLY checks a job may opt into. A name outside this set is
+# ignored, so a typo or a hostile payload cannot enable an arbitrary check (or one
+# with no thresholds). These are certified safe: true_peak_headroom is measure-only
+# and duration_limit is a pure integer comparison.
+OPTIONAL_CHECKS: tuple[str, ...] = ("true_peak_headroom", "duration_limit")
+
+
+def resolve_job_config(
+    selected: Any,
+    base: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a per-job copy of the thresholds with ONLY ``selected`` enabled.
+
+    ``selected=None`` means "no per-job selection": every check keeps exactly the
+    global setting, which is the behaviour every existing caller has. A selection
+    is intersected with ``OPTIONAL_CHECKS``, so nothing outside that allow-list can
+    ever be turned on by a job. A globally disabled check stays disabled unless it
+    is explicitly selected AND allowed.
+
+    The copy is deep enough that mutating ``checks`` cannot touch the caller's dict.
+    """
+    config = copy.deepcopy(base) if isinstance(base, dict) else load_thresholds()
+    checks = config.get("checks")
+    if not isinstance(checks, dict):
+        return config
+    if selected is None:
+        return config
+
+    wanted = {str(value).strip() for value in selected} if isinstance(selected, (list, tuple, set)) else set()
+    allowed = wanted.intersection(OPTIONAL_CHECKS)
+    for check_id, entry in checks.items():
+        if not isinstance(entry, dict):
+            continue
+        if check_id in OPTIONAL_CHECKS:
+            entry["enabled"] = check_id in allowed
+        # Every other check keeps its global value.
+    return config
+
+
+def optional_check_snapshot(config: dict[str, Any] | None) -> dict[str, Any]:
+    """The allow-listed checks and their state, for the report and the history.
+
+    Saved into ``artifacts`` so a later re-validation reads the state the job
+    actually ran with, instead of today's global file.
+    """
+    checks = (config or {}).get("checks") if isinstance(config, dict) else None
+    snapshot: dict[str, Any] = {}
+    for check_id in OPTIONAL_CHECKS:
+        entry = (checks or {}).get(check_id) if isinstance(checks, dict) else None
+        snapshot[check_id] = bool(isinstance(entry, dict) and entry.get("enabled"))
+    return snapshot
 
 
 def _thresholds(entry: dict[str, Any]) -> dict[str, Any]:
@@ -313,6 +373,11 @@ def _to_float(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def _duration_rules() -> dict[str, Any]:
+    """The rules the duration limits resolve against (disk-only, W1)."""
+    return load_compat_rules()
 
 
 def _filter_stderr(video_path: str | Path, filter_args: list[str]) -> str:
@@ -927,23 +992,43 @@ def check_stutter(context: _Context) -> list[QCIssue]:
 
 
 def check_duration_limit(context: _Context, platforms: list[str] | None = None) -> list[QCIssue]:
-    """Per-platform maximum duration. Disabled and null limits in the config."""
+    """Per-platform maximum duration. Disabled by default; limits come from config.
+
+    W1: when the check is enabled, an absent limit (e.g. the live rules row has no
+    ``facebook`` key) falls back to the owner-approved integer map in
+    ``agents.rules_compat``, so the approved values are always available without a
+    database write.
+    """
     entry = context.entry("duration_limit")
     limits = _thresholds(entry).get("limits")
-    if not isinstance(limits, dict) or not limits:
+    if limits is None:
+        # Nothing configured at all: stay silent rather than invent limits.
         return []
+    rules = None
+    if not isinstance(limits, dict) or not limits:
+        rules = _duration_rules()
+        limits = duration_limits(rules, platforms)
+        if not limits:
+            return []
     duration = context.duration
     if duration is None:
         raise CheckUnavailable("the video duration was not measured")
     issues: list[QCIssue] = []
     for platform in (platforms or list(limits)):
+        key = canonical_platform(platform)
         limit = _to_float(limits.get(platform))
+        if limit is None and key != platform:
+            limit = _to_float(limits.get(key))
+        if limit is None:
+            if rules is None:
+                rules = _duration_rules()
+            limit = duration_limit_sec(rules, platform)
         if not limit or duration <= limit:
             continue
         issues.append(_candidate(
             "duration_limit", entry,
-            f"The video is {duration:.1f} s, longer than the {limit:.0f} s {platform} limit.",
-            {"platform": platform, "duration_sec": round(duration, 3), "limit_sec": limit},
+            f"The video is {duration:.1f} s, longer than the {limit:.0f} s {key or platform} limit.",
+            {"platform": key or platform, "duration_sec": round(duration, 3), "limit_sec": limit},
             category="content",
         ))
     return issues
@@ -1070,6 +1155,7 @@ def run_qc_checks(
     video_path: str | Path,
     artifacts: dict[str, Any] | None = None,
     platforms: list[str] | None = None,
+    config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run every enabled check and return candidates, warnings and the per-check status.
 
@@ -1091,14 +1177,19 @@ def run_qc_checks(
         "checks": {},
         "seconds": 0.0,
     }
-    try:
-        config = load_thresholds()
-    except (OSError, ValueError) as exc:
-        # No rules, no complaints: every check is unavailable, nothing is invented.
-        result["warnings"].append(_warning(
-            None,
-            f"qc_thresholds.json could not be read ({type(exc).__name__}); no QC check ran.",
-        ))
+    if config is None:
+        try:
+            config = load_thresholds()
+        except (OSError, ValueError) as exc:
+            # No rules, no complaints: every check is unavailable, nothing is invented.
+            result["warnings"].append(_warning(
+                None,
+                f"qc_thresholds.json could not be read ({type(exc).__name__}); no QC check ran.",
+            ))
+            result["seconds"] = round(time.perf_counter() - started, 3)
+            return result
+    elif not isinstance(config.get("checks"), dict):
+        result["warnings"].append(_warning(None, "the per-job QC config has no 'checks' object."))
         result["seconds"] = round(time.perf_counter() - started, 3)
         return result
 

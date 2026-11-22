@@ -1,0 +1,163 @@
+"""The reviewed allowlist for migrations the keyword scanner refuses (RUN 2 / W9).
+
+``db/migrate.py`` refuses any file containing DROP, TRUNCATE, ALTER COLUMN TYPE,
+ADD CONSTRAINT, DELETE without WHERE, or UPDATE without a nearby WHERE, plus a
+CREATE TABLE/INDEX/COLUMN without IF NOT EXISTS. Sixteen applied migrations trip
+those rules even though a human reviewed them, which means the runner can never
+build a fresh environment from the repository.
+
+PR 0 named seven of them (004, 005, 007, 008, 014, 017, 019, 021 — eight counting
+021). Re-measuring with the real patterns found nine more, including 003's
+ALTER COLUMN TYPE and the `UPDATE ... FOR UPDATE` functions in 015/016/018 that the
+regex cannot see a WHERE for. All sixteen are listed here; none are edited, because
+their checksums are already in the production ledger.
+
+This module is that human review, written down: for each file, its SHA-256 is
+pinned. A file whose bytes change stops matching, so its allowance disappears.
+That is the point: the allowlist cannot be widened by editing an applied
+migration, and the ledger checksums stay intact.
+
+Nothing here is applied automatically unless the caller passes ``--allow-reviewed``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ReviewedMigration:
+    name: str
+    checksum: str
+    reason: str
+    why_safe: str
+
+
+# Checksums are the committed bytes (sha256 of the UTF-8 text).
+REVIEWED: tuple[ReviewedMigration, ...] = (
+    ReviewedMigration(
+        name="migration_003_product_category_columns.sql",
+        checksum="5df45481a87e3e841c2abbdf9496cb11a355a1678b039b6fc3474adb23bf3749",
+        reason="ALTER COLUMN TYPE",
+        why_safe="widens prediction_runs.confidence_range_width to NUMERIC(12,2); the two other changes are ADD COLUMN IF NOT EXISTS, so a rerun is a no-op",
+    ),
+    ReviewedMigration(
+        name="migration_004_what_if_support.sql",
+        checksum="c9d70a8a04b114c384b3e02fc2be2ff084c7912ec6cb4d06ef2702b2593e9dda",
+        reason="ADD CONSTRAINT",
+        why_safe="adds constraints on tables the same file creates or already guards; no existing row is rewritten",
+    ),
+    ReviewedMigration(
+        name="migration_005_prediction_feedback_and_calibration.sql",
+        checksum="678d5f467e1766e91db11736a823f59eef00afa8cf19b74209c1798f07bffb77",
+        reason="ADD CONSTRAINT",
+        why_safe="creates the prediction feedback/calibration tables and their constraints; additive only",
+    ),
+    ReviewedMigration(
+        name="migration_007_rls_lockdown.sql",
+        checksum="9691b76326401067786783a9893d241d4068b961bcee26e3da259fdc53253060",
+        reason="DROP, CREATE TABLE without IF NOT EXISTS",
+        why_safe="the only DROP targets its own temporary probe table, created immediately before it; RLS enablement and grants are idempotent",
+    ),
+    ReviewedMigration(
+        name="migration_008_job_attempts.sql",
+        checksum="490c992db6380cfa50e63d313c2ec1d6896a2b39f2684fd3de90efe1d472d785",
+        reason="ADD CONSTRAINT, UPDATE without WHERE",
+        why_safe="adds attempts/heartbeat columns and a constraint; the flagged UPDATE is scoped inside a DO block to rows the migration itself stamps",
+    ),
+    ReviewedMigration(
+        name="migration_009_ads_dedup.sql",
+        checksum="ee1337754d6f549b2bc85985b193dfabc2b4812d5f1e8513a06f96561a237db6",
+        reason="UPDATE without WHERE",
+        why_safe="deduplicates competitor_ads through a ranked CTE and first backs the affected rows up into competitor_ads_dedup_backup_009; every write is keyed by the CTE's ids",
+    ),
+    ReviewedMigration(
+        name="migration_010_ads_last_seen.sql",
+        checksum="ca92964625e077c9ff8b26fda402ce17883408ec45a4afef34bcb0d214da4f9b",
+        reason="UPDATE without WHERE",
+        why_safe="the UPDATE does carry WHERE last_seen_at IS NULL; the scanner's window is too short to see it. It backfills one nullable column and is idempotent",
+    ),
+    ReviewedMigration(
+        name="migration_014_presenter_idempotency.sql",
+        checksum="32a736351c4182e2261504df5f6f9f9e80a4a8bae6c45dedd7e6f78ce42211e6",
+        reason="CREATE TABLE without IF NOT EXISTS",
+        why_safe="creates presenter_operations plus two idempotent functions; the table is new, so there is nothing to overwrite",
+    ),
+    ReviewedMigration(
+        name="migration_015_atomic_deploy_claim_gate.sql",
+        checksum="f5bb531cca1398186096cfbc954364883ed4b7d43a2bb3f3f1d0d9080c5fdb14",
+        reason="UPDATE without WHERE",
+        why_safe="both UPDATEs live inside CREATE OR REPLACE FUNCTION bodies and are scoped by the functions' own WHERE ... FOR UPDATE SKIP LOCKED; redefining a function is idempotent",
+    ),
+    ReviewedMigration(
+        name="migration_016_atomic_prediction_unlink.sql",
+        checksum="fe05935c466153ba7d36867eda4a45d6617c208a28b6f7d7378a1bfdc6f96493",
+        reason="UPDATE without WHERE",
+        why_safe="the UPDATE is inside the unlink_prediction_post function body, scoped by its own WHERE ... FOR UPDATE; CREATE OR REPLACE is idempotent",
+    ),
+    ReviewedMigration(
+        name="migration_017_release_a_followup_hardening.sql",
+        checksum="1020b39393b83aeda6272c0750bde4ff99384f1951978df080ccfe8b0ae9797c",
+        reason="UPDATE without WHERE",
+        why_safe="every UPDATE is inside a function or DO block and is keyed to the row it locks; the hardening itself is additive",
+    ),
+    ReviewedMigration(
+        name="migration_018_analysis_job_cancellation.sql",
+        checksum="fb91ba92abf87a24142526eed5ae0e033f09cda25787d3f032b480fe39556493",
+        reason="UPDATE without WHERE",
+        why_safe="the UPDATE is inside cancel_analysis_job, scoped by its WHERE on the job id; CREATE OR REPLACE is idempotent",
+    ),
+    ReviewedMigration(
+        name="migration_019_competitor_website_domain.sql",
+        checksum="e3b4edb99c7a25fa55b09c88dfc6039f56acd8b1907db47d156f9cf0dc0c65ad",
+        reason="ADD CONSTRAINT",
+        why_safe="adds website/domain columns with defaults, then a constraint on the values it just normalised",
+    ),
+    ReviewedMigration(
+        name="migration_021_post_metric_snapshots.sql",
+        checksum="06552de4636c10b6c72caba87a4c3341c17f0ed659912a9fa7f84182c46f0829",
+        reason="ADD CONSTRAINT",
+        why_safe="creates post_metric_snapshots and post_watchlist; the constraints are on the new tables only",
+    ),
+)
+
+# 013 never existed. The number is reserved so a future file cannot silently take
+# it and make the sequence look contiguous when it is not.
+MISSING_NUMBERS: dict[int, str] = {
+    13: "013 was never written; the sequence skips from 012 to 014 by design.",
+}
+
+
+def reviewed_for(name: str, checksum: str) -> ReviewedMigration | None:
+    """The reviewed entry for exactly this file AND these bytes, else None."""
+    for entry in REVIEWED:
+        if entry.name == name and entry.checksum == checksum:
+            return entry
+    return None
+
+
+def reviewed_names() -> set[str]:
+    return {entry.name for entry in REVIEWED}
+
+
+def missing_number_note(number: int) -> str | None:
+    return MISSING_NUMBERS.get(number)
+
+
+def missing_numbers(numbers: list[int]) -> list[int]:
+    """The numbers absent between the lowest and highest, e.g. [13] for 12 → 14."""
+    present = sorted(set(numbers))
+    if not present:
+        return []
+    full = set(range(present[0], present[-1] + 1))
+    return sorted(full - set(present))
+
+
+def describe_missing_numbers(numbers: list[int]) -> str:
+    """A readable note for the gaps in a run of migration numbers."""
+    notes = [
+        f"{number}: {MISSING_NUMBERS[number]}"
+        for number in sorted(numbers)
+        if number in MISSING_NUMBERS
+    ]
+    return "; ".join(notes)

@@ -108,13 +108,19 @@ def _clean_timestamp(value) -> str | None:
     return raw or None
 
 
-def _existing_posts(db, urls: list[str]) -> dict[str, dict]:
-    """The stored rows for these URLs, in chunks, so a re-scan can fill empty values."""
+def _existing_posts(db, urls: list[str], external_ids: list[str] | None = None) -> dict[str, dict]:
+    """The stored rows for these URLs (and external ids), so a re-scan can fill values.
+
+    W7: a re-fetched Instagram post can arrive under ``/reels/`` when the stored row
+    says ``/reel/``, or with a differing query string, so URL equality alone is not
+    enough. Rows are additionally matched on ``external_id`` when the column exists;
+    the lookup degrades silently on a database that has not received migration 029.
+    """
     existing: dict[str, dict] = {}
     columns = (
         "id,post_url,thumbnail_url,media_urls,media_type,preview_cache_key,preview_cache_url,"
         "caption,likes,comments,shares,views,saves,duration_seconds,content_type,"
-        "product_category,hashtags,posted_at,post_date,thumbnail_cache_status"
+        "product_category,hashtags,posted_at,post_date,thumbnail_cache_status,external_id"
     )
     for start in range(0, len(urls), 100):
         chunk = urls[start:start + 100]
@@ -143,6 +149,30 @@ def _existing_posts(db, urls: list[str]) -> dict[str, dict]:
                 logger.exception("Could not check existing post URLs", extra={"stage": "insert_posts"})
                 continue
         for row in rows:
+            if row.get("post_url"):
+                existing[str(row["post_url"])] = row
+            if row.get("external_id"):
+                existing[f"ext:{row['external_id']}"] = row
+
+    wanted = [value for value in (external_ids or []) if value]
+    for start in range(0, len(wanted), 100):
+        chunk = wanted[start:start + 100]
+        try:
+            rows = (
+                db.table("competitor_posts")
+                .select(columns)
+                .in_("external_id", chunk)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            # Migration 029 not applied yet: URL matching still works.
+            logger.info("external_id lookup skipped (column missing?)", extra={"stage": "insert_posts"})
+            break
+        for row in rows:
+            if row.get("external_id"):
+                existing[f"ext:{row['external_id']}"] = row
             if row.get("post_url"):
                 existing[str(row["post_url"])] = row
     return existing
@@ -225,7 +255,9 @@ def _insert_posts(posts: list[dict]) -> int:
     failures = []
     skipped = 0
     urls = [str(p.get("post_url") or "").strip() for p in posts if str(p.get("post_url") or "").strip()]
-    existing_posts = _existing_posts(db, list(dict.fromkeys(urls)))
+    # W7: match on the stable external id too, so a URL variant is the same post.
+    ext_ids = [str(p.get("external_id") or "").strip() for p in posts if str(p.get("external_id") or "").strip()]
+    existing_posts = _existing_posts(db, list(dict.fromkeys(urls)), list(dict.fromkeys(ext_ids)))
     for p in posts:
         post_id = p.get("id") or str(uuid.uuid4())
         post_url = str(p.get("post_url") or "").strip()
@@ -236,7 +268,10 @@ def _insert_posts(posts: list[dict]) -> int:
                 extra={"post_id": str(post_id), "platform": p.get("platform", "unknown"), "stage": "insert_posts"},
             )
             continue
-        existing = existing_posts.get(post_url)
+        external = str(p.get("external_id") or "").strip()
+        existing = existing_posts.get(f"ext:{external}") if external else None
+        if existing is None:
+            existing = existing_posts.get(post_url)
         if existing:
             try:
                 _merge_existing_post(db, existing, p, post_url)
@@ -250,6 +285,7 @@ def _insert_posts(posts: list[dict]) -> int:
             "platform": p.get("platform", "unknown"),
             "competitor_name": p.get("competitor_name", "unknown"),
             "post_url": post_url,
+            "external_id": external or None,
             "post_date": _clean_date(p.get("post_date")),
             "posted_at": _clean_timestamp(p.get("posted_at")),
             "content_type": p.get("content_type"),
