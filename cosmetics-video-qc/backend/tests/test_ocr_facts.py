@@ -92,6 +92,27 @@ def test_an_unusable_box_is_rejected(box):
 # --------------------------------------------------------------------------- #
 # payload validation (fail closed)
 # --------------------------------------------------------------------------- #
+def _sheet_payload(cells=(1,)) -> dict:
+    """A RUN 5c sheet answer: one group per occupied cell."""
+    return {
+        "cells": [
+            {
+                "cell_index": index,
+                "texts": [{
+                    "raw_text": "Garnnier",
+                    "box_2d": [100, 200, 300, 400],
+                    "language": "en",
+                    "legibility": "clear",
+                    "clipped_by_edge": False,
+                    "text_kind": "overlay",
+                }],
+                "watermarks": [],
+            }
+            for index in cells
+        ]
+    }
+
+
 def _payload(**overrides) -> dict:
     payload = {
         "texts": [{
@@ -238,7 +259,7 @@ def test_a_measured_run_records_model_prompt_version_seconds_and_cost(tmp_path):
     with patch("preprocessor.ocr_facts.probe_media",
                return_value={"width": 576, "height": 1024, "duration": 2.0}), \
          patch("preprocessor.ocr_facts.extract_stills", return_value=stills), \
-         patch("preprocessor.ocr_facts.call_gemini", return_value=_payload()):
+         patch("preprocessor.ocr_facts.call_gemini", return_value=_sheet_payload((1, 2))):
         result = ocr_facts.extract_ocr_facts(_stub_video(tmp_path),
                                              model="gemini-3.8-flash")
 
