@@ -55,8 +55,12 @@ def test_a_missing_stage_stays_none_instead_of_inventing_one():
     assert seen == [None]
 
 
-def test_the_audit_records_the_last_model_a_stage_used():
-    """The events stage used gemini-4-argon; the audit must say so."""
+def test_the_audit_records_every_model_a_stage_used_in_first_use_order():
+    """RUN 5m: overwriting lost provenance when a stage called more than one model.
+
+    The row must name both, in the order they were first used, so a reader can see
+    that the events stage really did call two models rather than only the last one.
+    """
     audit = _StageAudit()
     audit.start("vision_events")
     audit.note_model("gemini-3.1-pro-preview", provider="gemini", stage="vision_events")
@@ -64,7 +68,7 @@ def test_the_audit_records_the_last_model_a_stage_used():
     audit.finish("vision_events", 1.0, True)
 
     row = audit.to_dict(warnings=[], started_at="a", finished_at="b")["stages"]["vision_events"]
-    assert row["model"] == "gemini-4-argon", "setdefault used to freeze the first model"
+    assert row["model"] == "gemini-3.1-pro-preview + gemini-4-argon"
 
 
 def test_an_explicit_stage_overrides_the_thread_local_stage():

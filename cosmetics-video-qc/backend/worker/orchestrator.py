@@ -210,6 +210,28 @@ def _git_short_hash() -> str | None:
     return None
 
 
+# RUN 5m: the pipeline stage names in Run details differ from the stage string the
+# usage sink records at each call site. Without this map three stages read "unknown"
+# even though the ledger held their model:
+#
+#   audit stage        sink stage     call site
+#   classification  -> vision         agents/classifier.py
+#   vision_events   -> events         agents/video_events.py
+#   speech_music    -> transcribe     preprocessor/transcribe.py
+#   intelligence    -> narrative      (plus the embedding call, labelled below)
+#   ocr             -> ocr            preprocessor/ocr_facts.py
+#
+# An audit stage absent from this map falls back to its own name, and a stage with no
+# ledger rows stays unset so the UI says "unknown" rather than inventing a model.
+PIPELINE_TO_USAGE_STAGE: dict[str, tuple[str, ...]] = {
+    "classification": ("vision",),
+    "vision_events": ("events",),
+    "speech_music": ("transcribe",),
+    "intelligence": ("narrative", "intelligence"),
+    "ocr": ("ocr",),
+}
+
+
 class _StageAudit:
     """One audit row per stage, collected while the job runs (P3.3 B2, A8).
 
@@ -221,6 +243,11 @@ class _StageAudit:
     def __init__(self) -> None:
         self.current: str | None = None
         self.order: list[str] = []
+        # RUN 5m: usage-stage -> models in FIRST-USE order, so one pipeline stage can
+        # report several models ("a + b") when it really made calls to more than one.
+        # Keyed by the stage the SINK records, which is not always the audit's name.
+        self.models_by_usage_stage: dict[str, list[str]] = {}
+        # The flattened, resolved view kept for callers that want the old shape.
         self.models: dict[str, str] = {}
         # RUN 4 / Step 5: the provider and endpoint the stage actually called.
         self.providers: dict[str, str] = {}
@@ -263,11 +290,40 @@ class _StageAudit:
         """
         target = str(stage) if stage else self._stage()
         if target and model:
-            self.models[target] = str(model)
+            # RUN 5m: keep EVERY distinct model for this usage stage, in first-use
+            # order. Overwriting lost information: a stage that called two models
+            # reported only the last one, and the reader could not tell.
+            seen = self.models_by_usage_stage.setdefault(target, [])
+            if str(model) not in seen:
+                seen.append(str(model))
+            self.models[target] = " + ".join(seen)
         if target and provider:
             self.providers[target] = str(provider)
         if target and endpoint:
             self.endpoints[target] = str(endpoint)
+
+    def _resolved_model(self, audit_stage: str) -> str | None:
+        """Every model this pipeline stage actually used, joined in first-use order.
+
+        RUN 5m: the sink records a call site's stage name, which is not always the
+        audit's name (see PIPELINE_TO_USAGE_STAGE). Resolving through the map is what
+        stops classification / vision_events / speech_music reading "unknown" when the
+        ledger already holds their model.
+
+        A stage absent from the map falls back to its own name. A stage with no ledger
+        rows returns None, so the report says "unknown" instead of guessing.
+        """
+        mapped = PIPELINE_TO_USAGE_STAGE.get(audit_stage, ())
+        # A call site that supplies no stage records under the thread-local AUDIT
+        # stage name, so that key is always consulted as well. Deduplication keeps
+        # a stage from listing the same model twice when both spellings were used.
+        sources = tuple(mapped) + ((audit_stage,) if audit_stage not in mapped else ())
+        ordered: list[str] = []
+        for source in sources:
+            for model in self.models_by_usage_stage.get(source, []):
+                if model not in ordered:
+                    ordered.append(model)
+        return " + ".join(ordered) if ordered else None
 
     def skip(self, stage: str, reason: str) -> None:
         """Record that a stage was deliberately not run (RUN 4 / Step 5).
@@ -314,7 +370,10 @@ class _StageAudit:
             else:
                 status = "ok"
             stages[stage] = {
-                "model": self.models.get(stage),
+                # RUN 5m: resolve through the alias map so a stage reports the models
+                # its own calls actually used, joined "a + b" in first-use order.
+                # A stage with no ledger rows stays None -> the UI says "unknown".
+                "model": self._resolved_model(stage),
                 # RUN 4 / Step 5: name what actually ran. A stage that never called
                 # a model keeps null and the UI says "unknown" instead of guessing.
                 "provider": self.providers.get(stage),

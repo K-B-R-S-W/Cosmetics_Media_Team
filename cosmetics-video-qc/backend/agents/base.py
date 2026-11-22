@@ -654,7 +654,9 @@ def call_gemini_embedding(
                     contents=text,
                     config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
                 )
-                _record_usage(model_name, response, fallback_text=text)
+                # RUN 5m: label the embedding call. It recorded stage=None, so the
+                # intelligence stage could not report the embedding model it used.
+                _record_usage(model_name, response, fallback_text=text, stage="intelligence")
 
                 embeddings = getattr(response, "embeddings", None) or []
                 vec = list(getattr(embeddings[0], "values", None) or []) if embeddings else []

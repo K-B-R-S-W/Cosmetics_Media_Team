@@ -591,6 +591,16 @@ def _new_pdf(title: str | None = None) -> ReportPDF:
     pdf.set_margins(15, 15, 15)
     pdf.set_auto_page_break(auto=True, margin=24)
     pdf.add_font(PDF_FONT_FAMILY, "", str(font))
+    # RUN 5l: register the BOLD style too. _draw_note() and the section headings ask
+    # for style="B"; with only "" registered, FPDF raised
+    #   FPDFException: undefined font: AbhayaLibre B
+    # and the whole PDF failed, so a report containing a note (e.g. "AI review finders
+    # were off") could not be generated at all.
+    #
+    # The same variable TTF is registered for "B": AbhayaLibre-Variable.ttf carries
+    # weight as an axis, and its DEFAULT instance is the heavier face, so pointing "B"
+    # at the same file renders the bold weight without shipping a second 500 KB font.
+    pdf.add_font(PDF_FONT_FAMILY, "B", str(font))
     # Sinhala is a complex script: without HarfBuzz shaping the vowel signs and
     # the virama reordering are wrong, so shaping is mandatory. There is no
     # fallback font: Abhaya Libre draws every glyph in this document.
@@ -721,7 +731,7 @@ def _draw_note(pdf: ReportPDF, section: dict[str, Any]) -> None:
     if body_lines:
         pdf.set_xy(x, y)
         pdf.set_font(PDF_FONT_FAMILY, size=9)
-        pdf.set_text_color(*hex_rgb(COLORS["primary_soft"]))
+        pdf.set_text_color(*hex_rgb(COLORS["muted"]))
         pdf.multi_cell(174, 4.6, sentence)
     pdf.set_y(pdf.get_y() + 3)
 
