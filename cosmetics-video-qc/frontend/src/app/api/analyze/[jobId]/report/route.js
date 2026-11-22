@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request, { params }) {
   try {
-    const { jobId } = params;
+    const { jobId } = await params;
     if (!isUuid(jobId)) {
       return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
     }

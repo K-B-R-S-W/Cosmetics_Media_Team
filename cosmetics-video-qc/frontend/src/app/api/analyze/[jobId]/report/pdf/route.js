@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // route (the middleware requires a signed-in user); the URL is short-lived and the
 // storage credentials never leave the server.
 export async function GET(request, { params }) {
-  const { jobId } = params || {};
+  const { jobId } = (await params) || {};
   if (!isUuid(jobId)) {
     return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
   }

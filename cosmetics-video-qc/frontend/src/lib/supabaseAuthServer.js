@@ -5,8 +5,8 @@ import { createServerClient } from "@supabase/ssr";
  * Cookie-based Supabase client (anon key) for route handlers and server components.
  * Server-only data access keeps using lib/supabaseServer.js (service role).
  */
-export function getAuthSupabase() {
-  const cookieStore = cookies();
+export async function getAuthSupabase() {
+  const cookieStore = await cookies();
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
   const key = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
 
@@ -31,7 +31,7 @@ export function getAuthSupabase() {
 /** The signed-in user for the current request, or null. Always uses getUser(). */
 export async function getCurrentUser() {
   try {
-    const supabase = getAuthSupabase();
+    const supabase = await getAuthSupabase();
     const { data } = await supabase.auth.getUser();
     return data?.user ?? null;
   } catch {

@@ -15,7 +15,7 @@ export const revalidate = 0;
  */
 export async function DELETE(_request, { params }) {
   try {
-    const id = String(params?.id || "").trim();
+    const id = String((await params)?.id || "").trim();
     if (!isUuid(id)) {
       return NextResponse.json({ error: "Invalid competitor id" }, { status: 400 });
     }
