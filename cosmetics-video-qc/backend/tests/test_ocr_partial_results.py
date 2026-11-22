@@ -54,39 +54,54 @@ def test_the_cap_is_24_by_default():
     assert ocr_settings()["max_frames"] == 24
 
 
+def _sheet_facts(placements, label="line"):
+    """A complete answer for every cell on a sheet."""
+    return {
+        p["cell_index"]: {
+            "texts": [{
+                "raw_text": f"{label} {p['frame_index']}", "box_2d": (0.1, 0.1, 0.2, 0.2),
+                "language": "en", "legibility": "clear",
+                "clipped_by_edge": False, "text_kind": "overlay",
+            }],
+            "watermarks": [],
+        }
+        for p in placements
+    }
+
+
 def test_a_budget_expiry_keeps_everything_already_read(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(6)]
     _wire(monkeypatch, tmp_path, frames)
 
     calls = {"n": 0}
 
-    def fake_read(frame, index, prompt, model, w, h, usage, level, timing, on_call=None):
+    def fake_sheet(sheet, placements, prompt, model, w, h, usage, level, timing):
         calls["n"] += 1
-        if index >= 3:
+        if calls["n"] > 1:
             raise ocr_facts.OcrBudgetExceeded("budget gone")
-        return {"texts": [{"raw_text": f"line {index}"}], "watermarks": []}
+        return _sheet_facts(placements)
 
-    monkeypatch.setattr(ocr_facts, "_read_frame", fake_read)
+    monkeypatch.setattr(ocr_facts, "_read_sheet", fake_sheet)
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
 
     assert result["status"] == "degraded", "partial coverage is not a silent success"
-    assert result["frames_read"] == 3
+    assert result["frames_read"] == 4, "one sheet is four frames"
     assert result["frames_planned"] == 6
     assert result["partial"] is True
-    assert [t["raw_text"] for t in result["texts"]] == ["line 0", "line 1", "line 2"], (
+    assert [t["raw_text"] for t in result["texts"]] == ["line 0", "line 1", "line 2", "line 3"], (
         "paid results were discarded"
     )
-    assert len(result["frames"]) == 3
+    assert len(result["frames"]) == 4
     messages = " ".join(w.get("message", "") for w in result["warnings"])
-    assert "read 3 of 6 frames" in messages
+    assert "read 4 of 6 frames" in messages
 
 
 def test_full_coverage_is_measured(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(3)]
     _wire(monkeypatch, tmp_path, frames)
     monkeypatch.setattr(
-        ocr_facts, "_read_frame",
-        lambda frame, index, *_a, **_k: {"texts": [{"raw_text": f"t{index}"}], "watermarks": []},
+        ocr_facts, "_read_sheet",
+        lambda sheet, placements, *_a, **_k: _sheet_facts(placements, "t"),
     )
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
     assert result["status"] == "measured"
@@ -97,19 +112,23 @@ def test_full_coverage_is_measured(monkeypatch, tmp_path):
 
 
 def test_a_timeout_mid_run_also_keeps_partial_results(monkeypatch, tmp_path):
-    frames = [_frame(tmp_path, i) for i in range(4)]
+    # 8 frames = two sheets, so the second call can time out after the first lands.
+    frames = [_frame(tmp_path, i) for i in range(8)]
     _wire(monkeypatch, tmp_path, frames)
 
-    def fake_read(frame, index, *_a, **_k):
-        if index == 2:
-            raise OcrCallTimeout("frame 2 stalled")
-        return {"texts": [{"raw_text": f"t{index}"}], "watermarks": []}
+    calls = {"n": 0}
 
-    monkeypatch.setattr(ocr_facts, "_read_frame", fake_read)
+    def fake_sheet(sheet, placements, *_a, **_k):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise OcrCallTimeout("sheet 2 stalled")
+        return _sheet_facts(placements, "t")
+
+    monkeypatch.setattr(ocr_facts, "_read_sheet", fake_sheet)
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
     assert result["status"] == "degraded"
-    assert result["frames_read"] == 2
-    assert len(result["texts"]) == 2
+    assert result["frames_read"] == 4
+    assert len(result["texts"]) == 4
 
 
 def test_zero_reads_is_still_unavailable(monkeypatch, tmp_path):
@@ -119,7 +138,7 @@ def test_zero_reads_is_still_unavailable(monkeypatch, tmp_path):
     def always_timeout(*_a, **_k):
         raise OcrCallTimeout("stalled immediately")
 
-    monkeypatch.setattr(ocr_facts, "_read_frame", always_timeout)
+    monkeypatch.setattr(ocr_facts, "_read_sheet", always_timeout)
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
     assert result["status"] == "unavailable"
     assert result["frames"] == []
@@ -130,10 +149,10 @@ def test_a_malformed_answer_still_fails_closed(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(3)]
     _wire(monkeypatch, tmp_path, frames)
 
-    def bad_shape(frame, index, *_a, **_k):
+    def bad_shape(*_a, **_k):
         raise OcrInvalidShape("no box_2d")
 
-    monkeypatch.setattr(ocr_facts, "_read_frame", bad_shape)
+    monkeypatch.setattr(ocr_facts, "_read_sheet", bad_shape)
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
     assert result["status"] == "unavailable"
     assert any(w.get("warning_type") == ocr_facts.INVALID_SHAPE_WARNING for w in result["warnings"])
@@ -144,21 +163,12 @@ def test_every_text_keeps_its_timestamp_and_position(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(2)]
     _wire(monkeypatch, tmp_path, frames)
 
-    def fake_read(frame, index, *_a, **_k):
-        # Mirror the real _read_frame: it stamps the frame's ts/span/index on every
-        # text and watermark entry so the trackers can attribute them.
-        entry = {
-            "raw_text": f"text{index}",
-            "box_2d": (0.1, 0.2, 0.3, 0.4),
-            "language": "en", "legibility": "clear",
-            "clipped_by_edge": False, "text_kind": "overlay",
-            "frame_index": index,
-            "timestamp_sec": float(index),
-            "span_sec": 1.0,
-        }
-        return {"texts": [entry], "watermarks": []}
-
-    monkeypatch.setattr(ocr_facts, "_read_frame", fake_read)
+    # The real _read_sheet remaps each box and the loop stamps the frame's
+    # ts/span/index, exactly as before; the sheet reader is stubbed to the cells.
+    monkeypatch.setattr(
+        ocr_facts, "_read_sheet",
+        lambda sheet, placements, *_a, **_k: _sheet_facts(placements, "text"),
+    )
     result = ocr_facts.extract_ocr_facts(_video(tmp_path), model="gemini-3.1-pro-preview")
 
     for entry in result["texts"]:

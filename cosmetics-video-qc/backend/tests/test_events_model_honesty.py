@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import inspect
 
-import pytest
-
 import agents.base as base
 from agents.base import resolve_model
 from worker import orchestrator as orch
@@ -55,13 +53,18 @@ def test_there_is_no_model_fallback_on_failure():
         assert other not in source, f"a fallback to {other} exists"
 
 
-def test_the_events_price_comes_from_the_priced_table_and_is_a_promo():
-    from worker.cost_router import PROVIDER_RATES, has_price
+def test_the_events_price_comes_from_a_schedule_and_is_a_promo():
+    from datetime import datetime, timezone
+
+    from worker.cost_router import RATE_SCHEDULES, has_price, rate_for
 
     assert has_price("gemini-4-argon") is True
-    rate = PROVIDER_RATES["gemini-4-argon"]
-    assert rate == {"input_per_1m": 2.00, "output_per_1m": 10.00}
-    # The source comment records that this is a promo, not the list price.
+    # RUN 5c: argon moved from a flat rate to a date-aware schedule.
+    schedule = RATE_SCHEDULES["gemini-4-argon"]
+    assert len(schedule) == 2
+    promo = rate_for("gemini-4-argon", at=datetime(2026, 11, 22, tzinfo=timezone.utc))
+    assert promo == {"input_per_1m": 2.00, "output_per_1m": 10.00}
+    # The source comment records the promo and both sides of the cliff.
     source = inspect.getsource(__import__("worker.cost_router", fromlist=["x"]))
-    assert "promo through 2026-11-30" in source
-    assert "then $4.00 / $20.00" in source
+    assert "promo" in source
+    assert "datetime(2026, 12, 1" in source

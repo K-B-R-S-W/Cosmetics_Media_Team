@@ -31,12 +31,11 @@ import os
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from agents.base import call_gemini, prompt_version, resolve_model
 from preprocessor.qc_checks import FFMPEG_BIN, _run, probe_media
@@ -131,6 +130,60 @@ OCR_SCHEMA: dict[str, Any] = {
     },
     "required": ["texts", "watermarks"],
     "propertyOrdering": ["texts", "watermarks"],
+}
+
+
+# RUN 5c: the sheet schema. One entry per occupied cell, each carrying the cell
+# number the model saw in the gutter, with boxes relative to THAT cell.
+OCR_SHEET_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "cells": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "cell_index": {"type": "integer"},
+                    "texts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "raw_text": {"type": "string"},
+                                "box_2d": {"type": "array", "items": {"type": "integer"}},
+                                "language": {"type": "string", "enum": list(LANGUAGES)},
+                                "legibility": {"type": "string", "enum": list(LEGIBILITY)},
+                                "clipped_by_edge": {"type": "boolean"},
+                                "text_kind": {"type": "string", "enum": list(TEXT_KINDS)},
+                            },
+                            "required": ["raw_text", "box_2d", "language", "legibility",
+                                         "clipped_by_edge", "text_kind"],
+                            "propertyOrdering": [
+                                "raw_text", "box_2d", "language", "legibility",
+                                "clipped_by_edge", "text_kind",
+                            ],
+                        },
+                    },
+                    "watermarks": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "box_2d": {"type": "array", "items": {"type": "integer"}},
+                            },
+                            "required": ["name", "box_2d"],
+                            "propertyOrdering": ["name", "box_2d"],
+                        },
+                    },
+                },
+                "required": ["cell_index", "texts", "watermarks"],
+                "propertyOrdering": ["cell_index", "texts", "watermarks"],
+            },
+        },
+    },
+    "required": ["cells"],
+    "propertyOrdering": ["cells"],
 }
 
 
@@ -372,6 +425,191 @@ def validate_payload(
     return texts, watermarks
 
 
+# --------------------------------------------------------------------------- #
+# RUN 5c / Step 2: 2x2 contact sheets
+# --------------------------------------------------------------------------- #
+# Four stills per Gemini call. The sheet is built at 2x2 of the SOURCE size, so
+# Gemini's ~1568 px long-edge cap is the ONLY scaling that ever happens: a
+# 1080x1920 frame and a 576x1024 frame both resolve to a 441x784 effective cell,
+# and a 28 px overlay survives at 11.4 px and 21.4 px respectively.
+CELLS_PER_SHEET = 4
+SHEET_COLUMNS = 2
+SHEET_ROWS = 2
+# A labelled gutter lets the model name the cell without writing over frame pixels.
+GUTTER_PX = 48
+GUTTER_FILL = (16, 16, 16)
+GUTTER_INK = (255, 255, 255)
+
+
+def _sheet_cell_box(width: int, height: int) -> tuple[int, int]:
+    """The cell size used when the sheet is laid out; the source size, unstretched."""
+    return int(width), int(height)
+
+
+def build_contact_sheet(
+    frames: list[dict[str, Any]],
+) -> tuple[Image.Image, list[dict[str, Any]]]:
+    """Up to four stills -> one 2x2 sheet with a numbered gutter.
+
+    Returns the sheet and one placement record per cell:
+
+        {"cell_index": 1..4, "frame_index": int, "box": (x0, y0, x1, y1),
+         "cell_w": int, "cell_h": int}
+
+    ``box`` is the cell's pixel rectangle in the SHEET, excluding the gutter. Cells
+    that have no frame stay black and are simply absent from the placement list, so
+    a short final sheet is handled by the same code.
+    """
+    if not frames:
+        raise OcrUnavailable("no frames to place on a sheet")
+    if len(frames) > CELLS_PER_SHEET:
+        raise ValueError(f"a sheet holds at most {CELLS_PER_SHEET} frames")
+
+    with Image.open(frames[0]["path"]) as first:
+        cell_w, cell_h = _sheet_cell_box(*first.size)
+
+    pitch_x = cell_w + GUTTER_PX
+    pitch_y = cell_h + GUTTER_PX
+    sheet_w = SHEET_COLUMNS * pitch_x + GUTTER_PX
+    sheet_h = SHEET_ROWS * pitch_y + GUTTER_PX
+    sheet = Image.new("RGB", (sheet_w, sheet_h), GUTTER_FILL)
+    draw = ImageDraw.Draw(sheet)
+
+    placements: list[dict[str, Any]] = []
+    for position, frame in enumerate(frames):
+        column = position % SHEET_COLUMNS
+        row = position // SHEET_COLUMNS
+        x0 = GUTTER_PX + column * pitch_x
+        y0 = GUTTER_PX + row * pitch_y
+        with Image.open(frame["path"]) as still:
+            cell = still.convert("RGB").resize((cell_w, cell_h), Image.LANCZOS)
+        sheet.paste(cell, (x0, y0))
+        # The number is drawn in the gutter above the cell, never on frame pixels.
+        label = str(position + 1)
+        draw.text((x0 + 6, max(2, y0 - GUTTER_PX + 12)), label, fill=GUTTER_INK)
+        placements.append({
+            "cell_index": position + 1,
+            "frame_index": int(frame.get("frame_index", position)),
+            "box": (x0, y0, x0 + cell_w, y0 + cell_h),
+            "cell_w": cell_w,
+            "cell_h": cell_h,
+        })
+    return sheet, placements
+
+
+def remap_cell_box(
+    box: Any, placement: dict[str, Any], frame_w: int, frame_h: int,
+) -> tuple[float, float, float, float] | None:
+    """A cell-relative box -> the original frame's fractional [ymin, xmin, ymax, xmax].
+
+    The model reports box_2d relative to the CELL it saw. Converting to full-frame
+    fractions is what text_cutoff and watermark consume, so this is the step that
+    keeps those checks working on a sheet.
+    """
+    normalised = normalise_box(box, placement["cell_w"], placement["cell_h"])
+    if normalised is None:
+        return None
+    ymin, xmin, ymax, xmax = normalised
+    return (
+        round(max(0.0, min(1.0, ymin)), 6),
+        round(max(0.0, min(1.0, xmin)), 6),
+        round(max(0.0, min(1.0, ymax)), 6),
+        round(max(0.0, min(1.0, xmax)), 6),
+    )
+
+
+def _read_sheet(
+    sheet: Image.Image,
+    placements: list[dict[str, Any]],
+    prompt: str,
+    model: str,
+    frame_w: int,
+    frame_h: int,
+    usage: dict[str, int],
+    thinking_level: str | None = None,
+    timing_out: dict | None = None,
+) -> dict[int, dict[str, Any]]:
+    """One Gemini call for one sheet -> {cell_index: facts}.
+
+    Fails closed: a missing or out-of-range cell_index means the answer cannot be
+    attributed to a frame, so OcrInvalidShape is raised.
+    """
+    payload = call_gemini(
+        prompt,
+        images=[sheet],
+        model_name=model,
+        stage=STAGE,
+        response_schema=OCR_SHEET_SCHEMA,
+        usage_out=usage,
+        thinking_level=thinking_level,
+        timing_out=timing_out,
+        timeout_ms=OCR_REQUEST_TIMEOUT_MS,
+    )
+    if not isinstance(payload, dict):
+        raise OcrInvalidShape("the sheet answer is not an object")
+    # A sheet answer may be {"texts": [...], "watermarks": [...]} with a cell_index on
+    # each entry, or {"cells": [{"cell_index": n, "texts": [...], ...}]}.
+    by_cell: dict[int, dict[str, Any]] = {}
+    if isinstance(payload.get("cells"), list):
+        groups = payload["cells"]
+    else:
+        groups = [{
+            "cell_index": None,
+            "texts": payload.get("texts"),
+            "watermarks": payload.get("watermarks"),
+        }]
+
+    known = {placement["cell_index"]: placement for placement in placements}
+    for group in groups:
+        if not isinstance(group, dict):
+            raise OcrInvalidShape("a cell entry is not an object")
+        cell_index = group.get("cell_index")
+        if not isinstance(cell_index, int) or cell_index not in known:
+            raise OcrInvalidShape(f"invalid cell_index {cell_index!r}")
+        placement = known[cell_index]
+        texts_raw = group.get("texts")
+        marks_raw = group.get("watermarks")
+        if not isinstance(texts_raw, list) or not isinstance(marks_raw, list):
+            raise OcrInvalidShape("cell texts/watermarks are not lists")
+        texts: list[dict[str, Any]] = []
+        for entry in texts_raw:
+            if not isinstance(entry, dict):
+                raise OcrInvalidShape("a text entry is not an object")
+            raw_text = entry.get("raw_text")
+            if not isinstance(raw_text, str) or not raw_text.strip():
+                raise OcrInvalidShape("a text entry has no raw_text")
+            box = remap_cell_box(entry.get("box_2d"), placement, frame_w, frame_h)
+            if box is None:
+                raise OcrInvalidShape("a text entry has no usable box_2d")
+            clipped = entry.get("clipped_by_edge")
+            if not isinstance(clipped, bool):
+                raise OcrInvalidShape("clipped_by_edge is not a boolean")
+            language = str(entry.get("language") or "").strip().lower()
+            legibility = str(entry.get("legibility") or "").strip().lower()
+            text_kind = str(entry.get("text_kind") or "").strip().lower()
+            texts.append({
+                "raw_text": raw_text,
+                "box_2d": box,
+                "language": language if language in LANGUAGES else "other",
+                "legibility": legibility if legibility in LEGIBILITY else "partial",
+                "clipped_by_edge": clipped,
+                "text_kind": text_kind if text_kind in TEXT_KINDS else "scene",
+            })
+        watermarks: list[dict[str, Any]] = []
+        for entry in marks_raw:
+            if not isinstance(entry, dict):
+                raise OcrInvalidShape("a watermark entry is not an object")
+            name = entry.get("name")
+            if not isinstance(name, str) or not name.strip():
+                raise OcrInvalidShape("a watermark entry has no name")
+            box = remap_cell_box(entry.get("box_2d"), placement, frame_w, frame_h)
+            if box is None:
+                raise OcrInvalidShape("a watermark entry has no usable box_2d")
+            watermarks.append({"name": name, "box_2d": box})
+        by_cell[cell_index] = {"texts": texts, "watermarks": watermarks}
+    return by_cell
+
+
 def _read_frame(
     frame: dict[str, Any],
     index: int,
@@ -422,14 +660,20 @@ def _read_frame(
 # --------------------------------------------------------------------------- #
 # the entry point and the background task
 # --------------------------------------------------------------------------- #
-def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
-    """Cost from the project's own rate table; None means the price is unknown."""
+def estimate_cost(
+    model: str, input_tokens: int, output_tokens: int, at: Any = None,
+) -> float | None:
+    """Cost from the project's own rate table; None means the price is unknown.
+
+    Delegates to ``worker.cost_router`` (the single pricing source, RUN 5c 1a), and
+    passes the usage timestamp so a promo cliff is applied to the OCR spend too.
+    """
     from worker.cost_router import CostRouter, has_price
 
     if not has_price(model):
         return None
     return CostRouter(persist=False).calculate_cost(
-        "gemini", model, input_tokens=input_tokens, output_tokens=output_tokens,
+        "gemini", model, input_tokens=input_tokens, output_tokens=output_tokens, at=at,
     )
 
 
@@ -494,36 +738,62 @@ def extract_ocr_facts(
         budget_hit = False
         last_error: Exception | None = None
 
-        # Bounded pool: 5 requests in flight, but call_gemini serialises the SDK call
-        # itself (spec 02), so this bounds submitted work, not the network.
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-            futures = [
-                pool.submit(_read_frame, frame, index, prompt_text, model_name,
-                            width, height, usage, level, timing)
-                for index, frame in enumerate(frames)
-            ]
-            for index, future in enumerate(futures):
-                if time.perf_counter() - budget_started >= OCR_TOTAL_BUDGET_SEC:
-                    budget_hit = True
-                    last_error = OcrBudgetExceeded(
-                        f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out after "
-                        f"{len(frames_read)} of {len(frames)} frames"
-                    )
-                    break
-                try:
-                    facts = future.result()
-                except OcrUnavailable as exc:
-                    # A timeout or a spent budget stops the run but keeps what is done.
-                    budget_hit = True
-                    last_error = exc
-                    break
-                except OcrInvalidShape:
-                    # A malformed answer is a hard failure for the sensor, as before.
-                    raise
-                texts.extend(facts["texts"])
-                watermarks.extend(facts["watermarks"])
-                frames_read.append(index)
-
+        # RUN 5c / Step 2: one Gemini call reads one 2x2 sheet, so 24 frames take
+        # 6 calls. Calls are SEQUENTIAL (no parallelism), and a completed sheet is
+        # merged as it finishes so a later stop never discards paid work.
+        sheets = [
+            frames[offset:offset + CELLS_PER_SHEET]
+            for offset in range(0, len(frames), CELLS_PER_SHEET)
+        ]
+        for sheet_frames in sheets:
+            if time.perf_counter() - budget_started >= OCR_TOTAL_BUDGET_SEC:
+                budget_hit = True
+                last_error = OcrBudgetExceeded(
+                    f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out after "
+                    f"{len(frames_read)} of {len(frames)} frames"
+                )
+                break
+            indexed = []
+            for frame in sheet_frames:
+                item = dict(frame)
+                item["frame_index"] = frames.index(frame)
+                indexed.append(item)
+            sheet, placements = build_contact_sheet(indexed)
+            try:
+                by_cell = _read_sheet(
+                    sheet, placements, prompt_text, model_name, width, height,
+                    usage, level, timing,
+                )
+            except OcrUnavailable as exc:
+                budget_hit = True
+                last_error = exc
+                break
+            except OcrInvalidShape:
+                # A malformed sheet answer is a hard failure for the sensor.
+                raise
+            # Merge only the cells the model answered, attributing each text to the
+            # frame that cell holds.
+            answered = 0
+            for placement in placements:
+                facts = by_cell.get(placement["cell_index"])
+                if facts is None:
+                    continue
+                frame = frames[placement["frame_index"]]
+                answered += 1
+                for key in ("texts", "watermarks"):
+                    for entry in facts[key]:
+                        entry["frame_index"] = placement["frame_index"]
+                        entry["timestamp_sec"] = frame["timestamp_sec"]
+                        entry["span_sec"] = frame["span_sec"]
+                        (texts if key == "texts" else watermarks).append(entry)
+                frames_read.append(placement["frame_index"])
+            if answered < len(placements):
+                # An unanswered cell inside a sheet is a partial read, not a crash.
+                budget_hit = True
+                last_error = OcrInvalidShape(
+                    f"the sheet answered {answered} of {len(placements)} cells"
+                )
+                break
         read_count = len(frames_read)
         total_count = len(frames)
         if read_count == 0:
