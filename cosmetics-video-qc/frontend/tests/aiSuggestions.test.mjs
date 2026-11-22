@@ -68,3 +68,14 @@ test("the did-not-run note is carried without touching the verdict", () => {
   assert.equal(mapped.note, "AI review did not run (timeout)");
   assert.equal(mapped.items.length, 0);
 });
+
+test("the audit-only dropped key is ignored without error", () => {
+  const mapped = mapAiSuggestions({
+    ...SUGGESTIONS,
+    dropped: { visual: { camera_move: 2, no_evidence: 1 } },
+  });
+  assert.deepEqual(Object.keys(mapped).sort(), ["items", "note", "status"]);
+  assert.equal(mapped.items.length, 1);
+  assert.equal(mapped.items[0].label, AI_SUGGESTION_LABEL);
+});
+

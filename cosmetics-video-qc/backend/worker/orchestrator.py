@@ -19,7 +19,7 @@ from typing import Any
 from agents.ai_suggestions import (
     AI_FINDER_STAGES,
     ai_finders_max_cost_usd,
-    build_ai_suggestions,
+    build_ai_suggestions_with_drops,
 )
 from agents.audio import review_audio
 from agents.base import (
@@ -154,6 +154,32 @@ DEGRADING_WARNING_TYPES = {
     # P3.3 B1: a wrong-shape visual response must degrade the report, not be ignored.
     "visual_response_invalid_shape",
 }
+
+# RUN 6b: finder failure labels are decided by HTTP status and exception type
+# first. The message fallback only matches whole words, so "took 4290 ms" cannot
+# be mistaken for an HTTP 429 quota error.
+_AI_FINDER_QUOTA_PATTERN = re.compile(r"\b(?:quota|exhaust(?:ed|ion)?|402|429)\b")
+_AI_FINDER_TIMEOUT_PATTERN = re.compile(r"\b(?:stall(?:ed)?|timeout|timed\s+out)\b")
+_AI_FINDER_TIMEOUT_EXCEPTION_NAMES = frozenset({
+    "TimeoutError",
+    "TimeoutException",
+    "Timeout",
+    "ReadTimeout",
+    "ConnectTimeout",
+    "WriteTimeout",
+    "PoolTimeout",
+    "DeadlineExceeded",
+    "GeminiStallError",
+})
+
+
+def _is_ai_finder_timeout_exception(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    return any(
+        cls.__name__ in _AI_FINDER_TIMEOUT_EXCEPTION_NAMES
+        for cls in type(exc).__mro__
+    )
 
 
 def _record_agent_warnings(
@@ -783,12 +809,14 @@ class AnalysisOrchestrator:
         """The report's AI-suggestion section. Never part of the measured issues."""
         bucket = artifacts.get("ai_suggestions")
         if not isinstance(bucket, dict):
-            bucket = {"items": [], "status": "ok", "reasons": [], "note": None}
+            bucket = {"items": [], "status": "ok", "reasons": [], "note": None, "dropped": {}}
             artifacts["ai_suggestions"] = bucket
         if not isinstance(bucket.get("items"), list):
             bucket["items"] = []
         if not isinstance(bucket.get("reasons"), list):
             bucket["reasons"] = []
+        if not isinstance(bucket.get("dropped"), dict):
+            bucket["dropped"] = {}
         return bucket
 
     def _record_ai_suggestions(
@@ -798,8 +826,17 @@ class AnalysisOrchestrator:
             return
         bucket = self._ai_suggestions_bucket(artifacts)
         model = resolve_model("vision" if agent in ("visual", "brand") else None)
-        bucket["items"].extend(
-            build_ai_suggestions(findings, agent=agent, model=model)
+        suggestions, dropped = build_ai_suggestions_with_drops(
+            findings, agent=agent, model=model,
+        )
+        bucket["items"].extend(suggestions)
+        if dropped:
+            reviewer_totals = bucket["dropped"].setdefault(agent, {})
+            for reason, count in dropped.items():
+                reviewer_totals[reason] = reviewer_totals.get(reason, 0) + count
+        logger.info(
+            "AI finder %s: kept %d, dropped %s",
+            agent, len(suggestions), dict(sorted(dropped.items())),
         )
 
     def _note_ai_review(self, artifacts: dict[str, Any], reason: str) -> None:
@@ -830,10 +867,17 @@ class AnalysisOrchestrator:
 
     @staticmethod
     def _ai_finder_failure_reason(exc: BaseException) -> str:
-        text = f"{type(exc).__name__}: {exc}".lower()
-        if any(marker in text for marker in ("quota", "exhaust", "402", "429")):
+        status = http_status(exc)
+        if status in (429, 402):
             return "quota"
-        if any(marker in text for marker in ("stall", "timeout", "timed out")):
+        if status in (408, 504):
+            return "timeout"
+        if _is_ai_finder_timeout_exception(exc):
+            return "timeout"
+        text = f"{type(exc).__name__}: {exc}".lower()
+        if _AI_FINDER_QUOTA_PATTERN.search(text):
+            return "quota"
+        if _AI_FINDER_TIMEOUT_PATTERN.search(text):
             return "timeout"
         return type(exc).__name__
 
