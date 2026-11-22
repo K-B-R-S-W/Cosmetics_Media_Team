@@ -16,6 +16,7 @@ import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
+import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
@@ -32,6 +33,9 @@ const QUALITY_RATING_BADGE = {
 
 export default function AnalyzerPage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
+  // W8: optional QC checks the operator ticked for THIS job. Empty = none, which
+  // is the same behaviour as before this feature existed.
+  const [optionalCheckIds, setOptionalCheckIds] = useState([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [stageIndex, setStageIndex] = useState(-1);
   const [activeTab, setActiveTab] = useState("tiktok");
@@ -408,6 +412,10 @@ export default function AnalyzerPage() {
       return;
     }
 
+    // W8: the optional checks this job opts into. Only the allow-listed ids leave
+    // the browser; the API validates them again.
+    const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => optionalCheckIds.includes(id));
+
     setAnalyzing(true);
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -472,6 +480,8 @@ export default function AnalyzerPage() {
             storagePath: urlData.path,
             fileSize: selectedFile.size,
             platforms: targetPlatforms,
+            // W8: only the allow-listed optional checks, and only when selected.
+            optionalChecks,
           }),
         });
 
@@ -486,6 +496,9 @@ export default function AnalyzerPage() {
         const formData = new FormData();
         formData.append("file", selectedFile);
         formData.append("platforms", JSON.stringify(targetPlatforms));
+        if (optionalChecks.length > 0) {
+          formData.append("optionalChecks", JSON.stringify(optionalChecks));
+        }
 
         const res = await fetch("/api/analyze", {
           method: "POST",
@@ -820,6 +833,40 @@ export default function AnalyzerPage() {
                 </span>
               )}
             </div>
+          </div>
+
+          {/* W8: per-job optional checks. Off unless ticked, and off by default. */}
+          <div data-testid="optional-checks" style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>OPTIONAL CHECKS:</span>
+            {OPTIONAL_CHECKS.map((check) => {
+              const isOn = optionalCheckIds.includes(check.id);
+              return (
+                <button
+                  key={check.id}
+                  type="button"
+                  title={check.hint}
+                  aria-pressed={isOn}
+                  data-testid={`optional-check-${check.id}`}
+                  onClick={() => setOptionalCheckIds((prev) => (
+                    prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
+                  ))}
+                  style={{
+                    padding: "6px 12px", borderRadius: "9999px", fontSize: "11px", fontWeight: "600",
+                    border: isOn ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                    background: isOn ? "rgba(244, 63, 94, 0.15)" : "transparent",
+                    color: isOn ? "#fff" : "var(--text-secondary)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {check.label}
+                </button>
+              );
+            })}
+            {optionalCheckIds.length === 0 && (
+              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontStyle: "italic" }}>
+                (None selected)
+              </span>
+            )}
           </div>
 
           <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>

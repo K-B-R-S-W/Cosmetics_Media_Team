@@ -39,6 +39,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from preprocessor.qc_checks import OPTIONAL_CHECKS as OPTIONAL_CHECK_IDS
 from preprocessor.qc_checks import QC_SOURCE, QCIssue, load_thresholds
 
 logger = logging.getLogger("preprocessor.issue_gate")
@@ -63,6 +64,35 @@ def registered_checks(config: dict[str, Any] | None = None) -> dict[str, dict[st
         for check_id, entry in checks.items()
         if isinstance(entry, dict) and entry.get("enabled")
     }
+
+
+def config_with_snapshot(artifacts: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The config a SAVED report must be re-validated against (RUN 2 / W8).
+
+    A report carries ``artifacts.optional_checks``: the per-job state of the
+    allow-listed checks. Re-validating against today's global file would drop an
+    issue that was legitimately produced under a per-job selection (or invent one).
+    When the snapshot exists, the optional checks take its values and every other
+    check keeps the global setting. Without a snapshot (older reports) this returns
+    None, so ``registered_checks`` falls back to the global file exactly as before.
+    """
+    if not isinstance(artifacts, dict):
+        return None
+    snapshot = artifacts.get("optional_checks")
+    if not isinstance(snapshot, dict):
+        return None
+    try:
+        base = load_thresholds()
+    except (OSError, ValueError):
+        return None
+    checks = base.get("checks")
+    if not isinstance(checks, dict):
+        return None
+    for check_id, enabled in snapshot.items():
+        entry = checks.get(check_id)
+        if isinstance(entry, dict) and check_id in OPTIONAL_CHECK_IDS:
+            entry["enabled"] = bool(enabled)
+    return base
 
 
 def _valid_evidence(evidence: Any) -> bool:
@@ -154,9 +184,14 @@ def approved_issues(
 
     This is what the report builder, the PDF and the history Must-Fix count read.
     A saved finding that is not an approved QC issue is not shown.
+
+    W8: when the caller passes no config, the report's own ``optional_checks``
+    snapshot is used, so an issue produced under a per-job selection survives a
+    later re-validation. An older report without a snapshot keeps the previous
+    global-file behaviour.
     """
     data = artifacts if isinstance(artifacts, dict) else {}
-    registry = registered_checks(config)
+    registry = registered_checks(config if config is not None else config_with_snapshot(data))
     qc = data.get("findings") if isinstance(data.get("findings"), dict) else {}
     items = qc.get("items") or qc.get("findings") or []
     approved: list[dict[str, Any]] = []

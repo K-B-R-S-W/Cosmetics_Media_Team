@@ -58,7 +58,11 @@ from preprocessor.issue_gate import (
 from preprocessor.ocr_facts import FAILURE_WARNING as OCR_FAILURE_WARNING
 from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
-from preprocessor.qc_checks import run_qc_checks
+from preprocessor.qc_checks import (
+    optional_check_snapshot,
+    resolve_job_config,
+    run_qc_checks,
+)
 from preprocessor.transcribe import AUDIO_UNSUPPORTED_MESSAGE, TranscriptionUnavailable
 from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
@@ -113,6 +117,9 @@ class JobContext:
     # V1: the AI-finders state pinned at job start. None means "resolve once from
     # the settings row -> QC_AI_FINDINGS -> off"; the harness pins "off" here.
     qc_ai_findings: str | None = None
+    # W8: optional QC checks this job opted into, stored on the job row at submit.
+    # None means "no per-job selection", so every check keeps its global setting.
+    optional_checks: list[str] | None = None
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -1156,10 +1163,22 @@ class AnalysisOrchestrator:
         the history Must-Fix count. A check that could not measure adds
         ``qc_check_unavailable`` (never a ``*_failure``) and the job continues.
         """
-        result = run_qc_checks(ctx.video_path, artifacts, list(ctx.target_platforms or []))
+        # W8: one resolved config governs both gatekeepers, so a per-job optional
+        # check cannot be enabled here and then dropped by the gate.
+        job_selected = getattr(ctx, "optional_checks", None)
+        if job_selected is None:
+            job_selected = (getattr(ctx, "options", None) or {}).get("optional_checks")
+        qc_config = resolve_job_config(job_selected)
+        result = run_qc_checks(
+            ctx.video_path, artifacts, list(ctx.target_platforms or []), config=qc_config
+        )
         for warning in result.get("warnings") or []:
             artifacts.setdefault("warnings", []).append(warning)
-        gate = assemble_issues(result.get("candidates") or [], stage="qc_checks")
+        # The snapshot is what a later re-validation must read, so history keeps
+        # showing the issues this job actually produced.
+        snapshot = optional_check_snapshot(qc_config)
+        artifacts["optional_checks"] = snapshot
+        gate = assemble_issues(result.get("candidates") or [], config=qc_config, stage="qc_checks")
         approved = gate["issues"]
         logger.info(
             "Job %s: qc_checks candidates=%d approved=%d dropped=%d checks=%s",

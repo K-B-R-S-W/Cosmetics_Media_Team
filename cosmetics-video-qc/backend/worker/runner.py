@@ -913,6 +913,7 @@ class WorkerService:
                 cost_router=self.cost_router,
                 claim_manager=self.claim_manager,
                 db_client=db,
+                optional_checks=getattr(claim, "optional_checks", None),
             )
             result = self.orchestrator.process_job(ctx)
             if result.get("status") not in ("completed", "degraded"):

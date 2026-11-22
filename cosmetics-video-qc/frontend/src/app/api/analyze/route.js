@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { normalizeOptionalChecks } from "@/lib/optionalChecks";
 import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export async function POST(request) {
     let fileSize = 0;
     let platforms = ["tiktok", "instagram"];
     let checkExistingVideo = false;
+    let optionalChecks = null;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
@@ -87,6 +89,8 @@ export async function POST(request) {
         }
         platforms = normalized;
       }
+      // W8: the optional checks this job opts into, validated against the allow-list.
+      optionalChecks = normalizeOptionalChecks(body.optionalChecks);
     } else {
       const formData = await request.formData();
       const file = formData.get("file");
@@ -107,6 +111,17 @@ export async function POST(request) {
           );
         }
         platforms = normalized;
+      }
+
+      const optionalRaw = formData.get("optionalChecks");
+      if (optionalRaw) {
+        let parsedChecks = optionalRaw;
+        try {
+          parsedChecks = JSON.parse(optionalRaw);
+        } catch (e) {
+          parsedChecks = String(optionalRaw).split(",").map((s) => s.trim());
+        }
+        optionalChecks = normalizeOptionalChecks(parsedChecks);
       }
 
       if (!file || typeof file === "string") {
@@ -182,6 +197,9 @@ export async function POST(request) {
       progress_pct: 0,
       created_by: user?.id ?? null,
       created_by_email: user?.email ?? null,
+      // W8: NULL when the caller selected nothing, which preserves today's
+      // behaviour; otherwise only the allow-listed ids survive.
+      options: optionalChecks === null ? null : { optional_checks: optionalChecks },
     });
 
     if (jobError) {
