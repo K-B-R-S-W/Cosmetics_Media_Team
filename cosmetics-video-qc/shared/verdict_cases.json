@@ -275,7 +275,7 @@
       },
       "status": "completed"
     },
-    "expectedLabel": "No issues found",
+    "expectedLabel": "Passed",
     "expectedNoteContains": null,
     "expectedChecksDidNotRun": 0
   },
@@ -288,7 +288,7 @@
       },
       "status": "completed"
     },
-    "expectedLabel": "No issues found",
+    "expectedLabel": "Passed",
     "expectedNoteContains": null,
     "expectedChecksDidNotRun": 0
   },

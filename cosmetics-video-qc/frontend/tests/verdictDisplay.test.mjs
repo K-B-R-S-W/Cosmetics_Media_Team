@@ -11,13 +11,15 @@ import {
 // P5 ISSUES fix: the backend stores READY / STRATEGIC_REVIEW / NEEDS_FIXES and
 // every screen (Analyzer, Dashboard, History) shows it through this ONE helper.
 // The stored values never change and nothing here is written back.
-test("READY is a green check", () => {
+test("READY is a green check labelled Passed", () => {
   const view = verdictDisplay("READY");
 
-  assert.equal(view.label, "Ready");
+  // RUN 5n / Part 3: the stored value stays READY; the operator-facing word is
+  // "Passed", matching the PDF.
+  assert.equal(view.label, "Passed");
   assert.equal(view.tone, "pass");
   assert.equal(view.raw, "READY");
-  assert.equal(VERDICT_DISPLAY.READY.label, "Ready");
+  assert.equal(VERDICT_DISPLAY.READY.label, "Passed");
   assert.equal(verdictTone("pass").color, "var(--pass)");
 });
 
@@ -54,7 +56,7 @@ test("an unknown verdict is neutral grey with its raw text", () => {
 });
 
 test("the stored verdict is matched case-insensitively and never rewritten", () => {
-  assert.equal(verdictDisplay("ready").label, "Ready");
+  assert.equal(verdictDisplay("ready").label, "Passed");
   assert.equal(verdictDisplay(" needs_fixes ").label, "Needs fixes");
   assert.equal(verdictDisplay("READY").raw, "READY");
   assert.deepEqual(Object.keys(VERDICT_DISPLAY), ["READY", "STRATEGIC_REVIEW", "NEEDS_FIXES"]);

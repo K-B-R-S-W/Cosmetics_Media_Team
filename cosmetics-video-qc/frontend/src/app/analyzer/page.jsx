@@ -1469,7 +1469,12 @@ export default function AnalyzerPage() {
                         }}>
                           <span style={{ color: "#fff" }}>{row.stage}</span>
                           <span title={`${row.provider} · ${row.endpoint}`}>
-                            {row.model}
+                            {/* RUN 5n / Part 3: "no model" for a deterministic
+                                stage, "not run" for a skipped one, and amber
+                                "unknown" only where a model was expected. */}
+                            <span style={row.modelUncertain ? { color: "#fcd34d" } : undefined}>
+                              {row.modelLabel}
+                            </span>
                             {row.provider !== "unknown" && (
                               <span style={{ color: "var(--text-muted)" }}> · {row.provider}</span>
                             )}

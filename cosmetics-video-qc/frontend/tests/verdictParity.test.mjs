@@ -17,13 +17,10 @@ const CASES = JSON.parse(
   fs.readFileSync(path.join(HERE, "..", "..", "shared", "verdict_cases.json"), "utf8"),
 );
 
-// The app shows "unknown" for a verdict it does not have, while the PDF's
-// zero-fix wording is "No issues found". A missing stored verdict is honestly
-// "unknown" in the app, never an invented pass, so that case is normalised here
-// rather than asserted as equal.
-const APP_LABEL = {
-  "No issues found": "Ready",
-};
+// RUN 5n / Part 3: the app and the PDF both say "Passed" for the clean case, so
+// no wording translation is needed. A report with no stored verdict at all is
+// still honestly "unknown" in the app, never an invented pass, so that one case
+// is normalised here rather than asserted as equal.
 const MISSING_VERDICT_CASES = new Set(["old_report_without_checks"]);
 
 function reportOf(entry) {
@@ -42,7 +39,7 @@ for (const entry of CASES) {
   const expectedLabel = MISSING_VERDICT_CASES.has(entry.name)
     // No stored verdict and no check data: the app says "unknown" on purpose.
     ? "unknown"
-    : APP_LABEL[entry.expectedLabel] || entry.expectedLabel;
+    : entry.expectedLabel;
 
   test(`detail surface: ${entry.name}`, () => {
     const view = deriveVerdict(reportOf(entry));
@@ -102,6 +99,6 @@ test("an old report without check data falls back to the stored verdict", () => 
   assert.equal(row.verdictView.label, "Needs fixes");
 
   const ready = mapHistoryRow({ id: "old2", verdict: "READY", status: "completed" });
-  assert.equal(ready.verdictView.label, "Ready");
+  assert.equal(ready.verdictView.label, "Passed");
   assert.equal(ready.verdictView.incomplete, false);
 });

@@ -13,6 +13,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -553,11 +554,38 @@ def _manifest_update_attempts() -> int:
     testing the script once RUN 5l raised the limit to five. Reading the number
     out of deploy_worker.sh means the test follows the script instead of
     drifting away from it.
+
+    RUN 5n / Part 3: a missing guard is a hard error, never a default. Returning
+    a fallback would quietly test the wrong number again, which is exactly the
+    failure this helper exists to prevent. A plain ``raise`` (not ``assert``)
+    also survives ``python -O``.
     """
     source = SCRIPT.read_text(encoding="utf-8")
     match = re.search(r"update_attempt\s*<\s*(\d+)", source)
-    assert match, "deploy_worker.sh no longer has an 'update_attempt < N' retry guard"
+    if match is None:
+        raise RuntimeError(
+            "deploy_worker.sh no longer contains an 'update_attempt < N' retry guard; "
+            "update _manifest_update_attempts() and this test to match the new retry loop"
+        )
     return int(match.group(1))
+
+
+def test_the_attempt_helper_reads_the_script():
+    assert _manifest_update_attempts() >= 1
+
+
+def test_the_attempt_helper_raises_when_the_guard_disappears(tmp_path, monkeypatch):
+    """A missing guard must fail loudly, not fall back to a guessed number.
+
+    Returning a default is how the original three-attempt test went stale, so
+    the helper raises and names the pattern it could not find.
+    """
+    script = tmp_path / "deploy_worker.sh"
+    script.write_text("#!/usr/bin/env bash\necho 'no retry loop here'\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "SCRIPT", script)
+
+    with pytest.raises(RuntimeError, match="update_attempt < N"):
+        _manifest_update_attempts()
 
 
 def test_manifest_unknown_exhausts_every_attempt_and_fails(tmp_path):

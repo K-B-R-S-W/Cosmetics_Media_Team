@@ -62,26 +62,67 @@ export function mapVideoEvents(events) {
   return events.map(mapVideoEvent).filter(Boolean);
 }
 
+// RUN 5n / Part 3: stages that cannot call a network model by design.
+//
+// The worker records `model: null` for these, which is TRUE. The old mapping
+// flattened that null to "unknown", so a deterministic stage looked like a
+// provenance failure. The distinction is now:
+//   * a ledger model       -> show it (even on a deterministic stage)
+//   * one of these stages  -> "no model"
+//   * status "skipped"     -> "not run"
+//   * anything else        -> "unknown" (amber), a real gap worth investigating
+export const NO_MODEL_STAGES = new Set([
+  "preprocessing",
+  "quality",
+  "qc_checks",
+  "qc_judge",
+  "prediction",
+  "reporting",
+]);
+
+export function stageModelLabel(stage, model, status) {
+  // (a) Ledger first: if this stage really used a model, say so. An AI-finders-on
+  // run records the audio model under qc_judge, so qc_judge must NOT read
+  // "no model" just because it is in the deterministic list.
+  const text = typeof model === "string" ? model.trim() : "";
+  if (text) return text;
+  // (b) A stage that never calls a model.
+  if (NO_MODEL_STAGES.has(String(stage || ""))) return "no model";
+  // (c) A stage that did not run at all.
+  if (String(status || "").toLowerCase() === "skipped") return "not run";
+  // (d) Expected a model, has no ledger rows: the honest gap.
+  return "unknown";
+}
+
 // P3.3 B2 (A8): the saved audit trail — one row per stage with the model, the
 // prompt version, the stage seconds and its status. Nothing is invented: a
-// missing value stays null and the UI says "unknown".
+// missing value stays null and the UI labels it from the stage's nature.
 export function mapRunAudit(audit) {
   if (!audit || typeof audit !== "object") return null;
   const stages = audit.stages && typeof audit.stages === "object" ? audit.stages : {};
   const rows = Object.entries(stages)
     .filter(([, row]) => row && typeof row === "object")
-    .map(([stage, row]) => ({
-      stage,
-      model: row.model || "unknown",
-      // RUN 4 / Step 5: what actually ran. A stage that called no model keeps
-      // "unknown" instead of guessing a provider.
-      provider: row.provider || "unknown",
-      endpoint: row.endpoint || "unknown",
-      promptVersion: row.prompt_version || "unknown",
-      seconds: typeof row.seconds === "number" ? row.seconds : null,
-      status: String(row.status || "unknown").toLowerCase(),
-      skipReason: row.skip_reason || null,
-    }));
+    .map(([stage, row]) => {
+      const status = String(row.status || "unknown").toLowerCase();
+      // RUN 5n / Part 3: keep the backend's honest null instead of flattening it.
+      const model = typeof row.model === "string" && row.model.trim() ? row.model : null;
+      const modelLabel = stageModelLabel(stage, model, status);
+      return {
+        stage,
+        model,
+        modelLabel,
+        // Only a stage that should have a model but has no rows is amber.
+        modelUncertain: modelLabel === "unknown",
+        // RUN 4 / Step 5: what actually ran. A stage that called no model keeps
+        // "unknown" instead of guessing a provider.
+        provider: row.provider || "unknown",
+        endpoint: row.endpoint || "unknown",
+        promptVersion: row.prompt_version || "unknown",
+        seconds: typeof row.seconds === "number" ? row.seconds : null,
+        status,
+        skipReason: row.skip_reason || null,
+      };
+    });
   return {
     startedAt: audit.started_at || null,
     finishedAt: audit.finished_at || null,
@@ -202,8 +243,11 @@ export const NO_ISSUES_TEXT = "No actionable QC issues detected.";
 // the Dashboard and the History list show: READY is green, STRATEGIC_REVIEW is
 // amber, NEEDS_FIXES is red, and anything else is neutral grey with its raw text
 // (the UI never invents a verdict and never turns a missing one into a pass).
+//
+// RUN 5n / Part 3: the stored value READY is still "READY", but the operator-facing
+// word is "Passed", matching the PDF. The stored column is never rewritten.
 export const VERDICT_DISPLAY = {
-  READY: { label: "Ready", tone: "pass" },
+  READY: { label: "Passed", tone: "pass" },
   STRATEGIC_REVIEW: { label: "Checks suggested", tone: "warn" },
   NEEDS_FIXES: { label: "Needs fixes", tone: "fail" },
 };
