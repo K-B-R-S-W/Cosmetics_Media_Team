@@ -12,12 +12,23 @@ Review the transcript below for:
 Transcript (with timestamps):
 {transcript_segments}
 
+Never raise any of these as findings (deterministic checks own them):
+- Price, pricing or a price mismatch.
+- CTA text or a missing CTA ("Shop Now", "Buy Now", "link in bio", "call to action").
+- A product, logo or label covered by an overlay, text, caption or sticker.
+- "Best solution" or similar superlative product claims.
+- Transcript events or what is spoken.
+- Camera moves, transitions, zoom, pan, tilt or camera shake.
+Every finding must include a timestamp in seconds and one short sentence of
+evidence. A finding without both is discarded.
+
 Return ONLY this JSON, no other text:
 {{
   "findings": [
     {{
       "title": "short label",
       "description": "specific description, quote the problematic phrase",
+      "evidence": "one sentence of evidence",
       "severity": "must_fix | recommended | strategic",
       "timestamp_start_sec": number or null,
       "timestamp_end_sec": number or null

@@ -1288,6 +1288,51 @@ export default function AnalyzerPage() {
             </div>
           )}
 
+          {reportData.aiSuggestions?.note && (
+            <div data-testid="ai-review-note" style={{
+              display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "16px",
+              borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+              color: "var(--text-secondary)", fontSize: "12px",
+            }}>
+              <Sparkles size={16} color="var(--text-muted)" />
+              <span>{reportData.aiSuggestions.note}</span>
+            </div>
+          )}
+
+          {reportData.aiSuggestions?.items?.length > 0 && (
+            <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "20px", marginBottom: "20px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions (not measured)</h3>
+                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                  {reportData.aiSuggestions.items.length} suggestion{reportData.aiSuggestions.items.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "14px" }}>
+                These are AI-written suggestions, not measured checks. They do not change the verdict, the FIX/CHECK counts or the prediction lock.
+              </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {reportData.aiSuggestions.items.map(item => (
+                  <div key={item.id} data-testid="ai-suggestion" style={{
+                    padding: "12px 14px", borderRadius: "8px", background: "rgba(0,0,0,0.25)",
+                    border: "1px dashed var(--border-subtle)",
+                  }}>
+                    <div style={{ display: "flex", gap: "10px", alignItems: "baseline", marginBottom: "4px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                        {item.timestamp}
+                      </span>
+                      <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        {item.agent}
+                      </span>
+                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{item.label}</span>
+                    </div>
+                    <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#fff", marginBottom: "4px" }}>{item.title}</h4>
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{item.evidence}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Platform Report Tabs */}
           <div data-testid="platform-report-tabs" style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap", rowGap: "8px" }}>
             {(selectedPlatforms.length > 0 ? selectedPlatforms : platforms.map(p => p.id)).map(p => (

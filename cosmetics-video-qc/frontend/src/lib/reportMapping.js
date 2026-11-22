@@ -62,6 +62,33 @@ export function mapVideoEvents(events) {
   return events.map(mapVideoEvent).filter(Boolean);
 }
 
+// AI suggestions are NOT measured findings. They live in their own section and
+// never reach the issues list, the FIX/CHECK counts, the verdict or the lock.
+export const AI_SUGGESTION_LABEL = "AI suggestion (not measured)";
+
+export function mapAiSuggestions(value) {
+  if (!value || typeof value !== "object") return null;
+  const items = Array.isArray(value.items) ? value.items : [];
+  return {
+    status: value.status || "ok",
+    note: typeof value.note === "string" && value.note.trim() ? value.note.trim() : null,
+    items: items
+      .filter((item) => item && typeof item === "object")
+      .map((item, index) => ({
+        id: item.id || `ai-suggestion-${index + 1}`,
+        title: item.title || "AI suggestion",
+        agent: item.agent || "ai",
+        model: item.model || null,
+        label: AI_SUGGESTION_LABEL,
+        measured: false,
+        timestamp:
+          formatFindingTimestamp(item.timestamp_start_sec, item.timestamp_end_sec)
+          || "unknown",
+        evidence: item.evidence || "",
+      })),
+  };
+}
+
 // RUN 5n / Part 3: stages that cannot call a network model by design.
 //
 // The worker records `model: null` for these, which is TRUE. The old mapping

@@ -80,6 +80,7 @@ def _normalise_findings(raw_findings: list, agent_name: str = "audio") -> list:
             "agent": agent_name,
             "title": str(f.get("title", "Audio finding")),
             "description": str(f.get("description", "")),
+            "evidence": str(f.get("evidence") or f.get("description", "")),
             "severity": severity,
             "timestamp_start_sec": f.get("timestamp_start_sec"),
             "timestamp_end_sec": f.get("timestamp_end_sec"),
@@ -107,7 +108,7 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
         transcript_segments=segments_text,
     )
 
-    result = call_gemini(prompt)
+    result = call_gemini(prompt, usage_stage="audio_review")
     raw_findings, warning = _extract_findings(result)
     warnings: list[str] = []
     if warning is not None:
@@ -126,6 +127,7 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
         mr = loudness.get("music_rms_dbfs", 0.0)
         findings.append({
             "agent": "audio",
+            "source": "measured_loudness",
             "title": "Voice drowned by music",
             "description": (
                 f"Voice RMS ({vr:.1f} dBFS) is lower than music RMS ({mr:.1f} dBFS) "

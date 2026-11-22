@@ -614,12 +614,36 @@ def build_pdf_sections(
             ),
         })
 
+    ai_suggestions = artifacts.get("ai_suggestions")
+    if isinstance(ai_suggestions, dict):
+        ai_note = str(ai_suggestions.get("note") or "").strip()
+        if ai_note:
+            sections.append({
+                "kind": "note",
+                "heading": "AI review",
+                "sentence": ai_note,
+            })
+
     sections.append({
         "kind": "issues",
         "heading": f"ISSUES ({len(cards)})",
         "issues": cards,
         "empty": not cards,
     })
+
+    if isinstance(ai_suggestions, dict):
+        suggestions = ai_suggestions.get("items")
+        suggestions = suggestions if isinstance(suggestions, list) else []
+        if suggestions:
+            sections.append({
+                "kind": "ai_suggestions",
+                "heading": f"AI SUGGESTIONS ({len(suggestions)}, NOT MEASURED)",
+                "sentence": (
+                    "These are AI-written suggestions, not measured checks. They do not "
+                    "change the verdict, the FIX/CHECK counts or the prediction lock."
+                ),
+                "items": suggestions,
+            })
     return sections
 
 
@@ -889,6 +913,53 @@ def _draw_issues(pdf: ReportPDF, section: dict[str, Any]) -> None:
         _draw_issue_card(pdf, card)
 
 
+def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    pdf.set_text_color(*hex_rgb(COLORS["primary"]))
+    pdf.set_char_spacing(1.2)
+    pdf.cell(0, 6, str(section.get("heading") or "AI SUGGESTIONS (NOT MEASURED)"),
+             new_x="LMARGIN", new_y="NEXT")
+    pdf.set_char_spacing(0)
+    pdf.ln(2)
+    sentence = str(section.get("sentence") or "")
+    if sentence:
+        pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+        pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+        pdf.multi_cell(174, 4.2, sentence)
+        pdf.ln(2)
+    for item in section.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        timestamp = format_seconds(item.get("timestamp_start_sec")) or "unknown"
+        title = str(item.get("title") or "AI suggestion")
+        evidence = str(item.get("evidence") or "")
+        title_lines = _wrap(pdf, title, 166, 10) if title else []
+        evidence_lines = _wrap(pdf, evidence, 166, 8.5) if evidence else []
+        height = 5 + 4.5 + len(title_lines) * 4.6 + len(evidence_lines) * 4.0 + 5
+        _ensure_space(pdf, height)
+        x, y, width = 15.0, pdf.get_y(), 180.0
+        pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
+        pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
+        pdf.rect(x, y, width, height, style="DF")
+        pdf.set_xy(x + 6, y + 6)
+        pdf.set_font(PDF_FONT_FAMILY, size=8)
+        pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+        pdf.cell(0, 5, f"{timestamp} · {str(item.get('agent') or 'ai')} · not measured")
+        text_y = y + 12.5
+        if title_lines:
+            pdf.set_xy(x + 6, text_y)
+            pdf.set_font(PDF_FONT_FAMILY, size=10)
+            pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+            pdf.multi_cell(166, 4.6, title)
+            text_y += len(title_lines) * 4.6 + 1
+        if evidence_lines:
+            pdf.set_xy(x + 6, text_y)
+            pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+            pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+            pdf.multi_cell(166, 4.0, evidence)
+        pdf.set_y(y + height + 3)
+
+
 def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
     """Lay the sections out and write the PDF. Returns the written path."""
     destination = Path(out_path)
@@ -911,6 +982,8 @@ def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
             _draw_note(pdf, section)
         elif kind == "issues":
             _draw_issues(pdf, section)
+        elif kind == "ai_suggestions":
+            _draw_ai_suggestions(pdf, section)
     pdf.output(str(destination))
     return destination
 

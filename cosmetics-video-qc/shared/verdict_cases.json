@@ -421,5 +421,72 @@
     "expectedLabel": "Needs fixes",
     "expectedNoteContains": "Sustained",
     "expectedChecksDidNotRun": 1
+  },
+  {
+    "name": "suggestions_present",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "resolution": "measured",
+            "sustained_soft": "measured"
+          },
+          "findings": {
+            "items": [
+              {
+                "source": "qc_check",
+                "check_id": "resolution",
+                "category": "visual",
+                "severity": "RECOMMENDED",
+                "title": "Resolution below the minimum",
+                "description": "Resolution below the minimum",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              }
+            ],
+            "checks": {
+              "silence": "measured",
+              "resolution": "measured",
+              "sustained_soft": "measured"
+            },
+            "verdict": "STRATEGIC_REVIEW"
+          },
+          "report": {
+            "status": "completed"
+          },
+          "ai_suggestions": {
+            "status": "ok",
+            "note": null,
+            "items": [
+              {
+                "id": "ai-visual-1",
+                "source": "ai_finder",
+                "agent": "visual",
+                "model": "mock-model",
+                "measured": false,
+                "label": "AI suggestion (not measured)",
+                "title": "Possible shadow on the presenter",
+                "evidence": "The left side of the face is dark at 2.0s.",
+                "timestamp_start_sec": 2.0,
+                "timestamp_end_sec": 4.0
+              }
+            ]
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "Checks suggested",
+    "expectedNoteContains": null,
+    "expectedChecksDidNotRun": 0
   }
 ]

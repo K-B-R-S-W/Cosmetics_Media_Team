@@ -72,6 +72,7 @@ def _normalise_findings(raw_findings: list) -> list:
             "agent": "visual",
             "title": str(f.get("title", "Visual finding")),
             "description": str(f.get("description", "")),
+            "evidence": str(f.get("evidence") or f.get("description", "")),
             "severity": severity,
             "timestamp_start_sec": f.get("timestamp_start_sec"),
             "timestamp_end_sec": f.get("timestamp_end_sec"),
@@ -95,9 +96,11 @@ def review_visual(keyframes: list[dict], content_type: str, video=None, known_ev
     )
 
     if video is not None:
-        result = call_gemini(prompt, video=video, stage="vision")
+        result = call_gemini(prompt, video=video, stage="vision", usage_stage="visual_review")
     else:
-        result = call_gemini(prompt, images=_load_images(keyframes), stage="vision")
+        result = call_gemini(
+            prompt, images=_load_images(keyframes), stage="vision", usage_stage="visual_review",
+        )
 
     raw_findings, warning = _extract_findings(result)
     if warning is not None:
