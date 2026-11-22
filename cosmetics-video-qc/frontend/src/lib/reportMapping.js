@@ -202,8 +202,11 @@ export const NO_ISSUES_TEXT = "No actionable QC issues detected.";
 // the Dashboard and the History list show: READY is green, STRATEGIC_REVIEW is
 // amber, NEEDS_FIXES is red, and anything else is neutral grey with its raw text
 // (the UI never invents a verdict and never turns a missing one into a pass).
+//
+// RUN 5n / Part 3: the stored value READY is still "READY", but the operator-facing
+// word is "Passed", matching the PDF. The stored column is never rewritten.
 export const VERDICT_DISPLAY = {
-  READY: { label: "Ready", tone: "pass" },
+  READY: { label: "Passed", tone: "pass" },
   STRATEGIC_REVIEW: { label: "Checks suggested", tone: "warn" },
   NEEDS_FIXES: { label: "Needs fixes", tone: "fail" },
 };

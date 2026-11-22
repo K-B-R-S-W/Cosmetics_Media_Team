@@ -14,7 +14,7 @@ Returns (output_path, mode) where mode is "styled" or "plain".
 P4.4 (``build_report_pdf`` / ``build_pdf_sections``) — ISSUES ONLY:
 title, file name, date (YYYY-MM-DD HH:MM) and "Issues found (N)" with one line
 per issue (severity label, time range when known, one-sentence description).
-When there are none it says "No issues found." A short plain-words notice is
+When there are none it says "Passed." A short plain-words notice is
 added only when the report is degraded. The transcript, video events, camera
 movement, CTA verdict, technical quality, run details and job cost stay on the
 Analyzer page and are NOT printed here.
@@ -482,13 +482,16 @@ def degraded_sentence(keys: list[str], unavailable: int | None = None) -> str:
 def result_label(fix_count: int, check_count: int, degraded: bool) -> str:
     """The one verdict line, with the approved precedence (RUN 5n / Step 2).
 
-    Needs fixes > Incomplete review > Checks suggested > No issues found.
+    Needs fixes > Incomplete review > Checks suggested > Passed.
 
     An actionable must-fix outranks a review gap: a job with one real defect AND
     one check that could not run is still "Needs fixes". The missing checks are
     reported by the separate "Some checks could not run" section, never by
     replacing the verdict. This matches frontend/src/lib/reportMapping.js
     deriveVerdict(), so the PDF and the app cannot disagree.
+
+    RUN 5n / Part 3: the clean verdict reads "Passed" in both places; the stored
+    reports.verdict value stays READY.
     """
     if fix_count > 0:
         return "Needs fixes"
@@ -496,7 +499,7 @@ def result_label(fix_count: int, check_count: int, degraded: bool) -> str:
         return "Incomplete review"
     if check_count > 0:
         return "Checks suggested"
-    return "No issues found"
+    return "Passed"
 
 
 def _issue_category(finding: dict[str, Any]) -> str | None:
@@ -728,7 +731,7 @@ def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
     height = 28.0
     _ensure_space(pdf, height)
     x, y, width = 15.0, pdf.get_y(), 180.0
-    label = str(section.get("label") or "No issues found")
+    label = str(section.get("label") or "Passed")
     fix = int(section.get("fix") or 0)
     check = int(section.get("check") or 0)
     degraded = label == "Incomplete review"

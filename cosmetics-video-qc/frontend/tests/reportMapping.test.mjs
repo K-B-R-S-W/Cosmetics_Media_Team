@@ -54,7 +54,8 @@ test("a must-fix outranks an incomplete review", () => {
 
 test("a clean report keeps the stored verdict mapping", () => {
   const view = verdictDisplayForReport({ status: "completed", verdict: "READY", runAudit: { stages: [] } });
-  assert.equal(view.label, "Ready");
+  // RUN 5n / Part 3: stored READY now reads "Passed" in the app and the PDF.
+  assert.equal(view.label, "Passed");
   assert.equal(view.tone, "pass");
 });
 

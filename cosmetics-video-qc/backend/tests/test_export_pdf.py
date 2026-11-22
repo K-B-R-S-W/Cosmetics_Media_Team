@@ -294,7 +294,7 @@ def test_each_issue_is_a_card_with_severity_category_time_title_and_one_sentence
     assert "Add a spoken CTA" not in str(issues)
 
 
-def test_a_report_without_issues_has_the_sage_empty_card_and_no_issues_label():
+def test_a_report_without_issues_has_the_sage_empty_card_and_a_passed_label():
     report = {"status": "completed", "artifacts": {"warnings": [], "findings": {"items": []}}}
     sections = _sections_by_heading(report, status="completed")
 
@@ -302,7 +302,8 @@ def test_a_report_without_issues_has_the_sage_empty_card_and_no_issues_label():
     assert sections["ISSUES (0)"]["issues"] == []
     assert sections["ISSUES (0)"]["heading"] == "ISSUES (0)"
     result = next(section for section in export_pdf.build_pdf_sections(report, status="completed") if section["kind"] == "result")
-    assert result["label"] == "No issues found"
+    # RUN 5n / Part 3: the clean verdict reads "Passed", matching the app.
+    assert result["label"] == "Passed"
 
 
 def test_a_strategic_entry_and_a_non_qc_finding_are_not_shown():
