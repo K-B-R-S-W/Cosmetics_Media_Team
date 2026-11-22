@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { launchBackend } from "@/lib/backendLauncher";
-import { onDemandWakeProvider, onDemandWorkerActive } from "@/lib/onDemandWorker";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { normalizeScrapeDays } from "@/lib/scrapeWindow";
 import { wakeIfStaleQueue } from "@/lib/staleQueueWake";
 import { createSupabaseWakeAttemptStore } from "@/lib/wakeAttemptStore";
@@ -430,10 +430,20 @@ export async function POST(request) {
     // the row for a worker that may not be running. The claim is atomic, so if a worker
     // already took the row this process exits without doing anything.
     const launched = launchBackend("competitors.ingest_competitor", ["--run-id", runId]);
-    const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
-      ? await hasFreshWorkerHeartbeat(supabase)
-      : false;
-    await wakeWorkerSafely({ source: "competitors", runId, heartbeatFresh });
+    // W3: never block the submit response on the wake; report failure on the row.
+    after(async () => {
+      await wakeWorkerSafely({
+        source: "competitors",
+        runId,
+        wakeErrorWriter: async ({ message }) => {
+          await supabase
+            .from("scraper_runs")
+            .update({ wake_error: message })
+            .eq("id", runId)
+            .eq("status", "queued");
+        },
+      });
+    });
 
     return NextResponse.json({
       success: true,

@@ -1,12 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
-import { onDemandWakeProvider } from "@/lib/onDemandWorker";
-import { hasFreshWorkerHeartbeat } from "@/lib/workerHeartbeat";
 import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
@@ -190,10 +188,23 @@ export async function POST(request) {
       return serverError(requestId, "job insert", jobError);
     }
 
-    const heartbeatFresh = onDemandWakeProvider(process.env) === "fly"
-      ? await hasFreshWorkerHeartbeat(supabase)
-      : false;
-    await wakeWorkerSafely({ source: "analyze", jobId, heartbeatFresh });
+    // W3: the wake must not block the submit response. `after()` runs it once the
+    // response has been flushed, so a slow or failing Fly call cannot add latency
+    // to the uploader's submit. A failure is recorded on the job row instead.
+    const wakeJobId = jobId;
+    after(async () => {
+      await wakeWorkerSafely({
+        source: "analyze",
+        jobId: wakeJobId,
+        wakeErrorWriter: async ({ message }) => {
+          await supabase
+            .from("analysis_jobs")
+            .update({ wake_error: message })
+            .eq("id", wakeJobId)
+            .eq("status", "queued");
+        },
+      });
+    });
 
     return NextResponse.json({
       success: true,

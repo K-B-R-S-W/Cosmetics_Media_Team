@@ -227,7 +227,10 @@ test("fly missing env makes no call and names the variables", async () => {
   assert.equal(calls, 0);
 });
 
-test("a fresh heartbeat skips the Fly call", async () => {
+test("a fresh heartbeat no longer suppresses the Fly start", async () => {
+  // W3: the old rule short-circuited before the API call, which could leave a
+  // queued job unwoken when the worker was in its final poll. Start is now
+  // unconditional; Fly answers "already started" and that counts as success.
   let calls = 0;
   const result = await wakeWorker({
     env: {
@@ -239,12 +242,46 @@ test("a fresh heartbeat skips the Fly call", async () => {
     heartbeatFresh: true,
     fetchImpl: async () => {
       calls += 1;
-      return { status: 200, text: async () => "{}" };
+      return { status: 400, text: async () => '{"error":"machine is already started"}' };
     },
   });
+  assert.equal(calls, 1, "the API must be called even when the heartbeat is fresh");
+  assert.equal(result.started, true);
+  assert.equal(result.alreadyStarted, true);
+});
+
+test("a wake failure is persisted on the row and never throws", async () => {
+  const recorded = [];
+  const result = await wakeWorkerSafely({
+    env: {
+      ON_DEMAND_WAKE: "fly",
+      FLY_API_TOKEN: "token",
+      FLY_APP_NAME: "app",
+      FLY_WORKER_MACHINE_ID: "machine",
+    },
+    source: "analyze",
+    jobId: "job-1",
+    fetchImpl: async () => ({ status: 403, text: async () => '{"error":"denied"}' }),
+    wakeErrorWriter: async ({ message }) => recorded.push(message),
+    logger: { warn: () => {} },
+  });
   assert.equal(result.started, false);
-  assert.equal(result.reason, "worker heartbeat is fresh");
-  assert.equal(calls, 0);
+  assert.equal(recorded.length, 1);
+  assert.match(recorded[0], /HTTP 403/);
+});
+
+test("a failing wake-error writer is swallowed", async () => {
+  const result = await wakeWorkerSafely({
+    env: { ON_DEMAND_WAKE: "fly" },
+    source: "analyze",
+    jobId: "job-2",
+    wakeErrorWriter: async () => {
+      throw new Error("db down");
+    },
+    logger: { warn: () => {} },
+  });
+  assert.equal(result.started, false);
+  assert.match(result.error, /not configured/);
 });
 
 test("a spawn failure never throws through the safe wrapper", async () => {
