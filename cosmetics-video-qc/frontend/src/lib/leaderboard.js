@@ -17,6 +17,8 @@
  * ("1, 1, 3"); an account whose value is unknown sorts last and keeps rank "--".
  */
 
+import { growthMetric } from "./growthMetric.js";
+
 export const LEADERBOARD_METRICS = [
   { key: "followers", label: "Followers", numeric: true },
   { key: "medianViews", label: "Median views", numeric: true },
@@ -177,7 +179,11 @@ export function summariseGroup(posts = [], { now = Date.now(), windowDays = WIND
   // averages and engagement over every tracked post. "30d" limits them to the same window
   // the reels headline uses.
   const statsPosts = statsWindow === "30d" ? inWindow : posts;
-  const views = knownList(statsPosts.map((post) => post.views));
+  // W7: a photo/carousel has no views. Counting its likes + comments keeps an
+  // image-heavy account from being treated as having no measurable posts. Video
+  // keeps the raw view count, so reel metrics are unchanged.
+  const metricOf = (post) => growthMetric(post);
+  const views = knownList(statsPosts.map(metricOf));
   const likes = knownList(statsPosts.map((post) => post.likes));
   const comments = knownList(statsPosts.map((post) => post.comments));
   const shares = knownList(statsPosts.map((post) => post.shares));
