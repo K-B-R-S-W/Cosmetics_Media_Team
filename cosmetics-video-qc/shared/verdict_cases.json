@@ -1,0 +1,425 @@
+[
+  {
+    "name": "fix_and_unavailable",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "stutter": "measured",
+            "safe_zone": "disabled",
+            "watermark": "measured",
+            "resolution": "measured",
+            "text_cutoff": "measured",
+            "aspect_ratio": "measured",
+            "black_frames": "measured",
+            "freeze_frames": "measured",
+            "hard_clipping": "measured",
+            "duration_limit": "disabled",
+            "loudness_range": "measured",
+            "sustained_soft": "unavailable",
+            "text_too_small": "disabled",
+            "contact_mismatch": "measured",
+            "spelling_catalog": "measured",
+            "true_peak_headroom": "disabled",
+            "stream_length_mismatch": "measured"
+          },
+          "findings": {
+            "items": [
+              {
+                "source": "qc_check",
+                "check_id": "spelling_catalog",
+                "category": "visual",
+                "severity": "MUST_FIX",
+                "title": "Brand name misspelled",
+                "description": "Brand name misspelled",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              }
+            ],
+            "checks": {
+              "silence": "measured",
+              "stutter": "measured",
+              "safe_zone": "disabled",
+              "watermark": "measured",
+              "resolution": "measured",
+              "text_cutoff": "measured",
+              "aspect_ratio": "measured",
+              "black_frames": "measured",
+              "freeze_frames": "measured",
+              "hard_clipping": "measured",
+              "duration_limit": "disabled",
+              "loudness_range": "measured",
+              "sustained_soft": "unavailable",
+              "text_too_small": "disabled",
+              "contact_mismatch": "measured",
+              "spelling_catalog": "measured",
+              "true_peak_headroom": "disabled",
+              "stream_length_mismatch": "measured"
+            },
+            "verdict": "NEEDS_FIXES"
+          },
+          "report": {
+            "status": "completed"
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "Needs fixes",
+    "expectedNoteContains": "Sustained",
+    "expectedChecksDidNotRun": 1
+  },
+  {
+    "name": "only_unavailable",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "stutter": "measured",
+            "safe_zone": "disabled",
+            "watermark": "measured",
+            "resolution": "measured",
+            "text_cutoff": "measured",
+            "aspect_ratio": "measured",
+            "black_frames": "measured",
+            "freeze_frames": "measured",
+            "hard_clipping": "measured",
+            "duration_limit": "disabled",
+            "loudness_range": "measured",
+            "sustained_soft": "unavailable",
+            "text_too_small": "disabled",
+            "contact_mismatch": "measured",
+            "spelling_catalog": "measured",
+            "true_peak_headroom": "disabled",
+            "stream_length_mismatch": "measured"
+          },
+          "findings": {
+            "items": [],
+            "checks": {
+              "silence": "measured",
+              "stutter": "measured",
+              "safe_zone": "disabled",
+              "watermark": "measured",
+              "resolution": "measured",
+              "text_cutoff": "measured",
+              "aspect_ratio": "measured",
+              "black_frames": "measured",
+              "freeze_frames": "measured",
+              "hard_clipping": "measured",
+              "duration_limit": "disabled",
+              "loudness_range": "measured",
+              "sustained_soft": "unavailable",
+              "text_too_small": "disabled",
+              "contact_mismatch": "measured",
+              "spelling_catalog": "measured",
+              "true_peak_headroom": "disabled",
+              "stream_length_mismatch": "measured"
+            },
+            "verdict": "READY"
+          },
+          "report": {
+            "status": "completed"
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "Incomplete review",
+    "expectedNoteContains": "Sustained",
+    "expectedChecksDidNotRun": 1
+  },
+  {
+    "name": "only_checks",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "stutter": "measured",
+            "safe_zone": "disabled",
+            "watermark": "measured",
+            "resolution": "measured",
+            "text_cutoff": "measured",
+            "aspect_ratio": "measured",
+            "black_frames": "measured",
+            "freeze_frames": "measured",
+            "hard_clipping": "measured",
+            "duration_limit": "disabled",
+            "loudness_range": "measured",
+            "sustained_soft": "measured",
+            "text_too_small": "disabled",
+            "contact_mismatch": "measured",
+            "spelling_catalog": "measured",
+            "true_peak_headroom": "disabled",
+            "stream_length_mismatch": "measured"
+          },
+          "findings": {
+            "items": [
+              {
+                "source": "qc_check",
+                "check_id": "resolution",
+                "category": "visual",
+                "severity": "RECOMMENDED",
+                "title": "Resolution below the minimum",
+                "description": "Resolution below the minimum",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              }
+            ],
+            "checks": {
+              "silence": "measured",
+              "stutter": "measured",
+              "safe_zone": "disabled",
+              "watermark": "measured",
+              "resolution": "measured",
+              "text_cutoff": "measured",
+              "aspect_ratio": "measured",
+              "black_frames": "measured",
+              "freeze_frames": "measured",
+              "hard_clipping": "measured",
+              "duration_limit": "disabled",
+              "loudness_range": "measured",
+              "sustained_soft": "measured",
+              "text_too_small": "disabled",
+              "contact_mismatch": "measured",
+              "spelling_catalog": "measured",
+              "true_peak_headroom": "disabled",
+              "stream_length_mismatch": "measured"
+            },
+            "verdict": "STRATEGIC_REVIEW"
+          },
+          "report": {
+            "status": "completed"
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "Checks suggested",
+    "expectedNoteContains": null,
+    "expectedChecksDidNotRun": 0
+  },
+  {
+    "name": "clean",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "stutter": "measured",
+            "safe_zone": "disabled",
+            "watermark": "measured",
+            "resolution": "measured",
+            "text_cutoff": "measured",
+            "aspect_ratio": "measured",
+            "black_frames": "measured",
+            "freeze_frames": "measured",
+            "hard_clipping": "measured",
+            "duration_limit": "disabled",
+            "loudness_range": "measured",
+            "sustained_soft": "measured",
+            "text_too_small": "disabled",
+            "contact_mismatch": "measured",
+            "spelling_catalog": "measured",
+            "true_peak_headroom": "disabled",
+            "stream_length_mismatch": "measured"
+          },
+          "findings": {
+            "items": [],
+            "checks": {
+              "silence": "measured",
+              "stutter": "measured",
+              "safe_zone": "disabled",
+              "watermark": "measured",
+              "resolution": "measured",
+              "text_cutoff": "measured",
+              "aspect_ratio": "measured",
+              "black_frames": "measured",
+              "freeze_frames": "measured",
+              "hard_clipping": "measured",
+              "duration_limit": "disabled",
+              "loudness_range": "measured",
+              "sustained_soft": "measured",
+              "text_too_small": "disabled",
+              "contact_mismatch": "measured",
+              "spelling_catalog": "measured",
+              "true_peak_headroom": "disabled",
+              "stream_length_mismatch": "measured"
+            },
+            "verdict": "READY"
+          },
+          "report": {
+            "status": "completed"
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "No issues found",
+    "expectedNoteContains": null,
+    "expectedChecksDidNotRun": 0
+  },
+  {
+    "name": "old_report_without_checks",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {}
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "No issues found",
+    "expectedNoteContains": null,
+    "expectedChecksDidNotRun": 0
+  },
+  {
+    "name": "job_91a3b5be_replay",
+    "report": {
+      "full_report_json": {
+        "status": "completed",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "stutter": "measured",
+            "safe_zone": "disabled",
+            "watermark": "measured",
+            "resolution": "measured",
+            "text_cutoff": "measured",
+            "aspect_ratio": "measured",
+            "black_frames": "measured",
+            "freeze_frames": "measured",
+            "hard_clipping": "measured",
+            "duration_limit": "disabled",
+            "loudness_range": "measured",
+            "sustained_soft": "unavailable",
+            "text_too_small": "disabled",
+            "contact_mismatch": "measured",
+            "spelling_catalog": "measured",
+            "true_peak_headroom": "disabled",
+            "stream_length_mismatch": "measured"
+          },
+          "findings": {
+            "items": [
+              {
+                "source": "qc_check",
+                "check_id": "spelling_catalog",
+                "category": "visual",
+                "severity": "MUST_FIX",
+                "title": "Brand name misspelled",
+                "description": "Brand name misspelled",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "source": "qc_check",
+                "check_id": "spelling_catalog",
+                "category": "visual",
+                "severity": "RECOMMENDED",
+                "title": "Brand name misspelled",
+                "description": "Brand name misspelled",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "source": "qc_check",
+                "check_id": "loudness_range",
+                "category": "visual",
+                "severity": "RECOMMENDED",
+                "title": "Loudness outside the delivery range",
+                "description": "Loudness outside the delivery range",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "source": "qc_check",
+                "check_id": "resolution",
+                "category": "visual",
+                "severity": "RECOMMENDED",
+                "title": "Resolution below the minimum",
+                "description": "Resolution below the minimum",
+                "recommendation": "Fix it.",
+                "timestamp_start": 1.0,
+                "timestamp_end": 2.0,
+                "evidence": {
+                  "status": "measured",
+                  "values": {
+                    "value": 1
+                  }
+                }
+              }
+            ],
+            "checks": {
+              "silence": "measured",
+              "stutter": "measured",
+              "safe_zone": "disabled",
+              "watermark": "measured",
+              "resolution": "measured",
+              "text_cutoff": "measured",
+              "aspect_ratio": "measured",
+              "black_frames": "measured",
+              "freeze_frames": "measured",
+              "hard_clipping": "measured",
+              "duration_limit": "disabled",
+              "loudness_range": "measured",
+              "sustained_soft": "unavailable",
+              "text_too_small": "disabled",
+              "contact_mismatch": "measured",
+              "spelling_catalog": "measured",
+              "true_peak_headroom": "disabled",
+              "stream_length_mismatch": "measured"
+            },
+            "verdict": "NEEDS_FIXES"
+          },
+          "report": {
+            "status": "completed"
+          }
+        }
+      },
+      "status": "completed"
+    },
+    "expectedLabel": "Needs fixes",
+    "expectedNoteContains": "Sustained",
+    "expectedChecksDidNotRun": 1
+  }
+]

@@ -256,7 +256,10 @@ def test_the_pdf_has_title_result_degraded_notice_and_issues():
     assert title["label"] == "QUALITY REVIEW"
     assert title["title"] == "blur heavy.mp4"
     assert title["analysed"] == "Analysed 2026-11-03 15:33 (Sri Lanka time)"
-    assert result == {"kind": "result", "label": "Incomplete review", "fix": 1, "check": 1}
+    # RUN 5n / Step 2: an actionable must-fix outranks the review gap, so a
+    # report with both reads "Needs fixes". The missing checks are still carried
+    # by the separate degraded section asserted below.
+    assert result == {"kind": "result", "label": "Needs fixes", "fix": 1, "check": 1}
     assert degraded["heading"] == "Some checks could not run"
     assert "on-screen text" in degraded["sentence"].lower()
     assert "music" in degraded["sentence"]

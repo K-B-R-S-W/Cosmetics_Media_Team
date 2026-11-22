@@ -51,10 +51,13 @@ test("mapHistoryRow carries date, filename, creator, status, must-fix count and 
   assert.equal(mapped.hasPdf, true);
   assert.equal(mapped.jobId, "job-1");
   assert.equal(mapped.date, formatHistoryDate(row.created_at));
-  // F6: a degraded report shows Incomplete review even when the stored verdict says fixes.
+  // RUN 5n / Step 2: the History row now uses the SAME derivation as detail.
+  // This report has both a must-fix and a review gap, so the actionable defect
+  // wins: "Needs fixes". The gap still shows as the separate "did not run" note.
   assert.equal(mapped.verdict, "NEEDS_FIXES");
-  assert.equal(mapped.verdictView.label, "Incomplete review");
-  assert.equal(mapped.verdictView.tone, "warn");
+  assert.equal(mapped.verdictView.label, "Needs fixes");
+  assert.equal(mapped.verdictView.tone, "fail");
+  assert.equal(mapped.verdictView.incomplete, true);
 });
 
 test("mapHistoryRow shows an unknown or missing verdict as neutral", () => {

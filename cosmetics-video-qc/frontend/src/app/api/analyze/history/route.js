@@ -9,12 +9,19 @@ export const dynamic = "force-dynamic";
 // analysis_jobs stores completed_at, not finished_at. The old finished_at column
 // made PostgREST reject the whole embedded select, so every row silently used the
 // fallback select and showed FILE "unknown" and the report platform.
+// RUN 5n / Step 2: the History row derives its verdict from the SAME evidence as
+// the detail page. PostgREST can project one JSON sub-path out of full_report_json,
+// so the per-check states come along without a second query and without a schema
+// change (verified read-only against production). reports.status is not enough:
+// it stays "completed" when only a CHECK could not run.
 const HISTORY_COLUMNS =
   "id, job_id, video_id, platform, verdict, status, must_fix_count, pdf_key, created_at, " +
+  "checks:full_report_json->artifacts->checks, " +
   "videos(filename), analysis_jobs(created_by_email, target_platforms, status, created_at, started_at, completed_at)";
 
 const HISTORY_FALLBACK_COLUMNS =
-  "id, job_id, video_id, platform, verdict, status, must_fix_count, pdf_key, created_at";
+  "id, job_id, video_id, platform, verdict, status, must_fix_count, pdf_key, created_at, " +
+  "checks:full_report_json->artifacts->checks";
 
 async function loadFallbackRelations(supabase, rows) {
   const videoIds = [...new Set(rows.map((row) => row.video_id).filter(Boolean))];

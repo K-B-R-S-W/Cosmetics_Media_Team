@@ -45,10 +45,14 @@ export async function GET() {
 
     let reportsData = [];
     try {
+      // RUN 5n / Step 2: the tile must agree with the History list and the
+      // detail page, so it carries the same per-check evidence through the JSON
+      // projection rather than relying on the stored verdict alone.
       const repQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, must_fix_count, recommended_count, strategic_count, created_at, videos(filename, created_at)"
+          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "checks:full_report_json->artifacts->checks, videos(filename, created_at)"
         )
         .order("created_at", { ascending: false })
         .limit(5);
@@ -58,7 +62,8 @@ export async function GET() {
       const fallbackQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, must_fix_count, recommended_count, strategic_count, created_at"
+          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "checks:full_report_json->artifacts->checks"
         )
         .order("created_at", { ascending: false })
         .limit(5);
@@ -73,6 +78,10 @@ export async function GET() {
         videoId: r.video_id,
         filename: vInfo.filename || "Unknown video",
         verdict: (r.verdict || "").toUpperCase(),
+        // RUN 5n / Step 2: the same inputs the shared derivation needs, so the
+        // tile can show the one agreed label.
+        checks: r.checks && typeof r.checks === "object" ? r.checks : null,
+        status: String(r.status || "").toLowerCase() || null,
         mustFix: r.must_fix_count || 0,
         recommended: r.recommended_count || 0,
         date: vInfo.created_at || r.created_at,

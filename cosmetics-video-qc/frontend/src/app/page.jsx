@@ -11,7 +11,7 @@ import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
 import LeaderboardCard from "./components/LeaderboardCard";
 import { formatCompact } from "@/lib/leaderboard";
 import GrowthTracker from "./components/GrowthTracker";
-import { verdictDisplay, verdictTone } from "@/lib/reportMapping";
+import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
 
 function median(values) {
   const clean = (values || []).filter((value) => Number.isFinite(Number(value))).map(Number).sort((a, b) => a - b);
@@ -327,9 +327,14 @@ export default function DashboardPage() {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {data.recentReports.map((report) => {
-              // P5 ISSUES fix: the stored verdict through the one shared helper
-              // (READY / STRATEGIC_REVIEW / NEEDS_FIXES; anything else is neutral).
-              const verdictView = verdictDisplay(report.verdict);
+              // RUN 5n / Step 2: the ONE derivation, so the tile cannot disagree
+              // with the History row or the detail page for the same report.
+              const verdictView = deriveVerdict({
+                verdict: report.verdict,
+                mustFixCount: report.mustFix,
+                checks: report.checks,
+                status: report.status,
+              });
               const verdictColors = verdictTone(verdictView.tone);
               return (
               <div

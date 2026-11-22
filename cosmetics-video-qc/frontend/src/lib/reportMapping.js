@@ -309,6 +309,47 @@ export function isDegradedReport(report) {
   return degradedStageCount(report) > 0;
 }
 
+// RUN 5n / Step 2: ONE verdict derivation for every surface.
+//
+// Before this, each surface chose its own rule and they disagreed on the same
+// job: the detail page said "Incomplete review" because one CHECK was
+// unavailable, while History said "Needs fixes" because it only read
+// reports.status, which stays "completed" for check-level degradation.
+//
+// The approved precedence is:
+//     Needs fixes  >  Incomplete review  >  Checks suggested  >  Passed
+//
+// "N checks did not run" is a SEPARATE note (see checksDidNotRunNote below); it
+// never replaces the verdict label. A job with a must-fix AND an unavailable
+// check is "Needs fixes", because the actionable defect outranks the gap.
+//
+// The stored `verdict` column is untouched; this is display derivation only.
+export function deriveVerdict(report) {
+  const stored = verdictDisplay(report?.verdict);
+  const mustFix = Number(report?.mustFixCount ?? report?.must_fix_count ?? 0);
+  const hasMustFix = Number.isFinite(mustFix) && mustFix > 0;
+  // A stored NEEDS_FIXES is authoritative even if the count column is missing.
+  const needsFixes = hasMustFix || String(report?.verdict || "").trim().toUpperCase() === "NEEDS_FIXES";
+
+  if (needsFixes) return { ...verdictDisplay("NEEDS_FIXES"), incomplete: isDegradedReport(report) };
+
+  const incomplete = isDegradedReport(report);
+  if (incomplete) return { ...INCOMPLETE_REVIEW, raw: stored.raw, incomplete: true };
+
+  // No must-fix and nothing missing: the stored verdict decides the rest.
+  return { ...stored, incomplete: false };
+}
+
+// The separate note. Returns null when nothing is missing, so callers render
+// nothing rather than "0 checks did not run".
+export function checksDidNotRunNote(report) {
+  const count = unavailableCheckCount(report);
+  if (!count) return null;
+  const names = unavailableCheckNames(report);
+  const subject = count === 1 ? "1 check did not run" : `${count} checks did not run`;
+  return names.length > 0 ? `${subject} (${names.join(", ")})` : subject;
+}
+
 export function classificationIncomplete(report) {
   const stage = (report?.runAudit?.stages || []).find(
     (row) => normalizeStage(row?.stage) === "classification",
@@ -325,7 +366,9 @@ export function classificationIncomplete(report) {
 }
 
 export function verdictDisplayForReport(report) {
-  return isDegradedReport(report) ? INCOMPLETE_REVIEW : verdictDisplay(report?.verdict);
+  // RUN 5n / Step 2: delegates to the ONE derivation, so the detail page, the
+  // History list, the PDF and the Dashboard cannot disagree again.
+  return deriveVerdict(report);
 }
 
 export function verdictDisplay(value) {

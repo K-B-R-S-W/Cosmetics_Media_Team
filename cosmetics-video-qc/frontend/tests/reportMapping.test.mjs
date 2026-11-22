@@ -27,7 +27,9 @@ test("a degraded status without stage detail still says one check", () => {
   assert.equal(degradedStageCount({ status: "completed" }), 0);
 });
 
-test("a degraded report shows Incomplete review and keeps the tone amber", () => {
+test("a degraded report with no must-fix shows Incomplete review in amber", () => {
+  // RUN 5n / Step 2: the approved precedence is
+  // Needs fixes > Incomplete review > Checks suggested > Passed.
   const view = verdictDisplayForReport({
     status: "degraded",
     verdict: "READY",
@@ -35,6 +37,19 @@ test("a degraded report shows Incomplete review and keeps the tone amber", () =>
   });
   assert.equal(view.label, "Incomplete review");
   assert.equal(view.tone, "warn");
+});
+
+test("a must-fix outranks an incomplete review", () => {
+  const view = verdictDisplayForReport({
+    status: "degraded",
+    verdict: "NEEDS_FIXES",
+    mustFixCount: 1,
+    runAudit: { stages: [{ stage: "ocr", status: "failed" }] },
+  });
+  assert.equal(view.label, "Needs fixes");
+  assert.equal(view.tone, "fail");
+  // The gap is not lost: it is reported as a separate note, not as the verdict.
+  assert.equal(view.incomplete, true);
 });
 
 test("a clean report keeps the stored verdict mapping", () => {

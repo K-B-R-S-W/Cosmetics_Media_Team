@@ -425,10 +425,20 @@ def degraded_sentence(keys: list[str], unavailable: int | None = None) -> str:
 
 
 def result_label(fix_count: int, check_count: int, degraded: bool) -> str:
-    if degraded:
-        return "Incomplete review"
+    """The one verdict line, with the approved precedence (RUN 5n / Step 2).
+
+    Needs fixes > Incomplete review > Checks suggested > No issues found.
+
+    An actionable must-fix outranks a review gap: a job with one real defect AND
+    one check that could not run is still "Needs fixes". The missing checks are
+    reported by the separate "Some checks could not run" section, never by
+    replacing the verdict. This matches frontend/src/lib/reportMapping.js
+    deriveVerdict(), so the PDF and the app cannot disagree.
+    """
     if fix_count > 0:
         return "Needs fixes"
+    if degraded:
+        return "Incomplete review"
     if check_count > 0:
         return "Checks suggested"
     return "No issues found"
@@ -643,11 +653,16 @@ def _draw_title(pdf: ReportPDF, section: dict[str, Any]) -> None:
 
 
 def _result_colors(label: str, fix: int, check: int, degraded: bool) -> tuple[str, str]:
-    if degraded:
-        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
-    if fix > 0:
+    """Colours follow the SAME precedence as result_label (RUN 5n / Step 2).
+
+    The label is derived once, so the colour must not re-decide with its own
+    ordering: a "Needs fixes" job that also has a missing check is red, not amber.
+    """
+    if label == "Needs fixes" or fix > 0:
         return SWATCH["must_fix"]["fill"], SWATCH["must_fix"]["ink"]
-    if check > 0:
+    if label == "Incomplete review" or degraded:
+        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
+    if label == "Checks suggested" or check > 0:
         return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
     return SWATCH["pass"]["fill"], SWATCH["pass"]["ink"]
 
