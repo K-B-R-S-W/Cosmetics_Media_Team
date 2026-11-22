@@ -55,6 +55,7 @@ from preprocessor.issue_gate import (
     registered_checks,
 )
 from preprocessor.ocr_facts import FAILURE_WARNING as OCR_FAILURE_WARNING
+from agents.base import GEMINI_ENDPOINT
 from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import (
@@ -221,6 +222,10 @@ class _StageAudit:
         self.current: str | None = None
         self.order: list[str] = []
         self.models: dict[str, str] = {}
+        # RUN 4 / Step 5: the provider and endpoint the stage actually called.
+        self.providers: dict[str, str] = {}
+        self.endpoints: dict[str, str] = {}
+        self.skipped: dict[str, str] = {}
         self.prompts: dict[str, list[str]] = {}
         self.seconds: dict[str, float] = {}
         self.success: dict[str, bool] = {}
@@ -240,11 +245,30 @@ class _StageAudit:
         if stage not in self.order:
             self.order.append(stage)
 
-    def note_model(self, model: str | None) -> None:
+    def note_model(
+        self,
+        model: str | None,
+        provider: str | None = None,
+        endpoint: str | None = None,
+    ) -> None:
         """Fed by the usage recorder, so the ledger stays the only ledger."""
         stage = self._stage()
         if stage and model:
             self.models.setdefault(stage, str(model))
+        if stage and provider:
+            self.providers.setdefault(stage, str(provider))
+        if stage and endpoint:
+            self.endpoints.setdefault(stage, str(endpoint))
+
+    def skip(self, stage: str, reason: str) -> None:
+        """Record that a stage was deliberately not run (RUN 4 / Step 5).
+
+        A skipped stage must read "skipped", never "ok": the operator needs to know
+        the result is absent on purpose rather than empty because nothing happened.
+        """
+        self.skipped[stage] = str(reason or "not run")
+        if stage not in self.order:
+            self.order.append(stage)
 
     def note_prompt(self, prompt: str) -> None:
         stage = self._stage()
@@ -269,7 +293,12 @@ class _StageAudit:
                 str(warning.get("stage") or "") == stage and _is_degrading_warning(warning)
                 for warning in (warnings or [])
             )
-            if not self.success.get(stage, True):
+            skip_reason = self.skipped.get(stage)
+            if skip_reason:
+                # A deliberate skip is its own status. It is not "ok" (nothing ran)
+                # and not "failed" (nothing went wrong).
+                status = "skipped"
+            elif not self.success.get(stage, True):
                 status = "failed"
             elif degraded:
                 status = "degraded"
@@ -277,11 +306,16 @@ class _StageAudit:
                 status = "ok"
             stages[stage] = {
                 "model": self.models.get(stage),
+                # RUN 4 / Step 5: name what actually ran. A stage that never called
+                # a model keeps null and the UI says "unknown" instead of guessing.
+                "provider": self.providers.get(stage),
+                "endpoint": self.endpoints.get(stage),
                 # One prompt: the hash of that prompt. Several prompts in one
                 # stage: the hash of the prompt texts in the order they were sent.
                 "prompt_version": prompt_version("".join(prompts)) if prompts else None,
                 "seconds": round(self.seconds.get(stage, 0.0), 3),
                 "status": status,
+                **({"skip_reason": skip_reason} if skip_reason else {}),
             }
         return {
             "started_at": started_at,
@@ -623,8 +657,10 @@ class AnalysisOrchestrator:
 
         def record(model: str, input_tokens: int, output_tokens: int) -> None:
             if audit is not None:
-                # A8: the model per stage comes from this same ledger call.
-                audit.note_model(model)
+                # A8: the model per stage comes from this same ledger call. Step 5
+                # also records the provider and endpoint, so a run detail can never
+                # claim a model that was not the one called.
+                audit.note_model(model, provider="gemini", endpoint=GEMINI_ENDPOINT)
             self.cost_router.log_usage(
                 job_id=job_id,
                 provider="gemini",
@@ -713,7 +749,7 @@ class AnalysisOrchestrator:
             job_artifacts["classification"] = class_res.output
 
         ctx.report_progress("vision_events", 65)
-        vision_res = run("vision_events", self._run_multimodal_vision, ctx, job_artifacts)
+        vision_res = run("vision_events", self._run_multimodal_vision, ctx, job_artifacts, audit)
         if not vision_res.success:
             return {"status": "failed", "stage": "vision_events", "error": vision_res.error_message}
         job_artifacts["events"] = vision_res.output
@@ -789,10 +825,15 @@ class AnalysisOrchestrator:
         }
 
         ctx.report_progress("qc_judge", 75)
-        judge_res = run("qc_judge", self._run_qc_judge, ctx, job_artifacts)
+        judge_res = run("qc_judge", self._run_qc_judge, ctx, job_artifacts, audit)
         if not judge_res.success:
             return {"status": "failed", "stage": "qc_judge", "error": judge_res.error_message}
         job_artifacts["findings"] = judge_res.output
+        # RUN 4 / Step 5: keep the real per-check state at the top level too, so the
+        # saved report (and the PDF built from it) can count unavailable checks
+        # without re-deriving them from stage statuses.
+        if isinstance(judge_res.output, dict) and isinstance(judge_res.output.get("checks"), dict):
+            job_artifacts["checks"] = dict(judge_res.output["checks"])
 
         findings = job_artifacts["findings"].get("items", [])
         must_fix_count = sum(1 for f in findings if f.get("severity") == "MUST_FIX")
@@ -1027,7 +1068,7 @@ class AnalysisOrchestrator:
                 "needs_manual_review": True,
             }
 
-    def _run_multimodal_vision(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+    def _run_multimodal_vision(self, ctx: JobContext, artifacts: dict[str, Any], audit: Any = None) -> dict[str, Any]:
         keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
         duration_sec = artifacts.get("preprocessor", {}).get("duration_sec") or 0.0
         video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
@@ -1100,6 +1141,8 @@ class AnalysisOrchestrator:
                 # P5 STEP 1: the visual-review agent is not called at all. The
                 # whole-video camera events above still run and are reported.
                 logger.info("AI finders off: the visual review agent was not called")
+                if audit is not None:
+                    audit.skip("visual_review", "AI finders are off")
             elif keyframes or video is not None:
                 from agents.visual import review_visual
                 content_type = artifacts.get("classification", {}).get("content_type", "product")
@@ -1135,12 +1178,19 @@ class AnalysisOrchestrator:
             })
 
         return {
-            "status": "ok",
+            # Step 5: a degraded event pass is not "ok". Without the whole-video
+            # upload the timeline only carries OpenCV intervals, so the section must
+            # be able to say it was not fully analysed.
+            "status": "degraded" if video is None else "ok",
             "findings": findings,
             "events": parsed_events.get("events", []),
             "detected_effects": parsed_events.get("detected_effects", []),
             "video_events": video_events,
             "video_events_degraded": video is None,
+            "skip_reason": (
+                "camera and transition events were read from keyframes only; "
+                "the whole-video pass did not run"
+            ) if video is None else None,
         }
 
     def _run_qc_checks(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
@@ -1184,7 +1234,7 @@ class AnalysisOrchestrator:
             "seconds": result.get("seconds"),
         }
 
-    def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+    def _run_qc_judge(self, ctx: JobContext, artifacts: dict[str, Any], audit: Any = None) -> dict[str, Any]:
         # P5 Part 1: the judge may see ONLY the gate-approved QC issues. The old
         # sources are still collected (nothing is deleted) but they never enter the
         # approved list, so nothing an agent, the intelligence layer or the
@@ -1217,6 +1267,8 @@ class AnalysisOrchestrator:
         # not called at all and produces nothing. Nothing else changes.
         if not _ai_findings_enabled(artifacts):
             logger.info("AI finders off: the audio review agent was not called")
+            if audit is not None:
+                audit.skip("audio_review", "AI finders are off")
         else:
             try:
                 audio_res = review_audio(transcript_dict, loudness_dict, content_type=content_type)
@@ -1261,6 +1313,8 @@ class AnalysisOrchestrator:
         if rules is not None and not _ai_findings_enabled(artifacts):
             # P5 STEP 1: the brand agent is not called with QC_AI_FINDINGS=off.
             logger.info("AI finders off: the brand review agent was not called")
+            if audit is not None:
+                audit.skip("brand_review", "AI finders are off")
         elif rules is not None:
             try:
                 brand_res = review_brand(keyframes, transcript_text, rules, video=video)
@@ -1316,6 +1370,9 @@ class AnalysisOrchestrator:
             "findings": approved,
             "items": approved,
             "check_count": len(approved),
+            # RUN 4 / Step 5: the real per-check state from the gate that ran, so
+            # the UI can say how many checks did not run instead of counting stages.
+            "checks": dict((artifacts.get("issues") or {}).get("checks") or {}),
         })
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
         return qc_report

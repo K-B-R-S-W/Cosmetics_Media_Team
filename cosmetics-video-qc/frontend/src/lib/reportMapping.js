@@ -73,9 +73,14 @@ export function mapRunAudit(audit) {
     .map(([stage, row]) => ({
       stage,
       model: row.model || "unknown",
+      // RUN 4 / Step 5: what actually ran. A stage that called no model keeps
+      // "unknown" instead of guessing a provider.
+      provider: row.provider || "unknown",
+      endpoint: row.endpoint || "unknown",
       promptVersion: row.prompt_version || "unknown",
       seconds: typeof row.seconds === "number" ? row.seconds : null,
       status: String(row.status || "unknown").toLowerCase(),
+      skipReason: row.skip_reason || null,
     }));
   return {
     startedAt: audit.started_at || null,
@@ -251,10 +256,24 @@ export function degradedStageKeys(report) {
   return [...keys];
 }
 
-export function degradedStageCount(report) {
+// RUN 4 / Step 5: "N checks did not run" must be the REAL number of checks that
+// could not measure, not the number of degraded stages. The worker records every
+// check state in findings.checks (measured / unavailable / disabled), so the count
+// is taken from there when that map exists. Disabled checks are not "did not run".
+export function unavailableCheckCount(report) {
+  const checks = report?.checks;
+  if (checks && typeof checks === "object") {
+    const unavailable = Object.values(checks)
+      .filter((state) => String(state || "").toLowerCase() === "unavailable");
+    if (unavailable.length > 0) return unavailable.length;
+  }
   const keys = degradedStageKeys(report);
   if (keys.length > 0) return keys.length;
   return String(report?.status || "").toLowerCase() === "degraded" ? 1 : 0;
+}
+
+export function degradedStageCount(report) {
+  return unavailableCheckCount(report);
 }
 
 export function isDegradedReport(report) {

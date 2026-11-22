@@ -575,8 +575,14 @@ export default function AnalyzerPage() {
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
   // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
   // shown through ONE helper, so a missing or unexpected value is never a pass.
+  // Step 5: count real unavailable checks (from findings.checks), not stages.
   const degradedCount = degradedStageCount(reportData);
   const reportIsDegraded = degradedCount > 0;
+  // Step 5: a stage that did not run must say so, never show "0 events".
+  const eventsStatus = String(reportData?.videoEventsStatus || "").toLowerCase();
+  const eventsNotAnalysed = eventsStatus === "skipped"
+    || eventsStatus === "degraded"
+    || eventsStatus === "failed";
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
   const classificationMissing = classificationIncomplete(reportData);
@@ -1371,11 +1377,18 @@ export default function AnalyzerPage() {
               <div style={{ marginTop: "28px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                   <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Camera & Transition Timeline</h3>
-                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {reportData.videoEvents ? reportData.videoEvents.length : 0} events
+                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }} data-testid="video-events-count">
+                    {/* Step 5: never "0 events" for a stage that did not run. */}
+                    {eventsNotAnalysed
+                      ? "Not analysed"
+                      : `${reportData.videoEvents ? reportData.videoEvents.length : 0} events`}
                   </span>
                 </div>
-                {(!reportData.videoEvents || reportData.videoEvents.length === 0) ? (
+                {eventsNotAnalysed ? (
+                  <p style={{ fontSize: "13px", color: "var(--text-secondary)" }} data-testid="video-events-not-analysed">
+                    Not analysed{reportData.videoEventsSkipReason ? `: ${reportData.videoEventsSkipReason}` : "."}
+                  </p>
+                ) : (!reportData.videoEvents || reportData.videoEvents.length === 0) ? (
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
                     No camera movements or transitions were reported.
                   </p>
@@ -1435,10 +1448,23 @@ export default function AnalyzerPage() {
                           gap: "8px", fontFamily: "var(--font-mono)"
                         }}>
                           <span style={{ color: "#fff" }}>{row.stage}</span>
-                          <span>{row.model}</span>
+                          <span title={`${row.provider} · ${row.endpoint}`}>
+                            {row.model}
+                            {row.provider !== "unknown" && (
+                              <span style={{ color: "var(--text-muted)" }}> · {row.provider}</span>
+                            )}
+                          </span>
                           <span>prompt {row.promptVersion}</span>
                           <span>{row.seconds !== null ? `${row.seconds.toFixed(1)}s` : "unknown"}</span>
-                          <span style={{ color: row.status === "ok" ? "var(--pass)" : "#fcd34d" }}>
+                          {/* Step 5: a skipped stage reads "skipped", not "ok". */}
+                          <span
+                            title={row.skipReason || undefined}
+                            style={{
+                              color: row.status === "ok"
+                                ? "var(--pass)"
+                                : row.status === "skipped" ? "var(--text-muted)" : "#fcd34d",
+                            }}
+                          >
                             {row.status}
                           </span>
                         </div>

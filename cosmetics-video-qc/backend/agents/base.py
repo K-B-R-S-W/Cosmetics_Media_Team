@@ -35,6 +35,9 @@ _GEMINI_LOCK = threading.Lock()
 logger = logging.getLogger("agents.base")
 
 DEFAULT_MODEL = "gemini-3.1-pro-preview"
+# The one endpoint every analysis call uses. Recorded in the run audit so a stage
+# can state where it went instead of leaving the reader to guess.
+GEMINI_ENDPOINT = "generativelanguage.googleapis.com"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 
 # Per-stage overrides fall back to GEMINI_MODEL. Set e.g. GEMINI_MODEL_JUDGE to

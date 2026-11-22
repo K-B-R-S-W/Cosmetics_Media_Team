@@ -172,9 +172,13 @@ test("mapRunAudit maps the saved audit trail and never invents a value", () => {
   assert.deepEqual(mapped.stages[0], {
     stage: "classification",
     model: "gemini-3.1-pro-preview",
+    // RUN 4 / Step 5: provider and endpoint are carried through the mapping.
+    provider: "unknown",
+    endpoint: "unknown",
     promptVersion: "a1b2c3d4",
     seconds: 12.5,
     status: "ok",
+    skipReason: null,
   });
   assert.equal(mapped.stages[1].model, "unknown");
   assert.equal(mapped.stages[1].promptVersion, "unknown");

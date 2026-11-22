@@ -349,7 +349,35 @@ def degraded_area_labels(keys: list[str]) -> list[str]:
     return [STAGE_PLAIN_WORDS[key] for key in keys if key in STAGE_PLAIN_WORDS]
 
 
-def degraded_sentence(keys: list[str]) -> str:
+def unavailable_check_count(report: dict[str, Any]) -> int | None:
+    """How many checks could not measure (RUN 4 / Step 5).
+
+    The worker writes ``artifacts.checks`` = {check_id: measured|unavailable|disabled}.
+    Counting "unavailable" gives the SAME number the Analyzer shows, instead of the
+    number of degraded stages (5 unavailable checks used to read as "2"). Returns
+    None for an older report without the map, so the caller falls back.
+    """
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    checks = artifacts.get("checks")
+    if not isinstance(checks, dict):
+        findings = artifacts.get("findings")
+        checks = findings.get("checks") if isinstance(findings, dict) else None
+    if not isinstance(checks, dict):
+        return None
+    count = sum(
+        1 for state in checks.values()
+        if str(state or "").strip().lower() == "unavailable"
+    )
+    return count if count > 0 else None
+
+
+def degraded_sentence(keys: list[str], unavailable: int | None = None) -> str:
+    """One sentence for the degraded page, matching the Analyzer's wording."""
+    if unavailable:
+        return (
+            f"{unavailable} check{'s' if unavailable != 1 else ''} did not run, "
+            "so this report may be incomplete."
+        )
     areas = degraded_area_labels(keys)
     if not areas:
         return "Some checks did not finish, so this report may be incomplete."
@@ -458,7 +486,7 @@ def build_pdf_sections(
         sections.append({
             "kind": "degraded",
             "heading": "Some checks could not run",
-            "sentence": degraded_sentence(degraded_keys),
+            "sentence": degraded_sentence(degraded_keys, unavailable_check_count(report)),
             "areas": degraded_area_labels(degraded_keys),
         })
 

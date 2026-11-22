@@ -35,6 +35,9 @@ def test_stage_audit_records_model_prompt_version_seconds_and_status():
     assert result["git"] == _git_short_hash()
     assert result["stages"]["classification"] == {
         "model": "gemini-3.1-pro-preview",
+        # RUN 4 / Step 5: the row now names what actually ran.
+        "provider": None,
+        "endpoint": None,
         "prompt_version": _sha8("Classify this video"),
         "seconds": 12.346,
         "status": "ok",
@@ -54,7 +57,7 @@ def test_the_prompt_version_is_the_first_8_hex_chars_of_the_sha256():
 def _audit_with_prompt(prompt: str) -> _StageAudit:
     audit = _StageAudit()
     audit.start("vision_events")
-    audit.note_model("gemini-4-argon")
+    audit.note_model("gemini-3.1-pro-preview")
     audit.note_prompt(prompt)
     audit.finish("vision_events", 1.0, True)
     return audit
@@ -210,6 +213,9 @@ def test_the_quality_result_is_saved_and_audited_with_no_model_or_prompt():
     assert artifacts["quality"] == _QUALITY_RESULT
     assert artifacts["audit"]["stages"]["quality"] == {
         "model": None,
+        # RUN 4 / Step 5: a deterministic stage names no provider or endpoint.
+        "provider": None,
+        "endpoint": None,
         "prompt_version": None,
         "seconds": 1.2,
         "status": "ok",

@@ -251,6 +251,15 @@ export async function GET(request, { params }) {
       // P3.3 B2: one reconciled CTA verdict (A4) and the saved audit trail (A8).
       ctaVerdict: mapCtaVerdict(artifacts.cta_verdict || innerReport.cta_verdict),
       runAudit: mapRunAudit(artifacts.audit || innerReport.audit),
+      // RUN 4 / Step 5: the real per-check state (measured / unavailable / disabled)
+      // so the "N checks did not run" line counts checks, not stages.
+      checks: innerQc.checks && typeof innerQc.checks === "object" ? innerQc.checks : {},
+      // Step 5: an explicitly skipped or degraded stage reads its own state.
+      videoEventsStatus: String(
+        (artifacts.events && artifacts.events.status)
+        || (artifacts.events && artifacts.events.video_events_degraded ? "degraded" : "ok"),
+      ).toLowerCase(),
+      videoEventsSkipReason: (artifacts.events && artifacts.events.skip_reason) || null,
       // P3.4: the deterministic technical-quality card (null -> "Not measured").
       quality: mapQuality(artifacts.quality),
       // V1: "off" makes the report say that only measured checks create issues.
