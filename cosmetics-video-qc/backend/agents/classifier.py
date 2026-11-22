@@ -78,9 +78,23 @@ def _json_type(value) -> str:
     return "null" if value is None else type(value).__name__
 
 
+def _unwrap_single_object(result):
+    """A one-element list holding an object -> that object (RUN 5l).
+
+    The model occasionally wraps the answer in an array of one, e.g.
+    ``[{"content_type": ...}]``. That carries every key the prompt asked for, so
+    rejecting it forced a needless retry. A LONGER list stays rejected: it means the
+    model returned several classifications and there is no safe way to pick one.
+    """
+    if isinstance(result, list) and len(result) == 1 and isinstance(result[0], dict):
+        return result[0]
+    return result
+
+
 def _has_usable_shape(result) -> bool:
     """A dict with at least one of the keys the prompt asks for (P3.3 B1)."""
-    return isinstance(result, dict) and any(key in result for key in EXPECTED_KEYS)
+    candidate = _unwrap_single_object(result)
+    return isinstance(candidate, dict) and any(key in candidate for key in EXPECTED_KEYS)
 
 
 def _log_invalid_shape(result, attempt: int) -> None:
@@ -120,11 +134,11 @@ def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
 
-    result = _call_classifier(prompt, keyframes, video)
+    result = _unwrap_single_object(_call_classifier(prompt, keyframes, video))
     if not _has_usable_shape(result):
         # P3.3 B2: one retry, and only for a wrong shape (never for an error).
         _log_invalid_shape(result, attempt=1)
-        result = _call_classifier(prompt, keyframes, video)
+        result = _unwrap_single_object(_call_classifier(prompt, keyframes, video))
         if not _has_usable_shape(result):
             _log_invalid_shape(result, attempt=2)
             # Fail closed (P3.3 B1): the default is kept but it is flagged — no
