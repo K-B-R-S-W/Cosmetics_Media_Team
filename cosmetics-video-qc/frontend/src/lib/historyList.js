@@ -1,7 +1,7 @@
 // P4.3: History list for the Analyzer page. One row per saved report, shaped so
 // the page never has to guess: a missing value says "unknown", never an invented one.
 
-import { INCOMPLETE_REVIEW, verdictDisplay } from "./reportMapping.js";
+import { deriveVerdict } from "./reportMapping.js";
 
 const UUID_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_/i;
 const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
@@ -88,8 +88,17 @@ export function mapHistoryRow(row) {
     createdByEmail: job.created_by_email || row.created_by_email || "unknown",
     status,
     verdict: row.verdict || null,
-    // P5 ISSUES fix: the same label/tone the Analyzer and the Dashboard use.
-    verdictView: status === "degraded" ? INCOMPLETE_REVIEW : verdictDisplay(row.verdict),
+    // RUN 5n / Step 2: the History row feeds the SAME derivation as the detail
+    // page. `checks` comes from the JSON projection
+    // (full_report_json->artifacts->checks); `status` is only the last-resort
+    // fallback, because it stays "completed" when just a CHECK could not run.
+    // An old row without check data therefore falls back to the stored verdict.
+    verdictView: deriveVerdict({
+      verdict: row.verdict || null,
+      mustFixCount: Number.isFinite(mustFix) ? mustFix : 0,
+      checks: row.checks && typeof row.checks === "object" ? row.checks : undefined,
+      status,
+    }),
     mustFixCount: Number.isFinite(mustFix) ? mustFix : 0,
     platforms,
     platformsLabel: formatHistoryPlatforms(platforms),

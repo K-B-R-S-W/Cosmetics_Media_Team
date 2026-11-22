@@ -65,6 +65,9 @@ def test_the_AttributeError_from_a_none_result_no_longer_reaches_the_log():
         keyframes=[{"path": "x.jpg"}],
         facepp_client=facepp,
         idempotency_key=f"job-{now_iso}",
+        # The `db` seam: without it the registry calls db.client.get_db() and
+        # opens a real connection, so this test would depend on the network.
+        db=db,
     )
 
     # No presenter configured, so the graceful "no face" answer is expected. The

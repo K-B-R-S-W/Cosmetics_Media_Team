@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -545,17 +546,33 @@ def test_manifest_unknown_retries_then_succeeds(tmp_path):
     assert "machine update m-1" in summary
 
 
-def test_manifest_unknown_exhausts_three_attempts_and_fails(tmp_path):
+def _manifest_update_attempts() -> int:
+    """The attempt limit the script itself enforces, not a copy of it.
+
+    RUN 5n: this test used to hardcode three attempts and silently stopped
+    testing the script once RUN 5l raised the limit to five. Reading the number
+    out of deploy_worker.sh means the test follows the script instead of
+    drifting away from it.
+    """
+    source = SCRIPT.read_text(encoding="utf-8")
+    match = re.search(r"update_attempt\s*<\s*(\d+)", source)
+    assert match, "deploy_worker.sh no longer has an 'update_attempt < N' retry guard"
+    return int(match.group(1))
+
+
+def test_manifest_unknown_exhausts_every_attempt_and_fails(tmp_path):
+    attempts = _manifest_update_attempts()
     result, calls, _ = _run(
         tmp_path,
         machines=[_machine()],
-        update_fail_sequence=["manifest", "manifest", "manifest"],
+        update_fail_sequence=["manifest"] * attempts,
         fast_sleep=True,
     )
 
     assert result.returncode != 0
     text = result.stdout + result.stderr
-    assert len(_update_calls(calls)) == 3
+    # Exactly the script's limit: no more, no fewer.
+    assert len(_update_calls(calls)) == attempts
     assert "was NOT changed" in text
     assert "rollback:" in text
     assert "registry.fly.io/test-app:old" in text

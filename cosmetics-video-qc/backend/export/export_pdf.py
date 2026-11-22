@@ -355,7 +355,9 @@ CHECK_LABELS = {
     "black_frames": "Black frames",
     "freeze_frames": "Freeze frames",
     "loudness_range": "Loudness range",
-    "sustained_soft": "Sustained soft audio",
+    # RUN 5n / Step 3: sustained_soft is the VIDEO sharpness check (Laplacian
+    # variance in preprocessor/video_quality.py), not an audio check.
+    "sustained_soft": "Sustained soft focus",
     "true_peak_headroom": "True peak headroom",
     "watermark": "Watermark",
     "text_cutoff": "Text cut off at the edge",
@@ -363,6 +365,59 @@ CHECK_LABELS = {
     "logo": "Logo",
     "cta": "Call to action",
 }
+
+
+def unavailable_check_reasons(report: dict[str, Any]) -> list[dict[str, str]]:
+    """Why each check that could not measure did not (RUN 5n / Step 3).
+
+    The worker already stores the reason as a ``qc_check_unavailable`` warning
+    with a ``check_id`` and a message ("sustained_soft could not run: the
+    sharpness measurement has no value (...)"). Nothing showed it, so the reader
+    saw a check name with no explanation. This pairs each unavailable check with
+    its stored reason, in the stored order, without inventing one.
+    """
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    checks = artifacts.get("checks")
+    if not isinstance(checks, dict):
+        findings = artifacts.get("findings")
+        checks = findings.get("checks") if isinstance(findings, dict) else None
+    if not isinstance(checks, dict):
+        return []
+
+    warnings = artifacts.get("warnings")
+    reasons: dict[str, str] = {}
+    if isinstance(warnings, list):
+        for warning in warnings:
+            if not isinstance(warning, dict):
+                continue
+            if str(warning.get("warning_type") or "") != "qc_check_unavailable":
+                continue
+            check_id = str(warning.get("check_id") or "")
+            message = _plain_check_reason(warning.get("message"))
+            if check_id and message and check_id not in reasons:
+                reasons[check_id] = message
+
+    rows: list[dict[str, str]] = []
+    for check_id, state in checks.items():
+        if str(state or "").strip().lower() != "unavailable":
+            continue
+        key = str(check_id)
+        rows.append({
+            "id": key,
+            "label": CHECK_LABELS.get(key, key),
+            "reason": reasons.get(key, ""),
+        })
+    return rows
+
+
+def _plain_check_reason(message: Any) -> str:
+    """Turn a stored warning message into the reason alone, in plain words."""
+    text = str(message or "").strip()
+    if not text:
+        return ""
+    # "<check_id> could not run: <reason>"
+    text = re.sub(r"^[a-z0-9_]+\s+could not run:\s*", "", text, flags=re.IGNORECASE)
+    return text.strip()
 
 
 def unavailable_check_labels(report: dict[str, Any]) -> list[str]:
@@ -425,10 +480,20 @@ def degraded_sentence(keys: list[str], unavailable: int | None = None) -> str:
 
 
 def result_label(fix_count: int, check_count: int, degraded: bool) -> str:
-    if degraded:
-        return "Incomplete review"
+    """The one verdict line, with the approved precedence (RUN 5n / Step 2).
+
+    Needs fixes > Incomplete review > Checks suggested > No issues found.
+
+    An actionable must-fix outranks a review gap: a job with one real defect AND
+    one check that could not run is still "Needs fixes". The missing checks are
+    reported by the separate "Some checks could not run" section, never by
+    replacing the verdict. This matches frontend/src/lib/reportMapping.js
+    deriveVerdict(), so the PDF and the app cannot disagree.
+    """
     if fix_count > 0:
         return "Needs fixes"
+    if degraded:
+        return "Incomplete review"
     if check_count > 0:
         return "Checks suggested"
     return "No issues found"
@@ -529,6 +594,8 @@ def build_pdf_sections(
             "areas": degraded_area_labels(degraded_keys),
             # RUN 5 / Step 7: name the checks, not just the count.
             "check_names": unavailable_names,
+            # RUN 5n / Step 3: and say WHY, from the warning the worker stored.
+            "check_reasons": unavailable_check_reasons(report),
         })
 
     ai_state = str(artifacts.get("qc_ai_findings") or "").strip().lower()
@@ -643,11 +710,16 @@ def _draw_title(pdf: ReportPDF, section: dict[str, Any]) -> None:
 
 
 def _result_colors(label: str, fix: int, check: int, degraded: bool) -> tuple[str, str]:
-    if degraded:
-        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
-    if fix > 0:
+    """Colours follow the SAME precedence as result_label (RUN 5n / Step 2).
+
+    The label is derived once, so the colour must not re-decide with its own
+    ordering: a "Needs fixes" job that also has a missing check is red, not amber.
+    """
+    if label == "Needs fixes" or fix > 0:
         return SWATCH["must_fix"]["fill"], SWATCH["must_fix"]["ink"]
-    if check > 0:
+    if label == "Incomplete review" or degraded:
+        return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
+    if label == "Checks suggested" or check > 0:
         return SWATCH["recommended"]["fill"], SWATCH["recommended"]["ink"]
     return SWATCH["pass"]["fill"], SWATCH["pass"]["ink"]
 
@@ -697,6 +769,14 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
     if names:
         # Step 7: the reader must see WHICH checks did not run.
         sentence = f"{sentence} Not run: {', '.join(names)}."
+    # RUN 5n / Step 3: and WHY, in the worker's own words. Only reasons that were
+    # actually stored are printed; a check with no reason shows no sentence.
+    for row in section.get("check_reasons") or []:
+        reason = str((row or {}).get("reason") or "").strip()
+        if not reason:
+            continue
+        label = str((row or {}).get("label") or (row or {}).get("id") or "A check")
+        sentence = f"{sentence} {label}: {reason}."
     lines = _wrap(pdf, sentence, 164, 9)
     height = 13 + len(lines) * 4.6 + 7
     _ensure_space(pdf, height)

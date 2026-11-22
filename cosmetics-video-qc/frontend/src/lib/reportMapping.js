@@ -278,6 +278,9 @@ export function degradedStageCount(report) {
 
 // RUN 5 / Step 7: the operator needs the NAMES, not just a count. The check ids come
 // from findings.checks (the real per-check state), rendered as readable labels.
+// RUN 5n / Step 3: sustained_soft measures VIDEO SHARPNESS (Laplacian variance in
+// preprocessor/video_quality.py), not audio. The old label said "Sustained soft
+// audio", which made a sharpness gap look like a sound problem.
 export const CHECK_LABELS = {
   resolution: "Resolution",
   aspect_ratio: "Aspect ratio",
@@ -288,7 +291,7 @@ export const CHECK_LABELS = {
   black_frames: "Black frames",
   freeze_frames: "Freeze frames",
   loudness_range: "Loudness range",
-  sustained_soft: "Sustained soft audio",
+  sustained_soft: "Sustained soft focus",
   true_peak_headroom: "True peak headroom",
   watermark: "Watermark",
   text_cutoff: "Text cut off at the edge",
@@ -305,8 +308,110 @@ export function unavailableCheckNames(report) {
     .map(([id]) => CHECK_LABELS[id] || id);
 }
 
+// RUN 5n / Step 3: WHY a check did not run.
+//
+// The worker already stores the reason: preprocessor/qc_checks.py writes a
+// warning of type qc_check_unavailable with a check_id and a message such as
+// "sustained_soft could not run: the sharpness measurement has no value
+// (resolution too low to rate (576 px wide))". It reaches the app through
+// extractReportWarnings, but nothing displayed it.
+//
+// The message is turned into plain words: drop the "check_id could not run: "
+// prefix and the surrounding parentheses, so the note reads like a sentence
+// instead of exposing a raw stage code.
+export function checkUnavailableReason(report, checkId) {
+  const warnings = Array.isArray(report?.warnings) ? report.warnings : [];
+  const match = warnings.find(
+    (row) =>
+      row && typeof row === "object"
+      && String(row.check_id || "") === String(checkId)
+      && String(row.warning_type || "") === "qc_check_unavailable",
+  );
+  if (!match) return null;
+  return plainReason(match.message);
+}
+
+// check_id -> reason, in the order the checks appear, for the note.
+export function unavailableCheckReasons(report) {
+  const checks = report?.checks;
+  if (!checks || typeof checks !== "object") return [];
+  return Object.keys(checks)
+    .filter((id) => String(checks[id] || "").toLowerCase() === "unavailable")
+    .map((id) => ({
+      id,
+      label: CHECK_LABELS[id] || id,
+      reason: checkUnavailableReason(report, id),
+    }));
+}
+
+function plainReason(message) {
+  const raw = String(message || "").trim();
+  if (!raw) return null;
+  // "sustained_soft could not run: the sharpness measurement has no value (...)"
+  //   -> "the sharpness measurement has no value"
+  let text = raw.replace(/^[a-z0-9_]+\s+could not run:\s*/i, "");
+  text = text.replace(/\s*\(([^()]*)\)\s*$/, (_full, inner) => {
+    // Keep an inner detail only when it explains something; a bare measurement
+    // name adds nothing to a sentence the operator already sees.
+    return /[a-z]/i.test(inner) ? ` (${inner})` : "";
+  });
+  return text.trim() || null;
+}
+
+// The note with reasons, e.g.
+//   "1 check did not run (Sustained soft focus: the sharpness measurement has
+//    no value (resolution too low to rate (576 px wide)))."
+export function checksDidNotRunDetail(report) {
+  const rows = unavailableCheckReasons(report);
+  if (!rows.length) return null;
+  const subject = rows.length === 1 ? "1 check did not run" : `${rows.length} checks did not run`;
+  const parts = rows.map((row) => (row.reason ? `${row.label}: ${row.reason}` : row.label));
+  return `${subject} (${parts.join("; ")})`;
+}
+
 export function isDegradedReport(report) {
   return degradedStageCount(report) > 0;
+}
+
+// RUN 5n / Step 2: ONE verdict derivation for every surface.
+//
+// Before this, each surface chose its own rule and they disagreed on the same
+// job: the detail page said "Incomplete review" because one CHECK was
+// unavailable, while History said "Needs fixes" because it only read
+// reports.status, which stays "completed" for check-level degradation.
+//
+// The approved precedence is:
+//     Needs fixes  >  Incomplete review  >  Checks suggested  >  Passed
+//
+// "N checks did not run" is a SEPARATE note (see checksDidNotRunNote below); it
+// never replaces the verdict label. A job with a must-fix AND an unavailable
+// check is "Needs fixes", because the actionable defect outranks the gap.
+//
+// The stored `verdict` column is untouched; this is display derivation only.
+export function deriveVerdict(report) {
+  const stored = verdictDisplay(report?.verdict);
+  const mustFix = Number(report?.mustFixCount ?? report?.must_fix_count ?? 0);
+  const hasMustFix = Number.isFinite(mustFix) && mustFix > 0;
+  // A stored NEEDS_FIXES is authoritative even if the count column is missing.
+  const needsFixes = hasMustFix || String(report?.verdict || "").trim().toUpperCase() === "NEEDS_FIXES";
+
+  if (needsFixes) return { ...verdictDisplay("NEEDS_FIXES"), incomplete: isDegradedReport(report) };
+
+  const incomplete = isDegradedReport(report);
+  if (incomplete) return { ...INCOMPLETE_REVIEW, raw: stored.raw, incomplete: true };
+
+  // No must-fix and nothing missing: the stored verdict decides the rest.
+  return { ...stored, incomplete: false };
+}
+
+// The separate note. Returns null when nothing is missing, so callers render
+// nothing rather than "0 checks did not run".
+export function checksDidNotRunNote(report) {
+  const count = unavailableCheckCount(report);
+  if (!count) return null;
+  const names = unavailableCheckNames(report);
+  const subject = count === 1 ? "1 check did not run" : `${count} checks did not run`;
+  return names.length > 0 ? `${subject} (${names.join(", ")})` : subject;
 }
 
 export function classificationIncomplete(report) {
@@ -325,7 +430,9 @@ export function classificationIncomplete(report) {
 }
 
 export function verdictDisplayForReport(report) {
-  return isDegradedReport(report) ? INCOMPLETE_REVIEW : verdictDisplay(report?.verdict);
+  // RUN 5n / Step 2: delegates to the ONE derivation, so the detail page, the
+  // History list, the PDF and the Dashboard cannot disagree again.
+  return deriveVerdict(report);
 }
 
 export function verdictDisplay(value) {
