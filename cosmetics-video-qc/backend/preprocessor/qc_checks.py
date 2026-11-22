@@ -44,6 +44,12 @@ from typing import Any
 
 import numpy as np
 
+from agents.rules_compat import (
+    canonical_platform,
+    duration_limit_sec,
+    duration_limits,
+    load_compat_rules,
+)
 from worker.subprocess_flags import no_window_creationflags
 
 logger = logging.getLogger("preprocessor.qc_checks")
@@ -313,6 +319,11 @@ def _to_float(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def _duration_rules() -> dict[str, Any]:
+    """The rules the duration limits resolve against (disk-only, W1)."""
+    return load_compat_rules()
 
 
 def _filter_stderr(video_path: str | Path, filter_args: list[str]) -> str:
@@ -927,23 +938,43 @@ def check_stutter(context: _Context) -> list[QCIssue]:
 
 
 def check_duration_limit(context: _Context, platforms: list[str] | None = None) -> list[QCIssue]:
-    """Per-platform maximum duration. Disabled and null limits in the config."""
+    """Per-platform maximum duration. Disabled by default; limits come from config.
+
+    W1: when the check is enabled, an absent limit (e.g. the live rules row has no
+    ``facebook`` key) falls back to the owner-approved integer map in
+    ``agents.rules_compat``, so the approved values are always available without a
+    database write.
+    """
     entry = context.entry("duration_limit")
     limits = _thresholds(entry).get("limits")
-    if not isinstance(limits, dict) or not limits:
+    if limits is None:
+        # Nothing configured at all: stay silent rather than invent limits.
         return []
+    rules = None
+    if not isinstance(limits, dict) or not limits:
+        rules = _duration_rules()
+        limits = duration_limits(rules, platforms)
+        if not limits:
+            return []
     duration = context.duration
     if duration is None:
         raise CheckUnavailable("the video duration was not measured")
     issues: list[QCIssue] = []
     for platform in (platforms or list(limits)):
+        key = canonical_platform(platform)
         limit = _to_float(limits.get(platform))
+        if limit is None and key != platform:
+            limit = _to_float(limits.get(key))
+        if limit is None:
+            if rules is None:
+                rules = _duration_rules()
+            limit = duration_limit_sec(rules, platform)
         if not limit or duration <= limit:
             continue
         issues.append(_candidate(
             "duration_limit", entry,
-            f"The video is {duration:.1f} s, longer than the {limit:.0f} s {platform} limit.",
-            {"platform": platform, "duration_sec": round(duration, 3), "limit_sec": limit},
+            f"The video is {duration:.1f} s, longer than the {limit:.0f} s {key or platform} limit.",
+            {"platform": key or platform, "duration_sec": round(duration, 3), "limit_sec": limit},
             category="content",
         ))
     return issues

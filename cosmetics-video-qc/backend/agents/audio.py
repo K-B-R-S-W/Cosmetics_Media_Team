@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 
 from agents.base import call_gemini
+from agents.rules_compat import VOICE_MUSIC_ENV, load_compat_rules, voice_music_min_diff_db
 
 logger = logging.getLogger("agents.audio")
 
@@ -29,7 +30,20 @@ _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
 
 INVALID_SHAPE_WARNING = "audio_response_invalid_shape"
 
-VOICE_MUSIC_THRESHOLD_DB = float(os.getenv("AUDIO_VOICE_MUSIC_MIN_DIFF_DB", "-6"))
+
+def _threshold_db() -> float:
+    """The voice-over-music margin, env first then the stored rules (W1).
+
+    Accepts both stored forms ("-6" and the live "+6.0 dB" headroom wording) via
+    the single compatibility parser, so the comparison cannot invert silently.
+    """
+    raw = (os.getenv(VOICE_MUSIC_ENV) or "").strip()
+    if raw:
+        return float(raw)
+    return voice_music_min_diff_db(load_compat_rules())
+
+
+VOICE_MUSIC_THRESHOLD_DB = _threshold_db()
 
 
 def _format_segment_time(value) -> str:
