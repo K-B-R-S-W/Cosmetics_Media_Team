@@ -592,6 +592,49 @@ def test_the_cost_cap_skips_the_remaining_finders_and_keeps_partial_results():
     assert "cost cap reached" in note["sentence"]
 
 
+def test_the_finder_cap_is_soft_so_later_finders_skip(monkeypatch):
+    """The first finder may overspend; the cap is checked before the next call."""
+    monkeypatch.delenv("AI_FINDERS_MAX_COST_USD", raising=False)
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    ctx = _ctx()
+    artifacts = _artifacts("on")
+    artifacts["preprocessor"]["keyframes"] = [{"timestamp_sec": 0.0, "path": "kf.jpg"}]
+
+    def fake_review_visual(*args, **kwargs):
+        orchestrator.cost_router.records.append(UsageRecord(
+            job_id=ctx.job_id,
+            provider="gemini",
+            model="mock-visual",
+            input_tokens=10,
+            output_tokens=10,
+            estimated_cost_usd=0.40,
+            stage="visual_review",
+        ))
+        return {"findings": [_valid_finding(1)], "warnings": [], "degraded": False}
+
+    with patch("agents.visual.review_visual", side_effect=fake_review_visual):
+        orchestrator._run_multimodal_vision(ctx, artifacts)
+
+    assert orchestrator._ai_finder_spend(ctx.job_id) == 0.40
+    assert len(artifacts["ai_suggestions"]["items"]) == 1
+
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must skip")) as audio, \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must skip")) as brand, \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        report = orchestrator._run_qc_judge(ctx, artifacts)
+
+    audio.assert_not_called()
+    brand.assert_not_called()
+    assert report["verdict"] == "READY"
+    assert report["must_fix_count"] == 0
+    assert report["check_count"] == 0
+    assert report["prediction_status"] == "UNLOCKED"
+    assert artifacts["ai_suggestions"]["items"][0]["title"] == "Shadow 1"
+    assert "cost cap reached" in artifacts["ai_suggestions"]["note"]
+    assert artifacts["ai_suggestions"]["status"] == "partial"
+    assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
+
+
 def test_the_default_finder_cap_is_thirty_cents(monkeypatch):
     monkeypatch.delenv("AI_FINDERS_MAX_COST_USD", raising=False)
     assert ai_finders_max_cost_usd() == 0.30
