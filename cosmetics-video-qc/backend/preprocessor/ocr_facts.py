@@ -62,7 +62,21 @@ THUMB_PX = 64
 DEDUPE_THRESHOLD = 2.0
 MAX_SPAN_SEC = 2.0
 MAX_WORKERS = 5
-OCR_TIMEOUT_SEC = 600.0
+# RUN 4 / Step 4: bounded OCR. The 600 s join budget let one stalled request eat
+# the whole sensor (the incident ran the full 600 s with frames=0).
+#
+# Per request: 45 s. A 1080 px still normally takes ~4-15 s; 45 s is generous for
+# the slow tail while keeping a single hung TLS read to under a minute.
+# Overall: 240 s. At ~15 s/frame that still covers ~16 of the 40 kept frames (the
+# useful on-screen text is front-loaded), and it leaves the rest of the job budget
+# intact. Both are env-overridable.
+OCR_REQUEST_TIMEOUT_MS = int(os.getenv("GEMINI_OCR_REQUEST_TIMEOUT_MS", "45000"))
+OCR_TOTAL_BUDGET_SEC = float(os.getenv("OCR_TOTAL_BUDGET_SEC", "240"))
+# Frame extraction is a separate, cheap 60 s operation; it must not borrow the
+# whole analysis budget.
+STILLS_TIMEOUT_SEC = float(os.getenv("OCR_STILLS_TIMEOUT_SEC", "60"))
+# Backwards-compatible name used by the join() signature and the harness.
+OCR_TIMEOUT_SEC = OCR_TOTAL_BUDGET_SEC
 
 # The exact warning types the report and the harness look for.
 INVALID_SHAPE_WARNING = "ocr_invalid_shape"
@@ -122,6 +136,14 @@ class OcrInvalidShape(RuntimeError):
 
 class OcrUnavailable(RuntimeError):
     """The OCR sensor could not run at all (no video, no stills, no answer)."""
+
+
+class OcrCallTimeout(OcrUnavailable):
+    """One Gemini request for one frame exceeded its own timeout (Step 4)."""
+
+
+class OcrBudgetExceeded(OcrUnavailable):
+    """The OCR sensor's overall wall-clock budget ran out (Step 4)."""
 
 
 def load_prompt() -> str:
@@ -202,7 +224,7 @@ def extract_stills(video_path: str | Path, work_dir: Path) -> list[tuple[float, 
         "-vf", f"fps={STILLS_PER_SECOND:g},scale='min({MAX_WIDTH_PX},iw)':-2",
         "-q:v", "3", pattern,
     ]
-    completed = _run(command, timeout=OCR_TIMEOUT_SEC)
+    completed = _run(command, timeout=STILLS_TIMEOUT_SEC)
     if completed.returncode != 0:
         raise OcrUnavailable("ffmpeg could not produce stills")
     stills = sorted(work_dir.glob("still_*.jpg"))
@@ -356,19 +378,35 @@ def _read_frame(
     usage: dict[str, int],
     thinking_level: str | None = None,
     timing_out: dict | None = None,
+    on_call: Any = None,
 ) -> dict[str, Any]:
-    """One Gemini call for one kept frame -> that frame's validated facts."""
+    """One Gemini call for one kept frame -> that frame's validated facts.
+
+    RUN 4 / Step 4: every request carries an explicit timeout, and ``on_call``
+    reports which frame is in flight so a stall names the call that hung.
+    """
+    if on_call is not None:
+        on_call(index, frame.get("timestamp_sec"))
     with Image.open(frame["path"]) as image:
-        payload = call_gemini(
-            prompt,
-            images=[image.copy()],
-            model_name=model,
-            stage=STAGE,
-            response_schema=OCR_SCHEMA,
-            usage_out=usage,
-            thinking_level=thinking_level,
-            timing_out=timing_out,
-        )
+        try:
+            payload = call_gemini(
+                prompt,
+                images=[image.copy()],
+                model_name=model,
+                stage=STAGE,
+                response_schema=OCR_SCHEMA,
+                usage_out=usage,
+                thinking_level=thinking_level,
+                timing_out=timing_out,
+                timeout_ms=OCR_REQUEST_TIMEOUT_MS,
+            )
+        except Exception as exc:
+            if type(exc).__name__ == "GeminiStallError":
+                raise OcrCallTimeout(
+                    f"frame {index} at {frame.get('timestamp_sec')} s did not answer "
+                    f"within {OCR_REQUEST_TIMEOUT_MS / 1000:.0f} s"
+                ) from exc
+            raise
     texts, watermarks = validate_payload(payload, width=width, height=height)
     for entry in texts + watermarks:
         entry["frame_index"] = index
@@ -442,12 +480,33 @@ def extract_ocr_facts(
                                max_frames=max_frames)
         texts: list[dict[str, Any]] = []
         watermarks: list[dict[str, Any]] = []
+        # RUN 4 / Step 4: an overall wall-clock budget on top of the per-request
+        # timeout, so a run of slow frames cannot consume the whole job. When it
+        # trips, the sensor reports unavailable with the frame that was in flight.
+        budget_started = time.perf_counter()
+        in_flight: dict[str, Any] = {"index": None, "timestamp_sec": None}
+
+        def _note_call(index: int, timestamp_sec: Any) -> None:
+            in_flight["index"] = index
+            in_flight["timestamp_sec"] = timestamp_sec
+
+        def _read_with_budget(frame: dict[str, Any], index: int) -> dict[str, Any]:
+            remaining = OCR_TOTAL_BUDGET_SEC - (time.perf_counter() - budget_started)
+            if remaining <= 0:
+                raise OcrBudgetExceeded(
+                    f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out before frame {index} "
+                    f"at {frame.get('timestamp_sec')} s"
+                )
+            return _read_frame(
+                frame, index, prompt_text, model_name, width, height, usage, level,
+                timing, on_call=_note_call,
+            )
+
         # Bounded pool: 5 frames in flight. call_gemini keeps the SDK call itself
         # sequential (spec 02), so the pool bounds work in flight, not the network.
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = [
-                pool.submit(_read_frame, frame, index, prompt_text, model_name,
-                            width, height, usage, level, timing)
+                pool.submit(_read_with_budget, frame, index)
                 for index, frame in enumerate(frames)
             ]
             for future in futures:
