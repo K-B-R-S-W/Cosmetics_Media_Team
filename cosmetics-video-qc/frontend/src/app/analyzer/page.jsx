@@ -54,6 +54,9 @@ export default function AnalyzerPage() {
   const [historyJobs, setHistoryJobs] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState(null);
+  // W4: keyset cursor for "load older". Null means this is the last page.
+  const [historyCursor, setHistoryCursor] = useState(null);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const pollIntervalRef = useRef(null);
@@ -265,11 +268,36 @@ export default function AnalyzerPage() {
         throw new Error(payload.error || "Unable to load analysis history");
       }
       setHistoryJobs(mapHistoryRows(payload.jobs || []));
+      setHistoryCursor(payload.nextCursor || null);
     } catch (err) {
       setHistoryError(err.message || "Unable to load analysis history");
       setHistoryJobs([]);
+      setHistoryCursor(null);
     } finally {
       setHistoryLoading(false);
+    }
+  };
+
+  // W4: append the next page. Guarded so a double click cannot request twice.
+  const loadMoreHistory = async () => {
+    if (!historyCursor || historyLoadingMore) return;
+    setHistoryLoadingMore(true);
+    setHistoryError(null);
+    try {
+      const res = await fetch(
+        `/api/analyze/history?cursor=${encodeURIComponent(historyCursor)}`,
+        { cache: "no-store" },
+      );
+      const payload = await res.json();
+      if (!res.ok || payload.error) {
+        throw new Error(payload.error || "Unable to load older reports");
+      }
+      setHistoryJobs((prev) => [...prev, ...mapHistoryRows(payload.jobs || [])]);
+      setHistoryCursor(payload.nextCursor || null);
+    } catch (err) {
+      setHistoryError(err.message || "Unable to load older reports");
+    } finally {
+      setHistoryLoadingMore(false);
     }
   };
 
@@ -924,7 +952,7 @@ export default function AnalyzerPage() {
               <History size={18} color="var(--accent-pink)" />
               <h3 style={{ fontSize: "16px", fontWeight: "700" }}>History</h3>
               <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                {historyLoading ? "loading…" : `${historyJobs.length} saved report${historyJobs.length === 1 ? "" : "s"}`}
+                {historyLoading ? "loading…" : `${historyJobs.length}${historyCursor ? "+" : ""} saved report${historyJobs.length === 1 && !historyCursor ? "" : "s"}`}
               </span>
             </div>
             <button
@@ -1003,6 +1031,23 @@ export default function AnalyzerPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {!historyLoading && historyCursor && (
+            <div style={{ display: "flex", justifyContent: "center", marginTop: "12px" }}>
+              <button
+                onClick={loadMoreHistory}
+                disabled={historyLoadingMore}
+                data-testid="history-load-more"
+                style={{
+                  padding: "7px 14px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                  background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                  cursor: historyLoadingMore ? "wait" : "pointer",
+                }}
+              >
+                {historyLoadingMore ? "Loading…" : "Load older"}
+              </button>
             </div>
           )}
         </div>

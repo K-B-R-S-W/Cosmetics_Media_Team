@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { enrichHistoryFallbackRows } from "@/lib/historyList";
+import { decodeHistoryCursor, encodeHistoryCursor, cursorFilter, HISTORY_PAGE_SIZE } from "@/lib/historyCursor";
 
 export const dynamic = "force-dynamic";
 
@@ -35,30 +36,60 @@ async function loadFallbackRelations(supabase, rows) {
   };
 }
 
-// P4.3: one list route for the Analyzer History list. The report detail stays on the
-// existing /api/analyze/[jobId]/report route — this only lists the saved reports.
-export async function GET() {
+/**
+ * One page of history, keyset-paginated on (created_at, id) descending.
+ *
+ * `created_at` is not unique, so an offset would duplicate or skip rows when two
+ * reports share a timestamp. The cursor is the last row's tuple; the filter is
+ * `(created_at < cursor_at) OR (created_at = cursor_at AND id < cursor_id)`,
+ * ordered by the same tuple, which is stable across concurrent inserts.
+ */
+function applyCursor(query, cursor) {
+  const filter = cursorFilter(cursor);
+  if (!filter) return query;
+  return query.or(filter);
+}
+
+export async function GET(request) {
   try {
     const supabase = getServerSupabase();
+    const url = new URL(request.url);
+    const cursor = decodeHistoryCursor(url.searchParams.get("cursor"));
+    const limit = Math.min(
+      Math.max(Number(url.searchParams.get("limit")) || HISTORY_PAGE_SIZE, 1),
+      100,
+    );
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("reports")
       .select(HISTORY_COLUMNS)
       .order("created_at", { ascending: false })
-      .limit(50);
+      .order("id", { ascending: false })
+      .limit(limit);
+    query = applyCursor(query, cursor);
+
+    const { data, error } = await query;
 
     if (!error) {
-      return NextResponse.json({ jobs: data || [], degraded: false });
+      const rows = data || [];
+      return NextResponse.json({
+        jobs: rows,
+        degraded: false,
+        nextCursor: encodeHistoryCursor(rows, limit),
+      });
     }
 
     // Older rows can miss the embedded relations; the list still has to render.
     // The failure is logged and reported as degraded, never hidden.
     console.warn(`history relation query degraded: ${error.message}`);
-    const fallback = await supabase
+    let fallbackQuery = supabase
       .from("reports")
       .select(HISTORY_FALLBACK_COLUMNS)
       .order("created_at", { ascending: false })
-      .limit(50);
+      .order("id", { ascending: false })
+      .limit(limit);
+    fallbackQuery = applyCursor(fallbackQuery, cursor);
+    const fallback = await fallbackQuery;
 
     if (fallback.error) {
       return internalError(fallback.error, { route: "analyze/history" });
@@ -76,6 +107,7 @@ export async function GET() {
     return NextResponse.json({
       jobs: enrichHistoryFallbackRows(rows, relations.videos, relations.jobs),
       degraded: true,
+      nextCursor: encodeHistoryCursor(rows, limit),
     });
   } catch (err) {
     return internalError(err, { route: "analyze/history" });
