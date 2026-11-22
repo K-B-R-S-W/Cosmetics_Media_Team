@@ -172,6 +172,9 @@ test("mapRunAudit maps the saved audit trail and never invents a value", () => {
   assert.deepEqual(mapped.stages[0], {
     stage: "classification",
     model: "gemini-3.1-pro-preview",
+    // RUN 5n / Part 3: the label and the amber flag are derived per stage.
+    modelLabel: "gemini-3.1-pro-preview",
+    modelUncertain: false,
     // RUN 4 / Step 5: provider and endpoint are carried through the mapping.
     provider: "unknown",
     endpoint: "unknown",
@@ -180,7 +183,10 @@ test("mapRunAudit maps the saved audit trail and never invents a value", () => {
     status: "ok",
     skipReason: null,
   });
-  assert.equal(mapped.stages[1].model, "unknown");
+  // qc_judge is deterministic, so a null model is "no model", not "unknown".
+  assert.equal(mapped.stages[1].model, null);
+  assert.equal(mapped.stages[1].modelLabel, "no model");
+  assert.equal(mapped.stages[1].modelUncertain, false);
   assert.equal(mapped.stages[1].promptVersion, "unknown");
   assert.equal(mapped.stages[1].status, "degraded");
 

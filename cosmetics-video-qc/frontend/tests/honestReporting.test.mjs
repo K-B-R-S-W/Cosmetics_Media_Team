@@ -76,8 +76,10 @@ test("a run audit records provider, endpoint and skip reason", () => {
   assert.equal(byStage.classification.endpoint, "generativelanguage.googleapis.com");
   assert.equal(byStage.visual_review.status, "skipped");
   assert.equal(byStage.visual_review.skipReason, "AI finders are off");
-  // A stage with no model keeps "unknown", never a fabricated name.
-  assert.equal(byStage.visual_review.model, "unknown");
+  // RUN 5n / Part 3: a null model is kept honestly, and a skipped stage reads
+  // "not run" rather than "unknown".
+  assert.equal(byStage.visual_review.model, null);
+  assert.equal(byStage.visual_review.modelLabel, "not run");
 });
 
 test("the analyzer renders Not analysed for a non-ok timeline stage", () => {
