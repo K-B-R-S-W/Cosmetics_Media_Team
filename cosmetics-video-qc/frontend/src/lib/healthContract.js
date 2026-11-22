@@ -144,7 +144,15 @@ function normalizeQueue(queue) {
   };
 }
 
-function attachOnDemand(result, onDemandWorker, queue, now, wakeLimitReached = false) {
+function isCleanIdle(heartbeatValue) {
+  // The worker writes this marker as its FINAL heartbeat after a deliberate idle
+  // exit. It is the only signal that separates "stopped on purpose" from "died".
+  if (!heartbeatValue || typeof heartbeatValue !== "object") return false;
+  return heartbeatValue.clean_exit === true
+    || heartbeatValue.system_status === "SYSTEM STANDBY";
+}
+
+function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wakeLimitReached = false) {
   if (!onDemandWorker) return result;
   const q = normalizeQueue(queue);
   const age = q.oldestQueuedAt
@@ -156,6 +164,34 @@ function attachOnDemand(result, onDemandWorker, queue, now, wakeLimitReached = f
   const activeJob = q.analysisRunning > 0;
   const scanRunning = q.scraperRunning > 0;
   const wakeLimitHit = Boolean(wakeLimitReached && queued && !fresh && !activeJob && !scanRunning);
+
+  // Standby: the machine exited on purpose and there is provably no work. The
+  // queue must be KNOWN (a failed queue query cannot prove "nothing queued"), the
+  // worker must not be online, and the final heartbeat must carry the clean-exit
+  // marker. This is a healthy idle state, so it answers 200 instead of the 503
+  // that an uptime monitor would read as an outage.
+  const cleanIdle = Boolean(queue)
+    && isCleanIdle(heartbeatValue)
+    && !workerOnline
+    && !queued
+    && !activeJob
+    && !scanRunning;
+
+  if (cleanIdle) {
+    return {
+      ...result,
+      statusCode: 200,
+      body: {
+        ...result.body,
+        status: "ok",
+        reason: "clean_idle_exit",
+        worker: "standby",
+        onDemandWorker: true,
+        queue: { ...q, queuedAgeSec: age },
+        displayState: "standby",
+      },
+    };
+  }
 
   let displayState;
   if (!queue) {
@@ -174,8 +210,13 @@ function attachOnDemand(result, onDemandWorker, queue, now, wakeLimitReached = f
     displayState = result.body.status === "degraded" ? "degraded" : "online";
   } else if (fresh) {
     displayState = "problem";
-  } else if (!queued && !activeJob && !scanRunning) {
+  } else if (!queued && !activeJob && !scanRunning && result.body.heartbeatFreshness === "absent") {
+    // No heartbeat has ever been written: the worker has not run yet. That is an
+    // idle deployment, not a failure. A STALE heartbeat without the clean-exit
+    // marker is different: it ran and stopped answering, so it stays a problem.
     displayState = "standby";
+  } else if (!queued && !activeJob && !scanRunning) {
+    displayState = "problem";
   } else {
     displayState = "starting";
   }
@@ -208,6 +249,7 @@ export function buildHealthResponse({
     onDemandWorker,
     queue,
     now,
+    heartbeatRow?.value,
     wakeLimitReached,
   );
 }

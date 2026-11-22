@@ -284,6 +284,11 @@ class WorkerService:
             "job_hard_timeout_sec": getattr(self, "job_hard_timeout_sec", None),
             "host": getattr(self, "host", socket.gethostname()),
             "worker_kind": getattr(self, "worker_kind", worker_kind_from_env()),
+            # RUN 4 / Step 2: the idle-exit marker. The health badge shows Standby
+            # immediately for a deliberate stop, and still shows offline when a
+            # stale heartbeat has no marker (a real death).
+            "clean_exit": bool(getattr(self, "clean_exit", False)),
+            "exited_at": getattr(self, "exited_at", None),
         }
 
     def _mark_poll(self) -> None:
@@ -331,6 +336,24 @@ class WorkerService:
                 urllib.request.urlopen(healthcheck_url, timeout=5).close()
             except Exception as e:
                 logger.warning("Process healthcheck ping failed: %s", e)
+
+    def _mark_clean_standby(self) -> None:
+        """Write the final heartbeat that says "stopped on purpose" (Step 2).
+
+        The health badge must not show an outage for a deliberate idle exit. It
+        still shows offline when a stale heartbeat has no such marker, which is the
+        only way a real crash can be told apart from a clean stop.
+        """
+        self.clean_exit = True
+        self.exited_at = time.time()
+        self.system_status = "SYSTEM STANDBY"
+        self.worker_state = "standby"
+        self.status_code = "200 OK"
+        self.last_error = None
+        try:
+            self._ping_heartbeat()
+        except Exception as exc:  # a heartbeat must never block a clean exit
+            logger.warning("Could not write the clean-exit heartbeat: %s", exc)
 
     def _ping_job_heartbeat(self) -> None:
         """Refresh ``analysis_jobs.heartbeat_at`` for the running job (W2).
@@ -1174,6 +1197,7 @@ class WorkerService:
                                     "Idle exit: both queues empty for %.1fs; stopping the worker.",
                                     self.idle_exit_sec,
                                 )
+                                self._mark_clean_standby()
                                 break
                     self._db_ok()
                     if once:
