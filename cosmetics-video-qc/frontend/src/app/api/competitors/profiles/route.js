@@ -3,6 +3,7 @@ import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { PROFILE_REFRESH_CALL_EST_USD, PROFILE_REFRESH_CAP_USD } from "@/lib/profileRefresh";
+import { detailsWithScope, scopeKey } from "@/lib/runScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -35,6 +36,8 @@ export async function POST() {
 
     const runId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
+    // W5: one active profile run at a time, enforced by the scope index.
+    const key = scopeKey("competitor_profiles", "all", "all");
     const { error: insertError } = await supabase.from("scraper_runs").insert({
       id: runId,
       platform: "all",
@@ -43,13 +46,22 @@ export async function POST() {
       posts_added: 0,
       status: "queued",
       started_at: nowIso,
-      details: {
+      scope_key: key,
+      details: detailsWithScope({
         trigger: "manual",
         cost_cap_usd: PROFILE_REFRESH_CAP_USD,
         call_est_usd: PROFILE_REFRESH_CALL_EST_USD,
-      },
+      }, key),
     });
     if (insertError) {
+      if (/duplicate key|23505/i.test(insertError.message || "")) {
+        return NextResponse.json({
+          success: true,
+          enqueued: 0,
+          queued: false,
+          reason: "already_running",
+        });
+      }
       return internalError(insertError, { route: "competitors/profiles" });
     }
 

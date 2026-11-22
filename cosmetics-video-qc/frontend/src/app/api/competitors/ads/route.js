@@ -14,6 +14,7 @@ import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adSta
 import { mapChunksInOrder } from "@/lib/supabaseChunk";
 import { createServerTiming } from "@/lib/serverTiming";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { detailsWithScope, scopeKey } from "@/lib/runScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -449,6 +450,8 @@ export async function POST(request) {
   try {
     const supabase = getServerSupabase();
     const runId = crypto.randomUUID();
+    // W5: one active ads run at a time, enforced by the partial unique index.
+    const key = scopeKey("competitor_ads", "all", "all");
     const { error: runErr } = await supabase.from("scraper_runs").insert({
       id: runId,
       platform: "all",
@@ -456,9 +459,17 @@ export async function POST(request) {
       source: "frontend_manual_trigger",
       status: "queued",
       started_at: new Date().toISOString(),
+      scope_key: key,
+      details: detailsWithScope({}, key),
     });
 
     if (runErr) {
+      if (/duplicate key|23505/i.test(runErr.message || "")) {
+        return NextResponse.json(
+          { error: "An ad scan is already queued or running.", status: "already_running" },
+          { status: 409 },
+        );
+      }
       return internalError(runErr, { route: "competitors/ads" });
     }
 

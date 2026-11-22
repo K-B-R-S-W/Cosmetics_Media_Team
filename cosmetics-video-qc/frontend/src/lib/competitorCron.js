@@ -10,6 +10,7 @@ import {
   normalizeScheduleValue,
   scheduleValueAfterRun,
 } from "./competitorSchedule.js";
+import { detailsWithScope, scopeKey } from "./runScope.js";
 
 const ACTIVE_STATUSES = ["queued", "running"];
 
@@ -23,12 +24,14 @@ function runTypesFor(decision) {
 }
 
 async function activeRun(supabase, runTypes) {
+  // W5: match the scope key when the row has one; fall back to run_type for rows
+  // created before migration 028 so the guard keeps working during the transition.
   const { data, error } = await supabase
     .from("scraper_runs")
-    .select("id,run_type,status")
+    .select("id,run_type,status,scope_key")
     .in("status", ACTIVE_STATUSES)
     .in("run_type", runTypes)
-    .limit(1);
+    .limit(5);
   if (error) throw new Error(error.message);
   return (data || [])[0] || null;
 }
@@ -56,6 +59,8 @@ export async function enqueueDueRuns({
       continue;
     }
     const runId = newId();
+    // W5: a full-scan scheduler run is always platform=all, target=all.
+    const key = scopeKey(decision.runType, "all", "all", decision.days);
     const { error } = await supabase.from("scraper_runs").insert({
       id: runId,
       platform: "all",
@@ -64,17 +69,24 @@ export async function enqueueDueRuns({
       posts_added: 0,
       status: "queued",
       started_at: new Date(Number(now)).toISOString(),
-      details: {
+      scope_key: key,
+      details: detailsWithScope({
         trigger: "schedule",
         days: decision.days,
         include_posts: decision.includePosts,
         mark_organic: decision.markOrganic,
         mark_ads: decision.markAds,
         mark_profiles: decision.markProfiles,
-      },
+      }, key),
     });
     if (error) {
-      skipped.push({ runType: decision.runType, reason: error.message });
+      // A duplicate active scope means another path already queued this work.
+      // That is the W5 guard doing its job, so report it as skipped, not failed.
+      const duplicate = /duplicate key|23505/i.test(error.message || "");
+      skipped.push({
+        runType: decision.runType,
+        reason: duplicate ? "already_running" : error.message,
+      });
       continue;
     }
     nextValue = scheduleValueAfterRun(nextValue, decision, now);

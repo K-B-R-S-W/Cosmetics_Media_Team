@@ -157,7 +157,15 @@ def test_the_next_real_slot_enqueues_exactly_once():
     assert row["run_type"] == "competitor_posts"
     assert row["source"] == "schedule_tick"
     assert row["status"] == "queued"
-    assert row["details"] == {"days": 7, "trigger": "schedule_tick", "include_posts": True}
+    assert row["details"] == {
+        "days": 7,
+        "trigger": "schedule_tick",
+        "include_posts": True,
+        # W5: the scope key is written both as a column and into details, so an
+        # older build that only reads details still sees the same unit of work.
+        "scope_key": "competitor_posts:all:all:7",
+    }
+    assert row["scope_key"] == "competitor_posts:all:all:7"
     assert db.settings_value["last_enqueued_at"] == NOW.isoformat()
 
 

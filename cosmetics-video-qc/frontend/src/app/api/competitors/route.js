@@ -14,6 +14,7 @@ import { buildBrandAlias, brandForName, knownCount } from "@/lib/competitorPosts
 import { scheduleStatus } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { estimateProfileRefresh } from "@/lib/profileRefresh";
+import { detailsWithScope, scopeKey } from "@/lib/runScope";
 import { groupCounts, normalizeScope, ownNameSet, platformCountsFor, scopeRows } from "@/lib/scope";
 import {
   DEFAULT_SORT,
@@ -411,6 +412,8 @@ export async function POST(request) {
 
     const supabase = getServerSupabase();
     const runId = crypto.randomUUID();
+    // W5: one active run per scope, so a second "scan all" is refused by the DB.
+    const key = scopeKey("competitor_posts", "all", "all", days);
     const runRow = {
       id: runId,
       platform: "all",
@@ -418,11 +421,18 @@ export async function POST(request) {
       source: "frontend_manual_trigger",
       status: "queued",
       started_at: new Date().toISOString(),
+      scope_key: key,
+      details: detailsWithScope(days !== null ? { days } : {}, key),
     };
-    if (days !== null) runRow.details = { days };
     const { error: runErr } = await supabase.from("scraper_runs").insert(runRow);
 
     if (runErr) {
+      if (/duplicate key|23505/i.test(runErr.message || "")) {
+        return NextResponse.json(
+          { error: "A competitor scan is already queued or running.", status: "already_running" },
+          { status: 409 },
+        );
+      }
       return internalError(runErr, { route: "competitors" });
     }
 
