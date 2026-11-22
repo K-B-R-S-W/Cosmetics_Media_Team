@@ -23,6 +23,37 @@ def _normalize_single_row(value: Any) -> dict[str, Any] | None:
     return None
 
 
+def _single_row_data(result: Any) -> Any:
+    """``.data`` of a maybe_single() result, or None when there is no row.
+
+    ``maybe_single().execute()`` returns **None** (not an empty response) when the
+    filter matched zero rows. Chaining ``.data`` on that raises
+    ``AttributeError: 'NoneType' object has no attribute 'data'`` — the RUN 4
+    Step 3 bug — which was then misreported as "idempotency store unavailable".
+    """
+    return getattr(result, "data", None)
+
+
+# Genuine transport / API failures that justify "store unavailable". A programming
+# error (AttributeError, TypeError, KeyError) is NOT in this set: it must surface
+# with a traceback instead of being swallowed as a transient outage.
+def _is_store_outage(exc: BaseException) -> bool:
+    if isinstance(exc, (ConnectionError, TimeoutError)):
+        return True
+    try:
+        import httpx
+        from postgrest.exceptions import APIError
+
+        if isinstance(exc, (httpx.HTTPError, httpx.TransportError, APIError)):
+            return True
+    except Exception:  # imports unavailable: fall back to the name heuristic
+        pass
+    return type(exc).__name__ in {
+        "APIError", "HTTPError", "TransportError", "ConnectError", "ReadTimeout",
+        "ConnectTimeout", "WriteTimeout", "PoolTimeout", "RemoteProtocolError",
+    }
+
+
 @dataclass
 class PresenterSignature:
     cluster_id: str | None              # UUID string if matched/registered, else None
@@ -44,19 +75,35 @@ class PresenterRegistry:
         visual_features: dict[str, Any] | None = None,
         facepp_client: FacePPClient | None = None,
         idempotency_key: str | None = None,
+        db: Any = None,
     ) -> PresenterSignature:
         client = facepp_client or FacePPClient()
         frames = keyframes or []
 
-        db = None
-        if idempotency_key:
+        if db is None and idempotency_key:
             try:
                 from db.client import get_db
                 db = get_db()
+            except Exception as exc:
+                if not _is_store_outage(exc):
+                    logger.exception("Presenter idempotency client could not be created")
+                    raise
+                logger.warning(
+                    "Presenter idempotency store unavailable: %s: %s",
+                    type(exc).__name__, exc,
+                )
+                return PresenterSignature(
+                    cluster_id=None,
+                    is_new_presenter=False,
+                    narrative_note="Presenter processing deferred because idempotency storage is unavailable.",
+                )
+
+        if idempotency_key:
+            try:
                 existing_result = db.table("presenter_operations").select(
                     "operation_key,presenter_cluster_id,status"
-                ).eq("operation_key", idempotency_key).maybe_single().execute().data
-                existing = _normalize_single_row(existing_result)
+                ).eq("operation_key", idempotency_key).maybe_single().execute()
+                existing = _normalize_single_row(_single_row_data(existing_result))
                 if existing and existing.get("status") == "completed":
                     cluster_id = str(existing["presenter_cluster_id"])
                     clusters = db.table("presenter_clusters").select("*").eq(
@@ -78,7 +125,17 @@ class PresenterRegistry:
                         "status": "recoverable_error", "error_code": "cluster_missing",
                     }).eq("operation_key", idempotency_key).execute()
             except Exception as exc:
-                logger.error("Presenter idempotency store unavailable: %s", type(exc).__name__)
+                if not _is_store_outage(exc):
+                    # A programming error is not an outage. Log the full traceback
+                    # and let it surface; masking it hid the real bug for a run.
+                    logger.exception(
+                        "Presenter idempotency lookup failed with a non-transport error"
+                    )
+                    raise
+                logger.warning(
+                    "Presenter idempotency store unavailable: %s: %s",
+                    type(exc).__name__, exc,
+                )
                 return PresenterSignature(
                     cluster_id=None,
                     is_new_presenter=False,
@@ -206,9 +263,10 @@ class PresenterRegistry:
                     "status": "pending",
                     "sample_counted": False,
                 }, on_conflict="operation_key", ignore_duplicates=True).execute()
-                operation = db.table("presenter_operations").select(
+                operation_result = db.table("presenter_operations").select(
                     "presenter_cluster_id,status"
-                ).eq("operation_key", idempotency_key).maybe_single().execute().data or {}
+                ).eq("operation_key", idempotency_key).maybe_single().execute()
+                operation = _single_row_data(operation_result) or {}
                 new_id = str(operation.get("presenter_cluster_id") or new_id)
                 if operation.get("status") == "completed":
                     return PresenterSignature(
@@ -217,7 +275,15 @@ class PresenterRegistry:
                         narrative_note="Presenter result reused from this analysis operation.",
                     )
             except Exception as exc:
-                logger.error("Failed to persist presenter registration intent: %s", type(exc).__name__)
+                if not _is_store_outage(exc):
+                    logger.exception(
+                        "Presenter registration intent failed with a non-transport error"
+                    )
+                    raise
+                logger.warning(
+                    "Failed to persist presenter registration intent: %s: %s",
+                    type(exc).__name__, exc,
+                )
                 return PresenterSignature(
                     cluster_id=None, is_new_presenter=True, sample_size=0,
                     confidence_spread_multiplier=1.45,
