@@ -55,10 +55,10 @@ OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
 THINKING_LEVELS = ("MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
 MAX_KEPT_FRAMES = 40
-# RUN 5b: OCR reads at most 24 kept frames. On-screen text in short-form video is
-# front-loaded, so 24 covers the useful part while cutting the work (and the spend)
-# by 40% against the 40-frame default. Env-overridable.
-OCR_MAX_FRAMES = int(os.getenv("OCR_MAX_FRAMES", "24"))
+# RUN 5g: OCR reads at most 40 kept frames. RUN 5f measured a full-clip pass on a
+# 52 s video at 104 frames ($0.77, 406 s), and cap 40 gives a 1.28 s sampling stride
+# for ~$0.32 / 169 s, which fits OCR_TOTAL_BUDGET_SEC=240 with margin. Env-overridable.
+OCR_MAX_FRAMES = int(os.getenv("OCR_MAX_FRAMES", "40"))
 MAX_WIDTH_PX = 1080
 THUMB_PX = 64
 # Mean absolute gray difference (0-255) above which a still is a new picture.
@@ -80,6 +80,29 @@ OCR_TOTAL_BUDGET_SEC = float(os.getenv("OCR_TOTAL_BUDGET_SEC", "240"))
 STILLS_TIMEOUT_SEC = float(os.getenv("OCR_STILLS_TIMEOUT_SEC", "60"))
 # Backwards-compatible name used by the join() signature and the harness.
 OCR_TIMEOUT_SEC = OCR_TOTAL_BUDGET_SEC
+# RUN 5g: a per-job dollar ceiling for the OCR sensor, checked after every sheet.
+# The measured cost is ~$0.032/sheet at cap 40, so $0.50 (default) is the ceiling the
+# owner set: a runaway or a price change stops the sensor instead of spending
+# unbounded money. An unparseable or non-positive value falls back to the default
+# rather than disabling the guard.
+OCR_MAX_COST_USD_DEFAULT = 0.50
+
+
+def _max_cost_usd() -> float:
+    """The configured per-job OCR ceiling; invalid values fail SAFE to the default."""
+    raw = (os.getenv("OCR_MAX_COST_USD") or "").strip()
+    if not raw:
+        return OCR_MAX_COST_USD_DEFAULT
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return OCR_MAX_COST_USD_DEFAULT
+    if not math.isfinite(value) or value <= 0:
+        return OCR_MAX_COST_USD_DEFAULT
+    return value
+
+
+OCR_MAX_COST_USD = _max_cost_usd()
 
 # The exact warning types the report and the harness look for.
 INVALID_SHAPE_WARNING = "ocr_invalid_shape"
@@ -764,6 +787,12 @@ def extract_ocr_facts(
         frames_read: list[int] = []
         budget_hit = False
         last_error: Exception | None = None
+        # RUN 5g: the per-job dollar ceiling is enforced per SHEET, using the same
+        # date-aware estimate_cost the ledger uses, so an OCR run can never spend
+        # past OCR_MAX_COST_USD even if a model or price changes.
+        cost_cap_hit = False
+        spent_usd = 0.0
+        prev_usage = {"input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
 
         # RUN 5c / Step 2: one Gemini call reads one 2x2 sheet, so 24 frames take
         # 6 calls. Calls are SEQUENTIAL (no parallelism), and a completed sheet is
@@ -777,6 +806,13 @@ def extract_ocr_facts(
                 budget_hit = True
                 last_error = OcrBudgetExceeded(
                     f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out after "
+                    f"{len(frames_read)} of {len(frames)} frames"
+                )
+                break
+            if spent_usd >= OCR_MAX_COST_USD:
+                cost_cap_hit = True
+                last_error = OcrBudgetExceeded(
+                    f"the ${OCR_MAX_COST_USD:.2f} cost cap was reached after "
                     f"{len(frames_read)} of {len(frames)} frames"
                 )
                 break
@@ -798,6 +834,19 @@ def extract_ocr_facts(
             except OcrInvalidShape:
                 # A malformed sheet answer is a hard failure for the sensor.
                 raise
+            # RUN 5g: charge this sheet from the token DELTA, through the date-aware
+            # estimator, so the cap is real money and not a call count.
+            delta_in = usage["input_tokens"] - prev_usage["input_tokens"]
+            delta_out = (
+                (usage["output_tokens"] - prev_usage["output_tokens"])
+                + (usage["thinking_tokens"] - prev_usage["thinking_tokens"])
+            )
+            prev_usage = {
+                "input_tokens": usage["input_tokens"],
+                "output_tokens": usage["output_tokens"],
+                "thinking_tokens": usage["thinking_tokens"],
+            }
+            spent_usd += estimate_cost(model_name, delta_in, delta_out) or 0.0
             # Merge only the cells the model answered, attributing each text to the
             # frame that cell holds.
             answered = 0
@@ -828,12 +877,15 @@ def extract_ocr_facts(
             if last_error is not None:
                 raise last_error
             raise OcrUnavailable("no frame could be read")
+        stopped_early = budget_hit or cost_cap_hit
         result.update({
             # Partial coverage is `degraded`, never a silent `measured`.
-            "status": "measured" if not budget_hit and read_count == total_count else "degraded",
+            "status": "measured" if not stopped_early and read_count == total_count else "degraded",
             "frames_read": read_count,
             "frames_planned": total_count,
-            "partial": budget_hit or read_count < total_count,
+            "partial": stopped_early or read_count < total_count,
+            "cost_cap_usd": OCR_MAX_COST_USD,
+            "cost_spent_usd": round(spent_usd, 6),
             "frames": [
                 {"index": index, "timestamp_sec": frames[index]["timestamp_sec"],
                  "span_sec": frames[index]["span_sec"]}
@@ -843,12 +895,27 @@ def extract_ocr_facts(
             "watermarks": watermarks,
         })
         if result["partial"]:
-            result["warnings"].append(_warning(
-                FAILURE_WARNING,
-                f"The on-screen text sensor read {read_count} of {total_count} frames "
-                f"before it stopped ({type(last_error).__name__ if last_error else 'budget'}); "
-                "the text checks use only the frames that were read.",
-            ))
+            if cost_cap_hit:
+                # Name the money limit explicitly: an operator needs to know whether
+                # the sensor ran out of time or out of budget.
+                message = (
+                    f"The on-screen text sensor read {read_count} of {total_count} frames "
+                    f"(cost cap ${OCR_MAX_COST_USD:.2f} reached); "
+                    "the text checks use only the frames that were read."
+                )
+            elif budget_hit:
+                message = (
+                    f"The on-screen text sensor read {read_count} of {total_count} frames "
+                    f"(the {OCR_TOTAL_BUDGET_SEC:.0f} s time budget ran out); "
+                    "the text checks use only the frames that were read."
+                )
+            else:
+                message = (
+                    f"The on-screen text sensor read {read_count} of {total_count} frames "
+                    f"before it stopped ({type(last_error).__name__ if last_error else 'budget'}); "
+                    "the text checks use only the frames that were read."
+                )
+            result["warnings"].append(_warning(FAILURE_WARNING, message))
         logger.info(
             "On-screen text: model=%s frames=%d texts=%d watermarks=%d tokens=%d/%d",
             model_name, len(frames), len(texts), len(watermarks),
