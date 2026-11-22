@@ -21,6 +21,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from db.reviewed_migrations import (
+    REVIEWED,
+    describe_missing_numbers,
+    missing_numbers,
+    reviewed_for,
+)
+
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT.parent / ".env")
 LEDGER_TABLE = "public.applied_migrations"
@@ -225,7 +232,7 @@ def apply_one(cur, migration: Migration, applied_by: str) -> None:
     )
 
 
-def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False) -> int:
+def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False, allow_reviewed: bool = False) -> int:
     cur = conn.cursor()
     has_ledger = ledger_exists(cur)
     if not has_ledger and not bootstrap_ledger:
@@ -262,11 +269,30 @@ def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False) -> i
             conn.rollback()
             return 2
         reasons = destructive_reasons(migration.sql)
+        idempotent = non_idempotent_reasons(migration.sql)
+        if (reasons or idempotent) and allow_reviewed:
+            # W9: a file the scanner refuses may still run when a human has pinned
+            # its exact bytes in reviewed_migrations. A changed file no longer
+            # matches, so this cannot be used to run an unreviewed edit.
+            reviewed = reviewed_for(migration.name, migration.checksum)
+            if reviewed is not None:
+                print(
+                    f"applying reviewed {migration.name}: {'; '.join(reasons + idempotent)} "
+                    f"allowed because the checksum is pinned"
+                )
+                reasons, idempotent = [], []
+            else:
+                print(
+                    f"STOP {migration.name}: {'; '.join(reasons + idempotent)}. "
+                    "Not applied: the file is not in the reviewed allowlist or its checksum changed.",
+                    file=sys.stderr,
+                )
+                conn.rollback()
+                return 3
         if reasons:
             print(f"STOP {migration.name}: {', '.join(reasons)}. Not applied.", file=sys.stderr)
             conn.rollback()
             return 3
-        idempotent = non_idempotent_reasons(migration.sql)
         if idempotent:
             print(f"STOP {migration.name}: {', '.join(idempotent)}. Not applied.", file=sys.stderr)
             conn.rollback()
@@ -335,7 +361,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--record", metavar="NAME", help="Record one migration proven by manual evidence")
     parser.add_argument("--note", default="", help="Evidence note for --record")
     parser.add_argument("--applied-by", default=(getpass.getuser() or "operator"))
+    parser.add_argument(
+        "--allow-reviewed",
+        action="store_true",
+        help="Allow the checksum-pinned allowlist in db/reviewed_migrations.py to run",
+    )
+    parser.add_argument(
+        "--reviewed",
+        action="store_true",
+        help="Print the reviewed allowlist with live checksums (read-only, no connection)",
+    )
     args = parser.parse_args(argv)
+
+    if args.reviewed:
+        # Read-only: prove each pinned checksum still matches the committed file.
+        by_name = {migration.name: migration for migration in discover()}
+        problems = 0
+        for entry in REVIEWED:
+            migration = by_name.get(entry.name)
+            if migration is None:
+                print(f"MISSING  {entry.name}")
+                problems += 1
+            elif migration.checksum != entry.checksum:
+                print(f"CHANGED  {entry.name}: pinned {entry.checksum[:12]}, on disk {migration.checksum[:12]}")
+                problems += 1
+            else:
+                print(f"ok       {entry.name}  ({entry.reason})")
+        gaps = missing_numbers([migration.number for migration in discover()])
+        if gaps:
+            print(f"\nNumber gaps: {describe_missing_numbers(gaps)}")
+        return 0 if problems == 0 else 1
 
     if args.record:
         if not args.note.strip():
@@ -368,7 +423,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.backfill:
             return backfill(conn, applied_by=args.applied_by)
         if args.apply:
-            return apply_pending(conn, applied_by=args.applied_by)
+            return apply_pending(
+                conn, applied_by=args.applied_by, allow_reviewed=args.allow_reviewed
+            )
     finally:
         conn.close()
     return 0

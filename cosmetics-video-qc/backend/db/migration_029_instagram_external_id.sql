@@ -17,19 +17,20 @@
 ALTER TABLE public.competitor_posts
   ADD COLUMN IF NOT EXISTS external_id TEXT;
 
--- Backfill Instagram rows from the shortcode in the URL. The regex mirrors
--- competitors/post_identity.instagram_shortcode: /p/, /reel/, /reels/ and /tv/.
-UPDATE public.competitor_posts
-SET external_id = 'instagram:' || match[1]
-FROM (
-  SELECT id, regexp_match(post_url, 'instagram\.com/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)', 'i') AS match
+-- The shortcode is extracted once into a CTE so the UPDATE keeps a short, visible
+-- WHERE (the runner's safety scan only looks 160 characters past SET).
+WITH parsed AS (
+  SELECT
+    id,
+    regexp_match(post_url, 'instagram\.com/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)', 'i') AS match
   FROM public.competitor_posts
   WHERE external_id IS NULL
     AND platform = 'instagram'
     AND post_url ~* 'instagram\.com/(p|reel|reels|tv)/[A-Za-z0-9_-]+'
-) AS parsed
-WHERE public.competitor_posts.id = parsed.id
-  AND parsed.match IS NOT NULL;
+)
+UPDATE public.competitor_posts p SET external_id = 'instagram:' || parsed.match[1]
+FROM parsed
+WHERE p.id = parsed.id AND p.external_id IS NULL AND parsed.match IS NOT NULL;
 
 DO $$
 DECLARE

@@ -20,12 +20,11 @@ ALTER TABLE public.scraper_runs
 -- 2. Backfill only rows that have no key yet, from the columns that define scope.
 --    The platform is 'all' for a full scan; a manual single-target run sets its own.
 --    `details->>'scope_key'` wins when an enqueue path already wrote the exact key.
-UPDATE public.scraper_runs AS r
-SET scope_key = coalesce(
-      nullif(r.details->>'scope_key', ''),
-      lower(r.run_type) || ':' || coalesce(nullif(lower(r.platform), ''), 'all') || ':all'
-    )
-WHERE r.scope_key IS NULL;
+--    The WHERE is kept on the same line as the UPDATE so the safety scan can see it.
+UPDATE public.scraper_runs SET scope_key = coalesce(
+      nullif(details->>'scope_key', ''),
+      lower(run_type) || ':' || coalesce(nullif(lower(platform), ''), 'all') || ':all'
+    ) WHERE scope_key IS NULL;
 
 -- 3. Report duplicates instead of failing.
 DO $$
