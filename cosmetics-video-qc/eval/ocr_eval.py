@@ -46,6 +46,22 @@ try:  # the backend .env holds FFMPEG_PATH/FFPROBE_PATH on this machine
 except Exception:  # pragma: no cover - dotenv is optional here
     pass
 
+
+def _cf_rate_for(model: str, at: datetime | None = None) -> dict[str, float]:
+    """One rate row for the eval report, from the project's single pricing source.
+
+    RUN 5d: ``worker.cost_router.rate_for`` is date-aware, so a promo cutover is
+    priced correctly instead of being frozen in a second table. The eval keeps its
+    own ``{"input", "output"}`` keys so the report writer does not change.
+    """
+    from worker.cost_router import rate_for
+
+    rates = rate_for(model, at=at) or {}
+    return {
+        "input": float(rates.get("input_per_1m") or 0.0),
+        "output": float(rates.get("output_per_1m") or 0.0),
+    }
+
 VIDEO_DIR = REPO_ROOT.parent / "Test" / "ALL VIDEOS"
 CLIP_DIR = EVAL_DIR / "out" / "defect_clips"
 MANIFEST = CLIP_DIR / "manifest.json"
@@ -75,11 +91,23 @@ EXPECTED_TEXT = {
 
 TEXT_CHECK_IDS = ("text_cutoff", "spelling_catalog", "contact_mismatch", "watermark")
 
-# Cost from ACTUAL token usage; thinking tokens are billed as output. Both 3.8 Flash
-# rates are reported (the official page quoted them on 2026-11-04).
+# Cost from ACTUAL token usage; thinking tokens are billed as output.
+#
+# RUN 5d / Step 4: the rates come from worker.cost_router.rate_for, the single
+# pricing source, instead of a second hardcoded table. Both labelled scenarios are
+# kept, and each is priced at a FIXED date so a report is reproducible:
+#   * pro    priced today
+#   * flash  priced inside its promo window (the 3.8-flash introductory rate)
+# A prompt is ~1.5K tokens, so the >200K tier never applies.
+_RATE_TODAY = datetime.now(timezone.utc)
+_FLASH_PROMO_END = datetime(2026, 12, 31, tzinfo=timezone.utc)
 RATE_SETS = {
-    "gemini-3.1-pro-preview (prompts <= 200K tokens)": {"input": 2.00, "output": 12.00},
-    "gemini-3.8-flash introductory (through 2026-12-31)": {"input": 0.75, "output": 3.75},
+    "gemini-3.1-pro-preview (prompts <= 200K tokens)": _cf_rate_for(
+        "gemini-3.1-pro-preview", at=_RATE_TODAY
+    ),
+    "gemini-3.8-flash introductory (through 2026-12-31)": _cf_rate_for(
+        "gemini-3.8-flash", at=_FLASH_PROMO_END
+    ),
 }
 
 # Verified against the official pages on 2026-11-04:
