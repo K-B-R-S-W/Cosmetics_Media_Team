@@ -33,7 +33,7 @@ from pathlib import Path
 from google import genai
 from google.genai import types
 
-from agents.base import GeminiExhaustedError, _looks_like_rate_limit, resolve_model
+from agents.base import GeminiExhaustedError, _looks_like_rate_limit, _record_usage, resolve_model
 from config.api_keys import GEMINI_KEY
 from worker.subprocess_flags import no_window_creationflags
 
@@ -193,6 +193,11 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
                 contents=[prompt, part],
                 config=types.GenerateContentConfig(response_mime_type="application/json"),
             )
+            # RUN 5 / Step 5: this call used to bypass the usage recorder entirely,
+            # so a 200 response could cost money and leave no usage_events row (the
+            # 06:44:05 transcription was invisible). Record it before parsing, so a
+            # later parse failure still shows the spend.
+            _record_usage(model_name, response, stage="transcribe")
             text = getattr(response, "text", None)
             if not text:
                 raise TranscriptionError("Gemini returned no transcript text")

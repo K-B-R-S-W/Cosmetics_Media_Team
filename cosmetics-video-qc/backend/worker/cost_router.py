@@ -12,20 +12,16 @@ from datetime import datetime, timezone
 logger = logging.getLogger("worker.cost_router")
 
 # Standard Rates per 1M tokens or unit.
-# Gemini prices come from the official pricing page (fetched 2026-11-02):
-#   gemini-3.1-pro-preview  $2.00 input / $12.00 output (prompts <= 200K tokens)
-#   gemini-3.8-flash        $0.75 input / $3.75 output (promo through 2026-12-31,
-#                           then $1.50 / $7.50)
-#   gemini-4-argon          $2.00 input / $10.00 output (promo through 2026-11-30,
-#                           then $4.00 / $20.00); not available on the free tier
-#   gemini-3.7-flash        $0.10 input / $0.40 output (P18 caption classifier; same
-#                           rate as the seeded model_providers row)
-# Our prompts are far below 200K tokens, so the higher tier is not modelled.
+# Gemini prices come from the official pricing page (fetched 2026-11-02), with the
+# promotional cutovers recorded so the ledger bills the right side of each cliff.
+#
+# A model with a known cutover uses a SCHEDULE in RATE_SCHEDULES instead of a flat
+# entry. Cutover is at UTC midnight on the effective date (assumption: the promo
+# pages list a date and not an instant, and UTC midnight is the simplest boundary
+# that never gives an early discount to a late-in-the-day call).
 PROVIDER_RATES = {
     "gemini-3.1-pro-preview": {"input_per_1m": 2.00, "output_per_1m": 12.00},
-    "gemini-3.8-flash": {"input_per_1m": 0.75, "output_per_1m": 3.75},
     "gemini-3.7-flash": {"input_per_1m": 0.10, "output_per_1m": 0.40},
-    "gemini-4-argon": {"input_per_1m": 2.00, "output_per_1m": 10.00},
     "gemini-embedding-001": {"input_per_1m": 0.15},
     "gemini-1.5-flash": {"input_per_1m": 0.075, "output_per_1m": 0.30},
     "acrcloud": {"per_query": 0.005},
@@ -33,10 +29,69 @@ PROVIDER_RATES = {
     "apify": {"per_compute_unit": 0.25},
 }
 
+# Date-aware rates. Each entry is a list of (effective_from_utc_date, rates); the
+# LAST entry whose date is on or before the usage timestamp wins, so a call made at
+# any time before the cliff is billed the promo rate and any call after it is billed
+# the list rate.
+#
+#   gemini-4-argon   promo $2.00 / $10.00 through 2026-11-30, then $4.00 / $20.00
+#                    (not available on the free tier)
+#   gemini-3.8-flash promo $0.75 / $3.75  through 2026-12-31, then $1.50 / $7.50
+#
+# Our prompts are far below 200K tokens, so the higher tier is not modelled.
+RATE_SCHEDULES = {
+    "gemini-4-argon": [
+        (datetime(2026, 1, 1, tzinfo=timezone.utc), {"input_per_1m": 2.00, "output_per_1m": 10.00}),
+        (datetime(2026, 12, 1, tzinfo=timezone.utc), {"input_per_1m": 4.00, "output_per_1m": 20.00}),
+    ],
+    "gemini-3.8-flash": [
+        (datetime(2026, 1, 1, tzinfo=timezone.utc), {"input_per_1m": 0.75, "output_per_1m": 3.75}),
+        (datetime(2027, 1, 1, tzinfo=timezone.utc), {"input_per_1m": 1.50, "output_per_1m": 7.50}),
+    ],
+}
+
+
+def _as_utc(at: datetime | None) -> datetime:
+    """A naive timestamp is treated as UTC; None means "now"."""
+    if at is None:
+        return datetime.now(timezone.utc)
+    if at.tzinfo is None:
+        return at.replace(tzinfo=timezone.utc)
+    return at.astimezone(timezone.utc)
+
+
+def scheduled_rate(model: str, at: datetime | None = None) -> dict | None:
+    """The rates in force at ``at`` for a scheduled model, else None."""
+    schedule = RATE_SCHEDULES.get(model)
+    if not schedule:
+        return None
+    moment = _as_utc(at)
+    chosen = None
+    for effective_from, rates in schedule:
+        if moment >= effective_from:
+            chosen = rates
+        else:
+            break
+    # A call dated before the first entry still uses the earliest known rate.
+    return chosen or schedule[0][1]
+
+
+def rate_for(model: str, provider: str = "gemini", at: datetime | None = None) -> dict | None:
+    """The rate table for a model (scheduled first), then the provider, else None."""
+    return (
+        scheduled_rate(model, at)
+        or PROVIDER_RATES.get(model)
+        or PROVIDER_RATES.get(provider)
+    )
+
 
 def has_price(model: str, provider: str = "gemini") -> bool:
     """False means the cost is unknown (never report an unknown price as $0.00)."""
-    return bool(PROVIDER_RATES.get(model) or PROVIDER_RATES.get(provider))
+    return bool(
+        RATE_SCHEDULES.get(model)
+        or PROVIDER_RATES.get(model)
+        or PROVIDER_RATES.get(provider)
+    )
 
 DEFAULT_DAILY_BUDGET_USD = 5.0
 
@@ -107,8 +162,12 @@ class CostRouter:
         output_tokens: int = 0,
         audio_sec: float = 0.0,
         queries_count: int = 1,
+        at: datetime | None = None,
     ) -> float:
-        rate = PROVIDER_RATES.get(model) or PROVIDER_RATES.get(provider)
+        # ``at`` is the usage timestamp; None means now UTC. A scheduled model is
+        # billed the rate in force at that instant, so a promo cliff cannot be
+        # crossed by a long-running deployment.
+        rate = rate_for(model, provider, at)
         if not rate:
             return 0.0
 
@@ -136,6 +195,7 @@ class CostRouter:
         queries_count: int = 1,
         stage: str | None = None,
         cost_usd: float | None = None,
+        at: datetime | None = None,
     ) -> UsageRecord:
         cost = self.calculate_cost(
             provider=provider,
@@ -144,6 +204,7 @@ class CostRouter:
             output_tokens=output_tokens,
             audio_sec=audio_sec,
             queries_count=queries_count,
+            at=at,
         )
         if cost_usd is not None:
             # A provider that reports its own cost is authoritative; an unpriced

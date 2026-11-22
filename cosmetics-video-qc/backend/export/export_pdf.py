@@ -345,6 +345,42 @@ def degraded_stage_keys(report: dict[str, Any]) -> list[str]:
     return [stage for stage in DEGRADED_STAGES if stage in found]
 
 
+CHECK_LABELS = {
+    "resolution": "Resolution",
+    "aspect_ratio": "Aspect ratio",
+    "duration_limit": "Platform duration limit",
+    "hard_clipping": "Hard clipping",
+    "silence": "Silence",
+    "stutter": "Stutter",
+    "black_frames": "Black frames",
+    "freeze_frames": "Freeze frames",
+    "loudness_range": "Loudness range",
+    "sustained_soft": "Sustained soft audio",
+    "true_peak_headroom": "True peak headroom",
+    "watermark": "Watermark",
+    "text_cutoff": "Text cut off at the edge",
+    "safe_zone": "Safe zone",
+    "logo": "Logo",
+    "cta": "Call to action",
+}
+
+
+def unavailable_check_labels(report: dict[str, Any]) -> list[str]:
+    """Readable names of the checks that could not measure (RUN 5 / Step 7)."""
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    checks = artifacts.get("checks")
+    if not isinstance(checks, dict):
+        findings = artifacts.get("findings")
+        checks = findings.get("checks") if isinstance(findings, dict) else None
+    if not isinstance(checks, dict):
+        return []
+    return [
+        CHECK_LABELS.get(str(check_id), str(check_id))
+        for check_id, state in checks.items()
+        if str(state or "").strip().lower() == "unavailable"
+    ]
+
+
 def degraded_area_labels(keys: list[str]) -> list[str]:
     return [STAGE_PLAIN_WORDS[key] for key in keys if key in STAGE_PLAIN_WORDS]
 
@@ -464,7 +500,10 @@ def build_pdf_sections(
     artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
     report_status = str(status or report.get("status") or "unknown").lower()
     degraded_keys = degraded_stage_keys(report)
-    degraded = report_status == "degraded" or bool(degraded_keys)
+    # Step 7: unavailable CHECKS also make the review incomplete, even when no
+    # stage is degraded (the 5-unavailable-checks case).
+    unavailable_names = unavailable_check_labels(report)
+    degraded = report_status == "degraded" or bool(degraded_keys) or bool(unavailable_names)
     findings = _finding_items(artifacts)
     cards = _issue_cards(findings)
     fix_count = sum(1 for card in cards if card["severity"] == "FIX")
@@ -488,6 +527,21 @@ def build_pdf_sections(
             "heading": "Some checks could not run",
             "sentence": degraded_sentence(degraded_keys, unavailable_check_count(report)),
             "areas": degraded_area_labels(degraded_keys),
+            # RUN 5 / Step 7: name the checks, not just the count.
+            "check_names": unavailable_names,
+        })
+
+    ai_state = str(artifacts.get("qc_ai_findings") or "").strip().lower()
+    if ai_state == "off":
+        # Step 7: say plainly that the AI review finders were not run, so a reader
+        # does not mistake "no AI findings" for "the AI found nothing".
+        sections.append({
+            "kind": "note",
+            "heading": "AI review finders were off",
+            "sentence": (
+                "The AI review finders (visual, audio and brand) were not run for this "
+                "report. Only deterministic checks produced issues."
+            ),
         })
 
     sections.append({
@@ -629,6 +683,10 @@ def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
 
 def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
     sentence = str(section.get("sentence") or "Some checks did not finish, so this report may be incomplete.")
+    names = section.get("check_names") or []
+    if names:
+        # Step 7: the reader must see WHICH checks did not run.
+        sentence = f"{sentence} Not run: {', '.join(names)}."
     lines = _wrap(pdf, sentence, 164, 9)
     height = 13 + len(lines) * 4.6 + 7
     _ensure_space(pdf, height)
@@ -644,6 +702,28 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_font(PDF_FONT_FAMILY, size=9)
     pdf.multi_cell(164, 4.6, sentence)
     pdf.set_y(y + height + 6)
+
+
+def _draw_note(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    """One informational paragraph, with a small heading above it."""
+    heading = str(section.get("heading") or "")
+    sentence = str(section.get("sentence") or "")
+    body_lines = _wrap(pdf, sentence, 174, 9) if sentence else []
+    height = (5 if heading else 0) + len(body_lines) * 4.6 + 6
+    _ensure_space(pdf, height)
+    x, y = 15.0, pdf.get_y()
+    if heading:
+        pdf.set_xy(x, y)
+        pdf.set_font(PDF_FONT_FAMILY, style="B", size=10)
+        pdf.set_text_color(*hex_rgb(COLORS["primary"]))
+        pdf.cell(0, 5, heading)
+        y = pdf.get_y() + 5
+    if body_lines:
+        pdf.set_xy(x, y)
+        pdf.set_font(PDF_FONT_FAMILY, size=9)
+        pdf.set_text_color(*hex_rgb(COLORS["primary_soft"]))
+        pdf.multi_cell(174, 4.6, sentence)
+    pdf.set_y(pdf.get_y() + 3)
 
 
 def _draw_issue_card(pdf: ReportPDF, card: dict[str, Any]) -> None:
@@ -733,6 +813,9 @@ def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
             _draw_result(pdf, section)
         elif kind == "degraded":
             _draw_degraded(pdf, section)
+        elif kind == "note":
+            # Step 7: a plain informational line (e.g. AI finders were off).
+            _draw_note(pdf, section)
         elif kind == "issues":
             _draw_issues(pdf, section)
     pdf.output(str(destination))

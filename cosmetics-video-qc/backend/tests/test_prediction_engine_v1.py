@@ -68,8 +68,8 @@ def test_orchestrator_prediction_pipeline_cascading_and_persistence():
         "findings": {"items": []}
     }
 
-    with patch("db.client.get_db", return_value=mock_db), \
-         patch("agents.prediction.call_gemini", return_value={"narrative": "Solid reach expected."}):
+    # RUN 5b: the narrative is deterministic, so there is no model to patch.
+    with patch("db.client.get_db", return_value=mock_db):
         res = orchestrator._run_prediction_engine(ctx, artifacts)
 
     assert "prediction_run_id" in res
@@ -119,8 +119,7 @@ def test_no_real_pool_returns_insufficient_without_inserting():
         "findings": {"items": []}
     }
 
-    with patch("db.client.get_db", return_value=mock_db), \
-         patch("agents.prediction.call_gemini", return_value={"narrative": "Moderate performance expected."}):
+    with patch("db.client.get_db", return_value=mock_db):
         res = orchestrator._run_prediction_engine(ctx, artifacts)
 
     assert res["status"] == "insufficient_data"

@@ -276,6 +276,35 @@ export function degradedStageCount(report) {
   return unavailableCheckCount(report);
 }
 
+// RUN 5 / Step 7: the operator needs the NAMES, not just a count. The check ids come
+// from findings.checks (the real per-check state), rendered as readable labels.
+export const CHECK_LABELS = {
+  resolution: "Resolution",
+  aspect_ratio: "Aspect ratio",
+  duration_limit: "Platform duration limit",
+  hard_clipping: "Hard clipping",
+  silence: "Silence",
+  stutter: "Stutter",
+  black_frames: "Black frames",
+  freeze_frames: "Freeze frames",
+  loudness_range: "Loudness range",
+  sustained_soft: "Sustained soft audio",
+  true_peak_headroom: "True peak headroom",
+  watermark: "Watermark",
+  text_cutoff: "Text cut off at the edge",
+  safe_zone: "Safe zone",
+  logo: "Logo",
+  cta: "Call to action",
+};
+
+export function unavailableCheckNames(report) {
+  const checks = report?.checks;
+  if (!checks || typeof checks !== "object") return [];
+  return Object.entries(checks)
+    .filter(([, state]) => String(state || "").toLowerCase() === "unavailable")
+    .map(([id]) => CHECK_LABELS[id] || id);
+}
+
 export function isDegradedReport(report) {
   return degradedStageCount(report) > 0;
 }

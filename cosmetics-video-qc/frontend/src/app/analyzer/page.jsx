@@ -18,7 +18,7 @@ import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay
 import { mapHistoryRows } from "@/lib/historyList";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -579,6 +579,8 @@ export default function AnalyzerPage() {
   // Step 5: count real unavailable checks (from findings.checks), not stages.
   const degradedCount = degradedStageCount(reportData);
   const reportIsDegraded = degradedCount > 0;
+  // Step 7: name the checks that did not run, not just their count.
+  const unavailableNames = unavailableCheckNames(reportData);
   // Step 5: a stage that did not run must say so, never show "0 events".
   const eventsStatus = String(reportData?.videoEventsStatus || "").toLowerCase();
   const eventsNotAnalysed = eventsStatus === "skipped"
@@ -1232,7 +1234,11 @@ export default function AnalyzerPage() {
             >
               <AlertTriangle size={18} style={{ flexShrink: 0 }} />
               <div>
-                {degradedCount === 1 ? "1 check did not run." : `${degradedCount} checks did not run.`} Results below are partial.
+                {degradedCount === 1 ? "1 check did not run" : `${degradedCount} checks did not run`}
+                {unavailableNames.length > 0 && (
+                  <span data-testid="unavailable-check-names"> ({unavailableNames.join(", ")})</span>
+                )}
+                . Results below are partial.
               </div>
             </div>
           )}
@@ -1509,7 +1515,11 @@ export default function AnalyzerPage() {
                                 : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
                             </span>
                             <span>
-                              {metric.rating ? (
+                              {/* Step 7: a metric with no value must not carry a
+                                  "measured" badge. Only a real rating gets a badge;
+                                  a measured value with no rating says "measured";
+                                  an unmeasured metric says nothing. */}
+                              {metric.value === null ? null : metric.rating ? (
                                 <span className={`badge ${QUALITY_RATING_BADGE[metric.rating] || "visual"}`} style={{ fontSize: "10px", padding: "2px 8px" }}>
                                   {metric.rating}
                                 </span>
