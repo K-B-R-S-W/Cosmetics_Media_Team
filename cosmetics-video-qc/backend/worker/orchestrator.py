@@ -1123,6 +1123,11 @@ class AnalysisOrchestrator:
         findings: list[dict[str, Any]] = []
         gemini_events: list[Any] = []
         parsed_events: dict[str, Any] = {"events": [], "detected_effects": []}
+        # RUN 5b / Step 4b: a failed events call must mark the stage unavailable with
+        # the REAL error. There is no fallback to another model by design, so the
+        # operator has to see why the stage produced nothing.
+        events_models = resolve_model("events")
+        events_failure: str | None = None
 
         if video is not None:
             try:
@@ -1141,12 +1146,23 @@ class AnalysisOrchestrator:
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                     })
             except Exception as e:
-                logger.warning("Whole-video camera/transition pass skipped or failed: %s", e)
+                # No automatic fallback to another model exists, so this is terminal
+                # for the stage: name the model, the error and the endpoint.
+                events_failure = (
+                    f"{type(e).__name__}: {e} "
+                    f"(provider=Gemini endpoint={GEMINI_ENDPOINT} model={events_models})"
+                )
+                logger.warning(
+                    "Whole-video camera/transition pass failed: %s", events_failure,
+                )
                 artifacts.setdefault("warnings", []).append({
                     "agent": "video_events",
                     "stage": "vision_events",
                     "warning_type": "video_events_failure",
-                    "message": "The dedicated camera/transition pass could not run; only OpenCV camera motion is reported.",
+                    "message": (
+                        f"The camera/transition pass could not run ({events_failure}); "
+                        "only OpenCV camera motion is reported."
+                    ),
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 })
 
@@ -1211,16 +1227,28 @@ class AnalysisOrchestrator:
             # Step 5: a degraded event pass is not "ok". Without the whole-video
             # upload the timeline only carries OpenCV intervals, so the section must
             # be able to say it was not fully analysed.
-            "status": "degraded" if video is None else "ok",
+            # A failed events call means the stage could not measure, so it is
+            # `unavailable`; passing it off as `ok` would hide a real failure.
+            "status": (
+                "unavailable" if events_failure
+                else "degraded" if video is None
+                else "ok"
+            ),
+            "model": events_models,
+            "provider": "gemini",
+            "endpoint": GEMINI_ENDPOINT,
+            "error": events_failure,
             "findings": findings,
             "events": parsed_events.get("events", []),
             "detected_effects": parsed_events.get("detected_effects", []),
             "video_events": video_events,
-            "video_events_degraded": video is None,
+            "video_events_degraded": video is None or bool(events_failure),
             "skip_reason": (
-                "camera and transition events were read from keyframes only; "
-                "the whole-video pass did not run"
-            ) if video is None else None,
+                events_failure if events_failure
+                else "camera and transition events were read from keyframes only; "
+                     "the whole-video pass did not run"
+                if video is None else None
+            ),
         }
 
     def _run_qc_checks(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
