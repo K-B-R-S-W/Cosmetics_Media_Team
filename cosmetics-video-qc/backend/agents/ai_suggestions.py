@@ -14,6 +14,7 @@ from typing import Any
 
 AI_SUGGESTION_LABEL = "AI suggestion (not measured)"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
+MAX_SUGGESTIONS_PER_REVIEWER = 5
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
 DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30
 
@@ -127,7 +128,7 @@ def build_ai_suggestions(
     out: list[dict[str, Any]] = []
     if not isinstance(findings, list):
         return out
-    for index, finding in enumerate(findings):
+    for finding in findings:
         if not isinstance(finding, dict):
             continue
         if str(finding.get("source") or "") == "measured_loudness":
@@ -142,9 +143,11 @@ def build_ai_suggestions(
         description = _text(finding.get("description")) or ""
         if never_raise_reason(" ".join((title, description, evidence))):
             continue
+        if len(out) >= MAX_SUGGESTIONS_PER_REVIEWER:
+            continue
         end = _timestamp(finding.get("timestamp_end_sec"))
         out.append({
-            "id": f"ai-{agent}-{index + 1}",
+            "id": f"ai-{agent}-{len(out) + 1}",
             "source": "ai_finder",
             "agent": agent,
             "model": str(model) if model else None,

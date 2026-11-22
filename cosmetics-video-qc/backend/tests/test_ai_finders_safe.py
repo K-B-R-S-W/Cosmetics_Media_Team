@@ -13,6 +13,7 @@ import pytest
 
 from agents.ai_suggestions import (
     AI_SUGGESTION_LABEL,
+    MAX_SUGGESTIONS_PER_REVIEWER,
     ai_finders_max_cost_usd,
     build_ai_suggestions,
 )
@@ -217,6 +218,95 @@ def test_an_allowed_suggestion_still_survives():
         "timestamp_end_sec": 4.0,
     }
     assert len(build_ai_suggestions([finding], agent="visual")) == 1
+
+
+def _valid_finding(index: int) -> dict:
+    return {
+        "title": f"Shadow {index}",
+        "description": f"The face is dark at {index}.0s.",
+        "evidence": f"The face is dark at {index}.0s.",
+        "timestamp_start_sec": float(index),
+        "timestamp_end_sec": float(index) + 1.0,
+    }
+
+
+def _filtered_finding(index: int) -> dict:
+    return {
+        "title": f"Camera pan {index}",
+        "description": f"A camera pan happens at {index}.0s.",
+        "evidence": f"A camera pan happens at {index}.0s.",
+        "timestamp_start_sec": float(index),
+    }
+
+
+def test_at_most_five_valid_suggestions_are_kept_in_model_order():
+    suggestions = build_ai_suggestions(
+        [_valid_finding(index) for index in range(1, 9)], agent="visual",
+    )
+
+    assert len(suggestions) == MAX_SUGGESTIONS_PER_REVIEWER == 5
+    assert [row["title"] for row in suggestions] == [f"Shadow {n}" for n in range(1, 6)]
+    assert [row["id"] for row in suggestions] == [f"ai-visual-{n}" for n in range(1, 6)]
+
+
+def test_ids_are_sequential_after_filtering_with_no_gaps():
+    findings = [
+        _filtered_finding(1),
+        _valid_finding(2),
+        _filtered_finding(3),
+        _valid_finding(4),
+        _filtered_finding(5),
+        _filtered_finding(6),
+        _valid_finding(7),
+        _filtered_finding(8),
+    ]
+
+    suggestions = build_ai_suggestions(findings, agent="visual")
+
+    assert [row["title"] for row in suggestions] == ["Shadow 2", "Shadow 4", "Shadow 7"]
+    assert [row["id"] for row in suggestions] == ["ai-visual-1", "ai-visual-2", "ai-visual-3"]
+
+
+def test_the_five_suggestion_cap_applies_independently_per_reviewer():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    eight = [_valid_finding(index) for index in range(1, 9)]
+
+    for agent in ("visual", "audio", "brand"):
+        orchestrator._record_ai_suggestions(artifacts, agent, eight)
+
+    items = artifacts["ai_suggestions"]["items"]
+    by_agent = {
+        agent: [row for row in items if row["agent"] == agent]
+        for agent in ("visual", "audio", "brand")
+    }
+    for agent, rows in by_agent.items():
+        assert len(rows) == 5, agent
+        assert [row["id"] for row in rows] == [f"ai-{agent}-{n}" for n in range(1, 6)]
+
+
+def test_truncation_never_touches_counts_verdict_or_forecast_lock():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    eight = [_valid_finding(index) for index in range(1, 9)]
+
+    off_artifacts = _artifacts("off")
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        off_report = orchestrator._run_qc_judge(_ctx(), off_artifacts)
+
+    on_artifacts = _artifacts("on")
+    with patch("worker.orchestrator.review_audio", return_value={"findings": eight}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": eight}), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        on_report = orchestrator._run_qc_judge(_ctx(), on_artifacts)
+
+    assert (on_report["verdict"], on_report["must_fix_count"], on_report["check_count"]) == (
+        off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
+    )
+    assert on_report["prediction_status"] == off_report["prediction_status"] == "UNLOCKED"
+    assert len(on_artifacts["ai_suggestions"]["items"]) == 10  # 5 audio + 5 brand
+
 
 
 def test_the_prompts_also_forbid_each_category():
