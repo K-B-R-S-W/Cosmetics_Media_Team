@@ -155,6 +155,32 @@ DEGRADING_WARNING_TYPES = {
     "visual_response_invalid_shape",
 }
 
+# RUN 6b: finder failure labels are decided by HTTP status and exception type
+# first. The message fallback only matches whole words, so "took 4290 ms" cannot
+# be mistaken for an HTTP 429 quota error.
+_AI_FINDER_QUOTA_PATTERN = re.compile(r"\b(?:quota|exhaust(?:ed|ion)?|402|429)\b")
+_AI_FINDER_TIMEOUT_PATTERN = re.compile(r"\b(?:stall(?:ed)?|timeout|timed\s+out)\b")
+_AI_FINDER_TIMEOUT_EXCEPTION_NAMES = frozenset({
+    "TimeoutError",
+    "TimeoutException",
+    "Timeout",
+    "ReadTimeout",
+    "ConnectTimeout",
+    "WriteTimeout",
+    "PoolTimeout",
+    "DeadlineExceeded",
+    "GeminiStallError",
+})
+
+
+def _is_ai_finder_timeout_exception(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    return any(
+        cls.__name__ in _AI_FINDER_TIMEOUT_EXCEPTION_NAMES
+        for cls in type(exc).__mro__
+    )
+
 
 def _record_agent_warnings(
     artifacts: dict[str, Any],
@@ -841,10 +867,17 @@ class AnalysisOrchestrator:
 
     @staticmethod
     def _ai_finder_failure_reason(exc: BaseException) -> str:
-        text = f"{type(exc).__name__}: {exc}".lower()
-        if any(marker in text for marker in ("quota", "exhaust", "402", "429")):
+        status = http_status(exc)
+        if status in (429, 402):
             return "quota"
-        if any(marker in text for marker in ("stall", "timeout", "timed out")):
+        if status in (408, 504):
+            return "timeout"
+        if _is_ai_finder_timeout_exception(exc):
+            return "timeout"
+        text = f"{type(exc).__name__}: {exc}".lower()
+        if _AI_FINDER_QUOTA_PATTERN.search(text):
+            return "quota"
+        if _AI_FINDER_TIMEOUT_PATTERN.search(text):
             return "timeout"
         return type(exc).__name__
 

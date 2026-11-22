@@ -509,6 +509,41 @@ def test_a_finder_failure_never_fails_the_report(exc, reason):
     assert note_section["sentence"] == note
 
 
+class _StatusError(RuntimeError):
+    def __init__(self, status: int):
+        self.status_code = status
+        super().__init__("boom")
+
+
+class _ReadTimeout(Exception):
+    pass
+
+
+def test_failure_reason_prefers_the_http_status():
+    reason = AnalysisOrchestrator._ai_finder_failure_reason
+
+    assert reason(_StatusError(429)) == "quota"
+    assert reason(_StatusError(402)) == "quota"
+    assert reason(_StatusError(504)) == "timeout"
+    assert reason(_StatusError(408)) == "timeout"
+
+
+def test_failure_reason_uses_timeout_types_before_messages():
+    reason = AnalysisOrchestrator._ai_finder_failure_reason
+
+    assert reason(TimeoutError("no status")) == "timeout"
+    assert reason(_ReadTimeout("library timeout class")) == "timeout"
+
+
+def test_failure_reason_fallback_matches_whole_words_only():
+    reason = AnalysisOrchestrator._ai_finder_failure_reason
+
+    assert reason(RuntimeError("took 4290 ms")) == "RuntimeError"
+    assert reason(RuntimeError("quota exceeded")) == "quota"
+    assert reason(RuntimeError("the call timed out")) == "timeout"
+    assert reason(ValueError("something else")) == "ValueError"
+
+
 def test_the_cost_cap_skips_the_remaining_finders_and_keeps_partial_results():
     cost_router = CostRouter(persist=False)
     cost_router.records.append(UsageRecord(
