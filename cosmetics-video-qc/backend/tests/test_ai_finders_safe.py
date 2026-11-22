@@ -6,6 +6,7 @@ paid provider.
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from agents.ai_suggestions import (
     MAX_SUGGESTIONS_PER_REVIEWER,
     ai_finders_max_cost_usd,
     build_ai_suggestions,
+    build_ai_suggestions_with_drops,
 )
 from agents.base import QuotaExhausted, call_gemini, resolve_model
 from export import export_pdf
@@ -306,6 +308,147 @@ def test_truncation_never_touches_counts_verdict_or_forecast_lock():
     )
     assert on_report["prediction_status"] == off_report["prediction_status"] == "UNLOCKED"
     assert len(on_artifacts["ai_suggestions"]["items"]) == 10  # 5 audio + 5 brand
+
+
+def _drop_mix() -> list[dict]:
+    filtered = [
+        {"title": "No timestamp", "description": "seen somewhere", "evidence": "seen somewhere"},
+        {"title": "No evidence", "description": "", "evidence": "", "timestamp_start_sec": 1.0},
+        {"title": "Price", "description": "Rs. 3,990", "evidence": "Rs. 3,990 at 1s",
+         "timestamp_start_sec": 1.0},
+        {"title": "CTA", "description": "Shop Now missing", "evidence": "Shop Now missing",
+         "timestamp_start_sec": 1.0},
+        {"title": "Overlay", "description": "The product bottle is covered by a text overlay",
+         "evidence": "The product bottle is covered by a text overlay", "timestamp_start_sec": 1.0},
+        {"title": "Best solution", "description": "best solution", "evidence": "best solution",
+         "timestamp_start_sec": 1.0},
+        {"title": "Transcript", "description": "The transcript says hello",
+         "evidence": "The transcript says hello", "timestamp_start_sec": 1.0},
+        {"title": "Camera", "description": "A camera pan happens",
+         "evidence": "A camera pan happens", "timestamp_start_sec": 1.0},
+    ]
+    return [_valid_finding(1), _valid_finding(2), *filtered, *(
+        _valid_finding(index) for index in range(3, 9)
+    )]
+
+
+def test_drop_counts_name_every_reason():
+    suggestions, dropped = build_ai_suggestions_with_drops(_drop_mix(), agent="visual")
+
+    assert len(suggestions) == 5
+    assert dropped == {
+        "no_timestamp": 1,
+        "no_evidence": 1,
+        "price": 1,
+        "cta": 1,
+        "product_covered_by_overlay": 1,
+        "best_solution_claim": 1,
+        "transcript_event": 1,
+        "camera_move": 1,
+        "over_limit": 3,
+    }
+
+
+def test_the_orchestrator_logs_and_stores_per_reviewer_drop_totals(caplog):
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    caplog.set_level(logging.INFO, logger="worker.orchestrator")
+
+    orchestrator._record_ai_suggestions(artifacts, "visual", _drop_mix())
+    orchestrator._record_ai_suggestions(
+        artifacts, "audio", [_valid_finding(1), {
+            "title": "Price", "description": "LKR 100", "evidence": "LKR 100",
+            "timestamp_start_sec": 1.0,
+        }],
+    )
+
+    assert artifacts["ai_suggestions"]["dropped"] == {
+        "visual": {
+            "no_timestamp": 1,
+            "no_evidence": 1,
+            "price": 1,
+            "cta": 1,
+            "product_covered_by_overlay": 1,
+            "best_solution_claim": 1,
+            "transcript_event": 1,
+            "camera_move": 1,
+            "over_limit": 3,
+        },
+        "audio": {"price": 1},
+    }
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        message.startswith("AI finder visual: kept 5, dropped")
+        and "camera_move" in message and "no_evidence" in message
+        for message in messages
+    )
+    assert any(message.startswith("AI finder audio: kept 1, dropped") for message in messages)
+
+
+def test_the_dropped_audit_key_never_changes_measured_results():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+
+    off_artifacts = _artifacts("off")
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        off_report = orchestrator._run_qc_judge(_ctx(), off_artifacts)
+    off_artifacts["findings"] = off_report
+    off_sections = export_pdf.build_pdf_sections(
+        {"status": "completed", "artifacts": off_artifacts}, status="completed",
+    )
+    off_result = next(section for section in off_sections if section["kind"] == "result")
+
+    on_artifacts = _artifacts("on")
+    with patch("worker.orchestrator.review_audio", return_value={"findings": _drop_mix()}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": _drop_mix()}), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        on_report = orchestrator._run_qc_judge(_ctx(), on_artifacts)
+    on_artifacts["findings"] = on_report
+    on_sections = export_pdf.build_pdf_sections(
+        {"status": "completed", "artifacts": on_artifacts}, status="completed",
+    )
+    on_result = next(section for section in on_sections if section["kind"] == "result")
+
+    assert (on_report["verdict"], on_report["must_fix_count"], on_report["check_count"],
+            on_report["prediction_status"]) == (
+        off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
+        off_report["prediction_status"],
+    )
+    assert on_result["label"] == off_result["label"]
+    assert "dropped" in on_artifacts["ai_suggestions"]
+
+
+def test_the_dropped_key_leaves_the_parity_case_verdict_alone():
+    case = _stored_case("suggestions_present")
+    artifacts = case["report"]["full_report_json"]["artifacts"]
+    baseline = export_pdf.build_pdf_sections(
+        case["report"]["full_report_json"], status=case["report"]["status"],
+    )
+    baseline_result = next(section for section in baseline if section["kind"] == "result")
+
+    artifacts["ai_suggestions"]["dropped"] = {"visual": {"camera_move": 2}}
+    sections = export_pdf.build_pdf_sections(
+        case["report"]["full_report_json"], status=case["report"]["status"],
+    )
+    result = next(section for section in sections if section["kind"] == "result")
+    ai = next(section for section in sections if section["kind"] == "ai_suggestions")
+
+    assert result["label"] == baseline_result["label"] == "Checks suggested"
+    assert len(ai["items"]) == 1
+
+
+def test_toggle_off_has_no_suggestions_or_dropped_key():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("off")
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        orchestrator._run_qc_judge(_ctx(), artifacts)
+
+    assert "ai_suggestions" not in artifacts
+    assert "dropped" not in artifacts
+
 
 
 

@@ -118,16 +118,21 @@ def evidence_text(finding: dict[str, Any]) -> str | None:
     return None
 
 
-def build_ai_suggestions(
+def build_ai_suggestions_with_drops(
     findings: Any,
     *,
     agent: str,
     model: str | None = None,
-) -> list[dict[str, Any]]:
-    """Normalise one finder's findings into suggestions, dropping ungrounded ones."""
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Normalise one finder's findings into suggestions plus per-reason drop counts."""
     out: list[dict[str, Any]] = []
+    dropped: dict[str, int] = {}
+
+    def drop(reason: str) -> None:
+        dropped[reason] = dropped.get(reason, 0) + 1
+
     if not isinstance(findings, list):
-        return out
+        return out, dropped
     for finding in findings:
         if not isinstance(finding, dict):
             continue
@@ -135,15 +140,20 @@ def build_ai_suggestions(
             continue
         start = _timestamp(finding.get("timestamp_start_sec"))
         if start is None:
+            drop("no_timestamp")
             continue
         evidence = evidence_text(finding)
         if not evidence:
+            drop("no_evidence")
             continue
         title = str(finding.get("title") or "AI suggestion").strip() or "AI suggestion"
         description = _text(finding.get("description")) or ""
-        if never_raise_reason(" ".join((title, description, evidence))):
+        forbidden = never_raise_reason(" ".join((title, description, evidence)))
+        if forbidden:
+            drop(forbidden)
             continue
         if len(out) >= MAX_SUGGESTIONS_PER_REVIEWER:
+            drop("over_limit")
             continue
         end = _timestamp(finding.get("timestamp_end_sec"))
         out.append({
@@ -158,4 +168,15 @@ def build_ai_suggestions(
             "timestamp_start_sec": start,
             "timestamp_end_sec": end,
         })
-    return out
+    return out, dropped
+
+
+def build_ai_suggestions(
+    findings: Any,
+    *,
+    agent: str,
+    model: str | None = None,
+) -> list[dict[str, Any]]:
+    """The suggestion list, kept for callers that do not need the drop audit."""
+    return build_ai_suggestions_with_drops(findings, agent=agent, model=model)[0]
+
