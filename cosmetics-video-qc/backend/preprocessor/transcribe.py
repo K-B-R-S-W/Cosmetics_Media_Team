@@ -35,7 +35,6 @@ from google.genai import types
 
 from agents.base import GeminiExhaustedError, _looks_like_rate_limit, resolve_model
 from config.api_keys import GEMINI_KEY
-from config.llm_provider import is_openai_compat
 from worker.subprocess_flags import no_window_creationflags
 
 COSMETICS_PROMPT_HINT = (
@@ -169,33 +168,6 @@ def _parse_transcript_payload(text: str, duration: float | None, model_name: str
     }
 
 
-def _transcribe_openai_compat(audio_path: str, prompt: str, duration: float | None, model_name: str) -> dict:
-    """Temporary provider branch. Audio support is decided by the call, not assumed."""
-    from agents.openai_compat import ProviderCapabilityError, ProviderHTTPError, chat_completion
-
-    last_error: Exception | None = None
-    for _ in range(3):
-        try:
-            text = chat_completion(prompt, audio_path=audio_path)
-            return _parse_transcript_payload(text, duration, model_name)
-        except ProviderCapabilityError as exc:
-            raise TranscriptionUnavailable(AUDIO_UNSUPPORTED_MESSAGE) from exc
-        except ProviderHTTPError as exc:
-            if exc.status_code in (401, 402, 403, 429):
-                raise GeminiExhaustedError(
-                    f"Transcription failed for {model_name} (quota/auth HTTP {exc.status_code})."
-                ) from exc
-            last_error = exc
-            time.sleep(1)
-        except Exception as exc:
-            last_error = exc
-            time.sleep(1)
-    raise GeminiExhaustedError(
-        f"Transcription failed for {model_name} (repeated provider errors). "
-        f"Last error type: {type(last_error).__name__}"
-    )
-
-
 def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
     """Transcribe with Gemini. Raises GeminiExhaustedError when the key is out of quota."""
     if not Path(audio_path).exists():
@@ -206,9 +178,6 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
     prompt = PROMPT_TEMPLATE.format(hint=COSMETICS_PROMPT_HINT)
     if language_hint:
         prompt += f"\nThe audio is mostly {language_hint}."
-
-    if is_openai_compat():
-        return _transcribe_openai_compat(audio_path, prompt, duration, model_name)
 
     last_error = None
     attempts = 3  # one key (GEMINI_API_KEY_VIDEO): three tries total
@@ -248,7 +217,8 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
                     pass
 
     raise GeminiExhaustedError(
-        f"Transcription failed for {GEMINI_KEY.variable} (out of quota or repeated errors). "
+        f"Transcription failed for {GEMINI_KEY.variable} "
+        f"(provider=Gemini endpoint=generativelanguage.googleapis.com model={model_name}). "
         f"Last error: {last_error}"
     )
 

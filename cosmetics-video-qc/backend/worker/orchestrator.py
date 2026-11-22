@@ -36,7 +36,6 @@ from agents.prediction import generate_prediction_narrative
 from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
 from config.qc_switch import ai_findings_state
-from config.llm_provider import is_openai_compat
 from intelligence.presenter import PresenterRegistry
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from worker.subprocess_flags import no_window_creationflags
@@ -871,18 +870,6 @@ class AnalysisOrchestrator:
         The upload happens before the first vision stage so every Gemini review
         (classification, events, visual, brand, narrative) sees the whole video.
         """
-        if is_openai_compat():
-            # Temporary test provider: never touch the Files API. The existing
-            # keyframe fallback then runs for every stage.
-            ctx.video_ref = None
-            artifacts.setdefault("warnings", []).append({
-                "agent": "vision",
-                "stage": "video_upload",
-                "warning_type": "test_provider_keyframes_only",
-                "message": "Test provider active: whole-video analysis skipped, keyframe fallback used.",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
-            return
         upload_started = time.perf_counter()
         try:
             ctx.video_ref = upload_video(ctx.video_path)
