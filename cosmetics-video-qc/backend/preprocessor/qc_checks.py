@@ -662,9 +662,14 @@ def check_hard_clipping(context: _Context) -> list[QCIssue]:
 
 
 def check_true_peak_headroom(context: _Context) -> list[QCIssue]:
-    """True peak above +1.0 dBTP (EBU R128, separate from hard clipping)."""
+    """True peak above the ceiling (default -1.0 dBTP, the standard delivery limit).
+
+    Measured dBTP values are negative (a sample near full scale is about -0.1), so a
+    POSITIVE ceiling can never be exceeded and the check would silently never fire.
+    RUN 4 / Step 7 fixed the config from +1.0 to -1.0 for that reason.
+    """
     entry = context.entry("true_peak_headroom")
-    ceiling = _number(_thresholds(entry), "max_dbtp", 1.0)
+    ceiling = _number(_thresholds(entry), "max_dbtp", -1.0)
     peak = _to_float(context.audio_loudness().get("true_peak_dbtp"))
     if peak is None:
         raise CheckUnavailable("the true peak was not measured")

@@ -61,7 +61,7 @@ def test_every_listed_check_has_the_documented_defaults():
     # P5 ISSUES fix: the true peak is measured (and shown in the Analyzer details)
     # but it is not an issue, so the check is disabled and keeps its threshold.
     assert checks["true_peak_headroom"]["enabled"] is False
-    assert checks["true_peak_headroom"]["thresholds"]["max_dbtp"] == 1.0
+    assert checks["true_peak_headroom"]["thresholds"]["max_dbtp"] == -1.0  # RUN 4 Step 7
     assert checks["true_peak_headroom"]["comment"].strip()
     # The loudness range and the resolution cut stay exactly as they were.
     assert checks["loudness_range"]["thresholds"] == {"min_lufs": -17.0, "max_lufs": -11.0}
