@@ -144,4 +144,7 @@ def test_the_events_status_is_degraded_without_a_whole_video_pass():
     source = (Path(__file__).resolve().parents[1] / "worker" / "orchestrator.py").read_text(
         encoding="utf-8"
     )
-    assert '"status": "degraded" if video is None else "ok"' in source
+    # RUN 5b: the status also accounts for a failed events call, so the stage can be
+    # unavailable rather than a silent ok.
+    assert '"unavailable" if events_failure' in source
+    assert '"degraded" if video is None' in source

@@ -201,11 +201,12 @@ def test_usage_sink_receives_real_token_counts():
         client.models.generate_content.return_value = mock_resp
         mock_client_cls.return_value = client
 
-        set_usage_sink(lambda model, i, o: received.append((model, i, o)))
+        # RUN 5 / Step 3: the sink also receives the stage.
+        set_usage_sink(lambda model, i, o, stage: received.append((model, i, o, stage)))
         try:
             call_gemini("prompt", model_name="gemini-3.1-pro-preview")
         finally:
             set_usage_sink(None)
 
-    assert received == [("gemini-3.1-pro-preview", 1200, 340)]
+    assert received == [("gemini-3.1-pro-preview", 1200, 340, None)]
 
