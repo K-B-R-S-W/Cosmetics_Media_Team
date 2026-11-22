@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from agents.ai_suggestions import build_ai_suggestions
 from agents.audio import review_audio
 from agents.base import (
     call_gemini_embedding,
@@ -760,6 +761,44 @@ class AnalysisOrchestrator:
 
         return record
 
+    def _ai_suggestions_bucket(self, artifacts: dict[str, Any]) -> dict[str, Any]:
+        """The report's AI-suggestion section. Never part of the measured issues."""
+        bucket = artifacts.get("ai_suggestions")
+        if not isinstance(bucket, dict):
+            bucket = {"items": [], "status": "ok", "reasons": [], "note": None}
+            artifacts["ai_suggestions"] = bucket
+        if not isinstance(bucket.get("items"), list):
+            bucket["items"] = []
+        if not isinstance(bucket.get("reasons"), list):
+            bucket["reasons"] = []
+        return bucket
+
+    def _record_ai_suggestions(
+        self, artifacts: dict[str, Any], agent: str, findings: Any,
+    ) -> None:
+        if not _ai_findings_enabled(artifacts):
+            return
+        bucket = self._ai_suggestions_bucket(artifacts)
+        model = resolve_model("vision" if agent in ("visual", "brand") else None)
+        bucket["items"].extend(
+            build_ai_suggestions(findings, agent=agent, model=model)
+        )
+
+    def _finalize_ai_suggestions(self, artifacts: dict[str, Any]) -> None:
+        bucket = artifacts.get("ai_suggestions")
+        if not isinstance(bucket, dict):
+            return
+        items = bucket.get("items") if isinstance(bucket.get("items"), list) else []
+        reasons = bucket.get("reasons") if isinstance(bucket.get("reasons"), list) else []
+        if not reasons:
+            status, note = "ok", None
+        elif items:
+            status, note = "partial", "AI review did not run in full (" + "; ".join(reasons) + ")"
+        else:
+            status, note = "did_not_run", "AI review did not run (" + "; ".join(reasons) + ")"
+        bucket["status"] = status
+        bucket["note"] = note
+
     def _process_job_inner(
         self,
         ctx: JobContext,
@@ -1257,7 +1296,7 @@ class AnalysisOrchestrator:
                     video=video,
                     known_events=video_events,
                 )
-                findings = res.get("findings", [])
+                self._record_ai_suggestions(artifacts, "visual", res.get("findings", []))
                 for warning in res.get("warnings", []) or []:
                     artifacts.setdefault("warnings", []).append({
                         "agent": "visual",
@@ -1393,6 +1432,7 @@ class AnalysisOrchestrator:
                     artifacts, "audio", "qc_judge", audio_res.get("warnings"),
                     "The audio review response had an unusable shape; no audio findings were used.",
                 )
+                self._record_ai_suggestions(artifacts, "audio", audio_res.get("findings", []))
                 for finding in audio_res.get("findings", []):
                     finding.setdefault("category", "audio")
                     raw_findings.append(finding)
@@ -1439,6 +1479,7 @@ class AnalysisOrchestrator:
                     artifacts, "brand", "qc_judge", brand_res.get("warnings"),
                     "The brand review response had an unusable shape; no brand findings were used.",
                 )
+                self._record_ai_suggestions(artifacts, "brand", brand_res.get("findings", []))
                 for finding in brand_res.get("findings", []):
                     finding["category"] = "brand"
                     raw_findings.append(finding)
@@ -2077,6 +2118,7 @@ class AnalysisOrchestrator:
         }
 
     def _run_final_report(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        self._finalize_ai_suggestions(artifacts)
         qc = artifacts.get("findings", {})
         pred = artifacts.get("prediction")
         verdict = qc.get("verdict", "READY")
@@ -2087,7 +2129,7 @@ class AnalysisOrchestrator:
         issues = approved_issues(artifacts)
         counts = count_by_severity(issues)
 
-        return {
+        report = {
             "job_id": ctx.job_id,
             "video_id": ctx.video_id,
             "verdict": verdict,
@@ -2105,3 +2147,6 @@ class AnalysisOrchestrator:
             "failed_stages": artifacts.get("failed_stages", []),
             "summary": f"Analysis complete. Verdict: {verdict}. Prediction: {status}."
         }
+        if isinstance(artifacts.get("ai_suggestions"), dict):
+            report["ai_suggestions"] = artifacts["ai_suggestions"]
+        return report

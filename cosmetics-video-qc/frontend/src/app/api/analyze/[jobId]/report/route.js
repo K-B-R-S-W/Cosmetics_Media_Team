@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
-import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality } from "@/lib/reportMapping";
+import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
 
@@ -268,6 +268,9 @@ export async function GET(request, { params }) {
       qcAiFindings: artifacts.qc_ai_findings === "on" || artifacts.qc_ai_findings === "off"
         ? artifacts.qc_ai_findings
         : null,
+      // AI suggestions are AI-written and NOT measured: kept out of findings,
+      // counts, verdict and the prediction lock.
+      aiSuggestions: mapAiSuggestions(artifacts.ai_suggestions),
       warnings: extractReportWarnings(fullJson),
       summary:
         primaryReport?.executive_summary ||
