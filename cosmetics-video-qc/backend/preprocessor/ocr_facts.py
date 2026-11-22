@@ -56,6 +56,10 @@ OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
 THINKING_LEVELS = ("MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
 MAX_KEPT_FRAMES = 40
+# RUN 5b: OCR reads at most 24 kept frames. On-screen text in short-form video is
+# front-loaded, so 24 covers the useful part while cutting the work (and the spend)
+# by 40% against the 40-frame default. Env-overridable.
+OCR_MAX_FRAMES = int(os.getenv("OCR_MAX_FRAMES", "24"))
 MAX_WIDTH_PX = 1080
 THUMB_PX = 64
 # Mean absolute gray difference (0-255) above which a still is a new picture.
@@ -171,7 +175,7 @@ def resolve_thinking_level(value: str | None = None) -> str | None:
     return text
 
 
-def ocr_settings(max_frames: int = MAX_KEPT_FRAMES) -> dict[str, Any]:
+def ocr_settings(max_frames: int = OCR_MAX_FRAMES) -> dict[str, Any]:
     """Everything that changes what the sensor reads (used by the eval fingerprint)."""
     return {
         "stills_per_second": STILLS_PER_SECOND,
@@ -434,7 +438,7 @@ def extract_ocr_facts(
     *,
     model: str | None = None,
     prompt: str | None = None,
-    max_frames: int = MAX_KEPT_FRAMES,
+    max_frames: int = OCR_MAX_FRAMES,
     work_dir: Path | None = None,
     thinking_level: str | None = None,
 ) -> dict[str, Any]:
@@ -480,49 +484,74 @@ def extract_ocr_facts(
                                max_frames=max_frames)
         texts: list[dict[str, Any]] = []
         watermarks: list[dict[str, Any]] = []
-        # RUN 4 / Step 4: an overall wall-clock budget on top of the per-request
-        # timeout, so a run of slow frames cannot consume the whole job. When it
-        # trips, the sensor reports unavailable with the frame that was in flight.
+        # RUN 5b: partial results are KEPT. The old loop let one OcrBudgetExceeded
+        # from a later frame discard every frame already parsed (job 61f3372a paid
+        # for 24 successful reads and reported frames=0). Now a finished frame is
+        # merged immediately, and exhausting the budget ends the loop as `degraded`
+        # with the count actually read.
         budget_started = time.perf_counter()
-        in_flight: dict[str, Any] = {"index": None, "timestamp_sec": None}
+        frames_read: list[int] = []
+        budget_hit = False
+        last_error: Exception | None = None
 
-        def _note_call(index: int, timestamp_sec: Any) -> None:
-            in_flight["index"] = index
-            in_flight["timestamp_sec"] = timestamp_sec
-
-        def _read_with_budget(frame: dict[str, Any], index: int) -> dict[str, Any]:
-            remaining = OCR_TOTAL_BUDGET_SEC - (time.perf_counter() - budget_started)
-            if remaining <= 0:
-                raise OcrBudgetExceeded(
-                    f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out before frame {index} "
-                    f"at {frame.get('timestamp_sec')} s"
-                )
-            return _read_frame(
-                frame, index, prompt_text, model_name, width, height, usage, level,
-                timing, on_call=_note_call,
-            )
-
-        # Bounded pool: 5 frames in flight. call_gemini keeps the SDK call itself
-        # sequential (spec 02), so the pool bounds work in flight, not the network.
+        # Bounded pool: 5 requests in flight, but call_gemini serialises the SDK call
+        # itself (spec 02), so this bounds submitted work, not the network.
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = [
-                pool.submit(_read_with_budget, frame, index)
+                pool.submit(_read_frame, frame, index, prompt_text, model_name,
+                            width, height, usage, level, timing)
                 for index, frame in enumerate(frames)
             ]
-            for future in futures:
-                facts = future.result()  # OcrInvalidShape / Gemini errors propagate
+            for index, future in enumerate(futures):
+                if time.perf_counter() - budget_started >= OCR_TOTAL_BUDGET_SEC:
+                    budget_hit = True
+                    last_error = OcrBudgetExceeded(
+                        f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out after "
+                        f"{len(frames_read)} of {len(frames)} frames"
+                    )
+                    break
+                try:
+                    facts = future.result()
+                except OcrUnavailable as exc:
+                    # A timeout or a spent budget stops the run but keeps what is done.
+                    budget_hit = True
+                    last_error = exc
+                    break
+                except OcrInvalidShape:
+                    # A malformed answer is a hard failure for the sensor, as before.
+                    raise
                 texts.extend(facts["texts"])
                 watermarks.extend(facts["watermarks"])
+                frames_read.append(index)
+
+        read_count = len(frames_read)
+        total_count = len(frames)
+        if read_count == 0:
+            # Nothing usable: stay unavailable, but name the reason precisely.
+            if last_error is not None:
+                raise last_error
+            raise OcrUnavailable("no frame could be read")
         result.update({
-            "status": "measured",
+            # Partial coverage is `degraded`, never a silent `measured`.
+            "status": "measured" if not budget_hit and read_count == total_count else "degraded",
+            "frames_read": read_count,
+            "frames_planned": total_count,
+            "partial": budget_hit or read_count < total_count,
             "frames": [
-                {"index": index, "timestamp_sec": frame["timestamp_sec"],
-                 "span_sec": frame["span_sec"]}
-                for index, frame in enumerate(frames)
+                {"index": index, "timestamp_sec": frames[index]["timestamp_sec"],
+                 "span_sec": frames[index]["span_sec"]}
+                for index in frames_read
             ],
             "texts": texts,
             "watermarks": watermarks,
         })
+        if result["partial"]:
+            result["warnings"].append(_warning(
+                FAILURE_WARNING,
+                f"The on-screen text sensor read {read_count} of {total_count} frames "
+                f"before it stopped ({type(last_error).__name__ if last_error else 'budget'}); "
+                "the text checks use only the frames that were read.",
+            ))
         logger.info(
             "On-screen text: model=%s frames=%d texts=%d watermarks=%d tokens=%d/%d",
             model_name, len(frames), len(texts), len(watermarks),
