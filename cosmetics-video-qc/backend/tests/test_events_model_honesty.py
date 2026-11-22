@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import inspect
 
-import pytest
-
 import agents.base as base
 from agents.base import resolve_model
 from worker import orchestrator as orch

@@ -422,14 +422,20 @@ def _read_frame(
 # --------------------------------------------------------------------------- #
 # the entry point and the background task
 # --------------------------------------------------------------------------- #
-def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
-    """Cost from the project's own rate table; None means the price is unknown."""
+def estimate_cost(
+    model: str, input_tokens: int, output_tokens: int, at: Any = None,
+) -> float | None:
+    """Cost from the project's own rate table; None means the price is unknown.
+
+    Delegates to ``worker.cost_router`` (the single pricing source, RUN 5c 1a), and
+    passes the usage timestamp so a promo cliff is applied to the OCR spend too.
+    """
     from worker.cost_router import CostRouter, has_price
 
     if not has_price(model):
         return None
     return CostRouter(persist=False).calculate_cost(
-        "gemini", model, input_tokens=input_tokens, output_tokens=output_tokens,
+        "gemini", model, input_tokens=input_tokens, output_tokens=output_tokens, at=at,
     )
 
 
