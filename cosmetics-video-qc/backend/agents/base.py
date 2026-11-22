@@ -132,7 +132,7 @@ def _retry_backoff(attempt: int) -> float:
     """2 s after the first failure, 6 s after the second, then no more waiting."""
     return RETRY_BACKOFF_SEC[attempt] if attempt < len(RETRY_BACKOFF_SEC) else 0.0
 
-_usage_sink: Callable[[str, int, int], None] | None = None
+_usage_sink: Callable[[str, int, int, str | None], None] | None = None
 # P3.3 B2 (A8): the orchestrator registers a sink that receives the prompt text
 # actually sent, so the saved report can carry a prompt version per stage.
 _prompt_sink: Callable[[str], None] | None = None
@@ -199,7 +199,7 @@ _VIDEO_MIME_BY_SUFFIX = {
 }
 
 
-def set_usage_sink(sink: Callable[[str, int, int], None] | None) -> None:
+def set_usage_sink(sink: Callable[[str, int, int, str | None], None] | None) -> None:
     """Register a callback(model, input_tokens, output_tokens) fed from usage_metadata."""
     global _usage_sink
     _usage_sink = sink
@@ -332,10 +332,23 @@ def _as_video_part(video) -> types.Part:
     raise TypeError("video must be a types.Part or an uploaded file reference")
 
 
+def _stage_name(stage: str | None) -> str | None:
+    """The stage label recorded in the ledger; None stays None (no invention)."""
+    return str(stage) if stage else None
+
+
 def _record_usage(
     model: str, response, fallback_text: str | None = None,
+    usage_out: dict | None = None,
+    stage: str | None = None,
 ) -> tuple[int, int, int, int]:
-    """Feed the usage sink and return (input, output, thoughts, total) tokens."""
+    """Feed the usage sink and return (input, output, thoughts, total) tokens.
+
+    RUN 5 / Step 3: the stage is passed through, so the ledger row records WHICH
+    stage spent the tokens. Before this every row had ``stage = NULL`` and the run
+    audit had to guess, which is how ``gemini-4-argon`` was attributed to the wrong
+    stage.
+    """
     usage = getattr(response, "usage_metadata", None)
     input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
     output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
@@ -358,7 +371,7 @@ def _record_usage(
     if _usage_sink is not None:
         try:
             # The ledger prices output and thinking at the output rate.
-            _usage_sink(model, input_tokens, output_tokens + thoughts_tokens)
+            _usage_sink(model, input_tokens, output_tokens + thoughts_tokens, stage)
         except Exception:
             pass
     return input_tokens, output_tokens, thoughts_tokens, total_tokens
@@ -518,7 +531,7 @@ def call_gemini(
                     timing_out["api_sec"] = round(
                         timing_out["api_sec"] + time.perf_counter() - api_started, 3,
                     )
-                tokens = _record_usage(model_name, response)
+                tokens = _record_usage(model_name, response, stage=_stage_name(stage))
                 if usage_out is not None:
                     usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + tokens[0]
                     usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + tokens[1]

@@ -55,7 +55,7 @@ from preprocessor.issue_gate import (
     registered_checks,
 )
 from preprocessor.ocr_facts import FAILURE_WARNING as OCR_FAILURE_WARNING
-from agents.base import GEMINI_ENDPOINT
+from agents.base import GEMINI_ENDPOINT, resolve_model
 from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import (
@@ -250,15 +250,24 @@ class _StageAudit:
         model: str | None,
         provider: str | None = None,
         endpoint: str | None = None,
+        stage: str | None = None,
     ) -> None:
-        """Fed by the usage recorder, so the ledger stays the only ledger."""
-        stage = self._stage()
-        if stage and model:
-            self.models.setdefault(stage, str(model))
-        if stage and provider:
-            self.providers.setdefault(stage, str(provider))
-        if stage and endpoint:
-            self.endpoints.setdefault(stage, str(endpoint))
+        """Fed by the usage recorder, so the ledger stays the only ledger.
+
+        RUN 5 / Step 3: ``stage`` comes from the call site when the sink can supply
+        it (a background sensor calls from its own thread, so the thread-local stage
+        is right). The LAST model seen for a stage wins, because that is the model
+        the final request actually used; ``setdefault`` used to freeze whichever
+        call landed first, which is how a ``gemini-4-argon`` events call was reported
+        as ``gemini-3.1-pro-preview``.
+        """
+        target = str(stage) if stage else self._stage()
+        if target and model:
+            self.models[target] = str(model)
+        if target and provider:
+            self.providers[target] = str(provider)
+        if target and endpoint:
+            self.endpoints[target] = str(endpoint)
 
     def skip(self, stage: str, reason: str) -> None:
         """Record that a stage was deliberately not run (RUN 4 / Step 5).
@@ -342,6 +351,17 @@ def _cta_polarity(text: str) -> str:
     if any(marker in lowered for marker in CTA_MISSING_MARKERS):
         return "missing"
     return "present"
+
+
+def _sri_lanka_now_label() -> str:
+    """The current instant in Sri Lanka time, e.g. "2026-11-22 12:15 (Sri Lanka)". """
+    try:
+        from datetime import timedelta
+
+        sri_lanka = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        return sri_lanka.strftime("%Y-%m-%d %H:%M (Sri Lanka)")
+    except Exception:
+        return "now (Sri Lanka)"
 
 
 def _finding_text(finding: dict[str, Any]) -> str:
@@ -630,6 +650,11 @@ class _OcrStageTask(OcrFactsTask):
     def _run(self) -> None:
         # Attribute this thread's Gemini usage and prompt to the "ocr" stage.
         self._audit.bind_thread("ocr")
+        # RUN 5 / Step 3: record the model BEFORE any call, so a failure still names
+        # the model that was sent. OCR must never read "unknown".
+        self._audit.note_model(
+            resolve_model("ocr"), provider="gemini", endpoint=GEMINI_ENDPOINT, stage="ocr",
+        )
         super()._run()
 
 
@@ -655,18 +680,23 @@ class AnalysisOrchestrator:
     def _usage_recorder(self, job_id: str, audit: "_StageAudit | None" = None):
         """Feed real token counts from usage_metadata into the cost ledger."""
 
-        def record(model: str, input_tokens: int, output_tokens: int) -> None:
+        def record(
+            model: str, input_tokens: int, output_tokens: int, stage: str | None = None,
+        ) -> None:
             if audit is not None:
-                # A8: the model per stage comes from this same ledger call. Step 5
-                # also records the provider and endpoint, so a run detail can never
-                # claim a model that was not the one called.
-                audit.note_model(model, provider="gemini", endpoint=GEMINI_ENDPOINT)
+                # RUN 5 / Step 3: the stage comes from the call site, so a row is
+                # attributed to the stage that spent the tokens (previously every
+                # row had stage=NULL and the audit had to guess).
+                audit.note_model(
+                    model, provider="gemini", endpoint=GEMINI_ENDPOINT, stage=stage,
+                )
             self.cost_router.log_usage(
                 job_id=job_id,
                 provider="gemini",
                 model=model,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
+                stage=stage,
             )
 
         return record
@@ -1668,6 +1698,14 @@ class AnalysisOrchestrator:
             if pct is not None:
                 timing_score = 0.9 + (float(pct) / 100.0) * 0.2
             timing_note = t_fit.get("note", "")
+            # RUN 5 / Step 7: say WHICH instant was evaluated. get_timing_fit
+            # defaults to "now", so a reader must know that (in Sri Lanka time)
+            # rather than assume a proposed slot.
+            evaluated = _sri_lanka_now_label()
+            if timing_note:
+                timing_note = f"{timing_note} (evaluates posting now, {evaluated})"
+            else:
+                timing_note = f"Evaluates posting now, {evaluated}: no measurable window yet."
         except Exception as e:
             logger.warning("Timing fit calculation failed: %s", e)
 
