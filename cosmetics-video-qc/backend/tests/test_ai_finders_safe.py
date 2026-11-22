@@ -23,6 +23,7 @@ from worker.orchestrator import (
     PIPELINE_TO_USAGE_STAGE,
     AnalysisOrchestrator,
     JobContext,
+    _StageAudit,
     _is_degrading_warning,
 )
 
@@ -316,6 +317,12 @@ def test_the_cost_cap_skips_the_remaining_finders_and_keeps_partial_results():
     assert "cost cap reached" in artifacts["ai_suggestions"]["note"]
     assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
 
+    sections = export_pdf.build_pdf_sections(
+        {"status": "completed", "artifacts": artifacts}, status="completed",
+    )
+    note = next(section for section in sections if section["kind"] == "note")
+    assert "cost cap reached" in note["sentence"]
+
 
 def test_the_default_finder_cap_is_thirty_cents(monkeypatch):
     monkeypatch.delenv("AI_FINDERS_MAX_COST_USD", raising=False)
@@ -374,5 +381,172 @@ def test_the_alias_map_names_each_finder_stage():
     assert PIPELINE_TO_USAGE_STAGE["visual_review"] == ("visual_review",)
     assert PIPELINE_TO_USAGE_STAGE["brand_review"] == ("brand_review",)
     assert PIPELINE_TO_USAGE_STAGE["audio_review"] == ("audio_review",)
+
+
+# --------------------------------------------------------------------------- #
+# Step 5: proof the toggle-off path is unchanged, and suggestions are inert
+# --------------------------------------------------------------------------- #
+def _stored_case(name: str) -> dict:
+    import json
+    from pathlib import Path
+
+    shared = Path(__file__).resolve().parents[2] / "shared" / "verdict_cases.json"
+    cases = json.loads(shared.read_text(encoding="utf-8"))
+    return next(case for case in cases if case["name"] == name)
+
+
+def test_toggle_off_replays_the_stored_eighteen_forty_eight_job_identically():
+    """Job 91a3b5be (18:48): same findings, verdict, counts and no finder spend."""
+    case = _stored_case("job_91a3b5be_replay")
+    full = case["report"]["full_report_json"]
+    artifacts = full["artifacts"]
+    stored_items = artifacts["findings"]["items"]
+
+    assert len(stored_items) == 4
+    assert sum(1 for item in stored_items if item["severity"] == "MUST_FIX") == 1
+    assert sum(1 for item in stored_items if item["severity"] == "RECOMMENDED") == 3
+
+    sections = export_pdf.build_pdf_sections(full, status=case["report"]["status"])
+    result = next(section for section in sections if section["kind"] == "result")
+    assert result["label"] == "Needs fixes"
+    assert (result["fix"], result["check"]) == (1, 3)
+    assert not any(section["kind"] == "ai_suggestions" for section in sections)
+
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    replay_artifacts = _artifacts("off")
+    replay_artifacts["issues"] = {"items": stored_items, "checks": artifacts["checks"]}
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        replay = orchestrator._run_qc_judge(_ctx(), replay_artifacts)
+
+    assert replay["verdict"] == artifacts["findings"]["verdict"]
+    assert replay["must_fix_count"] == 1
+    assert replay["check_count"] == 4
+    assert replay["items"] == stored_items
+    assert orchestrator.cost_router.records == []
+    assert "ai_suggestions" not in replay_artifacts
+
+
+def test_the_eighteen_forty_eight_run_details_models_are_unchanged():
+    """The stored 18:48 ledger rows keep their labels; finders add their own rows."""
+    audit = _StageAudit()
+    for stage, model in (
+        ("ocr", "gemini-3.1-pro-preview"),
+        ("vision", "gemini-3.1-pro-preview"),
+        ("transcribe", "gemini-3.1-pro-preview"),
+        ("narrative", "gemini-3.1-pro-preview"),
+        ("events", "gemini-4-argon"),
+        ("intelligence", "gemini-embedding-001"),
+    ):
+        audit.note_model(model, provider="gemini", endpoint="generativelanguage.googleapis.com",
+                         stage=stage)
+    for stage in ("ocr", "quality", "qc_judge", "qc_checks", "reporting", "intelligence",
+                  "speech_music", "preprocessing", "vision_events", "classification"):
+        audit.start(stage)
+        audit.finish(stage, 1.0, True)
+    trail = audit.to_dict(warnings=[], started_at="a", finished_at="b")
+    models = {stage: row["model"] for stage, row in trail["stages"].items()}
+
+    assert models["classification"] == "gemini-3.1-pro-preview"
+    assert models["vision_events"] == "gemini-4-argon"
+    assert models["speech_music"] == "gemini-3.1-pro-preview"
+    assert models["intelligence"] == "gemini-3.1-pro-preview + gemini-embedding-001"
+    assert models["ocr"] == "gemini-3.1-pro-preview"
+    assert models["quality"] is None
+
+    audit.note_model("finder-model", stage="visual_review")
+    audit.start("visual_review")
+    audit.finish("visual_review", 1.0, True)
+    finder = audit.to_dict(warnings=[], started_at="a", finished_at="b")["stages"]["visual_review"]
+    assert finder["model"] == "finder-model"
+
+
+def test_resolve_model_is_unchanged_for_every_existing_stage(monkeypatch):
+    from agents.base import DEFAULT_MODEL, STAGE_MODEL_DEFAULT, STAGE_MODEL_ENV
+
+    for env_name in (
+        "GEMINI_MODEL",
+        "GEMINI_MODEL_VISION",
+        "GEMINI_MODEL_EVENTS",
+        "GEMINI_MODEL_JUDGE",
+        "GEMINI_MODEL_TRANSCRIBE",
+        "GEMINI_MODEL_NARRATIVE",
+        "GEMINI_MODEL_OCR",
+    ):
+        monkeypatch.delenv(env_name, raising=False)
+
+    assert STAGE_MODEL_ENV == {
+        "vision": "GEMINI_MODEL_VISION",
+        "events": ("GEMINI_MODEL_EVENTS", "GEMINI_MODEL_VISION"),
+        "judge": "GEMINI_MODEL_JUDGE",
+        "transcribe": "GEMINI_MODEL_TRANSCRIBE",
+        "narrative": "GEMINI_MODEL_NARRATIVE",
+        "ocr": "GEMINI_MODEL_OCR",
+    }
+    assert STAGE_MODEL_DEFAULT == {}
+    for stage in (*STAGE_MODEL_ENV, None):
+        assert resolve_model(stage) == DEFAULT_MODEL
+    for usage_stage in ("visual_review", "brand_review", "audio_review"):
+        assert usage_stage not in STAGE_MODEL_ENV
+        assert resolve_model(usage_stage) == DEFAULT_MODEL
+
+    monkeypatch.setenv("GEMINI_MODEL_VISION", "pinned-vision")
+    assert resolve_model("vision") == "pinned-vision"
+
+
+def test_toggle_on_with_mocked_finders_keeps_the_same_counts_and_verdict():
+    issue = {
+        "source": "qc_check",
+        "check_id": "resolution",
+        "severity": "MUST_FIX",
+        "title": "Resolution below the minimum",
+        "evidence": {"status": "measured", "values": {"value": 1}},
+    }
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    off_artifacts = _artifacts("off")
+    off_artifacts["issues"] = {"items": [issue], "checks": {"resolution": "measured"}}
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        off_report = orchestrator._run_qc_judge(_ctx(), off_artifacts)
+
+    on_artifacts = _artifacts("on")
+    on_artifacts["issues"] = {"items": [issue], "checks": {"resolution": "measured"}}
+    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Audio note")]}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": [_finding("Brand note")]}), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        on_report = orchestrator._run_qc_judge(_ctx(), on_artifacts)
+
+    assert (on_report["verdict"], on_report["must_fix_count"], on_report["check_count"]) == (
+        off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
+    )
+    assert on_report["items"] == off_report["items"]
+    assert on_artifacts["ai_suggestions"]["items"]
+
+
+def test_a_visual_finder_failure_keeps_the_report_complete():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    artifacts["preprocessor"]["keyframes"] = [{"timestamp_sec": 0.0, "path": "kf.jpg"}]
+    with patch("agents.visual.review_visual", side_effect=TimeoutError("timed out")):
+        stage = orchestrator._run_multimodal_vision(_ctx(), artifacts)
+
+    assert stage["status"] == "degraded"  # no whole-video upload, as today
+    assert artifacts["ai_suggestions"]["note"] == "AI review did not run (timeout)"
+    assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
+
+
+def test_the_suggestions_present_parity_case_keeps_the_pdf_verdict():
+    case = _stored_case("suggestions_present")
+    sections = export_pdf.build_pdf_sections(
+        case["report"]["full_report_json"], status=case["report"]["status"],
+    )
+    result = next(section for section in sections if section["kind"] == "result")
+    assert result["label"] == case["expectedLabel"] == "Checks suggested"
+    assert (result["fix"], result["check"]) == (0, 1)
+    ai = next(section for section in sections if section["kind"] == "ai_suggestions")
+    assert len(ai["items"]) == 1
+
 
 

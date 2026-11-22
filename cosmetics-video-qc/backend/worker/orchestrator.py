@@ -1411,6 +1411,7 @@ class AnalysisOrchestrator:
                 "ai_finder": True,
             })
 
+        self._finalize_ai_suggestions(artifacts)
         return {
             # Step 5: a degraded event pass is not "ok". Without the whole-video
             # upload the timeline only carries OpenCV intervals, so the section must
