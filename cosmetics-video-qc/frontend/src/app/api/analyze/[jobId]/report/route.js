@@ -232,6 +232,8 @@ export async function GET(request, { params }) {
             timingScore: Number(prediction.timing_score || 1.0),
             timingNote: prediction.timing_note || "",
             narrative: prediction.narrative_summary,
+      // Step 6: the measured window, so the panel never invents a slot.
+      timingFit: prediction.timing_fit || null,
             positiveSignals: prediction.key_positive_signals || [],
             negativeSignals: prediction.key_negative_signals || [],
             publishedPostUrl: predRunRow?.published_post_url || null,

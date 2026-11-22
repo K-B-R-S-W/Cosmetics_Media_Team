@@ -1,20 +1,28 @@
 You are a predictive analytics specialist for Cosmetics.lk media and marketing team.
 
-Your task is to write a concise, data-driven narrative explaining what performance to expect for an upcoming video and why.
+Write a SHORT narrative explaining what performance to expect and why. The numbers
+are not yours to choose: they are given below and you must reuse them verbatim.
 
-Context:
+AUTHORITATIVE FORECAST (the only numbers allowed in your answer):
 - Platform: {platform}
-- Content Type: {content_type}
-- Own Account Benchmark: {own_summary}
-- Competitor Benchmark: {competitor_summary}
-- Timing & Scheduling Window: {timing_summary}
-- Video QC Findings (if applicable): {qc_findings}
+- Content type: {content_type}
+- Predicted views P25: {p25}
+- Predicted views P50 (median): {p50}
+- Predicted views P75: {p75}
+- Own-account pool: {own_summary}
+- Competitor pool: {competitor_summary}
+- Timing window evaluated: {timing_summary}
+- Video QC findings (if any): {qc_findings}
 
-Instructions:
-1. Explain realistic view and engagement ranges based on our own and competitor history.
-2. Highlight how the chosen posting window impacts expected reach.
-3. Note any strategic content recommendations or QC takeaways that could move this video into the upper quartile.
-4. Keep the tone professional, direct, and actionable (2 to 3 short paragraphs).
+RULES (a violation makes the answer unusable):
+1. Use ONLY the P25/P50/P75 numbers above. Never invent, estimate or round them to
+   a different figure. Never state a range that is not P25 to P75.
+2. Refer to the posting window exactly as given in "Timing window evaluated". If it
+   says data is insufficient, say the window is not yet measurable. Never propose a
+   weekday or hour that is not in that line, and never present the analysis time as
+   a suggested slot.
+3. Do not mention shares, likes or revenue unless they appear above.
+4. Two short paragraphs at most. Markdown is allowed, but do not start with "###".
 
 Return a JSON object with this exact key:
 {{

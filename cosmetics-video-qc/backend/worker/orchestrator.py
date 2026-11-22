@@ -1789,6 +1789,12 @@ class AnalysisOrchestrator:
                 competitor_summary=competitor_summary,
                 timing_fit=timing_fit_dict,
                 judge_findings=judge_findings,
+                # Step 6: the structured forecast is the ONLY source of numbers.
+                forecast={
+                    "p25": forecast.p25_views,
+                    "p50": forecast.p50_views,
+                    "p75": forecast.p75_views,
+                },
             )
         except Exception as e:
             logger.warning("Prediction narrative generation failed, using scorer fallback: %s", e)
@@ -1920,6 +1926,16 @@ class AnalysisOrchestrator:
             "timing_score": timing_score,
             "calibration_factor": forecast.calibration_factor,
             "timing_note": timing_note,
+            # Step 6: the structured window the panel may show, and its evidence.
+            "timing_fit": {
+                "bucket": (t_fit or {}).get("bucket") if isinstance(t_fit, dict) else None,
+                "sample_size": (t_fit or {}).get("sample_size") if isinstance(t_fit, dict) else 0,
+                "avg_engagement_rate_in_bucket": (
+                    (t_fit or {}).get("avg_engagement_rate_in_bucket")
+                    if isinstance(t_fit, dict) else None
+                ),
+                "note": timing_note or None,
+            },
             "narrative_summary": narrative,
             "key_positive_signals": key_pos,
             "key_negative_signals": key_neg,

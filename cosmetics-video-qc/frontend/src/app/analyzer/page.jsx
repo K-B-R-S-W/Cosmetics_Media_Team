@@ -16,6 +16,7 @@ import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
+import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
@@ -1624,13 +1625,30 @@ export default function AnalyzerPage() {
                       </button>
                     </div>
 
+                    {/* Step 6: a real markdown render, so raw "###" cannot leak. */}
                     {reportData.prediction.narrative && (
-                      <div style={{
-                        marginTop: "16px", padding: "10px", borderRadius: "8px", background: "rgba(255,255,255,0.03)"
-                      }}>
-                        <StructuredSummary text={reportData.prediction.narrative} />
-                      </div>
+                      <div
+                        data-testid="forecast-narrative"
+                        style={{
+                          marginTop: "16px", padding: "10px", borderRadius: "8px",
+                          background: "rgba(255,255,255,0.03)", fontSize: "12px",
+                          color: "var(--text-secondary)", lineHeight: 1.5,
+                        }}
+                        dangerouslySetInnerHTML={{
+                          __html: renderNarrativeMarkdown(reportData.prediction.narrative),
+                        }}
+                      />
                     )}
+                    {/* Step 6: the only slot shown is one real timing fit measured. */}
+                    <div style={{ marginTop: "10px", fontSize: "12px", color: "var(--text-muted)" }} data-testid="forecast-slot">
+                      <span style={{ fontWeight: "700", color: "#fff" }}>Proposed window: </span>
+                      {proposedSlot(reportData.prediction).available
+                        ? proposedSlot(reportData.prediction).label
+                        : proposedSlot(reportData.prediction).label}
+                      {proposedSlot(reportData.prediction).note && (
+                        <span> — {proposedSlot(reportData.prediction).note}</span>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <div style={{ textAlign: "center", padding: "24px 12px" }}>
