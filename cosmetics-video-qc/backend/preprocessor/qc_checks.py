@@ -1409,6 +1409,11 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
         box = entry.get("box_2d")
         if not isinstance(box, (list, tuple)) or len(box) != 4:
             continue
+        # RUN 5h: a box the OCR could not place in its cell is not evidence. Skipping
+        # it keeps text_cutoff and watermark from reading a fabricated position; the
+        # text itself still reaches the spelling and contact checks via the raw facts.
+        if entry.get("box_unreliable"):
+            continue
         found.append({
             "raw_text": raw_text,
             "normalised": normalise_for_match(raw_text),

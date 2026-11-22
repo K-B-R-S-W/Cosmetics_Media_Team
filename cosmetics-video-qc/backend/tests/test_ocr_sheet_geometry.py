@@ -74,36 +74,69 @@ def test_the_gutter_number_never_overlaps_a_cell(tmp_path):
         assert placement["cell_w"] == 576 and placement["cell_h"] == 1024
 
 
-def test_a_cell_box_round_trips_to_full_frame_coordinates(tmp_path):
-    """A box known in CELL space must map back to the same place in FRAME space."""
+def test_a_sheet_box_maps_to_the_original_frame(tmp_path):
+    """RUN 5h: the model reports SHEET coordinates; they must map into the frame."""
     frames = [_frame(tmp_path, "f0.jpg", (576, 1024))]
     frames[0]["frame_index"] = 0
     _, placements = build_contact_sheet(frames)
     placement = placements[0]
+    sheet_w, sheet_h = placement["sheet_w"], placement["sheet_h"]
+    x0, y0, x1, y1 = placement["box"]
 
-    # The model reports a 0-1000 scale relative to the CELL (the schema convention):
-    # the top half of the cell is [0, 0, 500, 1000].
-    cell_box = [0, 0, 500, 1000]  # [ymin, xmin, ymax, xmax] on the cell's own 0-1000
-    remapped = remap_cell_box(cell_box, placement, 576, 1024)
+    # The top half of THIS CELL, expressed in sheet 0-1000 coordinates.
+    top = (y0 / sheet_h) * 1000
+    mid = ((y0 + (y1 - y0) / 2) / sheet_h) * 1000
+    left = (x0 / sheet_w) * 1000
+    right = (x1 / sheet_w) * 1000
+    sheet_box = [top, left, mid, right]
+
+    remapped = remap_cell_box(sheet_box, placement, 576, 1024)
     assert remapped is not None
     ymin, xmin, ymax, xmax = remapped
-    # Half height, full width, expressed as fractions of the ORIGINAL frame.
-    assert ymin == pytest.approx(0.0, abs=1e-6)
-    assert xmin == pytest.approx(0.0, abs=1e-6)
-    assert ymax == pytest.approx(0.5, abs=1e-6)
-    assert xmax == pytest.approx(1.0, abs=1e-6)
+    assert ymin == pytest.approx(0.0, abs=1e-3)
+    assert xmin == pytest.approx(0.0, abs=1e-3)
+    assert ymax == pytest.approx(0.5, abs=1e-3)
+    assert xmax == pytest.approx(1.0, abs=1e-3)
 
 
-def test_the_remap_is_within_one_thousandth_of_the_original():
-    """Round-trip on the model scale: 0-1000 in, fraction, back to 0-1000, < 1 unit."""
-    placement = {"cell_index": 1, "box": (48, 48, 624, 1072), "cell_w": 576, "cell_h": 1024}
-    for box in ([0, 0, 250, 500], [40, 60, 500, 520], [0, 0, 1000, 1000]):
-        remapped = remap_cell_box(box, placement, 576, 1024)
-        # A cell is 576x1024 at the sheet scale, so one 0-1000 unit is
-        # 1024/1000 px vertically and 576/1000 px horizontally. Converting back to
-        # the model's own scale must be within one unit.
-        back = [round(remapped[i] * 1000) for i in range(4)]
-        assert max(abs(back[i] - box[i]) for i in range(4)) <= 1
+def test_the_remap_is_exact_for_a_box_inside_its_cell():
+    """A sheet box inside cell 1 maps to the same relative position in the frame."""
+    placement = {"cell_index": 1, "box": (48, 48, 624, 1072),
+                 "cell_w": 576, "cell_h": 1024, "sheet_w": 1296, "sheet_h": 2192}
+    # A box covering the middle half of cell 1, in sheet 0-1000 coordinates.
+    x0, y0, x1, y1 = placement["box"]
+    sw, sh = placement["sheet_w"], placement["sheet_h"]
+    box = [
+        ((y0 + (y1 - y0) * 0.25) / sh) * 1000,
+        ((x0 + (x1 - x0) * 0.25) / sw) * 1000,
+        ((y0 + (y1 - y0) * 0.75) / sh) * 1000,
+        ((x0 + (x1 - x0) * 0.75) / sw) * 1000,
+    ]
+    remapped = remap_cell_box(box, placement, 576, 1024)
+    assert remapped == pytest.approx((0.25, 0.25, 0.75, 0.75), abs=1e-3)
+
+
+def test_a_box_outside_its_cell_is_rejected_not_clamped():
+    """The real failure mode: a box that belongs to another part of the sheet."""
+    placement = {"cell_index": 1, "box": (48, 48, 624, 1072),
+                 "cell_w": 576, "cell_h": 1024, "sheet_w": 1296, "sheet_h": 2192}
+    # The BOTTOM-LEFT cell's region (y ~0.55-0.95 of the sheet) is not cell 1.
+    assert remap_cell_box([560, 40, 900, 400], placement, 576, 1024) is None
+
+
+def test_a_small_edge_overhang_is_tolerated():
+    """Clipped text legitimately starts a hair outside (y = -0.002 was measured)."""
+    placement = {"cell_index": 3, "box": (48, 1120, 624, 2144),
+                 "cell_w": 576, "cell_h": 1024, "sheet_w": 1296, "sheet_h": 2192}
+    x0, y0, x1, y1 = placement["box"]
+    sw, sh = placement["sheet_w"], placement["sheet_h"]
+    box = [
+        ((y0 / sh) * 1000) - 3,          # ~ -0.003 in cell fractions
+        ((x0 / sw) * 1000) + 2,
+        ((y0 + (y1 - y0) * 0.2) / sh) * 1000,
+        ((x0 + (x1 - x0) * 0.5) / sw) * 1000,
+    ]
+    assert remap_cell_box(box, placement, 576, 1024) is not None
 
 
 def test_a_short_final_sheet_of_three_stills_maps_correctly(tmp_path):
@@ -164,12 +197,22 @@ def test_a_valid_sheet_answer_carries_the_box_through(tmp_path, monkeypatch):
         frame["frame_index"] = index
     sheet, placements = build_contact_sheet(frames)
 
+    # Cell 2 of sheet 1: report a box over ITS top-left quarter, in SHEET coords.
+    target = next(p for p in placements if p["cell_index"] == 2)
+    x0, y0, x1, y1 = target["box"]
+    sw, sh = target["sheet_w"], target["sheet_h"]
+    sheet_box = [
+        (y0 / sh) * 1000,
+        (x0 / sw) * 1000,
+        ((y0 + (y1 - y0) * 0.25) / sh) * 1000,
+        ((x0 + (x1 - x0) * 0.5) / sw) * 1000,
+    ]
     monkeypatch.setattr(
         ocr_facts, "call_gemini",
         lambda *a, **k: {"cells": [
             {"cell_index": 2, "texts": [{
                 "raw_text": "Cocoa Skin Therapy Oil",
-                "box_2d": [0, 0, 100, 500],
+                "box_2d": sheet_box,
                 "language": "en", "legibility": "clear",
                 "clipped_by_edge": False, "text_kind": "overlay",
             }], "watermarks": []},
@@ -177,9 +220,11 @@ def test_a_valid_sheet_answer_carries_the_box_through(tmp_path, monkeypatch):
     )
     by_cell = _read_sheet(sheet, placements, "p", "gemini-3.1-pro-preview", 576, 1024, {})
     assert set(by_cell) == {2}
-    box = by_cell[2]["texts"][0]["box_2d"]
-    assert box[2] == pytest.approx(0.1, abs=1e-6), "cell-relative ymax must reach the frame"
-    assert box[3] == pytest.approx(0.5, abs=1e-6)
+    entry = by_cell[2]["texts"][0]
+    assert entry["box_unreliable"] is False
+    box = entry["box_2d"]
+    assert box[2] == pytest.approx(0.25, abs=1e-3)
+    assert box[3] == pytest.approx(0.5, abs=1e-3)
 
 
 def test_the_frame_cap_divides_into_ten_sheets():

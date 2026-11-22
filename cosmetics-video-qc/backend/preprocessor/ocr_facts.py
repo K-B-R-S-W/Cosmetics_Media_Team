@@ -543,28 +543,74 @@ def build_contact_sheet(
             "box": (x0, y0, x0 + cell_w, y0 + cell_h),
             "cell_w": cell_w,
             "cell_h": cell_h,
+            # RUN 5h: the conversion needs the SHEET size, because the model returns
+            # sheet-relative coordinates (measured on 632 real boxes).
+            "sheet_w": sheet_w,
+            "sheet_h": sheet_h,
         })
     return sheet, placements
+
+
+# RUN 5h: how far outside its cell a box may sit before it is discarded. Model boxes
+# on clipped edge text legitimately start a hair outside (y = -0.002 was measured), and
+# the 0-1000 quantisation is ~1 px, so a small tolerance is required. Anything past
+# this is treated as an unreliable box rather than a real one.
+BOX_CELL_TOLERANCE = 0.02
 
 
 def remap_cell_box(
     box: Any, placement: dict[str, Any], frame_w: int, frame_h: int,
 ) -> tuple[float, float, float, float] | None:
-    """A cell-relative box -> the original frame's fractional [ymin, xmin, ymax, xmax].
+    """A SHEET-relative box -> the original frame's fractional [ymin, xmin, ymax, xmax].
 
-    The model reports box_2d relative to the CELL it saw. Converting to full-frame
-    fractions is what text_cutoff and watermark consume, so this is the step that
-    keeps those checks working on a sheet.
+    RUN 5h: the model returns box_2d relative to the WHOLE CONTACT SHEET, not to the
+    cell. This was proved on all 632 saved boxes: for the top-row cells the y centres
+    cluster at ~0.12 and for the bottom row at ~0.60, which is a sheet split, not a
+    per-cell one. The previous implementation passed the box through as if it were
+    cell-relative, so every box was misplaced by up to half the sheet.
+
+    Steps: infer the scale (0-1000, 0-1 or pixels) -> sheet fractions -> cell
+    fractions using the placement rectangle -> the cell's own 0..1 frame coordinates.
+
+    Returns None when the box is not usable, so the caller can keep the TEXT and mark
+    the box unreliable (spelling still works, geometry-dependent checks skip it).
     """
-    normalised = normalise_box(box, placement["cell_w"], placement["cell_h"])
+    sheet_w = placement.get("sheet_w")
+    sheet_h = placement.get("sheet_h")
+    if not sheet_w or not sheet_h:
+        return None
+    normalised = normalise_box(box, int(sheet_w), int(sheet_h))
     if normalised is None:
         return None
+    # normalised is now ymin,xmin,ymax,xmax as fractions of the SHEET.
     ymin, xmin, ymax, xmax = normalised
+    x0, y0, x1, y1 = placement["box"]
+    left, top = x0 / sheet_w, y0 / sheet_h
+    right, bottom = x1 / sheet_w, y1 / sheet_h
+    width, height = right - left, bottom - top
+    if width <= 0 or height <= 0:
+        return None
+
+    cell_ymin = (ymin - top) / height
+    cell_ymax = (ymax - top) / height
+    cell_xmin = (xmin - left) / width
+    cell_xmax = (xmax - left) / width
+
+    # Fail closed: a box that is not within its own cell (small tolerance) cannot be
+    # attributed to this frame's geometry. It is NOT clamped, because clamping would
+    # invent a position and text_cutoff would then read a fabricated edge distance.
+    if (
+        cell_ymin < -BOX_CELL_TOLERANCE
+        or cell_xmin < -BOX_CELL_TOLERANCE
+        or cell_ymax > 1.0 + BOX_CELL_TOLERANCE
+        or cell_xmax > 1.0 + BOX_CELL_TOLERANCE
+    ):
+        return None
     return (
-        round(max(0.0, min(1.0, ymin)), 6),
-        round(max(0.0, min(1.0, xmin)), 6),
-        round(max(0.0, min(1.0, ymax)), 6),
-        round(max(0.0, min(1.0, xmax)), 6),
+        round(min(1.0, max(0.0, cell_ymin)), 6),
+        round(min(1.0, max(0.0, cell_xmin)), 6),
+        round(min(1.0, max(0.0, cell_ymax)), 6),
+        round(min(1.0, max(0.0, cell_xmax)), 6),
     )
 
 
@@ -629,8 +675,11 @@ def _read_sheet(
             if not isinstance(raw_text, str) or not raw_text.strip():
                 raise OcrInvalidShape("a text entry has no raw_text")
             box = remap_cell_box(entry.get("box_2d"), placement, frame_w, frame_h)
-            if box is None:
-                raise OcrInvalidShape("a text entry has no usable box_2d")
+            # RUN 5h: a box that does not belong to this cell is dropped, but the TEXT
+            # is kept. Spelling only needs the string, and a fabricated box would make
+            # text_cutoff read a false edge distance. `box_unreliable` tells the
+            # geometry-dependent checks to skip this entry.
+            box_unreliable = box is None
             clipped = entry.get("clipped_by_edge")
             if not isinstance(clipped, bool):
                 raise OcrInvalidShape("clipped_by_edge is not a boolean")
@@ -640,6 +689,9 @@ def _read_sheet(
             texts.append({
                 "raw_text": raw_text,
                 "box_2d": box,
+                # True means the box could not be placed in this cell; the text is
+                # still usable for spelling, but geometry checks must skip it.
+                "box_unreliable": box_unreliable,
                 "language": language if language in LANGUAGES else "other",
                 "legibility": legibility if legibility in LEGIBILITY else "partial",
                 "clipped_by_edge": clipped,
@@ -653,9 +705,16 @@ def _read_sheet(
             if not isinstance(name, str) or not name.strip():
                 raise OcrInvalidShape("a watermark entry has no name")
             box = remap_cell_box(entry.get("box_2d"), placement, frame_w, frame_h)
+            # Watermarks are entirely geometry-based (a corner logo), so an unplaceable
+            # box is dropped rather than kept: a watermark with no position cannot be
+            # evidenced, and inventing one would fire a false finding.
             if box is None:
-                raise OcrInvalidShape("a watermark entry has no usable box_2d")
-            watermarks.append({"name": name, "box_2d": box})
+                logger.info(
+                    "OCR watermark %r dropped: its box did not fit cell %d",
+                    name, placement["cell_index"],
+                )
+                continue
+            watermarks.append({"name": name, "box_2d": box, "box_unreliable": False})
         by_cell[cell_index] = {"texts": texts, "watermarks": watermarks}
     return by_cell
 
