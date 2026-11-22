@@ -7,6 +7,10 @@ const nextConfig = {
   turbopack: {
     root: import.meta.dirname + "/..",
   },
+  // Next 16 blocks cross-origin dev asset requests by default. The Playwright
+  // webServer binds and is reached as 127.0.0.1, which is a different origin from
+  // the widened Turbopack root, so dev hydration silently stalls without this.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "**.supabase.co" },
