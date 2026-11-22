@@ -300,6 +300,28 @@ def _thumbnail(path: Path) -> np.ndarray:
         return np.asarray(small, dtype=np.float32)
 
 
+def _evenly_spaced(kept: list[dict[str, Any]], max_frames: int) -> list[dict[str, Any]]:
+    """Pick ``max_frames`` entries spread across ``kept`` by index.
+
+    The first and last are always kept, so the sample spans the whole clip. This is
+    deterministic: the same list and cap always give the same picks.
+
+    RUN 5e: this replaces a hard truncation at the cap, which meant a 52 s clip was
+    only ever read up to 13 s (24 kept of 104) and every later overlay was
+    unreachable by construction.
+    """
+    if max_frames <= 0 or len(kept) <= max_frames:
+        return kept
+    if max_frames == 1:
+        return [kept[0]]
+    # (n-1) equal intervals across [0, len-1], rounded to an index.
+    picks = [
+        round(i * (len(kept) - 1) / (max_frames - 1))
+        for i in range(max_frames)
+    ]
+    return [kept[index] for index in picks]
+
+
 def select_frames(
     stills: list[tuple[float, Path]],
     *,
@@ -307,7 +329,12 @@ def select_frames(
     max_frames: int = MAX_KEPT_FRAMES,
     threshold: float = DEDUPE_THRESHOLD,
 ) -> list[dict[str, Any]]:
-    """Keep a still when the picture changed or 2 s passed; attach each SPAN."""
+    """Keep a still when the picture changed or 2 s passed; attach each SPAN.
+
+    De-duplication runs UNCAPPED, then the result is sampled evenly down to
+    ``max_frames``. Truncating instead of sampling would silently ignore the tail of
+    a long clip (RUN 5e fixes exactly that).
+    """
     kept: list[dict[str, Any]] = []
     last_thumb: np.ndarray | None = None
     for timestamp, path in stills:
@@ -321,8 +348,8 @@ def select_frames(
             continue
         kept.append({"timestamp_sec": timestamp, "path": str(path)})
         last_thumb = thumb
-        if len(kept) >= max_frames:
-            break
+
+    kept = _evenly_spaced(kept, max_frames)
     for index, frame in enumerate(kept):
         if index + 1 < len(kept):
             span = kept[index + 1]["timestamp_sec"] - frame["timestamp_sec"]
