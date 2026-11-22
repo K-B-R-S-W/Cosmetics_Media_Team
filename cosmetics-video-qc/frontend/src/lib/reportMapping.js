@@ -278,6 +278,9 @@ export function degradedStageCount(report) {
 
 // RUN 5 / Step 7: the operator needs the NAMES, not just a count. The check ids come
 // from findings.checks (the real per-check state), rendered as readable labels.
+// RUN 5n / Step 3: sustained_soft measures VIDEO SHARPNESS (Laplacian variance in
+// preprocessor/video_quality.py), not audio. The old label said "Sustained soft
+// audio", which made a sharpness gap look like a sound problem.
 export const CHECK_LABELS = {
   resolution: "Resolution",
   aspect_ratio: "Aspect ratio",
@@ -288,7 +291,7 @@ export const CHECK_LABELS = {
   black_frames: "Black frames",
   freeze_frames: "Freeze frames",
   loudness_range: "Loudness range",
-  sustained_soft: "Sustained soft audio",
+  sustained_soft: "Sustained soft focus",
   true_peak_headroom: "True peak headroom",
   watermark: "Watermark",
   text_cutoff: "Text cut off at the edge",
@@ -303,6 +306,67 @@ export function unavailableCheckNames(report) {
   return Object.entries(checks)
     .filter(([, state]) => String(state || "").toLowerCase() === "unavailable")
     .map(([id]) => CHECK_LABELS[id] || id);
+}
+
+// RUN 5n / Step 3: WHY a check did not run.
+//
+// The worker already stores the reason: preprocessor/qc_checks.py writes a
+// warning of type qc_check_unavailable with a check_id and a message such as
+// "sustained_soft could not run: the sharpness measurement has no value
+// (resolution too low to rate (576 px wide))". It reaches the app through
+// extractReportWarnings, but nothing displayed it.
+//
+// The message is turned into plain words: drop the "check_id could not run: "
+// prefix and the surrounding parentheses, so the note reads like a sentence
+// instead of exposing a raw stage code.
+export function checkUnavailableReason(report, checkId) {
+  const warnings = Array.isArray(report?.warnings) ? report.warnings : [];
+  const match = warnings.find(
+    (row) =>
+      row && typeof row === "object"
+      && String(row.check_id || "") === String(checkId)
+      && String(row.warning_type || "") === "qc_check_unavailable",
+  );
+  if (!match) return null;
+  return plainReason(match.message);
+}
+
+// check_id -> reason, in the order the checks appear, for the note.
+export function unavailableCheckReasons(report) {
+  const checks = report?.checks;
+  if (!checks || typeof checks !== "object") return [];
+  return Object.keys(checks)
+    .filter((id) => String(checks[id] || "").toLowerCase() === "unavailable")
+    .map((id) => ({
+      id,
+      label: CHECK_LABELS[id] || id,
+      reason: checkUnavailableReason(report, id),
+    }));
+}
+
+function plainReason(message) {
+  const raw = String(message || "").trim();
+  if (!raw) return null;
+  // "sustained_soft could not run: the sharpness measurement has no value (...)"
+  //   -> "the sharpness measurement has no value"
+  let text = raw.replace(/^[a-z0-9_]+\s+could not run:\s*/i, "");
+  text = text.replace(/\s*\(([^()]*)\)\s*$/, (_full, inner) => {
+    // Keep an inner detail only when it explains something; a bare measurement
+    // name adds nothing to a sentence the operator already sees.
+    return /[a-z]/i.test(inner) ? ` (${inner})` : "";
+  });
+  return text.trim() || null;
+}
+
+// The note with reasons, e.g.
+//   "1 check did not run (Sustained soft focus: the sharpness measurement has
+//    no value (resolution too low to rate (576 px wide)))."
+export function checksDidNotRunDetail(report) {
+  const rows = unavailableCheckReasons(report);
+  if (!rows.length) return null;
+  const subject = rows.length === 1 ? "1 check did not run" : `${rows.length} checks did not run`;
+  const parts = rows.map((row) => (row.reason ? `${row.label}: ${row.reason}` : row.label));
+  return `${subject} (${parts.join("; ")})`;
 }
 
 export function isDegradedReport(report) {

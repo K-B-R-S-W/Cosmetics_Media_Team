@@ -89,7 +89,7 @@ test("the real job now reads Needs fixes in the app, with the gap as a note", ()
   assert.equal(view.label, "Needs fixes");
   assert.equal(view.tone, "fail");
   assert.equal(view.incomplete, true);
-  assert.equal(checksDidNotRunNote(report), "1 check did not run (Sustained soft audio)");
+  assert.equal(checksDidNotRunNote(report), "1 check did not run (Sustained soft focus)");
 });
 
 test("an old report without check data falls back to the stored verdict", () => {

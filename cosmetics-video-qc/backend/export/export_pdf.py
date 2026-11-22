@@ -355,7 +355,9 @@ CHECK_LABELS = {
     "black_frames": "Black frames",
     "freeze_frames": "Freeze frames",
     "loudness_range": "Loudness range",
-    "sustained_soft": "Sustained soft audio",
+    # RUN 5n / Step 3: sustained_soft is the VIDEO sharpness check (Laplacian
+    # variance in preprocessor/video_quality.py), not an audio check.
+    "sustained_soft": "Sustained soft focus",
     "true_peak_headroom": "True peak headroom",
     "watermark": "Watermark",
     "text_cutoff": "Text cut off at the edge",
@@ -363,6 +365,59 @@ CHECK_LABELS = {
     "logo": "Logo",
     "cta": "Call to action",
 }
+
+
+def unavailable_check_reasons(report: dict[str, Any]) -> list[dict[str, str]]:
+    """Why each check that could not measure did not (RUN 5n / Step 3).
+
+    The worker already stores the reason as a ``qc_check_unavailable`` warning
+    with a ``check_id`` and a message ("sustained_soft could not run: the
+    sharpness measurement has no value (...)"). Nothing showed it, so the reader
+    saw a check name with no explanation. This pairs each unavailable check with
+    its stored reason, in the stored order, without inventing one.
+    """
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    checks = artifacts.get("checks")
+    if not isinstance(checks, dict):
+        findings = artifacts.get("findings")
+        checks = findings.get("checks") if isinstance(findings, dict) else None
+    if not isinstance(checks, dict):
+        return []
+
+    warnings = artifacts.get("warnings")
+    reasons: dict[str, str] = {}
+    if isinstance(warnings, list):
+        for warning in warnings:
+            if not isinstance(warning, dict):
+                continue
+            if str(warning.get("warning_type") or "") != "qc_check_unavailable":
+                continue
+            check_id = str(warning.get("check_id") or "")
+            message = _plain_check_reason(warning.get("message"))
+            if check_id and message and check_id not in reasons:
+                reasons[check_id] = message
+
+    rows: list[dict[str, str]] = []
+    for check_id, state in checks.items():
+        if str(state or "").strip().lower() != "unavailable":
+            continue
+        key = str(check_id)
+        rows.append({
+            "id": key,
+            "label": CHECK_LABELS.get(key, key),
+            "reason": reasons.get(key, ""),
+        })
+    return rows
+
+
+def _plain_check_reason(message: Any) -> str:
+    """Turn a stored warning message into the reason alone, in plain words."""
+    text = str(message or "").strip()
+    if not text:
+        return ""
+    # "<check_id> could not run: <reason>"
+    text = re.sub(r"^[a-z0-9_]+\s+could not run:\s*", "", text, flags=re.IGNORECASE)
+    return text.strip()
 
 
 def unavailable_check_labels(report: dict[str, Any]) -> list[str]:
@@ -539,6 +594,8 @@ def build_pdf_sections(
             "areas": degraded_area_labels(degraded_keys),
             # RUN 5 / Step 7: name the checks, not just the count.
             "check_names": unavailable_names,
+            # RUN 5n / Step 3: and say WHY, from the warning the worker stored.
+            "check_reasons": unavailable_check_reasons(report),
         })
 
     ai_state = str(artifacts.get("qc_ai_findings") or "").strip().lower()
@@ -712,6 +769,14 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
     if names:
         # Step 7: the reader must see WHICH checks did not run.
         sentence = f"{sentence} Not run: {', '.join(names)}."
+    # RUN 5n / Step 3: and WHY, in the worker's own words. Only reasons that were
+    # actually stored are printed; a check with no reason shows no sentence.
+    for row in section.get("check_reasons") or []:
+        reason = str((row or {}).get("reason") or "").strip()
+        if not reason:
+            continue
+        label = str((row or {}).get("label") or (row or {}).get("id") or "A check")
+        sentence = f"{sentence} {label}: {reason}."
     lines = _wrap(pdf, sentence, 164, 9)
     height = 13 + len(lines) * 4.6 + 7
     _ensure_space(pdf, height)

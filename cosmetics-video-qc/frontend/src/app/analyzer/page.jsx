@@ -18,7 +18,7 @@ import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay
 import { mapHistoryRows } from "@/lib/historyList";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -581,6 +581,8 @@ export default function AnalyzerPage() {
   const reportIsDegraded = degradedCount > 0;
   // Step 7: name the checks that did not run, not just their count.
   const unavailableNames = unavailableCheckNames(reportData);
+  // RUN 5n / Step 3: and say why, from the worker's stored warning.
+  const unavailableReasons = unavailableCheckReasons(reportData);
   // Step 5: a stage that did not run must say so, never show "0 events".
   const eventsStatus = String(reportData?.videoEventsStatus || "").toLowerCase();
   const eventsNotAnalysed = eventsStatus === "skipped"
@@ -1239,6 +1241,17 @@ export default function AnalyzerPage() {
                   <span data-testid="unavailable-check-names"> ({unavailableNames.join(", ")})</span>
                 )}
                 . Results below are partial.
+                {/* RUN 5n / Step 3: the worker stores WHY a check could not
+                    measure; show it instead of leaving the operator guessing. */}
+                {unavailableReasons.length > 0 && (
+                  <ul data-testid="unavailable-check-reasons" style={{ margin: "6px 0 0 0", paddingLeft: "16px" }}>
+                    {unavailableReasons.filter((row) => row.reason).map((row) => (
+                      <li key={row.id} style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                        <strong style={{ color: "#fcd34d" }}>{row.label}</strong>: {row.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           )}
