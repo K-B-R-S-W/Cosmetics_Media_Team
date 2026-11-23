@@ -185,7 +185,9 @@ test("the status copy exposes the new profiles fields", () => {
 test("the status copy names the next weekday and last queue time", () => {
   const value = saved({ last_enqueued_at: new Date(NOW).toISOString() });
   const status = scheduleStatus(value);
-  assert.equal(status.text, "Next scan: Sunday, early morning (Sri Lanka time)");
+  // RUN 11 / F-18: the copy names the REAL local time of the single Vercel cron entry
+  // ("0 20 * * *" UTC = 01:30 Sri Lanka), not "early morning".
+  assert.equal(status.text, "Next scan: Sunday at 01:30 (Sri Lanka time)");
   assert.match(status.lastQueuedText, /^Last queued: .*Sri Lanka time\)$/);
   assert.equal(scheduleStatus({ ...value, enabled: false }).text, "Manual only");
   assert.equal(scheduleStatus({ ...value, enabled: false }).lastQueuedText, null);

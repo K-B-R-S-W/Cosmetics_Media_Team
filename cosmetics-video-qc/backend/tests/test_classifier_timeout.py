@@ -12,11 +12,9 @@ the example in the same commit (the presenter path does not match at all yet).
 from __future__ import annotations
 
 import importlib
-import os
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = REPO / "backend" / ".env.example"
