@@ -10,7 +10,15 @@ import {
 export async function middleware(request) {
   const { pathname, search } = request.nextUrl;
 
-  if (isPublicPath(pathname)) return NextResponse.next();
+  if (isPublicPath(pathname)) {
+    const response = NextResponse.next();
+    // The invite/reset token lives in this page's query string. Never send the
+    // URL to another origin through the Referer header.
+    if (pathname === "/auth/confirm") {
+      response.headers.set("Referrer-Policy", "no-referrer");
+    }
+    return response;
+  }
 
   if (!hasSupabaseAuthEnv()) {
     return NextResponse.json({ error: "Authentication is not configured" }, { status: 503 });

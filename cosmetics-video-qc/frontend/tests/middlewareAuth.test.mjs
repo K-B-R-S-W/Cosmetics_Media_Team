@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 import {
+  PUBLIC_PATHS,
   evaluateRequest,
   isPublicPath,
   resolveMiddlewareUser,
@@ -83,6 +84,43 @@ test("framework and icon assets stay public", () => {
 test("a signed-in request passes through", () => {
   assert.deepEqual(evaluateRequest({ pathname: "/analyzer", user: SIGNED_IN }), { type: "next" });
   assert.deepEqual(evaluateRequest({ pathname: "/api/analyze", user: SIGNED_IN }), { type: "next" });
+});
+
+test("R9 the invite/confirm and forgot-password pages are the only new public routes", () => {
+  assert.deepEqual(
+    [...PUBLIC_PATHS].sort(),
+    ["/api/cron/competitor-scan", "/api/health", "/auth/confirm", "/forgot-password", "/login"],
+  );
+
+  for (const pathname of ["/auth/confirm", "/forgot-password"]) {
+    assert.equal(isPublicPath(pathname), true, pathname);
+    assert.deepEqual(evaluateRequest({ pathname, user: null }), { type: "next" });
+  }
+
+  // Exact matches only: no other auth-looking route may inherit public access.
+  for (const pathname of [
+    "/auth",
+    "/auth/confirm/extra",
+    "/auth/forgot-password",
+    "/forgot-password/extra",
+    "/reset-password",
+    "/signup",
+  ]) {
+    assert.equal(isPublicPath(pathname), false, pathname);
+  }
+
+  // Every other page and API route stays protected.
+  for (const pathname of ["/", "/analyzer", "/settings", "/competitors", "/api/settings", "/api/analyze"]) {
+    assert.equal(isPublicPath(pathname), false, pathname);
+    assert.notDeepEqual(evaluateRequest({ pathname, user: null }), { type: "next" }, pathname);
+  }
+});
+
+test("R9 the confirm page sends Referrer-Policy: no-referrer", () => {
+  const source = fs.readFileSync(new URL("../src/middleware.js", import.meta.url), "utf8");
+  assert.match(source, /Referrer-Policy/);
+  assert.match(source, /no-referrer/);
+  assert.match(source, /\/auth\/confirm/);
 });
 
 test("next never becomes an open redirect", () => {
