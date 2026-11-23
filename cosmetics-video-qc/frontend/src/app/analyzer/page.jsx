@@ -804,6 +804,8 @@ export default function AnalyzerPage() {
     isLocked,
     classificationMissing,
     prediction: reportData?.prediction || null,
+    // RUN 11 / F-08: "the prediction stage raised" is not a lock and not a forecast.
+    predictionStatus: reportData?.predictionStatus || null,
   });
   const forecastLocked = forecastState.locked;
   const forecastLockedReason = forecastState.reason;
@@ -2082,7 +2084,11 @@ export default function AnalyzerPage() {
                   }}>
                     <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
                     <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                      {forecastState.insufficient ? "Not enough data to forecast" : "Forecast Distribution Locked"}
+                      {forecastState.unavailable
+                        ? "Prediction unavailable"
+                        : forecastState.insufficient
+                          ? "Not enough data to forecast"
+                          : "Forecast Distribution Locked"}
                     </p>
                     <p data-testid="forecast-locked-reason" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
                       {forecastLockedReason}

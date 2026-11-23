@@ -468,7 +468,12 @@ class WorkerService:
         else:
             verdict = "READY"
 
-        prediction_status = artifacts.get("prediction_status") or ("LOCKED_MUST_FIX" if must_fix_count > 0 else "UNLOCKED")
+        # RUN 11 / F-08: an explicit status from the orchestrator always wins. The
+        # fallback only fills in a MISSING value; it must not turn a failed
+        # prediction ("UNAVAILABLE") back into "UNLOCKED".
+        prediction_status = artifacts.get("prediction_status") or (
+            "LOCKED_MUST_FIX" if must_fix_count > 0 else "UNLOCKED"
+        )
         summary_text = rep.get("summary") or "Analysis completed."
         is_real_uuid_job = not job_id.startswith("single-")
 

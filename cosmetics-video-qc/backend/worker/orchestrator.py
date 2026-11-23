@@ -1147,7 +1147,10 @@ class AnalysisOrchestrator:
             ctx.report_progress("prediction", 90)
             pred_res = run("prediction", self._run_prediction_engine, ctx, job_artifacts)
             job_artifacts["prediction"] = pred_res.output if pred_res.success else None
-            job_artifacts["prediction_status"] = "UNLOCKED"
+            # RUN 11 / F-08: the stage raising is not "unlocked". It used to be
+            # recorded as UNLOCKED with prediction=None, so the card looked
+            # available while there was nothing behind it.
+            job_artifacts["prediction_status"] = "UNLOCKED" if pred_res.success else "UNAVAILABLE"
         else:
             logger.info("Job %s: Prediction LOCKED due to %d MUST FIX findings", ctx.job_id, must_fix_count)
             job_artifacts["prediction"] = None
