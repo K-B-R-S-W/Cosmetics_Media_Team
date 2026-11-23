@@ -121,6 +121,11 @@ export default function AnalyzerPage() {
   // RUN 11 / F-06: at most one login redirect per page load.
   const redirectingRef = useRef(false);
 
+  // RUN 11 / F-13: the upload limit the SERVER enforces. /api/analyze/upload-url
+  // returns maxUploadMb (MAX_UPLOAD_MB, default 300); until the first response we show
+  // the same default, so the copy can never disagree with enforcement.
+  const [maxUploadMb, setMaxUploadMb] = useState(300);
+
   const platforms = [
     { id: "tiktok", label: "TikTok" },
     { id: "instagram", label: "Instagram" },
@@ -570,6 +575,10 @@ export default function AnalyzerPage() {
         if (!urlRes.ok || !urlData.uploadUrl) {
           throw new Error(urlData.error || "Failed to initialize cloud storage upload");
         }
+        // F-13: adopt the server's real limit for the hint text.
+        if (Number.isFinite(Number(urlData.maxUploadMb)) && Number(urlData.maxUploadMb) > 0) {
+          setMaxUploadMb(Number(urlData.maxUploadMb));
+        }
 
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -833,23 +842,32 @@ export default function AnalyzerPage() {
         </div>
       )}
 
+      {/* RUN 11 / F-12: async outcomes are announced, not just painted. An error is
+          role=alert; a status notice is a polite live region. */}
       {errorMessage && (
-        <div style={{
-          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
-          background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--must-fix)",
-          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
-        }}>
+        <div
+          role="alert"
+          style={{
+            marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+            background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--must-fix)",
+            display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+          }}
+        >
           <AlertCircle size={18} color="var(--must-fix)" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {noticeMessage && (
-        <div style={{
-          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
-          background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)",
-          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
-        }}>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+            background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)",
+            display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+          }}
+        >
           <CheckCircle2 size={18} color="var(--pass)" />
           <span>{noticeMessage}</span>
         </div>
@@ -1222,7 +1240,10 @@ export default function AnalyzerPage() {
           <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "6px" }}>
             {selectedFile 
               ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB - Click to change video`
-              : "Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 200MB)"}
+              // RUN 11 / F-13: the limit is the server's (upload-url returns
+              // maxUploadMb, default 300). The old copy named a smaller number than
+              // the API actually enforced.
+              : `Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to ${maxUploadMb} MB)`}
           </p>
         </div>
 

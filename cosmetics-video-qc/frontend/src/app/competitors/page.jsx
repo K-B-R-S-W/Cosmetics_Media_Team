@@ -848,7 +848,7 @@ export default function CompetitorIntelligencePage() {
       {activeTab === "organic" && (
         <>
           {organicError ? (
-            <div data-testid="organic-error" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                  <div data-testid="organic-error" role="alert" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not refresh the organic feed: {organicError}</span>
               <button type="button" data-testid="organic-retry" onClick={() => fetchCompetitorData(platform)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>
@@ -1190,7 +1190,7 @@ export default function CompetitorIntelligencePage() {
       {activeTab === "ads" && (
         <>
           {adsError ? (
-            <div data-testid="ads-error" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <div data-testid="ads-error" role="alert" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not load competitor ads: {adsError}</span>
               <button type="button" data-testid="ads-retry" onClick={() => fetchCompetitorAds(adPlatform, adStatus)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>

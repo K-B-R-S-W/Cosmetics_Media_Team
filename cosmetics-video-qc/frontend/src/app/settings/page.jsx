@@ -2380,12 +2380,13 @@ export default function SettingsPage() {
               alignItems: "center",
             }}
           >
+            {/* RUN 11 / F-12: the async save outcome is announced, not just painted. */}
             {savedNotice ? (
-              <span style={{ fontSize: "12px", color: "#10b981", fontWeight: "600" }}>
+              <span role="status" aria-live="polite" style={{ fontSize: "12px", color: "#10b981", fontWeight: "600" }}>
                 Settings, thresholds & API keys saved in real time!
               </span>
             ) : saveError ? (
-              <span data-testid="settings-save-error" style={{ fontSize: "12px", color: "#ef4444", fontWeight: "600" }}>
+              <span data-testid="settings-save-error" role="alert" style={{ fontSize: "12px", color: "#ef4444", fontWeight: "600" }}>
                 {saveError}
               </span>
             ) : (

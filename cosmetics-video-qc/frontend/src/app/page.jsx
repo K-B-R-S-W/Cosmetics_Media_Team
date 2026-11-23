@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   Film, AlertTriangle, Users, 
   CheckCircle2, ArrowUpRight, Clock, BarChart4, Inbox, FileText, Check, XCircle,
@@ -10,6 +10,7 @@ import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
 import LeaderboardCard from "./components/LeaderboardCard";
 import { formatCompact } from "@/lib/leaderboard";
+import { fetchJson } from "@/lib/sessionFetch";
 import GrowthTracker from "./components/GrowthTracker";
 import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
 
@@ -64,6 +65,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
   const [dashboardError, setDashboardError] = useState(null);
+  // RUN 11 / F-06: one redirect per page load, and polling stops once it happens.
+  const redirectingRef = useRef(false);
   const [data, setData] = useState({
     videosAnalyzed: 0,
     mustFixRate: "0.0%",
@@ -77,12 +80,20 @@ export default function DashboardPage() {
 
   const fetchDashboardData = async () => {
     try {
-      const res = await fetch("/api/dashboard");
-      const json = await res.json().catch(() => ({}));
+      // RUN 11 / F-06: a 401 means the session expired. Leave for /login instead of
+      // showing the API's "Authentication required" as if it were a data error.
+      const { ok, data: json, unauthorized } = await fetchJson("/api/dashboard", {
+        redirect: (path) => {
+          if (redirectingRef.current) return;
+          redirectingRef.current = true;
+          window.location.assign(path);
+        },
+      });
+      if (unauthorized) return;
       // The failure payload still carries the fallback layout, so render it
       // behind an explicit banner instead of presenting it as live data.
       setData((current) => ({ ...current, ...json }));
-      if (res.ok) {
+      if (ok) {
         setDashboardError(null);
       } else {
         setDashboardError({
@@ -100,6 +111,8 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchDashboardData();
     const interval = setInterval(() => {
+      // F-06: stop polling the moment the session is known to be gone.
+      if (redirectingRef.current) return;
       fetchDashboardData();
     }, 8000);
     return () => clearInterval(interval);
@@ -163,9 +176,11 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      {/* RUN 11 / F-12: an async failure is announced to assistive tech. */}
       {dashboardError && (
         <div
           data-testid="dashboard-error"
+          role="alert"
           style={{
             display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "24px",
             borderRadius: "10px", background: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.35)",
