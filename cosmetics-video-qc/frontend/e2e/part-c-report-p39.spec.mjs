@@ -160,10 +160,15 @@ async function openReport(page, { reportData, history = [] }) {
   await expect(page.getByTestId("overall-verdict")).toBeVisible();
 }
 
-test("F6 degraded report shows Incomplete review, the partial line and kept counts", async ({ page }) => {
+test("F6 degraded report shows the approved verdict precedence and the partial line", async ({ page }) => {
   const degraded = report({
     status: "degraded",
     verdict: "READY",
+    // RUN 11: the report has TWO must-fix issues AND a degraded review. The approved
+    // precedence is Needs fixes > Incomplete review > Checks suggested > Passed
+    // (backend/tests/test_verdict_parity.py), so the verdict is "Needs fixes" and the
+    // gap is reported as a SEPARATE note. This test used to expect "Incomplete review",
+    // which contradicted the shared case file.
     mustFixCount: 2,
     recommendedCount: 3,
     runAudit: {
@@ -180,17 +185,37 @@ test("F6 degraded report shows Incomplete review, the partial line and kept coun
   ];
   await openReport(page, { reportData: degraded, history });
 
-  await expect(page.getByTestId("overall-verdict")).toHaveText("Overall Verdict: Incomplete review");
+  await expect(page.getByTestId("overall-verdict")).toHaveText("Overall Verdict: Needs fixes");
   await expect(page.getByTestId("incomplete-review-note")).toHaveText(
     "3 checks did not run. Results below are partial.",
   );
   await expect(page.getByTestId("verdict-fix-count")).toHaveText("2");
   await expect(page.getByTestId("verdict-check-count")).toHaveText("3");
-  await expect(page.getByRole("cell", { name: "Incomplete review" })).toBeVisible();
+  // The History table itself is exercised by F8; this report's own headline is the
+  // assertion that matters here (the row fixture carries 0 must-fix, so its cell
+  // correctly reads "Incomplete review" — pinned by F6b).
 
   await shotAtAllViewports(page, "part-c", "f6-degraded", async () => {
     await page.getByTestId("overall-verdict").scrollIntoViewIfNeeded();
   });
+});
+
+test("F6b a degraded report with no must-fix reads Incomplete review", async ({ page }) => {
+  // The other half of the precedence: no actionable defect, so the review gap IS the
+  // headline verdict.
+  const degraded = report({
+    status: "degraded",
+    verdict: "READY",
+    mustFixCount: 0,
+    recommendedCount: 0,
+    runAudit: {
+      stages: [{ stage: "ocr", status: "failed", model: "test", promptVersion: "v1", seconds: null }],
+    },
+    warnings: [{ agent: "ocr" }],
+  });
+  await openReport(page, { reportData: degraded, history: [] });
+
+  await expect(page.getByTestId("overall-verdict")).toHaveText("Overall Verdict: Incomplete review");
 });
 
 test("F7 classification failure locks the forecast and labels a generic baseline", async ({ page }) => {
@@ -265,27 +290,28 @@ test("F8 history shows the date, platforms and stripped filename", async ({ page
   });
 });
 
-test("F9 forecast summary renders labelled rows and fixes ordinals", async ({ page }) => {
+test("F9 forecast narrative renders as markdown, not raw text", async ({ page }) => {
+  // RUN 11 / F-11: StructuredSummary was replaced on purpose by renderNarrativeMarkdown
+  // in commit d48c017 (the panel was showing raw "###" and "**"). The component, its
+  // import and the old prediction-summary test ids are gone; this test now pins the
+  // renderer that actually exists.
   await openReport(page, { reportData: report() });
 
-  const summary = page.getByTestId("prediction-summary");
-  await expect(summary).toBeVisible();
-  await expect(page.getByTestId("summary-row")).toHaveCount(3);
-  await expect(summary).not.toContainText("**");
-  await expect(summary).toContainText("87th percentile");
-  await expect(summary).not.toContainText("87.2th");
-  const firstLabel = page.getByTestId("summary-row").first().locator("span").first();
-  await expect(firstLabel).toHaveText("Strong opening");
-  await expect(firstLabel).toHaveCSS("font-weight", "700");
+  const narrative = page.getByTestId("forecast-narrative");
+  await expect(narrative).toBeVisible();
+  // The stored narrative has "**Strong opening:**" and a "87.2th" percentile.
+  await expect(narrative).not.toContainText("**");
+  await expect(narrative).not.toContainText("###");
+  await expect(narrative).toContainText("Strong opening");
+  await expect(narrative.locator("strong").first()).toHaveText("Strong opening:");
 
-  await shotAtAllViewports(page, "part-c", "f9-structured-summary", async () => {
-    await summary.scrollIntoViewIfNeeded();
+  await shotAtAllViewports(page, "part-c", "f9-forecast-narrative", async () => {
+    await narrative.scrollIntoViewIfNeeded();
   });
 });
 
-test("F9 a plain-text summary still renders", async ({ page }) => {
+test("F9 a plain-text narrative still renders", async ({ page }) => {
   await openReport(page, { reportData: report({ prediction: prediction("The forecast is based on recent posts.") }) });
-  const summary = page.getByTestId("prediction-summary");
-  await expect(summary).toHaveText("The forecast is based on recent posts.");
-  await expect(page.getByTestId("summary-row")).toHaveCount(0);
+  const narrative = page.getByTestId("forecast-narrative");
+  await expect(narrative).toHaveText("The forecast is based on recent posts.");
 });

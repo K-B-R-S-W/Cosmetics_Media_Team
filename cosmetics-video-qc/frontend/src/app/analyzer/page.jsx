@@ -12,13 +12,14 @@ import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
-import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
+// RUN 11 / F-06: one rule for an expired session, shared with the other pages.
+import { handleUnauthorized } from "@/lib/sessionFetch";
 import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A metric with no rating gets a neutral
@@ -117,6 +118,8 @@ export default function AnalyzerPage() {
   // RUN 8: a duplicate warning names the running job before a second paid run.
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
   const activeJobIdsRef = useRef(new Set());
+  // RUN 11 / F-06: at most one login redirect per page load.
+  const redirectingRef = useRef(false);
 
   const platforms = [
     { id: "tiktok", label: "TikTok" },
@@ -312,6 +315,8 @@ export default function AnalyzerPage() {
     setHistoryError(null);
     try {
       const res = await fetch("/api/analyze/history", { cache: "no-store" });
+      // RUN 11 / F-06: an expired session signs out instead of showing a data error.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const payload = await res.json();
       if (!res.ok || payload.error) {
         throw new Error(payload.error || "Unable to load analysis history");
@@ -333,6 +338,8 @@ export default function AnalyzerPage() {
     if (typeof document !== "undefined" && document.hidden) return [];
     try {
       const res = await fetch("/api/analyze/active", { cache: "no-store" });
+      // RUN 11 / F-06: stop polling once the session is gone.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return [];
       const payload = await res.json();
       if (!res.ok || payload.error) return [];
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];

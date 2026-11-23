@@ -26,7 +26,7 @@ function crc32(buffer) {
 }
 
 /** A real PNG (so <img> decodes it and the card has a genuine picture to show). */
-function makePng(size = 24, rgb = [196, 154, 108]) {
+export function makePng(size = 24, rgb = [196, 154, 108]) {
   const stride = size * 3 + 1;
   const raw = Buffer.alloc(stride * size);
   for (let y = 0; y < size; y += 1) {

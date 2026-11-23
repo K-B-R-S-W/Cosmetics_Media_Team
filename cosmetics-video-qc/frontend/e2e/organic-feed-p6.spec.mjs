@@ -61,7 +61,10 @@ test.describe("P6 organic feed", () => {
     expect(body).toContain("#skincare #microneedling #prp");
     expect(body).not.toContain("skincaremicroneedlingprp");
     expect(body).toContain("No public metrics");
-    expect(body).toContain("Scheduled weekly: Sundays 03:00");
+    // RUN 11: the current copy. The old "Scheduled weekly: Sundays 03:00" string no
+    // longer exists anywhere; scheduleStatus() renders "Next scan: <day>, early
+    // morning (Sri Lanka time)" (competitorSchedule.js).
+    expect(body).toContain("Next scan: Sunday, early morning (Sri Lanka time)");
     expect(body).not.toContain("Nightly");
     expect(body).toContain("5 Nov 2026, 19:49 (Sri Lanka time)");
     expect(body).toContain("Scan finished:");
