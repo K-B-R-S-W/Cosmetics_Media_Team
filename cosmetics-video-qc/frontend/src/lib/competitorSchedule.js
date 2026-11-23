@@ -6,6 +6,8 @@
  * of day is fixed by the single daily cron entry.
  */
 
+import { constantTimeEqual } from "./constantTime.js";
+
 export const COMPETITOR_SCHEDULE_KEY = "competitor_schedule";
 export const SCHEDULE_DAYS = 7;
 export const SRI_LANKA_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
@@ -248,9 +250,18 @@ export function scheduleValueAfterRun(value, decision, now = Date.now()) {
   };
 }
 
+/**
+ * Vercel sends `Authorization: Bearer $CRON_SECRET`.
+ *
+ * RUN 11 / F-10: the comparison used `===`, which short-circuits on the first
+ * differing byte and therefore leaks the secret's length and prefix through timing.
+ * This module is imported by client components too, so it uses the runtime-neutral
+ * constantTimeEqual() in ./constantTime.js rather than the node:crypto helper in
+ * adminAuth.js (which stays the one used by the admin override).
+ */
 export function isCronAuthorized(header, secret) {
   if (!secret) return false;
-  return header === `Bearer ${secret}`;
+  return constantTimeEqual(header, `Bearer ${secret}`);
 }
 
 /** "Next scan: Monday, early morning (Sri Lanka time)" / "Manual only". */
