@@ -177,6 +177,15 @@ PDF_FONT_FILE = "AbhayaLibre-Variable.ttf"
 PDF_FONT_FAMILY = "AbhayaLibre"
 PDF_CONTENT_TYPE = "application/pdf"
 
+# RUN 7b: layout constants for the degraded banner. The body starts 9 mm below
+# the box top (heading row), every wrapped line is 3.9 mm, and the box needs its
+# own bottom padding so descenders never touch the border.
+PDF_SECTION_GAP = 3.0
+PDF_BANNER_TEXT_WIDTH = 166.0
+PDF_BANNER_BODY_TOP = 9.0
+PDF_BANNER_LINE_HEIGHT = 3.9
+PDF_BANNER_BOTTOM_PAD = 3.0
+
 
 class PdfFontUnavailableError(RuntimeError):
     """The embedded Unicode font is missing, so Sinhala could not be rendered."""
@@ -742,7 +751,7 @@ def _draw_title(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_text_color(*hex_rgb(COLORS["muted"]))
     pdf.cell(0, 6, str(section.get("analysed") or "Analysed unknown (Sri Lanka time)"),
              new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
+    pdf.ln(1)
 
 
 def _result_colors(label: str, fix: int, check: int, degraded: bool) -> tuple[str, str]:
@@ -808,7 +817,7 @@ def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_xy(check_x, y + 8)
     pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
     pdf.cell(check_width, 7, str(check), align="R")
-    pdf.set_y(y + height + 3)
+    pdf.set_y(y + height + PDF_SECTION_GAP)
 
 
 def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
@@ -825,8 +834,16 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
             continue
         label = str((row or {}).get("label") or (row or {}).get("id") or "A check")
         sentence = f"{sentence} {label}: {reason}."
-    lines = _wrap(pdf, sentence, 166, 8.5)
-    height = 4.5 + len(lines) * 3.9 + 3.5
+    lines = _wrap(pdf, sentence, PDF_BANNER_TEXT_WIDTH, 8.5)
+    # RUN 7b: the box is sized from the layout that is actually drawn. The old
+    # formula reserved 4.5 mm for the heading but the body starts at 9 mm, so the
+    # last line crossed the bottom border. Every line is drawn at its own y, so
+    # the wrap and the drawn line count cannot diverge.
+    height = (
+        PDF_BANNER_BODY_TOP
+        + len(lines) * PDF_BANNER_LINE_HEIGHT
+        + PDF_BANNER_BOTTOM_PAD
+    )
     _ensure_space(pdf, height)
     x, y, width = 15.0, pdf.get_y(), 180.0
     pdf.set_fill_color(*hex_rgb(SWATCH["recommended"]["fill"]))
@@ -836,10 +853,11 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_font(PDF_FONT_FAMILY, size=9)
     pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
     pdf.cell(0, 4, str(section.get("heading") or "Some checks could not run"))
-    pdf.set_xy(x + 6, y + 9)
     pdf.set_font(PDF_FONT_FAMILY, size=8.5)
-    pdf.multi_cell(166, 3.9, sentence)
-    pdf.set_y(y + height + 3)
+    for index, line in enumerate(lines):
+        pdf.set_xy(x + 6, y + PDF_BANNER_BODY_TOP + index * PDF_BANNER_LINE_HEIGHT)
+        pdf.cell(PDF_BANNER_TEXT_WIDTH, PDF_BANNER_LINE_HEIGHT, line)
+    pdf.set_y(y + height + PDF_SECTION_GAP)
 
 
 def _draw_note(pdf: ReportPDF, section: dict[str, Any]) -> None:
@@ -869,7 +887,7 @@ PDF_CARD_WIDTH = 180.0
 PDF_CARD_PAD_X = 6.0
 PDF_CARD_PAD_TOP = 2.5
 PDF_CARD_PAD_BOTTOM = 2.5
-PDF_CARD_GAP = 1.5
+PDF_CARD_GAP = 1.0
 PDF_PILL_HEIGHT = 4.6
 PDF_META_HEIGHT = 3.2
 PDF_TITLE_HEIGHT = 4.2
@@ -1016,7 +1034,7 @@ def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
     heading_height = 5.0
     _ensure_space(
         pdf,
-        heading_height + 1.5 + len(sentence_lines) * 3.8 + (1.5 if sentence else 0) + first_height,
+        heading_height + 1.0 + len(sentence_lines) * 3.8 + (1.5 if sentence else 0) + first_height,
     )
     pdf.set_font(PDF_FONT_FAMILY, size=9.5)
     pdf.set_text_color(*hex_rgb(COLORS["primary"]))
@@ -1024,7 +1042,7 @@ def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.cell(0, heading_height, str(section.get("heading") or "AI SUGGESTIONS (0)"),
              new_x="LMARGIN", new_y="NEXT")
     pdf.set_char_spacing(0)
-    pdf.ln(1.5)
+    pdf.ln(1.0)
     if sentence:
         pdf.set_font(PDF_FONT_FAMILY, size=8)
         pdf.set_text_color(*hex_rgb(COLORS["muted"]))
