@@ -2,6 +2,12 @@
 // is saved in reports.pdf_key by the worker. This module is the handler logic for
 // GET /api/analyze/[jobId]/report/pdf: it returns a short-lived presigned GET URL and
 // never a storage credential. A report without a key answers "PDF not generated".
+//
+// RUN 11 / F-03: both failure branches used to interpolate err.message, which is the
+// raw PostgREST/S3 text. They now log the real error with a request id and return a
+// fixed sentence, matching src/lib/apiError.js.
+
+import crypto from "node:crypto";
 
 import {
   REPORT_PDF_URL_TTL_SECONDS,
@@ -9,6 +15,15 @@ import {
   presignGet,
 } from "./s3Server.js";
 import { pdfDownloadName } from "./pdfDownloadName.js";
+
+export const PDF_QUERY_ERROR_MESSAGE = "Could not load this report. Try again.";
+export const PDF_STORAGE_ERROR_MESSAGE = "The PDF is temporarily unavailable. Try again.";
+
+function loggedServerError(route, error) {
+  const requestId = crypto.randomUUID();
+  console.error(`[${route}] internal error (request ${requestId}):`, error);
+  return requestId;
+}
 
 export function pdfKeyOf(reportRow) {
   const key = reportRow && typeof reportRow === "object" ? reportRow.pdf_key : null;
@@ -29,7 +44,8 @@ export async function buildPdfExportTarget({ jobId, loadReportRow, presign = pre
   try {
     reportRow = await loadReportRow(jobId);
   } catch (err) {
-    return { status: 500, body: { error: `Failed to query the report: ${err.message}` } };
+    const requestId = loggedServerError("analyze/[jobId]/report/pdf", err);
+    return { status: 500, body: { error: PDF_QUERY_ERROR_MESSAGE, requestId } };
   }
   if (!reportRow) {
     return { status: 404, body: { error: "Report not found" } };
@@ -67,6 +83,10 @@ export async function buildPdfExportTarget({ jobId, loadReportRow, presign = pre
       },
     };
   } catch (err) {
-    return { status: 502, body: { pdfAvailable: false, error: `Storage error: ${err.message}` } };
+    const requestId = loggedServerError("analyze/[jobId]/report/pdf presign", err);
+    return {
+      status: 502,
+      body: { pdfAvailable: false, error: PDF_STORAGE_ERROR_MESSAGE, requestId },
+    };
   }
 }

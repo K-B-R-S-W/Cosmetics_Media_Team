@@ -50,3 +50,114 @@ test("R2-4 API responses never echo a caught error message", () => {
   }
   assert.deepEqual(violations, []);
 });
+
+/**
+ * RUN 11 / F-03: the same rule for the handler logic the routes delegate to.
+ *
+ * A route can be clean itself and still leak, because the body is built in a lib
+ * module (reportExport.js returned `Failed to query the report: ${err.message}`
+ * and `Storage error: ${err.message}`, which is raw PostgREST/S3 text).
+ */
+const LIB_HANDLERS = [
+  // Handler modules whose return value is used as an HTTP body.
+  "src/lib/reportExport.js",
+  "src/lib/stopScan.js",
+  "src/lib/s3Server.js",
+  "src/lib/competitorStore.js",
+  "src/lib/duplicateJob.js",
+  "src/lib/backendLauncher.js",
+];
+
+test("F-03 handler libraries never put a caught error message in a response body", () => {
+  const violations = [];
+  for (const relative of LIB_HANDLERS) {
+    const file = new URL(`../${relative}`, import.meta.url);
+    const source = fs.readFileSync(file, "utf8");
+    source.split(/\r?\n/).forEach((line, index) => {
+      if (LEAK_PATTERNS.some((pattern) => pattern.test(line))) {
+        violations.push(`${relative}:${index + 1}: ${line.trim()}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("F-03 the PDF export target never echoes PostgREST or storage text", async () => {
+  // Behavioural check: the two failure branches must return a fixed sentence.
+  // isStorageConfigured() is checked before the lookup, so the storage env has to
+  // look configured for the query branch to be reachable.
+  const saved = {
+    endpoint: process.env.S3_ENDPOINT_URL,
+    bucket: process.env.S3_BUCKET,
+    key: process.env.S3_ACCESS_KEY_ID,
+    secret: process.env.S3_SECRET_ACCESS_KEY,
+  };
+  process.env.S3_ENDPOINT_URL = "https://storage.invalid";
+  process.env.S3_BUCKET = "audit-bucket";
+  process.env.S3_ACCESS_KEY_ID = "test-key";
+  process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+
+  try {
+    const { buildPdfExportTarget } = await import("../src/lib/reportExport.js");
+
+    const queryFailure = await buildPdfExportTarget({
+      jobId: "11111111-1111-4111-8111-111111111111",
+      loadReportRow: async () => {
+        throw new Error('relation "reports" does not exist');
+      },
+      presign: async () => "https://example.invalid/x",
+    });
+
+    assert.equal(queryFailure.status, 500);
+    assert.doesNotMatch(JSON.stringify(queryFailure.body), /relation "reports"/);
+    assert.doesNotMatch(JSON.stringify(queryFailure.body), /does not exist/i);
+    assert.match(queryFailure.body.error, /could not|unavailable|failed/i);
+    assert.ok(queryFailure.body.requestId, "the operator needs a request id to quote");
+  } finally {
+    process.env.S3_ENDPOINT_URL = saved.endpoint ?? "";
+    process.env.S3_BUCKET = saved.bucket ?? "";
+    process.env.S3_ACCESS_KEY_ID = saved.key ?? "";
+    process.env.S3_SECRET_ACCESS_KEY = saved.secret ?? "";
+  }
+});
+
+test("F-03 a storage failure returns a fixed sentence, not the provider text", async () => {
+  const saved = {
+    endpoint: process.env.S3_ENDPOINT_URL,
+    bucket: process.env.S3_BUCKET,
+    key: process.env.S3_ACCESS_KEY_ID,
+    secret: process.env.S3_SECRET_ACCESS_KEY,
+  };
+  process.env.S3_ENDPOINT_URL = "https://storage.invalid";
+  process.env.S3_BUCKET = "audit-bucket";
+  process.env.S3_ACCESS_KEY_ID = "test-key";
+  process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+
+  try {
+    const { buildPdfExportTarget } = await import("../src/lib/reportExport.js");
+
+    const storageFailure = await buildPdfExportTarget({
+      jobId: "11111111-1111-4111-8111-111111111111",
+      loadReportRow: async () => ({
+        pdf_key: "reports/video.pdf",
+        created_at: "2026-11-23T00:00:00Z",
+        filename: "clip.mp4",
+      }),
+      presign: async () => {
+        throw new Error("SignatureDoesNotMatch: credential scope is wrong");
+      },
+    });
+
+    assert.equal(storageFailure.status, 502);
+    assert.equal(storageFailure.body.pdfAvailable, false);
+    assert.doesNotMatch(JSON.stringify(storageFailure.body), /SignatureDoesNotMatch/i);
+    assert.doesNotMatch(JSON.stringify(storageFailure.body), /credential scope/i);
+    assert.match(storageFailure.body.error, /unavailable|could not|try again/i);
+  } finally {
+    process.env.S3_ENDPOINT_URL = saved.endpoint ?? "";
+    process.env.S3_BUCKET = saved.bucket ?? "";
+    process.env.S3_ACCESS_KEY_ID = saved.key ?? "";
+    process.env.S3_SECRET_ACCESS_KEY = saved.secret ?? "";
+  }
+});
+

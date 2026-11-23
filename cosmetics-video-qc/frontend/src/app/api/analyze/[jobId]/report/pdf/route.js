@@ -24,7 +24,9 @@ export async function GET(request, { params }) {
         .eq("job_id", id)
         .order("created_at", { ascending: false })
         .limit(1);
-      if (error) throw new Error(error.message);
+      // RUN 11 / F-03: the handler logs this (with a request id) and returns a
+      // fixed sentence. The PostgREST text stays inside the server log only.
+      if (error) throw new Error(`PDF report row lookup failed (${error.code || "unknown"})`);
       const row = (data || [])[0] || null;
       if (!row || !row.video_id) return row;
       // RUN 7: the download name needs the uploaded file name. A missing video
