@@ -1434,10 +1434,10 @@ export default function AnalyzerPage() {
 
           {historyJobs.length > 0 && (
             <div data-testid="history-scroll" style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
+              <table data-testid="history-table" style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
-                    {["DATE", "FILE", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
+                    {["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
                       <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
                         {label}
                       </th>
@@ -1461,6 +1461,13 @@ export default function AnalyzerPage() {
                         {!job.hasPdf && (
                           <span style={{ color: "var(--text-muted)", fontSize: "10px", whiteSpace: "nowrap" }}> · PDF not generated</span>
                         )}
+                      </td>
+                      <td
+                        data-testid="history-by-cell"
+                        title={job.createdByEmail || "unknown"}
+                        style={{ padding: "9px 10px", whiteSpace: "nowrap", color: "var(--text-secondary)" }}
+                      >
+                        {startedByLabel(job.createdByEmail)}
                       </td>
                       <td data-testid="history-status-cell" style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
                         <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
