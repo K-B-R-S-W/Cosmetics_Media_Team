@@ -45,7 +45,13 @@ CORS_EXPOSE_HEADERS = ["ETag"]
 # expiration rule per expiring prefix instead of the old whole-bucket rule.
 # videos/ and frames/ are legacy prefixes with no current writer in this repo, but old
 # objects may still exist; keeping an expiry rule is harmless and avoids orphaned media.
-EXPIRING_PREFIXES = ("uploads/", "reports/", "videos/", "frames/", "healthcheck/")
+#
+# RUN 11 / F-04: reports/ is deliberately NOT here. A finished report PDF is the audit
+# trail and is not regenerable (the worker builds it once, at completion, and stores
+# the key in reports.pdf_key). It used to expire after 14 days while the key stayed
+# forever, so every older History row offered a download that 403'd. The frontend
+# presign path also HEADs the object and reports "expired" if an old object is gone.
+EXPIRING_PREFIXES = ("uploads/", "videos/", "frames/", "healthcheck/")
 
 _client = None
 

@@ -12,12 +12,17 @@ import crypto from "node:crypto";
 import {
   REPORT_PDF_URL_TTL_SECONDS,
   isStorageConfigured,
+  objectExists,
   presignGet,
 } from "./s3Server.js";
 import { pdfDownloadName } from "./pdfDownloadName.js";
 
 export const PDF_QUERY_ERROR_MESSAGE = "Could not load this report. Try again.";
 export const PDF_STORAGE_ERROR_MESSAGE = "The PDF is temporarily unavailable. Try again.";
+// RUN 11 / F-04: the key survives while the object may not (older buckets expired the
+// reports/ prefix after 14 days). Say so instead of handing out a dead link.
+export const PDF_EXPIRED_MESSAGE =
+  "This PDF has expired and is no longer stored. Open the report to see the same findings.";
 
 function loggedServerError(route, error) {
   const requestId = crypto.randomUUID();
@@ -32,7 +37,13 @@ export function pdfKeyOf(reportRow) {
   return trimmed ? trimmed : null;
 }
 
-export async function buildPdfExportTarget({ jobId, loadReportRow, presign = presignGet } = {}) {
+export async function buildPdfExportTarget({
+  jobId,
+  loadReportRow,
+  presign = presignGet,
+  // Injectable so the tests never touch storage. The route uses the real HEAD.
+  objectExists: checkObject = objectExists,
+} = {}) {
   if (!jobId) {
     return { status: 400, body: { error: "Missing jobId" } };
   }
@@ -68,6 +79,20 @@ export async function buildPdfExportTarget({ jobId, loadReportRow, presign = pre
       filename: reportRow.filename,
       createdAt: reportRow.created_at,
     });
+    // RUN 11 / F-04: verify the object before signing. A key without an object is an
+    // expired PDF, not a server fault, so it answers 409 like "not generated".
+    const present = await checkObject(key);
+    if (!present) {
+      return {
+        status: 409,
+        body: {
+          pdfAvailable: false,
+          expired: true,
+          error: PDF_EXPIRED_MESSAGE,
+          jobId,
+        },
+      };
+    }
     // The storage key and the presigned URL shape are unchanged; only the GET
     // response carries the nice Content-Disposition.
     const url = await presign(key, undefined, { filename: downloadName });

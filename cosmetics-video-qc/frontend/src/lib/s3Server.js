@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { PutObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { contentDispositionFor } from "./pdfDownloadName.js";
@@ -144,6 +144,30 @@ export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS, { 
     new GetObjectCommand(input),
     { expiresIn },
   );
+}
+
+/**
+ * RUN 11 / F-04: does the object still exist?
+ *
+ * reports.pdf_key is written once and never cleared, so an older report can point at
+ * an object the bucket lifecycle has already removed. The presign path HEADs first so
+ * the operator gets "this PDF has expired" instead of a link that 403s.
+ *
+ * A 404/NoSuchKey answers false. Any other error is rethrown: a real storage outage
+ * must not be misreported as "this report has no PDF".
+ */
+export async function objectExists(key) {
+  try {
+    await getS3Client().send(
+      new HeadObjectCommand({ Bucket: storageBucket(), Key: key }),
+    );
+    return true;
+  } catch (error) {
+    const status = Number(error?.$metadata?.httpStatusCode) || 0;
+    const code = String(error?.name || error?.Code || "");
+    if (status === 404 || code === "NotFound" || code === "NoSuchKey") return false;
+    throw error;
+  }
 }
 
 /**
