@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
+<title>You've been invited to Cosmetics.lk Video Analyzer</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f3eee7;color:#2b1f18;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f3eee7;">
+<tr>
+<td align="center" style="padding:32px 16px;background-color:#f3eee7;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:12px;">
+<tr>
+<td style="background-color:#2b1a10;padding:24px 32px;border-radius:12px 12px 0 0;">
+<div style="font-size:20px;line-height:1.2;font-weight:800;color:#ffffff;">Video Analyzer</div>
+<div style="padding-top:4px;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.04em;color:#d9c7b6;">Cosmetics.lk</div>
+</td>
+</tr>
+<tr>
+<td style="padding:32px;background-color:#ffffff;border-radius:0 0 12px 12px;">
+<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;font-weight:800;color:#2b1f18;">You're invited to Video Analyzer</h1>
+<p style="margin:0 0 24px;font-size:16px;line-height:1.6;color:#5c5047;">Your Cosmetics.lk administrator has created a Video Analyzer account for you. Set your password to start using the Video Analyzer.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td align="center" bgcolor="#a9683a" style="border-radius:8px;background-color:#a9683a;">
+<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite" style="display:inline-block;padding:14px 26px;font-size:16px;line-height:1.2;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;background-color:#a9683a;">Set your password</a>
+</td>
+</tr>
+</table>
+<p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#8a7a6b;word-break:break-all;"><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite" style="color:#a9683a;text-decoration:underline;font-size:13px;">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite</a></p>
+<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#8a7a6b;">This link can only be used once. If it has expired, ask your administrator to send a new invitation.</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
