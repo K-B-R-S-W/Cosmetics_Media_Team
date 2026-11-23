@@ -100,6 +100,8 @@ access and the service-role key boundary — see §3.)
 | F-16 | Config | Documented-but-unread env vars | `GEMINI_CLASSIFIER_TIMEOUT_MS` (`backend/.env.example:76`), `PERSON_MATCH_MIN` (`:272`, comment says "not read yet"), `S3_ENDPOINT_URL_IAM` (`:41`) — no reader anywhere | Delete or implement | S | high |
 | F-16b | Config | **Found in RUN 11b.** A numeric env var set to a blank string crashes the worker at import | `int(os.getenv(NAME, "60000"))` reads the blank line as the value and `int("")` raises. Reproduced by subprocess import in 8 modules: `agents/base.py:69`, `agents/classifier.py:28`, `competitors/apify_client.py:148-151`, `preprocessor/ocr_facts.py:61,76,77,80`, `preprocessor/scene_detect.py:18`, `scrapers/config.py:5,6,8`. `.env.example` ships blank lines deliberately | One shared blank/invalid-safe parser | S | high |
 | F-31 | Backend tests | **Found in RUN 11b.** A unit test silently required a real API key, so it only passed on the owner's machine | `tests/test_model_and_usage_honesty.py:129` mocks `genai.Client` but not `GEMINI_KEY.get_key()`, which `preprocess/transcribe.py:186` calls first. Fails with `MissingProviderKeyError` on a clean checkout; reproduced on pristine `origin/main` | Stub the key lookup | S | med |
+| F-32 | Frontend tests | **Found in RUN 11b.** The RUN 10 evidence collectors joined the regression sweep and write into tracked files | The main config is `testDir: "./e2e"`; PR #91 added `e2e/audit/*.spec.mjs`, so a plain `npx playwright test` went 326 → 394 and rewrote 70 tracked files under `docs/audits/final-check-assets/`. `page-sweep.spec.mjs` then failed with `UNKNOWN: unknown error, open …sweep.json` (two workers, one JSON). Their own `audit.config.mjs` says to run them explicitly | `testIgnore: "**/audit/**"` | S | high |
+| F-33 | Frontend tests | **Found in RUN 11b.** A token-leak assertion sampled the URL once and raced hydration | `e2e/auth-invite-reset-r9.spec.mjs:110` read `page.url()` once; the strip is a client effect (`src/app/auth/confirm/page.jsx:227` → `history.replaceState`) that runs after hydration, so under load the assertion saw `token_hash` still present | `expect.poll()` with a 10 s budget | S | med |
 | F-17 | Config | Read-but-undocumented env vars | `GEMINI_VIDEO_FPS` (`agents/base.py:236`), `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (`worker/runtime_config.py:40`), `WORKER_WAKE_LOCK_FILE` (`frontend/src/lib/wakeWorker.js:26`), `DAILY_BUDGET_USD` missing from `frontend/.env.example` (`lib/costSummary.js:7` reads it) | Add to the `.env.example` files; the existing `tests/test_env_example_complete.py` guard should then also cover the frontend | S | high |
 | F-18 | Config | Scheduler defaults disagree between doc and code | `backend/competitors/scheduler.py:18` defaults `COMPETITOR_SCHEDULE_HOUR` to `3`; `backend/.env.example:228` documents `2`; the Vercel cron fires `0 20 * * *` UTC = **01:30 Sri Lanka** (`frontend/vercel.json:7`). UI copy says "early morning" | One documented value, and make the cron hour match the copy | S | high |
 | F-19 | Frontend | `NEXT_PUBLIC_ON_DEMAND_WORKER` is a server-only policy switch | `src/lib/onDemandWorker.js:17`, consumed by server routes only (`healthService.js:6`, status route, competitors routes) | Rename to `ON_DEMAND_WORKER` and keep the old name as a documented alias | S | med |
@@ -438,6 +440,8 @@ code or a test.
 | F-16 | **fixed (premise corrected twice)** | `agents/competitor_classifier.py` does NOT exist — it was deleted on main in `d64ae29` and guarded by `test_gemini_only_provider.py`; RUN 11 wired `classifier_timeout_ms()` into the one real reader, `agents/classifier.py`. RUN 11b confirms there is exactly ONE reader of `GEMINI_CLASSIFIER_TIMEOUT_MS` and decides explicitly against a second variable (dead config); a test fails if a second classifier module reappears. |
 | F-16b | **fixed (new in RUN 11b)** | Blank numeric env var crashed 8 modules at import. `config/env_numbers.py` added (`env_int`/`env_float`/`env_bool`: blank, whitespace, garbage, NaN/inf and below-minimum all mean the documented default — never 0, never a clamp); applied to all 13 import-time reads. 31 new tests, including subprocess imports proving blank and garbage no longer crash. |
 | F-31 | **fixed (new in RUN 11b)** | Found by running the suite from a pristine checkout, which the audit had never done. Test stubs `GEMINI_KEY.get_key`; verified with `backend/.env` moved aside (10 passed). Reproduced on pristine `origin/main` first, so the status is pre-existing-and-fixed rather than a regression. |
+| F-32 | **fixed (new in RUN 11b)** | `testIgnore: "**/audit/**"` keeps the RUN 10 evidence collectors out of the regression sweep. Verified: `--list` back to 326 tests in 75 files, and the 70 evidence files the failed run had overwritten were restored with `git checkout -- docs/audits/final-check-assets/`. They still run with `--config=e2e/audit/audit.config.mjs`. |
+| F-33 | **fixed (new in RUN 11b)** | `expectNoTokenInUrl` now polls for up to 10 s instead of sampling the URL once. 17 passed in isolation, and the full suite passed twice afterwards. |
 | F-17 | **fixed** | `GEMINI_VIDEO_FPS` + `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (backend), `WORKER_WAKE_LOCK_FILE` + `DAILY_BUDGET_USD` (frontend). |
 | F-18 | **fixed** | One hour: example now 3 (= code); UI/runbook say "01:30 (Sri Lanka time)" from one constant; Vercel cron untouched. |
 | F-19 | **fixed** | `ON_DEMAND_WORKER` wins; `NEXT_PUBLIC_ON_DEMAND_WORKER` documented fallback. Behaviour tests. |
@@ -494,6 +498,36 @@ npx playwright test (run 2, second process) 326 passed, 0 failed (8.5 min) — i
 
 Numbers that changed vs Run 11: **pytest 1547 → 1578** (new tests). Everything else is
 identical (958, 0/115, 326).
+
+### Final gates after merging the remote (PR #91 + main)
+
+The owner merged PR #91 and `main` into this branch on the remote, so every gate was
+re-run on the merged tree:
+
+```
+pytest -q                                  1578 passed, 28 skipped (132.44 s)
+pytest -q (pristine checkout, no .env)     1574 passed, 32 skipped (37.86 s)
+ruff check . (backend, ruff.toml)          All checks passed!
+npm test                                   958 pass, 0 fail
+npm run lint                               0 errors, 115 warnings
+npm run build                              Compiled successfully (890 ms)
+npx playwright test (run A, 8.5 min)       326 passed, 0 failed
+npx playwright test (run B, 10.1 min)      326 passed, 0 failed — identical
+git status                                  no tracked file modified by the test runs
+```
+
+Every number matches Run 11 exactly. The only numbers that ever moved were pytest
+(1547 → 1578, new tests) and, transiently, Playwright (326 → 394 → 326), explained by
+F-32 below.
+
+Three real problems surfaced only because these gates were run on the merged tree and
+from a clean checkout — none of them existed before the merges, and none would have been
+found by re-running the suite the way it had always been run:
+
+- **F-31** a unit test that only passed where a local `.env` existed;
+- **F-32** the RUN 10 evidence collectors being swept into the regression suite, which
+  rewrote 70 tracked evidence files on every run and failed on a JSON write collision;
+- **F-33** a token-leak assertion that sampled the URL once and raced hydration.
 
 ### The clean checkout caught a real failure the working folder was hiding — F-31
 
