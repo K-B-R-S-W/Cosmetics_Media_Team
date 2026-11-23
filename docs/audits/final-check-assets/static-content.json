@@ -1,0 +1,97 @@
+{
+  "generatedAt": "2026-11-23T11:26:01.732Z",
+  "surfaces": [
+    {
+      "surface": "analyzer-report",
+      "candidates": [
+        "16",
+        "200MB",
+        "MP4"
+      ],
+      "emptyStillShows": [
+        "MP4",
+        "16",
+        "200MB",
+        "92%",
+        "0.2",
+        "-9.4",
+        "-14",
+        "1.6"
+      ],
+      "failingStillShows": [
+        "MP4",
+        "16",
+        "200MB",
+        "92%",
+        "0.2",
+        "-9.4",
+        "-14",
+        "1.6"
+      ]
+    },
+    {
+      "surface": "dashboard",
+      "candidates": [
+        "0.0%",
+        "2+",
+        "24h",
+        "30",
+        "30d",
+        "72h",
+        "7d"
+      ],
+      "emptyStillShows": [
+        "0.0%",
+        "30",
+        "24h",
+        "72h",
+        "7d",
+        "30d",
+        "2+"
+      ],
+      "failingStillShows": [
+        "30",
+        "24h",
+        "72h",
+        "7d",
+        "30d",
+        "2+"
+      ]
+    },
+    {
+      "surface": "competitors",
+      "candidates": [
+        "1-1",
+        "100",
+        "1000",
+        "2026",
+        "25",
+        "250",
+        "30",
+        "50"
+      ],
+      "emptyStillShows": [
+        "25",
+        "50",
+        "100",
+        "250",
+        "1000",
+        "0-0"
+      ],
+      "failingStillShows": [
+        "25",
+        "50",
+        "100",
+        "250",
+        "1000",
+        "0-0"
+      ]
+    },
+    {
+      "surface": "settings",
+      "candidates": [],
+      "emptyStillShows": [],
+      "failingStillShows": []
+    }
+  ]
+}

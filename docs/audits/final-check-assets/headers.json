@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-11-23T11:51:28.998Z",
+  "/login": {
+    "status": 200,
+    "present": {
+      "content-security-policy": null,
+      "x-frame-options": null,
+      "referrer-policy": null,
+      "strict-transport-security": null,
+      "x-content-type-options": null,
+      "permissions-policy": null,
+      "cross-origin-opener-policy": null,
+      "cross-origin-resource-policy": null
+    },
+    "missing": [
+      "content-security-policy",
+      "x-frame-options",
+      "referrer-policy",
+      "strict-transport-security",
+      "x-content-type-options",
+      "permissions-policy",
+      "cross-origin-opener-policy",
+      "cross-origin-resource-policy"
+    ]
+  },
+  "/forgot-password": {
+    "status": 200,
+    "present": {
+      "content-security-policy": null,
+      "x-frame-options": null,
+      "referrer-policy": null,
+      "strict-transport-security": null,
+      "x-content-type-options": null,
+      "permissions-policy": null,
+      "cross-origin-opener-policy": null,
+      "cross-origin-resource-policy": null
+    },
+    "missing": [
+      "content-security-policy",
+      "x-frame-options",
+      "referrer-policy",
+      "strict-transport-security",
+      "x-content-type-options",
+      "permissions-policy",
+      "cross-origin-opener-policy",
+      "cross-origin-resource-policy"
+    ]
+  },
+  "cookies": []
+}
