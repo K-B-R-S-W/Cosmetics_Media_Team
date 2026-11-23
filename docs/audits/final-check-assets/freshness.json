@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-11-23T11:27:21.776Z",
+  "checks": [
+    {
+      "name": "analyzer-report-after-failed-reload",
+      "hadVerdictBefore": true,
+      "reportCalls": 2,
+      "showsStaleReportAfterFailure": true,
+      "showsErrorAfterFailure": false,
+      "note": "showsStaleReportAfterFailure=true with showsErrorAfterFailure=false means a failed reload leaves the previous report on screen with no staleness hint."
+    },
+    {
+      "name": "analyzer-status-500",
+      "showsAnyError": true,
+      "showsReport": false,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ],
+      "excerpt": "Cosmetics.lk CONTENT INTELLIGENCE Dashboard Analyzer Competitor Intel Settings Sign out SYSTEM ONLINE Worker: online Heartbeat: fresh Video Analyzer Automated quality inspection, competitor benchmarking, and engagement predictions. Pre-Production Scenario Planner Internal server error AI review finders Team-wide · applies to new analyses only · Off Upload Video for Analysis Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 200MB) TARGET PLATFORMS: TikTok Instagram Facebook YouTube Shorts (All platforms active) OPTIONAL CHECKS: True peak headroom Platform duratio"
+    }
+  ]
+}
