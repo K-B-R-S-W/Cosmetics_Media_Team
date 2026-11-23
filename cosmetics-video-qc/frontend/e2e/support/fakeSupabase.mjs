@@ -1,10 +1,17 @@
 /**
- * RUN 8 — two real identities in the local GoTrue stand-in.
+ * Local GoTrue stand-in for the Playwright suite.
  *
- * A (E2E_USER) is the existing suite user and keeps every current test working.
- * B exists so the shared-live-view spec can prove that two separate sign-ins
- * see the same team data. The access token encodes which user it belongs to;
- * any other email still fails exactly as before.
+ * A (E2E_USER) and B (E2E_USER_B) are the original suite identities and keep
+ * every existing test working. RUN 9 adds test-only accounts for the invite,
+ * recovery, Settings and two-user flows. No real Supabase or Gmail call is
+ * made: the Next dev server is pointed at this server by playwright.config.mjs.
+ *
+ * Invite/recovery tokens are test fixtures, not secrets:
+ *   valid-invite*            one success per exact token, invite account
+ *   valid-recovery*          one success per exact token, recovery account
+ *   valid-recovery-two       one success, the second team member
+ *   expired                  always an otp_expired error
+ * The second use of any token returns the same otp_expired error.
  */
 import http from "node:http";
 import crypto from "node:crypto";
@@ -34,10 +41,78 @@ export const E2E_USER_B = {
   user_metadata: { full_name: "E2E Team B" },
 };
 
-export const E2E_USERS = [E2E_USER, E2E_USER_B];
+export const E2E_INVITE_USER = {
+  ...E2E_USER,
+  id: "33333333-3333-4333-8333-333333333333",
+  email: "invite@media.cosmetics.lk",
+  user_metadata: { full_name: "E2E Invited Member" },
+};
+
+export const E2E_RECOVERY_USER = {
+  ...E2E_USER,
+  id: "44444444-4444-4444-8444-444444444444",
+  email: "reset@media.cosmetics.lk",
+  user_metadata: { full_name: "E2E Reset Member" },
+};
+
+export const E2E_SETTINGS_USER = {
+  ...E2E_USER,
+  id: "55555555-5555-4555-8555-555555555555",
+  email: "settings@media.cosmetics.lk",
+  user_metadata: { full_name: "E2E Settings Member" },
+};
+
+export const E2E_TWO_USER = {
+  ...E2E_USER,
+  id: "66666666-6666-4666-8666-666666666666",
+  email: "two@media.cosmetics.lk",
+  user_metadata: { full_name: "E2E Second Reset" },
+};
+
+export const E2E_USERS = [
+  E2E_USER,
+  E2E_USER_B,
+  E2E_INVITE_USER,
+  E2E_RECOVERY_USER,
+  E2E_SETTINGS_USER,
+  E2E_TWO_USER,
+];
+
+// Test-only passwords. They are not secrets and never reach production.
+export const E2E_PASSWORD = process.env.E2E_PASSWORD || "e2e-password";
+export const E2E_INVITE_PASSWORD = "invite-new-pass9";
+export const E2E_INVITE_WEAK_PASSWORD = "short9";
+export const E2E_RECOVERY_OLD_PASSWORD = "old-password-r9";
+export const E2E_RECOVERY_NEW_PASSWORD = "new-password-r9";
+export const E2E_SETTINGS_OLD_PASSWORD = "settings-old-9";
+export const E2E_SETTINGS_NEW_PASSWORD = "settings-new-9";
+export const E2E_TWO_OLD_PASSWORD = "two-old-pass9";
+export const E2E_TWO_NEW_PASSWORD = "two-new-pass9";
+export const E2E_KEYBOARD_PASSWORD = "keyboard-pass9";
+
+const USER_KEYS = new Map([
+  [E2E_USER.id, "a"],
+  [E2E_USER_B.id, "b"],
+  [E2E_INVITE_USER.id, "invite"],
+  [E2E_RECOVERY_USER.id, "reset"],
+  [E2E_SETTINGS_USER.id, "settings"],
+  [E2E_TWO_USER.id, "two"],
+]);
+
+// The invite account has no usable password until the invite token sets one.
+const passwords = new Map([
+  [E2E_USER.id, E2E_PASSWORD],
+  [E2E_USER_B.id, E2E_PASSWORD],
+  [E2E_INVITE_USER.id, crypto.randomUUID()],
+  [E2E_RECOVERY_USER.id, E2E_RECOVERY_OLD_PASSWORD],
+  [E2E_SETTINGS_USER.id, E2E_SETTINGS_OLD_PASSWORD],
+  [E2E_TWO_USER.id, E2E_TWO_OLD_PASSWORD],
+]);
+
+const usedTokens = new Set();
 
 function userKey(user) {
-  return user.id === E2E_USER_B.id ? "b" : "a";
+  return USER_KEYS.get(user.id) || "a";
 }
 
 function userForEmail(email) {
@@ -46,9 +121,7 @@ function userForEmail(email) {
 }
 
 function userForKey(key) {
-  if (key === "b") return E2E_USER_B;
-  if (key === "a") return E2E_USER;
-  return null;
+  return E2E_USERS.find((user) => userKey(user) === key) || null;
 }
 
 function userForToken(authorization) {
@@ -84,26 +157,60 @@ function send(response, status, body) {
   response.end(payload);
 }
 
+function readJson(request, callback) {
+  let raw = "";
+  request.on("data", (chunk) => { raw += chunk; });
+  request.on("end", () => {
+    let body = {};
+    try {
+      body = raw ? JSON.parse(raw) : {};
+    } catch {
+      body = {};
+    }
+    callback(body);
+  });
+}
+
+function otpExpired(response) {
+  return send(response, 403, {
+    code: 403,
+    error_code: "otp_expired",
+    msg: "Token has expired or is invalid",
+  });
+}
+
+function verifyToken(body) {
+  const token = String(body.token_hash || body.token || "");
+  const type = String(body.type || "");
+  if (!token || usedTokens.has(token)) return null;
+
+  let user = null;
+  if (type === "invite" && token.startsWith("valid-invite")) user = E2E_INVITE_USER;
+  else if (type === "recovery" && token === "valid-recovery-two") user = E2E_TWO_USER;
+  else if (type === "recovery" && token.startsWith("valid-recovery")) user = E2E_RECOVERY_USER;
+  if (!user) return null;
+
+  usedTokens.add(token);
+  return user;
+}
+
 function handler(request, response) {
   const url = new URL(request.url, `http://127.0.0.1:${FAKE_SUPABASE_PORT}`);
   if (request.method === "OPTIONS") return send(response, 204);
+
   if (url.pathname === "/auth/v1/token") {
-    let raw = "";
-    request.on("data", (chunk) => { raw += chunk; });
-    request.on("end", () => {
-      let body = {};
-      try {
-        body = raw ? JSON.parse(raw) : {};
-      } catch {
-        body = {};
-      }
+    readJson(request, (body) => {
       if (body.grant_type === "refresh_token") {
         const key = String(body.refresh_token || "").slice("e2e-refresh-".length).split("-")[0];
         const refreshed = userForKey(key) || E2E_USER;
         return send(response, 200, session(refreshed));
       }
       const user = userForEmail(body.email);
-      if (!user) {
+      const supplied = String(body.password ?? "");
+      const expected = user ? passwords.get(user.id) : null;
+      const established = user && (user.id === E2E_USER.id || user.id === E2E_USER_B.id);
+      const accepted = expected && (supplied === expected || (established && supplied === "e2e-password"));
+      if (!user || !accepted) {
         return send(response, 400, {
           error: "invalid_grant",
           error_description: "Invalid login credentials",
@@ -114,11 +221,55 @@ function handler(request, response) {
     });
     return undefined;
   }
+
+  if (url.pathname === "/auth/v1/verify") {
+    readJson(request, (body) => {
+      const user = verifyToken(body);
+      if (!user) return otpExpired(response);
+      return send(response, 200, session(user));
+    });
+    return undefined;
+  }
+
+  if (url.pathname === "/auth/v1/recover") {
+    readJson(request, (body) => {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (email.startsWith("ratelimit")) {
+        return send(response, 429, {
+          code: 429,
+          error_code: "over_email_send_rate_limit",
+          msg: "Email rate limit exceeded",
+        });
+      }
+      // Unknown and known addresses get the same success: no account probing.
+      return send(response, 200, {});
+    });
+    return undefined;
+  }
+
   if (url.pathname === "/auth/v1/user") {
     const user = userForToken(request.headers.authorization);
     if (!user) return send(response, 401, { error: "invalid_token", msg: "invalid JWT" });
+
+    if (request.method === "PUT") {
+      readJson(request, (body) => {
+        if (typeof body.password === "string") {
+          if (body.password.length < 10) {
+            return send(response, 422, {
+              code: 422,
+              error_code: "weak_password",
+              msg: "Password should be at least 10 characters",
+            });
+          }
+          passwords.set(user.id, body.password);
+        }
+        return send(response, 200, user);
+      });
+      return undefined;
+    }
     return send(response, 200, user);
   }
+
   if (url.pathname === "/auth/v1/logout") return send(response, 204);
   if (url.pathname === "/auth/v1/health") return send(response, 200, { name: "fake-gotrue" });
   return send(response, 404, { error: "not_found", path: url.pathname });

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { signInErrorMessage } from "@/lib/loginErrors";
@@ -155,6 +156,15 @@ function LoginForm() {
           onChange={(event) => setPassword(event.target.value)}
           required
         />
+
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "-8px", marginBottom: "14px" }}>
+          <Link
+            href="/forgot-password"
+            style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", textDecoration: "underline" }}
+          >
+            Forgot password?
+          </Link>
+        </div>
 
         {error ? (
           <p role="alert" style={{ color: "var(--must-fix)", fontSize: "13px", marginBottom: "16px" }}>

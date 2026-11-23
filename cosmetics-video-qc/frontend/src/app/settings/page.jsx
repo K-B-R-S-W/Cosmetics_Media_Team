@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
+import PasswordCard from "./PasswordCard";
 import {
   createHttpCompetitorStore,
   importCompetitors,
@@ -589,6 +590,7 @@ export default function SettingsPage() {
       ? [{ id: "integrations", label: "API Keys & Secrets", icon: Key, badge: isKeysUnlocked ? "Admin (Unlocked)" : "Protected" }]
       : []),
     { id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign },
+    { id: "password", label: "Password", icon: Lock },
   ];
 
   // P19: real, read-only routing values (never a stored preference).
@@ -2243,6 +2245,9 @@ export default function SettingsPage() {
               </div>
             )}
 
+          {activeSection === "password" && <PasswordCard />}
+
+          {activeSection !== "password" && (
           <div
             style={{
               marginTop: "32px",
@@ -2287,6 +2292,7 @@ export default function SettingsPage() {
               <span>{isSaving ? "Saving..." : "Save Changes"}</span>
             </button>
           </div>
+          )}
         </div>
       </div>
     </div>
