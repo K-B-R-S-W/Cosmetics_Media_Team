@@ -7,7 +7,7 @@
  * Screenshots and traces land in frontend/test-results (gitignored).
  */
 import { defineConfig, devices } from "@playwright/test";
-import { ensureFakeSupabase, FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupabase.mjs";
+import { ensureFakeSupabaseStrict, FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupabase.mjs";
 
 const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -18,8 +18,19 @@ const FAKE_SUPABASE_URL = `http://127.0.0.1:${FAKE_SUPABASE_PORT}`;
 const PRODUCTION_WEB_SERVER = process.env.PLAYWRIGHT_PROD === "1";
 
 // Started here (and again per worker) so the identity provider is up before the web
-// server answers its first request. EADDRINUSE is swallowed inside the helper.
-ensureFakeSupabase();
+// server answers its first request. RUN 11 / F-27: the strict variant probes
+// /auth/v1/health first, so a provider from THIS run is reused while a leftover
+// provider from a previous run fails loudly instead of silently reusing consumed
+// one-shot tokens.
+const startup = ensureFakeSupabaseStrict();
+if (startup && typeof startup.then === "function") {
+  startup.catch((error) => {
+    console.error(
+      `[playwright] the fake Supabase provider did not start: ${error?.message || error}`,
+    );
+    process.exitCode = 1;
+  });
+}
 
 export default defineConfig({
   testDir: "./e2e",
