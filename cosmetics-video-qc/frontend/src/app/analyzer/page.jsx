@@ -16,6 +16,7 @@ import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
+import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
@@ -98,6 +99,8 @@ export default function AnalyzerPage() {
   const [activeJobs, setActiveJobs] = useState([]);
   const [stopTarget, setStopTarget] = useState(null);
   const [stoppingJobId, setStoppingJobId] = useState(null);
+  // RUN 8: a duplicate warning names the running job before a second paid run.
+  const [duplicatePrompt, setDuplicatePrompt] = useState(null);
   const activeJobIdsRef = useRef(new Set());
 
   const platforms = [
@@ -472,10 +475,28 @@ export default function AnalyzerPage() {
     }
   };
 
-  const startAnalysis = async () => {
+  const startAnalysis = async ({ allowDuplicate = false } = {}) => {
     if (!selectedFile) {
       setErrorMessage("Please select or drop an MP4 or MOV video file first.");
       return;
+    }
+
+    // RUN 8: a fresh read before uploading. The server repeats this check, so a
+    // stale client list can never silently start a second paid run.
+    if (!allowDuplicate) {
+      const freshJobs = await loadActiveJobs({ reloadHistoryOnRemoval: false });
+      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, selectedFile.name));
+      if (duplicate) {
+        setErrorMessage(null);
+        setNoticeMessage(null);
+        setDuplicatePrompt({
+          jobId: duplicate.jobId,
+          filename: duplicate.filename,
+          startedBy: duplicate.startedBy,
+          targetPlatforms: duplicate.targetPlatforms || [],
+        });
+        return;
+      }
     }
 
     // W8: the optional checks this job opts into. Only the allow-listed ids leave
@@ -548,10 +569,26 @@ export default function AnalyzerPage() {
             platforms: targetPlatforms,
             // W8: only the allow-listed optional checks, and only when selected.
             optionalChecks,
+            allowDuplicate,
           }),
         });
 
         const jobJson = await jobRes.json();
+        if (jobRes.status === 409 && jobJson.error === "duplicate_running") {
+          setAnalyzing(false);
+          setStageIndex(-1);
+          setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
+          setDuplicatePrompt({
+            jobId: jobJson.jobId,
+            filename: jobJson.filename,
+            startedBy: jobJson.startedBy,
+          });
+          return;
+        }
         if (!jobRes.ok || jobJson.error) {
           throw new Error(jobJson.error || "Failed to queue analysis job");
         }
@@ -565,6 +602,9 @@ export default function AnalyzerPage() {
         if (optionalChecks.length > 0) {
           formData.append("optionalChecks", JSON.stringify(optionalChecks));
         }
+        if (allowDuplicate) {
+          formData.append("allowDuplicate", "true");
+        }
 
         const res = await fetch("/api/analyze", {
           method: "POST",
@@ -572,6 +612,21 @@ export default function AnalyzerPage() {
         });
 
         const json = await res.json();
+        if (res.status === 409 && json.error === "duplicate_running") {
+          setAnalyzing(false);
+          setStageIndex(-1);
+          setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
+          setDuplicatePrompt({
+            jobId: json.jobId,
+            filename: json.filename,
+            startedBy: json.startedBy,
+          });
+          return;
+        }
         if (!res.ok || json.error) {
           throw new Error(json.error || "Failed to submit video for analysis");
         }
@@ -652,6 +707,18 @@ export default function AnalyzerPage() {
   const requestStopActiveJob = (job) => {
     if (!job?.jobId || stoppingJobId) return;
     setStopTarget(job);
+  };
+
+  const watchDuplicateJob = () => {
+    if (!duplicatePrompt?.jobId) return;
+    const job = duplicatePrompt;
+    setDuplicatePrompt(null);
+    watchActiveJob(job);
+  };
+
+  const runDuplicateAnyway = () => {
+    setDuplicatePrompt(null);
+    startAnalysis({ allowDuplicate: true });
   };
 
   const stopActiveJob = async () => {
@@ -1016,6 +1083,60 @@ export default function AnalyzerPage() {
         document.body
       )}
 
+      {duplicatePrompt && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Video already being analysed"
+          data-testid="duplicate-job-dialog"
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div className="glass-panel" style={{ maxWidth: "480px", width: "100%", padding: "24px", background: "#12121a" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={20} color="var(--recommended)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>This video is already running</h3>
+            </div>
+            <p data-testid="duplicate-job-message" style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, overflowWrap: "anywhere" }}>
+              <strong style={{ color: "#fff" }}>{duplicatePrompt.filename}</strong> is already being analysed by{" "}
+              <span title={duplicatePrompt.startedBy} style={{ color: "#fff", fontWeight: "700" }}>
+                {startedByLabel(duplicatePrompt.startedBy)}
+              </span>
+              .
+            </p>
+            <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
+              Running it again starts a second paid analysis of the same file.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                data-testid="duplicate-cancel"
+                onClick={() => setDuplicatePrompt(null)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="duplicate-run-anyway"
+                onClick={runDuplicateAnyway}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "rgba(255,255,255,0.05)", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Run anyway
+              </button>
+              <button
+                type="button"
+                data-testid="duplicate-open"
+                onClick={watchDuplicateJob}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Open it
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Upload & Controls */}
       <div className="glass-panel" style={{ padding: "24px", marginBottom: "24px" }}>
         <div 
@@ -1161,7 +1282,7 @@ export default function AnalyzerPage() {
           <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
             <button
               disabled={analyzing}
-              onClick={startAnalysis}
+              onClick={() => startAnalysis()}
               style={{
                 background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
                 color: "#fff",

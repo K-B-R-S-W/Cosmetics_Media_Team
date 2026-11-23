@@ -6,6 +6,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { normalizeOptionalChecks } from "@/lib/optionalChecks";
+import { duplicateJobPayload, findDuplicateActiveJobInDb } from "@/lib/duplicateJob";
 import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,17 @@ function serverError(requestId, context, error) {
   return NextResponse.json({ error: "Internal server error", requestId }, { status: 500 });
 }
 
+// RUN 8: one queued/running job with the same display name is a duplicate unless
+// the caller explicitly allows it. A failed lookup fails closed: starting an
+// unguarded paid run is worse than asking the operator to retry.
+async function duplicateResponse(supabase, requestId, filename, allowDuplicate) {
+  if (allowDuplicate) return null;
+  const { job, error } = await findDuplicateActiveJobInDb(supabase, filename);
+  if (error) return serverError(requestId, "duplicate lookup", error);
+  if (!job) return null;
+  return NextResponse.json(duplicateJobPayload(job), { status: 409 });
+}
+
 export async function POST(request) {
   const requestId = crypto.randomUUID();
   try {
@@ -44,6 +56,7 @@ export async function POST(request) {
     let platforms = ["tiktok", "instagram"];
     let checkExistingVideo = false;
     let optionalChecks = null;
+    let allowDuplicate = false;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
@@ -91,6 +104,10 @@ export async function POST(request) {
       }
       // W8: the optional checks this job opts into, validated against the allow-list.
       optionalChecks = normalizeOptionalChecks(body.optionalChecks);
+      allowDuplicate = body.allowDuplicate === true;
+
+      const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
+      if (duplicate) return duplicate;
     } else {
       const formData = await request.formData();
       const file = formData.get("file");
@@ -129,6 +146,11 @@ export async function POST(request) {
       }
 
       filename = file.name;
+      allowDuplicate = String(formData.get("allowDuplicate") || "") === "true";
+
+      const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
+      if (duplicate) return duplicate;
+
       const buffer = Buffer.from(await file.arrayBuffer());
       fileSize = buffer.length;
       const uploadValidation = validateUploadRequest({
