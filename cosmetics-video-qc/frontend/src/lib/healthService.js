@@ -25,18 +25,38 @@ export function publicHealthBody(body = {}) {
   return publicBody;
 }
 
-function buildQueue(jobs, runs) {
+/**
+ * The queue summary the health contract exposes.
+ *
+ * RUN 11 / F-22: a competitor progress check is work the same worker runs inline,
+ * so it is counted here too. Without it the badge said "nothing queued" while a
+ * check was waiting, and the on-demand standby decision could treat a live check
+ * as idle. ``checkQueued``/``checkRunning`` are additive; ``queuedTotal`` and
+ * ``runningTotal`` are the sums the standby decision reads.
+ */
+export function buildQueue(jobs, runs, checks = []) {
   const queuedJobs = jobs.filter((row) => row.status === "queued");
   const queuedRuns = runs.filter((row) => row.status === "queued");
+  const queuedChecks = checks.filter((row) => row.status === "queued");
+  const runningJobs = jobs.filter((row) => row.status === "running" || row.status === "waiting");
+  const runningRuns = runs.filter((row) => row.status === "running");
+  const runningChecks = checks.filter((row) => row.status === "running");
   const oldest = [
     ...queuedJobs.map((row) => Date.parse(row.created_at)),
     ...queuedRuns.map((row) => Date.parse(row.started_at)),
+    ...queuedChecks.map((row) => Date.parse(row.created_at || row.started_at)),
   ].filter(Number.isFinite);
+  const queuedTotal = queuedJobs.length + queuedRuns.length + queuedChecks.length;
+  const runningTotal = runningJobs.length + runningRuns.length + runningChecks.length;
   return {
     analysisQueued: queuedJobs.length,
-    analysisRunning: jobs.filter((row) => row.status === "running" || row.status === "waiting").length,
+    analysisRunning: runningJobs.length,
     scraperQueued: queuedRuns.length,
-    scraperRunning: runs.filter((row) => row.status === "running").length,
+    scraperRunning: runningRuns.length,
+    checkQueued: queuedChecks.length,
+    checkRunning: runningChecks.length,
+    queuedTotal,
+    runningTotal,
     oldestQueuedAt: oldest.length ? new Date(Math.min(...oldest)).toISOString() : null,
   };
 }
@@ -46,7 +66,7 @@ export async function loadHealth() {
   const onDemandWorker = onDemandWorkerActive(process.env);
   try {
     const supabase = getServerSupabase();
-    const [settingsResult, jobsResult, runsResult, attemptsResult] = await Promise.all([
+    const [settingsResult, jobsResult, runsResult, checksResult, attemptsResult] = await Promise.all([
       supabase
         .from("settings")
         .select("key, value, updated_at")
@@ -59,6 +79,11 @@ export async function loadHealth() {
         .from("scraper_runs")
         .select("id, status, started_at")
         .in("status", ["queued", "running"]),
+      // RUN 11 / F-22: the third queue the worker runs inline.
+      supabase
+        .from("competitor_check_runs")
+        .select("id, status, created_at, started_at")
+        .in("status", ["queued", "running"]),
       supabase
         .from("settings")
         .select("key")
@@ -68,7 +93,10 @@ export async function loadHealth() {
     const rows = settingsResult.data || [];
     const jobs = jobsResult.data || [];
     const runs = runsResult.data || [];
-    const queue = jobsResult.error || runsResult.error ? null : buildQueue(jobs, runs);
+    const checks = checksResult.data || [];
+    const queue = jobsResult.error || runsResult.error || checksResult.error
+      ? null
+      : buildQueue(jobs, runs, checks);
     const wakeLimitHit = !attemptsResult.error && wakeLimitReached({
       attemptKeys: (attemptsResult.data || []).map((row) => row.key),
       queuedJobIds: jobs.filter((row) => row.status === "queued").map((row) => row.id),
