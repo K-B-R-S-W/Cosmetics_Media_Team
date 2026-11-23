@@ -57,6 +57,15 @@ async function readStoredMetrics(supabase, { platform, account, periods }) {
  * enforced by middleware; the extra admin key was removed.
  */
 async function readUpload(request) {
+  // RUN 11 / F-24: formData() buffers the whole body before file.size can be checked.
+  // Refuse an obviously oversized request from Content-Length first (with headroom for
+  // the multipart boundaries and the mapping JSON), so a large body is never read.
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES + 256 * 1024) {
+    const error = new Error("The file is larger than 10 MB");
+    error.status = 413;
+    throw error;
+  }
   const form = await request.formData().catch(() => null);
   if (!form) throw new Error("Send the file as multipart/form-data");
   const file = form.get("file");
@@ -187,6 +196,14 @@ export async function POST(request) {
       unchanged: diff.unchanged,
     });
   } catch (error) {
+    // RUN 11 / F-24: a rejected UPLOAD (too large, wrong shape, unreadable CSV) is the
+    // caller's error and already carries the sentence to show. Only 4xx statuses are
+    // surfaced; a 5xx (a failed read, an unexpected error) still goes through
+    // internalError so no internal text can reach the body.
+    const status = Number(error?.status);
+    if (Number.isInteger(status) && status >= 400 && status < 500) {
+      return NextResponse.json({ error: error.message }, { status });
+    }
     return internalError(error, { route: "competitors/kpi/import" });
   }
 }

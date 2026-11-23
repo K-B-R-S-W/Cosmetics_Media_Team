@@ -542,13 +542,21 @@ export default function AnalyzerPage() {
       let videoId = null;
       let filename = selectedFile.name;
 
-      if (selectedFile.size > 4 * 1024 * 1024) {
+      // RUN 11 / F-24: ONE upload path for every file size. The multipart branch used
+      // to serve files <= 4 MB and made the server buffer the whole video in memory
+      // before validating its size; the presigned PUT streams straight to storage and
+      // the server only ever receives the key plus the declared size.
+      if (!selectedFile) {
+        throw new Error("Please select or drop an MP4 or MOV video file first.");
+      }
+      {
         const urlRes = await fetch("/api/analyze/upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: selectedFile.name,
             contentType: selectedFile.type || "video/mp4",
+            fileSize: selectedFile.size,
           }),
         });
         const urlData = await urlRes.json();
@@ -613,44 +621,6 @@ export default function AnalyzerPage() {
 
         jobId = jobJson.jobId;
         videoId = jobJson.videoId;
-      } else {
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        formData.append("platforms", JSON.stringify(targetPlatforms));
-        if (optionalChecks.length > 0) {
-          formData.append("optionalChecks", JSON.stringify(optionalChecks));
-        }
-        if (allowDuplicate) {
-          formData.append("allowDuplicate", "true");
-        }
-
-        const res = await fetch("/api/analyze", {
-          method: "POST",
-          body: formData,
-        });
-
-        const json = await res.json();
-        if (res.status === 409 && json.error === "duplicate_running") {
-          setAnalyzing(false);
-          setStageIndex(-1);
-          setProgressPct(0);
-          setDisplayPct(0);
-          displayPctRef.current = 0;
-          progressTargetRef.current = 0;
-          completedRef.current = false;
-          setDuplicatePrompt({
-            jobId: json.jobId,
-            filename: json.filename,
-            startedBy: json.startedBy,
-          });
-          return;
-        }
-        if (!res.ok || json.error) {
-          throw new Error(json.error || "Failed to submit video for analysis");
-        }
-
-        jobId = json.jobId;
-        videoId = json.videoId;
       }
 
       try {

@@ -171,6 +171,48 @@ export async function objectExists(key) {
 }
 
 /**
+ * RUN 11 / F-24: the client PUT the file straight to storage, so the server has never
+ * seen the bytes. Before queueing a paid job, confirm the object is really there and
+ * that its size matches what the client declared.
+ *
+ * Returns { ok: true, size } | { ok: false, status, error }. A missing object is a 400
+ * (the caller's upload did not land), not a 500.
+ */
+export async function verifyUploadedObject(key, declaredSize) {
+  if (!isStorageConfigured()) {
+    return { ok: false, status: 503, error: "Object storage is not configured" };
+  }
+  let head;
+  try {
+    head = await getS3Client().send(
+      new HeadObjectCommand({ Bucket: storageBucket(), Key: key }),
+    );
+  } catch (error) {
+    const status = Number(error?.$metadata?.httpStatusCode) || 0;
+    const code = String(error?.name || error?.Code || "");
+    if (status === 404 || code === "NotFound" || code === "NoSuchKey") {
+      return {
+        ok: false,
+        status: 400,
+        error: "The uploaded video was not found in storage. Upload it again.",
+      };
+    }
+    throw error;
+  }
+  const size = Number(head?.ContentLength);
+  if (Number.isFinite(size) && Number.isFinite(Number(declaredSize)) && Number(declaredSize) >= 0) {
+    if (size !== Number(declaredSize)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "The stored video size does not match the uploaded file. Upload it again.",
+      };
+    }
+  }
+  return { ok: true, size };
+}
+
+/**
  * Handler logic for POST /api/analyze/upload-url.
  * Returns { status, body } so the route stays a thin NextResponse adapter and the
  * behaviour is unit-testable without the Next runtime.

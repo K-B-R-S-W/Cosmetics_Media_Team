@@ -14,6 +14,10 @@ const ALLOWLIST = new Map([
   // `invalid.message` is our own validation text (name/field/platform included),
   // not a caught error: the route has already rejected the request with 400.
   ["src/app/api/settings/competitors/route.js", "validation summary"],
+  // RUN 11 / F-24: readUpload() throws its own sentences ("The file is larger than
+  // 10 MB") with a 4xx status. The catch surfaces error.message ONLY for 4xx; every
+  // 5xx goes through internalError, which is what the R2-6 test pins.
+  ["src/app/api/competitors/kpi/import/route.js", "caller-facing 4xx upload validation"],
 ]);
 
 function collectRouteFiles(dir, out = []) {
