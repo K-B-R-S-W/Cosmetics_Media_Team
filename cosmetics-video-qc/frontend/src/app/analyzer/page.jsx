@@ -3,9 +3,9 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { 
-  UploadCloud, AlertOctagon, AlertTriangle, Lightbulb, 
+  UploadCloud, AlertTriangle,
   CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
-  Check, XCircle, Volume2, Sparkles, AlertCircle, Eye, Link2, Square,
+  Check, XCircle, Sparkles, AlertCircle, Eye, Square,
   Download, History
 } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
