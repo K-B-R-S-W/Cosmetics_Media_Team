@@ -138,3 +138,147 @@ test("technical quality has no horizontal overflow at five widths", async ({ pag
     expect(card.x + card.width, `card ends inside at ${width}`).toBeLessThanOrEqual(width + 1);
   }
 });
+
+test("every timeline row shares one description x, badge x and time right edge", async ({ page }) => {
+  await openReport(page);
+
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+
+    const rows = page.getByTestId("video-event-row");
+    await expect(rows).toHaveCount(19);
+
+    const badges = await boxes(page.getByTestId("video-event-badge"));
+    const descriptions = await boxes(page.getByTestId("video-event-description"));
+    const times = await boxes(page.getByTestId("video-event-time"));
+    expect(badges).toHaveLength(19);
+    expect(descriptions).toHaveLength(19);
+    expect(times).toHaveLength(19);
+
+    const badgeLefts = badges.map((box) => box.x);
+    expect(Math.max(...badgeLefts) - Math.min(...badgeLefts), `badge x at ${width}`).toBeLessThanOrEqual(1);
+    const descriptionLefts = descriptions.map((box) => box.x);
+    expect(Math.max(...descriptionLefts) - Math.min(...descriptionLefts), `description x at ${width}`).toBeLessThanOrEqual(1);
+    const timeRights = times.map((box) => box.x + box.width);
+    expect(Math.max(...timeRights) - Math.min(...timeRights), `time right edge at ${width}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("finding cards share their left padding and the timeline badge width", async ({ page }) => {
+  await openReport(page);
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+
+    const cards = await boxes(page.getByTestId("finding-card"));
+    const titles = await boxes(page.getByTestId("finding-title"));
+    expect(cards.length).toBe(5);
+    expect(titles.length).toBe(5);
+    const paddings = cards.map((card, index) => titles[index].x - card.x);
+    expect(Math.max(...paddings) - Math.min(...paddings), `finding padding at ${width}`).toBeLessThanOrEqual(1);
+
+    const badges = await boxes(page.getByTestId("video-event-badge"));
+    const widths = badges.map((box) => box.width);
+    expect(Math.max(...widths) - Math.min(...widths), `badge width at ${width}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("verdict labels and values share their baselines", async ({ page }) => {
+  await openReport(page);
+
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+
+    const labels = await boxes(page.locator(
+      '[data-testid="verdict-fix-label"], [data-testid="verdict-check-label"], [data-testid="verdict-loudness-label"], [data-testid="verdict-export-label"]',
+    ));
+    const tops = labels.map((box) => box.y);
+    expect(Math.max(...tops) - Math.min(...tops), `label y at ${width}`).toBeLessThanOrEqual(1);
+
+    const values = await boxes(page.locator(
+      '[data-testid="verdict-fix-count"], [data-testid="verdict-check-count"], [data-testid="verdict-loudness-value"], [data-testid="verdict-export-button"]',
+    ));
+    const valueTops = values.map((box) => box.y);
+    expect(Math.max(...valueTops) - Math.min(...valueTops), `value y at ${width}`).toBeLessThanOrEqual(1);
+  }
+});
+
+function intersects(first, second) {
+  return first.x < second.x + second.width && second.x < first.x + first.width
+    && first.y < second.y + second.height && second.y < first.y + first.height;
+}
+
+test("stacked cards keep one gap and never touch or overlap", async ({ page }) => {
+  await openReport(page);
+
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(120);
+
+    const ids = [
+      "verdict-card",
+      "ai-suggestions",
+      "findings-card",
+      "technical-quality",
+      "timeline-card",
+      "performance-forecast-card",
+    ];
+    const measured = [];
+    for (const id of ids) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, `${id} box at ${width}`).toBeTruthy();
+      measured.push([id, box]);
+    }
+
+    for (let first = 0; first < measured.length; first += 1) {
+      for (let second = first + 1; second < measured.length; second += 1) {
+        expect(
+          intersects(measured[first][1], measured[second][1]),
+          `${measured[first][0]} overlaps ${measured[second][0]} at ${width}`,
+        ).toBe(false);
+      }
+    }
+
+    for (const [above, below] of [
+      ["findings-card", "technical-quality"],
+      ["technical-quality", "timeline-card"],
+    ]) {
+      const top = measured.find(([id]) => id === above)[1];
+      const bottom = measured.find(([id]) => id === below)[1];
+      expect(bottom.y - (top.y + top.height), `${above} gap at ${width}`).toBeGreaterThanOrEqual(8);
+    }
+  }
+});
+
+test("after shots", async ({ page }) => {
+  const out = path.join(here, "..", "test-results", "report-polish", "after");
+  fs.mkdirSync(out, { recursive: true });
+  await openReport(page);
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(150);
+    for (const [name, testId] of [
+      ["verdict-card", "verdict-card"],
+      ["ai-suggestions", "ai-suggestions"],
+      ["findings", "findings-card"],
+      ["technical-quality", "technical-quality"],
+      ["timeline", "timeline-card"],
+    ]) {
+      const locator = page.getByTestId(testId);
+      await locator.scrollIntoViewIfNeeded();
+      await locator.screenshot({
+        path: path.join(out, `${name}-${viewport.width}x${viewport.height}.png`),
+        animations: "disabled",
+      });
+    }
+  }
+});

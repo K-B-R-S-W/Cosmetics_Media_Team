@@ -498,6 +498,38 @@ option {
   }
 }
 
+/* RUN 7: one fixed grid for every timeline row, so a time range and a single
+   timestamp cannot push the type badge or the description to a different x. */
+.report-timeline-row {
+  display: grid;
+  grid-template-columns: 96px 112px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+.report-timeline-time {
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.report-timeline-badge {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+}
+.report-timeline-desc {
+  grid-column: 3;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1180px) {
+  .report-timeline-row {
+    grid-template-columns: 96px 112px;
+  }
+  .report-timeline-desc {
+    grid-column: 1 / -1;
+  }
+}
+
 /* V4 G6: the eight-stage rail keeps all circles visible on a phone. */
 .stage-rail {
   display: grid;
