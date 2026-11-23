@@ -15,7 +15,8 @@ import StartingNote from "../components/StartingNote";
 import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
-import { mapHistoryRows } from "@/lib/historyList";
+import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
+import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
@@ -46,6 +47,24 @@ const REPORT_CARD_GAP = "24px";
 // P3.3 B2 (A4) + P5 STEP 1: the reconciled CTA verdict is shown next to the CTA
 // finding only. The predicate lives in @/lib/reportMapping (shouldShowCtaVerdict),
 // so the card is hidden when there is no CTA finding.
+
+// RUN 8: the banner shows the email prefix, with the full address in the tooltip.
+function startedByLabel(email) {
+  const value = String(email || "").trim();
+  if (!value || value.toLowerCase() === "unknown") return "unknown";
+  return value.split("@")[0] || value;
+}
+
+function formatJobElapsed(value, now = Date.now()) {
+  const started = Date.parse(value || "");
+  if (!Number.isFinite(started)) return "unknown";
+  const seconds = Math.max(0, Math.floor((now - started) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
 
 export default function AnalyzerPage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
@@ -91,6 +110,13 @@ export default function AnalyzerPage() {
   const [aiFindersSaving, setAiFindersSaving] = useState(false);
   const [aiFindersError, setAiFindersError] = useState(null);
   const [showAiFindersConfirm, setShowAiFindersConfirm] = useState(false);
+  // RUN 8: every signed-in member sees the same queued/running jobs.
+  const [activeJobs, setActiveJobs] = useState([]);
+  const [stopTarget, setStopTarget] = useState(null);
+  const [stoppingJobId, setStoppingJobId] = useState(null);
+  // RUN 8: a duplicate warning names the running job before a second paid run.
+  const [duplicatePrompt, setDuplicatePrompt] = useState(null);
+  const activeJobIdsRef = useRef(new Set());
 
   const platforms = [
     { id: "tiktok", label: "TikTok" },
@@ -298,6 +324,32 @@ export default function AnalyzerPage() {
     }
   };
 
+  // RUN 8: read-only shared list. Hidden tabs stop asking; a job that leaves the
+  // list means History changed for everyone, so reload it once.
+  const loadActiveJobs = async ({ reloadHistoryOnRemoval = true } = {}) => {
+    if (typeof document !== "undefined" && document.hidden) return [];
+    try {
+      const res = await fetch("/api/analyze/active", { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok || payload.error) return [];
+      const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+      const nextIds = new Set(jobs.map((job) => job.jobId));
+      let removed = false;
+      for (const id of activeJobIdsRef.current) {
+        if (!nextIds.has(id)) {
+          removed = true;
+          break;
+        }
+      }
+      activeJobIdsRef.current = nextIds;
+      setActiveJobs(jobs);
+      if (removed && reloadHistoryOnRemoval) loadHistory();
+      return jobs;
+    } catch (_) {
+      return [];
+    }
+  };
+
   // W4: append the next page. Guarded so a double click cannot request twice.
   const loadMoreHistory = async () => {
     if (!historyCursor || historyLoadingMore) return;
@@ -323,6 +375,22 @@ export default function AnalyzerPage() {
 
   useEffect(() => {
     loadHistory();
+  }, []);
+
+  // RUN 8: 5 s shared-list poll. The existing 2 s per-job poll is untouched.
+  useEffect(() => {
+    loadActiveJobs();
+    const timer = setInterval(() => {
+      if (!document.hidden) loadActiveJobs();
+    }, 5000);
+    const onVisibilityChange = () => {
+      if (!document.hidden) loadActiveJobs();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   const loadAiFinders = async () => {
@@ -422,10 +490,28 @@ export default function AnalyzerPage() {
     }
   };
 
-  const startAnalysis = async () => {
+  const startAnalysis = async ({ allowDuplicate = false } = {}) => {
     if (!selectedFile) {
       setErrorMessage("Please select or drop an MP4 or MOV video file first.");
       return;
+    }
+
+    // RUN 8: a fresh read before uploading. The server repeats this check, so a
+    // stale client list can never silently start a second paid run.
+    if (!allowDuplicate) {
+      const freshJobs = await loadActiveJobs({ reloadHistoryOnRemoval: false });
+      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, selectedFile.name));
+      if (duplicate) {
+        setErrorMessage(null);
+        setNoticeMessage(null);
+        setDuplicatePrompt({
+          jobId: duplicate.jobId,
+          filename: duplicate.filename,
+          startedBy: duplicate.startedBy,
+          targetPlatforms: duplicate.targetPlatforms || [],
+        });
+        return;
+      }
     }
 
     // W8: the optional checks this job opts into. Only the allow-listed ids leave
@@ -498,10 +584,26 @@ export default function AnalyzerPage() {
             platforms: targetPlatforms,
             // W8: only the allow-listed optional checks, and only when selected.
             optionalChecks,
+            allowDuplicate,
           }),
         });
 
         const jobJson = await jobRes.json();
+        if (jobRes.status === 409 && jobJson.error === "duplicate_running") {
+          setAnalyzing(false);
+          setStageIndex(-1);
+          setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
+          setDuplicatePrompt({
+            jobId: jobJson.jobId,
+            filename: jobJson.filename,
+            startedBy: jobJson.startedBy,
+          });
+          return;
+        }
         if (!jobRes.ok || jobJson.error) {
           throw new Error(jobJson.error || "Failed to queue analysis job");
         }
@@ -515,6 +617,9 @@ export default function AnalyzerPage() {
         if (optionalChecks.length > 0) {
           formData.append("optionalChecks", JSON.stringify(optionalChecks));
         }
+        if (allowDuplicate) {
+          formData.append("allowDuplicate", "true");
+        }
 
         const res = await fetch("/api/analyze", {
           method: "POST",
@@ -522,6 +627,21 @@ export default function AnalyzerPage() {
         });
 
         const json = await res.json();
+        if (res.status === 409 && json.error === "duplicate_running") {
+          setAnalyzing(false);
+          setStageIndex(-1);
+          setProgressPct(0);
+          setDisplayPct(0);
+          displayPctRef.current = 0;
+          progressTargetRef.current = 0;
+          completedRef.current = false;
+          setDuplicatePrompt({
+            jobId: json.jobId,
+            filename: json.filename,
+            startedBy: json.startedBy,
+          });
+          return;
+        }
         if (!res.ok || json.error) {
           throw new Error(json.error || "Failed to submit video for analysis");
         }
@@ -587,6 +707,80 @@ export default function AnalyzerPage() {
       setCanceling(false);
     }
   };
+
+  // RUN 8: watching a teammate's job reuses the exact own-job path. It is
+  // deliberately not written to localStorage: the server list brings it back.
+  const watchActiveJob = (job) => {
+    if (!job?.jobId) return;
+    setReportData(null);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setPdfNotice(null);
+    pollJobStatus(job.jobId, job.targetPlatforms || []);
+  };
+
+  const requestStopActiveJob = (job) => {
+    if (!job?.jobId || stoppingJobId) return;
+    setStopTarget(job);
+  };
+
+  const watchDuplicateJob = () => {
+    if (!duplicatePrompt?.jobId) return;
+    const job = duplicatePrompt;
+    setDuplicatePrompt(null);
+    watchActiveJob(job);
+  };
+
+  const runDuplicateAnyway = () => {
+    setDuplicatePrompt(null);
+    startAnalysis({ allowDuplicate: true });
+  };
+
+  const stopActiveJob = async () => {
+    const job = stopTarget;
+    if (!job?.jobId || stoppingJobId) return;
+    setStoppingJobId(job.jobId);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const response = await fetch(`/api/analyze/${job.jobId}/cancel`, { method: "POST" });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        setStopTarget(null);
+        if (payload.status === "cancelled") {
+          setNoticeMessage("Analysis was already stopped. No report was saved for this job.");
+        } else {
+          setNoticeMessage(`This analysis is already ${payload.status || "finished"}.`);
+        }
+        await loadActiveJobs();
+        if (payload.status === "completed") loadHistory();
+        return;
+      }
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error || "Unable to stop analysis");
+      }
+      if (job.jobId === activeJobId) {
+        clearActiveJob();
+        setAnalyzing(false);
+        setStageIndex(-1);
+        setProgressPct(0);
+        setDisplayPct(0);
+        displayPctRef.current = 0;
+        progressTargetRef.current = 0;
+        completedRef.current = false;
+      }
+      setNoticeMessage("Analysis stopped. No report was saved for this job.");
+      setStopTarget(null);
+      await loadActiveJobs();
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to stop analysis");
+    } finally {
+      setStoppingJobId(null);
+    }
+  };
+
+  const bannerJobs = activeJobs.filter((job) => job.jobId !== activeJobId);
+  const visibleBannerJobs = bannerJobs.slice(0, 3);
 
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
   // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
@@ -753,9 +947,215 @@ export default function AnalyzerPage() {
         document.body
       )}
 
+      {/* RUN 8: shared live view — anyone can watch or stop any running job. */}
+      {visibleBannerJobs.length > 0 && (
+        <div
+          className="glass-panel"
+          role="status"
+          aria-live="polite"
+          data-testid="active-jobs-card"
+          style={{ padding: "18px 20px", marginBottom: "20px", minWidth: 0 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
+            <Loader2 size={18} color="var(--accent-pink)" className="animate-spin" />
+            <h3 style={{ fontSize: "15px", fontWeight: "700" }}>Running now</h3>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+              {bannerJobs.length} active job{bannerJobs.length === 1 ? "" : "s"} · visible to the whole team
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0 }}>
+            {visibleBannerJobs.map((job) => (
+              <div
+                key={job.jobId}
+                data-testid="active-job-row"
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  gap: "10px 14px", flexWrap: "wrap", minWidth: 0,
+                  padding: "12px 14px", borderRadius: "10px",
+                  background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 }}>
+                    <span data-testid="active-job-file" style={{ fontSize: "13px", fontWeight: "700", color: "#fff", overflowWrap: "anywhere", minWidth: 0 }}>
+                      {job.filename}
+                    </span>
+                    {job.stalled && (
+                      <span
+                        data-testid="active-job-stalled"
+                        title="No recent heartbeat from the worker for this job"
+                        style={{
+                          padding: "2px 7px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
+                          background: "rgba(245, 158, 11, 0.16)", border: "1px solid rgba(245, 158, 11, 0.45)",
+                          color: "var(--recommended)", whiteSpace: "nowrap",
+                        }}
+                      >
+                        stalled?
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                    started by{" "}
+                    <span data-testid="active-job-started-by" title={job.startedBy} style={{ color: "var(--text-secondary)", fontWeight: "600" }}>
+                      {startedByLabel(job.startedBy)}
+                    </span>
+                    {" · "}
+                    <span data-testid="active-job-platforms">{formatHistoryPlatforms(job.targetPlatforms)}</span>
+                    {" · "}
+                    <span data-testid="active-job-stage">
+                      {stages[mapStageNameToIndex(job.currentStage)]} · {Math.round(Number(job.progressPct) || 0)}%
+                    </span>
+                    {" · "}
+                    <span data-testid="active-job-elapsed" title={job.startedAt || job.createdAt || ""}>
+                      {formatJobElapsed(job.startedAt || job.createdAt)}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", flexShrink: 0, marginLeft: "auto", maxWidth: "100%" }}>
+                  <button
+                    type="button"
+                    data-testid="active-job-watch"
+                    aria-label={`Watch ${job.filename}`}
+                    onClick={() => watchActiveJob(job)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px",
+                      padding: "7px 13px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                      background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                      color: "#fff", cursor: "pointer",
+                    }}
+                  >
+                    <Eye size={13} /> Watch
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="active-job-stop"
+                    aria-label={`Stop ${job.filename}`}
+                    disabled={stoppingJobId === job.jobId}
+                    onClick={() => requestStopActiveJob(job)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px",
+                      padding: "7px 13px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                      background: "rgba(239, 68, 68, 0.14)", border: "1px solid rgba(239, 68, 68, 0.55)",
+                      color: "#fca5a5", cursor: stoppingJobId === job.jobId ? "not-allowed" : "pointer",
+                      opacity: stoppingJobId === job.jobId ? 0.65 : 1,
+                    }}
+                  >
+                    <Square size={11} fill="currentColor" /> Stop
+                  </button>
+                </div>
+              </div>
+            ))}
+            {bannerJobs.length > visibleBannerJobs.length && (
+              <span data-testid="active-jobs-more" style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
+                +{bannerJobs.length - visibleBannerJobs.length} more
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {stopTarget && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Stop running analysis"
+          data-testid="stop-job-dialog"
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div className="glass-panel" style={{ maxWidth: "460px", width: "100%", padding: "24px", background: "#12121a" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={20} color="var(--must-fix)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>Stop analysis?</h3>
+            </div>
+            <p data-testid="stop-job-message" style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, overflowWrap: "anywhere" }}>
+              Stop {stopTarget.filename}{stopTarget.startedByMe ? "" : ` started by ${startedByLabel(stopTarget.startedBy)}`}?
+            </p>
+            <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
+              Completed work for this job will be discarded.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px" }}>
+              <button
+                type="button"
+                data-testid="stop-job-cancel"
+                onClick={() => setStopTarget(null)}
+                disabled={Boolean(stoppingJobId)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="stop-job-confirm"
+                onClick={stopActiveJob}
+                disabled={Boolean(stoppingJobId)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #ef4444, #dc2626)", color: "#fff", cursor: stoppingJobId ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: stoppingJobId ? 0.7 : 1 }}
+              >
+                {stoppingJobId ? "Stopping…" : "Stop job"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {duplicatePrompt && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Video already being analysed"
+          data-testid="duplicate-job-dialog"
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div className="glass-panel" style={{ maxWidth: "480px", width: "100%", padding: "24px", background: "#12121a" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={20} color="var(--recommended)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>This video is already running</h3>
+            </div>
+            <p data-testid="duplicate-job-message" style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, overflowWrap: "anywhere" }}>
+              <strong style={{ color: "#fff" }}>{duplicatePrompt.filename}</strong> is already being analysed by{" "}
+              <span title={duplicatePrompt.startedBy} style={{ color: "#fff", fontWeight: "700" }}>
+                {startedByLabel(duplicatePrompt.startedBy)}
+              </span>
+              .
+            </p>
+            <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
+              Running it again starts a second paid analysis of the same file.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                data-testid="duplicate-cancel"
+                onClick={() => setDuplicatePrompt(null)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="duplicate-run-anyway"
+                onClick={runDuplicateAnyway}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "rgba(255,255,255,0.05)", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Run anyway
+              </button>
+              <button
+                type="button"
+                data-testid="duplicate-open"
+                onClick={watchDuplicateJob}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Open it
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Upload & Controls */}
-      <div className="glass-panel" style={{ padding: "24px", marginBottom: "24px" }}>
-        <div 
+      <div className="glass-panel" data-testid="upload-card" style={{ padding: "24px", marginBottom: "24px" }}>
+        <div
+          data-testid="upload-dropzone"
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -897,8 +1297,9 @@ export default function AnalyzerPage() {
 
           <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
             <button
+              data-testid="run-analysis"
               disabled={analyzing}
-              onClick={startAnalysis}
+              onClick={() => startAnalysis()}
               style={{
                 background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
                 color: "#fff",
@@ -1050,10 +1451,10 @@ export default function AnalyzerPage() {
 
           {historyJobs.length > 0 && (
             <div data-testid="history-scroll" style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
+              <table data-testid="history-table" style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
                   <tr>
-                    {["DATE", "FILE", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
+                    {["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
                       <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
                         {label}
                       </th>
@@ -1077,6 +1478,13 @@ export default function AnalyzerPage() {
                         {!job.hasPdf && (
                           <span style={{ color: "var(--text-muted)", fontSize: "10px", whiteSpace: "nowrap" }}> · PDF not generated</span>
                         )}
+                      </td>
+                      <td
+                        data-testid="history-by-cell"
+                        title={job.createdByEmail || "unknown"}
+                        style={{ padding: "9px 10px", whiteSpace: "nowrap", color: "var(--text-secondary)" }}
+                      >
+                        {startedByLabel(job.createdByEmail)}
                       </td>
                       <td data-testid="history-status-cell" style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
                         <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>

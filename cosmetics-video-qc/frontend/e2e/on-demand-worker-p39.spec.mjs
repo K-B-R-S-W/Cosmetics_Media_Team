@@ -38,6 +38,8 @@ async function installAnalyzerMocks(page, onDemandWorker) {
     targetPlatforms: ["tiktok"],
   })));
   await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
+  // RUN 8: the shared live banner polls this; keep the team list empty here.
+  await page.route(/\/api\/analyze\/active(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
   await page.route(/\/api\/settings\/qc-ai-findings(\?.*)?$/, (route) => route.fulfill(json({ state: "off" })));
   await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json({
     status: "ok",
@@ -156,6 +158,8 @@ test("an upload still succeeds when the wake hook fails", async ({ page }) => {
     targetPlatforms: ["tiktok"],
   })));
   await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
+  // RUN 8: the shared live banner polls this; keep the team list empty here.
+  await page.route(/\/api\/analyze\/active(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
   await page.route(/\/api\/settings\/qc-ai-findings(\?.*)?$/, (route) => route.fulfill(json({ state: "off" })));
   await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json({
     status: "ok",

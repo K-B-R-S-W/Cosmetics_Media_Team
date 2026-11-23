@@ -178,6 +178,17 @@ test("the fallback path attaches the real filename and job platforms by id", () 
   assert.equal(mapped.platformsLabel, "All platforms");
 });
 
+test("the analyzer History table shows a BY column with the full email in a tooltip", () => {
+  const source = fs.readFileSync(
+    path.join(HERE, "..", "src", "app", "analyzer", "page.jsx"),
+    "utf8",
+  );
+  assert.match(source, /\["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"\]/);
+  assert.match(source, /data-testid="history-by-cell"/);
+  assert.match(source, /title=\{job\.createdByEmail \|\| "unknown"\}/);
+  assert.match(source, /\{startedByLabel\(job\.createdByEmail\)\}/);
+});
+
 test("the history route uses completed_at and makes the fallback visible", () => {
   const source = fs.readFileSync(
     path.join(HERE, "..", "src", "app", "api", "analyze", "history", "route.js"),
