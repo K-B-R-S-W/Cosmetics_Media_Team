@@ -99,6 +99,7 @@ access and the service-role key boundary — see §3.)
 | F-15 | Config | Settings fields that nothing enforces | `api/settings/route.js:330-344` writes `monthly_budget_ceiling` and `primary_vision_model`; `rules_compat.cost_block()` (`:230`) is **never called** by any module. Model is resolved only from env at `agents/base.py:219-231`. On Vercel the `.env` write is skipped entirely (`route.js:373`) | Point the reader at the value, or mark the fields read-only/"informational" | M | high |
 | F-16 | Config | Documented-but-unread env vars | `GEMINI_CLASSIFIER_TIMEOUT_MS` (`backend/.env.example:76`), `PERSON_MATCH_MIN` (`:272`, comment says "not read yet"), `S3_ENDPOINT_URL_IAM` (`:41`) — no reader anywhere | Delete or implement | S | high |
 | F-16b | Config | **Found in RUN 11b.** A numeric env var set to a blank string crashes the worker at import | `int(os.getenv(NAME, "60000"))` reads the blank line as the value and `int("")` raises. Reproduced by subprocess import in 8 modules: `agents/base.py:69`, `agents/classifier.py:28`, `competitors/apify_client.py:148-151`, `preprocessor/ocr_facts.py:61,76,77,80`, `preprocessor/scene_detect.py:18`, `scrapers/config.py:5,6,8`. `.env.example` ships blank lines deliberately | One shared blank/invalid-safe parser | S | high |
+| F-31 | Backend tests | **Found in RUN 11b.** A unit test silently required a real API key, so it only passed on the owner's machine | `tests/test_model_and_usage_honesty.py:129` mocks `genai.Client` but not `GEMINI_KEY.get_key()`, which `preprocess/transcribe.py:186` calls first. Fails with `MissingProviderKeyError` on a clean checkout; reproduced on pristine `origin/main` | Stub the key lookup | S | med |
 | F-17 | Config | Read-but-undocumented env vars | `GEMINI_VIDEO_FPS` (`agents/base.py:236`), `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (`worker/runtime_config.py:40`), `WORKER_WAKE_LOCK_FILE` (`frontend/src/lib/wakeWorker.js:26`), `DAILY_BUDGET_USD` missing from `frontend/.env.example` (`lib/costSummary.js:7` reads it) | Add to the `.env.example` files; the existing `tests/test_env_example_complete.py` guard should then also cover the frontend | S | high |
 | F-18 | Config | Scheduler defaults disagree between doc and code | `backend/competitors/scheduler.py:18` defaults `COMPETITOR_SCHEDULE_HOUR` to `3`; `backend/.env.example:228` documents `2`; the Vercel cron fires `0 20 * * *` UTC = **01:30 Sri Lanka** (`frontend/vercel.json:7`). UI copy says "early morning" | One documented value, and make the cron hour match the copy | S | high |
 | F-19 | Frontend | `NEXT_PUBLIC_ON_DEMAND_WORKER` is a server-only policy switch | `src/lib/onDemandWorker.js:17`, consumed by server routes only (`healthService.js:6`, status route, competitors routes) | Rename to `ON_DEMAND_WORKER` and keep the old name as a documented alias | S | med |
@@ -436,6 +437,7 @@ code or a test.
 | F-15 | **verified + pinned** | UI already said "Not enforced"/read-only correctly; regression test added. Nothing wired. |
 | F-16 | **fixed (premise corrected twice)** | `agents/competitor_classifier.py` does NOT exist — it was deleted on main in `d64ae29` and guarded by `test_gemini_only_provider.py`; RUN 11 wired `classifier_timeout_ms()` into the one real reader, `agents/classifier.py`. RUN 11b confirms there is exactly ONE reader of `GEMINI_CLASSIFIER_TIMEOUT_MS` and decides explicitly against a second variable (dead config); a test fails if a second classifier module reappears. |
 | F-16b | **fixed (new in RUN 11b)** | Blank numeric env var crashed 8 modules at import. `config/env_numbers.py` added (`env_int`/`env_float`/`env_bool`: blank, whitespace, garbage, NaN/inf and below-minimum all mean the documented default — never 0, never a clamp); applied to all 13 import-time reads. 31 new tests, including subprocess imports proving blank and garbage no longer crash. |
+| F-31 | **fixed (new in RUN 11b)** | Found by running the suite from a pristine checkout, which the audit had never done. Test stubs `GEMINI_KEY.get_key`; verified with `backend/.env` moved aside (10 passed). Reproduced on pristine `origin/main` first, so the status is pre-existing-and-fixed rather than a regression. |
 | F-17 | **fixed** | `GEMINI_VIDEO_FPS` + `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (backend), `WORKER_WAKE_LOCK_FILE` + `DAILY_BUDGET_USD` (frontend). |
 | F-18 | **fixed** | One hour: example now 3 (= code); UI/runbook say "01:30 (Sri Lanka time)" from one constant; Vercel cron untouched. |
 | F-19 | **fixed** | `ON_DEMAND_WORKER` wins; `NEXT_PUBLIC_ON_DEMAND_WORKER` documented fallback. Behaviour tests. |
@@ -474,8 +476,11 @@ RLS probe (13 schema/RLS tests)             13 passed
 Run 11b (after the blank-env fix and the F-28 plan):
 
 ```
-pytest -q                                  1578 passed, 28 skipped (118.18 s)
+pytest -q (dev folder)                     1578 passed, 28 skipped (118.18 s)
+pytest -q (PRISTINE checkout, no .env)     1574 passed, 32 skipped (37.86 s)
   +31 = 15 test_env_numbers.py + 16 test_blank_numeric_env.py, skip count unchanged
+  the clean-checkout delta is exactly one skip reason: test_music_detector.py's 4
+  tests need ../Test/ALL VIDEOS golden files that live outside the git tree
 ruff check . (backend, ruff.toml)          All checks passed!
 tests/test_env_example_complete.py         4 passed  (no LLM_PROVIDER/COMMANDCODE added)
 tests/test_gemini_only_provider.py
@@ -487,8 +492,26 @@ npx playwright test (run 1)                326 passed, 0 failed (8.7 min)
 npx playwright test (run 2, second process) 326 passed, 0 failed (8.5 min) — identical
 ```
 
-Number that changed vs Run 11: **pytest 1547 → 1578**, caused only by the new tests.
-Every other number is identical (958, 0/115, 326, 28 skips).
+Numbers that changed vs Run 11: **pytest 1547 → 1578** (new tests). Everything else is
+identical (958, 0/115, 326).
+
+### The clean checkout caught a real failure the working folder was hiding — F-31
+
+The first clean checkout failed on `test_model_and_usage_honesty.py::test_transcription_records_usage_before_parsing`:
+
+```
+config.api_keys.MissingProviderKeyError: GEMINI_API_KEY_VIDEO is not set.
+```
+
+The test mocks `genai.Client` but not the key lookup, and `preprocess/transcribe.py:186`
+calls `GEMINI_KEY.get_key()` before it ever touches the client. On the owner's machine a
+populated `backend/.env` supplied the key and the test passed; on a pristine checkout it
+raised. **Reproduced on pristine `origin/main` (`c6fcc2f`) in a separate worktree**, so it
+is pre-existing and not introduced by this branch.
+
+Fixed in `c065932` by stubbing `GEMINI_KEY.get_key`. Verified by moving `backend/.env`
+aside entirely: 10 passed. This is the same blind spot as F-25 — the suite had only ever
+run where a local secret made it pass.
 
 Note on `ruff check .` from the repository root: it reports 72 errors, all in
 `AUDIO/*.ipynb` (not part of the app) plus 4 pre-existing `E402` in
