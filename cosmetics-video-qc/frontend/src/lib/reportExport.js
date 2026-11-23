@@ -8,6 +8,7 @@ import {
   isStorageConfigured,
   presignGet,
 } from "./s3Server.js";
+import { pdfDownloadName } from "./pdfDownloadName.js";
 
 export function pdfKeyOf(reportRow) {
   const key = reportRow && typeof reportRow === "object" ? reportRow.pdf_key : null;
@@ -47,13 +48,20 @@ export async function buildPdfExportTarget({ jobId, loadReportRow, presign = pre
   }
 
   try {
-    const url = await presign(key);
+    const downloadName = pdfDownloadName({
+      filename: reportRow.filename,
+      createdAt: reportRow.created_at,
+    });
+    // The storage key and the presigned URL shape are unchanged; only the GET
+    // response carries the nice Content-Disposition.
+    const url = await presign(key, undefined, { filename: downloadName });
     return {
       status: 200,
       body: {
         pdfAvailable: true,
         jobId,
         key,
+        downloadName,
         url,
         expiresIn: REPORT_PDF_URL_TTL_SECONDS,
       },
