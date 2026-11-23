@@ -1,0 +1,17 @@
+# Development-only requirements for the Cosmetics.lk worker.
+#
+# NOT installed in the production image (backend/Dockerfile.worker installs
+# requirements.lock only). These are test/verification tools.
+#
+# RUN 11 / F-25: PyMuPDF (`fitz`) was installed nowhere, so 12 tests in
+# tests/test_report_polish.py silently skipped on EVERY runner, including CI — the
+# rendered PDF layout had no automated coverage at all. With this file installed, all
+# 13 tests in that module run and pass.
+#
+# Install:  pip install -r requirements-dev.txt
+pymupdf==2.1
+
+# The opt-in integration suites use these; they are listed in .env.example and skip
+# cleanly when the env vars are absent, so they are not pinned here.
+#   - tests/test_supabase_integration.py  (SUPABASE_INTEGRATION_*)
+#   - tests/test_postgres_release_migrations.py  (TEST_POSTGRES_DSN)
