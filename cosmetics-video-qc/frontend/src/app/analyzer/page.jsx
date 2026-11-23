@@ -1138,8 +1138,9 @@ export default function AnalyzerPage() {
       )}
 
       {/* Upload & Controls */}
-      <div className="glass-panel" style={{ padding: "24px", marginBottom: "24px" }}>
-        <div 
+      <div className="glass-panel" data-testid="upload-card" style={{ padding: "24px", marginBottom: "24px" }}>
+        <div
+          data-testid="upload-dropzone"
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1281,6 +1282,7 @@ export default function AnalyzerPage() {
 
           <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
             <button
+              data-testid="run-analysis"
               disabled={analyzing}
               onClick={() => startAnalysis()}
               style={{
