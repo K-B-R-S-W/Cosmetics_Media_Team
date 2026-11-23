@@ -20,6 +20,7 @@ from agents.ai_suggestions import (
     AI_FINDER_STAGES,
     ai_finders_max_cost_usd,
     build_ai_suggestions_with_drops,
+    dedupe_ai_suggestions,
 )
 from agents.audio import review_audio
 from agents.base import (
@@ -904,9 +905,17 @@ class AnalysisOrchestrator:
             return
         items = bucket.get("items") if isinstance(bucket.get("items"), list) else []
         reasons = bucket.get("reasons") if isinstance(bucket.get("reasons"), list) else []
+        dropped = bucket.get("dropped")
+        if not isinstance(dropped, dict):
+            dropped = {}
+            bucket["dropped"] = dropped
+        # Same defect from several reviewers: keep the first in visual, brand,
+        # audio order and record the merge away for the audit. This runs after
+        # the per-reviewer cap and before the report is stored.
+        bucket["items"] = dedupe_ai_suggestions(items, dropped)
         if not reasons:
             status, note = "ok", None
-        elif items:
+        elif bucket["items"]:
             status, note = "partial", "AI review did not run in full (" + "; ".join(reasons) + ")"
         else:
             status, note = "did_not_run", "AI review did not run (" + "; ".join(reasons) + ")"

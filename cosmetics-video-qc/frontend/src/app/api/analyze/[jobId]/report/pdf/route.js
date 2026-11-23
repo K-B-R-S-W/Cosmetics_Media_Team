@@ -20,12 +20,21 @@ export async function GET(request, { params }) {
       const supabase = getServerSupabase();
       const { data, error } = await supabase
         .from("reports")
-        .select("id, job_id, pdf_key, created_at")
+        .select("id, job_id, video_id, pdf_key, created_at")
         .eq("job_id", id)
         .order("created_at", { ascending: false })
         .limit(1);
       if (error) throw new Error(error.message);
-      return (data || [])[0] || null;
+      const row = (data || [])[0] || null;
+      if (!row || !row.video_id) return row;
+      // RUN 7: the download name needs the uploaded file name. A missing video
+      // row is not fatal: buildPdfExportTarget falls back to video-qc-report_...
+      const { data: video } = await supabase
+        .from("videos")
+        .select("filename")
+        .eq("id", row.video_id)
+        .limit(1);
+      return { ...row, filename: (video || [])[0]?.filename || null };
     },
   });
 

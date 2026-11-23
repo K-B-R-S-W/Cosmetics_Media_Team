@@ -18,6 +18,7 @@ from agents.ai_suggestions import (
     ai_finders_max_cost_usd,
     build_ai_suggestions,
     build_ai_suggestions_with_drops,
+    dedupe_ai_suggestions,
 )
 from agents.base import QuotaExhausted, call_gemini, resolve_model
 from export import export_pdf
@@ -102,7 +103,8 @@ def test_suggestions_never_change_the_counts_or_verdict():
     assert on_report["items"] == off_report["items"]
 
     suggestions = on_artifacts["ai_suggestions"]["items"]
-    assert [row["title"] for row in suggestions] == ["Audio note", "Brand note"]
+    # dedupe_ai_suggestions() orders the kept copies visual, brand, audio.
+    assert [row["title"] for row in suggestions] == ["Brand note", "Audio note"]
     assert all(row["measured"] is False for row in suggestions)
 
 
@@ -141,7 +143,8 @@ def test_the_ai_suggestions_have_their_own_pdf_section():
     issues = next(section for section in sections if section["kind"] == "issues")
     assert len(issues["issues"]) == 1
     ai = next(section for section in sections if section["kind"] == "ai_suggestions")
-    assert "NOT MEASURED" in ai["heading"]
+    assert ai["heading"] == "AI SUGGESTIONS (1)"
+    assert "NOT MEASURED" not in ai["heading"]
     assert len(ai["items"]) == 1
     assert ai["items"][0]["evidence"] == "The face is dark at 2.0s."
 
@@ -287,6 +290,166 @@ def test_the_five_suggestion_cap_applies_independently_per_reviewer():
         assert [row["id"] for row in rows] == [f"ai-{agent}-{n}" for n in range(1, 6)]
 
 
+def _suggestion(title: str, start: float, end: float | None, agent: str = "visual") -> dict:
+    return {
+        "id": f"ai-{agent}-{start}",
+        "source": "ai_finder",
+        "agent": agent,
+        "measured": False,
+        "title": title,
+        "evidence": "The reviewer saw this in the frame.",
+        "timestamp_start_sec": start,
+        "timestamp_end_sec": end,
+    }
+
+
+def test_the_two_real_titles_merge_into_one_suggestion_flagged_by_both():
+    dropped: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 51.0, "visual"),
+        _suggestion("Missing Brand Logo", 0.0, 51.0, "brand"),
+    ], dropped)
+
+    assert len(kept) == 1
+    assert kept[0]["agent"] == "visual"
+    assert kept[0]["title"] == "Missing brand logo"
+    assert kept[0]["also_flagged_by"] == ["brand"]
+    assert dropped == {"brand": {"duplicate": 1}}
+
+
+def test_the_same_title_in_non_overlapping_ranges_is_kept_twice():
+    dropped: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 5.0, "visual"),
+        _suggestion("Missing brand logo", 10.0, 15.0, "brand"),
+    ], dropped)
+
+    assert len(kept) == 2
+    assert dropped == {}
+
+
+def test_different_titles_at_the_same_time_are_kept_twice():
+    dropped: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 51.0, "visual"),
+        _suggestion("Shadow on the presenter", 0.0, 51.0, "brand"),
+    ], dropped)
+
+    assert len(kept) == 2
+    assert dropped == {}
+
+
+def test_a_near_identical_title_merges_only_when_the_ranges_overlap():
+    overlapping: dict = {}
+    merged = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 20.0, "visual"),
+        _suggestion("Brand logo is missing", 10.0, 30.0, "brand"),
+    ], overlapping)
+    assert len(merged) == 1
+    assert overlapping == {"brand": {"duplicate": 1}}
+
+    separate: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 5.0, "visual"),
+        _suggestion("Brand logo is missing", 10.0, 30.0, "brand"),
+    ], separate)
+    assert len(kept) == 2
+    assert separate == {}
+
+
+def test_a_missing_end_is_a_whole_video_range():
+    dropped: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, None, "visual"),
+        _suggestion("Missing Brand Logo", 30.0, 40.0, "brand"),
+    ], dropped)
+
+    assert len(kept) == 1
+    assert dropped == {"brand": {"duplicate": 1}}
+
+
+def test_dedupe_keeps_the_visual_copy_then_brand_then_audio():
+    dropped: dict = {}
+    kept = dedupe_ai_suggestions([
+        _suggestion("Missing brand logo", 0.0, 51.0, "audio"),
+        _suggestion("Missing brand logo", 0.0, 51.0, "brand"),
+        _suggestion("Missing brand logo", 0.0, 51.0, "visual"),
+    ], dropped)
+
+    assert len(kept) == 1
+    assert kept[0]["agent"] == "visual"
+    assert kept[0]["also_flagged_by"] == ["brand", "audio"]
+    assert dropped == {"audio": {"duplicate": 1}, "brand": {"duplicate": 1}}
+
+
+def test_dedupe_is_idempotent():
+    items = [
+        _suggestion("Missing brand logo", 0.0, 51.0, "visual"),
+        _suggestion("Missing Brand Logo", 0.0, 51.0, "brand"),
+    ]
+    first = dedupe_ai_suggestions(items, {})
+    second = dedupe_ai_suggestions(first, {})
+
+    assert second == first
+    assert len(second) == 1
+
+
+def test_finalize_dedupes_and_records_the_merged_reviewer():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    orchestrator._record_ai_suggestions(artifacts, "visual", [{
+        "title": "Missing brand logo",
+        "description": "No brand logo is visible anywhere.",
+        "evidence": "No brand logo is visible anywhere.",
+        "timestamp_start_sec": 0.0,
+        "timestamp_end_sec": 51.0,
+    }])
+    orchestrator._record_ai_suggestions(artifacts, "brand", [{
+        "title": "Missing Brand Logo",
+        "description": "No brand logo is visible anywhere.",
+        "evidence": "No brand logo is visible anywhere.",
+        "timestamp_start_sec": 0.0,
+        "timestamp_end_sec": 51.0,
+    }])
+
+    orchestrator._finalize_ai_suggestions(artifacts)
+
+    items = artifacts["ai_suggestions"]["items"]
+    assert len(items) == 1
+    assert items[0]["agent"] == "visual"
+    assert items[0]["also_flagged_by"] == ["brand"]
+    assert artifacts["ai_suggestions"]["dropped"]["brand"]["duplicate"] == 1
+
+
+def test_dedupe_never_changes_counts_verdict_or_the_lock():
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    off_artifacts = _artifacts("off")
+    with patch("worker.orchestrator.review_audio", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.review_brand", side_effect=AssertionError("must not run")), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        off_report = orchestrator._run_qc_judge(_ctx(), off_artifacts)
+
+    on_artifacts = _artifacts("on")
+    duplicate = {
+        "title": "Missing brand logo",
+        "description": "No brand logo is visible anywhere.",
+        "evidence": "No brand logo is visible anywhere.",
+        "timestamp_start_sec": 0.0,
+        "timestamp_end_sec": 51.0,
+    }
+    with patch("worker.orchestrator.review_audio", return_value={"findings": []}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": [duplicate]}), \
+         patch("worker.orchestrator.load_rules", return_value={}):
+        on_report = orchestrator._run_qc_judge(_ctx(), on_artifacts)
+
+    assert (on_report["verdict"], on_report["must_fix_count"], on_report["check_count"]) == (
+        off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
+    )
+    assert on_report["prediction_status"] == off_report["prediction_status"] == "UNLOCKED"
+    assert "ai_suggestions" not in off_artifacts
+    assert len(on_artifacts["ai_suggestions"]["items"]) == 1
+
+
 def test_truncation_never_touches_counts_verdict_or_forecast_lock():
     orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
     eight = [_valid_finding(index) for index in range(1, 9)]
@@ -307,7 +470,11 @@ def test_truncation_never_touches_counts_verdict_or_forecast_lock():
         off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
     )
     assert on_report["prediction_status"] == off_report["prediction_status"] == "UNLOCKED"
-    assert len(on_artifacts["ai_suggestions"]["items"]) == 10  # 5 audio + 5 brand
+    # The two reviewers returned the same five suggestions: the report shows one
+    # copy of each, flagged by both, and the measured results are unchanged.
+    assert len(on_artifacts["ai_suggestions"]["items"]) == 5
+    assert all(row["agent"] == "brand" for row in on_artifacts["ai_suggestions"]["items"])
+    assert all(row["also_flagged_by"] == ["audio"] for row in on_artifacts["ai_suggestions"]["items"])
 
 
 def _drop_mix() -> list[dict]:

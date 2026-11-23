@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { PutObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
+import { contentDispositionFor } from "./pdfDownloadName.js";
+
 export const UPLOAD_URL_TTL_SECONDS = 900; // 15 minutes
 export const REPORT_PDF_URL_TTL_SECONDS = 900; // 15 minutes
 export const DEFAULT_MAX_UPLOAD_MB = 300;
@@ -126,13 +128,20 @@ export async function uploadObject(key, body, contentType) {
 }
 
 // P4.3: presigned GET for a stored artifact (the report PDF). Never log the result.
-export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS) {
+// RUN 7: an optional { filename } adds a response Content-Disposition so Save uses
+// the video name instead of the storage UUID. The key itself is unchanged.
+export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS, { filename } = {}) {
+  const input = {
+    Bucket: storageBucket(),
+    Key: key,
+  };
+  if (filename) {
+    input.ResponseContentDisposition = contentDispositionFor(filename);
+    input.ResponseContentType = "application/pdf";
+  }
   return getSignedUrl(
     getS3Client(),
-    new GetObjectCommand({
-      Bucket: storageBucket(),
-      Key: key,
-    }),
+    new GetObjectCommand(input),
     { expiresIn },
   );
 }

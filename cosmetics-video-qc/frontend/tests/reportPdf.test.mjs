@@ -50,6 +50,56 @@ test("a report with a pdf_key returns a presigned GET URL", async () => {
   assert.deepEqual(presigned, [["reports/video-1.pdf", undefined]]);
 });
 
+test("the report PDF download name comes from the video and the created time", async () => {
+  applyEnv();
+  const calls = [];
+
+  const { status, body } = await buildPdfExportTarget({
+    jobId: "job-1",
+    loadReportRow: async () => ({
+      id: "r1",
+      job_id: "job-1",
+      pdf_key: "reports/08fecbc8-d130-4242-8dd0-17ad4c1cdf0d.pdf",
+      filename: "08fecbc8-d130-4242-8dd0-17ad4c1cdf0d_jade_roller.mp4",
+      created_at: "2026-11-23T03:04:00Z",
+    }),
+    presign: async (...args) => {
+      calls.push(args);
+      return "https://t3.storage.dev/test-media-bucket/reports/v1.pdf?X-Amz-Signature=abc";
+    },
+  });
+
+  assert.equal(status, 200);
+  assert.equal(body.downloadName, "jade_roller_QC-report_2026-11-23_0834.pdf");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "reports/08fecbc8-d130-4242-8dd0-17ad4c1cdf0d.pdf");
+  assert.equal(calls[0][1], undefined);
+  assert.deepEqual(calls[0][2], { filename: "jade_roller_QC-report_2026-11-23_0834.pdf" });
+});
+
+test("a report without a video name uses the fallback download name", async () => {
+  applyEnv();
+  const calls = [];
+
+  const { status, body } = await buildPdfExportTarget({
+    jobId: "job-1",
+    loadReportRow: async () => ({
+      id: "r1",
+      job_id: "job-1",
+      pdf_key: "reports/video-1.pdf",
+      created_at: "2026-11-23T03:04:00Z",
+    }),
+    presign: async (...args) => {
+      calls.push(args);
+      return "https://example.invalid";
+    },
+  });
+
+  assert.equal(status, 200);
+  assert.equal(body.downloadName, "video-qc-report_2026-11-23_0834.pdf");
+  assert.deepEqual(calls[0][2], { filename: "video-qc-report_2026-11-23_0834.pdf" });
+});
+
 test("a report without a pdf_key says PDF not generated instead of crashing", async () => {
   applyEnv();
   let presigned = false;

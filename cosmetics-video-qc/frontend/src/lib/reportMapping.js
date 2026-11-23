@@ -64,7 +64,9 @@ export function mapVideoEvents(events) {
 
 // AI suggestions are NOT measured findings. They live in their own section and
 // never reach the issues list, the FIX/CHECK counts, the verdict or the lock.
-export const AI_SUGGESTION_LABEL = "AI suggestion (not measured)";
+// The label is a display constant: an old stored job may still carry the old
+// "(not measured)" string, so the UI never reads that stored label.
+export const AI_SUGGESTION_LABEL = "AI suggestion";
 
 export function mapAiSuggestions(value) {
   if (!value || typeof value !== "object") return null;
@@ -74,18 +76,28 @@ export function mapAiSuggestions(value) {
     note: typeof value.note === "string" && value.note.trim() ? value.note.trim() : null,
     items: items
       .filter((item) => item && typeof item === "object")
-      .map((item, index) => ({
-        id: item.id || `ai-suggestion-${index + 1}`,
-        title: item.title || "AI suggestion",
-        agent: item.agent || "ai",
-        model: item.model || null,
-        label: AI_SUGGESTION_LABEL,
-        measured: false,
-        timestamp:
-          formatFindingTimestamp(item.timestamp_start_sec, item.timestamp_end_sec)
-          || "unknown",
-        evidence: item.evidence || "",
-      })),
+      .map((item, index) => {
+        const agent = item.agent || "ai";
+        // dedupe_ai_suggestions() keeps the first reviewer's copy and records the
+        // others here, so one card can say it was flagged by both reviewers.
+        const alsoFlaggedBy = Array.isArray(item.also_flagged_by)
+          ? item.also_flagged_by.map((value) => String(value || "")).filter(Boolean)
+          : [];
+        return {
+          id: item.id || `ai-suggestion-${index + 1}`,
+          title: item.title || "AI suggestion",
+          agent,
+          agentLabel: [agent, ...alsoFlaggedBy.filter((value) => value !== agent)].join(" + "),
+          alsoFlaggedBy,
+          model: item.model || null,
+          label: AI_SUGGESTION_LABEL,
+          measured: false,
+          timestamp:
+            formatFindingTimestamp(item.timestamp_start_sec, item.timestamp_end_sec)
+            || "unknown",
+          evidence: item.evidence || "",
+        };
+      }),
   };
 }
 

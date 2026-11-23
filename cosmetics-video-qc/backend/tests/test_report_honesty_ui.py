@@ -85,9 +85,13 @@ def test_the_analyzer_does_not_badge_a_null_metric():
     page = (BACKEND.parent / "frontend" / "src" / "app" / "analyzer" / "page.jsx").read_text(
         encoding="utf-8"
     )
-    assert "metric.value === null ? null : metric.rating ?" in page, (
-        "a metric with no value must not render a measured badge"
-    )
+    # RUN 7: the metric row always has one pill, but a null value never gets a
+    # measured rating: it gets the neutral NOT MEASURED pill, and a measured
+    # value with no rating gets NOT RATED.
+    assert 'if (metric.value === null || metric.value === undefined)' in page
+    assert 'text: "NOT MEASURED"' in page
+    assert 'text: "NOT RATED"' in page
+    assert 'data-testid="quality-metric-pill"' in page
 
 
 def test_the_analyzer_lists_the_check_names():

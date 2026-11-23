@@ -12,11 +12,17 @@ import os
 import re
 from typing import Any
 
-AI_SUGGESTION_LABEL = "AI suggestion (not measured)"
+AI_SUGGESTION_LABEL = "AI suggestion"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
 MAX_SUGGESTIONS_PER_REVIEWER = 5
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
 DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30
+# Two reviewers can describe the same defect in almost the same words. Titles
+# whose token sets overlap this much are treated as the same suggestion when
+# their time ranges overlap too.
+DUPLICATE_TITLE_JACCARD = 0.6
+# Which reviewer's copy is kept when several reviewers flag the same thing.
+AGENT_PRECEDENCE = ("visual", "brand", "audio")
 
 
 def ai_finders_max_cost_usd() -> float:
@@ -116,6 +122,97 @@ def evidence_text(finding: dict[str, Any]) -> str | None:
         if text:
             return text
     return None
+
+
+def _normalise_title(value: Any) -> str:
+    text = str(value or "").lower()
+    text = re.sub(r"[^a-z0-9\s]", " ", text)
+    return " ".join(text.split())
+
+
+def _title_tokens(value: Any) -> set[str]:
+    return set(_normalise_title(value).split())
+
+
+def _title_jaccard(first: Any, second: Any) -> float:
+    left, right = _title_tokens(first), _title_tokens(second)
+    if not left or not right:
+        return 0.0
+    return len(left & right) / len(left | right)
+
+
+def _title_range(item: dict[str, Any]) -> tuple[float | None, float | None]:
+    return (
+        _timestamp(item.get("timestamp_start_sec")),
+        _timestamp(item.get("timestamp_end_sec")),
+    )
+
+
+def _ranges_overlap(first: tuple[float | None, float | None],
+                    second: tuple[float | None, float | None]) -> bool:
+    """Inclusive overlap. A missing end is a whole-video range: it meets everything."""
+    first_start, first_end = first
+    second_start, second_end = second
+    if first_start is None or second_start is None:
+        return False
+    if first_end is None or second_end is None:
+        return True
+    return first_start <= second_end and second_start <= first_end
+
+
+def is_duplicate_suggestion(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """True when two suggestions describe the same thing at the same time."""
+    same_title = bool(_normalise_title(first.get("title"))) and (
+        _normalise_title(first.get("title")) == _normalise_title(second.get("title"))
+    )
+    similar_title = _title_jaccard(first.get("title"), second.get("title")) >= DUPLICATE_TITLE_JACCARD
+    if not (same_title or similar_title):
+        return False
+    return _ranges_overlap(_title_range(first), _title_range(second))
+
+
+def dedupe_ai_suggestions(
+    items: Any,
+    dropped: dict[str, dict[str, int]] | None = None,
+) -> list[dict[str, Any]]:
+    """Merge the same suggestion reported by more than one reviewer.
+
+    The first copy in the order visual, brand, audio is kept and gains
+    ``also_flagged_by`` with the reviewers whose duplicate was merged away. The
+    merged-away reviewer gets a ``duplicate`` count in ``dropped`` (audit only).
+    Titles are compared after lower-casing, stripping punctuation and collapsing
+    spaces; near-identical titles (Jaccard >= 0.6) merge only when the time
+    ranges overlap. Missing end bounds count as a whole-video range.
+    """
+    source = items if isinstance(items, list) else []
+    candidates = [item for item in source if isinstance(item, dict)]
+    rank = {agent: index for index, agent in enumerate(AGENT_PRECEDENCE)}
+    order = sorted(
+        range(len(candidates)),
+        key=lambda index: (rank.get(str(candidates[index].get("agent") or ""), len(rank)), index),
+    )
+
+    kept: list[dict[str, Any]] = []
+    for index in order:
+        item = candidates[index]
+        duplicate_of = next((row for row in kept if is_duplicate_suggestion(row, item)), None)
+        if duplicate_of is None:
+            kept.append(item)
+            continue
+
+        reviewer = str(item.get("agent") or "ai")
+        primary = str(duplicate_of.get("agent") or "ai")
+        if reviewer != primary:
+            also = duplicate_of.get("also_flagged_by")
+            also = [str(agent) for agent in also] if isinstance(also, list) else []
+            if reviewer not in also:
+                also.append(reviewer)
+                duplicate_of["also_flagged_by"] = also
+        if dropped is not None:
+            reviewer_totals = dropped.setdefault(reviewer, {})
+            reviewer_totals["duplicate"] = reviewer_totals.get("duplicate", 0) + 1
+    return kept
+
 
 
 def build_ai_suggestions_with_drops(

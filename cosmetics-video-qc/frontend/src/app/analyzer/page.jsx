@@ -18,15 +18,30 @@ import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay
 import { mapHistoryRows } from "@/lib/historyList";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
-// P3.4: rating -> existing badge class. A null rating is shown as "measured".
+// P3.4: rating -> existing badge class. A metric with no rating gets a neutral
+// pill; a metric with no value says it was not measured.
 const QUALITY_RATING_BADGE = {
   Excellent: "pass",
   Good: "pass",
   Fair: "recommended",
   Poor: "must-fix",
 };
+
+function qualityMetricPill(metric) {
+  if (metric.value === null || metric.value === undefined) {
+    return { text: "NOT MEASURED", badge: "visual" };
+  }
+  if (!metric.rating) {
+    return { text: "NOT RATED", badge: "visual" };
+  }
+  return { text: metric.rating, badge: QUALITY_RATING_BADGE[metric.rating] || "visual" };
+}
+
+// One spacing value for every stacked report card.
+const REPORT_CARD_GAP = "24px";
+
 
 // P3.3 B2 (A4) + P5 STEP 1: the reconciled CTA verdict is shown next to the CTA
 // finding only. The predicate lives in @/lib/reportMapping (shouldShowCtaVerdict),
@@ -1159,28 +1174,31 @@ export default function AnalyzerPage() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: "20px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
+              <div style={{ display: "flex", gap: "20px", alignItems: "flex-start", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
                 {/* P5 STEP 3: must_fix shows as FIX, recommended as CHECK, and
-                    strategic is not shown at all. The stored values are unchanged. */}
-                <div style={{ textAlign: "center" }} data-testid="verdict-fix-block">
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
-                  <p data-testid="verdict-fix-count" style={{ fontSize: "20px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
+                    strategic is not shown at all. The stored values are unchanged.
+                    Every block uses the same label row and value row, so the four
+                    stats share one baseline. */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-fix-block">
+                  <span data-testid="verdict-fix-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
+                  <p data-testid="verdict-fix-count" style={{ fontSize: "20px", lineHeight: "26px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                     {reportData.mustFixCount}
                   </p>
                 </div>
-                <div style={{ textAlign: "center" }} data-testid="verdict-check-block">
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-check-block">
+                  <span data-testid="verdict-check-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
                   <p data-testid="verdict-check-count" style={{
                     fontSize: "20px",
+                    lineHeight: "26px",
                     fontWeight: "800",
                     color: reportIsDegraded && reportData.mustFixCount === 0 ? "var(--recommended)" : "var(--accent-pink)",
                   }}>
                     {reportData.recommendedCount}
                   </p>
                 </div>
-                <div data-testid="verdict-loudness" style={{ textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
-                  <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff", marginTop: "4px" }}>
+                <div data-testid="verdict-loudness" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                  <span data-testid="verdict-loudness-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
+                  <p data-testid="verdict-loudness-value" style={{ fontSize: "14px", lineHeight: "26px", fontWeight: "700", color: "#fff" }}>
                     {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
                       ? `${reportData.audioLoudness} LUFS`
                       : "Not measured"}
@@ -1194,8 +1212,10 @@ export default function AnalyzerPage() {
                   )}
                 </div>
                 {/* P4.3: Export PDF — a presigned GET URL from the server, or "PDF not generated". */}
-                <div data-testid="verdict-export" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                <div data-testid="verdict-export" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+                  <span aria-hidden="true" data-testid="verdict-export-label" style={{ fontSize: "11px", lineHeight: "14px", fontWeight: "700", visibility: "hidden" }}>PDF</span>
                   <button
+                    data-testid="verdict-export-button"
                     onClick={exportReportPdf}
                     disabled={pdfBusy}
                     style={{
@@ -1300,9 +1320,9 @@ export default function AnalyzerPage() {
           )}
 
           {reportData.aiSuggestions?.items?.length > 0 && (
-            <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "20px", marginBottom: "20px" }}>
+            <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "24px", marginBottom: REPORT_CARD_GAP }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions (not measured)</h3>
+                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions</h3>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                   {reportData.aiSuggestions.items.length} suggestion{reportData.aiSuggestions.items.length === 1 ? "" : "s"}
                 </span>
@@ -1310,10 +1330,10 @@ export default function AnalyzerPage() {
               <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "14px" }}>
                 These are AI-written suggestions, not measured checks. They do not change the verdict, the FIX/CHECK counts or the prediction lock.
               </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                 {reportData.aiSuggestions.items.map(item => (
                   <div key={item.id} data-testid="ai-suggestion" style={{
-                    padding: "12px 14px", borderRadius: "8px", background: "rgba(0,0,0,0.25)",
+                    padding: "16px 18px", borderRadius: "8px", background: "rgba(0,0,0,0.25)",
                     border: "1px dashed var(--border-subtle)",
                   }}>
                     <div style={{ display: "flex", gap: "10px", alignItems: "baseline", marginBottom: "4px", flexWrap: "wrap" }}>
@@ -1321,9 +1341,9 @@ export default function AnalyzerPage() {
                         {item.timestamp}
                       </span>
                       <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                        {item.agent}
+                        {item.agentLabel || item.agent}
                       </span>
-                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{item.label}</span>
+                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{AI_SUGGESTION_LABEL}</span>
                     </div>
                     <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#fff", marginBottom: "4px" }}>{item.title}</h4>
                     <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{item.evidence}</p>
@@ -1353,9 +1373,10 @@ export default function AnalyzerPage() {
           </div>
 
           {/* Report Body */}
-          <div className="report-body-grid" style={{ display: "grid", gap: "24px" }}>
+          <div className="report-body-grid" style={{ display: "grid", gap: REPORT_CARD_GAP }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: REPORT_CARD_GAP, minWidth: 0 }}>
             {/* Findings List */}
-            <div className="glass-panel" style={{ padding: "24px" }}>
+            <div className="glass-panel" data-testid="findings-card" style={{ padding: "24px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
                 <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Quality Findings & Evidence</h3>
                 <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
@@ -1375,13 +1396,13 @@ export default function AnalyzerPage() {
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   {visibleIssues(reportData.findings).map(f => (
-                    <div key={f.id} style={{
+                    <div key={f.id} data-testid="finding-card" style={{
                       padding: "16px 18px", borderRadius: "10px",
                       background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)"
                     }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <span className={`badge ${f.severity.toLowerCase().replace('_', '-')}`}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "10px", flexWrap: "wrap", rowGap: "6px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                          <span className={`badge ${f.severity.toLowerCase().replace('_', '-')}`} style={{ lineHeight: 1.4 }}>
                             {f.severityLabel || f.severity}
                           </span>
                           <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
@@ -1394,7 +1415,7 @@ export default function AnalyzerPage() {
                         </span>
                       </div>
 
-                      <h4 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>{f.title}</h4>
+                      <h4 data-testid="finding-title" style={{ fontSize: "14px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>{f.title}</h4>
 
                       {shouldShowCtaVerdict(f, reportData.ctaVerdict) && (
                         <div style={{
@@ -1437,9 +1458,72 @@ export default function AnalyzerPage() {
                   ))}
                 </div>
               )}
+            </div>
 
+            {/* Technical quality (P3.4): deterministic metrics, always visible. */}
+            <div className="glass-panel" data-testid="technical-quality" style={{ padding: "24px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "6px" }}>
+                <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Technical quality</h3>
+                <span data-testid="technical-quality-count" style={{ fontSize: "12px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                  {reportData.quality ? `${reportData.quality.metrics.length} metrics` : "Not measured"}
+                </span>
+              </div>
+              <p data-testid="technical-quality-subtitle" style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "16px" }}>
+                {reportData.quality ? (
+                  <>
+                    {reportData.quality.width && reportData.quality.height
+                      ? `${reportData.quality.width}x${reportData.quality.height}`
+                      : "resolution unknown"}
+                    {reportData.quality.fps ? ` · ${Number(reportData.quality.fps).toFixed(2)} fps` : ""}
+                    {reportData.quality.seconds !== null
+                      ? ` · measured in ${reportData.quality.seconds.toFixed(1)}s`
+                      : ""}
+                    {" · ffprobe + OpenCV, no AI"}
+                  </>
+                ) : "The deterministic quality metrics were not measured for this report."}
+              </p>
+              {reportData.quality ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {reportData.quality.metrics.map(metric => {
+                    const pill = qualityMetricPill(metric);
+                    return (
+                      <div key={metric.id} data-testid="quality-metric" style={{
+                        display: "grid",
+                        gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr) 112px",
+                        columnGap: "12px", rowGap: "4px", alignItems: "baseline",
+                        padding: "12px 14px", borderRadius: "10px",
+                        background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                      }}>
+                        <span data-testid="quality-metric-name" style={{ fontSize: "13px", fontWeight: "700", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
+                          {metric.label}
+                        </span>
+                        <span data-testid="quality-metric-value" style={{ fontSize: "13px", color: "var(--text-secondary)", fontFamily: "var(--font-mono)", minWidth: 0, overflowWrap: "anywhere" }}>
+                          {metric.value === null || metric.value === undefined
+                            ? "not measured"
+                            : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
+                        </span>
+                        <span data-testid="quality-metric-pill-cell" style={{ justifySelf: "end", display: "flex", justifyContent: "flex-end", width: "100%" }}>
+                          <span data-testid="quality-metric-pill" className={`badge ${pill.badge}`} style={{ fontSize: "10px", padding: "2px 8px", whiteSpace: "nowrap" }}>
+                            {pill.text}
+                          </span>
+                        </span>
+                        {metric.detail && (
+                          <span data-testid="quality-metric-detail" style={{ gridColumn: "1 / -1", fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                            {metric.detail}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Not measured</div>
+              )}
+            </div>
+
+            <div className="glass-panel" data-testid="timeline-card" style={{ padding: "24px" }}>
               {/* Camera & Transition Timeline (P3.2 whole-video events) */}
-              <div style={{ marginTop: "28px", paddingTop: "20px", borderTop: "1px solid var(--border-subtle)" }}>
+              <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                   <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Camera & Transition Timeline</h3>
                   <span style={{ fontSize: "12px", color: "var(--text-muted)" }} data-testid="video-events-count">
@@ -1460,31 +1544,30 @@ export default function AnalyzerPage() {
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {reportData.videoEvents.map(e => (
-                      <div key={e.id} style={{
-                        display: "flex", gap: "12px", alignItems: "flex-start",
+                      <div key={e.id} data-testid="video-event-row" className="report-timeline-row" style={{
                         padding: "10px 12px", borderRadius: "8px",
                         background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
                       }}>
-                        <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)", minWidth: "86px" }}>
+                        <span data-testid="video-event-time" className="report-timeline-time" style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
                           {e.timestamp || "—"}
                         </span>
-                        <span className={`badge ${e.category === "camera_motion" ? "recommended" : "strategic"}`} style={{ fontSize: "10px", padding: "2px 8px", textTransform: "capitalize" }}>
+                        <span data-testid="video-event-badge" className={`badge report-timeline-badge ${e.category === "camera_motion" ? "recommended" : "strategic"}`} style={{ fontSize: "10px", padding: "2px 8px", textTransform: "capitalize" }}>
                           {e.type}
                         </span>
-                        {e.source && (
-                          <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                            {e.source}
-                            {e.confirmedBy && e.confirmedBy.includes("gemini") ? " + gemini" : ""}
-                          </span>
-                        )}
-                        {e.unconfirmed && (
-                          <span title="Gemini saw this framing change but OpenCV could not measure it (for example across a cut)" style={{ fontSize: "10px", color: "#fcd34d" }}>
-                            unconfirmed
-                          </span>
-                        )}
-                        <span style={{ fontSize: "13px", color: "var(--text-secondary)", flex: 1 }}>
-                          {e.description}
-                        </span>
+                        <div data-testid="video-event-description" className="report-timeline-desc" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+                          <span>{e.description}</span>
+                          {e.source && (
+                            <span style={{ marginLeft: "6px", fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                              {e.source}
+                              {e.confirmedBy && e.confirmedBy.includes("gemini") ? " + gemini" : ""}
+                            </span>
+                          )}
+                          {e.unconfirmed && (
+                            <span title="Gemini saw this framing change but OpenCV could not measure it (for example across a cut)" style={{ marginLeft: "6px", fontSize: "10px", color: "#fcd34d" }}>
+                              unconfirmed
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1509,8 +1592,10 @@ export default function AnalyzerPage() {
                     <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
                       {reportData.runAudit.stages.map(row => (
                         <div key={row.stage} style={{
-                          display: "grid", gridTemplateColumns: "1.2fr 1.6fr 0.8fr 0.7fr 0.8fr",
-                          gap: "8px", fontFamily: "var(--font-mono)"
+                          display: "grid",
+                          gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 0.8fr)",
+                          columnGap: "10px", padding: "3px 0", minWidth: 0, overflowWrap: "anywhere",
+                          fontFamily: "var(--font-mono)"
                         }}>
                           <span style={{ color: "#fff" }}>{row.stage}</span>
                           <span title={`${row.provider} · ${row.endpoint}`}>
@@ -1544,66 +1629,7 @@ export default function AnalyzerPage() {
                 </details>
               )}
 
-              {/* Technical quality (P3.4): deterministic metrics, collapsed by default */}
-              <details style={{
-                marginTop: "20px", padding: "12px 16px", borderRadius: "10px",
-                background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
-              }}>
-                <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                  Technical quality
-                </summary>
-                <div style={{ marginTop: "10px", fontSize: "11px", color: "var(--text-muted)" }}>
-                  {reportData.quality ? (
-                    <>
-                      <div style={{ marginBottom: "8px" }}>
-                        {reportData.quality.width && reportData.quality.height
-                          ? `${reportData.quality.width}x${reportData.quality.height}`
-                          : "resolution unknown"}
-                        {reportData.quality.fps ? ` · ${Number(reportData.quality.fps).toFixed(2)} fps` : ""}
-                        {reportData.quality.seconds !== null
-                          ? ` · measured in ${reportData.quality.seconds.toFixed(1)}s`
-                          : ""}
-                        {" · ffprobe + OpenCV, no AI"}
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                        {reportData.quality.metrics.map(metric => (
-                          <div key={metric.id} style={{
-                            display: "grid", gridTemplateColumns: "1.1fr 1fr 0.9fr",
-                            gap: "8px", alignItems: "baseline", fontFamily: "var(--font-mono)"
-                          }}>
-                            <span style={{ color: "#fff" }}>{metric.label}</span>
-                            <span style={{ color: "var(--text-secondary)" }}>
-                              {metric.value === null
-                                ? "not measured"
-                                : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
-                            </span>
-                            <span>
-                              {/* Step 7: a metric with no value must not carry a
-                                  "measured" badge. Only a real rating gets a badge;
-                                  a measured value with no rating says "measured";
-                                  an unmeasured metric says nothing. */}
-                              {metric.value === null ? null : metric.rating ? (
-                                <span className={`badge ${QUALITY_RATING_BADGE[metric.rating] || "visual"}`} style={{ fontSize: "10px", padding: "2px 8px" }}>
-                                  {metric.rating}
-                                </span>
-                              ) : (
-                                <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>measured</span>
-                              )}
-                            </span>
-                            {metric.detail && (
-                              <span style={{ gridColumn: "1 / -1", fontSize: "10px", color: "var(--text-muted)", fontFamily: "inherit" }}>
-                                {metric.detail}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <div style={{ fontSize: "12px" }}>Not measured</div>
-                  )}
-                </div>
-              </details>
+            </div>
             </div>
 
             {/* Prediction Panel */}
