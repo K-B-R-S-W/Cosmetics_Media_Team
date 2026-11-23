@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
@@ -85,6 +85,83 @@ function searchKeywordsValue(value) {
 
 
 
+// RUN 11 / F-01: the page must never replace its state with an API body.
+//
+// It used to call setSettingsData(sData) wholesale and then read
+// settingsData.brand.prohibitedClaims, so ANY partial or wrong-shaped response (a
+// partial deploy, a new field, an RLS hiccup, a 200 with {}) threw a TypeError and the
+// whole route fell to the error boundary. These defaults are the single source for a
+// usable form; server values only ever overlay them.
+export const DEFAULT_SETTINGS = {
+  brand: {
+    prohibitedClaims: "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
+    mandatoryCta: "Shop at cosmetics.lk, Link in bio, Available in all stores",
+    transformationDisclaimer: "Individual results may vary. For external cosmetic use only.",
+  },
+  platforms: {
+    hookWindowSec: 3.0,
+    minSceneChanges: 2,
+    targetLufs: "-14.0 LUFS",
+    voiceMusicHeadroom: "+6.0 dB",
+    tiktokMaxDuration: "60s max",
+    reelsMaxDuration: "90s max",
+    shortsMaxDuration: "60s max",
+  },
+  cost: {
+    dailySpendCap: 20.0,
+    monthlyBudgetCeiling: 50.0,
+    primaryVisionModel: "gemini-3.1-pro-preview",
+    transcriptionProvider: "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
+    fallbackPolicy: "Single GEMINI_API_KEY_VIDEO, retried with backoff",
+  },
+};
+
+const isPlainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Overlay the server's sections on the defaults, one level deep.
+ *
+ * A section that is missing, null, an array or a scalar keeps its defaults, and an
+ * individual field keeps its default when the server sends the wrong type. Returns
+ * { data, shapeProblems } so the caller can show an honest banner instead of guessing.
+ */
+export function mergeSettings(serverValue) {
+  const problems = [];
+  if (!isPlainObject(serverValue)) {
+    if (serverValue !== undefined && serverValue !== null) {
+      problems.push("The settings response was not an object.");
+    }
+    return { data: DEFAULT_SETTINGS, shapeProblems: problems };
+  }
+
+  const merged = {};
+  for (const [section, defaults] of Object.entries(DEFAULT_SETTINGS)) {
+    const incoming = serverValue[section];
+    if (incoming === undefined) {
+      merged[section] = defaults;
+      continue;
+    }
+    if (!isPlainObject(incoming)) {
+      problems.push(`The "${section}" settings were not an object; defaults are shown.`);
+      merged[section] = defaults;
+      continue;
+    }
+    const sectionResult = { ...defaults };
+    for (const [field, fallback] of Object.entries(defaults)) {
+      const value = incoming[field];
+      if (value === undefined) continue;
+      const sameType = typeof value === typeof fallback;
+      if (!sameType) {
+        problems.push(`"${section}.${field}" had an unexpected type; the default is shown.`);
+        continue;
+      }
+      sectionResult[field] = value;
+    }
+    merged[section] = sectionResult;
+  }
+  return { data: merged, shapeProblems: problems };
+}
+
 export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState("brand");
   const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
@@ -101,6 +178,10 @@ export default function SettingsPage() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  // RUN 11 / F-01: complete defaults, never a bare API body. A partial or failed load
+  // shows a banner and keeps every field usable.
+  const [settingsData, setSettingsData] = useState(DEFAULT_SETTINGS);
+  const [settingsLoadError, setSettingsLoadError] = useState(null);
   const [competitors, setCompetitors] = useState([]);
   // P20: Our brands are a separate block; they never enter the tracked state above.
   const [ownBrands, setOwnBrands] = useState([]);
@@ -125,29 +206,6 @@ export default function SettingsPage() {
 
   const [revealed, setRevealed] = useState({});
 
-  const [settingsData, setSettingsData] = useState({
-    brand: {
-      prohibitedClaims: "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
-      mandatoryCta: "Shop at cosmetics.lk, Link in bio, Available in all stores",
-      transformationDisclaimer: "Individual results may vary. For external cosmetic use only.",
-    },
-    platforms: {
-      hookWindowSec: 3.0,
-      minSceneChanges: 2,
-      targetLufs: "-14.0 LUFS",
-      voiceMusicHeadroom: "+6.0 dB",
-      tiktokMaxDuration: "60s max",
-      reelsMaxDuration: "90s max",
-      shortsMaxDuration: "60s max",
-    },
-    cost: {
-      dailySpendCap: 20.0,
-      monthlyBudgetCeiling: 50.0,
-      primaryVisionModel: "gemini-3.1-pro-preview",
-      transcriptionProvider: "Gemini 3.1 Pro (GEMINI_MODEL_TRANSCRIBE)",
-      fallbackPolicy: "Single GEMINI_API_KEY_VIDEO, retried with backoff",
-    },
-  });
 
   const [keysData, setKeysData] = useState(EMPTY_KEYS);
   const [dirtyKeys, setDirtyKeys] = useState(() => new Set());
@@ -192,8 +250,36 @@ export default function SettingsPage() {
           fetch("/api/settings/competitors?scope=own", { cache: "no-store" }),
         ]);
         if (settingsRes.ok) {
-          const sData = await settingsRes.json();
-          setSettingsData(sData);
+          // RUN 11 / F-01: parse defensively and merge over the defaults. A malformed
+          // body or a partial shape must never take the page down.
+          let sData = null;
+          try {
+            sData = await settingsRes.json();
+          } catch (_) {
+            sData = null;
+          }
+          const { data, shapeProblems } = mergeSettings(sData ?? undefined);
+          setSettingsData(data);
+          setSettingsLoadError(
+            sData === null
+              ? {
+                message: "The settings could not be read. The saved defaults are shown and saving still works.",
+                problems: [],
+              }
+              : shapeProblems.length
+                ? {
+                  message: "Some settings were missing or the wrong shape. The defaults are shown for those fields.",
+                  problems: shapeProblems,
+                }
+                : null,
+          );
+        } else {
+          // Keep the defaults and say so, instead of showing an empty form silently.
+          setSettingsData(DEFAULT_SETTINGS);
+          setSettingsLoadError({
+            message: "The settings could not be loaded. The saved defaults are shown and saving still works.",
+            problems: [],
+          });
         }
         if (compRes.ok) {
           const cData = await compRes.json();
@@ -598,6 +684,35 @@ export default function SettingsPage() {
 
   return (
     <div>
+      {/* RUN 11 / F-01: a failed or partial load is visible and the page stays usable.
+          role=alert so a screen reader announces it; never the raw server text. */}
+      {settingsLoadError && (
+        <div
+          data-testid="settings-load-error"
+          role="alert"
+          style={{
+            marginBottom: "20px",
+            padding: "12px 14px",
+            borderRadius: "10px",
+            background: "rgba(245, 158, 11, 0.10)",
+            border: "1px solid rgba(245, 158, 11, 0.40)",
+            color: "var(--recommended)",
+            fontSize: "13px",
+            lineHeight: 1.5,
+          }}
+        >
+          <strong style={{ display: "block", marginBottom: "2px" }}>
+            {settingsLoadError.message}
+          </strong>
+          {settingsLoadError.problems?.length > 0 && (
+            <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+              {settingsLoadError.problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div style={{ marginBottom: "28px", display: "flex", flexWrap: "wrap", gap: "12px", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>System & Brand Settings</h1>
