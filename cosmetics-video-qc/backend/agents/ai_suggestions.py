@@ -12,7 +12,7 @@ import os
 import re
 from typing import Any
 
-AI_SUGGESTION_LABEL = "AI suggestion (not measured)"
+AI_SUGGESTION_LABEL = "AI suggestion"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
 MAX_SUGGESTIONS_PER_REVIEWER = 5
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"

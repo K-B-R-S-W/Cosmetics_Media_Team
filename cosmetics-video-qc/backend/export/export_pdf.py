@@ -637,7 +637,7 @@ def build_pdf_sections(
         if suggestions:
             sections.append({
                 "kind": "ai_suggestions",
-                "heading": f"AI SUGGESTIONS ({len(suggestions)}, NOT MEASURED)",
+                "heading": f"AI SUGGESTIONS ({len(suggestions)})",
                 "sentence": (
                     "These are AI-written suggestions, not measured checks. They do not "
                     "change the verdict, the FIX/CHECK counts or the prediction lock."
@@ -944,7 +944,7 @@ def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
         pdf.set_xy(x + 6, y + 6)
         pdf.set_font(PDF_FONT_FAMILY, size=8)
         pdf.set_text_color(*hex_rgb(COLORS["muted"]))
-        pdf.cell(0, 5, f"{timestamp} · {str(item.get('agent') or 'ai')} · not measured")
+        pdf.cell(0, 5, f"{timestamp} · {str(item.get('agent') or 'ai')}")
         text_y = y + 12.5
         if title_lines:
             pdf.set_xy(x + 6, text_y)

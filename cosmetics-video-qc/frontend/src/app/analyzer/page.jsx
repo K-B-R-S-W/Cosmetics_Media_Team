@@ -18,7 +18,7 @@ import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay
 import { mapHistoryRows } from "@/lib/historyList";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
-import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A null rating is shown as "measured".
 const QUALITY_RATING_BADGE = {
@@ -1302,7 +1302,7 @@ export default function AnalyzerPage() {
           {reportData.aiSuggestions?.items?.length > 0 && (
             <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "20px", marginBottom: "20px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions (not measured)</h3>
+                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions</h3>
                 <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                   {reportData.aiSuggestions.items.length} suggestion{reportData.aiSuggestions.items.length === 1 ? "" : "s"}
                 </span>
@@ -1323,7 +1323,7 @@ export default function AnalyzerPage() {
                       <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                         {item.agent}
                       </span>
-                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{item.label}</span>
+                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{AI_SUGGESTION_LABEL}</span>
                     </div>
                     <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#fff", marginBottom: "4px" }}>{item.title}</h4>
                     <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{item.evidence}</p>

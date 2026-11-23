@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   AI_SUGGESTION_LABEL,
@@ -77,5 +80,34 @@ test("the audit-only dropped key is ignored without error", () => {
   assert.deepEqual(Object.keys(mapped).sort(), ["items", "note", "status"]);
   assert.equal(mapped.items.length, 1);
   assert.equal(mapped.items[0].label, AI_SUGGESTION_LABEL);
+});
+
+test("the label is the fixed constant, never the stored one", () => {
+  assert.equal(AI_SUGGESTION_LABEL, "AI suggestion");
+  const mapped = mapAiSuggestions({
+    ...SUGGESTIONS,
+    items: [{ ...SUGGESTIONS.items[0], label: "AI suggestion (not measured)" }],
+  });
+  assert.equal(mapped.items[0].label, "AI suggestion");
+  assert.ok(!JSON.stringify(mapped).includes("not measured"));
+});
+
+test("the detail page renders the AI label from the constant", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(
+    path.join(here, "..", "src", "app", "analyzer", "page.jsx"),
+    "utf8",
+  );
+  const start = source.indexOf('data-testid="ai-suggestions"');
+  const end = source.indexOf("Platform Report Tabs");
+  assert.ok(start > 0 && end > start, "AI suggestions section is present");
+  const section = source.slice(start, end);
+  assert.ok(section.includes(">AI suggestions<"));
+  assert.ok(section.includes("{AI_SUGGESTION_LABEL}"));
+  assert.ok(!section.includes("(not measured)"), "old AI wording is gone");
+  assert.ok(
+    source.includes("These are AI-written suggestions, not measured checks."),
+    "the explanation sentence is still there",
+  );
 });
 

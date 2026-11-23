@@ -141,7 +141,8 @@ def test_the_ai_suggestions_have_their_own_pdf_section():
     issues = next(section for section in sections if section["kind"] == "issues")
     assert len(issues["issues"]) == 1
     ai = next(section for section in sections if section["kind"] == "ai_suggestions")
-    assert "NOT MEASURED" in ai["heading"]
+    assert ai["heading"] == "AI SUGGESTIONS (1)"
+    assert "NOT MEASURED" not in ai["heading"]
     assert len(ai["items"]) == 1
     assert ai["items"][0]["evidence"] == "The face is dark at 2.0s."
 

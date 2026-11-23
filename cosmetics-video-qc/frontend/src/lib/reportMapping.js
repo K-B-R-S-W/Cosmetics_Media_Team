@@ -64,7 +64,9 @@ export function mapVideoEvents(events) {
 
 // AI suggestions are NOT measured findings. They live in their own section and
 // never reach the issues list, the FIX/CHECK counts, the verdict or the lock.
-export const AI_SUGGESTION_LABEL = "AI suggestion (not measured)";
+// The label is a display constant: an old stored job may still carry the old
+// "(not measured)" string, so the UI never reads that stored label.
+export const AI_SUGGESTION_LABEL = "AI suggestion";
 
 export function mapAiSuggestions(value) {
   if (!value || typeof value !== "object") return null;
