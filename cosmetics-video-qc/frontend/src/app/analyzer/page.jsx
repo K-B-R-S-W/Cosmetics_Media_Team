@@ -191,7 +191,10 @@ export default function AnalyzerPage() {
           setNoticeMessage("Analysis stopped. No report was saved for this job.");
           return;
         }
-        if (data.error && data.status !== "running" && data.status !== "queued") {
+        // RUN 11 / F-21: "waiting" is a reclaim in progress, so a row that still
+        // carries the previous attempt's error message is NOT a terminal failure.
+        const inFlight = ["running", "queued", "waiting"].includes(data.status);
+        if (data.error && !inFlight) {
           clearActiveJob();
           setAnalyzing(false);
           setErrorMessage(data.error || "Analysis job failed");
@@ -993,6 +996,21 @@ export default function AnalyzerPage() {
                         }}
                       >
                         stalled?
+                      </span>
+                    )}
+                    {/* RUN 11 / F-21: a reprocessed job is "Recovering", never the
+                        raw waiting/reclaim_cleanup token or a bare "Upload". */}
+                    {job.statusLabel && (
+                      <span
+                        data-testid="active-job-recovering"
+                        title="A previous worker stopped; another is recovering this job"
+                        style={{
+                          padding: "2px 7px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
+                          background: "rgba(148, 163, 184, 0.18)", border: "1px solid rgba(148, 163, 184, 0.45)",
+                          color: "var(--text-secondary)", whiteSpace: "nowrap",
+                        }}
+                      >
+                        {job.statusLabel}
                       </span>
                     )}
                   </div>

@@ -51,11 +51,14 @@ beforeEach(() => {
   globalThis.__testCurrentUser = USER;
 });
 
-test("only queued and running jobs are returned", async () => {
+test("queued, running and waiting (reclaim) jobs are returned", async () => {
   installPostgrest({
     rows: [
       row({ id: "queued", status: "queued" }),
       row({ id: "running", status: "running" }),
+      // RUN 11 / F-21: begin_reclaim_processing_job writes "waiting" while a dead
+      // worker's row is recovered. It is still in flight, so it must be listed.
+      row({ id: "waiting", status: "waiting", current_stage: "reclaim_cleanup" }),
       row({ id: "completed", status: "completed" }),
       row({ id: "failed", status: "failed" }),
       row({ id: "cancelled", status: "cancelled" }),
@@ -64,7 +67,30 @@ test("only queued and running jobs are returned", async () => {
   const response = await GET();
   assert.equal(response.status, 200);
   const payload = await response.json();
-  assert.deepEqual(payload.jobs.map((job) => job.jobId), ["queued", "running"]);
+  assert.deepEqual(payload.jobs.map((job) => job.jobId), ["queued", "running", "waiting"]);
+});
+
+test("a waiting job is labelled Recovering, not left as a raw status token", async () => {
+  installPostgrest({
+    rows: [row({ id: "waiting", status: "waiting", current_stage: "reclaim_cleanup" })],
+  });
+  const payload = await (await GET()).json();
+  const job = payload.jobs[0];
+  assert.equal(job.status, "waiting");
+  assert.equal(job.statusLabel, "Recovering");
+});
+
+test("a waiting job is not reported as stalled", async () => {
+  // Reclaim is a deliberate recovery step, not a queue that nobody picked up.
+  installPostgrest({
+    rows: [row({
+      id: "waiting",
+      status: "waiting",
+      created_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+    })],
+  });
+  const payload = await (await GET()).json();
+  assert.equal(payload.jobs[0].stalled, false);
 });
 
 test("jobs are oldest first and capped at ten", async () => {
