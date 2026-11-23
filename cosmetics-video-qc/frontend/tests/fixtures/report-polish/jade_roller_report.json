@@ -1,0 +1,140 @@
+{
+  "filename": "jade_roller.mp4",
+  "created_at": "2026-11-23T03:04:00Z",
+  "status": "degraded",
+  "full_report_json": {
+    "status": "degraded",
+    "artifacts": {
+      "qc_ai_findings": "on",
+      "warnings": [
+        {
+          "agent": "qc_checks",
+          "stage": "qc_checks",
+          "warning_type": "qc_check_unavailable",
+          "check_id": "sustained_soft",
+          "message": "sustained_soft could not run: the sharpness measurement has no value (resolution too low to rate (576 px wide))"
+        }
+      ],
+      "findings": {
+        "verdict": "NEEDS_FIXES",
+        "must_fix_count": 1,
+        "recommended_count": 4,
+        "strategic_count": 0,
+        "items": [
+          {
+            "source": "qc_check",
+            "check_id": "spelling_catalog",
+            "category": "brand",
+            "severity": "MUST_FIX",
+            "title": "Brand name misspelled in the on-screen text",
+            "description": "The on-screen brand name reads \"Flfwlass\" instead of the approved brand name. It stays on screen for four seconds.",
+            "recommendation": "Correct the spelling to the approved brand name and re-render the shot.",
+            "timestamp_start": 2.5,
+            "timestamp_end": 6.5,
+            "evidence": { "status": "measured", "values": { "word": "Flfwlass", "expected": "Flawless" } }
+          },
+          {
+            "source": "qc_check",
+            "check_id": "watermark",
+            "category": "visual",
+            "severity": "RECOMMENDED",
+            "title": "Competitor brand visible",
+            "description": "A Roship product is visible in the background from 00:08 to 00:13.",
+            "recommendation": "Remove or blur the competitor product in the background.",
+            "timestamp_start": 8.5,
+            "timestamp_end": 13.5,
+            "evidence": { "status": "measured", "values": { "brand": "Roship", "seconds": 5.0 } }
+          },
+          {
+            "source": "qc_check",
+            "check_id": "hard_clipping",
+            "category": "audio",
+            "severity": "RECOMMENDED",
+            "title": "True peak above the ceiling",
+            "description": "The measured true peak is +3.8 dBTP, above the target ceiling.",
+            "recommendation": "Lower the master true peak below the platform ceiling.",
+            "timestamp_start": 8.5,
+            "timestamp_end": 13.5,
+            "evidence": { "status": "measured", "values": { "true_peak_dbtp": 3.8 } }
+          },
+          {
+            "source": "qc_check",
+            "check_id": "loudness_range",
+            "category": "audio",
+            "severity": "RECOMMENDED",
+            "title": "Loudness above the platform target",
+            "description": "The measured integrated loudness is -10.5 LUFS, louder than the target.",
+            "recommendation": "Bring the integrated loudness closer to the platform target.",
+            "timestamp_start": 0.0,
+            "timestamp_end": 51.0,
+            "evidence": { "status": "measured", "values": { "lufs_integrated": -10.5 } }
+          },
+          {
+            "source": "qc_check",
+            "check_id": "resolution",
+            "category": "visual",
+            "severity": "RECOMMENDED",
+            "title": "Vertical resolution below the platform minimum",
+            "description": "The measured width is 576 px, below the recommended vertical resolution.",
+            "recommendation": "Export at the platform's recommended vertical resolution.",
+            "timestamp_start": 0.0,
+            "timestamp_end": 51.0,
+            "evidence": { "status": "measured", "values": { "width": 576, "height": 1024 } }
+          }
+        ],
+        "checks": {
+          "resolution": "measured",
+          "aspect_ratio": "measured",
+          "hard_clipping": "measured",
+          "loudness_range": "measured",
+          "watermark": "measured",
+          "spelling_catalog": "measured",
+          "sustained_soft": "unavailable"
+        }
+      },
+      "checks": {
+        "resolution": "measured",
+        "aspect_ratio": "measured",
+        "hard_clipping": "measured",
+        "loudness_range": "measured",
+        "watermark": "measured",
+        "spelling_catalog": "measured",
+        "sustained_soft": "unavailable"
+      },
+      "quality": {
+        "resolution": { "width": 576, "height": 1024, "fps": 29.29 },
+        "seconds": 45.6,
+        "metrics": [
+          { "id": "bitrate", "label": "Bitrate", "value": 0.0261, "unit": "bppf", "rating": "Poor", "detail": "1.05 Mbps at 576x1024" },
+          { "id": "compression_artifacts", "label": "Compression artifacts", "value": 1.047, "unit": "x", "rating": "Excellent", "detail": "Blockiness stays below the calibration cut" },
+          { "id": "sharpness", "label": "Sharpness", "value": null, "unit": "", "rating": null, "detail": "Resolution too low to rate (576 px wide)" },
+          { "id": "noise", "label": "Noise", "value": 1.84, "unit": "grey levels", "rating": "Good", "detail": "Grain is visible but controlled" },
+          { "id": "exposure", "label": "Exposure", "value": 0.74, "unit": "%", "rating": "Excellent", "detail": "Clipped highlights stay under one percent" },
+          { "id": "frame_rate", "label": "Frame rate", "value": 0.031, "unit": "of the pairs", "rating": "Excellent", "detail": "Duplicate frame pairs are rare" },
+          { "id": "camera_shake", "label": "Camera shake", "value": 0, "unit": "%", "rating": null, "detail": "0.00 px average displacement between frames" }
+        ]
+      },
+      "ai_suggestions": {
+        "status": "ok",
+        "note": null,
+        "reasons": [],
+        "dropped": { "brand": { "duplicate": 1 } },
+        "items": [
+          {
+            "id": "ai-visual-1",
+            "source": "ai_finder",
+            "agent": "visual",
+            "model": "gemini-3.1-pro-preview",
+            "measured": false,
+            "label": "AI suggestion (not measured)",
+            "title": "Missing brand logo",
+            "evidence": "No brand logo is visible anywhere in the frame during the whole video.",
+            "timestamp_start_sec": 0.0,
+            "timestamp_end_sec": 51.0,
+            "also_flagged_by": ["brand"]
+          }
+        ]
+      }
+    }
+  }
+}

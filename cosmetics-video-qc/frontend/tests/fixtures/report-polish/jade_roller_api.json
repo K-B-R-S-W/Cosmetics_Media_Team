@@ -1,0 +1,358 @@
+{
+  "success": true,
+  "jobId": "8a1c2f30-5a4e-4d3b-9c2a-7f6b1d0e2c41",
+  "videoId": "08fecbc8-d130-4242-8dd0-17ad4c1cdf0d",
+  "filename": "jade_roller.mp4",
+  "verdict": "NEEDS_FIXES",
+  "status": "degraded",
+  "predictionStatus": "LOCKED_MUST_FIX",
+  "mustFixCount": 1,
+  "recommendedCount": 4,
+  "strategicCount": 0,
+  "findings": [
+    {
+      "id": "f-1",
+      "title": "Brand name misspelled in the on-screen text",
+      "severity": "MUST_FIX",
+      "severityLabel": "FIX",
+      "category": "brand",
+      "timestamp": "00:02 - 00:06",
+      "evidenceStatus": "frame",
+      "description": "The on-screen brand name reads \"Flfwlass\" instead of the approved brand name.",
+      "recommendation": "Correct the spelling to the approved brand name and re-render the shot."
+    },
+    {
+      "id": "f-2",
+      "title": "Competitor brand visible",
+      "severity": "RECOMMENDED",
+      "severityLabel": "CHECK",
+      "category": "visual",
+      "timestamp": "00:08 - 00:13",
+      "evidenceStatus": "frame",
+      "description": "A Roship product is visible in the background from 00:08 to 00:13.",
+      "recommendation": "Remove or blur the competitor product in the background."
+    },
+    {
+      "id": "f-3",
+      "title": "True peak above the ceiling",
+      "severity": "RECOMMENDED",
+      "severityLabel": "CHECK",
+      "category": "audio",
+      "timestamp": "00:08 - 00:13",
+      "evidenceStatus": "measured",
+      "description": "The measured true peak is +3.8 dBTP, above the target ceiling.",
+      "recommendation": "Lower the master true peak below the platform ceiling."
+    },
+    {
+      "id": "f-4",
+      "title": "Loudness above the platform target",
+      "severity": "RECOMMENDED",
+      "severityLabel": "CHECK",
+      "category": "audio",
+      "timestamp": "00:00 - 00:51",
+      "evidenceStatus": "measured",
+      "description": "The measured integrated loudness is -10.5 LUFS, louder than the target.",
+      "recommendation": "Bring the integrated loudness closer to the platform target."
+    },
+    {
+      "id": "f-5",
+      "title": "Vertical resolution below the platform minimum",
+      "severity": "RECOMMENDED",
+      "severityLabel": "CHECK",
+      "category": "visual",
+      "timestamp": "00:00 - 00:51",
+      "evidenceStatus": "measured",
+      "description": "The measured width is 576 px, below the recommended vertical resolution.",
+      "recommendation": "Export at the platform's recommended vertical resolution."
+    }
+  ],
+  "classification": {
+    "contentType": "product",
+    "productCategory": "skincare",
+    "confidence": 88,
+    "reasoning": "",
+    "needsManualReview": false
+  },
+  "prediction": null,
+  "intelligence": { "noveltyScore": 82, "presenterCluster": "Cluster_01" },
+  "audioLoudness": -10.5,
+  "audioTruePeak": 3.8,
+  "videoEvents": [
+    {
+      "id": "event-1",
+      "timestamp": "00:27",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A branded overlay enters across the lower third.",
+      "confidence": 0.9,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-2",
+      "timestamp": "00:29 - 00:30",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut switches from the presenter to the product close-up.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-3",
+      "timestamp": "00:31",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut removes a short pause in the presenter's line.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-4",
+      "timestamp": "00:32 - 00:32",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A price-free text overlay appears for a single frame.",
+      "confidence": 0.7,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": true
+    },
+    {
+      "id": "event-5",
+      "timestamp": "00:33",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut returns to the presenter at the sink.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv", "gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-6",
+      "timestamp": "00:34 - 00:35",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut tightens the demonstration sequence.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-7",
+      "timestamp": "00:36",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A logo overlay sits in the upper corner.",
+      "confidence": 0.9,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-8",
+      "timestamp": "00:37 - 00:37",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut lands on the product bottle.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-9",
+      "timestamp": "00:38",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut shortens the reach for the towel.",
+      "confidence": 0.7,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-10",
+      "timestamp": "00:40 - 00:41",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A caption overlay describes the product texture.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-11",
+      "timestamp": "00:42",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut moves to a mirror shot.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-12",
+      "timestamp": "00:43 - 00:44",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut removes the walk back to the counter.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-13",
+      "timestamp": "00:45",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A translucent overlay introduces the final section.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-14",
+      "timestamp": "00:46 - 00:46",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut lands on the final packshot.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv", "gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-15",
+      "timestamp": "00:47",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut removes a pause before the closing line.",
+      "confidence": 0.8,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-16",
+      "timestamp": "00:48 - 00:49",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "A closing text overlay fades in over the packshot.",
+      "confidence": 0.9,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-17",
+      "timestamp": "00:49",
+      "type": "Hard Cut",
+      "category": "editorial_transition",
+      "description": "A hard cut returns to the presenter for the sign-off.",
+      "confidence": 0.9,
+      "source": "opencv",
+      "confirmedBy": ["opencv"],
+      "unconfirmed": false
+    },
+    {
+      "id": "event-18",
+      "timestamp": "00:50 - 00:50",
+      "type": "Jump Cut",
+      "category": "editorial_transition",
+      "description": "A jump cut trims the last pause in the audio.",
+      "confidence": 0.7,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": true
+    },
+    {
+      "id": "event-19",
+      "timestamp": "00:51",
+      "type": "Overlay",
+      "category": "editorial_transition",
+      "description": "The end-card overlay holds until the final frame.",
+      "confidence": 0.9,
+      "source": "gemini",
+      "confirmedBy": ["gemini"],
+      "unconfirmed": false
+    }
+  ],
+  "ctaVerdict": null,
+  "runAudit": {
+    "startedAt": "2026-11-23T02:48:00Z",
+    "finishedAt": "2026-11-23T03:04:00Z",
+    "git": "a4238ff",
+    "stages": [
+      { "stage": "ocr", "model": "gemini-3.1-pro-preview", "modelLabel": "gemini-3.1-pro-preview", "modelUncertain": false, "provider": "gemini", "endpoint": "generativelanguage.googleapis.com", "promptVersion": "a1b2c3d4", "seconds": 18.2, "status": "ok", "skipReason": null },
+      { "stage": "quality", "model": null, "modelLabel": "no model", "modelUncertain": false, "provider": "unknown", "endpoint": "unknown", "promptVersion": "unknown", "seconds": 45.6, "status": "ok", "skipReason": null },
+      { "stage": "vision_events", "model": "gemini-4-argon", "modelLabel": "gemini-4-argon", "modelUncertain": false, "provider": "gemini", "endpoint": "generativelanguage.googleapis.com", "promptVersion": "deadbeef", "seconds": 21.4, "status": "ok", "skipReason": null },
+      { "stage": "qc_judge", "model": null, "modelLabel": "no model", "modelUncertain": false, "provider": "unknown", "endpoint": "unknown", "promptVersion": "unknown", "seconds": 2.1, "status": "ok", "skipReason": null }
+    ]
+  },
+  "checks": {
+    "resolution": "measured",
+    "aspect_ratio": "measured",
+    "hard_clipping": "measured",
+    "loudness_range": "measured",
+    "watermark": "measured",
+    "spelling_catalog": "measured",
+    "sustained_soft": "unavailable"
+  },
+  "videoEventsStatus": "ok",
+  "videoEventsSkipReason": null,
+  "quality": {
+    "width": 576,
+    "height": 1024,
+    "fps": 29.29,
+    "seconds": 45.6,
+    "metrics": [
+      { "id": "bitrate", "label": "Bitrate", "value": 0.0261, "unit": "bppf", "rating": "Poor", "detail": "1.05 Mbps at 576x1024" },
+      { "id": "compression_artifacts", "label": "Compression artifacts", "value": 1.047, "unit": "x", "rating": "Excellent", "detail": "Blockiness stays below the calibration cut" },
+      { "id": "sharpness", "label": "Sharpness", "value": null, "unit": "", "rating": null, "detail": "Resolution too low to rate (576 px wide)" },
+      { "id": "noise", "label": "Noise", "value": 1.84, "unit": "grey levels", "rating": "Good", "detail": "Grain is visible but controlled" },
+      { "id": "exposure", "label": "Exposure", "value": 0.74, "unit": "%", "rating": "Excellent", "detail": "Clipped highlights stay under one percent" },
+      { "id": "frame_rate", "label": "Frame rate", "value": 0.031, "unit": "of the pairs", "rating": "Excellent", "detail": "Duplicate frame pairs are rare" },
+      { "id": "camera_shake", "label": "Camera shake", "value": 0, "unit": "%", "rating": null, "detail": "0.00 px average displacement between frames" }
+    ]
+  },
+  "qcAiFindings": "on",
+  "aiSuggestions": {
+    "status": "ok",
+    "note": null,
+    "items": [
+      {
+        "id": "ai-visual-1",
+        "title": "Missing brand logo",
+        "agent": "visual",
+        "model": "gemini-3.1-pro-preview",
+        "label": "AI suggestion (not measured)",
+        "measured": false,
+        "timestamp": "00:00 - 00:51",
+        "evidence": "No brand logo is visible anywhere in the frame during the whole video.",
+        "alsoFlaggedBy": ["brand"],
+        "agentLabel": "visual + brand"
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "agent": "qc_checks",
+      "stage": "qc_checks",
+      "warning_type": "qc_check_unavailable",
+      "check_id": "sustained_soft",
+      "message": "sustained_soft could not run: the sharpness measurement has no value (resolution too low to rate (576 px wide))"
+    }
+  ],
+  "summary": "Analysis complete. Verdict: NEEDS_FIXES. Prediction: LOCKED_MUST_FIX."
+}
