@@ -206,6 +206,16 @@ def _record_agent_warnings(
         artifacts.setdefault("warnings", []).append(row)
 
 
+def _stage_failure_message(what: str, error: str | None) -> str:
+    """One operator-facing sentence for a whole-stage failure (RUN 11 / F-02).
+
+    The exception text is kept because these messages already reach the report's
+    warnings list today (e.g. ``qc_check_unavailable``); it is never a secret.
+    """
+    detail = str(error or "").strip()
+    return f"{what}." if not detail else f"{what}: {detail}"
+
+
 def _is_degrading_warning(warning: dict[str, Any]) -> bool:
     # An optional AI finder can never fail the report: its failure is reported as
     # "AI review did not run (...)" and the measured checks stand on their own.
@@ -1064,6 +1074,12 @@ class AnalysisOrchestrator:
         # P5 Part 1 STEP 0: the deterministic checks run BEFORE the judge and go
         # through the issue gate, so the verdict and the counts include them.
         # A check that cannot run only adds "qc_check_unavailable"; the job stands.
+        #
+        # RUN 11 / F-02: a whole-STAGE failure is different. It used to be replaced
+        # by an empty issue set with no warning, so a report whose deterministic
+        # checks never ran still read "Passed". The *_failure type is what forces
+        # the job to "degraded" below; individual "qc_check_unavailable" warnings
+        # keep their existing non-degrading behaviour.
         ctx.report_progress("qc_checks", 70)
         checks_res = run("qc_checks", self._run_qc_checks, ctx, job_artifacts)
         job_artifacts["issues"] = checks_res.output if checks_res.success else {
@@ -1074,6 +1090,17 @@ class AnalysisOrchestrator:
             "checks": {},
             "seconds": 0.0,
         }
+        if not checks_res.success:
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "qc_checks",
+                "stage": "qc_checks",
+                "warning_type": "qc_checks_failure",
+                "message": _stage_failure_message(
+                    "The deterministic video checks did not finish",
+                    checks_res.error_message,
+                ),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
 
         ctx.report_progress("qc_judge", 75)
         judge_res = run("qc_judge", self._run_qc_judge, ctx, job_artifacts, audit)
@@ -1093,6 +1120,21 @@ class AnalysisOrchestrator:
         ctx.report_progress("intelligence", 85)
         intel_res = run("intelligence", self._run_intelligence_layer, ctx, job_artifacts)
         job_artifacts["intelligence"] = intel_res.output if intel_res.success else {}
+        if not intel_res.success:
+            # RUN 11 / F-02: intelligence was silently dropped to {} with no warning,
+            # and it is not one of the five stages the UI/PDF treat as
+            # review-invalidating, so a failure read as a clean report. The
+            # *_failure type degrades the job without changing the verdict itself.
+            job_artifacts.setdefault("warnings", []).append({
+                "agent": "intelligence",
+                "stage": "intelligence",
+                "warning_type": "intelligence_failure",
+                "message": _stage_failure_message(
+                    "Competitive context could not be built",
+                    intel_res.error_message,
+                ),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
 
         # P3.3 B2 (A4): one reconciled CTA verdict, recorded as METADATA ONLY.
         # P5 Part 1 cleanup: there is no severity guard any more. The verdict is
@@ -1127,6 +1169,15 @@ class AnalysisOrchestrator:
 
         ctx.report_progress("reporting", 95)
         report_res = run("reporting", self._run_final_report, ctx, job_artifacts)
+        if not report_res.success or not isinstance(report_res.output, dict):
+            # RUN 11 / F-02: the reporting stage produces the report the worker
+            # saves, so continuing with report=None would persist a job that has a
+            # status but no content. Fail it explicitly.
+            return {
+                "status": "failed",
+                "stage": "reporting",
+                "error": report_res.error_message or "The report builder returned no report",
+            }
         job_artifacts["report"] = report_res.output
 
         # P3.3 B2 (A8): the audit trail is saved with the report - per stage model,
