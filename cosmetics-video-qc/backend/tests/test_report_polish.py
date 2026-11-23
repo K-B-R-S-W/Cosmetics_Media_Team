@@ -280,3 +280,179 @@ def test_a_typical_report_with_two_suggestions_is_one_page(tmp_path):
     assert len(document) == 1
     document.close()
 
+
+# RUN 7b — geometry guards -------------------------------------------------
+# Every filled box must contain the text that starts in it. The degraded banner
+# used to reserve less height than its body actually used, so the last line
+# crossed the bottom border on the real jade_roller report.
+
+TWO_LINE_SENTENCE = (
+    "Some checks did not finish, so this report may be incomplete. Not run: "
+    "Sustained soft focus. Sustained soft focus: sustained_soft could not run: "
+    "the sharpness measurement has no value (resolution too low to rate (576 px wide))."
+)
+
+FOUR_LINE_SENTENCE = (
+    "Some checks did not finish, so this report may be incomplete. Not run: "
+    "Sustained soft focus, Loudness range, Hard clipping. "
+    + "Sustained soft focus: the sharpness measurement has no value because the "
+      "resolution is too low to rate (576 px wide) and the checker needs a sharper frame. " * 2
+).strip()
+
+
+def _filled_rects(page):
+    return [drawing["rect"] for drawing in page.get_drawings() if drawing.get("fill")]
+
+
+def _text_lines(page):
+    out = []
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            text = "".join(span["text"] for span in line.get("spans", [])).strip()
+            if text:
+                out.append((text, line["bbox"]))
+    return out
+
+
+def _starts_inside(bbox, rect, tolerance: float = 0.5) -> bool:
+    x0, y0 = bbox[0], bbox[1]
+    return (
+        rect.x0 - tolerance <= x0 <= rect.x1 + tolerance
+        and rect.y0 - tolerance <= y0 <= rect.y1 + tolerance
+    )
+
+
+def _containment_problems(path: Path):
+    fitz = pytest.importorskip("fitz")
+    document = fitz.open(path)
+    problems = []
+    for page_number, page in enumerate(document, start=1):
+        rects = _filled_rects(page)
+        for text, bbox in _text_lines(page):
+            for rect in rects:
+                if not _starts_inside(bbox, rect):
+                    continue
+                if bbox[3] > rect.y1 + 0.5 or bbox[2] > rect.x1 + 0.5:
+                    problems.append((page_number, text, bbox, rect))
+    document.close()
+    return problems
+
+
+def _render_banner(tmp_path: Path, tag: str, sentence: str, names=(), reasons=()) -> Path:
+    sections = [
+        {
+            "kind": "title",
+            "label": "QUALITY REVIEW",
+            "title": "banner.mp4",
+            "analysed": "Analysed 2026-11-23 08:34 (Sri Lanka time)",
+        },
+        {"kind": "result", "label": "Incomplete review", "fix": 0, "check": 0},
+        {
+            "kind": "degraded",
+            "heading": "Some checks could not run",
+            "sentence": sentence,
+            "check_names": list(names),
+            "check_reasons": list(reasons),
+        },
+        {"kind": "issues", "heading": "ISSUES (0)", "issues": []},
+    ]
+    out = tmp_path / f"banner-{tag}.pdf"
+    export_pdf.render_pdf(sections, out)
+    return out
+
+
+def _banner_and_result_rects(page):
+    wide = [rect for rect in _filled_rects(page) if abs(rect.width - _mm(180)) <= 1.0]
+    ordered = sorted(wide, key=lambda rect: rect.y0)
+    assert len(ordered) >= 2
+    return ordered[0], ordered[1]
+
+
+def test_every_filled_box_contains_its_text_on_every_page(tmp_path):
+    fitz = pytest.importorskip("fitz")
+    fixture_pdf = _render_fixture(tmp_path)
+    stress_sections = export_pdf.build_pdf_sections(
+        _stress_report(12),
+        filename="stress.mp4",
+        created_at="2026-11-23T03:04:00Z",
+        status="degraded",
+    )
+    stress_pdf = tmp_path / "stress-boxes.pdf"
+    export_pdf.render_pdf(stress_sections, stress_pdf)
+
+    problems = []
+    for path in (fixture_pdf, stress_pdf):
+        for page_number, text, bbox, rect in _containment_problems(path):
+            problems.append((path.name, page_number, text, bbox, rect))
+    assert not problems, problems
+
+
+@pytest.mark.parametrize(
+    ("tag", "sentence", "expected_lines"),
+    [
+        ("one-line", "One check did not run.", 1),
+        ("two-line", TWO_LINE_SENTENCE, 2),
+        ("four-line", FOUR_LINE_SENTENCE, 4),
+    ],
+)
+def test_degraded_banner_text_stays_inside_its_box(tmp_path, tag, sentence, expected_lines):
+    fitz = pytest.importorskip("fitz")
+    path = _render_banner(tmp_path, tag, sentence)
+    document = fitz.open(path)
+    page = document[0]
+    result_rect, banner = _banner_and_result_rects(page)
+    body = [
+        (text, bbox) for text, bbox in _text_lines(page)
+        if text != "Some checks could not run" and _starts_inside(bbox, banner)
+    ]
+    document.close()
+
+    assert len(body) == expected_lines, body
+    for text, bbox in body:
+        assert bbox[3] <= banner.y1 + 0.5, (text, bbox, banner)
+        assert bbox[2] <= banner.x1 + 0.5, (text, bbox, banner)
+
+    document = fitz.open(path)
+    page = document[0]
+    issues = page.search_for("ISSUES (0)")
+    assert issues, "the ISSUES heading is missing"
+    gap_between_sections = banner.y0 - result_rect.y1
+    gap_above_issues = issues[0].y0 - banner.y1
+    document.close()
+    assert gap_above_issues + 0.5 >= gap_between_sections, (
+        gap_between_sections, gap_above_issues
+    )
+
+
+def test_degraded_banner_with_three_failed_checks_names_them_and_stays_inside(tmp_path):
+    fitz = pytest.importorskip("fitz")
+    names = ["Sustained soft focus", "Loudness range", "Hard clipping"]
+    path = _render_banner(
+        tmp_path,
+        "three-checks",
+        "Some checks did not run, so this report may be incomplete.",
+        names=names,
+    )
+    text = _text_of(path)
+    for name in names:
+        assert name in text
+
+    document = fitz.open(path)
+    page = document[0]
+    result_rect, banner = _banner_and_result_rects(page)
+    body = [
+        (line, bbox) for line, bbox in _text_lines(page)
+        if line != "Some checks could not run" and _starts_inside(bbox, banner)
+    ]
+    issues = page.search_for("ISSUES (0)")
+    assert issues
+    gap_between_sections = banner.y0 - result_rect.y1
+    gap_above_issues = issues[0].y0 - banner.y1
+    document.close()
+
+    assert body
+    for line, bbox in body:
+        assert bbox[3] <= banner.y1 + 0.5, (line, bbox, banner)
+    assert gap_above_issues + 0.5 >= gap_between_sections, (
+        gap_between_sections, gap_above_issues
+    )
