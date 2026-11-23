@@ -89,11 +89,11 @@ export default function ForgotPasswordPage() {
           style={authInput}
         />
 
-        <div aria-live="polite">
+        <div aria-live="polite" data-testid="forgot-message">
           {submitted ? <p style={authNotice}>{NEUTRAL_NOTICE}.</p> : null}
           {extraNotice ? <p style={authNotice}>{extraNotice}</p> : null}
         </div>
-        <div aria-live="assertive" role="alert">
+        <div aria-live="assertive" role="alert" data-testid="forgot-error">
           {error ? <p style={authError}>{error}</p> : null}
         </div>
 

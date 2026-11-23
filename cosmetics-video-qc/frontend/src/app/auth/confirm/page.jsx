@@ -50,12 +50,8 @@ function ConfirmForm({ link }) {
   const actionLabel = link.type === "invite" ? "Set password" : "Reset password";
 
   useEffect(() => {
-    // The token is captured once, then removed from the address bar before the
-    // user can copy or share the URL. Nothing is verified until they submit.
-    const cleaned = stripTokenHashFromUrl(window.location.href);
-    if (window.location.search.includes("token_hash=")) {
-      window.history.replaceState(window.history.state, "", cleaned);
-    }
+    // Focus only. The token was already captured and removed from the address
+    // bar for valid and invalid links alike before this form rendered.
     passwordRef.current?.focus();
   }, []);
 
@@ -198,7 +194,7 @@ function ConfirmForm({ link }) {
           ))}
         </ul>
 
-        <div aria-live="assertive" role="alert">
+        <div aria-live="assertive" role="alert" data-testid="confirm-message">
           {error ? <p style={authError}>{error}</p> : null}
         </div>
 
@@ -223,6 +219,18 @@ function ConfirmForm({ link }) {
 function ConfirmPageContent() {
   const searchParams = useSearchParams();
   const link = confirmLinkFromSearch(searchParams.toString());
+
+  useEffect(() => {
+    // Read the token once, then remove it from the address bar before anything
+    // else. This runs for invalid links too, so a rejected type cannot leave a
+    // token in the URL. Nothing is verified until the form is submitted.
+    if (!window.location.search.includes("token_hash=")) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      stripTokenHashFromUrl(window.location.href),
+    );
+  }, []);
 
   if (!link.valid) {
     return (
