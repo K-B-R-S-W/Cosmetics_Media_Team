@@ -164,6 +164,23 @@ export function mergeSettings(serverValue) {
   return { data: merged, shapeProblems: problems };
 }
 
+/**
+ * RUN 11 / F-01 follow-up: the route also returns `modelRouting`, which is NOT part of
+ * the editable sections. mergeSettings() only walks DEFAULT_SETTINGS, so it must be
+ * carried through explicitly or the Cost tab would silently fall back to
+ * "Not set (backend default)".
+ */
+export function mergeSettingsWithRouting(serverValue) {
+  const { data, shapeProblems } = mergeSettings(serverValue);
+  const routing = isPlainObject(serverValue) && isPlainObject(serverValue.modelRouting)
+    ? serverValue.modelRouting
+    : null;
+  return {
+    data: routing ? { ...data, modelRouting: routing } : data,
+    shapeProblems,
+  };
+}
+
 export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState("brand");
   const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
@@ -265,7 +282,7 @@ export default function SettingsPage() {
           } catch (_) {
             sData = null;
           }
-          const { data, shapeProblems } = mergeSettings(sData ?? undefined);
+          const { data, shapeProblems } = mergeSettingsWithRouting(sData ?? undefined);
           setSettingsData(data);
           setSettingsLoadError(
             sData === null

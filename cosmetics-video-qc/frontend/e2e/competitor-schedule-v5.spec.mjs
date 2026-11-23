@@ -58,7 +58,8 @@ test("schedule dialog sets a weekday, organic and ads, then keeps manual mode ho
   await page.getByTestId("schedule-enabled").check();
   await page.getByTestId("schedule-weekday").selectOption("1");
   await page.getByTestId("schedule-ads").check();
-  await expect(page.getByTestId("schedule-status")).toContainText("Next scan: Monday, early morning (Sri Lanka time)");
+  // RUN 11 / F-18: the copy names the real local time of the Vercel cron entry.
+  await expect(page.getByTestId("schedule-status")).toContainText("Next scan: Monday at 01:30 (Sri Lanka time)");
 
   await shotAtAllViewports(page, "v5-h1", "schedule-dialog");
 
