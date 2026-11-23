@@ -525,9 +525,9 @@ export const POSTS_RESPONSE = {
   postsIngested: 5,
   platformCounts: { instagram: 2, tiktok: 1, youtube: 1, facebook: 1 },
   platformRows: { instagram: 16, tiktok: 16, youtube: 1, facebook: 15 },
-  // RUN 11 / F-18: the copy the app renders (competitorSchedule.scheduleStatus), with
+  // RUN 11 / F-18: the copy the app renders (competitorSchedule.scheduleStatus), naming
   // the real local time. The Vercel cron fires 0 20 * * * UTC = 01:30 Sri Lanka.
-  schedule: { weekday: "sunday", hour: 3, text: "Next scan: Sunday, early morning (Sri Lanka time)" },
+  schedule: { weekday: "sunday", hour: 3, text: "Next scan: Sunday at 01:30 (Sri Lanka time)" },
   scan: {
     runId: "scan-1",
     status: "completed",

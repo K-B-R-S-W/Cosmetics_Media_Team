@@ -8,13 +8,27 @@ export function onDemandWorkerEnabled(value) {
 /**
  * Server-side provider switch. ON_DEMAND_WAKE is authoritative; when it is
  * unset the old NEXT_PUBLIC_ON_DEMAND_WORKER=on still selects the local
- * provider. An unknown explicit value fails safe to off.
+ * provider (documented fallback, kept so existing deployments keep working
+ * while it is migrated off the NEXT_PUBLIC_ prefix).
  */
 export function onDemandWakeProvider(env = {}) {
   const raw = String(env.ON_DEMAND_WAKE ?? "").trim().toLowerCase();
   if (raw === "off" || raw === "local" || raw === "fly") return raw;
   if (raw) return "off";
-  return onDemandWorkerEnabled(env.NEXT_PUBLIC_ON_DEMAND_WORKER) ? "local" : "off";
+  return onDemandWorkerEnabled(legacyOnDemandFlag(env)) ? "local" : "off";
+}
+
+/**
+ * RUN 11 / F-19: the server-only name, with the NEXT_PUBLIC_ form as a fallback.
+ *
+ * This flag only decides whether the on-demand UI is shown; it never reaches the
+ * browser, so the NEXT_PUBLIC_ prefix on the old name was misleading. ON_DEMAND_WORKER
+ * wins; the old name is read only when the new one is unset.
+ */
+export function legacyOnDemandFlag(env = {}) {
+  const explicit = String(env.ON_DEMAND_WORKER ?? "").trim();
+  if (explicit) return explicit;
+  return env.NEXT_PUBLIC_ON_DEMAND_WORKER;
 }
 
 export function onDemandWorkerActive(env = {}) {

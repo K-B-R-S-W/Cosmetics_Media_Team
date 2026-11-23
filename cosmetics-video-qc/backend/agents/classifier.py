@@ -27,6 +27,25 @@ logger = logging.getLogger("agents.classifier")
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "classifier_prompt.txt"
 CLASSIFIER_THRESHOLD = float(os.getenv("CLASSIFIER_CONFIDENCE_THRESHOLD", "0.70"))
 
+# RUN 11 / F-16: this was documented in .env.example but nothing read it (the file the
+# audit brief named, agents/competitor_classifier.py, does not exist). call_gemini()
+# has always accepted timeout_ms, so a long classification can be bounded without
+# changing any other stage's behaviour.
+CLASSIFIER_TIMEOUT_ENV = "GEMINI_CLASSIFIER_TIMEOUT_MS"
+CLASSIFIER_TIMEOUT_DEFAULT_MS = 20000
+
+
+def classifier_timeout_ms() -> int:
+    """The classifier's HTTP timeout. A blank or invalid value means the default."""
+    raw = (os.getenv(CLASSIFIER_TIMEOUT_ENV) or "").strip()
+    if not raw:
+        return CLASSIFIER_TIMEOUT_DEFAULT_MS
+    try:
+        value = int(raw)
+    except ValueError:
+        return CLASSIFIER_TIMEOUT_DEFAULT_MS
+    return value if value > 0 else CLASSIFIER_TIMEOUT_DEFAULT_MS
+
 INVALID_SHAPE_WARNING = "classifier_response_invalid_shape"
 # Keys the prompt asks for; a dict with none of them is a wrong shape.
 EXPECTED_KEYS = ("content_type", "product_category", "creative_format", "confidence")
@@ -110,9 +129,13 @@ def _log_invalid_shape(result, attempt: int) -> None:
 
 
 def _call_classifier(prompt: str, keyframes: list[dict], video):
+    # RUN 11 / F-16: the documented GEMINI_CLASSIFIER_TIMEOUT_MS is now applied here.
+    timeout_ms = classifier_timeout_ms()
     if video is not None:
-        return call_gemini(prompt, video=video, stage="vision")
-    return call_gemini(prompt, images=_load_images(keyframes), stage="vision")
+        return call_gemini(prompt, video=video, stage="vision", timeout_ms=timeout_ms)
+    return call_gemini(
+        prompt, images=_load_images(keyframes), stage="vision", timeout_ms=timeout_ms,
+    )
 
 
 def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
