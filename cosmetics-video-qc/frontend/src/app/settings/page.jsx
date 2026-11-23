@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
@@ -13,6 +13,8 @@ import {
   validateProfileLink,
 } from "@/lib/competitorStore";
 import { MAX_OWN_BRANDS } from "@/lib/ownBrands";
+// RUN 11 / F-06: an expired session signs out, shared with the other pages.
+import { loginRedirectPath } from "@/lib/sessionFetch";
 
 // P4.1 STEP 2: which platform a competitor row link field belongs to.
 const LINK_FIELD_PLATFORMS = {
@@ -249,6 +251,11 @@ export default function SettingsPage() {
           fetch("/api/settings/competitors"),
           fetch("/api/settings/competitors?scope=own", { cache: "no-store" }),
         ]);
+        if (settingsRes.status === 401) {
+          // RUN 11 / F-06: an expired session signs out instead of showing a data error.
+          window.location.assign(loginRedirectPath("/settings"));
+          return;
+        }
         if (settingsRes.ok) {
           // RUN 11 / F-01: parse defensively and merge over the defaults. A malformed
           // body or a partial shape must never take the page down.
