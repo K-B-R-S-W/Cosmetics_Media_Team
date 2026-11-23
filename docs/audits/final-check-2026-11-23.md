@@ -98,6 +98,7 @@ access and the service-role key boundary — see §3.)
 | F-14 | Frontend | Dead tables in the schema (schema vs code, A3) | Zero real queries for `brand_rules`, `model_providers`, `analysis_stages`, `analysis_artifacts`, `error_events`, `presenter_performance` (grep for `.table("x")`/`from_("x")`/`INSERT INTO x`/`FROM x` across `backend/**/*.py` = 0 each) | Drop them in one reviewed migration, or document them as reserved | S | med |
 | F-15 | Config | Settings fields that nothing enforces | `api/settings/route.js:330-344` writes `monthly_budget_ceiling` and `primary_vision_model`; `rules_compat.cost_block()` (`:230`) is **never called** by any module. Model is resolved only from env at `agents/base.py:219-231`. On Vercel the `.env` write is skipped entirely (`route.js:373`) | Point the reader at the value, or mark the fields read-only/"informational" | M | high |
 | F-16 | Config | Documented-but-unread env vars | `GEMINI_CLASSIFIER_TIMEOUT_MS` (`backend/.env.example:76`), `PERSON_MATCH_MIN` (`:272`, comment says "not read yet"), `S3_ENDPOINT_URL_IAM` (`:41`) — no reader anywhere | Delete or implement | S | high |
+| F-16b | Config | **Found in RUN 11b.** A numeric env var set to a blank string crashes the worker at import | `int(os.getenv(NAME, "60000"))` reads the blank line as the value and `int("")` raises. Reproduced by subprocess import in 8 modules: `agents/base.py:69`, `agents/classifier.py:28`, `competitors/apify_client.py:148-151`, `preprocessor/ocr_facts.py:61,76,77,80`, `preprocessor/scene_detect.py:18`, `scrapers/config.py:5,6,8`. `.env.example` ships blank lines deliberately | One shared blank/invalid-safe parser | S | high |
 | F-17 | Config | Read-but-undocumented env vars | `GEMINI_VIDEO_FPS` (`agents/base.py:236`), `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (`worker/runtime_config.py:40`), `WORKER_WAKE_LOCK_FILE` (`frontend/src/lib/wakeWorker.js:26`), `DAILY_BUDGET_USD` missing from `frontend/.env.example` (`lib/costSummary.js:7` reads it) | Add to the `.env.example` files; the existing `tests/test_env_example_complete.py` guard should then also cover the frontend | S | high |
 | F-18 | Config | Scheduler defaults disagree between doc and code | `backend/competitors/scheduler.py:18` defaults `COMPETITOR_SCHEDULE_HOUR` to `3`; `backend/.env.example:228` documents `2`; the Vercel cron fires `0 20 * * *` UTC = **01:30 Sri Lanka** (`frontend/vercel.json:7`). UI copy says "early morning" | One documented value, and make the cron hour match the copy | S | high |
 | F-19 | Frontend | `NEXT_PUBLIC_ON_DEMAND_WORKER` is a server-only policy switch | `src/lib/onDemandWorker.js:17`, consumed by server routes only (`healthService.js:6`, status route, competitors routes) | Rename to `ON_DEMAND_WORKER` and keep the old name as a documented alias | S | med |
@@ -428,12 +429,13 @@ code or a test.
 | F-08 | **fixed** | Failed prediction records `UNAVAILABLE`; forecast card locks with "Prediction unavailable". |
 | F-09 | **mitigated** | `pdfAvailable` capability on the payload, one shared predicate, disabled button + honest note. Worker-side rendering deliberately NOT built (design below). |
 | F-10 | **fixed** | Constant-time compare via new `src/lib/constantTime.js` (runtime-neutral; the module is client-imported). |
-| F-11 | **fixed (deleted)** | Confirmed `d48c017` replaced `StructuredSummary` on purpose. Component, `summaryText.js` and its test removed; F9 specs retargeted to the real markdown renderer. |
+| F-11 | **fixed (deleted)** | Confirmed `d48c017` replaced `StructuredSummary` on purpose. Component, `summaryText.js` and its test removed; F9 specs retargeted to the real markdown renderer. RUN 11b: the file is confirmed absent from `HEAD` and from disk; the last reference was a comment narrating its removal, now replaced with a plain description of the renderer. |
 | F-12 | **fixed** | `role="alert"` for errors, `role="status" aria-live="polite"` for notices on all four pages. |
 | F-13 | **fixed** | Hint renders the server's `maxUploadMb` (300 default). |
 | F-14 | **documented** | 4 unreferenced tables listed as reserved in `docs/db-migrations.md`. Nothing dropped. `analysis_stages` excluded (cleanup.py uses it); `brand_rules` noted as a JSON key. |
 | F-15 | **verified + pinned** | UI already said "Not enforced"/read-only correctly; regression test added. Nothing wired. |
-| F-16 | **fixed (premise corrected)** | `agents/competitor_classifier.py` does NOT exist and nothing read the var. Wired `classifier_timeout_ms()` into `agents/classifier.py` (20000 default, blank/invalid = default); removed the two truly dead names. |
+| F-16 | **fixed (premise corrected twice)** | `agents/competitor_classifier.py` does NOT exist — it was deleted on main in `d64ae29` and guarded by `test_gemini_only_provider.py`; RUN 11 wired `classifier_timeout_ms()` into the one real reader, `agents/classifier.py`. RUN 11b confirms there is exactly ONE reader of `GEMINI_CLASSIFIER_TIMEOUT_MS` and decides explicitly against a second variable (dead config); a test fails if a second classifier module reappears. |
+| F-16b | **fixed (new in RUN 11b)** | Blank numeric env var crashed 8 modules at import. `config/env_numbers.py` added (`env_int`/`env_float`/`env_bool`: blank, whitespace, garbage, NaN/inf and below-minimum all mean the documented default — never 0, never a clamp); applied to all 13 import-time reads. 31 new tests, including subprocess imports proving blank and garbage no longer crash. |
 | F-17 | **fixed** | `GEMINI_VIDEO_FPS` + `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (backend), `WORKER_WAKE_LOCK_FILE` + `DAILY_BUDGET_USD` (frontend). |
 | F-18 | **fixed** | One hour: example now 3 (= code); UI/runbook say "01:30 (Sri Lanka time)" from one constant; Vercel cron untouched. |
 | F-19 | **fixed** | `ON_DEMAND_WORKER` wins; `NEXT_PUBLIC_ON_DEMAND_WORKER` documented fallback. Behaviour tests. |
@@ -452,6 +454,8 @@ code or a test.
 
 ## Gates (real output)
 
+Run 11 (first pass):
+
 ```
 git diff origin/main --name-only | wc      78 files        no docs/audits change except this table
                                            0 migrations added (only a read-only SELECT changed)
@@ -466,6 +470,33 @@ npx playwright test (run 2, same process)  326 passed, 0 failed (8.5 min) — id
 npm audit --omit=dev                       0 vulnerabilities
 RLS probe (13 schema/RLS tests)             13 passed
 ```
+
+Run 11b (after the blank-env fix and the F-28 plan):
+
+```
+pytest -q                                  1578 passed, 28 skipped (118.18 s)
+  +31 = 15 test_env_numbers.py + 16 test_blank_numeric_env.py, skip count unchanged
+ruff check . (backend, ruff.toml)          All checks passed!
+tests/test_env_example_complete.py         4 passed  (no LLM_PROVIDER/COMMANDCODE added)
+tests/test_gemini_only_provider.py
+  + test_classifier_timeout.py             18 passed
+npm test                                   958 pass, 0 fail        (unchanged)
+npm run lint                               0 errors, 115 warnings  (unchanged)
+npm run build                              Compiled successfully
+npx playwright test (run 1)                326 passed, 0 failed (8.7 min)
+npx playwright test (run 2, second process) 326 passed, 0 failed (8.5 min) — identical
+```
+
+Number that changed vs Run 11: **pytest 1547 → 1578**, caused only by the new tests.
+Every other number is identical (958, 0/115, 326, 28 skips).
+
+Note on `ruff check .` from the repository root: it reports 72 errors, all in
+`AUDIO/*.ipynb` (not part of the app) plus 4 pre-existing `E402` in
+`cosmetics-video-qc/scripts/*_contract_check.py`, which are untouched by this branch and
+deliberately import after a `sys.path.insert`. The project gate is ruff against
+`cosmetics-video-qc/backend` with `ruff.toml`, which is clean. This discrepancy is
+pre-existing and was not introduced here.
+
 
 ## F-04 live-bucket command (owner only, not run)
 
@@ -503,24 +534,25 @@ shaping are already correct in Python, and duplicating them in JS would drift.
 
 ## F-28 deferral detail (so the next run can act)
 
-Files and exact lines, for a dedicated cleanup run with a test per file:
+RUN 11b replaced the rough table below with a full plan:
+**`cosmetics-video-qc/docs/f28-exhaustive-deps-plan.md`** — all 17 warnings (not 8),
+each with its exact file:line, the state it reads, a class (stale closure / memo
+identity / intentional mount-only) and the safest fix, plus a 5-step run shape with a
+gate per step. No code was changed.
 
-| File | Line | Missing dependency |
-|---|---|---|
-| `src/app/analyzer/page.jsx` | 298 | `pollJobStatus` (mount-only restore) |
-| `src/app/analyzer/page.jsx` | 394 | `loadActiveJobs` (mount-only 5 s poll) |
-| `src/app/competitors/page.jsx` | 460 | `fetchCompetitorData` |
-| `src/app/competitors/page.jsx` | 475 | `fetchAdCounts` |
-| `src/app/competitors/page.jsx` | 482 | `adsLoaded`, `fetchCompetitorAds` |
-| `src/app/competitors/page.jsx` | 498 | `fetchCompetitorAds`, `fetchCompetitorData` |
-| `src/app/competitors/page.jsx` | 509 | `fetchAdCounts`, `fetchCompetitorAds`, `fetchCompetitorData` |
-| `src/app/components/PostLinkingPanel.jsx` | 86 | `fetchCheckpoints` |
+Correction to the earlier table: the analyzer lines are **309** and **409**, not 298 and
+394 (the table was written before the F-06/F-12 edits in this same run shifted them).
+It also listed only the 8 `useEffect` warnings; the other 9 are `useMemo` identity
+warnings in `AdDetailsDialog` (4), `SocialKpi` (2), `GrowthDialog` (1) and
+`LeaderboardCard` (2), which cannot show wrong data and should be done last.
 
 The two analyzer warnings were attempted via a "latest closure in a ref" pattern; the
 compiled bundle failed with `ReferenceError: Cannot access … before initialization`
-(TDZ) and the change was reverted in full. The competitors page attempt was reverted
-before commit for the same reason plus scope: converting five state-reading fetchers to
-`useCallback` touches ~1,000 lines of dependency graph and is a refactor, not a fix.
+(TDZ) and the change was reverted in full. The plan records the correct ordering —
+assign the ref **inside an effect declared before** the consuming effect, never during
+render. The competitors page attempt was reverted before commit for the same reason
+plus scope: converting five state-reading fetchers to `useCallback` touches ~1,000 lines
+of dependency graph and is a refactor, not a fix.
 
 ## Owner decisions still open
 
@@ -529,4 +561,38 @@ before commit for the same reason plus scope: converting five state-reading fetc
    button indefinitely.
 3. **Merge this branch** — it is not merged and `main` is untouched.
 4. **F-29/F-28 cleanup** as a separate, test-per-file run.
+
+## RUN 11b — step 0, tracked-vs-leftover audit of every path the brief named
+
+The brief named six paths as "still present" that are not on this branch. Verified with
+`git ls-files --error-unmatch`, `git cat-file -e HEAD:<path>` and an on-disk check:
+
+| path named in the brief | tracked | on disk | verdict |
+|---|---|---|---|
+| `backend/agents/competitor_classifier.py` | no | no | **deleted on main in `d64ae29`** — "remove Competitor Intel caption classification from the backend"; that commit is an ancestor of `origin/main` |
+| `backend/config/llm_provider.py` | no | no | deleted on main in `92a5633` — "remove the Command Code provider and call Gemini directly"; unimportable |
+| `backend/agents/openai_compat.py` | no | no | same `92a5633` |
+| `scripts/probe_provider.py` | no | no | same `92a5633` |
+| `tests/test_openai_compat_provider.py` | no | no | same `92a5633` |
+| `tests/test_probe_provider.py` | no | no | same `92a5633` |
+| `frontend/src/app/components/StructuredSummary.jsx` | no | no | deleted in RUN 11 (F-11) |
+
+Nothing was re-added, and no `LLM_PROVIDER` / `COMMANDCODE_*` entry was added to
+`.env.example` or the docs: documenting them would re-introduce a provider the project
+deliberately removed. `tests/test_env_example_complete.py` passes **without** them
+(4 passed), and `tests/test_gemini_only_provider.py` passes (18 with the timeout suite).
+
+### Leftovers deleted locally (untracked, never part of the branch)
+
+- `cosmetics-video-qc/C?Users?DEATHSEC?run3-report?b2-deploy.log` — 43 chars, control
+  characters where Windows path separators were when the name was stripped. Report only.
+- Not deleted, because it is **tracked and intentional**: `.commandcode/taste/taste.md`
+  (modified in the working tree, committed separately by the owner).
+- Not deleted, because it is an owner export, not a build artifact:
+  `command-code-session-00987956.html` (2.5 MB, repo root). Flagged, left in place.
+
+### F-28
+
+See `cosmetics-video-qc/docs/f28-exhaustive-deps-plan.md`. Plan only — no code changed.
+
 
