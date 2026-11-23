@@ -7,6 +7,10 @@ import path from "path";
 import { promisify } from "util";
 import { internalError } from "@/lib/apiError";
 import { isUuid } from "@/lib/ids";
+import {
+  COMPETITOR_PDF_UNAVAILABLE_TEXT,
+  competitorReportPdfAvailable,
+} from "@/lib/competitorReportPdf";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -33,9 +37,11 @@ export async function GET(_request, { params }) {
   if (!isUuid(reportId)) {
     return NextResponse.json({ error: "Invalid report id" }, { status: 400 });
   }
-  if (process.env.VERCEL) {
+  if (!competitorReportPdfAvailable()) {
+    // RUN 11 / F-09: one predicate with the report payload's pdfAvailable flag, so the
+    // UI's disabled state and this 503 can never disagree.
     return NextResponse.json(
-      { error: "PDF generation runs on the backend host, not on Vercel" },
+      { error: COMPETITOR_PDF_UNAVAILABLE_TEXT, pdfAvailable: false },
       { status: 503 },
     );
   }

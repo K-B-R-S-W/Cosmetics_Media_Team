@@ -2,6 +2,7 @@
  * P25 — first-load skeleton, Our brand chip/filter, uncropped tile and Google dialog.
  */
 import { test, expect } from "@playwright/test";
+import { makePng } from "./support/mockApi.mjs";
 
 const ORGANIC = {
   status: "STANDBY", postsIngested: 1, platformCounts: { instagram: 1 }, platformRows: { instagram: 1 },
@@ -26,7 +27,17 @@ const GOOGLE = {
 const META = {
   id: "m1", competitor: "Cosmetics.lk", platform: "meta", isOwn: true, source: "meta",
   adText: "Our brand ad", headline: "Our brand ad", isActive: true, startDate: "2026-11-01", endDate: null,
-  preview: { kind: "image", posterUrl: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#334155"/></svg>')}`, imageUrls: [], videoUrls: [] },
+  // RUN 11: AdMediaTile only accepts http(s) or root-relative candidates
+  // (AdMediaTile.jsx:29-30) and adPreview() filters through isHttp(), so the raw Meta
+  // snapshot carries an absolute URL. The suite's own PNG route serves a real 400x400
+  // file for it.
+  preview: { kind: "image", posterUrl: "https://e2e-assets.test/square-400.png", imageUrls: [], videoUrls: [] },
+  raw_json: {
+    snapshot: {
+      // urlsFrom() in src/lib/adDetails.js reads item.url (or originalImageUrl).
+      images: [{ url: "https://e2e-assets.test/square-400.png" }],
+    },
+  },
   details: { groups: [] }, imageUrls: [],
 };
 
@@ -37,6 +48,17 @@ const ADS = {
 };
 
 async function mount(page, { delay = 0, organic = ORGANIC } = {}) {
+  // RUN 11: serve the fixture creative as a real 400x400 PNG so the tile renders an
+  // <img> with a genuine natural size (the square-containment test measures it).
+  // makePng is the suite's own generator, not a hand-copied base64 string.
+  const square = makePng(400, [51, 65, 85]);
+  await page.route("**/e2e-assets/**", (route) => route.fulfill({
+    status: 200, contentType: "image/png", body: square,
+  }));
+  // The same PNG for the absolute creative URL adPreview() produces.
+  await page.route("https://e2e-assets.test/**", (route) => route.fulfill({
+    status: 200, contentType: "image/png", body: square,
+  }));
   await page.route(/\/api\/competitors(\?.*)?$/, (route) => {
     if (route.request().method() !== "GET") return route.fulfill({ status: 200, body: "{}" });
     const scope = new URL(route.request().url()).searchParams.get("scope") || "all";
@@ -95,7 +117,9 @@ test.describe("P25 own brand and ad UI", () => {
     await mount(page);
     await page.getByTestId("tab-ads").click();
     await expect(page.getByTestId("own-ad-chip").first()).toBeVisible();
-    const img = page.locator('img[alt="Ad creative"]').first();
+    // RUN 11: the tile swaps the poster in after onLoad(), so wait for the image the
+    // component actually renders rather than querying immediately.
+    const img = page.getByTestId("ad-media-image").first();
     await expect(img).toBeVisible();
     await expect(img).toHaveCSS("object-fit", "contain");
     const box = await img.evaluate((node) => ({

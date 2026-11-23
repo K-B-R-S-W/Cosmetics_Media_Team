@@ -172,7 +172,7 @@ test("P6: the schedule and last sync are the real values, in Sri Lanka time", as
   });
   try {
     mountPage();
-    await waitFor(() => assert.ok(screen.getByText(/Next scan: Sunday, early morning \(Sri Lanka time\)/i)));
+    await waitFor(() => assert.ok(screen.getByText(/Next scan: Sunday at 01:30 \(Sri Lanka time\)/i)));
     assert.match(document.body.textContent, /5 Nov 2026, 19:49 \(Sri Lanka time\)/);
     assert.doesNotMatch(document.body.textContent, /Nightly/i);
     assertNoUndefinedErrors();

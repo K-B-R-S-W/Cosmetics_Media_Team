@@ -1,13 +1,15 @@
 import { NextResponse, after } from "next/server";
-import fs from "fs";
-import path from "path";
 import crypto from "crypto";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { normalizeOptionalChecks } from "@/lib/optionalChecks";
 import { duplicateJobPayload, findDuplicateActiveJobInDb } from "@/lib/duplicateJob";
-import { buildObjectKey, normalizeContentType, uploadObject, validateUploadRequest } from "../../../lib/s3Server.js";
+import {
+  isStorageConfigured,
+  validateUploadRequest,
+  verifyUploadedObject,
+} from "../../../lib/s3Server.js";
 
 export const dynamic = "force-dynamic";
 
@@ -109,71 +111,19 @@ export async function POST(request) {
       const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
       if (duplicate) return duplicate;
     } else {
-      const formData = await request.formData();
-      const file = formData.get("file");
-      const platformsRaw = formData.get("platforms");
-
-      if (platformsRaw) {
-        let parsedPlatforms = platformsRaw;
-        try {
-          parsedPlatforms = JSON.parse(platformsRaw);
-        } catch (e) {
-          parsedPlatforms = String(platformsRaw).split(",").map((s) => s.trim());
-        }
-        const normalized = normalizePlatforms(parsedPlatforms);
-        if (!normalized) {
-          return NextResponse.json(
-            { error: `platforms must be a subset of ${[...ALLOWED_PLATFORMS].join(", ")}` },
-            { status: 400 },
-          );
-        }
-        platforms = normalized;
-      }
-
-      const optionalRaw = formData.get("optionalChecks");
-      if (optionalRaw) {
-        let parsedChecks = optionalRaw;
-        try {
-          parsedChecks = JSON.parse(optionalRaw);
-        } catch (e) {
-          parsedChecks = String(optionalRaw).split(",").map((s) => s.trim());
-        }
-        optionalChecks = normalizeOptionalChecks(parsedChecks);
-      }
-
-      if (!file || typeof file === "string") {
-        return NextResponse.json({ error: "No video file provided" }, { status: 400 });
-      }
-
-      filename = file.name;
-      allowDuplicate = String(formData.get("allowDuplicate") || "") === "true";
-
-      const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
-      if (duplicate) return duplicate;
-
-      const buffer = Buffer.from(await file.arrayBuffer());
-      fileSize = buffer.length;
-      const uploadValidation = validateUploadRequest({
-        contentType: normalizeContentType(file.type || "video/mp4"),
-        fileSize,
-      });
-      if (!uploadValidation.ok) {
-        return NextResponse.json({ error: uploadValidation.error }, { status: uploadValidation.status });
-      }
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      storagePath = buildObjectKey(videoId, file.name);
-
-      await uploadObject(storagePath, buffer, uploadValidation.contentType);
-
-      if (!process.env.VERCEL) {
-        try {
-          const backendDir = path.resolve(process.cwd(), "../backend");
-          const uploadsDir = path.join(backendDir, "data", "uploads");
-          if (fs.existsSync(uploadsDir)) {
-            fs.writeFileSync(path.join(uploadsDir, `${Date.now()}_${safeName}`), buffer);
-          }
-        } catch (_) {}
-      }
+      // RUN 11 / F-24: the multipart branch is GONE. It buffered the whole video in
+      // memory (Buffer.from(await file.arrayBuffer())) BEFORE validateUploadRequest()
+      // could reject it, so an authenticated user could exhaust the function. Every UI
+      // path now uses the presigned PUT from /api/analyze/upload-url, which streams to
+      // storage; this route only ever receives the key and the declared size.
+      return NextResponse.json(
+        {
+          error:
+            "Uploads must be sent to /api/analyze/upload-url and registered here as JSON "
+            + "with storagePath, videoId, fileSize and platforms.",
+        },
+        { status: 415 },
+      );
     }
 
     if (checkExistingVideo) {
@@ -192,6 +142,22 @@ export async function POST(request) {
           { status: 400 },
         );
       }
+    }
+
+    // RUN 11 / F-24: the client PUT the bytes directly to storage. Verify the object
+    // exists and that its size matches the declared one BEFORE a paid job is queued.
+    // A missing object is the caller's problem (400), not a server fault.
+    // When storage is not configured at all, the upload-url route could not have
+    // issued a target, so there is nothing to verify (local/CI without S3 env).
+    try {
+      if (isStorageConfigured()) {
+        const verified = await verifyUploadedObject(storagePath, fileSize);
+        if (!verified.ok) {
+          return NextResponse.json({ error: verified.error }, { status: verified.status });
+        }
+      }
+    } catch (verifyError) {
+      return serverError(requestId, "upload verification", verifyError);
     }
 
     const { error: videoError } = await supabase.from("videos").upsert({

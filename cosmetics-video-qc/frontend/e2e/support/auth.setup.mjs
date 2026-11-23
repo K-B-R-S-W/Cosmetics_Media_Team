@@ -12,10 +12,16 @@
 import { test as setup, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_USER, E2E_USER_B } from "./fakeSupabase.mjs";
+import { E2E_USER, E2E_USER_B, resetFakeSupabaseState } from "./fakeSupabase.mjs";
 
 const STATE_A = path.join(".auth", "state.json");
 const STATE_B = path.join(".auth", "state-b.json");
+
+// RUN 11 / F-27: tokens and passwords are module state in the fake provider. Reset it
+// once at module load, before any setup test signs in, so a second run in the same
+// process (or after a leftover provider) starts from the documented fixture state
+// instead of failing six auth specs.
+resetFakeSupabaseState();
 
 async function signIn(page, email, stateFile) {
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });

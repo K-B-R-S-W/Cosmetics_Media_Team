@@ -6,8 +6,15 @@
  * of day is fixed by the single daily cron entry.
  */
 
+import { constantTimeEqual } from "./constantTime.js";
+
 export const COMPETITOR_SCHEDULE_KEY = "competitor_schedule";
 export const SCHEDULE_DAYS = 7;
+// RUN 11 / F-18: the ONE documented firing time. frontend/vercel.json has a single
+// cron entry, "0 20 * * *" UTC; Sri Lanka is a fixed UTC+05:30, so that is 01:30.
+// Changing the cron expression means changing this label (and the runbook).
+export const CRON_UTC_EXPRESSION = "0 20 * * *";
+export const CRON_LOCAL_TIME_LABEL = "01:30";
 export const SRI_LANKA_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 export const SCHEDULE_RUN_TYPES = {
   organic: "competitor_posts",
@@ -141,7 +148,10 @@ export function scheduleStatus(value) {
     lastAdsText: lastAds,
     lastProfilesText: lastProfiles,
     text: enabled
-      ? `Next scan: ${weekdayName(schedule.weekday)}, early morning (Sri Lanka time)`
+      // RUN 11 / F-18: name the real local time. The single Vercel cron entry runs
+      // "0 20 * * *" UTC, which is 01:30 Sri Lanka time; the worker's own
+      // COMPETITOR_SCHEDULE_HOUR is not what fires in the hosted app.
+      ? `Next scan: ${weekdayName(schedule.weekday)} at ${CRON_LOCAL_TIME_LABEL} (Sri Lanka time)`
       : "Manual only",
     lastQueuedText: enabled
       ? (lastAt ? `Last queued: ${lastAt} (Sri Lanka time)` : "Last queued: not yet")
@@ -248,9 +258,18 @@ export function scheduleValueAfterRun(value, decision, now = Date.now()) {
   };
 }
 
+/**
+ * Vercel sends `Authorization: Bearer $CRON_SECRET`.
+ *
+ * RUN 11 / F-10: the comparison used `===`, which short-circuits on the first
+ * differing byte and therefore leaks the secret's length and prefix through timing.
+ * This module is imported by client components too, so it uses the runtime-neutral
+ * constantTimeEqual() in ./constantTime.js rather than the node:crypto helper in
+ * adminAuth.js (which stays the one used by the admin override).
+ */
 export function isCronAuthorized(header, secret) {
   if (!secret) return false;
-  return header === `Bearer ${secret}`;
+  return constantTimeEqual(header, `Bearer ${secret}`);
 }
 
 /** "Next scan: Monday, early morning (Sri Lanka time)" / "Manual only". */

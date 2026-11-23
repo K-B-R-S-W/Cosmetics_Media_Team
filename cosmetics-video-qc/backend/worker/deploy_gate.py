@@ -11,7 +11,15 @@ from db.client import get_db
 
 KEY = "__system_deploy_paused"
 ANALYSIS_ACTIVE_FILTER = "status.eq.running,and(status.eq.waiting,current_stage.eq.reclaim_cleanup)"
-SCRAPER_ACTIVE_STATUSES = ("running", "recovering")
+# RUN 11 / F-20: "recovering" was listed here but nothing in the backend, the
+# frontend or the SQL ever writes it (scraper_runs uses queued / running / success /
+# partial / error). tests/test_scraper_active_statuses.py fails if a reader re-adds a
+# status that has no producer.
+SCRAPER_ACTIVE_STATUSES = ("running",)
+# RUN 11 / F-22: a competitor progress check is work the same worker runs inline, and
+# the heartbeat already reports active_work.kind = "competitor_check". Before this,
+# drain() could declare the system drained while a check was still writing rows.
+CHECK_ACTIVE_STATUSES = ("queued", "running")
 
 
 def is_pause_value(value: Any) -> bool:
@@ -48,12 +56,19 @@ def active_work() -> dict[str, list[dict[str, Any]]]:
         .execute().data
         or []
     )
-    return {"analyses": analyses, "scrapers": scrapers}
+    checks = (
+        db.table("competitor_check_runs")
+        .select("id,started_at,status")
+        .in_("status", list(CHECK_ACTIVE_STATUSES))
+        .execute().data
+        or []
+    )
+    return {"analyses": analyses, "scrapers": scrapers, "checks": checks}
 
 
 def active_count() -> int:
     work = active_work()
-    return len(work["analyses"]) + len(work["scrapers"])
+    return len(work["analyses"]) + len(work["scrapers"]) + len(work["checks"])
 
 
 def drain(
@@ -73,12 +88,14 @@ def drain(
     deadline = monotonic() + timeout
     sleep(poll_interval)  # Let every old worker observe the barrier at least once.
     stable_zero = 0
-    last_work: dict[str, list[dict[str, Any]]] = {"analyses": [], "scrapers": []}
+    last_work: dict[str, list[dict[str, Any]]] = {"analyses": [], "scrapers": [], "checks": []}
     while monotonic() < deadline:
         if not pause_reader():
             raise RuntimeError("Deployment pause disappeared while draining")
         last_work = work_reader()
-        if last_work["analyses"] or last_work["scrapers"]:
+        # RUN 11 / F-22: a competitor check counts as work. Use .get() so a caller
+        # that injects an older two-list reader keeps working.
+        if last_work.get("analyses") or last_work.get("scrapers") or last_work.get("checks"):
             stable_zero = 0
         else:
             stable_zero += 1

@@ -1,8 +1,14 @@
 # Competitor Intelligence runbook
 
-All scans currently run **from the local backend** on the Windows machine (PowerShell, Anaconda
-Python, working directory `cosmetics-video-qc/backend`, `PYTHONPATH` set to that directory).
-Hosting (Vercel + Fly.io) is a later phase; nothing here assumes a deployed worker.
+Two ways to run a scan, and they are different:
+
+1. **Hosted (the normal path).** A single Vercel cron entry,
+   `frontend/vercel.json` → `"0 20 * * *"` UTC = **01:30 Sri Lanka time**, calls
+   `/api/cron/competitor-scan`. It enqueues the work and wakes the on-demand Fly
+   worker. The frontend itself only reads Supabase; it never scrapes.
+2. **From a local backend** (PowerShell, Anaconda Python, working directory
+   `cosmetics-video-qc/backend`, `PYTHONPATH` set to that directory). Use this only for
+   a manual seed, a dry run, or a one-off repair.
 
 Never commit `backend/.env`, and never print token values.
 
@@ -89,8 +95,8 @@ Free Apify plans may cap actor results (for example 5 per run); paid plans do no
 | Variable | Default | Meaning |
 |---|---|---|
 | `GOOGLE_ADS_ENABLED` | 0 | Run the Google Ads Transparency step inside a check |
-| `GOOGLE_ADS_BUDGET_USD` | 2.5 | Hard budget for one Google sweep |
-| `GOOGLE_ADS_MAX_ADS` | 50 | Ads requested per advertiser |
+| `GOOGLE_ADS_BUDGET_USD` | 0.50 | Hard budget for one Google sweep (competitors/google_ads.py `DEFAULT_BUDGET`) |
+| `GOOGLE_ADS_MAX_ADS` | 10 | Ads requested per advertiser (competitors/google_ads.py `DEFAULT_MAX_ADS`) |
 | `ADYNTEL_ENABLED` | 0 (this `.env` currently sets 1) | Adyntel TikTok boosted-ad lookup (credit-metered) |
 | `ADYNTEL_MAX_CREDITS_PER_CHECK` | — | Credit cap for Adyntel per check |
 | `TIKTOK_ADS_ENABLED` | 0 | Allow SilentFlow at all |
@@ -115,6 +121,6 @@ Free Apify plans may cap actor results (for example 5 per run); paid plans do no
 - **Ads list size**: never select the whole `raw_json` (≈2.7 KB/row). Use `LIST_COLUMNS`.
 - **Meta ads token** must be a paid-plan token; a blank item or Unauthorized means the slot is
   empty/invalid.
-- **Local-only rule:** scans, checks, refreshes and Google sweeps run from the local backend.
-  The deployed frontend only reads Supabase. Do not trigger scans from Vercel until a Fly worker
-  exists.
+- **Hosted rule:** the deployed frontend only reads Supabase. Scheduled scans come
+  from the Vercel cron (`0 20 * * *` UTC = 01:30 Sri Lanka), which enqueues the run
+  and wakes the Fly worker; ad-hoc scans are run from a local backend as above.

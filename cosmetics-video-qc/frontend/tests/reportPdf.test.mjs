@@ -40,6 +40,9 @@ test("a report with a pdf_key returns a presigned GET URL", async () => {
       presigned.push([key, expiresIn]);
       return `https://t3.storage.dev/test-media-bucket/${key}?X-Amz-Signature=abc`;
     },
+    // RUN 11 / F-04: the handler HEADs the object first. This test is about the
+    // presign, so the object is present (the expired case has its own suite).
+    objectExists: async () => true,
   });
 
   assert.equal(status, 200);
@@ -67,6 +70,7 @@ test("the report PDF download name comes from the video and the created time", a
       calls.push(args);
       return "https://t3.storage.dev/test-media-bucket/reports/v1.pdf?X-Amz-Signature=abc";
     },
+    objectExists: async () => true,
   });
 
   assert.equal(status, 200);
@@ -93,6 +97,7 @@ test("a report without a video name uses the fallback download name", async () =
       calls.push(args);
       return "https://example.invalid";
     },
+    objectExists: async () => true,
   });
 
   assert.equal(status, 200);

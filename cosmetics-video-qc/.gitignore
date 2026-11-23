@@ -47,3 +47,11 @@ eval/_*.txt
 backend/data/frames/
 # T1 read-only probe scratch (raw provider payloads, never committed)
 backend/data/scratch/
+# RUN 11 / F-26: a Windows redirect (`> C:\Users\...\b2-deploy.log`) once wrote a file
+# whose name is the path with the backslashes stripped, control characters included.
+# Never a source file; ignore the shape so it cannot be committed by accident.
+*Users*run3-report*
+*DEATHSEC*deploy*.log
+# Redirect artifacts generally: a bare "CUsers..." name at any depth.
+CUsers*
+**/CUsers*

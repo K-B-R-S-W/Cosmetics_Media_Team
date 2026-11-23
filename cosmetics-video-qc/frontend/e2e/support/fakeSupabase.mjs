@@ -111,6 +111,26 @@ const passwords = new Map([
 
 const usedTokens = new Set();
 
+/**
+ * RUN 11 / F-27: one-shot tokens and mutated passwords are MODULE state, so a second
+ * Playwright run in the same process (or a provider left over from a previous run)
+ * started with every invite/recovery token already consumed. That made six auth specs
+ * fail on run 2 that passed on run 1 — a test-isolation defect, not flakiness.
+ *
+ * The setup project calls this before signing in, so every run starts from the
+ * documented fixture state.
+ */
+export function resetFakeSupabaseState() {
+  usedTokens.clear();
+  passwords.clear();
+  passwords.set(E2E_USER.id, E2E_PASSWORD);
+  passwords.set(E2E_USER_B.id, E2E_PASSWORD);
+  passwords.set(E2E_INVITE_USER.id, crypto.randomUUID());
+  passwords.set(E2E_RECOVERY_USER.id, E2E_RECOVERY_OLD_PASSWORD);
+  passwords.set(E2E_SETTINGS_USER.id, E2E_SETTINGS_OLD_PASSWORD);
+  passwords.set(E2E_TWO_USER.id, E2E_TWO_OLD_PASSWORD);
+}
+
 function userKey(user) {
   return USER_KEYS.get(user.id) || "a";
 }
@@ -275,12 +295,70 @@ function handler(request, response) {
   return send(response, 404, { error: "not_found", path: url.pathname });
 }
 
-/** Start the fake provider once per process; a second call is a no-op. */
+/** Set once this process has verified that something answers on the port. */
+let verifiedExisting = false;
+
+/**
+ * Start the fake provider once per process.
+ *
+ * RUN 11 / F-27: EADDRINUSE used to be swallowed unconditionally, so a provider left
+ * over from a PREVIOUS run was silently reused — with its one-shot tokens already
+ * consumed — and six auth specs failed on run 2 that passed on run 1.
+ *
+ * Playwright also loads this module in every worker, so a second worker in the SAME
+ * run legitimately sees the port taken by the first. Those two cases are told apart by
+ * probing /auth/v1/health: our own provider answers `fake-gotrue`, anything else (or
+ * nothing) is a foreign process and fails loudly.
+ */
+export async function ensureFakeSupabaseStrict(port = FAKE_SUPABASE_PORT) {
+  if (server) return server;
+  if (verifiedExisting) return null;
+
+  const probing = typeof fetch === "function" && await fakeProviderAnswers(port);
+  if (probing) {
+    verifiedExisting = true;
+    return null;
+  }
+
+  server = http.createServer(handler);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve());
+  });
+  return server;
+}
+
+/** Does OUR fake provider already answer on this port? */
+async function fakeProviderAnswers(port) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/auth/v1/health`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) return false;
+    const body = await response.json();
+    return body?.name === "fake-gotrue";
+  } catch (_) {
+    return false;
+  }
+}
+
 export function ensureFakeSupabase(port = FAKE_SUPABASE_PORT) {
   if (server) return server;
   server = http.createServer(handler);
   server.on("error", (error) => {
-    if (error.code !== "EADDRINUSE") throw error;
+    if (error.code === "EADDRINUSE") {
+      const message = [
+        `FATAL: the fake Supabase provider could not bind 127.0.0.1:${port} (EADDRINUSE).`,
+        "Another process is already serving that port, probably a leftover Playwright run.",
+        "Stop it first so every run starts from the documented fixture state:",
+        `  Get-NetTCPConnection -LocalPort ${port} -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`,
+      ].join("\n");
+      console.error(message);
+      process.exitCode = 1;
+      server = null;
+      throw error;
+    }
+    throw error;
   });
   server.listen(port, "127.0.0.1");
   return server;

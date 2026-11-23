@@ -4,7 +4,16 @@ import { stripUuidPrefix } from "./historyList.js";
 import { HEARTBEAT_STALE_MS, STALE_QUEUE_PROBLEM_SEC } from "./healthContract.js";
 
 export const ACTIVE_JOB_LIMIT = 10;
-export const ACTIVE_JOB_STATUSES = ["queued", "running"];
+// RUN 11 / F-21: "waiting" is written by begin_reclaim_processing_job while a dead
+// worker's row is recovered. It is still in flight, so the shared list (and the
+// duplicate guard that reads this constant) must treat it as active.
+export const ACTIVE_JOB_STATUSES = ["queued", "running", "waiting"];
+export const WAITING_STATUS_LABEL = "Recovering";
+
+/** The word the operator sees for a status, never the raw DB token. */
+export function jobStatusLabel(status) {
+  return String(status || "").toLowerCase() === "waiting" ? WAITING_STATUS_LABEL : null;
+}
 
 function parseMs(value) {
   if (!value) return NaN;
@@ -83,6 +92,9 @@ export function mapActiveJob(row, { userId = null, userEmail = null, now = Date.
     startedBy: creatorEmail || "unknown",
     startedByMe,
     status,
+    // F-21: a reclaim is a deliberate recovery step, so it is labelled rather than
+    // shown as the raw "waiting"/"reclaim_cleanup" tokens.
+    statusLabel: jobStatusLabel(status),
     currentStage: row.current_stage || status,
     progressPct: Number.isFinite(progress) ? progress : 0,
     createdAt,

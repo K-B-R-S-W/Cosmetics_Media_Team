@@ -61,7 +61,11 @@ test.describe("P6 organic feed", () => {
     expect(body).toContain("#skincare #microneedling #prp");
     expect(body).not.toContain("skincaremicroneedlingprp");
     expect(body).toContain("No public metrics");
-    expect(body).toContain("Scheduled weekly: Sundays 03:00");
+    // RUN 11: the current copy, naming the real local time. The old
+    // "Scheduled weekly: Sundays 03:00" string no longer exists anywhere;
+    // scheduleStatus() now renders "Next scan: <day> at 01:30 (Sri Lanka time)"
+    // because the Vercel cron "0 20 * * *" UTC fires at 01:30 Sri Lanka.
+    expect(body).toContain("Next scan: Sunday at 01:30 (Sri Lanka time)");
     expect(body).not.toContain("Nightly");
     expect(body).toContain("5 Nov 2026, 19:49 (Sri Lanka time)");
     expect(body).toContain("Scan finished:");

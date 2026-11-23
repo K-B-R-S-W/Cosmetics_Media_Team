@@ -130,7 +130,10 @@ test("a 500 never echoes the server error message", async () => {
   assert.doesNotMatch(JSON.stringify(payload), /secret database detail|connection refused/);
 });
 
-test("multipart uploads validate content type and size before touching storage", async () => {
+test("RUN 11 / F-24: a multipart body is refused instead of being buffered", async () => {
+  // The branch that used to accept a raw file here buffered the whole video before
+  // validateUploadRequest() could reject it. Every UI path now uses the presigned PUT,
+  // so this route answers 415 and never reads the body.
   process.env.MAX_UPLOAD_MB = "1";
   const textFile = new File([Buffer.from("not a video")], "notes.txt", { type: "text/plain" });
   const badType = new FormData();
@@ -139,8 +142,8 @@ test("multipart uploads validate content type and size before touching storage",
     method: "POST",
     body: badType,
   }));
-  assert.equal(typeResponse.status, 400);
-  assert.match((await typeResponse.json()).error, /Unsupported video type/i);
+  assert.equal(typeResponse.status, 415);
+  assert.match((await typeResponse.json()).error, /upload-url/i);
 
   const bigFile = new File([Buffer.alloc(1024 * 1024 + 1)], "big.mp4", { type: "video/mp4" });
   const tooBig = new FormData();
@@ -149,8 +152,23 @@ test("multipart uploads validate content type and size before touching storage",
     method: "POST",
     body: tooBig,
   }));
-  assert.equal(sizeResponse.status, 400);
-  assert.match((await sizeResponse.json()).error, /1 MB/);
+  assert.equal(sizeResponse.status, 415);
 
   assert.equal(writes.length, 0, "storage and database are never reached");
+});
+
+test("RUN 11 / F-24: the declared size is still bounded on the JSON register call", async () => {
+  // The limit is enforced at presign time; verifyUploadedObject() repeats it against
+  // the stored object. A hand-crafted request must still not be able to declare a
+  // negative or fractional size.
+  for (const fileSize of [-1, 1.5, "1000"]) {
+    const response = await analyzeJson({
+      videoId: VIDEO_ID,
+      jobId: JOB_ID,
+      storagePath: STORAGE_PATH,
+      fileSize,
+    });
+    assert.equal(response.status, 400, `fileSize=${JSON.stringify(fileSize)}`);
+  }
+  assert.equal(writes.length, 0, "no job is queued for an invalid size");
 });

@@ -117,6 +117,12 @@ export default function CompetitorReportPage({ params }) {
   const ranking = facts.ranking || {};
   const ranked = (ranking.rows || []).filter((row) => row.rank !== null);
   const aiAvailable = Boolean(verdict.overall_summary);
+  // RUN 11 / F-09: what the API says this deployment can do. A payload without the flag
+  // is treated as "available" so an older cached response cannot disable a working button.
+  const pdfCapability = {
+    pdfAvailable: report.pdfAvailable !== false,
+    pdfUnavailableReason: report.pdfUnavailableReason || "PDF export is unavailable",
+  };
 
   return (
     <div>
@@ -132,19 +138,44 @@ export default function CompetitorReportPage({ params }) {
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
           <a href="/competitors/reports" style={{ fontSize: "12px", color: "var(--text-secondary)" }}>All reports</a>
-          <button
-            onClick={download}
-            disabled={downloading}
-            style={{
-              display: "flex", alignItems: "center", gap: "6px", padding: "9px 14px", borderRadius: "10px",
-              background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
-              color: "#fff", fontSize: "12px", fontWeight: "700", cursor: downloading ? "wait" : "pointer",
-            }}
-          >
-            <Download size={14} /> {downloading ? "Building PDF…" : "Download PDF"}
-          </button>
+          {/* RUN 11 / F-09: the PDF renderer needs the backend host (Python). The
+              report payload says whether this deployment can do it, so the button is
+              disabled with honest text instead of failing with a 503 after a click. */}
+          {pdfCapability.pdfAvailable ? (
+            <button
+              onClick={download}
+              disabled={downloading}
+              style={{
+                display: "flex", alignItems: "center", gap: "6px", padding: "9px 14px", borderRadius: "10px",
+                background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
+                color: "#fff", fontSize: "12px", fontWeight: "700", cursor: downloading ? "wait" : "pointer",
+              }}
+            >
+              <Download size={14} /> {downloading ? "Building PDF…" : "Download PDF"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="competitor-pdf-unavailable"
+              disabled
+              title={pdfCapability.pdfUnavailableReason}
+              style={{
+                display: "flex", alignItems: "center", gap: "6px", padding: "9px 14px", borderRadius: "10px",
+                background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
+                color: "var(--text-muted)", fontSize: "12px", fontWeight: "700", cursor: "not-allowed",
+              }}
+            >
+              <Download size={14} /> PDF export unavailable
+            </button>
+          )}
         </div>
       </header>
+
+      {!pdfCapability.pdfAvailable && (
+        <p data-testid="competitor-pdf-note" style={{ marginTop: "-10px", marginBottom: "18px", fontSize: "11px", color: "var(--text-muted)" }}>
+          {pdfCapability.pdfUnavailableReason}. The report is fully readable on this page.
+        </p>
+      )}
 
       {facts.history_state === "baseline" && (
         <div style={{ marginBottom: "18px", padding: "12px 14px", borderRadius: "10px", background: "rgba(196,154,108,0.14)", border: "1px solid rgba(196,154,108,0.45)", fontSize: "13px", color: "#f3d7b0" }}>

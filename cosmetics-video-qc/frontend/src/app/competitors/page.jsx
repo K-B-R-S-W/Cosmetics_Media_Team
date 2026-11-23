@@ -26,6 +26,8 @@ import { googleLastShownLabel, sriLankaDateKey } from "@/lib/adStatus";
 import { buildAdDetails } from "@/lib/adDetails";
 import DismissibleNotice from "./DismissibleNotice";
 import { dismissKeyFor } from "@/lib/bannerDismissal";
+// RUN 11 / F-06: an expired session signs out, shared with the other pages.
+import { handleUnauthorized } from "@/lib/sessionFetch";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import StartingNote from "../components/StartingNote";
@@ -162,6 +164,8 @@ export default function CompetitorIntelligencePage() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState(null);
   const checkTimer = useRef(null);
+  // RUN 11 / F-06: at most one login redirect per page load; polling stops after it.
+  const redirectingRef = useRef(false);
   const consecutiveFailures = useRef(0);
   // P24: ignore an out-of-order response (tab click racing the poll).
   const organicSeq = useRef(0);
@@ -363,6 +367,9 @@ export default function CompetitorIntelligencePage() {
         scope,
       });
       const res = await fetch(`/api/competitors?${params.toString()}`);
+      // RUN 11 / F-06: an expired session signs out; never shows "Authentication
+      // required" as if it were a feed error.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor data");
       if (ticket !== organicSeq.current) return; // a newer request already won
@@ -405,6 +412,7 @@ export default function CompetitorIntelligencePage() {
     setAdsError(null);
     try {
       const res = await fetch(`/api/competitors/ads?platform=${targetPlatform}&status=${targetStatus}&scope=${scope}`);
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || "Failed to load competitor ads");
       if (ticket !== adsSeq.current) return;
@@ -478,6 +486,8 @@ export default function CompetitorIntelligencePage() {
     const interval = setInterval(() => {
       // P24: never poll in a hidden tab, and never poll the tab that is not open.
       if (typeof document !== "undefined" && document.hidden) return;
+      // RUN 11 / F-06: stop once the session is known to be gone.
+      if (redirectingRef.current) return;
       if (activeTab === "organic") {
         fetchCompetitorData(platform);
       } else if (activeTab === "ads") {
@@ -838,7 +848,7 @@ export default function CompetitorIntelligencePage() {
       {activeTab === "organic" && (
         <>
           {organicError ? (
-            <div data-testid="organic-error" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                  <div data-testid="organic-error" role="alert" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not refresh the organic feed: {organicError}</span>
               <button type="button" data-testid="organic-retry" onClick={() => fetchCompetitorData(platform)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>
@@ -877,19 +887,25 @@ export default function CompetitorIntelligencePage() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0 }}>
+              {/* RUN 11 / F-07: the schedule text is ALWAYS shown. The stale-sync
+                  warning used to REPLACE it, so the operator lost "Manual only" (or
+                  the next-scan day) exactly when nothing had synced and the schedule
+                  mattered most. The warning now sits on its own line below. */}
               <span data-testid="schedule-status-text" style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
-                {staleSync
-                  ? `No sync for ${syncAge} days: the scheduler may not be running`
-                  : (
-                    <>
-                      {schedule.text || "Manual only"}
-                      {schedule.enabled && schedule.lastQueuedText ? (
-                        <span style={{ display: "block", color: "var(--text-muted)", marginTop: "2px" }}>
-                          {schedule.lastQueuedText}
-                        </span>
-                      ) : null}
-                    </>
-                  )}
+                {schedule.text || "Manual only"}
+                {schedule.enabled && schedule.lastQueuedText ? (
+                  <span style={{ display: "block", color: "var(--text-muted)", marginTop: "2px" }}>
+                    {schedule.lastQueuedText}
+                  </span>
+                ) : null}
+                {staleSync && (
+                  <span
+                    data-testid="schedule-stale-text"
+                    style={{ display: "block", color: "var(--recommended)", marginTop: "2px" }}
+                  >
+                    No sync for {syncAge} days: the scheduler may not be running
+                  </span>
+                )}
               </span>
               {scanActive && (
                 <button
@@ -1174,7 +1190,7 @@ export default function CompetitorIntelligencePage() {
       {activeTab === "ads" && (
         <>
           {adsError ? (
-            <div data-testid="ads-error" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <div data-testid="ads-error" role="alert" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not load competitor ads: {adsError}</span>
               <button type="button" data-testid="ads-retry" onClick={() => fetchCompetitorAds(adPlatform, adStatus)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>

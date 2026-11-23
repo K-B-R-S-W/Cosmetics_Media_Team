@@ -84,3 +84,28 @@ and is itself destructive.
   indexes now exist.
 - `025_applied_migrations.sql` is applied and recorded.
 - The ledger is at 24 rows: 001–023 (except the missing 013) plus 024 and 025.
+
+## Unreferenced tables (RUN 11 / F-14: documented, deliberately NOT dropped)
+
+The following public tables exist in `backend/db/supabase_schema.sql` and are in RLS
+lockdown, but **no production code reads or writes them**. They predate the current
+pipeline and are kept because dropping a table is destructive and needs an explicit
+owner decision.
+
+| Table | Status |
+| --- | --- |
+| `model_providers` | reserved — provider metadata; today every provider is configured by env/settings |
+| `analysis_artifacts` | reserved — superseded by `reports.full_report_json` |
+| `error_events` | reserved — errors go to logs/Sentry, not to a table |
+| `presenter_performance` | reserved — the presenter path computes performance on the fly |
+
+Verification (no real query anywhere in `backend/**/*.py`, excluding tests and
+`data/scratch`): `.table("<name>")`, `from_("<name>")`, `INSERT INTO <name>` and
+`FROM public.<name>` all return zero matches for each of the four.
+
+`analysis_stages` is **not** on that list: `worker/cleanup.py:12` deletes from it as
+part of per-job cleanup, so it is live. `brand_rules` is a JSON key inside the
+`app_rules` settings row, not a table, and is therefore not listed either.
+
+If the owner wants them gone, the change is one additive-reviewed migration per table
+with a matching `_down.sql`, applied by hand after a backup — not part of this run.

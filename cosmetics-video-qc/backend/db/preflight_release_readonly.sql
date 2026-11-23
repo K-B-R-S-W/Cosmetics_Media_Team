@@ -91,7 +91,7 @@ ORDER BY started_at, id;
 
 SELECT id, started_at, status
 FROM public.scraper_runs
-WHERE status IN ('running', 'recovering')
+WHERE status = 'running'
 ORDER BY started_at, id;
 
 COMMIT;

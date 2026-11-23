@@ -135,11 +135,25 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
 
 function normalizeQueue(queue) {
   const count = (value) => Math.max(0, Number(value) || 0);
+  const analysisQueued = count(queue?.analysisQueued);
+  const analysisRunning = count(queue?.analysisRunning);
+  const scraperQueued = count(queue?.scraperQueued);
+  const scraperRunning = count(queue?.scraperRunning);
+  // RUN 11 / F-22: competitor checks are work too. Older payloads have no check
+  // fields, so they default to 0 and the totals fall back to the two known queues.
+  const checkQueued = count(queue?.checkQueued);
+  const checkRunning = count(queue?.checkRunning);
   return {
-    analysisQueued: count(queue?.analysisQueued),
-    analysisRunning: count(queue?.analysisRunning),
-    scraperQueued: count(queue?.scraperQueued),
-    scraperRunning: count(queue?.scraperRunning),
+    analysisQueued,
+    analysisRunning,
+    scraperQueued,
+    scraperRunning,
+    checkQueued,
+    checkRunning,
+    // The standby decision reads these sums, so one code path can never forget a
+    // queue that normalizeQueue already knows about.
+    queuedTotal: analysisQueued + scraperQueued + checkQueued,
+    runningTotal: analysisRunning + scraperRunning + checkRunning,
     oldestQueuedAt: queue?.oldestQueuedAt || null,
   };
 }
@@ -160,9 +174,11 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
     : 0;
   const fresh = result.body.heartbeatFreshness === "fresh";
   const workerOnline = result.body.worker === "online";
-  const queued = q.analysisQueued + q.scraperQueued > 0;
+  const queued = q.queuedTotal > 0;
+  // A video job and a competitor scan are different display states, so they stay
+  // separate counts; a competitor check is scan-like work (F-22).
   const activeJob = q.analysisRunning > 0;
-  const scanRunning = q.scraperRunning > 0;
+  const scanRunning = q.scraperRunning + q.checkRunning > 0;
   const wakeLimitHit = Boolean(wakeLimitReached && queued && !fresh && !activeJob && !scanRunning);
 
   // Standby: the machine exited on purpose and there is provably no work. The
@@ -174,7 +190,7 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
     && isCleanIdle(heartbeatValue)
     && !workerOnline
     && !queued
-    && !activeJob
+    && !q.runningTotal
     && !scanRunning;
 
   if (cleanIdle) {

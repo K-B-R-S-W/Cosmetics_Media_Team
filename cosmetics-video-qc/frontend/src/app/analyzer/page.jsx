@@ -3,22 +3,23 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { 
-  UploadCloud, AlertOctagon, AlertTriangle, Lightbulb, 
+  UploadCloud, AlertTriangle,
   CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
-  Check, XCircle, Volume2, Sparkles, AlertCircle, Eye, Link2, Square,
+  Check, XCircle, Sparkles, AlertCircle, Eye, Square,
   Download, History
 } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
-import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
+// RUN 11 / F-06: one rule for an expired session, shared with the other pages.
+import { handleUnauthorized } from "@/lib/sessionFetch";
 import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A metric with no rating gets a neutral
@@ -117,6 +118,13 @@ export default function AnalyzerPage() {
   // RUN 8: a duplicate warning names the running job before a second paid run.
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
   const activeJobIdsRef = useRef(new Set());
+  // RUN 11 / F-06: at most one login redirect per page load.
+  const redirectingRef = useRef(false);
+
+  // RUN 11 / F-13: the upload limit the SERVER enforces. /api/analyze/upload-url
+  // returns maxUploadMb (MAX_UPLOAD_MB, default 300); until the first response we show
+  // the same default, so the copy can never disagree with enforcement.
+  const [maxUploadMb, setMaxUploadMb] = useState(300);
 
   const platforms = [
     { id: "tiktok", label: "TikTok" },
@@ -191,7 +199,10 @@ export default function AnalyzerPage() {
           setNoticeMessage("Analysis stopped. No report was saved for this job.");
           return;
         }
-        if (data.error && data.status !== "running" && data.status !== "queued") {
+        // RUN 11 / F-21: "waiting" is a reclaim in progress, so a row that still
+        // carries the previous attempt's error message is NOT a terminal failure.
+        const inFlight = ["running", "queued", "waiting"].includes(data.status);
+        if (data.error && !inFlight) {
           clearActiveJob();
           setAnalyzing(false);
           setErrorMessage(data.error || "Analysis job failed");
@@ -309,6 +320,8 @@ export default function AnalyzerPage() {
     setHistoryError(null);
     try {
       const res = await fetch("/api/analyze/history", { cache: "no-store" });
+      // RUN 11 / F-06: an expired session signs out instead of showing a data error.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const payload = await res.json();
       if (!res.ok || payload.error) {
         throw new Error(payload.error || "Unable to load analysis history");
@@ -330,6 +343,8 @@ export default function AnalyzerPage() {
     if (typeof document !== "undefined" && document.hidden) return [];
     try {
       const res = await fetch("/api/analyze/active", { cache: "no-store" });
+      // RUN 11 / F-06: stop polling once the session is gone.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return [];
       const payload = await res.json();
       if (!res.ok || payload.error) return [];
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
@@ -539,18 +554,30 @@ export default function AnalyzerPage() {
       let videoId = null;
       let filename = selectedFile.name;
 
-      if (selectedFile.size > 4 * 1024 * 1024) {
+      // RUN 11 / F-24: ONE upload path for every file size. The multipart branch used
+      // to serve files <= 4 MB and made the server buffer the whole video in memory
+      // before validating its size; the presigned PUT streams straight to storage and
+      // the server only ever receives the key plus the declared size.
+      if (!selectedFile) {
+        throw new Error("Please select or drop an MP4 or MOV video file first.");
+      }
+      {
         const urlRes = await fetch("/api/analyze/upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: selectedFile.name,
             contentType: selectedFile.type || "video/mp4",
+            fileSize: selectedFile.size,
           }),
         });
         const urlData = await urlRes.json();
         if (!urlRes.ok || !urlData.uploadUrl) {
           throw new Error(urlData.error || "Failed to initialize cloud storage upload");
+        }
+        // F-13: adopt the server's real limit for the hint text.
+        if (Number.isFinite(Number(urlData.maxUploadMb)) && Number(urlData.maxUploadMb) > 0) {
+          setMaxUploadMb(Number(urlData.maxUploadMb));
         }
 
         await new Promise((resolve, reject) => {
@@ -610,44 +637,6 @@ export default function AnalyzerPage() {
 
         jobId = jobJson.jobId;
         videoId = jobJson.videoId;
-      } else {
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        formData.append("platforms", JSON.stringify(targetPlatforms));
-        if (optionalChecks.length > 0) {
-          formData.append("optionalChecks", JSON.stringify(optionalChecks));
-        }
-        if (allowDuplicate) {
-          formData.append("allowDuplicate", "true");
-        }
-
-        const res = await fetch("/api/analyze", {
-          method: "POST",
-          body: formData,
-        });
-
-        const json = await res.json();
-        if (res.status === 409 && json.error === "duplicate_running") {
-          setAnalyzing(false);
-          setStageIndex(-1);
-          setProgressPct(0);
-          setDisplayPct(0);
-          displayPctRef.current = 0;
-          progressTargetRef.current = 0;
-          completedRef.current = false;
-          setDuplicatePrompt({
-            jobId: json.jobId,
-            filename: json.filename,
-            startedBy: json.startedBy,
-          });
-          return;
-        }
-        if (!res.ok || json.error) {
-          throw new Error(json.error || "Failed to submit video for analysis");
-        }
-
-        jobId = json.jobId;
-        videoId = json.videoId;
       }
 
       try {
@@ -804,6 +793,8 @@ export default function AnalyzerPage() {
     isLocked,
     classificationMissing,
     prediction: reportData?.prediction || null,
+    // RUN 11 / F-08: "the prediction stage raised" is not a lock and not a forecast.
+    predictionStatus: reportData?.predictionStatus || null,
   });
   const forecastLocked = forecastState.locked;
   const forecastLockedReason = forecastState.reason;
@@ -851,23 +842,32 @@ export default function AnalyzerPage() {
         </div>
       )}
 
+      {/* RUN 11 / F-12: async outcomes are announced, not just painted. An error is
+          role=alert; a status notice is a polite live region. */}
       {errorMessage && (
-        <div style={{
-          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
-          background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--must-fix)",
-          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
-        }}>
+        <div
+          role="alert"
+          style={{
+            marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+            background: "rgba(239, 68, 68, 0.15)", border: "1px solid var(--must-fix)",
+            display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+          }}
+        >
           <AlertCircle size={18} color="var(--must-fix)" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {noticeMessage && (
-        <div style={{
-          marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
-          background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)",
-          display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
-        }}>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginBottom: "20px", padding: "14px 18px", borderRadius: "10px",
+            background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)",
+            display: "flex", alignItems: "center", gap: "10px", color: "#fff", fontSize: "13px"
+          }}
+        >
           <CheckCircle2 size={18} color="var(--pass)" />
           <span>{noticeMessage}</span>
         </div>
@@ -991,6 +991,21 @@ export default function AnalyzerPage() {
                         }}
                       >
                         stalled?
+                      </span>
+                    )}
+                    {/* RUN 11 / F-21: a reprocessed job is "Recovering", never the
+                        raw waiting/reclaim_cleanup token or a bare "Upload". */}
+                    {job.statusLabel && (
+                      <span
+                        data-testid="active-job-recovering"
+                        title="A previous worker stopped; another is recovering this job"
+                        style={{
+                          padding: "2px 7px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
+                          background: "rgba(148, 163, 184, 0.18)", border: "1px solid rgba(148, 163, 184, 0.45)",
+                          color: "var(--text-secondary)", whiteSpace: "nowrap",
+                        }}
+                      >
+                        {job.statusLabel}
                       </span>
                     )}
                   </div>
@@ -1225,7 +1240,10 @@ export default function AnalyzerPage() {
           <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "6px" }}>
             {selectedFile 
               ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB - Click to change video`
-              : "Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 200MB)"}
+              // RUN 11 / F-13: the limit is the server's (upload-url returns
+              // maxUploadMb, default 300). The old copy named a smaller number than
+              // the API actually enforced.
+              : `Drag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to ${maxUploadMb} MB)`}
           </p>
         </div>
 
@@ -2082,7 +2100,11 @@ export default function AnalyzerPage() {
                   }}>
                     <Lock size={28} color="var(--must-fix)" style={{ margin: "0 auto 8px" }} />
                     <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                      {forecastState.insufficient ? "Not enough data to forecast" : "Forecast Distribution Locked"}
+                      {forecastState.unavailable
+                        ? "Prediction unavailable"
+                        : forecastState.insufficient
+                          ? "Not enough data to forecast"
+                          : "Forecast Distribution Locked"}
                     </p>
                     <p data-testid="forecast-locked-reason" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px", lineHeight: 1.4 }}>
                       {forecastLockedReason}
