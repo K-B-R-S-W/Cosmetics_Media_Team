@@ -656,9 +656,12 @@ class ReportPDF(FPDF):
         self.set_y(13)
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*hex_rgb(COLORS["primary"]))
-        self.set_char_spacing(1.4)
-        self.cell(0, 6, "VIDEO QC REPORT", align="R")
+        # Shaping positions each Latin glyph separately, and pdftotext then reads
+        # "V I D E O". The header is Latin only, so it needs no shaping.
+        self.set_text_shaping(False)
         self.set_char_spacing(0)
+        self.cell(0, 6, "VIDEO QC REPORT", align="R")
+        self.set_text_shaping(True)
         self.set_draw_color(*hex_rgb(COLORS["bronze"]))
         self.set_line_width(0.5)
         self.line(15, 27, self.w - 15, 27)
@@ -668,6 +671,7 @@ class ReportPDF(FPDF):
         self.set_y(-20)
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*hex_rgb(COLORS["muted"]))
+        self.set_text_shaping(False)
         self.cell(
             140,
             6,
@@ -675,6 +679,7 @@ class ReportPDF(FPDF):
             align="L",
         )
         self.cell(0, 6, f"Page {self.page_no()} of {{nb}}", align="R")
+        self.set_text_shaping(True)
 
 
 def _new_pdf(title: str | None = None) -> ReportPDF:
@@ -684,6 +689,10 @@ def _new_pdf(title: str | None = None) -> ReportPDF:
     pdf.alias_nb_pages()
     pdf.set_margins(15, 15, 15)
     pdf.set_auto_page_break(auto=True, margin=24)
+    # RUN 7: every card aligns its pill, timestamp, title and description on the
+    # same text edge. fpdf's default 1 mm cell margin pushed text ~3 pt right of
+    # the drawn pill, so the report sets it to zero.
+    pdf.c_margin = 0
     pdf.add_font(PDF_FONT_FAMILY, "", str(font))
     # RUN 5l: register the BOLD style too. _draw_note() and the section headings ask
     # for style="B"; with only "" registered, FPDF raised
@@ -752,7 +761,7 @@ def _result_colors(label: str, fix: int, check: int, degraded: bool) -> tuple[st
 
 
 def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
-    height = 28.0
+    height = 19.0
     _ensure_space(pdf, height)
     x, y, width = 15.0, pdf.get_y(), 180.0
     label = str(section.get("label") or "Passed")
@@ -765,29 +774,41 @@ def _draw_result(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.rect(x, y, width, height, style="DF")
     pdf.set_fill_color(*hex_rgb(ink))
     pdf.rect(x, y, 2.5, height, style="F")
-    pdf.set_xy(x + 8, y + 6)
-    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.set_xy(x + 8, y + 4)
+    pdf.set_font(PDF_FONT_FAMILY, size=7)
     pdf.set_text_color(*hex_rgb(COLORS["muted"]))
     pdf.set_char_spacing(1.2)
-    pdf.cell(0, 5, "OVERALL RESULT")
+    pdf.cell(0, 4, "OVERALL RESULT")
     pdf.set_char_spacing(0)
-    pdf.set_xy(x + 8, y + 12)
-    pdf.set_font(PDF_FONT_FAMILY, size=15)
+    pdf.set_xy(x + 8, y + 8)
+    pdf.set_font(PDF_FONT_FAMILY, size=13.5)
     pdf.set_text_color(*hex_rgb(ink))
-    pdf.cell(0, 8, label)
-    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
-    pdf.set_xy(x + 122, y + 9)
+    pdf.cell(100, 7, label)
+
+    # Two label-over-number columns, right-aligned to the box's right padding.
+    # The CHECK number's right edge is therefore at (box right - 8), the same
+    # distance as the box's left padding.
+    check_width = 30.0
+    fix_width = 22.0
+    column_gap = 10.0
+    right_edge = x + width - 8
+    check_x = right_edge - check_width
+    fix_x = check_x - column_gap - fix_width
+    pdf.set_font(PDF_FONT_FAMILY, size=7)
+    pdf.set_xy(fix_x, y + 4)
     pdf.set_text_color(*hex_rgb(SWATCH["must_fix"]["ink"]))
-    pdf.cell(16, 5, "FIX")
-    pdf.set_font(PDF_FONT_FAMILY, size=13)
-    pdf.cell(16, 5, str(fix))
-    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
-    pdf.set_xy(x + 156, y + 9)
+    pdf.cell(fix_width, 4, "FIX", align="R")
+    pdf.set_xy(check_x, y + 4)
     pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
-    pdf.cell(20, 5, "CHECK")
-    pdf.set_font(PDF_FONT_FAMILY, size=13)
-    pdf.cell(0, 5, str(check))
-    pdf.set_y(y + height + 5)
+    pdf.cell(check_width, 4, "CHECK", align="R")
+    pdf.set_font(PDF_FONT_FAMILY, size=12.5)
+    pdf.set_xy(fix_x, y + 8)
+    pdf.set_text_color(*hex_rgb(SWATCH["must_fix"]["ink"]))
+    pdf.cell(fix_width, 7, str(fix), align="R")
+    pdf.set_xy(check_x, y + 8)
+    pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
+    pdf.cell(check_width, 7, str(check), align="R")
+    pdf.set_y(y + height + 3)
 
 
 def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
@@ -804,21 +825,21 @@ def _draw_degraded(pdf: ReportPDF, section: dict[str, Any]) -> None:
             continue
         label = str((row or {}).get("label") or (row or {}).get("id") or "A check")
         sentence = f"{sentence} {label}: {reason}."
-    lines = _wrap(pdf, sentence, 164, 9)
-    height = 13 + len(lines) * 4.6 + 7
+    lines = _wrap(pdf, sentence, 166, 8.5)
+    height = 4.5 + len(lines) * 3.9 + 3.5
     _ensure_space(pdf, height)
     x, y, width = 15.0, pdf.get_y(), 180.0
     pdf.set_fill_color(*hex_rgb(SWATCH["recommended"]["fill"]))
     pdf.set_draw_color(*hex_rgb(SWATCH["recommended"]["ink"]))
     pdf.rect(x, y, width, height, style="DF")
-    pdf.set_xy(x + 7, y + 5)
-    pdf.set_font(PDF_FONT_FAMILY, size=10)
-    pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
-    pdf.cell(0, 5, str(section.get("heading") or "Some checks could not run"))
-    pdf.set_xy(x + 7, y + 11)
+    pdf.set_xy(x + 6, y + 4)
     pdf.set_font(PDF_FONT_FAMILY, size=9)
-    pdf.multi_cell(164, 4.6, sentence)
-    pdf.set_y(y + height + 6)
+    pdf.set_text_color(*hex_rgb(SWATCH["recommended"]["ink"]))
+    pdf.cell(0, 4, str(section.get("heading") or "Some checks could not run"))
+    pdf.set_xy(x + 6, y + 9)
+    pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+    pdf.multi_cell(166, 3.9, sentence)
+    pdf.set_y(y + height + 3)
 
 
 def _draw_note(pdf: ReportPDF, section: dict[str, Any]) -> None:
@@ -843,74 +864,119 @@ def _draw_note(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_y(pdf.get_y() + 3)
 
 
-def _draw_issue_card(pdf: ReportPDF, card: dict[str, Any]) -> None:
+PDF_CARD_X = 15.0
+PDF_CARD_WIDTH = 180.0
+PDF_CARD_PAD_X = 6.0
+PDF_CARD_PAD_TOP = 2.5
+PDF_CARD_PAD_BOTTOM = 2.5
+PDF_CARD_GAP = 1.5
+PDF_PILL_HEIGHT = 4.6
+PDF_META_HEIGHT = 3.2
+PDF_TITLE_HEIGHT = 4.2
+PDF_DESC_HEIGHT = 3.6
+PDF_CARD_TEXT_WIDTH = PDF_CARD_WIDTH - 2 * PDF_CARD_PAD_X
+
+
+def _issue_card_layout(pdf: FPDF, card: dict[str, Any]) -> dict[str, Any]:
     title = str(card.get("title") or "")
     description = str(card.get("description") or "")
-    title_lines = _wrap(pdf, title, 166, 10) if title else []
-    description_lines = _wrap(pdf, description, 166, 8.5) if description else []
-    height = 5 + 4.5 + len(title_lines) * 4.6 + (1 if description_lines else 0) + len(description_lines) * 4.0 + 5
+    title_lines = _wrap(pdf, title, PDF_CARD_TEXT_WIDTH, 9.5) if title else []
+    description_lines = _wrap(pdf, description, PDF_CARD_TEXT_WIDTH, 8) if description else []
+    height = (
+        PDF_CARD_PAD_TOP
+        + PDF_PILL_HEIGHT
+        + 0.4
+        + PDF_META_HEIGHT
+        + 0.3
+        + len(title_lines) * PDF_TITLE_HEIGHT
+        + (0.3 + len(description_lines) * PDF_DESC_HEIGHT if description_lines else 0)
+        + PDF_CARD_PAD_BOTTOM
+    )
+    return {
+        "title_lines": title_lines,
+        "description_lines": description_lines,
+        "height": height,
+    }
+
+
+def _draw_issue_card(pdf: ReportPDF, card: dict[str, Any]) -> None:
+    layout = _issue_card_layout(pdf, card)
+    height = layout["height"]
     _ensure_space(pdf, height)
-    x, y, width = 15.0, pdf.get_y(), 180.0
+    x, y = PDF_CARD_X, pdf.get_y()
     pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
     pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
-    pdf.rect(x, y, width, height, style="DF")
+    pdf.rect(x, y, PDF_CARD_WIDTH, height, style="DF")
 
+    # One left text edge for the pill, timestamp, title and description.
+    content_x = x + PDF_CARD_PAD_X
     severity = str(card.get("severity") or "CHECK")
     swatch = SWATCH["must_fix"] if severity == "FIX" else SWATCH["recommended"]
+    pill_y = y + PDF_CARD_PAD_TOP
     pdf.set_fill_color(*hex_rgb(swatch["fill"]))
-    pdf.rect(x + 6, y + 5, 18, 5.5, style="F")
-    pdf.set_xy(x + 6, y + 5)
-    pdf.set_font(PDF_FONT_FAMILY, size=7.5)
+    pdf.rect(content_x, pill_y, 18, PDF_PILL_HEIGHT, style="F")
+    pdf.set_xy(content_x, pill_y)
+    pdf.set_font(PDF_FONT_FAMILY, size=7)
     pdf.set_text_color(*hex_rgb(swatch["ink"]))
-    pdf.cell(18, 5.5, severity, align="C")
+    pdf.cell(18, PDF_PILL_HEIGHT, severity, align="C")
 
+    meta_y = pill_y + PDF_PILL_HEIGHT + 0.4
     meta = [str(card.get("category"))] if card.get("category") else []
     meta.append(str(card.get("time") or "Whole video"))
-    pdf.set_xy(x + 28, y + 6)
-    pdf.set_font(PDF_FONT_FAMILY, size=8)
+    pdf.set_xy(content_x, meta_y)
+    pdf.set_font(PDF_FONT_FAMILY, size=7)
     pdf.set_text_color(*hex_rgb(COLORS["muted"]))
-    pdf.cell(0, 5, " · ".join(meta))
+    pdf.cell(PDF_CARD_TEXT_WIDTH, PDF_META_HEIGHT, " · ".join(meta))
 
-    text_y = y + 12.5
-    if title_lines:
-        pdf.set_xy(x + 6, text_y)
-        pdf.set_font(PDF_FONT_FAMILY, size=10)
+    text_y = meta_y + PDF_META_HEIGHT + 0.3
+    if layout["title_lines"]:
+        pdf.set_xy(content_x, text_y)
+        pdf.set_font(PDF_FONT_FAMILY, size=9.5)
         pdf.set_text_color(*hex_rgb(COLORS["ink"]))
-        pdf.multi_cell(166, 4.6, title)
-        text_y += len(title_lines) * 4.6 + 1
-    if description_lines:
-        pdf.set_xy(x + 6, text_y)
-        pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+        pdf.multi_cell(PDF_CARD_TEXT_WIDTH, PDF_TITLE_HEIGHT, str(card.get("title") or ""))
+        text_y += len(layout["title_lines"]) * PDF_TITLE_HEIGHT + 0.3
+    if layout["description_lines"]:
+        pdf.set_xy(content_x, text_y)
+        pdf.set_font(PDF_FONT_FAMILY, size=8)
         pdf.set_text_color(*hex_rgb(COLORS["ink"]))
-        pdf.multi_cell(166, 4.0, description)
-    pdf.set_y(y + height + 3)
+        pdf.multi_cell(PDF_CARD_TEXT_WIDTH, PDF_DESC_HEIGHT, str(card.get("description") or ""))
+    pdf.set_y(y + height + PDF_CARD_GAP)
 
 
 def _draw_issues(pdf: ReportPDF, section: dict[str, Any]) -> None:
-    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    issues = section.get("issues") if isinstance(section.get("issues"), list) else []
+    heading_height = 5.0
+    first_height = (
+        _issue_card_layout(pdf, issues[0])["height"]
+        if issues and isinstance(issues[0], dict)
+        else 16.0
+    )
+    # A heading never sits alone at the bottom of a page.
+    _ensure_space(pdf, heading_height + 1.5 + first_height)
+    pdf.set_font(PDF_FONT_FAMILY, size=9.5)
     pdf.set_text_color(*hex_rgb(COLORS["primary"]))
     pdf.set_char_spacing(1.2)
-    pdf.cell(0, 6, str(section.get("heading") or "ISSUES (0)"),
+    pdf.cell(0, heading_height, str(section.get("heading") or "ISSUES (0)"),
              new_x="LMARGIN", new_y="NEXT")
     pdf.set_char_spacing(0)
-    pdf.ln(2)
+    pdf.ln(1.5)
 
-    issues = section.get("issues") if isinstance(section.get("issues"), list) else []
     if not issues:
-        height = 18.0
+        height = 14.0
         _ensure_space(pdf, height)
-        x, y, width = 15.0, pdf.get_y(), 180.0
+        x, y = PDF_CARD_X, pdf.get_y()
         pdf.set_fill_color(*hex_rgb(SWATCH["pass"]["fill"]))
         pdf.set_draw_color(*hex_rgb(SWATCH["pass"]["ink"]))
-        pdf.rect(x, y, width, height, style="DF")
-        pdf.set_xy(x + 7, y + 6)
-        pdf.set_font(PDF_FONT_FAMILY, size=10)
+        pdf.rect(x, y, PDF_CARD_WIDTH, height, style="DF")
+        pdf.set_xy(x + PDF_CARD_PAD_X, y + 4)
+        pdf.set_font(PDF_FONT_FAMILY, size=9.5)
         pdf.set_text_color(*hex_rgb(SWATCH["pass"]["ink"]))
-        pdf.cell(0, 6, "No actionable QC issues detected.")
-        pdf.set_y(y + height + 4)
+        pdf.cell(0, 5, "No actionable QC issues detected.")
+        pdf.set_y(y + height + 3)
         return
     for card in issues:
-        _draw_issue_card(pdf, card)
+        if isinstance(card, dict):
+            _draw_issue_card(pdf, card)
 
 
 def ai_suggestion_agent_label(item: dict[str, Any]) -> str:
@@ -926,51 +992,71 @@ def ai_suggestion_agent_label(item: dict[str, Any]) -> str:
     return " + ".join([agent, *extra]).upper()
 
 
+def _ai_card_layout(pdf: FPDF, item: dict[str, Any]) -> dict[str, Any]:
+    title_lines = _wrap(pdf, str(item.get("title") or ""), PDF_CARD_TEXT_WIDTH, 9.5)
+    evidence_lines = _wrap(pdf, str(item.get("evidence") or ""), PDF_CARD_TEXT_WIDTH, 8)
+    height = (
+        2.8 + 3.2 + 0.35
+        + len(title_lines) * 4.3
+        + (0.35 + len(evidence_lines) * 3.5 if evidence_lines else 0)
+        + 2.8
+    )
+    return {
+        "title_lines": title_lines,
+        "evidence_lines": evidence_lines,
+        "height": height,
+    }
+
+
 def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
-    pdf.set_font(PDF_FONT_FAMILY, size=10)
+    items = [item for item in (section.get("items") or []) if isinstance(item, dict)]
+    sentence = str(section.get("sentence") or "")
+    sentence_lines = _wrap(pdf, sentence, 174, 8) if sentence else []
+    first_height = _ai_card_layout(pdf, items[0])["height"] if items else 0
+    heading_height = 5.0
+    _ensure_space(
+        pdf,
+        heading_height + 1.5 + len(sentence_lines) * 3.8 + (1.5 if sentence else 0) + first_height,
+    )
+    pdf.set_font(PDF_FONT_FAMILY, size=9.5)
     pdf.set_text_color(*hex_rgb(COLORS["primary"]))
     pdf.set_char_spacing(1.2)
-    pdf.cell(0, 6, str(section.get("heading") or "AI SUGGESTIONS (NOT MEASURED)"),
+    pdf.cell(0, heading_height, str(section.get("heading") or "AI SUGGESTIONS (0)"),
              new_x="LMARGIN", new_y="NEXT")
     pdf.set_char_spacing(0)
-    pdf.ln(2)
-    sentence = str(section.get("sentence") or "")
+    pdf.ln(1.5)
     if sentence:
-        pdf.set_font(PDF_FONT_FAMILY, size=8.5)
-        pdf.set_text_color(*hex_rgb(COLORS["muted"]))
-        pdf.multi_cell(174, 4.2, sentence)
-        pdf.ln(2)
-    for item in section.get("items") or []:
-        if not isinstance(item, dict):
-            continue
-        timestamp = format_seconds(item.get("timestamp_start_sec")) or "unknown"
-        title = str(item.get("title") or "AI suggestion")
-        evidence = str(item.get("evidence") or "")
-        title_lines = _wrap(pdf, title, 166, 10) if title else []
-        evidence_lines = _wrap(pdf, evidence, 166, 8.5) if evidence else []
-        height = 5 + 4.5 + len(title_lines) * 4.6 + len(evidence_lines) * 4.0 + 5
-        _ensure_space(pdf, height)
-        x, y, width = 15.0, pdf.get_y(), 180.0
-        pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
-        pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
-        pdf.rect(x, y, width, height, style="DF")
-        pdf.set_xy(x + 6, y + 6)
         pdf.set_font(PDF_FONT_FAMILY, size=8)
         pdf.set_text_color(*hex_rgb(COLORS["muted"]))
-        pdf.cell(0, 5, f"{timestamp} · {ai_suggestion_agent_label(item)}")
-        text_y = y + 12.5
-        if title_lines:
-            pdf.set_xy(x + 6, text_y)
-            pdf.set_font(PDF_FONT_FAMILY, size=10)
+        pdf.multi_cell(174, 3.8, sentence)
+        pdf.ln(1.5)
+    for item in items:
+        layout = _ai_card_layout(pdf, item)
+        height = layout["height"]
+        _ensure_space(pdf, height)
+        x, y = PDF_CARD_X, pdf.get_y()
+        pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
+        pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
+        pdf.rect(x, y, PDF_CARD_WIDTH, height, style="DF")
+        content_x = x + PDF_CARD_PAD_X
+        timestamp = format_seconds(item.get("timestamp_start_sec")) or "unknown"
+        pdf.set_xy(content_x, y + 2.8)
+        pdf.set_font(PDF_FONT_FAMILY, size=7)
+        pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+        pdf.cell(PDF_CARD_TEXT_WIDTH, 3.2, f"{timestamp} · {ai_suggestion_agent_label(item)}")
+        text_y = y + 2.8 + 3.2 + 0.35
+        if layout["title_lines"]:
+            pdf.set_xy(content_x, text_y)
+            pdf.set_font(PDF_FONT_FAMILY, size=9.5)
             pdf.set_text_color(*hex_rgb(COLORS["ink"]))
-            pdf.multi_cell(166, 4.6, title)
-            text_y += len(title_lines) * 4.6 + 1
-        if evidence_lines:
-            pdf.set_xy(x + 6, text_y)
-            pdf.set_font(PDF_FONT_FAMILY, size=8.5)
+            pdf.multi_cell(PDF_CARD_TEXT_WIDTH, 4.3, str(item.get("title") or ""))
+            text_y += len(layout["title_lines"]) * 4.3 + 0.35
+        if layout["evidence_lines"]:
+            pdf.set_xy(content_x, text_y)
+            pdf.set_font(PDF_FONT_FAMILY, size=8)
             pdf.set_text_color(*hex_rgb(COLORS["ink"]))
-            pdf.multi_cell(166, 4.0, evidence)
-        pdf.set_y(y + height + 3)
+            pdf.multi_cell(PDF_CARD_TEXT_WIDTH, 3.5, str(item.get("evidence") or ""))
+        pdf.set_y(y + height + PDF_CARD_GAP)
 
 
 def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
