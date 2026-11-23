@@ -19,6 +19,7 @@ import time as _time
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
+from config.env_numbers import env_int
 from config.provider_settings import resolve_provider_values
 from competitors.post_identity import external_id
 
@@ -145,10 +146,11 @@ def _get_tokens(workload: str) -> tuple[str, str]:
 # P18: an Apify call must never hang forever. Before this, one stalled HTTP response
 # blocked the whole scan (the client's own default `timeout_long` is 360s and the run poll
 # has no overall deadline). These are the hard ceilings; env-overridable for ops.
-APIFY_HTTP_TIMEOUT_SEC = int(os.getenv("APIFY_HTTP_TIMEOUT_SEC", "60"))
-APIFY_MAX_RETRIES = int(os.getenv("APIFY_MAX_RETRIES", "3"))
-APIFY_WAIT_TIMEOUT_SEC = int(os.getenv("APIFY_WAIT_TIMEOUT_SEC", "60"))
-APIFY_RUN_DEADLINE_SEC = int(os.getenv("APIFY_RUN_DEADLINE_SEC", "600"))
+# RUN 11b: a blank .env line means "use the default", not "crash at import".
+APIFY_HTTP_TIMEOUT_SEC = env_int("APIFY_HTTP_TIMEOUT_SEC", 60, minimum=1)
+APIFY_MAX_RETRIES = env_int("APIFY_MAX_RETRIES", 3, minimum=0)
+APIFY_WAIT_TIMEOUT_SEC = env_int("APIFY_WAIT_TIMEOUT_SEC", 60, minimum=1)
+APIFY_RUN_DEADLINE_SEC = env_int("APIFY_RUN_DEADLINE_SEC", 600, minimum=1)
 
 
 class ApifyStallError(RuntimeError):

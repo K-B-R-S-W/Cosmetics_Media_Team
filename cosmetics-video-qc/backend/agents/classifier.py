@@ -15,36 +15,30 @@ orchestrator marks the job "degraded".
 """
 
 import logging
-import os
 from pathlib import Path
 
 from PIL import Image
 
 from agents.base import call_gemini
+from config.env_numbers import env_float, env_int
 
 logger = logging.getLogger("agents.classifier")
 
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "classifier_prompt.txt"
-CLASSIFIER_THRESHOLD = float(os.getenv("CLASSIFIER_CONFIDENCE_THRESHOLD", "0.70"))
+# RUN 11b: a blank .env line means "use the default", not "crash at import".
+CLASSIFIER_THRESHOLD = env_float("CLASSIFIER_CONFIDENCE_THRESHOLD", 0.70)
 
-# RUN 11 / F-16: this was documented in .env.example but nothing read it (the file the
-# audit brief named, agents/competitor_classifier.py, does not exist). call_gemini()
-# has always accepted timeout_ms, so a long classification can be bounded without
-# changing any other stage's behaviour.
+# RUN 11 / F-16 (+ RUN 11b): the documented GEMINI_CLASSIFIER_TIMEOUT_MS is applied
+# here, and this is the ONLY classifier that reads it. The competitor caption
+# classifier was deleted on main (d64ae29), so one variable for one classifier is the
+# correct model; a second variable would be dead configuration.
 CLASSIFIER_TIMEOUT_ENV = "GEMINI_CLASSIFIER_TIMEOUT_MS"
 CLASSIFIER_TIMEOUT_DEFAULT_MS = 20000
 
 
 def classifier_timeout_ms() -> int:
     """The classifier's HTTP timeout. A blank or invalid value means the default."""
-    raw = (os.getenv(CLASSIFIER_TIMEOUT_ENV) or "").strip()
-    if not raw:
-        return CLASSIFIER_TIMEOUT_DEFAULT_MS
-    try:
-        value = int(raw)
-    except ValueError:
-        return CLASSIFIER_TIMEOUT_DEFAULT_MS
-    return value if value > 0 else CLASSIFIER_TIMEOUT_DEFAULT_MS
+    return env_int(CLASSIFIER_TIMEOUT_ENV, CLASSIFIER_TIMEOUT_DEFAULT_MS, minimum=1)
 
 INVALID_SHAPE_WARNING = "classifier_response_invalid_shape"
 # Keys the prompt asks for; a dict with none of them is a wrong shape.

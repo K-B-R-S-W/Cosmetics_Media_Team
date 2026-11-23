@@ -10,12 +10,12 @@ because it's faster and more than sufficient for short TikTok reels
 where scene cuts tend to be hard cuts, not gradual fades.
 """
 
-import os
-
 from scenedetect import SceneManager, open_video
 from scenedetect.detectors import ContentDetector
 
-SCENE_THRESHOLD = float(os.getenv("SCENE_THRESHOLD", "27.0"))
+from config.env_numbers import env_float
+
+SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 27.0, minimum=0.0)
 
 
 def detect_scenes(video_path: str) -> list[dict]:

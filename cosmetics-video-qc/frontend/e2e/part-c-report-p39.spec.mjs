@@ -291,10 +291,8 @@ test("F8 history shows the date, platforms and stripped filename", async ({ page
 });
 
 test("F9 forecast narrative renders as markdown, not raw text", async ({ page }) => {
-  // RUN 11 / F-11: StructuredSummary was replaced on purpose by renderNarrativeMarkdown
-  // in commit d48c017 (the panel was showing raw "###" and "**"). The component, its
-  // import and the old prediction-summary test ids are gone; this test now pins the
-  // renderer that actually exists.
+  // The panel renders the stored narrative through renderNarrativeMarkdown(), so the
+  // bold markers become <strong> and a literal "###" can never reach the screen.
   await openReport(page, { reportData: report() });
 
   const narrative = page.getByTestId("forecast-narrative");
