@@ -37,6 +37,26 @@ test("suggestions are mapped with their own not-measured label", () => {
   assert.equal(mapped.items[0].evidence, "The face is dark at 2.0s.");
 });
 
+test("a merged suggestion says which reviewers flagged it", () => {
+  const mapped = mapAiSuggestions({
+    ...SUGGESTIONS,
+    items: [{
+      ...SUGGESTIONS.items[0],
+      also_flagged_by: ["brand"],
+    }],
+  });
+  assert.equal(mapped.items.length, 1);
+  assert.equal(mapped.items[0].agent, "visual");
+  assert.deepEqual(mapped.items[0].alsoFlaggedBy, ["brand"]);
+  assert.equal(mapped.items[0].agentLabel, "visual + brand");
+});
+
+test("a single-reviewer suggestion keeps its agent label", () => {
+  const mapped = mapAiSuggestions(SUGGESTIONS);
+  assert.deepEqual(mapped.items[0].alsoFlaggedBy, []);
+  assert.equal(mapped.items[0].agentLabel, "visual");
+});
+
 test("a report with suggestions has the same verdict as one without", () => {
   const base = {
     verdict: "NEEDS_FIXES",

@@ -1321,7 +1321,7 @@ export default function AnalyzerPage() {
                         {item.timestamp}
                       </span>
                       <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                        {item.agent}
+                        {item.agentLabel || item.agent}
                       </span>
                       <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{AI_SUGGESTION_LABEL}</span>
                     </div>

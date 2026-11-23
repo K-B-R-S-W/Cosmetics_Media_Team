@@ -913,6 +913,19 @@ def _draw_issues(pdf: ReportPDF, section: dict[str, Any]) -> None:
         _draw_issue_card(pdf, card)
 
 
+def ai_suggestion_agent_label(item: dict[str, Any]) -> str:
+    """``visual`` for one reviewer, ``VISUAL + BRAND`` when duplicates merged."""
+    agent = str(item.get("agent") or "ai")
+    also = item.get("also_flagged_by")
+    extra = [
+        str(value) for value in also
+        if value and str(value) != agent
+    ] if isinstance(also, list) else []
+    if not extra:
+        return agent
+    return " + ".join([agent, *extra]).upper()
+
+
 def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
     pdf.set_font(PDF_FONT_FAMILY, size=10)
     pdf.set_text_color(*hex_rgb(COLORS["primary"]))
@@ -944,7 +957,7 @@ def _draw_ai_suggestions(pdf: ReportPDF, section: dict[str, Any]) -> None:
         pdf.set_xy(x + 6, y + 6)
         pdf.set_font(PDF_FONT_FAMILY, size=8)
         pdf.set_text_color(*hex_rgb(COLORS["muted"]))
-        pdf.cell(0, 5, f"{timestamp} · {str(item.get('agent') or 'ai')}")
+        pdf.cell(0, 5, f"{timestamp} · {ai_suggestion_agent_label(item)}")
         text_y = y + 12.5
         if title_lines:
             pdf.set_xy(x + 6, text_y)

@@ -63,6 +63,8 @@ def test_the_ai_suggestion_heading_and_meta_drop_the_old_wording():
     assert ai["sentence"] == AI_SENTENCE
     assert ai["items"][0]["measured"] is False
     assert "ai suggestion (not measured)" not in ai["sentence"].lower()
+    assert export_pdf.ai_suggestion_agent_label(ai["items"][0]) == "VISUAL + BRAND"
+    assert export_pdf.ai_suggestion_agent_label({"agent": "visual"}) == "visual"
 
 
 def test_the_pdf_text_has_no_old_label_and_keeps_the_explanation(tmp_path):
@@ -72,6 +74,6 @@ def test_the_pdf_text_has_no_old_label_and_keeps_the_explanation(tmp_path):
     assert "AI SUGGESTIONS (1, NOT MEASURED)" not in text
     assert "NOT MEASURED" not in text
     assert "(not measured)" not in text.lower()
-    assert "00:00.0 · visual" in text
+    assert "00:00.0 · VISUAL + BRAND" in text
     assert "These are AI-written suggestions, not measured checks." in text
     assert "They do not change the verdict, the FIX/CHECK counts or the prediction lock." in text
