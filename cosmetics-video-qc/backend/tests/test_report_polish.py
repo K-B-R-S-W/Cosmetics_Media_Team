@@ -369,7 +369,7 @@ def _banner_and_result_rects(page):
 
 
 def test_every_filled_box_contains_its_text_on_every_page(tmp_path):
-    fitz = pytest.importorskip("fitz")
+    pytest.importorskip("fitz")
     fixture_pdf = _render_fixture(tmp_path)
     stress_sections = export_pdf.build_pdf_sections(
         _stress_report(12),
