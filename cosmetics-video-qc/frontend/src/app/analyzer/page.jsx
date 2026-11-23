@@ -15,7 +15,7 @@ import StartingNote from "../components/StartingNote";
 import StructuredSummary from "../components/StructuredSummary";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
-import { mapHistoryRows } from "@/lib/historyList";
+import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
 import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/forecastNarrative";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
@@ -31,6 +31,24 @@ const QUALITY_RATING_BADGE = {
 // P3.3 B2 (A4) + P5 STEP 1: the reconciled CTA verdict is shown next to the CTA
 // finding only. The predicate lives in @/lib/reportMapping (shouldShowCtaVerdict),
 // so the card is hidden when there is no CTA finding.
+
+// RUN 8: the banner shows the email prefix, with the full address in the tooltip.
+function startedByLabel(email) {
+  const value = String(email || "").trim();
+  if (!value || value.toLowerCase() === "unknown") return "unknown";
+  return value.split("@")[0] || value;
+}
+
+function formatJobElapsed(value, now = Date.now()) {
+  const started = Date.parse(value || "");
+  if (!Number.isFinite(started)) return "unknown";
+  const seconds = Math.max(0, Math.floor((now - started) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
 
 export default function AnalyzerPage() {
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
@@ -76,6 +94,11 @@ export default function AnalyzerPage() {
   const [aiFindersSaving, setAiFindersSaving] = useState(false);
   const [aiFindersError, setAiFindersError] = useState(null);
   const [showAiFindersConfirm, setShowAiFindersConfirm] = useState(false);
+  // RUN 8: every signed-in member sees the same queued/running jobs.
+  const [activeJobs, setActiveJobs] = useState([]);
+  const [stopTarget, setStopTarget] = useState(null);
+  const [stoppingJobId, setStoppingJobId] = useState(null);
+  const activeJobIdsRef = useRef(new Set());
 
   const platforms = [
     { id: "tiktok", label: "TikTok" },
@@ -283,6 +306,32 @@ export default function AnalyzerPage() {
     }
   };
 
+  // RUN 8: read-only shared list. Hidden tabs stop asking; a job that leaves the
+  // list means History changed for everyone, so reload it once.
+  const loadActiveJobs = async ({ reloadHistoryOnRemoval = true } = {}) => {
+    if (typeof document !== "undefined" && document.hidden) return [];
+    try {
+      const res = await fetch("/api/analyze/active", { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok || payload.error) return [];
+      const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+      const nextIds = new Set(jobs.map((job) => job.jobId));
+      let removed = false;
+      for (const id of activeJobIdsRef.current) {
+        if (!nextIds.has(id)) {
+          removed = true;
+          break;
+        }
+      }
+      activeJobIdsRef.current = nextIds;
+      setActiveJobs(jobs);
+      if (removed && reloadHistoryOnRemoval) loadHistory();
+      return jobs;
+    } catch (_) {
+      return [];
+    }
+  };
+
   // W4: append the next page. Guarded so a double click cannot request twice.
   const loadMoreHistory = async () => {
     if (!historyCursor || historyLoadingMore) return;
@@ -308,6 +357,22 @@ export default function AnalyzerPage() {
 
   useEffect(() => {
     loadHistory();
+  }, []);
+
+  // RUN 8: 5 s shared-list poll. The existing 2 s per-job poll is untouched.
+  useEffect(() => {
+    loadActiveJobs();
+    const timer = setInterval(() => {
+      if (!document.hidden) loadActiveJobs();
+    }, 5000);
+    const onVisibilityChange = () => {
+      if (!document.hidden) loadActiveJobs();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   const loadAiFinders = async () => {
@@ -573,6 +638,68 @@ export default function AnalyzerPage() {
     }
   };
 
+  // RUN 8: watching a teammate's job reuses the exact own-job path. It is
+  // deliberately not written to localStorage: the server list brings it back.
+  const watchActiveJob = (job) => {
+    if (!job?.jobId) return;
+    setReportData(null);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setPdfNotice(null);
+    pollJobStatus(job.jobId, job.targetPlatforms || []);
+  };
+
+  const requestStopActiveJob = (job) => {
+    if (!job?.jobId || stoppingJobId) return;
+    setStopTarget(job);
+  };
+
+  const stopActiveJob = async () => {
+    const job = stopTarget;
+    if (!job?.jobId || stoppingJobId) return;
+    setStoppingJobId(job.jobId);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const response = await fetch(`/api/analyze/${job.jobId}/cancel`, { method: "POST" });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        setStopTarget(null);
+        if (payload.status === "cancelled") {
+          setNoticeMessage("Analysis was already stopped. No report was saved for this job.");
+        } else {
+          setNoticeMessage(`This analysis is already ${payload.status || "finished"}.`);
+        }
+        await loadActiveJobs();
+        if (payload.status === "completed") loadHistory();
+        return;
+      }
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error || "Unable to stop analysis");
+      }
+      if (job.jobId === activeJobId) {
+        clearActiveJob();
+        setAnalyzing(false);
+        setStageIndex(-1);
+        setProgressPct(0);
+        setDisplayPct(0);
+        displayPctRef.current = 0;
+        progressTargetRef.current = 0;
+        completedRef.current = false;
+      }
+      setNoticeMessage("Analysis stopped. No report was saved for this job.");
+      setStopTarget(null);
+      await loadActiveJobs();
+    } catch (error) {
+      setErrorMessage(error.message || "Unable to stop analysis");
+    } finally {
+      setStoppingJobId(null);
+    }
+  };
+
+  const bannerJobs = activeJobs.filter((job) => job.jobId !== activeJobId);
+  const visibleBannerJobs = bannerJobs.slice(0, 3);
+
   const isLocked = reportData ? (reportData.predictionStatus === "LOCKED_MUST_FIX" || reportData.mustFixCount > 0) : false;
   // P5 ISSUES fix: the stored verdict (READY / STRATEGIC_REVIEW / NEEDS_FIXES) is
   // shown through ONE helper, so a missing or unexpected value is never a pass.
@@ -731,6 +858,157 @@ export default function AnalyzerPage() {
               </button>
               <button type="button" onClick={() => saveAiFinders("on")} disabled={aiFindersSaving} style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: aiFindersSaving ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: aiFindersSaving ? 0.7 : 1 }}>
                 {aiFindersSaving ? "Saving…" : "Turn on"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* RUN 8: shared live view — anyone can watch or stop any running job. */}
+      {visibleBannerJobs.length > 0 && (
+        <div
+          className="glass-panel"
+          role="status"
+          aria-live="polite"
+          data-testid="active-jobs-card"
+          style={{ padding: "18px 20px", marginBottom: "20px", minWidth: 0 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
+            <Loader2 size={18} color="var(--accent-pink)" className="animate-spin" />
+            <h3 style={{ fontSize: "15px", fontWeight: "700" }}>Running now</h3>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+              {bannerJobs.length} active job{bannerJobs.length === 1 ? "" : "s"} · visible to the whole team
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0 }}>
+            {visibleBannerJobs.map((job) => (
+              <div
+                key={job.jobId}
+                data-testid="active-job-row"
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  gap: "10px 14px", flexWrap: "wrap", minWidth: 0,
+                  padding: "12px 14px", borderRadius: "10px",
+                  background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 }}>
+                    <span data-testid="active-job-file" style={{ fontSize: "13px", fontWeight: "700", color: "#fff", overflowWrap: "anywhere", minWidth: 0 }}>
+                      {job.filename}
+                    </span>
+                    {job.stalled && (
+                      <span
+                        data-testid="active-job-stalled"
+                        title="No recent heartbeat from the worker for this job"
+                        style={{
+                          padding: "2px 7px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
+                          background: "rgba(245, 158, 11, 0.16)", border: "1px solid rgba(245, 158, 11, 0.45)",
+                          color: "var(--recommended)", whiteSpace: "nowrap",
+                        }}
+                      >
+                        stalled?
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                    started by{" "}
+                    <span data-testid="active-job-started-by" title={job.startedBy} style={{ color: "var(--text-secondary)", fontWeight: "600" }}>
+                      {startedByLabel(job.startedBy)}
+                    </span>
+                    {" · "}
+                    <span data-testid="active-job-platforms">{formatHistoryPlatforms(job.targetPlatforms)}</span>
+                    {" · "}
+                    <span data-testid="active-job-stage">
+                      {stages[mapStageNameToIndex(job.currentStage)]} · {Math.round(Number(job.progressPct) || 0)}%
+                    </span>
+                    {" · "}
+                    <span data-testid="active-job-elapsed" title={job.startedAt || job.createdAt || ""}>
+                      {formatJobElapsed(job.startedAt || job.createdAt)}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", flexShrink: 0, marginLeft: "auto", maxWidth: "100%" }}>
+                  <button
+                    type="button"
+                    data-testid="active-job-watch"
+                    aria-label={`Watch ${job.filename}`}
+                    onClick={() => watchActiveJob(job)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px",
+                      padding: "7px 13px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                      background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                      color: "#fff", cursor: "pointer",
+                    }}
+                  >
+                    <Eye size={13} /> Watch
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="active-job-stop"
+                    aria-label={`Stop ${job.filename}`}
+                    disabled={stoppingJobId === job.jobId}
+                    onClick={() => requestStopActiveJob(job)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: "6px",
+                      padding: "7px 13px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                      background: "rgba(239, 68, 68, 0.14)", border: "1px solid rgba(239, 68, 68, 0.55)",
+                      color: "#fca5a5", cursor: stoppingJobId === job.jobId ? "not-allowed" : "pointer",
+                      opacity: stoppingJobId === job.jobId ? 0.65 : 1,
+                    }}
+                  >
+                    <Square size={11} fill="currentColor" /> Stop
+                  </button>
+                </div>
+              </div>
+            ))}
+            {bannerJobs.length > visibleBannerJobs.length && (
+              <span data-testid="active-jobs-more" style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
+                +{bannerJobs.length - visibleBannerJobs.length} more
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {stopTarget && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Stop running analysis"
+          data-testid="stop-job-dialog"
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}
+        >
+          <div className="glass-panel" style={{ maxWidth: "460px", width: "100%", padding: "24px", background: "#12121a" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <AlertTriangle size={20} color="var(--must-fix)" />
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>Stop analysis?</h3>
+            </div>
+            <p data-testid="stop-job-message" style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.55, overflowWrap: "anywhere" }}>
+              Stop {stopTarget.filename}{stopTarget.startedByMe ? "" : ` started by ${startedByLabel(stopTarget.startedBy)}`}?
+            </p>
+            <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
+              Completed work for this job will be discarded.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px" }}>
+              <button
+                type="button"
+                data-testid="stop-job-cancel"
+                onClick={() => setStopTarget(null)}
+                disabled={Boolean(stoppingJobId)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="stop-job-confirm"
+                onClick={stopActiveJob}
+                disabled={Boolean(stoppingJobId)}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #ef4444, #dc2626)", color: "#fff", cursor: stoppingJobId ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: stoppingJobId ? 0.7 : 1 }}
+              >
+                {stoppingJobId ? "Stopping…" : "Stop job"}
               </button>
             </div>
           </div>
