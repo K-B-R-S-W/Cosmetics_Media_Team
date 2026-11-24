@@ -116,6 +116,93 @@
       },
       "estimate_gap_usd": "-4.708",
       "underestimated": false
+    },
+    {
+      "run_key": "cosmetics.lk-step_c-20261124T132702",
+      "source": "scripted",
+      "label": "RUN 1 compare vs manual apify run",
+      "mode": "compare",
+      "actor": "topapi/ecommerce-product-scraper",
+      "store": "cosmetics.lk",
+      "target_url": "https://cosmetics.lk/",
+      "expected_items": null,
+      "bucket": "step_c",
+      "planned_at": "2026-11-24T13:27:02.788130+00:00",
+      "input": {
+        "startUrls": [
+          {
+            "url": "https://cosmetics.lk/"
+          }
+        ],
+        "scrapeProductDetails": true,
+        "includeVariants": true,
+        "includeDescription": false,
+        "urlIncludePatterns": [
+          "cosmetics.lk/*"
+        ],
+        "maxProductResults": 25
+      },
+      "max_items": 25,
+      "max_total_charge_usd": "0.50",
+      "run_timeout_sec": 900,
+      "memory_mbytes": 1024,
+      "worst_case_usd": "0.50",
+      "actual_usd": "0.00045",
+      "status": "reconciled",
+      "run_id": "3XgqserZVlcfPdw1F",
+      "dataset_id": "kLtSdHT54seCVvR58",
+      "items": 1,
+      "estimate_gap_usd": "-0.49955",
+      "underestimated": false,
+      "aborted_by_cap": false,
+      "cost_evidence": {
+        "usageTotalUsd": 0.00045,
+        "chargedEventCounts": {
+          "product": 1,
+          "residential-proxy-per-product": 0,
+          "unblocker-proxy-per-product": 0
+        },
+        "event_cost_usd": "0.00"
+      },
+      "diagnostics": {
+        "target_host": "cosmetics.lk",
+        "rows": 1,
+        "distinct_products": 1,
+        "variant_duplicate_rows": 0,
+        "off_domain_rows": 0,
+        "off_domain_examples": [],
+        "availability_filled": 1,
+        "gtin_filled": 0,
+        "sku_filled": 1,
+        "compare_at_filled": 0,
+        "rows_with_variant_list": 0,
+        "distinct_brands": 1,
+        "expected": null,
+        "count_matches_expect": null
+      },
+      "billing_breakdown_from_run_object": {
+        "usageTotalUsd": 0.00045,
+        "chargedEventCounts": {
+          "product": 1,
+          "residential-proxy-per-product": 0,
+          "unblocker-proxy-per-product": 0
+        }
+      },
+      "caps": {
+        "requested_max_items": 25,
+        "applied_max_items": 25,
+        "max_items_honoured": true,
+        "requested_max_charge_usd": 0.5,
+        "applied_max_charge_usd": 0.5,
+        "is_max_total_charge_set_by_user": true,
+        "max_charge_cap_honoured": true,
+        "usage_within_charge_cap": true
+      },
+      "stayed_on_domain": true,
+      "variant_duplicate_rows": 0,
+      "valid_comparison": false,
+      "diagnosis": "The run completed in about 1 second and delivered 1 product, so it did not crawl the storefront: a Shopify home page is not a product listing, and the only product it could reach was the one linked from it. The input pattern 'cosmetics.lk/*' does not exclude anything, so the pattern is not the cause.",
+      "reconciled_at": "2026-11-24T13:31:07.644188+00:00"
     }
   ]
 }

@@ -1,0 +1,258 @@
+{
+  "read_at": "2026-11-24T13:32:15.421351+00:00",
+  "method": "public Shopify /products.json, read offline from the catalogue saved in Run 16; robots.txt permits the path. No new request, no actor, no spend.",
+  "source_file": "E:\\product-intel-phase0-raw\\libertystore.lk\\products.json",
+  "catalogue_products": 3928,
+  "target_pattern": "cetaphil\\s+moisturi[sz]ing\\s+lotion",
+  "match_count": 11,
+  "matches": [
+    {
+      "title": "( Discounted Product ) Cetaphil Moisturising Lotion 500ml",
+      "handle": "cetaphil-moisturising-lotion-500ml-copy",
+      "url": "https://libertystore.lk/products/cetaphil-moisturising-lotion-500ml-copy",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturizing",
+      "variant_count": 1,
+      "any_variant_available": true,
+      "sold_out": false,
+      "variants": [
+        {
+          "variant_id": 68081796186164,
+          "title": "Default Title",
+          "sku": "8906005274144-1",
+          "price": "14800.00",
+          "compare_at_price": "16000.00",
+          "available": true,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturising Lotion 500ml",
+      "handle": "cetaphil-moisturising-lotion-500ml-1",
+      "url": "https://libertystore.lk/products/cetaphil-moisturising-lotion-500ml-1",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturizing",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 68081794056244,
+          "title": "Default Title",
+          "sku": "8906005274144",
+          "price": "16000.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturising Lotion 500ml",
+      "handle": "cetaphil-moisturising-lotion-500ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturising-lotion-500ml",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturiser",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 48407923622045,
+          "title": "Default Title",
+          "sku": "9318637042241",
+          "price": "10750.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 236ml",
+      "handle": "cetaphil-moisturising-lotion-236ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturising-lotion-236ml",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturiser",
+      "variant_count": 1,
+      "any_variant_available": true,
+      "sold_out": false,
+      "variants": [
+        {
+          "variant_id": 48331881709725,
+          "title": "Default Title",
+          "sku": "5020465202592",
+          "price": "8500.00",
+          "compare_at_price": null,
+          "available": true,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion – Face & Body Hydration",
+      "handle": "cetaphil-moisturizing-lotion",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion",
+      "vendor": "Cetaphil",
+      "product_type": "Body Lotion",
+      "variant_count": 2,
+      "any_variant_available": true,
+      "sold_out": false,
+      "variants": [
+        {
+          "variant_id": 48041077309597,
+          "title": "59",
+          "sku": "8906005275172",
+          "price": "3050.00",
+          "compare_at_price": null,
+          "available": true,
+          "requires_shipping": true
+        },
+        {
+          "variant_id": 48041077342365,
+          "title": "100",
+          "sku": "8906005274137",
+          "price": "5100.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 591ml",
+      "handle": "cetaphil-moisturizing-lotion-for-normal-to-dry-skin-591ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-for-normal-to-dry-skin-591ml",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturiser",
+      "variant_count": 1,
+      "any_variant_available": true,
+      "sold_out": false,
+      "variants": [
+        {
+          "variant_id": 47887761932445,
+          "title": "Default Title",
+          "sku": "302990241433",
+          "price": "11000.00",
+          "compare_at_price": null,
+          "available": true,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 250ml – Lightweight Hydration",
+      "handle": "cetaphil-moisturizing-lotion-lightweight-hydrating-lotion-for-very-dry-to-normal-skin-250ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-lightweight-hydrating-lotion-for-very-dry-to-normal-skin-250ml",
+      "vendor": "Cetaphil",
+      "product_type": "Women > Body Care > Body Lotion",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 47887746105501,
+          "title": "Default Title",
+          "sku": "772618073003 Very Dry to Normal skin",
+          "price": "7950.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 591ml",
+      "handle": "cetaphil-moisturizing-lotion-hydrating-body-lotion-and-moisturizer-for-all-skin-types-nourishing-lotion-for-sensitive-skin-591ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-hydrating-body-lotion-and-moisturizer-for-all-skin-types-nourishing-lotion-for-sensitive-skin-591ml",
+      "vendor": "Cetaphil",
+      "product_type": "Women > Body Care > Body Lotion",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 47887646490781,
+          "title": "Default Title",
+          "sku": "772618840599",
+          "price": "12900.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 60ml – Lightweight Hydration",
+      "handle": "cetaphil-moisturizing-lotion-60ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-60ml",
+      "vendor": "Cetaphil",
+      "product_type": "Skin Concern > Dry Skin Concern",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 47887627681949,
+          "title": "Default Title",
+          "sku": "772618047202",
+          "price": "2850.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 250ml",
+      "handle": "cetaphil-moisturizing-lotion-250ml-lightweight-hydrating-lotion-for-normal-to-sensitive-skin",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-250ml-lightweight-hydrating-lotion-for-normal-to-sensitive-skin",
+      "vendor": "Cetaphil",
+      "product_type": "Women > Body Care > Body Lotion",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 47881736159389,
+          "title": "Default Title",
+          "sku": "772618073003",
+          "price": "8450.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    },
+    {
+      "title": "Cetaphil Moisturizing Lotion 500ml (Face & Body)",
+      "handle": "cetaphil-moisturizing-lotion-for-face-amp-body-with-vitamin-e-and-panthenol-500ml",
+      "url": "https://libertystore.lk/products/cetaphil-moisturizing-lotion-for-face-amp-body-with-vitamin-e-and-panthenol-500ml",
+      "vendor": "Cetaphil",
+      "product_type": "Women > Body Care > Body Lotion",
+      "variant_count": 1,
+      "any_variant_available": false,
+      "sold_out": true,
+      "variants": [
+        {
+          "variant_id": 47881735602333,
+          "title": "Default Title",
+          "sku": "772618074000",
+          "price": "10450.00",
+          "compare_at_price": null,
+          "available": false,
+          "requires_shipping": true
+        }
+      ]
+    }
+  ],
+  "verdict": "PARTLY CONFIRMED: 7 of 11 listings are sold out and 4 are in stock. The brief's claim is true of one listing, not of the product as a whole.",
+  "comparison_with_actor_output": {
+    "actor_run_store": "cosmetics.lk",
+    "possible": false,
+    "reason": "cosmetics.lk refuses /products.json (HTTP 403) and collection-scoped /collections/*/products.json (403 as well) while robots.txt permits them, so there is no free catalogue to compare the actor output against. The actor run on cosmetics.lk returned a single row, so it offers no stock signal either.",
+    "actor_run_rows": 1,
+    "actor_run_availability_field": "present ('InStock') on the one row returned"
+  }
+}

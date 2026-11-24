@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ledger import ActorPrice, BudgetRefused, Ledger, money  # noqa: E402
+from ledger import ActorPrice, BudgetRefused, Ledger, precise  # noqa: E402
 
 AUDIT_ROOT = Path(__file__).resolve().parent.parent
 RAW_ROOT = Path(r"E:\product-intel-phase0-raw")
@@ -100,6 +100,31 @@ def normalise_target(raw: str) -> str:
     if text.startswith(("http://", "https://")):
         return text
     return f"https://{text.rstrip('/')}/"
+
+
+def is_bare_root(url: str) -> bool:
+    """True when this URL is a store ROOT rather than a listing.
+
+    Run 1 started on ``https://cosmetics.lk/`` and the actor treated the home page as a
+    single product page, delivering 1 row and charging for it. A root URL therefore
+    cannot produce a catalogue, so it is rejected before any spend.
+    """
+    parsed = urlparse(url)
+    return parsed.path in ("", "/")
+
+
+def require_listing_url(url: str, *, allow_root: bool = False) -> None:
+    """Refuse a run whose start URL cannot yield a product list."""
+    if allow_root or not is_bare_root(url):
+        return
+    raise SystemExit(
+        f"REFUSED before spending: {url} is a store ROOT, not a listing.\n"
+        "Run 1 proved the actor reads a home page as a single product page and returns "
+        "one row. Use a listing URL instead, e.g.\n"
+        "  Shopify      https://<domain>/collections/<handle>\n"
+        "  WooCommerce  https://<domain>/product-category/<slug>/\n"
+        "Pass --allow-root only if a single-product probe is genuinely what you want."
+    )
 
 
 def redact(text: str, secret: str) -> str:
@@ -200,7 +225,7 @@ def actual_cost(detail: dict) -> tuple[Decimal | None, dict]:
             event_found = True
         except (TypeError, ValueError):
             continue
-    evidence["event_cost_usd"] = str(money(event_total)) if event_found else None
+    evidence["event_cost_usd"] = str(precise(event_total)) if event_found else None
 
     candidates = []
     if usage is not None:
@@ -212,7 +237,9 @@ def actual_cost(detail: dict) -> tuple[Decimal | None, dict]:
         candidates.append(event_total)
     if not candidates:
         return None, evidence
-    return money(max(candidates)), evidence
+    # 6 dp, not cents: topapi charges $0.00045 per product, and rounding that to $0.00
+    # would make a real run look free and leave the cap check drifting.
+    return precise(max(candidates)), evidence
 
 
 def poll_run(run_id: str, secret: str, cap: Decimal) -> tuple[dict | None, bool]:
@@ -362,6 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--expect", type=int, default=None,
                         help="expected item count, for a collection test")
+    parser.add_argument("--allow-root", action="store_true",
+                        help="permit a store ROOT start URL (Run 1 proved it yields 1 row)")
     parser.add_argument("--bucket", required=True, choices=["step_c", "reserve"])
     parser.add_argument("--max-items", type=int, default=None,
                         help="item cap; omit ONLY when the charge cap alone bounds the run")
@@ -387,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     template = INPUT_TEMPLATES[args.actor]
     target_url = normalise_target(args.store)
+    # Refuse a root URL before spending: Run 1 proved it yields a single row.
+    require_listing_url(target_url, allow_root=args.allow_root)
     run_input = template["build"](target_url, args.max_items)
 
     mode_note = {

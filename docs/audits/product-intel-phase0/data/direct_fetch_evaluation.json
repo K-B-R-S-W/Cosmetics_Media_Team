@@ -1,0 +1,307 @@
+{
+  "read_at": "2026-11-24T13:38:42.688480+00:00",
+  "question": "Could Shopify stores be read directly from the public /products.json at 1 req/s, with Apify used only for WooCommerce and blocked stores?",
+  "note": "EVALUATION ONLY. Nothing was implemented and no extra request was made beyond the free platform detection already done in Step A2.",
+  "price_compared": {
+    "direct_fetch_usd": "0.00",
+    "topapi_per_product_usd": "0.00045"
+  },
+  "stores": [
+    {
+      "domain": "angelsbeauty.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 510,
+      "sitemap_count": 510,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 510 products for free",
+        "requests": 3,
+        "seconds_at_1_2s": 3.6
+      }
+    },
+    {
+      "domain": "beautyharbour.lk",
+      "platform": "custom-storefront",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 386,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (custom-storefront); no /products.json to read"
+      }
+    },
+    {
+      "domain": "blushme.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 623,
+      "sitemap_count": 623,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 623 products for free",
+        "requests": 3,
+        "seconds_at_1_2s": 3.6
+      }
+    },
+    {
+      "domain": "cosmetics.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 1239,
+      "verdict": {
+        "route": "apify",
+        "reason": "/products.json returns 403 while robots.txt permits it; the storefront refuses the feed, so an actor is the only route"
+      }
+    },
+    {
+      "domain": "essentials.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 2716,
+      "sitemap_count": 2716,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 2716 products for free",
+        "requests": 11,
+        "seconds_at_1_2s": 13.2
+      }
+    },
+    {
+      "domain": "glowskinlk.com",
+      "platform": "woocommerce",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 313,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (woocommerce); no /products.json to read"
+      }
+    },
+    {
+      "domain": "hibeauty.lk",
+      "platform": "custom-storefront",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 34,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (custom-storefront); no /products.json to read"
+      }
+    },
+    {
+      "domain": "janet.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 154,
+      "sitemap_count": 154,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 154 products for free",
+        "requests": 1,
+        "seconds_at_1_2s": 1.2
+      }
+    },
+    {
+      "domain": "kikibeauty.lk",
+      "platform": "woocommerce",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 365,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (woocommerce); no /products.json to read"
+      }
+    },
+    {
+      "domain": "libertystore.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 3928,
+      "sitemap_count": 3928,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 3928 products for free",
+        "requests": 16,
+        "seconds_at_1_2s": 19.2
+      }
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 1202,
+      "sitemap_count": 1196,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 1202 products for free",
+        "requests": 5,
+        "seconds_at_1_2s": 6.0
+      }
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 154,
+      "sitemap_count": 154,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 154 products for free",
+        "requests": 1,
+        "seconds_at_1_2s": 1.2
+      }
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 274,
+      "sitemap_count": 274,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 274 products for free",
+        "requests": 2,
+        "seconds_at_1_2s": 2.4
+      }
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 397,
+      "sitemap_count": 397,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 397 products for free",
+        "requests": 2,
+        "seconds_at_1_2s": 2.4
+      }
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "platform": "woocommerce",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 1196,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (woocommerce); no /products.json to read"
+      }
+    },
+    {
+      "domain": "runrabbit.lk",
+      "platform": "shopify",
+      "robots_permits_products_json": true,
+      "products_json_status": null,
+      "products_json_count": 216,
+      "sitemap_count": 215,
+      "verdict": {
+        "route": "direct",
+        "reason": "/products.json returned 216 products for free",
+        "requests": 1,
+        "seconds_at_1_2s": 1.2
+      }
+    },
+    {
+      "domain": "watsans.lk",
+      "platform": "custom-storefront",
+      "robots_permits_products_json": null,
+      "products_json_status": null,
+      "products_json_count": null,
+      "sitemap_count": 2787,
+      "verdict": {
+        "route": "apify",
+        "reason": "not Shopify (custom-storefront); no /products.json to read"
+      }
+    }
+  ],
+  "totals": {
+    "stores": 17,
+    "direct_route": 10,
+    "apify_route": 7,
+    "undetermined": 0,
+    "direct_requests": 45,
+    "direct_seconds": 54.0,
+    "direct_minutes": 0.9,
+    "products_that_would_need_apify": 6320,
+    "apify_cost_for_those_products_usd": 2.844,
+    "apify_cost_if_all_used_usd": 7.47
+  },
+  "field_availability": {
+    "essentials.lk": {
+      "products_sampled": 2716,
+      "has_title": true,
+      "has_vendor": true,
+      "has_product_type": true,
+      "has_tags": true,
+      "has_body_html": true,
+      "has_variants": true,
+      "variant_has_price": true,
+      "variant_has_compare_at": true,
+      "variant_has_available": true,
+      "variant_has_sku": true,
+      "variant_has_barcode_key": false,
+      "variant_has_weight": true,
+      "has_currency": false,
+      "has_rating": false
+    },
+    "libertystore.lk": {
+      "products_sampled": 3928,
+      "has_title": true,
+      "has_vendor": true,
+      "has_product_type": true,
+      "has_tags": true,
+      "has_body_html": true,
+      "has_variants": true,
+      "variant_has_price": true,
+      "variant_has_compare_at": true,
+      "variant_has_available": true,
+      "variant_has_sku": true,
+      "variant_has_barcode_key": false,
+      "variant_has_weight": true,
+      "has_currency": false,
+      "has_rating": false
+    },
+    "naturalcosmeticslk.com": {
+      "products_sampled": 274,
+      "has_title": true,
+      "has_vendor": true,
+      "has_product_type": true,
+      "has_tags": true,
+      "has_body_html": true,
+      "has_variants": true,
+      "variant_has_price": true,
+      "variant_has_compare_at": true,
+      "variant_has_available": true,
+      "variant_has_sku": true,
+      "variant_has_barcode_key": false,
+      "variant_has_weight": true,
+      "has_currency": false,
+      "has_rating": false
+    }
+  },
+  "constraints": [
+    "1 request per second per domain, robots.txt obeyed, hard stop on 403/429.",
+    "Shopify /products.json does NOT expose a 'barcode' key, so a GTIN must still come from the SKU field (54% of variants carry a valid GS1 number there).",
+    "The Sinhala locale mirror doubles any naive count; the reader must dedupe product handles exactly as the probe does.",
+    "Prices in the feed are strings and currency is not always present, so a currency must be taken from the store, not assumed.",
+    "Our own store (cosmetics.lk) answers 403, so it still needs the actor or a JSON-LD fetcher."
+  ]
+}

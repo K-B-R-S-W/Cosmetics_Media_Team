@@ -1,0 +1,442 @@
+{
+  "read_at": "2026-11-24T13:38:14.712391+00:00",
+  "question": "Which source is authoritative for 'how many products does this brand have?'",
+  "answer": "The brand INDEX page. Its labels match the brief's expected counts exactly (Cetaphil 74, Cerave 119, Cantu 19, COSRX 10), while /collections.json reports a larger number for the same handles (143 / 148 / 48 / 22).",
+  "why_they_differ": "A Shopify collection's products_count counts every product matching the collection rules, including unpublished, out-of-stock and Sinhala-locale mirror entries; the index label counts what a shopper can browse. A brand-scoped actor scan will return something close to the index number, so the index number is the right expectation for the count check.",
+  "brands_on_index": 49,
+  "not_brands_excluded": 122,
+  "collections_json_suffix_brands_that_are_categories": 30,
+  "expected_count_check": [
+    {
+      "brand": "cetaphil",
+      "expected_from_brief": 74,
+      "index_page_count": 74,
+      "collections_json_count": 143,
+      "brief_matched_index": true,
+      "verdict": "the brief's number is the INDEX count and is correct"
+    },
+    {
+      "brand": "cerave",
+      "expected_from_brief": 119,
+      "index_page_count": 119,
+      "collections_json_count": 148,
+      "brief_matched_index": true,
+      "verdict": "the brief's number is the INDEX count and is correct"
+    },
+    {
+      "brand": "cantu",
+      "expected_from_brief": 19,
+      "index_page_count": 19,
+      "collections_json_count": 48,
+      "brief_matched_index": true,
+      "verdict": "the brief's number is the INDEX count and is correct"
+    },
+    {
+      "brand": "cosrx",
+      "expected_from_brief": 10,
+      "index_page_count": 10,
+      "collections_json_count": 22,
+      "brief_matched_index": true,
+      "verdict": "the brief's number is the INDEX count and is correct"
+    }
+  ],
+  "ratio_summary": {
+    "brands_compared": 44,
+    "median_ratio_collections_over_index": 1.71,
+    "max_ratio": 27.0
+  },
+  "brands": [
+    {
+      "brand_key": "anua",
+      "label_as_written": "Anua 8 products",
+      "index_page_count": 8,
+      "collections_json_count": 13,
+      "ratio": 1.62,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "aunt-jackies",
+      "label_as_written": "Aunt Jackies 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 4,
+      "ratio": 4.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "aveeno",
+      "label_as_written": "Aveeno 11 products",
+      "index_page_count": 11,
+      "collections_json_count": 52,
+      "ratio": 4.73,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "axis-y",
+      "label_as_written": "AXIS-Y 3 products",
+      "index_page_count": 3,
+      "collections_json_count": 6,
+      "ratio": 2.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "balance-active-formula",
+      "label_as_written": "Balance Active Formula 3 products",
+      "index_page_count": 3,
+      "collections_json_count": 11,
+      "ratio": 3.67,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "beau-monde",
+      "label_as_written": "Beau Monde 0 products",
+      "index_page_count": 0,
+      "collections_json_count": 4,
+      "ratio": null,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "beauty-of-joseon",
+      "label_as_written": "Beauty of Joseon 9 products",
+      "index_page_count": 9,
+      "collections_json_count": 11,
+      "ratio": 1.22,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "cantu",
+      "label_as_written": "Cantu 19 products",
+      "index_page_count": 19,
+      "collections_json_count": 48,
+      "ratio": 2.53,
+      "expected_from_brief": 19
+    },
+    {
+      "brand_key": "cerave",
+      "label_as_written": "Cerave 119 products",
+      "index_page_count": 119,
+      "collections_json_count": 148,
+      "ratio": 1.24,
+      "expected_from_brief": 119
+    },
+    {
+      "brand_key": "cetaphil",
+      "label_as_written": "Cetaphil 74 products",
+      "index_page_count": 74,
+      "collections_json_count": 143,
+      "ratio": 1.93,
+      "expected_from_brief": 74
+    },
+    {
+      "brand_key": "cosrx",
+      "label_as_written": "COSRX 10 products",
+      "index_page_count": 10,
+      "collections_json_count": 22,
+      "ratio": 2.2,
+      "expected_from_brief": 10
+    },
+    {
+      "brand_key": "dr-rashel",
+      "label_as_written": "Dr. Rashel 7 products",
+      "index_page_count": 7,
+      "collections_json_count": 41,
+      "ratio": 5.86,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "egyptian-magic",
+      "label_as_written": "Egyptian Magic 5 products",
+      "index_page_count": 5,
+      "collections_json_count": 6,
+      "ratio": 1.2,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "fadeout",
+      "label_as_written": "Fadeout 2 products",
+      "index_page_count": 2,
+      "collections_json_count": 15,
+      "ratio": 7.5,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "flawless",
+      "label_as_written": "Flawless 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 6,
+      "ratio": 6.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "garnier",
+      "label_as_written": "Garnier 63 products",
+      "index_page_count": 63,
+      "collections_json_count": 122,
+      "ratio": 1.94,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "gluta-white",
+      "label_as_written": "Gluta White 3 products",
+      "index_page_count": 3,
+      "collections_json_count": 4,
+      "ratio": 1.33,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "golden-rose",
+      "label_as_written": "Golden Rose 0 products",
+      "index_page_count": 0,
+      "collections_json_count": 15,
+      "ratio": null,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "herb-care",
+      "label_as_written": "Herb Care 3 products",
+      "index_page_count": 3,
+      "collections_json_count": 6,
+      "ratio": 2.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "intimate",
+      "label_as_written": "Intimate 0 products",
+      "index_page_count": 0,
+      "collections_json_count": 1,
+      "ratio": null,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "jovees",
+      "label_as_written": "Jovees 47 products",
+      "index_page_count": 47,
+      "collections_json_count": 47,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "k-secret",
+      "label_as_written": "K-Secret 4 products",
+      "index_page_count": 4,
+      "collections_json_count": 4,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "la-fresh",
+      "label_as_written": "La Fresh 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 1,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "la-roche-posay",
+      "label_as_written": "La Roche-Posay 71 products",
+      "index_page_count": 71,
+      "collections_json_count": 88,
+      "ratio": 1.24,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "laneige",
+      "label_as_written": "Laneige 0 products",
+      "index_page_count": 0,
+      "collections_json_count": 4,
+      "ratio": null,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "loreal",
+      "label_as_written": "Loreal 197 products",
+      "index_page_count": 197,
+      "collections_json_count": 336,
+      "ratio": 1.71,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "mamado",
+      "label_as_written": "Mamado 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 1,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "medicube",
+      "label_as_written": "Medicube 43 products",
+      "index_page_count": 43,
+      "collections_json_count": 43,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "mielle",
+      "label_as_written": "Mielle 10 products",
+      "index_page_count": 10,
+      "collections_json_count": 14,
+      "ratio": 1.4,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "motions",
+      "label_as_written": "Motions 3 products",
+      "index_page_count": 3,
+      "collections_json_count": 3,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "neutrogena",
+      "label_as_written": "Neutrogena 44 products",
+      "index_page_count": 44,
+      "collections_json_count": 144,
+      "ratio": 3.27,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "nivea",
+      "label_as_written": "Nivea 43 products",
+      "index_page_count": 43,
+      "collections_json_count": 79,
+      "ratio": 1.84,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "ogx",
+      "label_as_written": "OGX 35 products",
+      "index_page_count": 35,
+      "collections_json_count": 51,
+      "ratio": 1.46,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "oils-butter",
+      "label_as_written": "Oils & Butter 14 products",
+      "index_page_count": 14,
+      "collections_json_count": 16,
+      "ratio": 1.14,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "olay",
+      "label_as_written": "Olay 16 products",
+      "index_page_count": 16,
+      "collections_json_count": 64,
+      "ratio": 4.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "olifair",
+      "label_as_written": "Olifair 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 1,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "palmers",
+      "label_as_written": "Palmers 58 products",
+      "index_page_count": 58,
+      "collections_json_count": 92,
+      "ratio": 1.59,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "purito",
+      "label_as_written": "Purito 2 products",
+      "index_page_count": 2,
+      "collections_json_count": 2,
+      "ratio": 1.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "relumins",
+      "label_as_written": "Relumins 4 products",
+      "index_page_count": 4,
+      "collections_json_count": 18,
+      "ratio": 4.5,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "roushun",
+      "label_as_written": "Roushun 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 2,
+      "ratio": 2.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "sanford",
+      "label_as_written": "Sanford 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 27,
+      "ratio": 27.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "savol",
+      "label_as_written": "Savol 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 2,
+      "ratio": 2.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "shea-moisture",
+      "label_as_written": "Shea Moisture 12 products",
+      "index_page_count": 12,
+      "collections_json_count": 15,
+      "ratio": 1.25,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "centella",
+      "label_as_written": "SKIN1004 Centella 20 products",
+      "index_page_count": 20,
+      "collections_json_count": 25,
+      "ratio": 1.25,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "st-ives",
+      "label_as_written": "St. Ives 10 products",
+      "index_page_count": 10,
+      "collections_json_count": 25,
+      "ratio": 2.5,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "the-body-shop",
+      "label_as_written": "The Body Shop 1 product",
+      "index_page_count": 1,
+      "collections_json_count": 5,
+      "ratio": 5.0,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "the-ordinary",
+      "label_as_written": "The Ordinary 55 products",
+      "index_page_count": 55,
+      "collections_json_count": 74,
+      "ratio": 1.35,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "tresemme",
+      "label_as_written": "Tresemme 44 products",
+      "index_page_count": 44,
+      "collections_json_count": 75,
+      "ratio": 1.7,
+      "expected_from_brief": null
+    },
+    {
+      "brand_key": "tropic-isle",
+      "label_as_written": "Tropic Isle 0 products",
+      "index_page_count": 0,
+      "collections_json_count": 2,
+      "ratio": null,
+      "expected_from_brief": null
+    }
+  ]
+}
