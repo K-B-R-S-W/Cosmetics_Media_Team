@@ -9,4 +9,5 @@
 - Never open, print, quote, commit or modify any `.env` file (they hold live secrets); inspect only key names/existence, and edit `*.example` files instead. Confidence: 0.9
 - A skipped test is an invisible failure: when a required external tool (ffmpeg/ffprobe/PyMuPDF) is missing or broken, the suite must FAIL in CI with a clear reason and exit code rather than silently skip, while a plain local run may still skip. "Available" means the binary runs (`-version` exits 0), not that the path exists. Confidence: 0.8
 - Latency is a hard constraint: no DB or network call may be added to a per-request or per-LLM-call hot path; if a fix needs a read there, cache it (short TTL) and state the cost in the report. Confidence: 0.75
+- Wants blockers and surprises surfaced with a decision requested *before* any irreversible or out-of-scope step (merge, push, applying migrations); `main` stays untouched and goes out via a PR, not a direct push. Confidence: 0.6
 - Frontend work stays inside the existing patterns — inline styles, App Router, current test layout — with no new UI libraries. Confidence: 0.7
