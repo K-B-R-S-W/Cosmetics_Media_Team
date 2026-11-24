@@ -129,6 +129,14 @@ jobs:
       - name: Install ffmpeg (matches the worker image)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
+      # RUN 12: a broken install must fail HERE, not quietly skip the 27 media
+      # tests. `pytest -rs` alone still reports them as skipped, so these two
+      # steps prove the binaries run before the suite starts.
+      - name: Verify ffmpeg and ffprobe run
+        run: |
+          ffmpeg -version
+          ffprobe -version
+
       - name: Ruff
         working-directory: cosmetics-video-qc/backend
         run: python -m ruff check .
@@ -136,10 +144,13 @@ jobs:
       - name: Pytest (offline; dummy service env)
         working-directory: cosmetics-video-qc/backend
         env:
+          # Turns a missing/broken ffmpeg, ffprobe or PyMuPDF into a failure
+          # instead of a skip (tests/media_tools_guard.py).
+          CI: "true"
           HTTP_PROXY: http://127.0.0.1:9
           HTTPS_PROXY: http://127.0.0.1:9
           NO_PROXY: 127.0.0.1,localhost
-        run: python -m pytest -q --durations=15
+        run: python -m pytest -q -rs --durations=15
 
   frontend:
     name: Frontend (Node 22)

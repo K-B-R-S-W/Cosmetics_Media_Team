@@ -69,6 +69,7 @@ def supabase_project_ref() -> str:
     return host or "unknown"
 from storage import s3 as storage  # noqa: E402
 from preprocessor.issue_gate import approved_issues, count_by_severity  # noqa: E402
+from preprocessor.media_tools import log_media_tools  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1108,6 +1109,7 @@ class WorkerService:
             (os.getenv("GIT_SHA") or "unknown").strip() or "unknown",
             self.poll_interval_sec,
         )
+        log_media_tools()
         from db.client import get_db
         db = get_db()
         db = self._startup_recovery(db)

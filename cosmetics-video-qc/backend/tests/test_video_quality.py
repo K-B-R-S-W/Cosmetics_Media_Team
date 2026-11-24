@@ -7,7 +7,6 @@ live in the module and the values here only have to move the right way.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -23,25 +22,18 @@ from preprocessor.video_quality import (  # noqa: E402
     METRIC_DEFINITIONS,
     measure_quality,
 )
+from tests.media_tools_guard import require_binary  # noqa: E402
 
 # The generated clips are exactly this long (testsrc2 duration=20 at 30 fps).
 SHARP_CLIP_SECONDS = 20.0
 
 
-def _available(binary: str) -> bool:
-    return bool(binary) and (Path(binary).exists() or shutil.which(binary) is not None)
-
-
 def _ffmpeg() -> str:
-    if not _available(FFMPEG_BIN):
-        pytest.skip("ffmpeg is not available: set FFMPEG_PATH or put ffmpeg on PATH")
-    return FFMPEG_BIN
+    return require_binary("FFMPEG_PATH", FFMPEG_BIN)
 
 
 def _ffprobe() -> str:
-    if not _available(FFPROBE_BIN):
-        pytest.skip("ffprobe is not available: set FFPROBE_PATH or put ffprobe on PATH")
-    return FFPROBE_BIN
+    return require_binary("FFPROBE_PATH", FFPROBE_BIN)
 
 
 def _run_ffmpeg(arguments: list[str]) -> None:

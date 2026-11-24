@@ -336,6 +336,35 @@ it.
 
 ## Troubleshooting
 
+### ffmpeg is missing or cannot start
+
+Symptom: the media tests are skipped, or every job fails inside a subprocess and
+`ffmpeg -version` prints nothing useful.
+
+Check which binary is used and whether it actually runs (PowerShell):
+
+```powershell
+where.exe ffmpeg                      # every candidate on PATH; the first one wins
+ffmpeg -version; echo $LASTEXITCODE    # 0 means it works
+```
+
+On Windows a conda environment ships its own ffmpeg. That copy shadows the system
+build, the file exists — so a "does the path exist" check passes — and every call
+dies with `0xC0000139` (STATUS_ENTRYPOINT_NOT_FOUND), usually a missing DLL inside
+the conda environment. `FFMPEG_PATH` / `FFPROBE_PATH` in `backend/.env` override the
+PATH lookup, so state the binary explicitly.
+
+Fix, either way:
+
+- point `FFMPEG_PATH` / `FFPROBE_PATH` in `backend/.env` at a working build, or
+- `conda remove ffmpeg` and put a working build on PATH.
+
+CI never sees this: the backend job installs the Ubuntu package, runs
+`ffmpeg -version` and `ffprobe -version` as their own steps, and sets `CI=true`, so
+`tests/media_tools_guard.py` fails instead of skipping when a binary cannot run.
+Locally the same guarantee is one variable: `REQUIRE_MEDIA_TOOLS=1`. Without either
+variable the old skip behaviour stays.
+
 ### Fly token errors (401/403)
 
 - The token is missing: set the `production` environment secret `FLY_API_TOKEN`.
@@ -437,6 +466,12 @@ the Machine config.
   about **1,088 passed and 6 skipped** (Supabase integration, Postgres
   migrations, four YAMNet golden tests). Without ffmpeg it is 1,062 passed and
   32 skipped.
+- That skip is now opt-in (RUN 12). With `CI=true` or `REQUIRE_MEDIA_TOOLS=1` a
+  missing or non-working ffmpeg, ffprobe or PyMuPDF fails the run through
+  `tests/media_tools_guard.py`, so a broken install can no longer hide as a skip.
+  The backend job runs `ffmpeg -version` and `ffprobe -version` before pytest, and
+  the worker logs one ERROR per unusable binary at startup
+  (`preprocessor/media_tools.py`).
 - The four YAMNet golden-audio tests are guarded by
   `skipif(not GOLDEN_AUDIO_DIR.is_dir())`; the directory is the gitignored
   `Test/ALL VIDEOS` outside the project tree. It is absent on a clean runner,

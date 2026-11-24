@@ -7,11 +7,9 @@ FFMPEG_PATH the worker uses (backend/.env).
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
 from dotenv import load_dotenv
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -22,12 +20,11 @@ from preprocessor.audio_loudness import (  # noqa: E402
     analyze_loudness,
     measure_loudness,
 )
+from tests.media_tools_guard import require_binary  # noqa: E402
 
 
 def _ffmpeg() -> str:
-    if Path(FFMPEG_BIN).exists() or shutil.which(FFMPEG_BIN):
-        return FFMPEG_BIN
-    pytest.skip("ffmpeg is not available")
+    return require_binary("FFMPEG_PATH", FFMPEG_BIN)
 
 
 def _run_ffmpeg(args: list[str]) -> subprocess.CompletedProcess:
