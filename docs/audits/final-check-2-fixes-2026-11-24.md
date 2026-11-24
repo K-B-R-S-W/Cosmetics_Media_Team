@@ -192,3 +192,54 @@ These cannot be done from the repo.
 | S-02 | Backlog | An expired PDF still looks downloadable in the History row, but the click answers 409 with the honest sentence. A row badge would be nice; it is not a wrong value. |
 | S-03 | No change | Strategic-only findings print "Passed" by design (they are filtered on both surfaces). Changing it is a product decision, not a bug fix. |
 | S-04 | Owner decision | Schema-only dead value with no reader. Removing it needs a migration the owner should own. |
+
+---
+
+## 8. Merge with `main` and the merged-tree gates
+
+`origin/main` advanced to **`c7ff654`** after this branch was cut (PR #97 merged the RUN 14
+audit branch), so the branch was merged with main rather than fast-forwarded.
+
+Merge commit: **`c639d41`**. Three add/add conflicts, all in audit-harness files this run
+rewrote, all resolved to the RUN 15 version:
+
+| File | Why `--ours` |
+|---|---|
+| `e2e/audit/evidence.audit.spec.mjs` | main's copy still asserts the F2-03 defect; keeping it would reintroduce a spec that requires the bug |
+| `e2e/audit/headers.audit.spec.mjs` | main's copy asserts "no CSP collector"; the fix makes that false |
+| `final-check-2-assets/check_daily_budget_resets.py` | main's copy cannot observe the F2-02 fix (no injected ledger) |
+
+**The merge changed no product file.** `git diff --cached HEAD -- cosmetics-video-qc` was
+empty before the merge commit; the rest is the audit evidence main already carried
+(104 screenshots + JSON captures).
+
+Every gate was re-run on the merged tree. Nothing moved:
+
+| Gate | Pre-merge | Merged tree (`c639d41`) |
+|---|---|---|
+| pytest | 1709 passed / 6 skipped | **1709 passed / 6 skipped** (462.66 s) |
+| ruff | clean | **clean** |
+| npm test | 968 | **968** |
+| lint | 0 errors / 115 warnings | **0 errors / 115 warnings** |
+| build | OK, 8 Turbopack warnings | **OK, 8 warnings** (1.3 s) |
+| Playwright | 356 ×2 | **356 (10.5 m) + 356 (9.5 m)** |
+| npm audit --omit=dev | 0 | **0** |
+| RLS/config probe | 26 | **26** |
+| audit probes | all 0 | **all 0**, controls 0 |
+
+### One environment failure, found and explained
+
+The first post-merge run B failed 6 auth specs (`waitForURL` timeouts, all in
+`auth-invite-reset-r9.spec.mjs`). Cause: a **stale Playwright process from an earlier run**
+was holding port 54321 with its fake GoTrue provider, and `ensureFakeSupabaseStrict`
+reuses any provider that answers `fake-gotrue` on that port — including one belonging to a
+different run. Run A had consumed the provider's one-shot invite tokens, so run B's token
+flows failed. Killing the stale PID and re-running both suites produced 356 + 356 with no
+failures, and the auth spec alone passed 17/17 on a clean port.
+
+This is the F-27 failure mode from a source F-27's fix does not cover: the guard
+distinguishes *a foreign process* by endpoint identity only, not by run. It is
+test-infrastructure only (CI is a fresh VM per job) and it is **not introduced by this
+branch** — recorded here, not fixed, to keep this run's scope closed. A future fix would
+tag the provider with a run id and reject a provider whose tag is not ours.
+
