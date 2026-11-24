@@ -1,0 +1,914 @@
+{
+  "read_at": "2026-11-24T10:58:11.593514+00:00",
+  "repo_root": "E:\\1. Projects\\Cosmetics.lk\\Projects\\Media Team",
+  "audited_paths": {
+    "backend": "cosmetics-video-qc/backend",
+    "frontend": "cosmetics-video-qc/frontend"
+  },
+  "apify_client": {
+    "file": "cosmetics-video-qc/backend/competitors/apify_client.py",
+    "line_count": 1536,
+    "key_functions": {
+      "_get_tokens": {
+        "line": 91,
+        "end_line": 143
+      },
+      "_call_actor_with_failover": {
+        "line": 285,
+        "end_line": 391
+      },
+      "_charged_event_cost": {
+        "line": 263,
+        "end_line": 282
+      },
+      "is_apify_quota_error": {
+        "line": 242,
+        "end_line": 252
+      },
+      "_run_with_deadline": {
+        "line": 172,
+        "end_line": 194
+      },
+      "fetch_competitor_posts": {
+        "line": 1093,
+        "end_line": 1229
+      }
+    },
+    "workload_token_names": [
+      {
+        "line": 94,
+        "text": "slot1_name = f\"APIFY_API_TOKEN_{w_key}_1\""
+      },
+      {
+        "line": 95,
+        "text": "slot2_name = f\"APIFY_API_TOKEN_{w_key}_2\""
+      },
+      {
+        "line": 96,
+        "text": "base_name = f\"APIFY_API_TOKEN_{w_key}\""
+      },
+      {
+        "line": 102,
+        "text": "\"APIFY_API_TOKEN_FACEBOOK_PAGES_1\","
+      },
+      {
+        "line": 103,
+        "text": "\"APIFY_API_TOKEN_FACEBOOK_PAGES_2\","
+      },
+      {
+        "line": 104,
+        "text": "\"APIFY_API_TOKEN_FACEBOOK_PAGES\","
+      },
+      {
+        "line": 106,
+        "text": "\"APIFY_API_TOKEN_FACEBOOK_1\","
+      },
+      {
+        "line": 107,
+        "text": "\"APIFY_API_TOKEN_FACEBOOK_2\","
+      },
+      {
+        "line": 111,
+        "text": "\"APIFY_API_TOKEN_RESERVE_1\","
+      },
+      {
+        "line": 112,
+        "text": "\"APIFY_API_TOKEN_RESERVE_2\","
+      },
+      {
+        "line": 113,
+        "text": "\"APIFY_API_TOKEN_INSTAGRAM_1\","
+      },
+      {
+        "line": 114,
+        "text": "\"APIFY_API_TOKEN_INSTAGRAM_2\","
+      },
+      {
+        "line": 115,
+        "text": "\"APIFY_API_TOKEN_INSTAGRAM\","
+      },
+      {
+        "line": 123,
+        "text": "resolved.get(\"APIFY_API_TOKEN_FACEBOOK_PAGES_1\")"
+      },
+      {
+        "line": 124,
+        "text": "or resolved.get(\"APIFY_API_TOKEN_FACEBOOK_PAGES\")"
+      },
+      {
+        "line": 125,
+        "text": "or resolved.get(\"APIFY_API_TOKEN_FACEBOOK_1\")"
+      },
+      {
+        "line": 129,
+        "text": "resolved.get(\"APIFY_API_TOKEN_FACEBOOK_PAGES_2\")"
+      },
+      {
+        "line": 130,
+        "text": "or resolved.get(\"APIFY_API_TOKEN_FACEBOOK_2\")"
+      },
+      {
+        "line": 136,
+        "text": "slot1 = resolved[\"APIFY_API_TOKEN_RESERVE_1\"]"
+      },
+      {
+        "line": 137,
+        "text": "slot2 = resolved[\"APIFY_API_TOKEN_RESERVE_2\"]"
+      },
+      {
+        "line": 139,
+        "text": "slot1 = resolved[\"APIFY_API_TOKEN_INSTAGRAM_1\"]"
+      },
+      {
+        "line": 141,
+        "text": "slot1 = resolved[\"APIFY_API_TOKEN_INSTAGRAM\"]"
+      }
+    ],
+    "env_timeout_constants": [
+      {
+        "line": 150,
+        "text": "APIFY_HTTP_TIMEOUT_SEC = env_int(\"APIFY_HTTP_TIMEOUT_SEC\", 60, minimum=1)"
+      },
+      {
+        "line": 151,
+        "text": "APIFY_MAX_RETRIES = env_int(\"APIFY_MAX_RETRIES\", 3, minimum=0)"
+      },
+      {
+        "line": 152,
+        "text": "APIFY_WAIT_TIMEOUT_SEC = env_int(\"APIFY_WAIT_TIMEOUT_SEC\", 60, minimum=1)"
+      },
+      {
+        "line": 153,
+        "text": "APIFY_RUN_DEADLINE_SEC = env_int(\"APIFY_RUN_DEADLINE_SEC\", 600, minimum=1)"
+      }
+    ],
+    "spend_caps_passed_to_actor": {
+      "max_items": {
+        "used_in_file": false,
+        "occurrences": []
+      },
+      "max_total_charge_usd": {
+        "used_in_file": false,
+        "occurrences": []
+      },
+      "memory_mbytes": {
+        "used_in_file": false,
+        "occurrences": []
+      },
+      "run_timeout": {
+        "used_in_file": false,
+        "occurrences": []
+      }
+    },
+    "workload_enum": [
+      {
+        "line": 34,
+        "text": "\"instagram\":          \"nH2AHrwxeTRJoN5hX\","
+      },
+      {
+        "line": 35,
+        "text": "\"tiktok\":             \"clockworks/tiktok-scraper\","
+      },
+      {
+        "line": 36,
+        "text": "\"youtube\":            \"streamers/youtube-scraper\","
+      },
+      {
+        "line": 37,
+        "text": "\"facebook\":           \"apify/facebook-reels-scraper\","
+      },
+      {
+        "line": 38,
+        "text": "\"facebook_fallback\":  \"apify/facebook-posts-scraper\","
+      },
+      {
+        "line": 39,
+        "text": "\"meta_ads\":           \"apify/facebook-ads-scraper\","
+      },
+      {
+        "line": 40,
+        "text": "\"tiktok_ads\":         \"brilliant_gum/tiktok-ads-library-scraper\","
+      },
+      {
+        "line": 41,
+        "text": "\"facebook_pages\":     \"apify/facebook-pages-scraper\","
+      },
+      {
+        "line": 42,
+        "text": "\"reserve\":            \"apify/instagram-profile-scraper\","
+      },
+      {
+        "line": 43,
+        "text": "\"profile_reserve\":    \"apify/instagram-profile-scraper\","
+      },
+      {
+        "line": 51,
+        "text": "\"instagram\": \"patient_discovery/instagram-reel-analytics-by-url\","
+      },
+      {
+        "line": 52,
+        "text": "\"facebook\": \"chronometrica/facebook-metrics-scraper\","
+      },
+      {
+        "line": 53,
+        "text": "\"tiktok\": \"clockworks/tiktok-scraper\","
+      },
+      {
+        "line": 56,
+        "text": "\"instagram\": \"POST_REFRESH_ACTOR_INSTAGRAM\","
+      },
+      {
+        "line": 57,
+        "text": "\"facebook\": \"POST_REFRESH_ACTOR_FACEBOOK\","
+      },
+      {
+        "line": 58,
+        "text": "\"tiktok\": \"POST_REFRESH_ACTOR_TIKTOK\","
+      },
+      {
+        "line": 531,
+        "text": "\"platform\": \"instagram\","
+      },
+      {
+        "line": 602,
+        "text": "\"platform\": \"tiktok\","
+      },
+      {
+        "line": 660,
+        "text": "\"platform\": \"youtube\","
+      },
+      {
+        "line": 750,
+        "text": "\"platform\": \"facebook\","
+      }
+    ]
+  },
+  "token_resolver": {
+    "resolver_is_dynamic": true,
+    "evidence": [
+      {
+        "line": 94,
+        "text": "slot1_name = f\"APIFY_API_TOKEN_{w_key}_1\""
+      },
+      {
+        "line": 95,
+        "text": "slot2_name = f\"APIFY_API_TOKEN_{w_key}_2\""
+      }
+    ],
+    "hard_coded_workload_branches": [
+      {
+        "line": 98,
+        "text": "if workload == \"facebook\":"
+      },
+      {
+        "line": 109,
+        "text": "if workload in (\"profile_reserve\", \"reserve\"):"
+      },
+      {
+        "line": 1297,
+        "text": "if workload == \"meta_ads\":"
+      },
+      {
+        "line": 1307,
+        "text": "if workload == \"meta_ads\":"
+      }
+    ],
+    "fallback_chain": [
+      {
+        "line": 101,
+        "text": "names.extend(["
+      },
+      {
+        "line": 110,
+        "text": "names.extend(["
+      }
+    ]
+  },
+  "registry": {
+    "schema_hits": {
+      "cosmetics-video-qc/backend/db/supabase_schema.sql": [
+        {
+          "line": 170,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 182,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 195,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 267,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 273,
+          "text": "CREATE TABLE IF NOT EXISTS competitors ("
+        },
+        {
+          "line": 278,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 282,
+          "text": "website_domain TEXT,"
+        },
+        {
+          "line": 283,
+          "text": "alternate_domains JSONB NOT NULL DEFAULT '[]'::jsonb,"
+        },
+        {
+          "line": 294,
+          "text": "is_active BOOLEAN NOT NULL DEFAULT true,"
+        },
+        {
+          "line": 671,
+          "text": "INSERT INTO model_providers (id, provider_name, role, model_id, is_active, priority, cost_per_1m_input, cost_per_1m_output)"
+        },
+        {
+          "line": 768,
+          "text": "is_active BOOLEAN DEFAULT true,"
+        },
+        {
+          "line": 781,
+          "text": "CREATE INDEX IF NOT EXISTS idx_competitor_ads_lookup ON competitor_ads(competitor_name, platform, is_active);"
+        },
+        {
+          "line": 1065,
+          "text": "is_active BOOLEAN,"
+        }
+      ]
+    },
+    "domain_normalisation": {
+      "file": "cosmetics-video-qc/backend/competitors/domains.py",
+      "max_alternate_domains": [
+        {
+          "line": 16,
+          "text": "MAX_ALTERNATE_DOMAINS = 3"
+        }
+      ],
+      "rejected_hosts": [
+        {
+          "line": 20,
+          "text": "\"instagram.com\","
+        },
+        {
+          "line": 21,
+          "text": "\"tiktok.com\","
+        },
+        {
+          "line": 22,
+          "text": "\"facebook.com\","
+        },
+        {
+          "line": 23,
+          "text": "\"fb.com\","
+        },
+        {
+          "line": 24,
+          "text": "\"fb.watch\","
+        },
+        {
+          "line": 25,
+          "text": "\"linktr.ee\","
+        },
+        {
+          "line": 26,
+          "text": "\"linktree.com\","
+        },
+        {
+          "line": 27,
+          "text": "\"wa.me\","
+        },
+        {
+          "line": 28,
+          "text": "\"whatsapp.com\","
+        },
+        {
+          "line": 29,
+          "text": "\"youtube.com\","
+        },
+        {
+          "line": 30,
+          "text": "\"youtu.be\","
+        },
+        {
+          "line": 31,
+          "text": "\"twitter.com\","
+        },
+        {
+          "line": 32,
+          "text": "\"x.com\","
+        },
+        {
+          "line": 33,
+          "text": "\"t.me\","
+        },
+        {
+          "line": 34,
+          "text": "\"bit.ly\","
+        },
+        {
+          "line": 35,
+          "text": "\"google.com\","
+        },
+        {
+          "line": 36,
+          "text": "\"tiktokcdn.com\","
+        }
+      ],
+      "normalize_domain": [
+        {
+          "line": 44,
+          "text": "def normalize_domain(raw: Any) -> str | None:"
+        },
+        {
+          "line": 77,
+          "text": "def normalize_domains(values: Any) -> list[str]:"
+        }
+      ],
+      "competitor_domains": [
+        {
+          "line": 97,
+          "text": "def competitor_domains(record: dict | None) -> list[str]:"
+        }
+      ]
+    },
+    "migration_019": {
+      "file": "cosmetics-video-qc/backend/db/migration_019_competitor_website_domain.sql",
+      "lines": [
+        {
+          "line": 14,
+          "text": "ALTER TABLE competitors ADD COLUMN IF NOT EXISTS website_domain TEXT;"
+        },
+        {
+          "line": 15,
+          "text": "ALTER TABLE competitors ADD COLUMN IF NOT EXISTS alternate_domains JSONB NOT NULL DEFAULT '[]'::jsonb;"
+        },
+        {
+          "line": 17,
+          "text": "ALTER TABLE competitor_ads DROP CONSTRAINT IF EXISTS competitor_ads_source_check;"
+        },
+        {
+          "line": 18,
+          "text": "ALTER TABLE competitor_ads ADD CONSTRAINT competitor_ads_source_check"
+        }
+      ]
+    }
+  },
+  "scan_identity": {
+    "run_scope": {
+      "file": "cosmetics-video-qc/backend/competitors/run_scope.py",
+      "key_shape": [
+        {
+          "line": 69,
+          "text": "parts = ["
+        },
+        {
+          "line": 77,
+          "text": "return \":\".join(parts)"
+        }
+      ],
+      "canonical_target": [
+        {
+          "line": 47,
+          "text": "def canonical_target(target: Any) -> str:"
+        }
+      ],
+      "run_type_aliases": [
+        {
+          "line": 30,
+          "text": "RUN_TYPE_ALIASES: dict[str, str] = {"
+        },
+        {
+          "line": 39,
+          "text": "return RUN_TYPE_ALIASES.get(value, value)"
+        }
+      ]
+    },
+    "migration_028": {
+      "file": "cosmetics-video-qc/backend/db/migration_028_scraper_run_scope_key.sql",
+      "partial_unique_index": [
+        {
+          "line": 40,
+          "text": "WHERE status IN ('queued', 'running')"
+        },
+        {
+          "line": 63,
+          "text": "WHERE status IN ('queued', 'running')"
+        },
+        {
+          "line": 68,
+          "text": "CREATE UNIQUE INDEX IF NOT EXISTS uq_scraper_runs_active_scope"
+        },
+        {
+          "line": 70,
+          "text": "WHERE status IN ('queued', 'running');"
+        }
+      ]
+    },
+    "schedule_tick": {
+      "file": "cosmetics-video-qc/backend/competitors/schedule_tick.py",
+      "settings_key": [
+        {
+          "line": 22,
+          "text": "SETTINGS_KEY = \"competitor_schedule\""
+        }
+      ],
+      "run_types": [
+        {
+          "line": 25,
+          "text": "ORGANIC_RUN_TYPE = \"competitor_posts\""
+        },
+        {
+          "line": 26,
+          "text": "ADS_RUN_TYPE = \"competitor_ads\""
+        },
+        {
+          "line": 27,
+          "text": "PROFILES_RUN_TYPE = \"competitor_profiles\""
+        }
+      ],
+      "scope_key_call": [
+        {
+          "line": 222,
+          "text": "scope_key(run_type, row.get(\"platform\") or \"all\", \"all\")"
+        },
+        {
+          "line": 234,
+          "text": "key = scope_key(decision[\"run_type\"], \"all\", \"all\", decision.get(\"days\"))"
+        }
+      ]
+    },
+    "worker_idle_exit": {
+      "file": "cosmetics-video-qc/backend/worker/idle_exit.py",
+      "observe": [
+        {
+          "line": 14,
+          "text": "idle_exit_sec: float"
+        },
+        {
+          "line": 19,
+          "text": "return self.idle_exit_sec > 0"
+        },
+        {
+          "line": 24,
+          "text": "def observe(self, now: float, *, queue_empty: bool, active_job: bool = False) -> bool:"
+        },
+        {
+          "line": 39,
+          "text": "return (now - self.idle_since) >= self.idle_exit_sec"
+        }
+      ]
+    },
+    "frontend_wake": {
+      "file": "cosmetics-video-qc/frontend/src/lib/wakeWorker.js",
+      "fly_start": [
+        {
+          "line": 141,
+          "text": "const machine = String(env.FLY_WORKER_MACHINE_ID || \"\").trim();"
+        },
+        {
+          "line": 145,
+          "text": "if (!machine) missing.push(\"FLY_WORKER_MACHINE_ID\");"
+        },
+        {
+          "line": 169,
+          "text": "const url = `${FLY_API_BASE}/v1/apps/${encodeURIComponent(app)}/machines/${encodeURIComponent(machine)}/start`;"
+        }
+      ]
+    }
+  },
+  "existing_cost_caps": [
+    {
+      "cap": "profile capture cap",
+      "file": "cosmetics-video-qc/backend/config/competitor_check.py",
+      "line": 39,
+      "text": "DEFAULT_PROFILE_COST_CAP_USD = env_float(\"COMPETITOR_PROFILE_COST_CAP_USD\", 0.25, minimum=0.0)"
+    },
+    {
+      "cap": "post refresh cap",
+      "file": "cosmetics-video-qc/backend/competitors/refresh_actors.py",
+      "line": 8,
+      "text": "POST_REFRESH_MAX_USD     hard spend cap in USD (default 0.25)"
+    },
+    {
+      "cap": "post refresh cap",
+      "file": "cosmetics-video-qc/backend/competitors/refresh_posts.py",
+      "line": 16,
+      "text": "POST_REFRESH_MAX_USD     hard spend cap in USD (default 0.25)"
+    },
+    {
+      "cap": "post refresh cap",
+      "file": "cosmetics-video-qc/backend/competitors/refresh_posts.py",
+      "line": 67,
+      "text": "\"max_usd\": _env_float(\"POST_REFRESH_MAX_USD\", DEFAULT_MAX_USD),"
+    },
+    {
+      "cap": "tiktok ads sweep cap",
+      "file": "cosmetics-video-qc/backend/competitors/tiktok_ads.py",
+      "line": 103,
+      "text": "#: TIKTOK_ADS_SWEEP_BUDGET_USD (default 1.00): the ceiling for one sweep, in USD."
+    },
+    {
+      "cap": "tiktok ads sweep cap",
+      "file": "cosmetics-video-qc/backend/competitors/tiktok_ads.py",
+      "line": 104,
+      "text": "SWEEP_BUDGET_USD = _env_float(\"TIKTOK_ADS_SWEEP_BUDGET_USD\", 1.00)"
+    },
+    {
+      "cap": "google ads sweep cap",
+      "file": "cosmetics-video-qc/backend/competitors/google_ads.py",
+      "line": 41,
+      "text": "return max(0.0, float(os.getenv(\"GOOGLE_ADS_BUDGET_USD\", str(DEFAULT_BUDGET))))"
+    },
+    {
+      "cap": "google ads sweep cap",
+      "file": "cosmetics-video-qc/backend/competitors/google_ads.py",
+      "line": 531,
+      "text": "parser.add_argument(\"--budget\", type=float, default=None, help=\"override GOOGLE_ADS_BUDGET_USD for this run\")"
+    },
+    {
+      "cap": "google ads sweep cap",
+      "file": "cosmetics-video-qc/backend/competitors/google_ads.py",
+      "line": 550,
+      "text": "os.environ[\"GOOGLE_ADS_BUDGET_USD\"] = str(args.budget)"
+    },
+    {
+      "cap": "daily analysis budget",
+      "file": "cosmetics-video-qc/backend/worker/cost_router.py",
+      "line": 101,
+      "text": "DEFAULT_DAILY_BUDGET_USD = 5.0"
+    },
+    {
+      "cap": "daily analysis budget",
+      "file": "cosmetics-video-qc/backend/worker/cost_router.py",
+      "line": 134,
+      "text": "def __init__(self, daily_budget_usd: float = DEFAULT_DAILY_BUDGET_USD, persist: bool = True):"
+    },
+    {
+      "cap": "daily analysis budget",
+      "file": "cosmetics-video-qc/backend/worker/cost_router.py",
+      "line": 152,
+      "text": "raw = os.getenv(\"DAILY_BUDGET_USD\")"
+    },
+    {
+      "cap": "ocr per-run cap",
+      "file": "cosmetics-video-qc/backend/preprocessor/ocr_facts.py",
+      "line": 89,
+      "text": "OCR_MAX_COST_USD_DEFAULT = 0.50"
+    },
+    {
+      "cap": "ocr per-run cap",
+      "file": "cosmetics-video-qc/backend/preprocessor/ocr_facts.py",
+      "line": 94,
+      "text": "raw = (os.getenv(\"OCR_MAX_COST_USD\") or \"\").strip()"
+    },
+    {
+      "cap": "ocr per-run cap",
+      "file": "cosmetics-video-qc/backend/preprocessor/ocr_facts.py",
+      "line": 96,
+      "text": "return OCR_MAX_COST_USD_DEFAULT"
+    },
+    {
+      "cap": "ai finders cap",
+      "file": "cosmetics-video-qc/backend/agents/ai_suggestions.py",
+      "line": 18,
+      "text": "AI_FINDERS_MAX_COST_ENV = \"AI_FINDERS_MAX_COST_USD\""
+    },
+    {
+      "cap": "ai finders cap",
+      "file": "cosmetics-video-qc/backend/agents/ai_suggestions.py",
+      "line": 19,
+      "text": "DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30"
+    },
+    {
+      "cap": "ai finders cap",
+      "file": "cosmetics-video-qc/backend/agents/ai_suggestions.py",
+      "line": 32,
+      "text": "return DEFAULT_AI_FINDERS_MAX_COST_USD"
+    }
+  ],
+  "frontend": {
+    "nav_links": {
+      "file": "cosmetics-video-qc/frontend/src/app/components/NavLinks.jsx",
+      "link_array": [
+        {
+          "line": 22,
+          "text": "{ href: \"/\", label: \"Dashboard\", icon: LayoutDashboard },"
+        },
+        {
+          "line": 23,
+          "text": "{ href: \"/analyzer\", label: \"Analyzer\", icon: Sparkles },"
+        },
+        {
+          "line": 24,
+          "text": "{ href: \"/competitors\", label: \"Competitor Intel\", icon: TrendingUp },"
+        },
+        {
+          "line": 25,
+          "text": "{ href: \"/settings\", label: \"Settings\", icon: Settings },"
+        }
+      ]
+    },
+    "routes": [
+      "analyzer",
+      "api",
+      "auth",
+      "competitors",
+      "components",
+      "forgot-password",
+      "login",
+      "settings"
+    ],
+    "playwright": {
+      "package_json_scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint src",
+        "test": "node --test tests/*.test.mjs",
+        "check": "npm run lint && npm run test && npm run build",
+        "test:integration": "node tests/nextStart.integration.mjs",
+        "e2e": "node scripts/e2e.mjs"
+      },
+      "e2e_dir": "cosmetics-video-qc/frontend/e2e",
+      "e2e_spec_count": 80
+    }
+  },
+  "migrations": {
+    "highest_migration_number": 31,
+    "migration_count": 30,
+    "missing_numbers": [
+      13
+    ],
+    "next_number_for_phase1": 32,
+    "reviewed_allowlist": {
+      "file": "cosmetics-video-qc/backend/db/reviewed_migrations.py",
+      "entry_count": 14
+    },
+    "runner_guards": {
+      "file": "cosmetics-video-qc/backend/db/migrate.py",
+      "destructive_patterns": [
+        {
+          "line": 37,
+          "text": "(re.compile(r\"\\bDROP\\s+(?:TABLE|INDEX|VIEW|FUNCTION|POLICY|TRIGGER|EXTENSION|SCHEMA)\\b\", re.I), \"DROP\"),"
+        },
+        {
+          "line": 38,
+          "text": "(re.compile(r\"\\bTRUNCATE\\b\", re.I), \"TRUNCATE\"),"
+        },
+        {
+          "line": 39,
+          "text": "(re.compile(r\"\\bALTER\\s+COLUMN\\b[\\s\\S]{0,120}?\\bTYPE\\b\", re.I), \"ALTER COLUMN TYPE\"),"
+        },
+        {
+          "line": 40,
+          "text": "(re.compile(r\"\\bALTER\\s+TABLE\\b[\\s\\S]{0,160}?\\bADD\\s+CONSTRAINT\\b\", re.I), \"ADD CONSTRAINT\"),"
+        },
+        {
+          "line": 41,
+          "text": "(re.compile(r\"\\bDELETE\\s+FROM\\b(?![\\s\\S]{0,120}?\\bWHERE\\b)\", re.I), \"DELETE without WHERE\"),"
+        },
+        {
+          "line": 42,
+          "text": "(re.compile(r\"\\bUPDATE\\b[\\s\\S]{0,160}?\\bSET\\b(?![\\s\\S]{0,160}?\\bWHERE\\b)\", re.I), \"UPDATE without WHERE\"),"
+        }
+      ],
+      "non_idempotent": [
+        {
+          "line": 93,
+          "text": "def non_idempotent_reasons(sql: str) -> list[str]:"
+        },
+        {
+          "line": 97,
+          "text": "reasons.append(\"CREATE TABLE without IF NOT EXISTS\")"
+        },
+        {
+          "line": 99,
+          "text": "reasons.append(\"ADD COLUMN without IF NOT EXISTS\")"
+        },
+        {
+          "line": 225,
+          "text": "if non_idempotent_reasons(migration.sql):"
+        },
+        {
+          "line": 272,
+          "text": "idempotent = non_idempotent_reasons(migration.sql)"
+        }
+      ]
+    }
+  },
+  "env_examples": {
+    "backend_env_example": {
+      "file": "cosmetics-video-qc/backend/.env.example",
+      "variable_count": 136,
+      "has_product_intel_token": false,
+      "apify_token_names": [
+        "APIFY_API_TOKEN_FACEBOOK",
+        "APIFY_API_TOKEN_FACEBOOK_1",
+        "APIFY_API_TOKEN_FACEBOOK_2",
+        "APIFY_API_TOKEN_FACEBOOK_PAGES",
+        "APIFY_API_TOKEN_FACEBOOK_PAGES_1",
+        "APIFY_API_TOKEN_FACEBOOK_PAGES_2",
+        "APIFY_API_TOKEN_GOOGLE_ADS",
+        "APIFY_API_TOKEN_GOOGLE_ADS_1",
+        "APIFY_API_TOKEN_GOOGLE_ADS_2",
+        "APIFY_API_TOKEN_INSTAGRAM",
+        "APIFY_API_TOKEN_INSTAGRAM_1",
+        "APIFY_API_TOKEN_INSTAGRAM_2",
+        "APIFY_API_TOKEN_META_ADS",
+        "APIFY_API_TOKEN_META_ADS_1",
+        "APIFY_API_TOKEN_META_ADS_2",
+        "APIFY_API_TOKEN_RESERVE",
+        "APIFY_API_TOKEN_RESERVE_1",
+        "APIFY_API_TOKEN_RESERVE_2",
+        "APIFY_API_TOKEN_TIKTOK",
+        "APIFY_API_TOKEN_TIKTOK_1",
+        "APIFY_API_TOKEN_TIKTOK_2",
+        "APIFY_API_TOKEN_TIKTOK_ADS",
+        "APIFY_API_TOKEN_TIKTOK_ADS_1",
+        "APIFY_API_TOKEN_TIKTOK_ADS_2",
+        "APIFY_API_TOKEN_YOUTUBE",
+        "APIFY_API_TOKEN_YOUTUBE_1",
+        "APIFY_API_TOKEN_YOUTUBE_2",
+        "APIFY_HTTP_TIMEOUT_SEC",
+        "APIFY_MAX_RETRIES",
+        "APIFY_RUN_DEADLINE_SEC",
+        "APIFY_WAIT_TIMEOUT_SEC"
+      ]
+    },
+    "frontend_env_example": {
+      "file": "cosmetics-video-qc/frontend/.env.example",
+      "variable_count": 52,
+      "has_product_intel_token": false
+    },
+    "tests_that_will_need_the_new_names": {
+      "test_env_example_complete": {
+        "file": "cosmetics-video-qc/backend/tests/test_env_example_complete.py",
+        "dynamic_name_tuples": [
+          {
+            "line": 58,
+            "text": "for workload in ("
+          },
+          {
+            "line": 85,
+            "text": "for workload in (\"INSTAGRAM\", \"TIKTOK\", \"YOUTUBE\", \"FACEBOOK_PAGES\", \"META_ADS\", \"TIKTOK_ADS\", \"RESERVE\")"
+          }
+        ],
+        "backend_dynamic_names_decl": [
+          {
+            "line": 44,
+            "text": "BACKEND_DYNAMIC_NAMES = {"
+          },
+          {
+            "line": 149,
+            "text": "gaps = missing(backend_env_names(), documented, BACKEND_DYNAMIC_NAMES)"
+          }
+        ],
+        "frontend_dynamic_names_decl": [
+          {
+            "line": 73,
+            "text": "FRONTEND_DYNAMIC_NAMES = {"
+          },
+          {
+            "line": 155,
+            "text": "gaps = missing(frontend_env_names(), documented, FRONTEND_DYNAMIC_NAMES)"
+          }
+        ]
+      },
+      "test_blank_numeric_env": {
+        "file": "cosmetics-video-qc/backend/tests/test_blank_numeric_env.py",
+        "import_time_reads": [
+          {
+            "line": 25,
+            "text": "IMPORT_TIME_READS = ["
+          },
+          {
+            "line": 28,
+            "text": "(\"APIFY_HTTP_TIMEOUT_SEC\", \"competitors.apify_client\", 60),"
+          },
+          {
+            "line": 29,
+            "text": "(\"APIFY_MAX_RETRIES\", \"competitors.apify_client\", 3),"
+          },
+          {
+            "line": 47,
+            "text": "for name, _module, _default in IMPORT_TIME_READS:"
+          },
+          {
+            "line": 62,
+            "text": "@pytest.mark.parametrize(\"variable,module,default\", IMPORT_TIME_READS)"
+          },
+          {
+            "line": 71,
+            "text": "@pytest.mark.parametrize(\"variable,module,default\", IMPORT_TIME_READS)"
+          }
+        ]
+      }
+    },
+    "test_source_mentions_product_intel": false
+  }
+}

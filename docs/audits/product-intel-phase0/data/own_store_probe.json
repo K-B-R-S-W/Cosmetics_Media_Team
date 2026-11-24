@@ -1,0 +1,43 @@
+{
+  "read_at": "2026-11-24T10:57:21.491114+00:00",
+  "domain": "cosmetics.lk",
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 own-store readability check; ops@cosmetics.lk)",
+  "checks": [
+    {
+      "what": "/products.json",
+      "url": "https://cosmetics.lk/products.json?limit=10",
+      "status": 403,
+      "bytes": 0,
+      "error": "HTTP 403"
+    }
+  ],
+  "robots": {
+    "status": 200,
+    "permits": {
+      "/products.json": true,
+      "/products/": true,
+      "/collections/all": true
+    },
+    "note": "robots permits /products.json, so the 403 is the storefront refusing it"
+  },
+  "product_url_found": "https://cosmetics.lk/",
+  "product_page": {
+    "url": "https://cosmetics.lk/",
+    "status": 200,
+    "bytes": 1443041,
+    "error": null,
+    "jsonld_product_count": 1,
+    "jsonld_products": [
+      {
+        "name": "Beauty Consultation",
+        "sku": "SHC001",
+        "gtin13": null,
+        "gtin": null,
+        "brand": "Cosmetics.lk",
+        "price": null,
+        "currency": "LKR",
+        "availability": "http://schema.org/InStock"
+      }
+    ]
+  }
+}

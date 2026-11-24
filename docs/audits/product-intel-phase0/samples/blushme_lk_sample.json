@@ -1,0 +1,2583 @@
+{
+  "domain": "blushme.lk",
+  "product_count": 623,
+  "field_matrix": {
+    "products": 623,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 97.3,
+      "tags": 94.1,
+      "body_html": 98.7,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 1096,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 2.1,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 6.6,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 9159786627316,
+      "title": "Forgotten Skincare The Original Underarm Brightening Deodorant Cream 50ml",
+      "handle": "forgotten-skincare-the-original-underarm-brightening-deodorant-cream",
+      "body_html": "<p>Our one-of-a-kind underarm brightening deodorant cream targets all your dark armpit  problems at once. Created with sensitive underarms in mind, The Original Underarm Brightening Deodorant Cream is the perfect solution for hyperpigmentation, razor burn, ingrown hairs, and body odor. Free of hydroquinone. Dermatologist tested, allergy tested, gentle and non irritating.</p>",
+      "published_at": "2026-11-13T12:05:59+05:30",
+      "created_at": "2025-10-09T12:46:08+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Forgotten Skincare",
+      "product_type": "Deodrant",
+      "tags": [
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 47006065066228,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "14000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9159786627316,
+          "created_at": "2025-10-09T12:46:09+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48905334817012,
+          "created_at": "2025-10-09T12:51:59+05:30",
+          "position": 1,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/50ml.png?v=1759994528",
+          "width": 823,
+          "height": 823
+        },
+        {
+          "id": 48905129296116,
+          "created_at": "2025-10-09T12:43:28+05:30",
+          "position": 2,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71DlG27U2JL._SL1500.jpg?v=1759994528",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 48905130344692,
+          "created_at": "2025-10-09T12:43:31+05:30",
+          "position": 3,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71CpT9rxG6L._SL1500.jpg?v=1759994528",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 48905132474612,
+          "created_at": "2025-10-09T12:43:36+05:30",
+          "position": 4,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/81txnmPnCyL._SL1500.jpg?v=1759994528",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 48905135325428,
+          "created_at": "2025-10-09T12:43:40+05:30",
+          "position": 5,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/81qTtdeOlbL._SL1500.jpg?v=1759994528",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 48905132441844,
+          "created_at": "2025-10-09T12:43:34+05:30",
+          "position": 6,
+          "updated_at": "2025-10-09T12:52:08+05:30",
+          "product_id": 9159786627316,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71jZFd4G-4L._SL1500.jpg?v=1759994528",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9099230085364,
+      "title": "EQQUALBERRY Purple Rice Pore Purifying Pack Cleanser 130g",
+      "handle": "eqqualberry-purple-rice-pore-purifying-pack-cleanser-130g",
+      "body_html": "<p dir=\"ltr\"><span>A multitasking cleanser-mask hybrid, EQQUALBERRY’s Purple Rice Pore Purifying Pack Cleanser is a game-changer for congested skin. It starts as a creamy clay mask, drawing out impurities and soaking up excess oil with a powerful blend of 6 types of clay. After a short pause, just add water – the mask transforms into a rich micro-bubble foam that dives deep into your pores for a second wave of cleansing power. By unclogging pores, the pack-to-foam formula preps the skin for the rest of your routine.<br><br>this multifunctional product can be used as a cleanser or a wash-off mask pack on days when skin needs a little more attention. <br></span><b></b><span></span></p>",
+      "published_at": "2026-11-11T21:07:53+05:30",
+      "created_at": "2025-07-30T17:00:22+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "EQQUALBERRY",
+      "product_type": "Cleanser",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 46726483607796,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9099230085364,
+          "created_at": "2025-07-30T17:00:23+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48164785520884,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 1,
+          "updated_at": "2025-07-30T17:05:29+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1_c1fea2b3-eab0-4e86-b601-9d8aac42baa0.png?v=1753875329",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785553652,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 2,
+          "updated_at": "2026-07-11T21:55:33+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/EQQUALBERRY_Purple_Rice_Pore_Purifying_Pack_Cleanser_130g_2.png?v=1783787133",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785357044,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 3,
+          "updated_at": "2026-07-11T21:55:23+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/EQQUALBERRY_Purple_Rice_Pore_Purifying_Pack_Cleanser_130g.png?v=1783787123",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785389812,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 4,
+          "updated_at": "2025-07-30T17:05:29+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/4_8cf57308-0b62-4e71-989c-a39318d7eaf2.png?v=1753875329",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785422580,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 5,
+          "updated_at": "2025-07-30T17:05:29+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/5_e8550003-b88f-4900-b608-aaa1d632719a.png?v=1753875329",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785455348,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 6,
+          "updated_at": "2025-07-30T17:05:29+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/6_ce50ea0a-b30e-49a3-8192-9daadd60a484.png?v=1753875329",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164785488116,
+          "created_at": "2025-07-30T17:05:14+05:30",
+          "position": 7,
+          "updated_at": "2025-07-30T17:05:29+05:30",
+          "product_id": 9099230085364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/7_fec7514f-07a2-4029-85a2-944324616652.png?v=1753875329",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15495197491444,
+      "title": "Aestura Ato Barrier 365 Lotion",
+      "handle": "aestura-ato-barrier-365-lotion",
+      "body_html": "<p>Give dry winter skin some major TLC with this moisturizing lotion packed with ceramide and Cholesterol and Fatty Acid Complex to fortify the skin barrier while locking in moisture. Absorbing swiftly into skin, the formula leaves a hydrated yet non-greasy finish. Dermatologically tested product is suitable for sensitive skin.<br></p>",
+      "published_at": "2026-11-07T18:14:10+05:30",
+      "created_at": "2026-11-07T18:14:09+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "AESTURA",
+      "product_type": "Body Lotion",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 68072918581492,
+          "title": "30ml MINI SIZE",
+          "option1": "30ml MINI SIZE",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": {
+            "id": 56296219836660,
+            "product_id": 15495197491444,
+            "position": 7,
+            "created_at": "2026-11-07T18:19:16+05:30",
+            "updated_at": "2026-11-07T18:19:17+05:30",
+            "alt": null,
+            "width": 1080,
+            "height": 1080,
+            "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign20260825T1454541787637300028970063272fc6_1.png?v=1794055757",
+            "variant_ids": [
+              68072918581492
+            ]
+          },
+          "available": true,
+          "price": "4950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15495197491444,
+          "created_at": "2026-11-07T18:14:09+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        },
+        {
+          "id": 68072922054900,
+          "title": "150ml",
+          "option1": "150ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "12250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 15495197491444,
+          "created_at": "2026-11-07T18:19:51+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56296065433844,
+          "created_at": "2026-11-07T18:11:32+05:30",
+          "position": 1,
+          "updated_at": "2026-11-07T18:11:33+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61Qzx5nWG4L._SL1500.avif?v=1794055293",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56296081195252,
+          "created_at": "2026-11-07T18:11:38+05:30",
+          "position": 2,
+          "updated_at": "2026-11-07T18:11:40+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71qMZYqbVcL._SL1500.avif?v=1794055300",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56296081228020,
+          "created_at": "2026-11-07T18:11:38+05:30",
+          "position": 3,
+          "updated_at": "2026-11-07T18:11:40+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71f3rnrIVuL._SL1500.avif?v=1794055300",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56296081260788,
+          "created_at": "2026-11-07T18:11:38+05:30",
+          "position": 4,
+          "updated_at": "2026-11-07T18:11:40+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71Lt6tGswbL._SL1500.avif?v=1794055300",
+          "width": 1499,
+          "height": 1500
+        },
+        {
+          "id": 56296081293556,
+          "created_at": "2026-11-07T18:11:38+05:30",
+          "position": 5,
+          "updated_at": "2026-11-07T18:11:40+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71kiKaZ4RIL._SL1500.avif?v=1794055300",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56296081326324,
+          "created_at": "2026-11-07T18:11:38+05:30",
+          "position": 6,
+          "updated_at": "2026-11-07T18:11:40+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71Qr8XPTxzL._SL1500.avif?v=1794055300",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56296219836660,
+          "created_at": "2026-11-07T18:19:16+05:30",
+          "position": 7,
+          "updated_at": "2026-11-07T18:19:17+05:30",
+          "product_id": 15495197491444,
+          "variant_ids": [
+            68072918581492
+          ],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign20260825T1454541787637300028970063272fc6_1.png?v=1794055757",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "30ml MINI SIZE",
+            "150ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15476092305652,
+      "title": "Anua Triple Acid Spot Care Microdart Patch 12 Patches",
+      "handle": "anua-triple-acid-spot-care-microdart-patch-12-patches",
+      "body_html": "<div class=\"productDetailPage-module-scss-module__dKBM_W__productInfoBox\">\n<section>\n<div>These next-level hydrocolloid pimple patches come with 200+ microdarts delivering a triple acid complex of AHA, BHA and PHA for amped-up acne-fighting powers. They soothe troubled skin with zinc and madecassoside. The ultra-slim 0.3mm patches blend seamlessly onto skin and adheres well for long-lasting wear. Apply onto the target area for ten seconds. Remove after four hours or when it turns white.</div>\n</section>\n</div>\n<div class=\"accordion-module-scss-module__ydHXiG__container productDetailPage-module-scss-module__dKBM_W__productInfoBox productDetailPage-module-scss-module__dKBM_W__accordionContainer\"><br></div>",
+      "published_at": "2026-10-31T18:06:32+05:30",
+      "created_at": "2026-10-31T18:04:54+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Anua",
+      "product_type": "pimple patch",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 68007994065140,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "5250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15476092305652,
+          "created_at": "2026-10-31T18:04:54+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56090292879604,
+          "created_at": "2026-10-31T18:03:54+05:30",
+          "position": 1,
+          "updated_at": "2026-10-31T18:03:55+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/ROUTINEFORAPEACHYGLOW_1.png?v=1793450035",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 56090303955188,
+          "created_at": "2026-10-31T18:05:28+05:30",
+          "position": 2,
+          "updated_at": "2026-10-31T18:05:29+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173243_1.png?v=1793450129",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 56090339705076,
+          "created_at": "2026-10-31T18:05:35+05:30",
+          "position": 3,
+          "updated_at": "2026-10-31T18:05:37+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173244.png?v=1793450137",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 56090339737844,
+          "created_at": "2026-10-31T18:05:35+05:30",
+          "position": 4,
+          "updated_at": "2026-10-31T18:05:37+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173242.png?v=1793450137",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 56090341834996,
+          "created_at": "2026-10-31T18:05:57+05:30",
+          "position": 5,
+          "updated_at": "2026-10-31T18:05:59+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173240.png?v=1793450159",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 56090379813108,
+          "created_at": "2026-10-31T18:06:06+05:30",
+          "position": 6,
+          "updated_at": "2026-10-31T18:06:08+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173245.png?v=1793450168",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 56090379878644,
+          "created_at": "2026-10-31T18:06:10+05:30",
+          "position": 7,
+          "updated_at": "2026-10-31T18:06:11+05:30",
+          "product_id": 15476092305652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-us-spot-patches-12-ea-triple-acid-spot-care-microdart-patch-1161173241.png?v=1793450171",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15476084146420,
+      "title": "Anua Hyaluronic Acid Catechin Pore Smoothing Cooling Gel Cream 80ml",
+      "handle": "anua-hyaluronic-acid-catechin-pore-smoothing-cooling-gel-cream-80ml",
+      "body_html": "<p>The Anua Hyaluronic Acid Catechin Pore Smoothing Cooling Gel Cream 80ml is a refreshing moisturiser designed to hydrate the skin while helping to maintain a balanced oil-to-water ratio. Formulated with Hyaluronic Acid and Catechin, it helps to replenish moisture, soothe the skin and improve the appearance of pores and uneven texture, leaving the complexion looking smooth, fresh and balanced. The lightweight sherbet-like gel texture provides an instant cooling sensation and absorbs comfortably without heaviness or greasiness, leaving the skin feeling soft and hydrated with a fresh, matte finish.</p>\n<p>Suitable for all skin types, especially combination, oily and dehydrated skin.</p>",
+      "published_at": "2026-10-31T17:53:48+05:30",
+      "created_at": "2026-10-31T17:53:46+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Anua",
+      "product_type": "Face Cream",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 68007852769524,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15476084146420,
+          "created_at": "2026-10-31T17:53:46+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56090152730868,
+          "created_at": "2026-10-31T17:56:17+05:30",
+          "position": 1,
+          "updated_at": "2026-10-31T17:56:18+05:30",
+          "product_id": 15476084146420,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/ROUTINEFORAPEACHYGLOW.png?v=1793449578",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 56090062618868,
+          "created_at": "2026-10-31T17:53:39+05:30",
+          "position": 2,
+          "updated_at": "2026-10-31T17:53:40+05:30",
+          "product_id": 15476084146420,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/images_1.webp?v=1793449420",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 56090062651636,
+          "created_at": "2026-10-31T17:53:39+05:30",
+          "position": 3,
+          "updated_at": "2026-10-31T17:53:40+05:30",
+          "product_id": 15476084146420,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/images_2.webp?v=1793449420",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 56090062684404,
+          "created_at": "2026-10-31T17:53:39+05:30",
+          "position": 4,
+          "updated_at": "2026-10-31T17:53:40+05:30",
+          "product_id": 15476084146420,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/images_3.webp?v=1793449420",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15470746730740,
+      "title": "Dr. Althea Retinol Flat Iron Eye Roller 25ml",
+      "handle": "dr-althea-retinol-flat-iron-eye-roller-25ml-1",
+      "body_html": "<p><span>Packed with retinol, bakuchiol and peptides, this eye serum smooths wrinkles around the delicate eye area. The formula also contains centella extract and hyaluronic acid for soothing and hydrating care.<br><br></span><b>Why we love it:</b><span> The roll-on applicator depuffs tired eyes and provides optimal lifting and firming effects.</span></p>",
+      "published_at": "2026-10-29T19:14:09+05:30",
+      "created_at": "2026-10-29T19:14:07+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Dr.Althea",
+      "product_type": "Eye Cream",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 67986902778100,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15470746730740,
+          "created_at": "2026-10-29T19:14:08+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56036471013620,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 1,
+          "updated_at": "2026-10-29T19:11:49+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51zXiUIjkyL._SL1200.jpg?v=1793281309",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471210228,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 2,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61qLJNVE1YL._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471275764,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 3,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61kC3-FMc9L._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471144692,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 4,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71TkC-dxBEL._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471177460,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 5,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61blWWMYf4L._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471242996,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 6,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61UekPvgYLL._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471111924,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 7,
+          "updated_at": "2026-10-29T19:11:49+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61Jg49_SyeL._SL1200.jpg?v=1793281309",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471079156,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 8,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61IlsoA2rkL._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 56036471046388,
+          "created_at": "2026-10-29T19:11:48+05:30",
+          "position": 9,
+          "updated_at": "2026-10-29T19:11:50+05:30",
+          "product_id": 15470746730740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/618sWK1ZELL._SL1200.jpg?v=1793281310",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9533819715828,
+      "title": "beplain Mung Bean pH-Blanced Cleansing Foam 80ml N2",
+      "handle": "beplain-mung-bean-ph-blanced-cleansing-foam-80ml-n2",
+      "body_html": "<p>A 5-time award-winner in Korea*, BEPLAIN’s Mung Bean pH-Balanced Cleansing Foam has earned recognition for its ability to balance powerful cleansing efficacy with gentle, skin-loving care.</p>",
+      "published_at": "2026-10-29T10:38:09+05:30",
+      "created_at": "2026-07-01T20:54:12+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "beplain",
+      "product_type": "Cleanser",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 48797147136244,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5650.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9533819715828,
+          "created_at": "2026-07-01T20:54:12+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53190632046836,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 1,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51UoVqQQE7L._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53190631882996,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 2,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71gA_NTAm5L._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53190631915764,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 3,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61TAGkLWwiL._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53190631948532,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 4,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71ZkgHq_AHL._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53190631981300,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 5,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61gm8T5c1oL._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53190632014068,
+          "created_at": "2026-07-01T20:53:44+05:30",
+          "position": 6,
+          "updated_at": "2026-07-01T20:53:46+05:30",
+          "product_id": 9533819715828,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61RNcVhMn0L._SL1080.jpg?v=1782919426",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8911637610740,
+      "title": "TIRTIR Ceramic Milk Ampoule 40ml",
+      "handle": "tirtir-serum-milk-ampoule-40ml",
+      "body_html": "<div class=\"product__block product__block--description\">\n<div class=\"product__description rte\">\n<p>TIRTIR Ceramic Milk Ampoule is a high-nutrient, hydrating serum enriched with natural ingredients like squalane and rice bran extract to provide deep moisture and a radiant complexion.</p>\n</div>\n</div>\n<div class=\"product__block product__block--price\">\n<div id=\"price-template--18695005765851__main\" role=\"status\">\n<div class=\"f-price f-price--large f-price--on-sale\">\n<div class=\"f-price__sale\"><br></div>\n</div>\n</div>\n</div>",
+      "published_at": "2026-10-29T10:34:42+05:30",
+      "created_at": "2024-11-30T10:58:31+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "TIRTIR",
+      "product_type": "Face Serum",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 46019273687284,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "10450.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8911637610740,
+          "created_at": "2024-11-30T10:58:32+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 51348694466804,
+          "created_at": "2026-03-16T05:11:51+05:30",
+          "position": 1,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/BoldLogoDesignof_one_inBlack_66.png?v=1773618152",
+          "width": 500,
+          "height": 500
+        },
+        {
+          "id": 43416708514036,
+          "created_at": "2024-11-30T10:58:05+05:30",
+          "position": 2,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Deep1_21.png?v=1773618152",
+          "width": 650,
+          "height": 650
+        },
+        {
+          "id": 51348695449844,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 3,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61mEK2kxW8L._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51348695417076,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 4,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61FZgtsaY8L._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51348695384308,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 5,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61fYnFF02OL._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51348695318772,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 6,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51hzpPEDTkL._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51348695351540,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 7,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51SGntBFzpL._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51348695286004,
+          "created_at": "2026-03-16T05:12:06+05:30",
+          "position": 8,
+          "updated_at": "2026-03-16T05:12:32+05:30",
+          "product_id": 8911637610740,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51-HNGumOCL._SL1080.jpg?v=1773618152",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8884536836340,
+      "title": "Round Lab Pine Calming Cica Cleanser",
+      "handle": "round-lab-pine-calming-cica-cleanser",
+      "body_html": "<p><span>This cleanser has a dense foam bubble texture help to cleanse the skin refreshingly and cleanly by smoothly filling the skin.</span></p>",
+      "published_at": "2026-10-29T10:33:46+05:30",
+      "created_at": "2024-10-23T12:15:02+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "ROUND LAB",
+      "product_type": "Cleanser",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 45921441153268,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8884536836340,
+          "created_at": "2024-10-23T12:15:03+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46905066520820,
+          "created_at": "2025-06-29T21:19:01+05:30",
+          "position": 1,
+          "updated_at": "2025-09-15T18:36:33+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Round_Lab_Pine_Calming_Cica_Cleanser.png?v=1757941593",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48164468523252,
+          "created_at": "2025-07-30T16:11:28+05:30",
+          "position": 2,
+          "updated_at": "2025-07-30T16:11:35+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign-2025-07-30T161120.226.png?v=1753872095",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43162969866484,
+          "created_at": "2024-10-23T12:13:42+05:30",
+          "position": 3,
+          "updated_at": "2025-07-30T16:11:34+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/32_34.png?v=1753872094",
+          "width": 1836,
+          "height": 1866
+        },
+        {
+          "id": 46905063964916,
+          "created_at": "2025-06-29T21:18:56+05:30",
+          "position": 4,
+          "updated_at": "2025-09-15T18:43:02+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Round_Lab_Pine_Calming_Cica_Cleanser_2.jpg?v=1757941982",
+          "width": 945,
+          "height": 943
+        },
+        {
+          "id": 46905064063220,
+          "created_at": "2025-06-29T21:18:56+05:30",
+          "position": 5,
+          "updated_at": "2025-07-30T16:11:34+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61j0WfDlkEL.jpg?v=1753872094",
+          "width": 945,
+          "height": 945
+        },
+        {
+          "id": 46905063997684,
+          "created_at": "2025-06-29T21:18:56+05:30",
+          "position": 6,
+          "updated_at": "2025-07-30T16:11:34+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51SpXSKWPQL.jpg?v=1753872094",
+          "width": 945,
+          "height": 945
+        },
+        {
+          "id": 46905064030452,
+          "created_at": "2025-06-29T21:18:57+05:30",
+          "position": 7,
+          "updated_at": "2025-07-30T16:11:34+05:30",
+          "product_id": 8884536836340,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51O0AM44KJL.jpg?v=1753872094",
+          "width": 946,
+          "height": 945
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9352750661876,
+      "title": "ROUND LAB 1025 Dokdo Sunscreen 50ml",
+      "handle": "round-lab-1025-dokdo-sunscreen-50ml",
+      "body_html": "<p>Fitted with SPF 50+ PA++++, this chemical sunscreen keeps skin shielded against UV rays while replenishing moisture thanks to mineral-rich deep sea water and three kinds of hyaluronic acid in the ingredients. The patented ingredient ACZERO (containing plant extracts derived from willow bark, bergamot, green tea and more) regulates sebum production and treats acne. Non-comedogenic sunscreen with a cream texture absorbs swiftly for a natural, white cast-free finish.<br></p>",
+      "published_at": "2026-10-29T10:32:37+05:30",
+      "created_at": "2026-02-26T09:47:07+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "ROUND LAB",
+      "product_type": "Sunscreen",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 47748509368564,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9352750661876,
+          "created_at": "2026-02-26T09:47:07+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 51033229623540,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 1,
+          "updated_at": "2026-02-26T09:46:01+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1025DokdoSunscreen1_1.jpg?v=1772079361",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 51033229754612,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 2,
+          "updated_at": "2026-02-26T09:46:01+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/bd8defcc-e0a8-4f1f-bbce-21b47e47604d.webp?v=1772079361",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 51033229590772,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 3,
+          "updated_at": "2026-02-26T09:46:01+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1025DokdoSunscreen4_1.png?v=1772079361",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 51033229689076,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 4,
+          "updated_at": "2026-02-26T09:46:02+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/599fd854-d07f-4095-8dc1-a2e30b2f8444541573ad-8b2c-4448-a313-b46f958907e1.jpg?v=1772079362",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 51033229656308,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 5,
+          "updated_at": "2026-02-26T09:46:02+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1025DokdoSunscreen2_1.jpg?v=1772079362",
+          "width": 1296,
+          "height": 1296
+        },
+        {
+          "id": 51033229820148,
+          "created_at": "2026-02-26T09:45:59+05:30",
+          "position": 6,
+          "updated_at": "2026-02-26T09:46:01+05:30",
+          "product_id": 9352750661876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1025DokdoSunscreen3_1.jpg?v=1772079361",
+          "width": 1296,
+          "height": 1296
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15470101266676,
+      "title": "Abib PDRN Volume Fill-it Booster Crème 2.5 Tube 30ml",
+      "handle": "abib-pdrn-volume-fill-it-booster-creme-2-5-tube-30ml",
+      "body_html": "<p><span>Plump up your skin and smooth fine lines with Abib’s PDRN and Volufiline cream. The pink-hued cream boosts skin elasticity, targeting wrinkles and other signs of aging. It’s also enriched with retinal and peptides to improve skin texture and regain that youthful complexion.</span></p>\n<p><b>Good to know:</b><span> PDRN and Volufiline are the ultimate synergistic anti-aging duo! PDRN repairs and strengthens skin by stimulating skin cell growth, while Volufiline firms saggy skin.</span></p>",
+      "published_at": "2026-10-29T10:23:00+05:30",
+      "created_at": "2026-10-29T10:22:58+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "abib",
+      "product_type": "Eye Cream",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 67984241918196,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15470101266676,
+          "created_at": "2026-10-29T10:22:59+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56024062656756,
+          "created_at": "2026-10-29T10:21:35+05:30",
+          "position": 1,
+          "updated_at": "2026-10-29T10:21:36+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51JQlXQlrGL._SL1500.jpg?v=1793249496",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024062722292,
+          "created_at": "2026-10-29T10:21:35+05:30",
+          "position": 2,
+          "updated_at": "2026-10-29T10:21:36+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71gLDgrM6cL._SL1500.jpg?v=1793249496",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024071405812,
+          "created_at": "2026-10-29T10:21:50+05:30",
+          "position": 3,
+          "updated_at": "2026-10-29T10:21:51+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61dOTWghGNL._SL1500.jpg?v=1793249511",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024062689524,
+          "created_at": "2026-10-29T10:21:35+05:30",
+          "position": 4,
+          "updated_at": "2026-10-29T10:21:36+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71QTZ_nRczL._SL1500.jpg?v=1793249496",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024071438580,
+          "created_at": "2026-10-29T10:21:50+05:30",
+          "position": 5,
+          "updated_at": "2026-10-29T10:21:51+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61ubHLmeXqL._SL1500.jpg?v=1793249511",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024071471348,
+          "created_at": "2026-10-29T10:21:50+05:30",
+          "position": 6,
+          "updated_at": "2026-10-29T10:21:51+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71TQTKqp62L._SL1500.jpg?v=1793249511",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024076452084,
+          "created_at": "2026-10-29T10:21:59+05:30",
+          "position": 7,
+          "updated_at": "2026-10-29T10:22:00+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61-iS-Z8oML._SL1500.jpg?v=1793249520",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024076386548,
+          "created_at": "2026-10-29T10:21:59+05:30",
+          "position": 8,
+          "updated_at": "2026-10-29T10:22:00+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61LYK91ioZL._SL1500.jpg?v=1793249520",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56024076419316,
+          "created_at": "2026-10-29T10:21:59+05:30",
+          "position": 9,
+          "updated_at": "2026-10-29T10:22:00+05:30",
+          "product_id": 15470101266676,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/71Q5F28-tmL._SL1500.jpg?v=1793249520",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9287275118836,
+      "title": "Anua Peach Niacin Spread Cleansing Foam 150ml",
+      "handle": "anua-peach-niacin-spread-cleansing-foam-150ml",
+      "body_html": "<p>Clogged pores? Rough and dull skin? Thanks to Anua’s Peach Niacin Spread Cleansing Foam, you can keep these skin troubles away! The brightening cleansing foam is enriched with niacinamide and lactobacillus ferment to promote smooth and radiant skin while lifting away dirt and impurities in pores. It contains peach seed powder to buff away dead skin cells, revealing a glow that speaks for itself!<br><br>Did you know: A slightly acidic cleanser like this Anua cleansing foam is better for oily and acne-prone skin. It helps balance skin’s oil-moisture levels.</p>",
+      "published_at": "2026-10-29T10:16:00+05:30",
+      "created_at": "2026-01-22T22:48:33+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Anua",
+      "product_type": "Cleanser",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 47487092064500,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5450.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9287275118836,
+          "created_at": "2026-01-22T22:48:33+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 50266236158196,
+          "created_at": "2026-01-22T22:47:37+05:30",
+          "position": 1,
+          "updated_at": "2026-01-22T22:47:39+05:30",
+          "product_id": 9287275118836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-peach-niacin-spread-cleansing-foam_8800307370095_DarBeauty.jpg?v=1769102259",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50266236190964,
+          "created_at": "2026-01-22T22:47:37+05:30",
+          "position": 2,
+          "updated_at": "2026-01-22T22:47:39+05:30",
+          "product_id": 9287275118836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-peach-niacin-spread-cleansing-foam_8800307370095_DarBeauty_04.jpg?v=1769102259",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50266236223732,
+          "created_at": "2026-01-22T22:47:37+05:30",
+          "position": 3,
+          "updated_at": "2026-01-22T22:47:39+05:30",
+          "product_id": 9287275118836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-peach-niacin-spread-cleansing-foam_8800307370095_DarBeauty_02.jpg?v=1769102259",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50266236256500,
+          "created_at": "2026-01-22T22:47:37+05:30",
+          "position": 4,
+          "updated_at": "2026-01-22T22:47:39+05:30",
+          "product_id": 9287275118836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/anua-peach-niacin-spread-cleansing-foam_8800307370095_DarBeauty_03.jpg?v=1769102259",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8339915571444,
+      "title": "Goodal Green Tangerine Vita C Dark Spot Care Serum 40ml",
+      "handle": "goodal-green-tangerine-vita-c-dark-spot-care-serum",
+      "body_html": "<p><strong>Antioxidant powerhouse for a brighter complexion!</strong></p>\n<p data-mce-fragment=\"1\">Renewed, now with doubled the brightening effect! The Goodal Green Tangerine Vita C Dark Spot Care Serum contains 70% fresh green tangerine extract, 4% niacinamide and ascorbyl glucoside. In just two weeks, this wonderworking serum helps combat uneven skin tone and signs of aging including dark spots and fine lines.</p>\n<p>Great For</p>\n<p><strong>Skin Types –<span> </span></strong>All skin types including Sensitive</p>\n<p><strong>Skin Concerns –<span> </span></strong>Dark spots, Uneven skin tones, Fine lines, Dull, Dehydration</p>\n<p>Size- 40ml</p>",
+      "published_at": "2026-10-29T10:02:23+05:30",
+      "created_at": "2024-02-04T17:33:08+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Goodal",
+      "product_type": "Treatment",
+      "tags": [
+        "brightening",
+        "hyperpigmentation",
+        "k-beauty",
+        "Korean beauty"
+      ],
+      "variants": [
+        {
+          "id": 44536392089844,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8339915571444,
+          "created_at": "2024-02-04T17:33:09+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 51656782840052,
+          "created_at": "2026-04-19T11:55:06+05:30",
+          "position": 1,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/LEVELUPYOURROUTINE_2.png?v=1776579913",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42210384150772,
+          "created_at": "2024-07-16T22:25:21+05:30",
+          "position": 2,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40ml_2.png?v=1776579913",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 42210348794100,
+          "created_at": "2024-07-16T22:15:20+05:30",
+          "position": 3,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40ml_3.png?v=1776579913",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 40721670078708,
+          "created_at": "2024-02-04T17:33:08+05:30",
+          "position": 4,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40ml_formula.jpg?v=1776579913",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 42210348368116,
+          "created_at": "2024-07-16T22:15:06+05:30",
+          "position": 5,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40ml_4.png?v=1776579913",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 40721670013172,
+          "created_at": "2024-02-04T17:33:08+05:30",
+          "position": 6,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40mll_benefits.webp?v=1776579913",
+          "width": 480,
+          "height": 480
+        },
+        {
+          "id": 40721679450356,
+          "created_at": "2024-02-04T17:39:37+05:30",
+          "position": 7,
+          "updated_at": "2026-04-19T11:55:13+05:30",
+          "product_id": 8339915571444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Goodal_Green_Tangerine_Vita_C_Dark_Spot_Care_Serum_40mll_target.webp?v=1776579913",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8700377006324,
+      "title": "Dr.Althea Vitamin C Boosting Serum 30ml",
+      "handle": "dr-althea-vitamin-c-boosting-serum-30ml",
+      "body_html": "<p>Dr.Althea’s Vitamin C Boosting Serum is a vegan, daily care vitamin C serum that helps to improve the skin tone and restore the skin’s natural glow. This serum is made of 63% Vita boosting complex which is a combination of 9 types of vitamins and Hyppophae Rhamnoides Fruit Extract, to deliver a high level of Vitamin C to the skin, without causing any irritation.</p>\n<!---->",
+      "published_at": "2026-10-29T10:00:21+05:30",
+      "created_at": "2024-06-14T12:09:39+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Dr.Althea",
+      "product_type": "Face Serum",
+      "tags": [
+        "brightening",
+        "Dr.Althea",
+        "K beauty",
+        "new",
+        "vitamin c"
+      ],
+      "variants": [
+        {
+          "id": 45459100106996,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8700377006324,
+          "created_at": "2024-06-14T12:09:40+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48096532693236,
+          "created_at": "2025-07-26T23:18:29+05:30",
+          "position": 1,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1_1_7a3b327f-6405-4e62-9961-5fc9ea931039_1.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582605044,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 2,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/2_0218b654-d073-450c-a342-02d76ca46241.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582572276,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 3,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/3_f9d528d1-235e-44ad-af7e-7abd4d501dff.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582473972,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 4,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/7_d7083a2f-72ad-4fd7-87f9-240e5584df52.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582637812,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 5,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/8_a2e4e9fa-0d03-4387-aa97-51b06678b67d.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582539508,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 6,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/9_c5f79ac9-f871-412f-9546-b726ac30745a.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582408436,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 7,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/4_edf1ea6d-021e-4bd6-824e-60a98fb1968c.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582375668,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 8,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/5_f7699190-63f5-4189-a6fa-e615600d7548.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 44228582441204,
+          "created_at": "2025-03-05T12:56:43+05:30",
+          "position": 9,
+          "updated_at": "2025-07-26T23:18:34+05:30",
+          "product_id": 8700377006324,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/6_b3c457ec-a4f1-4703-9b7f-8c546479acc2.png?v=1753552114",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9069815103732,
+      "title": "Dr. Althea Gentle Vitamin C Serum 30ml",
+      "handle": "dr-althea-gentle-vitamin-c-serum-30ml",
+      "body_html": "<p><span>Gentle Vitamin C is a beginner friendly serum designed to combat dark spots and improve skin tone. Formulated with niacinamide, 3-0-ethyl ascorbic acid, and Hippophae rhamnoides fruit extract, it surpasses vitamin C levels found in various fruits. Tailored for sensitive skin, the serum’s minimalistic composition of under 20 ingredients is acne-safe and enriched with Camellia sinensis leaf water for soothing effects. Its innovative oil capsule system provides a watery, non-sticky texture, delivering deep hydration and addressing elasticity, firmness, and anti-aging concerns through allantoin and adenosine. </span></p>",
+      "published_at": "2026-10-29T09:58:16+05:30",
+      "created_at": "2025-07-02T19:42:06+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Dr.Althea",
+      "product_type": "Face Serum",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 46629689327860,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9069815103732,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47075729473780,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 1,
+          "updated_at": "2025-07-02T19:42:06+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign_20.png?v=1751465526",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47075729539316,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 2,
+          "updated_at": "2025-07-26T23:16:34+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/5_03ac7758-986e-41b7-894f-12780b36c075.png?v=1753551994",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47075729637620,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 3,
+          "updated_at": "2025-07-26T23:16:34+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/6_50fee848-d072-4ccf-910d-cc529eb0cc4e.png?v=1753551994",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47075729506548,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 4,
+          "updated_at": "2025-07-26T23:16:34+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1_6302b94f-0a04-4a0c-8288-5f782829bda1.png?v=1753551994",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47075729604852,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 5,
+          "updated_at": "2025-07-26T23:16:34+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/3_224acc9c-fdde-4072-958a-f7dcdf29e4c5.png?v=1753551994",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47075729572084,
+          "created_at": "2025-07-02T19:42:06+05:30",
+          "position": 6,
+          "updated_at": "2025-07-26T23:16:34+05:30",
+          "product_id": 9069815103732,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/2_b226fe6b-569c-4101-9614-ba4d7a1d8f4c.png?v=1753551994",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9320842821876,
+      "title": "Dr. Althea 345 Relief Cream Mist 100ml",
+      "handle": "dr-althea-345-relief-cream-mist-100ml",
+      "body_html": "<p>Say YES to glowy skin that’s just one spray away! Dr. Althea’s 345 Relief Cream Mist features a cream layer formulated with nourishing rice bran water, hyaluronic acid and panthenol, and a water essence layer infused with soothing madecassoside, aloe leaf water and centella leaf extract. Simply shake to mix the two layers and then spray the lightweight mist for a quick refresher.<br> </p>\n<p>Why we love it: Moisturizing? Check. Versatile? Double check! Use this mist to prep your skin before makeup, as toner after cleansing, or for instant moisture boosts throughout the day.</p>",
+      "published_at": "2026-10-29T09:57:18+05:30",
+      "created_at": "2026-02-07T11:55:09+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Dr.Althea",
+      "product_type": "Face Mist",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 47621788303604,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9320842821876,
+          "created_at": "2026-02-07T11:55:10+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 50614005760244,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 1,
+          "updated_at": "2026-02-07T11:54:02+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/515sJ0GpVAL._SL1080.jpg?v=1770445442",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005793012,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 2,
+          "updated_at": "2026-02-07T11:56:29+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61Z1nlN3dwL._SL1080.jpg?v=1770445589",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005825780,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 3,
+          "updated_at": "2026-02-07T11:56:29+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61Yn7EY6sXL._SL1080.jpg?v=1770445589",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005858548,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 4,
+          "updated_at": "2026-02-07T11:56:29+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61vSUkDbFRL._SL1080.jpg?v=1770445589",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005924084,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 5,
+          "updated_at": "2026-02-07T11:56:29+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/61gwc7uQ87L._SL1080.jpg?v=1770445589",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005891316,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 6,
+          "updated_at": "2026-02-07T11:55:24+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/613BCaq7KAL._SL1080.jpg?v=1770445524",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50614005956852,
+          "created_at": "2026-02-07T11:54:00+05:30",
+          "position": 7,
+          "updated_at": "2026-02-07T11:54:02+05:30",
+          "product_id": 9320842821876,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51dKVT72iAL._SL1080.jpg?v=1770445442",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8894215815412,
+      "title": "Dr. Althea 147 Barrier Cream",
+      "handle": "dr-althea-147-barrier-cream",
+      "body_html": "<p dir=\"ltr\"><span>Repair damaged skin barrier and replenish moisture in the skin with the DR. ALTHEA Azulene 147 Intensive Soothing Cream! This nutrient-rich cream has a multi-layered structure to provide more comprehensive care by addressing the skin's needs and delivering deep hydration and nourishment. Formulated with moisturising Ceramides and 7 types of Hyaluronic Acid, the cream restores and seals in moisture deep in the skin, preventing moisture loss during the day. With Centella Asiatica and Paeonia Albiflora Flower Extract, this moisturiser provides instant soothing relief and promotes the healing process of the skin, while strengthening the skin's natural barrier function. </span></p>",
+      "published_at": "2026-10-29T09:55:17+05:30",
+      "created_at": "2024-11-09T01:02:04+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Dr.Althea",
+      "product_type": "face cream",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 45960379629812,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8894215815412,
+          "created_at": "2024-11-09T01:02:05+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48096579879156,
+          "created_at": "2025-07-26T23:28:45+05:30",
+          "position": 1,
+          "updated_at": "2025-07-26T23:28:50+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign-2025-07-26T232827.838.png?v=1753552730",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48096645054708,
+          "created_at": "2025-07-26T23:40:44+05:30",
+          "position": 2,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign-2025-07-26T234032.124.png?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48096584204532,
+          "created_at": "2025-07-26T23:29:47+05:30",
+          "position": 3,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/51LCq-MFBBL._SL1080.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43250090115316,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 4,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-3_800x_aa5aaee4-82d7-475e-85c8-322a63206304.jpg?v=1753553451",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 43250090148084,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 5,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-1_800x_5a02db68-c1a1-42db-aeca-21cf65367216.jpg?v=1753553451",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 43250089951476,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 6,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-8_1080x1080_23b360f0-77ae-4131-88a7-a06c13fbe6a6.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43250089984244,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 7,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-7_1080x1080_4f9f04d1-1766-4425-9b7e-d6c85e612644.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43250090049780,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 8,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-5_1080x1080_954ad07e-903b-4135-8ac8-8dcf1824a702.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43250090017012,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 9,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-6_1080x1080_4cb6fe18-5f73-4ced-8a7f-51796f336604.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 43250090082548,
+          "created_at": "2024-11-09T01:00:08+05:30",
+          "position": 10,
+          "updated_at": "2025-07-26T23:40:51+05:30",
+          "product_id": 8894215815412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/240927_____147___-4_1080x1080_858879f3-5a5e-40a7-a1fb-1a290a551e4c.jpg?v=1753553451",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8700365701364,
+      "title": "A'PIEU Honey & Milk Lip Oil",
+      "handle": "apieu-honey-milk-lip-oil",
+      "body_html": "<div class=\"missha\"><span>Pamper your lips with A’PIEU Honey &amp; Milk Lip Oil, a lavish elixir for deep hydration and nourishment. Infused with honey extract and milk protein, it offers a velvety texture and alluring fragrance. The rich formula effortlessly glides, replenishing moisture to restore natural softness. As it embraces your lips, experience the opulence, leaving them cherished and revitalized. Revel in the luxurious A’PIEU Honey &amp; Milk Lip Oil for lips that radiate with a healthy glow.</span></div>\n<!---->",
+      "published_at": "2026-10-29T08:56:35+05:30",
+      "created_at": "2024-06-14T11:36:05+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "A'Pieu",
+      "product_type": "Lip Gloss",
+      "tags": [
+        "gloss",
+        "k-beauty",
+        "lip",
+        "Lip balm",
+        "lip cream",
+        "Lips",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 68007751614708,
+          "title": "Clear",
+          "option1": "Clear",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": {
+            "id": 42623657705716,
+            "product_id": 8700365701364,
+            "position": 1,
+            "created_at": "2024-08-30T20:45:59+05:30",
+            "updated_at": "2024-08-30T20:46:20+05:30",
+            "alt": "A'PIEU Honey & Milk Lip Oil 4",
+            "width": 1080,
+            "height": 1080,
+            "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_4.png?v=1725030980",
+            "variant_ids": [
+              68007751614708
+            ]
+          },
+          "available": true,
+          "price": "2950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8700365701364,
+          "created_at": "2026-10-31T17:45:16+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        },
+        {
+          "id": 68007751647476,
+          "title": "Peach",
+          "option1": "Peach",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": {
+            "id": 56089867092212,
+            "product_id": 8700365701364,
+            "position": 6,
+            "created_at": "2026-10-31T17:45:05+05:30",
+            "updated_at": "2026-10-31T17:45:06+05:30",
+            "alt": null,
+            "width": 500,
+            "height": 500,
+            "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/3a7f7be54318c6b096b0d7646c16f667_601170ee-bb75-4e35-ac80-77afa4cf3112.png?v=1793448906",
+            "variant_ids": [
+              68007751647476
+            ]
+          },
+          "available": true,
+          "price": "2950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 8700365701364,
+          "created_at": "2026-10-31T17:45:16+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 42623657705716,
+          "created_at": "2024-08-30T20:45:59+05:30",
+          "position": 1,
+          "updated_at": "2024-08-30T20:46:20+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [
+            68007751614708
+          ],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_4.png?v=1725030980",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42623657574644,
+          "created_at": "2024-08-30T20:45:59+05:30",
+          "position": 2,
+          "updated_at": "2024-08-30T20:46:40+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_5.png?v=1725031000",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42623657672948,
+          "created_at": "2024-08-30T20:45:59+05:30",
+          "position": 3,
+          "updated_at": "2024-08-30T20:46:59+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_6.png?v=1725031019",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42623657738484,
+          "created_at": "2024-08-30T20:45:59+05:30",
+          "position": 4,
+          "updated_at": "2024-08-30T20:47:14+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_7.png?v=1725031034",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42623657640180,
+          "created_at": "2024-08-30T20:45:59+05:30",
+          "position": 5,
+          "updated_at": "2024-08-30T20:47:49+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/A_PIEU_Honey_Milk_Lip_Oil_8.png?v=1725031069",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 56089867092212,
+          "created_at": "2026-10-31T17:45:05+05:30",
+          "position": 6,
+          "updated_at": "2026-10-31T17:45:06+05:30",
+          "product_id": 8700365701364,
+          "variant_ids": [
+            68007751647476
+          ],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/3a7f7be54318c6b096b0d7646c16f667_601170ee-bb75-4e35-ac80-77afa4cf3112.png?v=1793448906",
+          "width": 500,
+          "height": 500
+        }
+      ],
+      "options": [
+        {
+          "name": "Shade",
+          "position": 1,
+          "values": [
+            "Clear",
+            "Peach"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15463195246836,
+      "title": "Medicube Kojic Acid Body Brightening Trio",
+      "handle": "medicube-kojic-acid-body-brightening-trio",
+      "body_html": "<p data-pm-slice=\"1 1 []\"><span>Reveal smoother, brighter-looking skin with the Medicube Kojic Acid Brightening Trio a targeted body-care routine designed to help improve the appearance of uneven skin tone, dullness, and dark patches. Combining a brightening body wash, exfoliating body peel, and toner, this trio helps refine rough-looking skin and promote a more even, radiant appearance.</span></p>",
+      "published_at": "2026-10-27T20:00:38+05:30",
+      "created_at": "2026-10-27T19:54:06+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Medicube",
+      "product_type": "Bundles",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 67962521747700,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "23980.00",
+          "grams": 0,
+          "compare_at_price": "25250.00",
+          "position": 1,
+          "product_id": 15463195246836,
+          "created_at": "2026-10-27T19:54:06+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55975565492468,
+          "created_at": "2026-10-27T19:56:51+05:30",
+          "position": 1,
+          "updated_at": "2026-10-27T19:56:52+05:30",
+          "product_id": 15463195246836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Untitleddesign-2026-10-27T072114.191.png?v=1793111212",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 51942576783604,
+          "created_at": "2026-05-12T20:42:23+05:30",
+          "position": 2,
+          "updated_at": "2026-05-12T20:42:25+05:30",
+          "product_id": 15463195246836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/81iKyTNW-RL._SL1500_56e516a9-5958-4447-bea6-1ff9a6f2df7e.jpg?v=1778598745",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 51675959197940,
+          "created_at": "2026-04-21T10:50:35+05:30",
+          "position": 3,
+          "updated_at": "2026-07-13T18:32:55+05:30",
+          "product_id": 15463195246836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Medicube_Kojic_Acid_Turmeric_Body_Peel_Shot_280ml._SL1500.jpg?v=1783947775",
+          "width": 1439,
+          "height": 1500
+        },
+        {
+          "id": 49321364848884,
+          "created_at": "2025-11-07T10:31:53+05:30",
+          "position": 4,
+          "updated_at": "2025-11-07T10:31:54+05:30",
+          "product_id": 15463195246836,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/81l5jYA2iML._AC_SL1500.jpg?v=1762491714",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9112542806260,
+      "title": "Medicube Red Acne Body Peeling Shot 110g",
+      "handle": "medicube-red-acne-body-peeling-shot-110g",
+      "body_html": "<p>Banish bacne with this body serum infused with AHA, BHA, PHA and LHA for gentle exfoliation and succinic acid for sebum control and pore care. Other active ingredients such as tea tree, allantoin and panthenol tamp down inflammation and boost skin hydration. Suitable for sensitive and acne-prone skin. Use on the body only.<br></p>",
+      "published_at": "2026-10-26T11:45:55+05:30",
+      "created_at": "2025-08-22T17:24:51+05:30",
+      "updated_at": "2026-11-24T16:24:23+05:30",
+      "vendor": "Medicube",
+      "product_type": "Body Care",
+      "tags": [
+        "k-beauty",
+        "new"
+      ],
+      "variants": [
+        {
+          "id": 46786335768820,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "7450.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9112542806260,
+          "created_at": "2025-08-22T17:24:52+05:30",
+          "updated_at": "2026-11-24T16:24:23+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48460663488756,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 1,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/1_83fb9695-fb01-4f80-b54b-4cebf487cdae.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663521524,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 2,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/2_a6c758ee-cddc-4a7c-977a-aea2a116cc78.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663554292,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 3,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/3_da803075-8070-42b2-a1ab-aab470114ff1.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663587060,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 4,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/4_b6306840-c292-4123-a167-cc7dec0832a9.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663619828,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 5,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/5_38598e79-d0a3-40ea-99e0-4a750d408953.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663652596,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 6,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/6_852c4643-bd8c-4240-a17c-1499049268bb.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 48460663685364,
+          "created_at": "2025-08-22T17:22:54+05:30",
+          "position": 7,
+          "updated_at": "2025-08-22T17:22:56+05:30",
+          "product_id": 9112542806260,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/7_45695b6f-160a-424e-8f83-afe41dea8309.png?v=1755863576",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

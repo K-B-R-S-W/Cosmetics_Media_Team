@@ -1,0 +1,1451 @@
+{
+  "domain": "essentials.lk",
+  "product_count": 2716,
+  "field_matrix": {
+    "products": 2716,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 97.9,
+      "tags": 99.1,
+      "body_html": 99.9,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 2840,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 99.2,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 53.4,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 8375255007448,
+      "title": "Garnier Vitamin C Clarifying Wash  For Brightens, Boosts Glow & Purifies 200ml",
+      "handle": "garnier-skin-active-vitamin-c-clarifying-wash-200ml",
+      "body_html": "<h4>Product Details:</h4>\n<p>Brighten &amp; refine your complexion with this scientifically advanced serum. Powered by clinical Vitamin C &amp; natural Citrus Extract, it effectively targets dark spots, corrects uneven pigmentation, &amp; enhances skin luminosity. The lightweight, silky formula absorbs seamlessly without irritation, making it perfect for daily use on all skin types. Reveal a visibly transformed complexion brighter, clearer, &amp; glowing with renewed vitality &amp; natural radiance.</p>\n<h4>Benefits:</h4>\n<ul>\n<li>\n<span>Clarifies a&amp; gently cleanses skin</span><br><span></span>\n</li>\n<li>\n<span>Purifies, brightens &amp; boosts skin glow</span><br><span></span>\n</li>\n<li>\n<span>Formulated with Vitamin C* &amp; Citrus Extract.*Vitamin Cg</span><br><span></span>\n</li>\n<li>\n<span>Dermatologically tested</span><br><span></span>\n</li>\n<li><span>Leaping bunny approved by Cruelty Free International</span></li>\n</ul>\n<h4>How to use:</h4>\n<ul>\n<li tabindex=\"0\"><span>Apple twice a day on wet skin &amp; massage your face gently</span></li>\n<li tabindex=\"0\"><span>Rinse off</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<div>\n<p><span data-iopelement=\"AQUA / WATER\">AQUA / WATER</span><span>, </span><span data-iopelement=\"SODIUM LAURETH SULFATE\">SODIUM LAURETH SULFATE</span><span>, </span><span data-iopelement=\"COCO-BETAINE\">COCO-BETAINE</span><span>, </span><span data-iopelement=\"SODIUM CHLORIDE\">SODIUM CHLORIDE</span><span>, </span><span data-iopelement=\"GLYCERIN\">GLYCERIN</span><span>, CITRUS LEMON FRUIT EXTRACT / LEMON FRUIT EXTRACT, PPG5-CETETH-20, </span><span data-iopelement=\"SODIUM HYDROXIDE\">SODIUM HYDROXIDE</span><span>, </span><span data-iopelement=\"ASCORBYL GLUCOSIDE\">ASCORBYL GLUCOSIDE</span><span>, </span><span data-iopelement=\"CITRIC ACID\">CITRIC ACID</span><span>, </span><span data-iopelement=\"PANTHENOL\">PANTHENOL</span><span>, </span><span data-iopelement=\"POLYQUATERNIUM-7\">POLYQUATERNIUM-7</span><span>, </span><span data-iopelement=\"TOCOPHERYL ACETATE\">TOCOPHERYL ACETATE</span><span>, </span><span data-iopelement=\"SODIUM BENZOATE\">SODIUM BENZOATE</span><span>, </span><span data-iopelement=\"SALICYLIC ACID\">SALICYLIC ACID</span><span>, </span><span data-iopelement=\"LINALOOL\">LINALOOL</span><span>, </span><span data-iopelement=\"LIMONENE\">LIMONENE</span><span>, </span><span data-iopelement=\"BENZYL SALICYLATE\">BENZYL SALICYLATE</span><span>, PARFUM / FRAGRANCE.</span></p>\n</div>\n<p> </p>\n<p>Made In Poland</p>\n<!---->",
+      "published_at": "2026-11-18T11:22:32+05:30",
+      "created_at": "2024-05-22T11:56:15+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Garnier",
+      "product_type": "Cleanser",
+      "tags": [
+        "Cleanser",
+        "Cleansers & Toners",
+        "Face Care",
+        "Garnier",
+        "make up remover",
+        "makeup remover",
+        "Micellar Cleansing Water",
+        "Skin",
+        "What's New",
+        "Women",
+        "Women Toiletries"
+      ],
+      "variants": [
+        {
+          "id": 44978413142232,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "3600524524261",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4270.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8375255007448,
+          "created_at": "2024-05-22T11:56:16+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 50304031228120,
+          "created_at": "2026-05-15T14:50:04+05:30",
+          "position": 1,
+          "updated_at": "2026-05-15T14:50:05+05:30",
+          "product_id": 8375255007448,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/GarnierVitaminCClarifyingWashForBrightens_BoostsGlow_Purifies200ml.jpg?v=1778836805",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 50816585597144,
+          "created_at": "2026-07-11T11:37:13+05:30",
+          "position": 2,
+          "updated_at": "2026-07-11T11:37:15+05:30",
+          "product_id": 8375255007448,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/Garnier-Vitamin-C-Clarifying-Wash--For-Brightens_-Boosts-Glow-_-Purifies-200ml-edited_4.png?v=1783750035",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4438858137643,
+      "title": "Dr Rashel Gold Collagen Peel Off Whitening Anti-Wrinkle Facial Mask",
+      "handle": "dr-rashel-gold-collagen-peel-off-whitening-anti-wrinkle-facial-mask",
+      "body_html": "<p><strong>Description</strong></p>\n<p><span>This is a special formula from Dr. </span><span>rashel</span><span> to rejuvenate the skin, the gold collagen works on </span><span>whiten</span><span> and tighten the skin as also gives feed and freshness for skin</span></p>\n<p><span><strong>Ingredient</strong></span></p>\n<p><span>Aqua,polyvinyl </span><span>Alcohot</span><span> alcohol,</span><span>propylene</span><span> Glycol,mica, acrylates/c10-30 Alkyl Acrylate Crosspolymer triethanolamine phenoxyethanol.methylparaben, Peg-40 Hydrogenated Castor Oil fragrance,</span><span>iodopropynyl</span><span> Butylcarbamate hydrolyzed Collagen</span><span>,gold</span></p>\n<p><span><strong>How to use</strong></span></p>\n<p><span>After cleansing the face, avoiding the eye &amp; lip contour parts, put a little thin layer mask to the face wait 15-25 minutes until the mask dry, from the bottom to top peel it off, for best results use 2-3 times a week</span></p>",
+      "published_at": "2026-11-17T11:08:33+05:30",
+      "created_at": "2020-05-07T03:05:31+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Dr. Rashel",
+      "product_type": "Face Mask",
+      "tags": [
+        "Face Mask",
+        "Face Masks",
+        "Rs500 - Rs1000",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 31703560290347,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "6971764150611",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "2250.00",
+          "grams": 100,
+          "compare_at_price": "1842.89",
+          "position": 1,
+          "product_id": 4438858137643,
+          "created_at": "2020-05-07T03:05:31+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 30327396466868,
+          "created_at": "2021-09-10T13:31:26+05:30",
+          "position": 1,
+          "updated_at": "2024-12-14T16:22:07+05:30",
+          "product_id": 4438858137643,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/products/71Gfu42_h2L._SL1001.jpg?v=1734173527",
+          "width": 1001,
+          "height": 1001
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10373464948952,
+      "title": "L'oreal Paris Elvive Olio Straordinario Conditioner 400ml",
+      "handle": "loreal-paris-elvive-olio-straordinario-conditioner-400ml",
+      "body_html": "<h3 data-pm-slice=\"1 1 []\"><span>Product Details:</span></h3>\n<p><span>L’Oréal Paris Elvive Extraordinary Nourishing Conditioner gives dry hair intensive care with a formula enriched with camellia and marula oils. It helps nourish hair while leaving it softer, smoother and visibly shinier. Use after shampooing on the lengths and ends. The creamy formula conditions in just one minute. Used with the matching shampoo, the routine provides up to 90% more immediate nourishment. A 400 ml bottle may last up to eight weeks, depending on hair length and how often you use it.</span></p>\n<h3><span>Benefits:</span></h3>\n<ul>\n<li>Nourishes Dry Hair</li>\n<li>Contains Precious Oils</li>\n<li>Provides Immediate Care</li>\n<li>Enhances Hair Softness</li>\n<li>Improves Visible Shine</li>\n<li>Offers Lasting Use.</li>\n</ul>\n<h3><span>How To Use:</span></h3>\n<ul>\n<li><span>Apply After shampooing, distribute the conditioner through wet hair, concentrating on the lengths and ends.</span></li>\n<li><span>Allow the nourishing formula to condition the hair for approximately one minute.</span></li>\n<li>\n<span>Rinse completely with water and immediately flush the eyes if accidental contact occurs.</span><span></span>\n</li>\n</ul>\n<h3><span>Ingredients:</span></h3>\n<p><span>Aqua / Water, Cetearyl Alcohol, Dimethicone, Glycerin, Behentrimonium Chloride, CI 19140 / Yellow 5, Lactic Acid, Cocos Nucifera Oil / Coconut Oil, Tocopherol, Sodium Laureth Sulfate, Sodium Hydroxide, Phenoxyethanol, Sclerocarya Birrea Seed Oil, Camellia Japonica Seed Oil, Limonene, Linalool, Amodimethicone, Isopropyl Alcohol, Caprylic/Capric Triglyceride, Caramel, Carvone, Gardenia Taitensis Flower, Rosa Canina Flower Extract, Cetrimonium Chloride, Citrus Aurantium Peel Oil, Coumarin, Hexyl Cinnamal, Parfum / Fragrance. (F.I.L. Z70056936/2).</span></p>\n<p><span>Made In France</span></p>",
+      "published_at": "2026-11-11T09:38:25+05:30",
+      "created_at": "2026-11-11T08:35:11+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "L'Oreal",
+      "product_type": "Conditioner",
+      "tags": [
+        "hair care",
+        "non frizzy",
+        "Oil Control",
+        "Smoothing"
+      ],
+      "variants": [
+        {
+          "id": 52951245390040,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "4200.00",
+          "grams": 0,
+          "compare_at_price": "4700.00",
+          "position": 1,
+          "product_id": 10373464948952,
+          "created_at": "2026-11-11T08:35:11+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54197615722712,
+          "created_at": "2026-11-11T09:37:09+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T09:37:10+05:30",
+          "product_id": 10373464948952,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/L_orealParisElviveOlioStraordinarioConditioner400ml.jpg?v=1794370030",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54235920466136,
+          "created_at": "2026-11-12T11:12:09+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T11:12:11+05:30",
+          "product_id": 10373464948952,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/L_orealParisElviveOlioStraordinarioConditioner400mlAI_a8c730ee-4387-4206-a2f0-c32610ea43b1.jpg?v=1794462131",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10372169072856,
+      "title": "CCUK Makeup Stick Beige 12g",
+      "handle": "ccuk-makeup-stick-beige-12g",
+      "body_html": "<h3 data-pm-slice=\"1 1 []\"><span>Product Details:</span></h3>\n<p><span>Achieve a smooth, flawless-looking complexion with the CCUK Makeup Stick in Beige. This creamy foundation formula helps conceal blemishes and uneven skin tones, providing smooth and buildable coverage for a naturally even appearance. Its blendable texture works effectively as both a foundation and concealer, making it easy to create a polished makeup look. Suitable for all-over application or targeted coverage, this convenient makeup stick is a great addition to your everyday makeup routine.</span></p>\n<h3><span>Benefits:</span></h3>\n<ul>\n<li><span>Helps conceal blemishes and skin imperfections.</span></li>\n<li><span>Provides smooth, creamy coverage for an even-looking complexion.</span></li>\n<li><span>Helps create a flawless-looking makeup base.</span></li>\n<li><span>Can be used as both a foundation and concealer.</span></li>\n<li><span>Blends easily into the skin for a seamless finish.</span></li>\n<li><span>Contains Vitamin E and Shea Butter.</span></li>\n<li><span>Convenient stick format for easy application.</span></li>\n</ul>\n<h3><span>How To Use:</span></h3>\n<ul>\n<li><span>Apply small amounts of the makeup stick to your forehead, cheeks, chin and other areas where coverage is needed.</span></li>\n<li><span>Blend evenly using a makeup brush or damp beauty blender.</span></li>\n<li><span>Build up the coverage gradually as desired.</span></li>\n<li>\n<span></span><span>Set your makeup with compact powder for a smooth, polished finish.</span>\n</li>\n</ul>\n<h3><span>Ingredients:</span></h3>\n<p><span>Caprylic / Capric Triglyceride, Ethylhexyl Palmitate, Octyldodecanol, Cera Microcristallina 99.9%, Pentaerythrityl Tetra-di-t-butyl Hydroxyhydrocinnamate 0.1%, Cetyl Dimethicone, Mica, Cera Alba, Polymethylsilsesquioxane, Helianthus Annuus Seed Cera 63.9%, Shorea Robusta Resin 18%, Rhus Verniciflua Peel Cera 18%, Tocopherol 0.05%, Ascorbyl Palmitate 0.05%, Talc, Paraffin 67%, Glycol Montanate 30%, Synthetic Wax 3%, Silica, Butyrospermum Parkii Butter, Phenoxyethanol, Tocopheryl Acetate, Ascorbyl Palmitate. </span><span>CI 77891, CI 77492 , CI 77491, CI 77499</span></p>\n<p><span>Made In Taiwan.</span></p>",
+      "published_at": "2026-11-11T09:38:20+05:30",
+      "created_at": "2026-11-10T17:07:42+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "CCUK",
+      "product_type": "Makeup",
+      "tags": [
+        "cosmetic makeup",
+        "long lasting",
+        "Makeup stick",
+        "smooth",
+        "UV Protection",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 52947301794008,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4796003446568",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10372169072856,
+          "created_at": "2026-11-10T17:07:42+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54197614936280,
+          "created_at": "2026-11-11T09:37:01+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T09:37:02+05:30",
+          "product_id": 10372169072856,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/ccukbeige.jpg?v=1794370022",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54235933966552,
+          "created_at": "2026-11-12T11:13:12+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T11:13:13+05:30",
+          "product_id": 10372169072856,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKMakeupStickBeige12gAI.jpg?v=1794462193",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10372138139864,
+      "title": "CCUK Makeup Stick Amber 12g",
+      "handle": "ccuk-makeup-stick-amber-12g",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>CCUK’s Lasting Matt Foundation features a rich liquid formula that helps conceal uneven skin tone, with shades suited to Asian skin tones. Enriched with vitamin E, it also contains moisturizers and UV protectors.</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>Camouflages uneven skin tones for a smooth, flawless finish.</li>\n<li>Rich liquid texture for easy blending and long-lasting wear.</li>\n<li>Contains moisturizers and UV protectors to keep skin hydrated and protected.</li>\n<li>Enriched with Vitamin E to nourish and maintain skin health.</li>\n<li>Perfectly formulated for Asian skin tones for a natural, radiant look.<br>\n</li>\n</ul>\n<p><br></p>\n<h4>How To Use:</h4>\n<ul>\n<li><span>Dot the Foundation on forehead, cheek and chin.</span></li>\n<li><span>Use a beauty blender to blend evenly into skin.</span></li>\n<li><span>Set your foundation using our crème compact powder.</span></li>\n</ul>\n<p><br></p>\n<h4>Ingredients:</h4>\n<p><span>Caprylic / Capric Triglyceride, Ethylhexyl Palmitate, Octyldodecanol, Cera Microcristallina 99.9%, Pentaerythrityl Tetra-di-t-butyl Hydroxyhydrocinnamate 0.1%, Cetyl Dimethicone, Mica, Cera Alba, Polymethylsilsesquioxane, Helianthus Annuus Seed Cera 63.9%, Shorea Robusta Resin 18%, Rhus Verniciflua Peel Cera 18%, Tocopherol 0.05%, Ascorbyl Palmitate 0.05%, Talc, Paraffin 67%, Glycol Montanate 30%, Synthetic Wax 3%, Silica, Butyrospermum Parkii Butter, Phenoxyethanol, Tocopheryl Acetate, Ascorbyl Palmitate. </span><span>CI 77891, CI 77492 , CI 77491, CI 77499</span><br><br></p>\n<p><span>Made In Taiwan</span></p>",
+      "published_at": "2026-11-11T09:38:16+05:30",
+      "created_at": "2026-11-10T16:51:33+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "CCUK",
+      "product_type": "Makeup stick",
+      "tags": [
+        "long lasting",
+        "Makeup stick",
+        "Radiant",
+        "smooth",
+        "UV Protection"
+      ],
+      "variants": [
+        {
+          "id": 52947263095000,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4796003446575",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10372138139864,
+          "created_at": "2026-11-10T16:51:34+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54197613199576,
+          "created_at": "2026-11-11T09:36:45+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T09:36:47+05:30",
+          "product_id": 10372138139864,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/ccukAmber.jpg?v=1794370007",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54235949727960,
+          "created_at": "2026-11-12T11:14:36+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T11:14:38+05:30",
+          "product_id": 10372138139864,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKMakeupStickAmber12gAI.jpg?v=1794462278",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10372075618520,
+      "title": "CCUK Matte Liquid Lip Cream 10ml",
+      "handle": "ccuk-matte-liquid-lip-cream-10ml",
+      "body_html": "<h4>Product Details:</h4>\n<p>Experience the highly pigmented with a rich, creamy texture, this lip cream glides on softly and feels lightweight on the lips while delivering intense, vibrant colour. Infused with cold-pressed organic oils, it helps moisturize and smooth lips, with soothing properties for comfortable, long-lasting wear.</p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>Highly pigmented for intense, high-impact color.</li>\n<li>Rich, creamy texture that feels soft and light on the lips.</li>\n<li>Infused with cold-pressed organic oils for added moisturization.</li>\n<li>Soothing properties that enhance comfort during wear.</li>\n<li>Long-lasting formula for all-day wear without touch-ups.<br>\n</li>\n</ul>\n<p><br></p>\n<h4>How To Use:</h4>\n<ul>\n<li>Start by exfoliating lips for a smooth base.</li>\n<li>Apply the lip cream directly to lips using the applicator or your fingertip.</li>\n<li>For a more defined look, use a lip liner to outline your lips before applying.</li>\n<li>Allow the lip cream to set for long-lasting, intense color.</li>\n</ul>\n<p><br></p>\n<h4>Ingredients:</h4>\n<p>Hydrogenated Brassica Campestris(Rapeseed) Seed Oil, Cera Alba (Beeswax), Ricinus Communis (Castor) Seed Oil, Montmotillonite, Isododecane, Tocopheryl Acetate, Phenoxyethanol,(CL 77891, CL 77491, CL 77492, CL 77499, CL 15850, CL 45410, CL 17200, CL 42090, CL 15985, CL 45380)<br><br></p>\n<p><span>Made In Sri Lanka</span></p>",
+      "published_at": "2026-11-11T09:38:10+05:30",
+      "created_at": "2026-11-10T16:25:44+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "CCUK",
+      "product_type": "",
+      "tags": [
+        "Lip cream",
+        "Moisture",
+        "Smudge Free",
+        "Soft"
+      ],
+      "variants": [
+        {
+          "id": 52947146703064,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4796003448937",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2650.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10372075618520,
+          "created_at": "2026-11-10T16:25:44+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54197612740824,
+          "created_at": "2026-11-11T09:36:37+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T09:36:39+05:30",
+          "product_id": 10372075618520,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKMatteLiquidLipCream10ml.jpg?v=1794369999",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54235965096152,
+          "created_at": "2026-11-12T11:15:29+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T11:15:31+05:30",
+          "product_id": 10372075618520,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKMatteLiquidLipCream10ml_407bc0db-309f-407e-8691-6307f29f931c.jpg?v=1794462331",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10372034789592,
+      "title": "CCUK Liquid Blush Too Spicy 7ml",
+      "handle": "ccuk-liquid-blush-too-spicy-7ml",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>CCUK Liquid Blush in Too Spicy delivers a bold pop of reddish-maroon, with deep terracotta undertones. Part of British Cosmetics’ locally made liquid blush range, this 7ml formula adds rich colour and a radiant, fresh-faced finish.</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>Lightweight, non-greasy formula<br>\n</li>\n<li>Buildable coverage soft to bold<br>\n</li>\n<li>Easy, seamless blending</li>\n<li>Long-lasting natural flush</li>\n<li>Perfect for all skin types</li>\n</ul>\n<p><br></p>\n<h4>How To Use:</h4>\n<ul>\n<li><span>Apply 1–2 dots of blush onto the apples of your cheeks.</span></li>\n<li>\n<span>lend gently using your fingertips, a makeup sponge, or a brush for a smooth, radiant finish.</span><span></span>\n</li>\n</ul>\n<p><br></p>\n<h4>Ingredients:</h4>\n<p>Ricinus Communis (Castor) Seed Oil, Hydrogenated Castor Oil, Copernicia Cerifera (Carnauba) Wax, Beeswax / Cera Alba, Cocos Nucifera (Coconut) Oil,Capryloyl Glycerine/Sebacic Acid Copolymer, Phenoxyethanol, Isododecane, Colorants / Pigments (CI 77891, CI 77491, CI 77492, CI 77499, CI 15850, CI 45410, CI 17200, CI 42090, CI 15985, CI 45380)</p>\n<p><br></p>\n<p><span>Made In Sri Lanka</span></p>",
+      "published_at": "2026-11-11T09:38:04+05:30",
+      "created_at": "2026-11-10T16:09:32+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "CCUK",
+      "product_type": "Liquid Blush",
+      "tags": [
+        "Liquid Blush",
+        "long lasting",
+        "Natural Glow"
+      ],
+      "variants": [
+        {
+          "id": 52947063144664,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4796003449644",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1650.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10372034789592,
+          "created_at": "2026-11-10T16:09:32+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54197616869592,
+          "created_at": "2026-11-11T09:37:21+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T09:37:22+05:30",
+          "product_id": 10372034789592,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKLiquidBlushTooSpicy7ml.jpg?v=1794370042",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54235974500568,
+          "created_at": "2026-11-12T11:16:16+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T11:16:18+05:30",
+          "product_id": 10372034789592,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKLiquidBlushTooSpicy7mlAI.jpg?v=1794462378",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9423526625496,
+      "title": "Dr. Rashel Vitamin C Brightening And Anti-Aging Facial Serum  30ml",
+      "handle": "dr-rashel-vitamin-c-brightening-and-anti-aging-facial-serum-30ml",
+      "body_html": "<h4 class=\"otQkpb\" role=\"heading\">Product Details:<!--TgQPHd|||[]-->\n</h4>\n<div class=\"n6owBd awi2gc\">\n<p>Dr. Rashel Vitamin C Face Serum harnesses an advanced brightening formula to deliver visible radiance &amp; tackle uneven skin tone, hyperpigmentation, &amp; early aging signs. The ultra-light, fast-absorbing fluid glides onto skin without heaviness or residue, making it ideal for daily use. Hyaluronic acid works to lock in deep hydration, leaving your complexion plump, smooth, &amp; revitalized. Lightweight yet potent, this concentrated serum elevates your skincare routine with professional-grade results.</p>\n<br><!--TgQPHd|||[]-->\n</div>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>\n<h4 class=\"otQkpb\" role=\"heading\">Benefits:<!--TgQPHd|||[]-->\n</h4>\n<ul class=\"KsbFXc U6u95\">\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Brightens &amp; Evens Skin<br><!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Reduces Signs of Aging<br><!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Powerful Antioxidant Formula<br><!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Protects &amp; Fights Damage<br><!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">Calms &amp; Nourishes<br><!--TgQPHd|||[]-->\n</li>\n<!--TgQPHd|||[]-->\n</ul>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>\n<h4 class=\"otQkpb\" role=\"heading\">How To Use:<!--TgQPHd|||[]-->\n</h4>\n<ol class=\"IaGLZe VimKh\">\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Apply evenly to face and neck in the morning and evening, after cleansing.<!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Massage in circular motions for better absorption.<!--TgQPHd|||[]--></span><!--TgQPHd|||[]-->\n</li>\n<li class=\"Z1qcYe\">\n<span class=\"iNqyIf\">Safe for daily use or under make up.<!--TgQPHd|||[]--></span><span></span><!--TgQPHd|||[]-->\n</li>\n<!--TgQPHd|||[]-->\n</ol>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>\n<div class=\"n6owBd awi2gc\"><br></div>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>\n<h4 class=\"otQkpb\" role=\"heading\">Ingredients:<!--TgQPHd|||[]-->\n</h4>\n<div class=\"n6owBd awi2gc\">Aqua, Glycerin, Propylene Glycol, Trehalose, Glycereth-26, Phenoxyethanol, PEG-40 Hydrogenated Castor Oil, Carbomer, Triethanolamine, Hydrolyzed Sclerotium Gum, Chlorphenesin, Euglena Gracilis Polysaccharide, Parfum, PVM/MA Copolymer, Sodium Hyaluronate, Hydrolyzed Collagen, 3-O-Ethyl Ascorbic Acid, Glyceryl Acrylate/Acrylic Acid Copolymer, Hydroxyacetophenone, 1,2-Hexanediol, Beta-Glucan, CI 19140, CI 16255.<span></span><!--TgQPHd|||[]-->\n</div>\n<div class=\"n6owBd awi2gc\"><br></div>\n<div class=\"n6owBd awi2gc\"><br></div>\n<div class=\"n6owBd awi2gc\">Made In China</div>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>\n<div class=\"yhAwj\"><!--TgQPHd|||[]--></div>",
+      "published_at": "2026-11-09T14:57:31+05:30",
+      "created_at": "2026-08-25T15:06:24+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Dr. Rashel",
+      "product_type": "Face Serum",
+      "tags": [
+        "anti age serum",
+        "Anti-Aging Serum",
+        "Anti-Aging Skin Care",
+        "Brightening Serum",
+        "Dr Rashel face serum",
+        "Dr Rashel Vitamin C",
+        "SKIN BRIGHTENING",
+        "vitamin C",
+        "Vitamin C Brightening & Anti Aging Skin Care Series",
+        "whats new",
+        "Women",
+        "Women Face Serum",
+        "Women Skin Brightening"
+      ],
+      "variants": [
+        {
+          "id": 52300473729240,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "6971764159522",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9423526625496,
+          "created_at": "2026-08-25T15:06:24+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 52186646577368,
+          "created_at": "2026-08-28T14:49:28+05:30",
+          "position": 1,
+          "updated_at": "2026-08-28T14:49:30+05:30",
+          "product_id": 9423526625496,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/Dr.RashelVitaminCBrighteningAndAnti-AgingFacialSerum30ml_affa825b-0ba9-4af8-8a44-d6173502a0a3.jpg?v=1787908770",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10362352861400,
+      "title": "OGX Ever Straightening + Brazilian Keratin Smooth Hair Mask 300ml",
+      "handle": "brazillian-ogx-karatine",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>OGX Ever Straightening + Brazilian Keratin Smooth Hair Mask is a deep-conditioning treatment designed to help smooth frizz &amp; leave dry, coarse, or unruly hair looking glossy &amp; more manageable. Its formula combines keratin proteins with cocoa butter, coconut oil, &amp; avocado oil to nourish strands &amp; smooth the hair’s surface. The rich, creamy texture coats damp hair without leaving it feeling heavy or greasy. Enjoy a tropical scent with notes of cocoa, coconut, &amp; vanilla. The formula is free from sulfated surfactants &amp; parabens, &amp; is suitable for color-treated &amp; chemically treated hair.</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li class=\"MsoNormal\"><span>Smoother Hair Texture</span></li>\n<li class=\"MsoNormal\"><span>Enhanced Shine</span></li>\n<li class=\"MsoNormal\"><span>Strengthens Hair</span></li>\n<li class=\"MsoNormal\"><span>Quick and Easy</span></li>\n</ul>\n<p> </p>\n<h4>How To Use:</h4>\n<ul>\n<li><span>After shampooing, apply a generous amount of the hair mask to damp hair, focusing on the lengths and ends.</span></li>\n<li>\n<span>Leave it on for 5-10 minutes to allow the formula to deeply penetrate and hydrate your hair.</span><br><span></span>\n</li>\n<li><span>Rinse thoroughly with warm water, and enjoy the silky smooth results.</span></li>\n<li><span>For best results, use 1-2 times a week as part of your regular hair care routine.</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<p><span>Aqua/Water/Eau, Cetearyl Alcohol, Cetyl Alcohol, Behentrimonium Chloride, Glycerin, PPG-3 Benzyl Ether Myristate, Steareth-20, Hydrolyzed Keratin, Cocos Nucifera (Coconut) Oil, Persea Gratissima (Avocado) Oil, Theobroma Cacao (Cocoa) Seed Butter, Amodimethicone, Isopropyl Alcohol, Polyquaternium-47, Polyquaternium-37, Propylene Glycol Dicaprylate/Dicaprate, PPG-1 Trideceth-6, Disodium EDTA, Citric Acid, Sodium Hydroxide, Sodium Benzoate, Sorbitan Oleate, Pentaerythrityl Tetra-di-t-butyl Hydroxyhydrocinnamate, Phenoxyethanol, Potassium Sorbate, Parfum/Fragrance.</span></p>\n<p><br></p>\n<p><span>Made In France</span></p>",
+      "published_at": "2026-11-06T12:02:14+05:30",
+      "created_at": "2026-11-06T11:29:06+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "OGX",
+      "product_type": "Hair Care",
+      "tags": [
+        "Damage Hair",
+        "dry hair",
+        "Frizz Control",
+        "Hair mask",
+        "Keratin",
+        "Nourishing",
+        "Sulfate Free",
+        "Treated Hair"
+      ],
+      "variants": [
+        {
+          "id": 52913450189016,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "3574661711003",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6500.00",
+          "grams": 0,
+          "compare_at_price": "6990.00",
+          "position": 1,
+          "product_id": 10362352861400,
+          "created_at": "2026-11-06T11:29:06+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 54034796740824,
+          "created_at": "2026-11-06T12:01:52+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T12:01:53+05:30",
+          "product_id": 10362352861400,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/OGXEverStraightening_BrazilianKeratinSmoothHairMask300ml.jpg?v=1793946713",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233238864088,
+          "created_at": "2026-11-12T09:51:20+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:51:22+05:30",
+          "product_id": 10362352861400,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/OGXEverStraightening_BrazilianKeratinSmoothHairMask300ml_cefecc8d-f558-4cc7-9d67-d64e32c49370.jpg?v=1794457282",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10357872099544,
+      "title": "Pantene Pro V Miracles Bond Repair Hair Mask 300ml",
+      "handle": "pantene-pro-v-miracles-bond-repair-hair-mask-300ml",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>Pantene Pro-V Miracles Molecular Bond Repair Hair Mask is an intensive treatment enriched with biotin and over 5,000 Pro-V Nutri Pearls. Designed for extremely dry, damaged hair, its formula helps improve the look of surface damage and leave hair looking healthier and feeling stronger. For best results, use alongside other products in the Molecular Bond Repair collection, such as the shampoo and hair treatment.</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li class=\"MsoNormal\"><span style=\"font-family: 'Arial','sans-serif'; color: #333333;\">Regenerate Extremely Dry Damaged Hair </span></li>\n<li class=\"MsoNormal\"><span style=\"font-family: 'Arial','sans-serif'; color: #333333;\">Formulated With +5000 Pro-V Nutri Pearls</span></li>\n<li class=\"MsoNormal\"><span style=\"font-family: 'Arial','sans-serif'; color: #333333;\">Nutrients Release</span></li>\n<li class=\"MsoNormal\"><span style=\"font-family: 'Arial','sans-serif'; color: #333333;\">Build A Bond Repair Routine</span></li>\n</ul>\n<p> </p>\n<h4>How To Use:</h4>\n<ul>\n<li><span>Mix in your hands to dissolve the Pro-V Pearls in the cream.</span></li>\n<li>\n<span>Apply to wet hair.</span><br><span></span>\n</li>\n<li><span>Leave on for 2 minutes. Rinse.</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<p><span>Aqua, Stearyl Alcohol, Stearamidopropyl Dimethylamine, Cetyl Alcohol, Bis-Aminopropyl Dimethicone, Glutamic Acid, Parfum, Benzyl Alcohol, Sodium Benzoate, Citric Acid, Behentrimonium Methosulfate, Disodium EDTA, Polysorbate 20, Hexyl Cinnamal, Hexamethylindanopyran, Panthenol, Panthenyl Ethyl Ether, Isopropyl Alcohol, Histidine, Benzyl Salicylate, CI 77492, Limonene, Citrus Aurantium Peel Oil, Biotin, Methicone</span></p>\n<p><br></p>\n<p><span>Made In Germany</span></p>",
+      "published_at": "2026-11-04T16:38:44+05:30",
+      "created_at": "2026-11-04T16:15:01+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Pantene",
+      "product_type": "Hair Care",
+      "tags": [
+        "Biotin",
+        "Bond Repair",
+        "damaged hair",
+        "hair care",
+        "Hair mask",
+        "smooth"
+      ],
+      "variants": [
+        {
+          "id": 52894210982104,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8700216250955",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6300.00",
+          "grams": 0,
+          "compare_at_price": "6700.00",
+          "position": 1,
+          "product_id": 10357872099544,
+          "created_at": "2026-11-04T16:15:01+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53975261020376,
+          "created_at": "2026-11-04T16:26:22+05:30",
+          "position": 1,
+          "updated_at": "2026-11-04T16:26:23+05:30",
+          "product_id": 10357872099544,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVMiraclesBondRepairHairMask300ml.jpg?v=1793789783",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233159925976,
+          "created_at": "2026-11-12T09:47:28+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:47:30+05:30",
+          "product_id": 10357872099544,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVMiraclesBondRepairHairMask300mlaiimage.jpg?v=1794457050",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10357858042072,
+      "title": "Pantene Pro V Active Nutri Plex Hydra Keratin Hair Mask 300ml",
+      "handle": "pantene-pro-v-active-nutri-plex-hydra-keratin-hair-mask-300ml",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>Pantene Pro-V Active Nutri-Plex Hydra Revitalizing Mask is an intensive moisturizing treatment for extremely dry hair. Its keratin-protecting PRO-V formula, enriched with ACTIVE NUTRI-PLEX technology and micronutrients, helps nourish the hair and lock in moisture. With use, hair feels softer and looks shinier and more hydrated. Add it to your hair-care routine, or leave it on overnight and rinse in the morning for extra nourishment.</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li class=\"MsoNormal\" style=\"line-height: normal;\"><span style=\"mso-bidi-font-size: 12.0pt; font-family: 'Arial','sans-serif'; mso-fareast-font-family: 'Times New Roman'; color: #333333;\">Moisturised, Visibly Healthy Hair</span></li>\n<li class=\"MsoNormal\" style=\"line-height: normal;\"><span style=\"mso-bidi-font-size: 12.0pt; font-family: 'Arial','sans-serif'; mso-fareast-font-family: 'Times New Roman'; color: #333333;\">Your Hair's Richest Moisture Recharge</span></li>\n<li class=\"MsoNormal\" style=\"line-height: normal;\"><span style=\"mso-bidi-font-size: 12.0pt; font-family: 'Arial','sans-serif'; mso-fareast-font-family: 'Times New Roman'; color: #333333;\">With Pro-V Formula &amp; Active Nutri-Plex Technology:</span></li>\n<li class=\"MsoNormal\" style=\"line-height: normal;\"><span style=\"mso-bidi-font-size: 12.0pt; font-family: 'Arial','sans-serif'; mso-fareast-font-family: 'Times New Roman'; color: #333333;\">With Micro-Nourishers</span></li>\n<li class=\"MsoNormal\" style=\"line-height: normal;\"><span style=\"mso-bidi-font-size: 12.0pt; font-family: 'Arial','sans-serif'; mso-fareast-font-family: 'Times New Roman'; color: #333333;\">Recharge Routine</span></li>\n</ul>\n<h4>How To Use:</h4>\n<ul>\n<li>\n<span>Apply into damp hair beginning from the tips and massage upwards.</span><br>\n</li>\n<li><span>Let the rich formula work for a few minutes and rinse thoroughly.</span></li>\n<li><span>For a more intense recharge, leave mask in overnight, then rinse.</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<p><span>Aqua, Stearyl Alcohol, Bis-Aminopropyl Dimethicone, Behentrimonium Chloride, Cetyl Alcohol, Oleic Acid, Parfum, Isopropyl Alcohol, Benzyl Alcohol, Sodium Benzoate, Disodium EDTA, Hexamethylindanopyran, Panthenol, Polysorbate 20, Dimethyl Phenethyl Acetate, Citric Acid, Histitis dine, Hexyl Cinnamal, Tetramethyl Acetyloctahydronaphthalenes, Vanillin, Hydroxycitronellal, Limonene, Rose Ketones, CI 17200</span></p>\n<p><br></p>\n<p><span>Made In Germany</span></p>",
+      "published_at": "2026-11-04T16:12:24+05:30",
+      "created_at": "2026-11-04T15:50:35+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Pantene",
+      "product_type": "Hair Care",
+      "tags": [
+        "damaged hair",
+        "dry hair",
+        "hair care",
+        "Hair mask",
+        "Keratin",
+        "Nourishing"
+      ],
+      "variants": [
+        {
+          "id": 52894189813976,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8700216940030",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6300.00",
+          "grams": 0,
+          "compare_at_price": "6700.00",
+          "position": 1,
+          "product_id": 10357858042072,
+          "created_at": "2026-11-04T15:50:35+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53974861742296,
+          "created_at": "2026-11-04T15:59:45+05:30",
+          "position": 1,
+          "updated_at": "2026-11-04T15:59:47+05:30",
+          "product_id": 10357858042072,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVActiveNutriPlexHydraKeratinHairMask300ml_e133fd2b-0b40-4a5f-9859-70d1e0118ee4.jpg?v=1793788187",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233110970584,
+          "created_at": "2026-11-12T09:44:25+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:44:26+05:30",
+          "product_id": 10357858042072,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVActiveNutriPlexHydraKeratinHairMask300mlaiimage.jpg?v=1794456866",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10357834154200,
+      "title": "Pantene Pro V Active Nutri Plex Keratin Perfect Curl Hair Mask 300ml",
+      "handle": "pantene-pro-v-active-nutri-plex-keratin-perfect-curl-hair-mask-300ml",
+      "body_html": "<h4>Product Details:</h4>\n<p>Give curls intensive care with Pantene Defined Curls Keratin Protect Hair Mask. Clinically proven to help define curls for up to 72 hours after just one use, its micro-smoothers &amp; nourishing treatment help tame frizz &amp; enhance shine. Formulated with PRO-V &amp; ACTIVE NUTRI-PLEX technology, it contains 50% more bond-protecting agents to help transform unruly waves into smoother, more defined curls. Rigorously tested by the Swiss Vitamin Institute.</p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>Active Nutri-Plex Technology</li>\n<li><span>Enhanced Bond Protection</span></li>\n<li><span>Enhanced Strength</span></li>\n<li><span>Curl-shaping Routine</span></li>\n</ul>\n<h4>How To Use:</h4>\n<ul>\n<li><span>Massage into wet hair. Let it absorb for a few minutes. Rinse.</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<p><span>Aqua, Stearyl Alcohol, Bis-Aminopropyl Dimethicone, Behentrimonium Chloride, Cetyl Alcohol, Oleic Acid, Isopropyl Alcohol, Parfum, Benzyl Alcohol, Sodium Benzoate, Disodium EDTA, Panthenol, Polysorbate 20, Hexamethylindanopyran, Citric Acid, Dimethyl Phenethyl Acetate, Histidine, Hexyl Cinnamal, Tetramethyl Acetyloctahydronaphthalenes, Vanillin, Hydroxycitronellal, Limonene, Rose Ketones</span></p>\n<p><br></p>\n<p><span>Made In Germany</span></p>",
+      "published_at": "2026-11-04T16:11:45+05:30",
+      "created_at": "2026-11-04T15:03:06+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Pantene",
+      "product_type": "Hair Care",
+      "tags": [
+        "Curls",
+        "Deep Moisture",
+        "hair care",
+        "Hair mask",
+        "hydrating",
+        "Keratin",
+        "smooth"
+      ],
+      "variants": [
+        {
+          "id": 52894125031640,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8700216343305",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6350.00",
+          "grams": 0,
+          "compare_at_price": "6700.00",
+          "position": 1,
+          "product_id": 10357834154200,
+          "created_at": "2026-11-04T15:03:06+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53974790537432,
+          "created_at": "2026-11-04T15:46:59+05:30",
+          "position": 1,
+          "updated_at": "2026-11-04T15:47:01+05:30",
+          "product_id": 10357834154200,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVActiveNutriPlexKeratinPerfectCurlHairMask300ml.jpg?v=1793787421",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233095602392,
+          "created_at": "2026-11-12T09:43:40+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:43:41+05:30",
+          "product_id": 10357834154200,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/PanteneProVActiveNutriPlexKeratinPerfectCurlHairMask300mlaimiamge.jpg?v=1794456821",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 1807265103915,
+      "title": "TRESemme Moisture Rich Conditioner 900ml",
+      "handle": "tresemme-moisture-rich-conditioner-900ml",
+      "body_html": "<p>Luxurious Moisture Conditioner is a moisturising conditioner that locks in moisture where your hair needs it most for optimal hydration and ultimate softness.</p>\n<p>The TRESemmé Luxurious Moisture Shampoo and Conditioner system delivers optimised hydration that targets dryness and helps lock in moisture where your hair needs it most. Created for daily use, this advanced moisturising system with vitamin E helps restore vibrancy and makes dry, damaged hair soft without weighing it down. This moisturising conditioner delivers a salon-healthy look and enviable shine. This lightweight formula with vitamin E works with the moisturising shampoo to brilliantly revive dry and damaged hair.</p>\n<p><strong>How to use</strong></p>\n<p>1.Start with TRESemmé Luxurious Moisture Shampoo.<br>2.Then apply an adequate amount of Luxurious Moisture Conditioner from mid-shaft to ends. Work anything that's left through roots.<br>3.Run a wide-tooth comb or your fingers from roots to ends to detangle and fully coat hair.<br>4.Leave on for 2-3 minutes and rinse thoroughly. <br>5.Finish with your favourite TRESemmé styling aids as needed.</p>\n<p><strong>Important Info</strong></p>\n<p>Made in EU.</p>\n<p><strong>Ingredients</strong></p>\n<p>Aqua, Cetearyl Alcohol, Dimethicone, Stearamidopropyl Dimethylamine, Amodimethicone, Behentrimonium Chloride, Cetrimonium Chloride, Dipropylene Glycol, Disodium EDTA, Lactic acid, Magnesium chloride, Magnesium Nitrate, Methylchloroisothiazolinone, Methylisothiazolinone, Parfum, PEG-7 Propylheptyl Ether, Phenoxyethanol, Sodium chloride, Tocopheryl Acetate, Hexyl Cinnamal, Limonene, Linalool.</p>",
+      "published_at": "2026-11-04T12:27:58+05:30",
+      "created_at": "2019-06-07T20:48:49+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Tresemme",
+      "product_type": "Conditioner",
+      "tags": [
+        "beautyfull",
+        "Brands",
+        "collections",
+        "Conditioner",
+        "Hair",
+        "Hair Offers",
+        "made in europe",
+        "Offer",
+        "responsive",
+        "Rs1000 - Rs2000",
+        "Tresemme",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 16330880712747,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8717163902929",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "2250.00",
+          "grams": 1000,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 1807265103915,
+          "created_at": "2019-06-07T20:48:49+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 6829950697515,
+          "created_at": "2019-06-07T20:50:27+05:30",
+          "position": 1,
+          "updated_at": "2019-06-07T20:50:42+05:30",
+          "product_id": 1807265103915,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/products/TRESemme_Moisture_Rich_Conditioner_900ml_Sri_Lanka.png?v=1559920842",
+          "width": 600,
+          "height": 600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7645993271512,
+      "title": "Tresemme Rich Moisture Shampoo 828ml",
+      "handle": "tresemme-rich-moisture-shampoo-828ml",
+      "body_html": "<p><strong>Description</strong></p>\n<p>RESemmé Moisture Rich Shampoo can be used to restore for natural vibrancy for a healthy look and eye-catching shine. Your skin and hair have a lot in common. For a start, both need plenty of moisture to stay healthy and radiant. Take your hair for a dip with our advanced moisturizing TRESemmé Moisture Rich System. Enriched with vitamin E, this professional-quality formula is designed to deliver optimized hydration that targets dryness and seals in moisture where your hair needs it most, every single day. So light you can use it daily, TRESemmé Moisture Rich Shampoo, infused with vitamin E, helps restore your hair’s vitality and turn dry and damaged locks into soft, manageable strands without weighing them down. <br><br><strong>The Results</strong><br><br>Touchably soft hair with enviable shine. Coat hair with a liberal amount of TRESemmé Moisture Rich Shampoo. Gently massage the scalp and roots with fingertips to work into a lather. Lightly squeeze the shampoo from roots to ends and rinse thoroughly. Finish with TRESemmé moisture rich conditioner and style with your favorite TRESemmé styling aids as needed. TRESemmé Moisture Rich Shampoo helps restore vibrancy for professional-quality style and shine.</p>",
+      "published_at": "2026-11-04T12:25:53+05:30",
+      "created_at": "2022-03-28T11:04:03+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Tresemme",
+      "product_type": "Conditioner",
+      "tags": [
+        "beautyfull",
+        "Brands",
+        "collections",
+        "Conditioner",
+        "Hair",
+        "Hair Offers",
+        "made in europe",
+        "Offer",
+        "responsive",
+        "Rs1000 - Rs2000",
+        "Tresemme",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 42672763404504,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "22400393650",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "4100.00",
+          "grams": 600,
+          "compare_at_price": "0.00",
+          "position": 1,
+          "product_id": 7645993271512,
+          "created_at": "2022-03-28T11:04:03+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 39231893602520,
+          "created_at": "2023-04-04T11:15:35+05:30",
+          "position": 1,
+          "updated_at": "2023-04-04T11:15:36+05:30",
+          "product_id": 7645993271512,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/products/TresemmeRichMoistureShampoo828ml.png?v=1680587136",
+          "width": 600,
+          "height": 600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9406490575064,
+      "title": "Tresemme Anti Breakage Shampoo 828ml",
+      "handle": "tresemme-anti-breakage-shampoo-828ml-1",
+      "body_html": "<h4>Product Details :</h4>\n<p>TRESemmé Anti-Breakage Shampoo is a featherweight formula crafted to heal split ends &amp; restore energy to damaged, stressed hair, returning lustre, bounce, &amp; fortitude. Heat styling, daily combing, &amp; environmental pressures progressively weaken hair structure. This Anti-Breakage system harnesses amino acids and ceramides to strengthen &amp; defend fragile strands via Pro Style Technology™ yielding 24x stronger, 6x more manageable hair when used as a full system.</p>\n<h4>Benefits :</h4>\n<ul>\n<li>Reduces Hair Breakage</li>\n<li>Deeply Nourishes and Moisturizes</li>\n<li>Fortified with Vitamines and Proteins</li>\n<li>Protects Against Daily Stress</li>\n<li>Enhances Smoothness and Shine</li>\n</ul>\n<h4>How To Use :</h4>\n<ul>\n<li>Coat hair with a liberal amount of shampoo.</li>\n<li>Gently massage the scalp and roots with fingertips to work into a lather.</li>\n<li>Lightly squeeze the shampoo from roots to ends and rinse thoroughly.</li>\n<li>Finish with TRESemmé Anti-Breakage Conditioner<span></span>\n</li>\n</ul>\n<p><br></p>\n<h4>Ingredients :</h4>\n<p>Water (Eau), Sodium C12-13 Pareth Sulfate, Cocamidopropyl Betaine, Sodium Chloride, Cyanocobalamin, Panthenol, Ascorbic Acid, Tocopheryl Acetate, Niacinamide, Biotin, Dimethiconol, Fragrance (Parfum), Citric Acid, Glycerin, Sodium Benzoate, Glycol Distearate, Carbomer, Sodium Laureth Sulfate, Tea-Dodecylbenzenesulfonate, Cocamide MEA, Guar Hydroxypropyltrimonium Chloride, Disodium EDTA, PEG-45M, PPG-9, Amyl Cinnamal, Benzyl Alcohol, Limonene, Linalool, MICA (CI 77019), Titanium Dioxide (CI 77891).</p>\n<p><br></p>\n<p>Made In USA</p>",
+      "published_at": "2026-11-04T12:06:04+05:30",
+      "created_at": "2026-08-13T15:04:06+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "TRESemme",
+      "product_type": "Shampoo",
+      "tags": [
+        "anti breakage",
+        "hair care",
+        "Paraban free",
+        "Shampoo",
+        "Silky",
+        "Silky Hair",
+        "Tresemme",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 52231249527000,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "22400393667",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4900.00",
+          "grams": 0,
+          "compare_at_price": "5300.00",
+          "position": 1,
+          "product_id": 9406490575064,
+          "created_at": "2026-08-13T15:04:07+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 51679521341656,
+          "created_at": "2026-08-13T17:11:52+05:30",
+          "position": 1,
+          "updated_at": "2026-08-13T17:11:54+05:30",
+          "product_id": 9406490575064,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/Tressame.jpg?v=1786621314",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233410076888,
+          "created_at": "2026-11-12T09:58:09+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:58:10+05:30",
+          "product_id": 9406490575064,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/TresemmeAntiBreakageShampoo828mlaiimage.jpg?v=1794457690",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10354058854616,
+      "title": "The Derma Co 5% Niacinamide Daily Face Serum 30ml",
+      "handle": "the-derma-co-5-niacinamide-daily-face-serum-30ml",
+      "body_html": "<h4>Product Details:</h4>\n<p><span>Enjoy a smoother, more radiant-looking complexion with The Derma Co 5% Niacinamide Daily Face Serum. Made with 5% Niacinamide (Vitamin B3), this lightweight serum helps improve the look of uneven tone, dark spots, blemishes, and skin texture. It also helps manage excess oil, reduce the appearance of pores, and support the skin barrier for a clearer, more balanced look. Fast-absorbing and comfortable for daily use, it leaves skin feeling refreshed without a heavy or greasy feel</span></p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>Helps reduce the appearance of acne marks</li>\n<li>Helps control excess oil<br>\n</li>\n<li>Supports brighter, even-looking skin<br>\n</li>\n<li>Lightweight, non-sticky formula</li>\n</ul>\n<h4>How To Use:</h4>\n<ul>\n<li><span>Use twice a day after cleaning your face with the Derma Co. face wash..</span></li>\n<li><span>Apply 3-5 drops of serum on the entire face &amp; neck and massage gently until completely absorbed.</span></li>\n</ul>\n<h4>Ingredients:</h4>\n<p>Purified Water, Niacinamide, Alpha-Arbutin, 1,3-Propanediol, Zinc Pca, Betaine, Diethylene Glycol Monoethyl Ether, Phenoxyethanol, Glycerin, Hydroxyethylcellulose, Ethylhexylglycerin, Dimethyl Isosorbide, Sodium Gluconate, Vitamin E, Ascorbyl Palmitate, Potassium Sorbate, Pyridoxine Hcl, Inositol, Biotin, Thiamine Hcl, Riboflavin, Xanthan Gum, Sclerotium Gum, Lecithin, Pullulan, Silica</p>\n<p><br></p>\n<p><span>Made In India</span></p>",
+      "published_at": "2026-11-02T10:47:49+05:30",
+      "created_at": "2026-11-02T09:47:24+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "The Derma Co",
+      "product_type": "Face Care",
+      "tags": [
+        "Face Serum",
+        "Light Weight",
+        "Niacinamide"
+      ],
+      "variants": [
+        {
+          "id": 52867493986520,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8906087778677",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4750.00",
+          "grams": 0,
+          "compare_at_price": "5050.00",
+          "position": 1,
+          "product_id": 10354058854616,
+          "created_at": "2026-11-02T09:47:24+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53915019083992,
+          "created_at": "2026-11-02T10:32:47+05:30",
+          "position": 1,
+          "updated_at": "2026-11-02T10:32:49+05:30",
+          "product_id": 10354058854616,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/DermaCo5_NiacinamideFaceSerum_30ml.jpg?v=1793595769",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 54233081741528,
+          "created_at": "2026-11-12T09:42:39+05:30",
+          "position": 2,
+          "updated_at": "2026-11-12T09:42:40+05:30",
+          "product_id": 10354058854616,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/DermaCo10_NiacinamideDailyFaceSerum30mlaiimage.jpg?v=1794456760",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10330497810648,
+      "title": "Beauty Of Joseon Rice + Probiotics Relief Sun SPF 50+ 50ml",
+      "handle": "beauty-of-joseon-rice-probiotics-relief-sun-spf-50-50ml",
+      "body_html": "<h4>Product Details:</h4>\n<p>Enhance your sun protection with Beauty Of Joseon Rice + Probiotics Relief Sun SPF 50+. This SPF 50 sunscreen is vegan, lightweight, &amp; contains ginseng extract, green tea, &amp; niacinamide for a nourishing &amp; radiant complexion. Its antioxidant-rich formula shields against environmental stressors without any white cast, providing effortless &amp; effective protection while maintaining the skin's appearance.</p>\n<h4>Benefits:<span data-reactid=\"55\"></span>\n</h4>\n<ul class=\"a-unordered-list a-vertical a-spacing-none\"></ul>\n<ul>\n<li>For all skin types, incl. sensitive skin</li>\n<li>Rich in antioxidants, rice extract, green tea &amp; niacinamide</li>\n<li>Light, silky texture<br>\n</li>\n</ul>\n<h4>How To Use:</h4>\n<ul>\n<li>Apply generously to the skin 30 minutes prior to sun exposure as the final step in your skincare routine</li>\n<li>Allow the sunscreen to absorb into the skin</li>\n<li>For optimal protection, reapply every 2 - 3 hours during the day<br>\n</li>\n</ul>\n<h4>Ingredients:</h4>\n<p>aqua,oryza sativa (rice bran oil),Dibutyl Adipate,propanediol,diethylamino hydroxybenzoyl hexyl benzoate,polymethylsilsesquioxane,ethylhexyl triazone,niacinamide,methylene bis-benzotriazolyl tetramethylbutylphenol [nano],coco-caprylate/caprate,caprylyl methicone,Diethylhexyl Butamido Triazone,glycerin,butylene glycol,Oryza Sativa Bran Extract,camellia sinensis leaf extract,Lactobacillus/Pumpkin Ferment Extract,<span title=\"Allergen\">Bacillus/Soybean/Folic Acid Ferment Extract,</span>saccharum officinarum (sugar cane) extract,macrocystis pyrifera extract,cocos nucifera (coconut) fruit extract,panax ginseng (asian ginseng) root extract,camellia sinensis leaf extract,Monascus/Rice Ferment,pentylene glycol,behenyl alcohol,Poly C10-30 Alkyl Acrylate,polyglyceryl-3 methylglucose distearate,decyl glucoside,tromethamine,carbomer,acrylate-copolymer,1.2-hexanediol,sodium stearoyl glutamate,polyacrylate crosspolymer-6,ethylhexylglycerin,adenosine,xanthan gum,tocopherol,lactobacillus/rice ferment,Aspergillus Ferment,Saccharomyces/Rice Ferment Filtrate,</p>\n<p>This product has some damages</p>\n<p> </p>\n<p><span> Made In Korea</span></p>",
+      "published_at": "2026-10-21T14:32:51+05:30",
+      "created_at": "2026-10-21T14:25:05+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Beauty of Joseon",
+      "product_type": "Sun Care",
+      "tags": [
+        "Sunscreen"
+      ],
+      "variants": [
+        {
+          "id": 52746256220376,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8809782555508-O",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "5200.00",
+          "grams": 0,
+          "compare_at_price": "6990.00",
+          "position": 1,
+          "product_id": 10330497810648,
+          "created_at": "2026-10-21T14:25:05+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53632370540760,
+          "created_at": "2026-10-21T14:30:39+05:30",
+          "position": 1,
+          "updated_at": "2026-10-21T14:30:40+05:30",
+          "product_id": 10330497810648,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/BeautyOfJoseonRice_ProbioticsReliefSunSPF50_0de1feaf-f142-492c-a08d-85e52e6d2392.jpg?v=1792573240",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10330411106520,
+      "title": "Neutrogena Hydro Boost Gel Cream 50ml",
+      "handle": "neutrogena-hydro-boost-gel-cream-50ml-1",
+      "body_html": "<h3><span>Product Details:</span></h3>\n<p><span>L'Oréal Paris Elvive Full Resist Shampoo 400ml is a strengthening shampoo specially formulated to help weak, fragile, and breakage-prone hair. Enriched with Aminexil, Biotin, and Arginine, its nourishing formula helps strengthen hair fibres, reduce hair breakage, and improve hair resistance. It gently cleanses the scalp and hair while leaving it feeling refreshed, smoother, and more manageable. Ideal for those looking to improve hair strength and reduce breakage caused by brushing and styling.</span></p>\n<h3><span>Benefits:</span></h3>\n<ul>\n<li><span>Helps strengthen weak and fragile hair.</span></li>\n<li><span>Enriched with Aminexil, Biotin, and Arginine.</span></li>\n<li><span>Helps reduce hair breakage.</span></li>\n<li><span>Improves hair resistance and resilience.</span></li>\n<li><span>Gently cleanses the scalp and hair.</span></li>\n<li><span>Helps leave hair softer, smoother, and more manageable.</span></li>\n<li><span>Supports healthier-looking and stronger hair.</span></li>\n</ul>\n<h3><span>How To Use:</span></h3>\n<ul>\n<li><span>Wet your hair thoroughly with water.</span></li>\n<li><span>Apply an appropriate amount of shampoo to your scalp and hair.</span></li>\n<li><span>Gently massage until it forms a rich lather.</span></li>\n<li><span>Rinse thoroughly with water.</span></li>\n<li><span>Repeat if necessary.</span></li>\n<li><span>Follow with a conditioner for better results.</span></li>\n</ul>\n<h3 data-pm-slice=\"1 1 []\"><span>Ingredients:</span></h3>\n<p><span>Aqua / Water, Sodium Laureth Sulfate, Dimethicone, Coco-Betaine, Sodium Chloride, Glycol Distearate, Glycerin, Guar Hydroxypropyltrimonium Chloride, Cocamide MIPA, Sodium Benzoate, Sodium Hydroxide, Arginine, Salicylic Acid, Fumaric Acid, Panthenol, 2-Oleamido-1,3-Octadecanediol, Biotin, Carbomer, Citric Acid, Hexylene Glycol, Parfum / Fragrance.</span></p>\n<p> </p>\n<p><span>Made In France</span></p>",
+      "published_at": "2026-10-21T14:16:37+05:30",
+      "created_at": "2026-10-21T14:00:19+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Neutrogena",
+      "product_type": "Face Care",
+      "tags": [
+        "Gel Cream"
+      ],
+      "variants": [
+        {
+          "id": 52744036090072,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "3574661287256-O",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "5750.00",
+          "grams": 0,
+          "compare_at_price": "6800.00",
+          "position": 1,
+          "product_id": 10330411106520,
+          "created_at": "2026-10-21T14:00:19+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53631560745176,
+          "created_at": "2026-10-21T14:04:44+05:30",
+          "position": 1,
+          "updated_at": "2026-10-21T14:04:46+05:30",
+          "product_id": 10330411106520,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/NeutrogenaHydroBoostGelCreamWithFragranceFree50ml_cc50bbed-aa04-4db8-8816-abf4875ad83f.jpg?v=1792571686",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10324128268504,
+      "title": "L'oreal Paris Elvive Full Resist Shampoo 400ml",
+      "handle": "loreal-paris-elvive-full-resist-shampoo-400ml",
+      "body_html": "<h3><span>Product Details:</span></h3>\n<p><span>L'Oréal Paris Elvive Full Resist Shampoo 400ml is a strengthening shampoo specially formulated to help weak, fragile, and breakage-prone hair. Enriched with Aminexil, Biotin, and Arginine, its nourishing formula helps strengthen hair fibres, reduce hair breakage, and improve hair resistance. It gently cleanses the scalp and hair while leaving it feeling refreshed, smoother, and more manageable. Ideal for those looking to improve hair strength and reduce breakage caused by brushing and styling.</span></p>\n<h3><span>Benefits:</span></h3>\n<ul>\n<li><span>Helps strengthen weak and fragile hair.</span></li>\n<li><span>Enriched with Aminexil, Biotin, and Arginine.</span></li>\n<li><span>Helps reduce hair breakage.</span></li>\n<li><span>Improves hair resistance and resilience.</span></li>\n<li><span>Gently cleanses the scalp and hair.</span></li>\n<li><span>Helps leave hair softer, smoother, and more manageable.</span></li>\n<li><span>Supports healthier-looking and stronger hair.</span></li>\n</ul>\n<h3><span>How To Use:</span></h3>\n<ul>\n<li><span>Wet your hair thoroughly with water.</span></li>\n<li><span>Apply an appropriate amount of shampoo to your scalp and hair.</span></li>\n<li><span>Gently massage until it forms a rich lather.</span></li>\n<li><span>Rinse thoroughly with water.</span></li>\n<li><span>Repeat if necessary.</span></li>\n<li><span>Follow with a conditioner for better results.</span></li>\n</ul>\n<h3 data-pm-slice=\"1 1 []\"><span>Ingredients:</span></h3>\n<p><span>Aqua / Water, Sodium Laureth Sulfate, Dimethicone, Coco-Betaine, Sodium Chloride, Glycol Distearate, Glycerin, Guar Hydroxypropyltrimonium Chloride, Cocamide MIPA, Sodium Benzoate, Sodium Hydroxide, Arginine, Salicylic Acid, Fumaric Acid, Panthenol, 2-Oleamido-1,3-Octadecanediol, Biotin, Carbomer, Citric Acid, Hexylene Glycol, Parfum / Fragrance.</span></p>\n<p> </p>\n<p><span>Made In France</span></p>",
+      "published_at": "2026-10-19T08:37:45+05:30",
+      "created_at": "2026-10-17T09:27:54+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "L'Oreal",
+      "product_type": "Hair Care",
+      "tags": [
+        "frizzy hair",
+        "hair care",
+        "hydrating",
+        "L'Oreal Paris Elvive Full Resist Break-Proof",
+        "Men",
+        "Reinforcing",
+        "Shampoo",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 52700800123096,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "3600524138134",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4100.00",
+          "grams": 0,
+          "compare_at_price": "4500.00",
+          "position": 1,
+          "product_id": 10324128268504,
+          "created_at": "2026-10-17T09:27:54+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53538049261784,
+          "created_at": "2026-10-17T11:25:03+05:30",
+          "position": 1,
+          "updated_at": "2026-10-17T11:25:04+05:30",
+          "product_id": 10324128268504,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/L_orealParisElviveFullResistShampoo400ml.jpg?v=1792216504",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 53695052906712,
+          "created_at": "2026-10-23T14:56:41+05:30",
+          "position": 2,
+          "updated_at": "2026-10-23T14:56:43+05:30",
+          "product_id": 10324128268504,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/L_orealParisElviveFullResistShampoo400ml_3dcbb8f9-76c0-400a-bc52-49b70c0a04f3.jpg?v=1792747603",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10324119126232,
+      "title": "Numbuzin No.5+ Vitamin Concentrated Serum 30ml",
+      "handle": "numbuzin-no-5-vitamin-concentrated-serum-30ml-1",
+      "body_html": "<h3><span>Product Details:</span></h3>\n<p><span>Numbuzin No.5+ Vitamin Concentrated Serum 30ml is a brightening facial serum formulated with Glutathione, Vitamin C, Niacinamide, and Tranexamic Acid to help reduce the appearance of dark spots, acne marks, and hyperpigmentation. Its nourishing formula helps improve uneven skin tone, restore radiance, and promote a brighter, healthier-looking complexion. Enriched with Panthenol, Ceramide NP, and Hyaluronic Acid, it also helps soothe the skin and maintain moisture balance. Suitable for all skin types, including sensitive and acne-prone skin.</span></p>\n<h3><span>Benefits:</span></h3>\n<ul>\n<li><span>Helps reduce the appearance of dark spots and hyperpigmentation.</span></li>\n<li><span>Brightens dull skin and improves overall radiance.</span></li>\n<li><span>Helps fade post-acne marks and uneven skin tone.</span></li>\n<li><span>Enriched with Glutathione and Vitamin C for antioxidant care.</span></li>\n<li><span>Niacinamide helps improve skin tone and texture.</span></li>\n<li><span>Tranexamic Acid helps target pigmentation and dark spots.</span></li>\n<li><span>Panthenol and Ceramide NP help support the skin barrier.</span></li>\n<li><span>Sodium Hyaluronate helps maintain skin hydration.</span></li>\n<li><span>Promotes a smoother, brighter, and more even-looking complexion.</span></li>\n</ul>\n<h3><span>How To Use:</span></h3>\n<ul>\n<li><span>Start with a freshly cleansed face.</span></li>\n<li><span>Apply toner to prepare your skin.</span></li>\n<li><span>Dispense an appropriate amount of serum onto your fingertips.</span></li>\n<li><span>Gently apply evenly over your face, focusing on areas with dark spots and pigmentation.</span></li>\n<li><span>Pat gently until fully absorbed.</span></li>\n<li><span>Follow with a moisturiser.</span></li>\n<li><span>Use morning and night.</span></li>\n<li><span>Apply sunscreen during the daytime.</span></li>\n</ul>\n<h3><span>Ingredients:</span></h3>\n<p><span>Water, Butylene Glycol, Niacinamide, Panthenol, Tranexamic Acid, 1,2-Hexanediol, Neopentyl Glycol Dicaprate, Caprylic/Capric Triglyceride, Sorbitol, Vaccinium Vitis-Idaea Fruit Extract, Behenyl Alcohol, Pentylene Glycol, Glycerin, Chondrus Crispus Extract, Butyrospermum Parkii (Shea) Butter, 3-O-Ethyl Ascorbic Acid, Saccharum Officinarum (Sugarcane) Extract, Carbomer, Alpha-Arbutin, Bisabolol, Tromethamine, Ethylhexylglycerin, Bifida Ferment Lysate, Adenosine, Hydrogenated Lecithin, Allantoin, Sodium Hyaluronate, Xanthan Gum, Glutathione, Disodium EDTA, Melia Azadirachta Flower Extract, Ocimum Sanctum Leaf Extract, Melia Azadirachta Leaf Extract, Ceramide NP, Curcuma Longa (Turmeric) Root Extract, Corallina Officinalis Extract, Beta-Glucan, Dipotassium Glycyrrhizate, Tocopherol, Ascorbic Acid, Ascorbyl Glucoside, Tocopheryl Acetate, Hydroxypropyl Cyclodextrin, Ubiquinone, Thioctic Acid, Tremella Fuciformis (Mushroom) Extract, Potassium Hydroxide.</span></p>\n<p> </p>\n<p><span>Made in Korea</span></p>",
+      "published_at": "2026-10-19T08:37:40+05:30",
+      "created_at": "2026-10-17T09:19:56+05:30",
+      "updated_at": "2026-11-24T16:10:27+05:30",
+      "vendor": "Numbuzin",
+      "product_type": "Face Care",
+      "tags": [
+        "Face",
+        "Face Care",
+        "Face Serum",
+        "Glutathione",
+        "vitamin C",
+        "What's New",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 52700732588248,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8809652584386-O",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6200.00",
+          "grams": 0,
+          "compare_at_price": "7700.00",
+          "position": 1,
+          "product_id": 10324119126232,
+          "created_at": "2026-10-17T09:19:56+05:30",
+          "updated_at": "2026-11-24T16:10:27+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 53537785282776,
+          "created_at": "2026-10-17T10:51:50+05:30",
+          "position": 1,
+          "updated_at": "2026-10-17T10:51:52+05:30",
+          "product_id": 10324119126232,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/1833/6907/files/NumbuzinNo.5_VitaminConcentratedSerum30ml_507657f1-3560-430c-99d0-e423629d7482.jpg?v=1792214512",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

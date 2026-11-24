@@ -1,0 +1,1180 @@
+{
+  "domain": "angelsbeauty.lk",
+  "product_count": 510,
+  "field_matrix": {
+    "products": 510,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 15.3,
+      "tags": 16.3,
+      "body_html": 98.0,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 510,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 21.0,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 10.4,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 9754947551462,
+      "title": "COSRX Advanced Snail 92 All in One Cream 100g  Tube",
+      "handle": "cosrx-advanced-snail-92-all-in-one-cream-100g-tube",
+      "body_html": "<p>Achieve deeply nourished and rejuvenated skin with COSRX Advanced Snail 92 All in One Cream. This powerful cream is formulated with 92% snail mucin extract to provide intense hydration and repair damaged skin, promoting a healthy and radiant complexion. Enriched with essential nutrients, this cream ensures your skin stays smooth, plump, and youthful.</p>\n<p>Key Benefits</p>\n<p>Intense Hydration: Provides deep and long-lasting moisture to keep skin hydrated.</p>\n<p>Skin Repair: Snail mucin extract helps repair damaged skin and improve texture.</p>\n<p>Anti-Aging Properties: Reduces the appearance of fine lines and wrinkles.</p>\n<p>Nourishing Formula: Enriched with essential nutrients to promote healthy skin.</p>\n<p>Non-Greasy: Lightweight and absorbs quickly without leaving a greasy residue.</p>\n<p>Suitable for All Skin Types: Gentle formula ideal for sensitive, dry, and combination skin.</p>\n<p>Nourishing Ingredients</p>\n<p>Snail Mucin Extract (92%): Promotes skin repair, hydration, and regeneration.</p>\n<p>Hyaluronic Acid: Attracts and retains moisture, ensuring skin stays hydrated and plump.</p>\n<p>Panthenol (Pro-Vitamin B5): Soothes and protects the skin, promoting healing.</p>\n<p>How to Use</p>\n<p>Cleanse: Start with a clean, dry face.</p>\n<p>Apply: Scoop a small amount of cream onto your fingertips.</p>\n<p>Distribute: Gently spread the cream evenly over your face and neck.</p>\n<p>Massage: Massage the cream into your skin using upward circular motions until fully absorbed.</p>\n<p>Follow Up: Continue with your usual skincare routine, applying sunscreen during the day.</p>\n<p>Why Choose This Snail Mucin Cream</p>\n<p>Choosing COSRX Advanced Snail 92 All in One Cream means opting for a product that delivers exceptional hydration and skin repair benefits. Its unique formula, enriched with snail mucin extract, hyaluronic acid, and panthenol, ensures your skin remains smooth, plump, and youthful. Suitable for daily use, this cream is a must-have in your skincare routine.</p>\n<p>FAQs About COSRX Advanced Snail 92 All in One Cream</p>\n<p>What are the main benefits of COSRX Advanced Snail 92 All in One Cream?</p>\n<p>The main benefits include intense hydration, skin repair, anti-aging properties, and a nourishing formula.</p>\n<p>Is COSRX Advanced Snail 92 All in One Cream suitable for all skin types?</p>\n<p>Yes, it is suitable for all skin types, including sensitive skin.</p>\n<p>Can I use this cream daily?</p>\n<p>Absolutely! This cream is ideal for daily use to maintain hydrated and healthy skin.</p>\n<p>How does snail mucin benefit the skin?</p>\n<p>Snail mucin promotes skin repair, hydration, and regeneration, improving overall skin health.</p>\n<p>What makes hyaluronic acid beneficial in this cream?</p>\n<p>Hyaluronic acid attracts and retains moisture, providing long-lasting hydration and a plump appearance.</p>\n<p>How should I incorporate COSRX Advanced Snail 92 All in One Cream into my skincare routine?</p>\n<p>Apply the cream every morning and evening to clean, dry skin, and follow with sunscreen during the day for best results.</p>",
+      "published_at": "2026-11-23T09:27:36+05:30",
+      "created_at": "2026-06-21T01:03:22+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 47905809957094,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5950.00",
+          "grams": 0,
+          "compare_at_price": "8700.00",
+          "position": 1,
+          "product_id": 9754947551462,
+          "created_at": "2026-06-21T01:03:23+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47846636585190,
+          "created_at": "2026-06-21T01:03:45+05:30",
+          "position": 1,
+          "updated_at": "2026-06-21T01:03:47+05:30",
+          "product_id": 9754947551462,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_16cbc6dc-ebba-4f20-a593-9556a7fd79fd.jpg?v=1781984027",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15507112820966,
+      "title": "The Ordinary's The Renewal Set for Hydration, Firming and Age-Support",
+      "handle": "the-ordinarys-the-renewal-set-for-hydration-firming-and-age-support",
+      "body_html": "<header id=\"site-header\" data-e2e=\"site-header\" class=\"override-custom-header max-lg:sticky max-lg:top-0 max-lg:z-30\" data-astro-cid-gfoffe2e=\"\">\n<div class=\"flex items-center justify-between bg-white pr-4 max-custom-lg:h-[65px] custom-lg:flex-row custom-lg:px-8 custom-lg:py-4\" data-astro-cid-gfoffe2e=\"\">\n<div class=\"other-container flex flex-1 items-center justify-end gap-1 custom-lg:gap-2\" data-astro-cid-gfoffe2e=\"\">\n<div data-track=\"viewBasket\" class=\"flex content-center gap-2 tracking-widest\" data-astro-cid-gfoffe2e=\"\">\n<div class=\"relative\" data-astro-cid-gfoffe2e=\"\">\n<div id=\"basket-count\" class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\"><a data-e2e=\"go-to-basket-link\" data-track=\"goToBasket\" data-track-push=\"basketQuantity\" data-astro-prefetch=\"false\" id=\"goToBasketLink\" href=\"https://www.lookfantastic.com/basket/\" class=\"flex items-center\" aria-label=\"View basket\" data-astro-cid-gfoffe2e=\"\">A four-piece skincare set designed to target the visible signs of ageing and support long-lasting hydration.</a></div>\n<div id=\"basket-count\" class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">Refresh your daily skincare routine with The Ordinary The Renewal Set, a curated collection designed to address visible signs of ageing while supporting lasting hydration. Presented in a handy pouch, the four-step routine combines gentle cleansing with targeted serum care and daily moisturisation to leave skin looking smoother, plumper and more supple.</div>\n<div id=\"basket-count\" class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\"><br></div>\n<div id=\"basket-count\" class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">The Squalane Cleanser melts away makeup and impurities, while the GF 15% Solution helps improve the appearance of skin texture. Hyaluronic Acid 2% + B5 delivers lightweight hydration with five forms of hyaluronic acid, ceramides and pro-vitamin B5. Finish with Natural Moisturizing Factors + HA to replenish moisture and help maintain the skin’s natural barrier.</div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\"></div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">Set Contents:</div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\"><br></div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">The Ordinary Squalane Cleanser 30ml</div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">The Ordinary GF 15% Solution 30ml</div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">The Ordinary Hyaluronic Acid 2% + B5 30ml</div>\n<div class=\"text-small-xs justify-center absolute -right-3 -top-3 h-5 w-5 items-center rounded-full bg-black tracking-normal text-white md:text-xs flex\" data-astro-cid-gfoffe2e=\"\">The Ordinary Natural Moisturizing Factors + HA 30ml</div>\n</div>\n</div>\n</div>\n</div>\n</header>",
+      "published_at": "2026-11-20T09:50:05+05:30",
+      "created_at": "2026-11-20T09:46:42+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68089392070886,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "22000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15507112820966,
+          "created_at": "2026-11-20T09:46:44+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49442628042982,
+          "created_at": "2026-11-20T09:46:51+05:30",
+          "position": 1,
+          "updated_at": "2026-11-20T09:46:52+05:30",
+          "product_id": 15507112820966,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000451958.webp?v=1795148212",
+          "width": 680,
+          "height": 906
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15506152161510,
+      "title": "Beauty of Joseon Revive Ginseng Eye Patches (60 Patches)",
+      "handle": "beauty-of-joseon-revive-ginseng-eye-patches-60-patches",
+      "body_html": "<p>A set of eye patches that refresh and brighten the look of dark circles.</p>\n<p>The Beauty of Joseon Revive Ginseng Eye Patches revives tired eyes with a brightened look.</p>\n<p><br></p>\n<p>Enriched with ginseng extract, the eye patches deliver an instant cooling effect to reduce visible puffiness and signs of fatigue. Dark circles and unwanted pigmentation appear reduced, while fine lines are visibly smoother and firmer.</p>\n<p><br></p>\n<p>Take a moment of self-care for just 20 minutes and experience refreshed, glowing skin.</p>\n<p>How to Use</p>\n<p>☼ AM / ☽ PM​</p>\n<p>When to Use: ​After cleansing.</p>\n<p>Application: Use the enclosed spoon to take out one patch at a time and apply it under each eye. Remove after 20–30 minutes, then pat to help the remaining essence absorb into the skin.</p>",
+      "published_at": "2026-11-20T06:11:21+05:30",
+      "created_at": "2026-11-20T06:09:40+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68086791864550,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "13500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15506152161510,
+          "created_at": "2026-11-20T06:09:41+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49438618255590,
+          "created_at": "2026-11-20T06:09:50+05:30",
+          "position": 1,
+          "updated_at": "2026-11-20T06:09:51+05:30",
+          "product_id": 15506152161510,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000451635.webp?v=1795135191",
+          "width": 680,
+          "height": 906
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15506143052006,
+      "title": "Kylie Hair & Body Mist Vanilla Dew 100ml",
+      "handle": "kylie-hair-body-mist-vanilla-dew-100ml",
+      "body_html": "<h2 class=\"pdp-v2-description-heading font-medium text-xl mb-4\">A floral gourmand hair and body mist centred around an indulgent vanilla accord.</h2>\n<div class=\"pdp-v2-description-hero flex flex-col gap-2 text-base leading-relaxed lg:text-sm\">\n<p>Indulge skin and hair in the milky, floral gourmand notes of the Kylie Vanilla Dew Hair &amp; Body Mist, an elevated take on vanilla.</p>\n<p>The fragrance layers notes of creamy milk and dewy fresh water lilies with tea flower and almond for added sweetness. At the base, tonka bean and a blue vanilla accord add captivating warmth that comforts with every spritz.</p>\n</div>",
+      "published_at": "2026-11-20T06:08:35+05:30",
+      "created_at": "2026-11-20T06:06:57+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68086760734950,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "15800.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15506143052006,
+          "created_at": "2026-11-20T06:06:58+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49438570905830,
+          "created_at": "2026-11-20T06:07:07+05:30",
+          "position": 1,
+          "updated_at": "2026-11-20T06:07:08+05:30",
+          "product_id": 15506143052006,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000451634.webp?v=1795135028",
+          "width": 680,
+          "height": 906
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15506133156070,
+      "title": "Olaplex Total Repair Set",
+      "handle": "olaplex-total-repair-set",
+      "body_html": "<p>A three-step haircare routine designed to strengthen, nourish, and protect medium to coarse hair types.</p>\n<p>The Olaplex Total Hair Repair Set offers a limited-edition haircare routine tailored for medium to coarse hair types. This three-step system targets dry, compromised strands, ensuring they look healthy and glossy for seasonal styling.</p>\n<p>Set Contents:</p>\n<p>No.3 PLUS Complete Repair Treatment 50ml</p>\n<p>A weekly pre-shampoo treatment designed to strengthen hair and reduce breakage. It works at a molecular level to restore bonds and improve overall hair texture.</p>\n<p>No.4 Bond Maintenance Shampoo 250ml</p>\n<p>This highly moisturising shampoo gently cleanses while delivering optimal hydration to dry hair. The nourishing formula leaves hair easier to manage, shinier, and visibly healthier with every wash.</p>\n<p>No.5 Bond Maintenance Conditioner 250ml</p>\n<p>A deeply hydrating conditioner that helps to fortify and protect hair against future damage. It targets split ends and frizz, promoting a sleek, glossy finish without weighing hair down.</p>",
+      "published_at": "2026-11-20T06:04:40+05:30",
+      "created_at": "2026-11-20T06:02:57+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68086723215590,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "43000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15506133156070,
+          "created_at": "2026-11-20T06:02:59+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49438508318950,
+          "created_at": "2026-11-20T06:03:03+05:30",
+          "position": 1,
+          "updated_at": "2026-11-20T06:03:04+05:30",
+          "product_id": 15506133156070,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000451633.webp?v=1795134784",
+          "width": 680,
+          "height": 906
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8967472414950,
+      "title": "Cerave Foaming Facial Cleanser 562 ml",
+      "handle": "cerave-foaming-facial-cleanser-562-ml",
+      "body_html": "<p>CeraVe Foaming Facial Cleanser - 562 ml</p>\n<p>CeraVe Foaming Facial Cleanser is an innovative product designed to deeply cleanse and hydrate facial skin. It is formulated with active ingredients such as hyaluronic acid, ceramide and niacinamide to deliver exceptional results for your skin.</p>\n<p>Product benefits:</p>\n<p>Deep Cleansing: This foaming facial cleanser contains gentle cleansing agents that remove impurities, excess oil and accumulated dirt from the skin for a clearer, brighter complexion.</p>\n<p>Deep Hydration: The hyaluronic acid and ceramide in CeraVe Foaming Facial Cleanser help lock in moisture and strengthen the skin's protective barrier for more hydrated, supple skin.</p>\n<p>Improved Skin Texture: Niacinamide in CeraVe Foaming Facial Cleanser helps improve skin texture by reducing the appearance of wrinkles and age spots.</p>\n<p>Brighter Skin: This foaming facial cleanser helps brighten skin tone and give skin a healthy glow for a younger, brighter look.</p>",
+      "published_at": "2026-11-11T12:51:27+05:30",
+      "created_at": "2025-03-21T00:27:39+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 45792033964262,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "14900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8967472414950,
+          "created_at": "2025-03-21T00:27:39+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 48040811856102,
+          "created_at": "2026-07-14T14:52:38+05:30",
+          "position": 1,
+          "updated_at": "2026-07-14T14:52:39+05:30",
+          "product_id": 8967472414950,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_9322eacb-e715-4726-aa65-294cbdc4b6bf.jpg?v=1784020959",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15484331098342,
+      "title": "Loreal Extraordinary Oil Jojoba Nourishing Mask",
+      "handle": "loreal-extraordinary-oil-jojoba-nourishing-mask",
+      "body_html": "<p>The L'Oréal Paris Elvive / Elseve Extraordinary Oil Jojoba Mask (often styled as Huile Extraordinary Jojoba) is a rich, intensive hair treatment formulated specifically for dry, very dry, dull, or rough hair</p>",
+      "published_at": "2026-11-09T15:50:34+05:30",
+      "created_at": "2026-11-09T15:45:59+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67986497634534,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15484331098342,
+          "created_at": "2026-11-09T15:46:01+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49291952554214,
+          "created_at": "2026-11-09T15:46:10+05:30",
+          "position": 1,
+          "updated_at": "2026-11-09T15:46:34+05:30",
+          "product_id": 15484331098342,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000177094.jpg?v=1794219394",
+          "width": 985,
+          "height": 985
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15484330639590,
+      "title": "Loreal Extraordinary Oil Coco Light Oiling Mask",
+      "handle": "loreal-extraordinary-oil-coco-light-oiling-mask",
+      "body_html": "<p>The L'Oréal Paris Elvive Extraordinary Oil Coconut Hair Mask (also known as the Coco Light/Multi-Use Oiling Mask) is a 300ml multi-use nourishing treatment infused with fine coconut oil designed for fine, normal, or dry hair</p>",
+      "published_at": "2026-11-09T15:45:47+05:30",
+      "created_at": "2026-11-09T15:42:04+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67986482528486,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15484330639590,
+          "created_at": "2026-11-09T15:42:06+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49291950424294,
+          "created_at": "2026-11-09T15:43:44+05:30",
+          "position": 1,
+          "updated_at": "2026-11-09T15:44:36+05:30",
+          "product_id": 15484330639590,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000177093.jpg?v=1794219276",
+          "width": 1008,
+          "height": 1008
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15484330148070,
+      "title": "Loreal Glycolic Gloss Shine Boosting Mask",
+      "handle": "loreal-glycolic-gloss-shine-boosting-mask",
+      "body_html": "<p>The L'Oréal Paris Hair Expertise Glycolic Gloss Shine Boosting Mask is a 3-minute rinse-out treatment designed to revive dull, porous, and lifeless hair</p>",
+      "published_at": "2026-11-09T15:40:30+05:30",
+      "created_at": "2026-11-09T15:37:24+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67986464473318,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15484330148070,
+          "created_at": "2026-11-09T15:37:26+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49291939479782,
+          "created_at": "2026-11-09T15:37:36+05:30",
+          "position": 1,
+          "updated_at": "2026-11-09T15:38:51+05:30",
+          "product_id": 15484330148070,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000177096.jpg?v=1794218931",
+          "width": 941,
+          "height": 941
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15480910577894,
+      "title": "Cerave Brightening Vitamin C Serum Cleanser 237 ml",
+      "handle": "cerave-brightening-vitamin-c-serum-cleanser-237-ml",
+      "body_html": "<p>Refresh Dull-Looking Skin</p>\n<p>Reveal a brighter, healthier-looking complexion with CeraVe Brightening Vitamin C Cleanser 236ml. Developed with dermatologists, this refreshing gel-to-foam cleanser gently removes dirt, excess oil and impurities while helping to improve the appearance of dull, tired-looking skin.</p>\n<p><br></p>\n<p>Formulated with Vitamin C, three essential ceramides, hyaluronic acid and MVE Technology, it helps support the skin's natural barrier, delivers long-lasting hydration and leaves skin feeling clean, smooth and visibly more radiant without stripping away essential moisture.</p>\n<p><br></p>\n<p>Suitable for normal to combination skin, this fragrance-free cleanser is ideal for daily use as part of your morning and evening skincare routine.</p>",
+      "published_at": "2026-11-06T16:40:34+05:30",
+      "created_at": "2026-11-06T16:37:50+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67971181052134,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "10700.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15480910577894,
+          "created_at": "2026-11-06T16:37:51+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49291928240358,
+          "created_at": "2026-11-09T15:30:28+05:30",
+          "position": 1,
+          "updated_at": "2026-11-09T15:30:56+05:30",
+          "product_id": 15480910577894,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000177095.jpg?v=1794218456",
+          "width": 1078,
+          "height": 1078
+        },
+        {
+          "id": 49265837146342,
+          "created_at": "2026-11-06T16:38:03+05:30",
+          "position": 2,
+          "updated_at": "2026-11-06T16:38:04+05:30",
+          "product_id": 15480910577894,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000444813.png?v=1793963284",
+          "width": 612,
+          "height": 612
+        },
+        {
+          "id": 49265837113574,
+          "created_at": "2026-11-06T16:38:03+05:30",
+          "position": 3,
+          "updated_at": "2026-11-06T16:38:05+05:30",
+          "product_id": 15480910577894,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000444814.jpg?v=1793963285",
+          "width": 800,
+          "height": 800
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15480901402854,
+      "title": "Perfectil Original\n90 Tablets",
+      "handle": "perfectil-original-90-tablets",
+      "body_html": "<p>Formulated by nutritional experts, Perfectil Original gives you nourishment where beauty begins – on the inside.</p>\n<p><br></p>\n<p>A triple active supplement for your skin, hair and nails</p>\n<p>Over 20 micronutrients including biotin which contributes to normal skin and zinc which contributes to normal hair and nails.</p>\n<p>The UK’s No.1** and most trusted* beauty supplement brand</p>",
+      "published_at": "2026-11-06T16:32:48+05:30",
+      "created_at": "2026-11-06T16:30:59+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67971135340774,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "13200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15480901402854,
+          "created_at": "2026-11-06T16:31:00+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49265780195558,
+          "created_at": "2026-11-06T16:31:23+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T16:31:25+05:30",
+          "product_id": 15480901402854,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000444811.jpg?v=1793962885",
+          "width": 660,
+          "height": 900
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15480887148774,
+      "title": "MAC Teddy Party Mini Lip Trio Gift Set",
+      "handle": "mac-teddy-party-mini-lip-trio-gift-set",
+      "body_html": "<p>Celebrate the iconic neutral shade with the MAC Teddy Party Mini Lip Trio, featuring three variations of the beloved hue. Designed to deliver rich pigment and a silky-matte finish, this limited-edition set curates the perfect lip wardrobe for any occasion.</p>\n<p><br></p>\n<p>Set Contents:</p>\n<p><br></p>\n<p>Mini MACximal Silky Matte Lipstick in Cool Teddy</p>\n<p>Infused with coconut oil and cocoa butter, this cool-toned neutral lipstick offers rich pigment with a comfortable, silky-matte finish. The creamy formula glides on effortlessly to provide long-wearing colour that conditions the lips.</p>\n<p><br></p>\n<p>Mini MACximal Silky Matte Lipstick in Velvet Teddy</p>\n<p>The iconic deep-tone beige shade delivers intense colour payoff in a lightweight, silky-matte formula. Enriched with shea butter, it helps to keep lips feeling moisturised and smooth throughout the day.</p>\n<p><br></p>\n<p>Mini MACximal Silky Matte Lipstick in Warm Teddy</p>\n<p>A warm-toned variation of the classic shade, this lipstick treats lips to vibrant colour with a velvet-soft texture. It features a nourishing blend of organic coconut oil and cocoa butter to ensure comfortable, non-drying wear.</p>",
+      "published_at": "2026-11-06T16:25:53+05:30",
+      "created_at": "2026-11-06T16:24:58+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67971113779430,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "23200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15480887148774,
+          "created_at": "2026-11-06T16:24:59+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49265690673382,
+          "created_at": "2026-11-06T16:25:10+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T16:25:11+05:30",
+          "product_id": 15480887148774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000444810.webp?v=1793962511",
+          "width": 944,
+          "height": 1258
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9016651055334,
+      "title": "CeraVe Travel Size Foaming Cleanser for Oily Skin 88ml",
+      "handle": "cerave-travel-size-foaming-cleanser-for-oily-skin-88ml",
+      "body_html": "<p>Formulated with normal to oily skin in mind, the bestselling CeraVe Foaming Cleanser with Niacinamide transforms from a hydrating gel texture to a rich lather upon contact with water.</p>\n<p>Seeking to purify the skin’s appearance without stripping essential moisture, the mini cleanser is enriched with the brand’s signature triple ceramide blend and hyaluronic acid that work together to nurture your skin barrier. Skin-balancing niacinamide lends a brightening and unifying effect to help reduce the appearance of imperfections. Skin appears refreshed and radiant as the daily cleanser sweeps away excess oils and impurities to promote the look of revitalised skin.</p>",
+      "published_at": "2026-11-06T14:58:20+05:30",
+      "created_at": "2025-05-20T15:13:29+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 45958262685926,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6600.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9016651055334,
+          "created_at": "2025-05-20T15:13:29+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 44418290319590,
+          "created_at": "2025-05-20T15:17:09+05:30",
+          "position": 1,
+          "updated_at": "2025-05-20T15:17:10+05:30",
+          "product_id": 9016651055334,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_786ed401-766f-43d9-be38-0053488351c0.webp?v=1747734430",
+          "width": 944,
+          "height": 944
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15471950135526,
+      "title": "Nivea Lip Care Spf30 24 hrs",
+      "handle": "untitled-2-nov-3-19-pm",
+      "body_html": "<p>NIVEA Sun Lip Care with SPF 30 is a highly effective, broad-spectrum protective lip balm designed to shield sensitive lip skin from UVA and UVB rays while providing up to 24-hour hydration.</p>",
+      "published_at": "2026-11-02T15:55:16+05:30",
+      "created_at": "2026-11-02T15:19:08+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67944177959142,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4850.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15471950135526,
+          "created_at": "2026-11-02T15:19:10+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49219148021990,
+          "created_at": "2026-11-02T15:19:26+05:30",
+          "position": 1,
+          "updated_at": "2026-11-02T15:19:28+05:30",
+          "product_id": 15471950135526,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000175662.jpg?v=1793612968",
+          "width": 768,
+          "height": 1033
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7988654309606,
+      "title": "Bondi sands sunscreen 75ml",
+      "handle": "bondi-sands-spf-50-fragrance-free-face-sunscreen-lotion-75-ml",
+      "body_html": "<p class=\"MsoNormal\">Bondi sands sunscreen 75ml, your ultimate shield against the sun’s harmful rays. This sunscreen ensures your skin remains protected, hydrated, and cared for every day.<o:p></o:p></p>\n<h3 class=\"MsoNormal\">Why Choose Bondi sands sunscreen 75ml</h3>\n<p class=\"MsoNormal\"><o:p> </o:p>This sunscreen stands out for its high SPF protection, fragrance-free formula, and commitment to skin health. It provides maximum protection while being gentle enough for all skin types, including sensitive skin. With its non-greasy texture, it absorbs quickly, leaving your skin feeling soft and moisturized.<br><o:p></o:p></p>\n<p class=\"MsoNormal\"> </p>\n<h3 class=\"MsoNormal\">Broad Spectrum Protection for Healthy Skin<br><o:p></o:p>\n</h3>\n<p class=\"MsoNormal\"> </p>\n<p class=\"MsoNormal\"><o:p> </o:p>Bondi Sands SPF 50+ Fragrance Free Face Sunscreen Lotion 75ml offers broad-spectrum UVA and UVB protection, safeguarding your skin from sunburn and reducing the risk of premature aging. Its high SPF rating ensures you’re protected even on sunny days, allowing you to enjoy the outdoors confidently.</p>\n<p class=\"MsoNormal\"> </p>\n<h3 class=\"MsoNormal\">\n<o:p> </o:p>Fragrance-Free Formula for Sensitive Skin</h3>\n<p class=\"MsoNormal\">This sunscreen is fragrance-free, eliminating potential irritants without sacrificing effectiveness. It’s the perfect solution for anyone who wants high-level sun protection without added fragrances that can cause skin discomfort.<br><o:p></o:p></p>\n<p class=\"MsoNormal\"> </p>\n<h3 class=\"MsoNormal\">Moisturizing Ingredients for Soft, Hydrated Skin</h3>\n<p class=\"MsoNormal\"> </p>\n<p class=\"MsoNormal\">Unlike typical sunscreens, Bondi Sands SPF 50+ is enriched with moisturizing ingredients to keep your skin hydrated and nourished. Your face feels as good as it looks, even under the sun.</p>\n<h3 class=\"MsoNormal\">How to Use for Optimal Protection<br><o:p></o:p>\n</h3>\n<p class=\"MsoNormal\"> </p>\n<p class=\"MsoNormal\"><o:p> </o:p>Apply the sunscreen to your face 15 minutes before sun exposure. A pea-sized amount is sufficient to cover your face and neck. Reapply every two hours, or more frequently after swimming, sweating, or towel-drying, to maintain optimal sun protection throughout the day.<o:p></o:p></p>\n<p class=\"MsoNormal\"><o:p> </o:p></p>\n<h3 class=\"MsoNormal\">Bondi Sands: Trusted Sun Care Expertise<o:p></o:p>\n</h3>\n<p class=\"MsoNormal\"><o:p> </o:p></p>\n<p class=\"MsoNormal\">Bondi Sands is synonymous with premium sun care products. This SPF 50+ fragrance-free face sunscreen lotion embodies the brand’s commitment to providing high-quality, user-friendly products for diverse skin types.<o:p></o:p></p>\n<p class=\"MsoNormal\"><o:p> </o:p></p>\n<p class=\"MsoNormal\">Why Bondi Sands Sunscreen Stands Out<o:p></o:p></p>\n<ul style=\"margin-top: 0in;\" type=\"disc\">\n<li class=\"MsoNormal\" style=\"mso-list: l2 level1 lfo1; tab-stops: list .5in;\">\n<b>High SPF Protection:</b> Offering unmatched sun protection with its high SPF rating.<o:p></o:p>\n</li>\n<li class=\"MsoNormal\" style=\"mso-list: l2 level1 lfo1; tab-stops: list .5in;\">\n<b>Fragrance-Free Formula:</b> Gentle on all skin types, including sensitive skin.<o:p></o:p>\n</li>\n<li class=\"MsoNormal\" style=\"mso-list: l2 level1 lfo1; tab-stops: list .5in;\">\n<b>Quick Absorption:</b> Non-greasy texture ensures quick absorption without leaving any residue.<o:p></o:p>\n</li>\n</ul>\n<p class=\"MsoNormal\">Comprehensive Protection Against Harmful UV Rays<o:p></o:p></p>\n<ul style=\"margin-top: 0in;\" type=\"disc\">\n<li class=\"MsoNormal\" style=\"mso-list: l0 level1 lfo2; tab-stops: list .5in;\">\n<b>Broad Spectrum Coverage:</b> Shields your skin from both UVA and UVB rays for comprehensive protection.<o:p></o:p>\n</li>\n</ul>\n<p class=\"MsoNormal\">Application Tips for Optimal Use<o:p></o:p></p>\n<ol style=\"margin-top: 0in;\" start=\"1\" type=\"1\">\n<li class=\"MsoNormal\" style=\"mso-list: l3 level1 lfo3; tab-stops: list .5in;\">\n<b>Apply 15 Minutes Before Sun Exposure:</b> Ensure thorough coverage by applying a pea-sized amount to your face and neck.<o:p></o:p>\n</li>\n<li class=\"MsoNormal\" style=\"mso-list: l3 level1 lfo3; tab-stops: list .5in;\">\n<b>Reapply Every Two Hours:</b> Maintain effective sun protection throughout the day, especially after swimming or sweating.<o:p></o:p>\n</li>\n</ol>\n<p class=\"MsoNormal\">Why Choose Bondi Sands Sunscreen 75ml?<o:p></o:p></p>\n<ul style=\"margin-top: 0in;\" type=\"disc\">\n<li class=\"MsoNormal\" style=\"mso-list: l1 level1 lfo4; tab-stops: list .5in;\">\n<b>Unmatched Protection:</b> Say goodbye to sunburn and premature aging.<o:p></o:p>\n</li>\n<li class=\"MsoNormal\" style=\"mso-list: l1 level1 lfo4; tab-stops: list .5in;\">\n<b>Fragrance-Free Formula:</b> Enjoy sun protection without any added fragrances.<o:p></o:p>\n</li>\n<li class=\"MsoNormal\" style=\"mso-list: l1 level1 lfo4; tab-stops: list .5in;\">\n<b>Quick Absorption:</b> Keep your skin soft and moisturized without any greasiness.<o:p></o:p>\n</li>\n</ul>\n<p class=\"MsoNormal\">Conclusion: Your Daily Sun Care Essential<o:p></o:p></p>\n<p class=\"MsoNormal\">Bondi Sands Sunscreen 75ml is more than just sun protection; it's your daily skincare essential for radiant, protected skin. Don't let the sun damage your skin – shield it with Bondi Sands and enjoy the outdoors with confidence.<o:p></o:p></p>\n<p class=\"MsoNormal\"><o:p> \n<p><span style=\"font-size: 13.5pt; font-family: 'Segoe UI',sans-serif; color: black;\">Made In Australia </span></p>\n<p><span style=\"font-size: 13.5pt; font-family: 'Segoe UI',sans-serif; color: black;\">Expiry Date - 12M (After open can use for 1 year) </span></p>\n</o:p></p>",
+      "published_at": "2026-10-30T16:09:19+05:30",
+      "created_at": "2022-09-25T05:48:06+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "simple",
+      "tags": [
+        "Bondi Sands"
+      ],
+      "variants": [
+        {
+          "id": 43394994634982,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "AB22",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "8100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 7988654309606,
+          "created_at": "2022-09-25T05:48:06+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47424803766502,
+          "created_at": "2026-05-05T17:25:05+05:30",
+          "position": 1,
+          "updated_at": "2026-05-05T17:25:07+05:30",
+          "product_id": 7988654309606,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_65dcf55a-bab9-444e-804d-91b98132a0b1.webp?v=1777982107",
+          "width": 944,
+          "height": 944
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7988651753702,
+      "title": "The Ordinary Lactic Acid 5% + HA 30ml",
+      "handle": "the-ordinary-lactic-acid-5-ha-30-ml",
+      "body_html": "<p>Enhance your skincare routine with <strong>The Ordinary Lactic Acid 5% + HA</strong>. This gentle exfoliating serum is formulated to remove dead skin cells, improve texture, and provide deep hydration. Suitable for all skin types, it helps to reveal a smoother, more radiant complexion while maintaining skin’s natural moisture balance.</p>\n<h3><strong>Comprehensive Benefits </strong></h3>\n<h4><strong>Gentle Exfoliation</strong></h4>\n<p>The Ordinary Lactic Acid 5% + HA offers a mild yet effective exfoliation, removing dead skin cells and promoting cell turnover. It helps to smooth the skin’s surface, reduce the appearance of fine lines, and improve overall texture.</p>\n<h4><strong>Improves Skin Texture</strong></h4>\n<p>Formulated with 5% lactic acid, this serum helps to refine and even out skin texture. It reduces the appearance of rough patches and uneven areas, leaving your skin feeling soft and revitalized.</p>\n<h4><strong>Enhances Radiance</strong></h4>\n<p>Regular use of this serum enhances your skin’s natural radiance. It helps to reduce dullness and promote a healthy, glowing complexion.</p>\n<h4><strong>Hydrates and Soothes</strong></h4>\n<p>In addition to its exfoliating properties, The Ordinary Lactic Acid 5% + HA is infused with hyaluronic acid (HA) to provide deep hydration. It helps to soothe and calm the skin, ensuring it remains plump and moisturized.</p>\n<h3><strong>Key Features </strong></h3>\n<h4><strong>Lactic Acid</strong></h4>\n<p>Lactic acid is an alpha hydroxy acid (AHA) that gently exfoliates the skin, promoting cell turnover and improving texture. It helps to reduce the appearance of fine lines, wrinkles, and hyperpigmentation.</p>\n<h4><strong>Hyaluronic Acid (HA)</strong></h4>\n<p>Hyaluronic acid provides deep hydration by attracting and retaining moisture in the skin. It helps to keep the skin plump and smooth, reducing the appearance of fine lines and wrinkles.</p>\n<h4><strong>Tasmanian Pepperberry</strong></h4>\n<p>Tasmanian pepperberry extract helps to reduce irritation and sensitivity that can be associated with acid use. It soothes the skin and minimizes redness, ensuring a comfortable exfoliating experience.</p>\n<h4><strong>Lightweight Formula</strong></h4>\n<p>The lightweight, non-greasy formula absorbs quickly into the skin, providing hydration without leaving a heavy residue. It’s perfect for layering under other skincare products.</p>\n<h4><strong>Non-Comedogenic</strong></h4>\n<p>The formula is non-comedogenic, meaning it won’t clog pores or cause breakouts. It is suitable for all skin types, including sensitive and acne-prone skin.</p>\n<h3><strong>How to Use The Ordinary Lactic Acid 5% + HA</strong></h3>\n<ol>\n<li>\n<strong>Cleanse:</strong> Start with clean skin. Use a gentle cleanser to remove any makeup, dirt, and impurities.</li>\n<li>\n<strong>Apply:</strong> Apply a few drops of the serum to your face and neck.</li>\n<li>\n<strong>Distribute:</strong> Gently pat the serum into your skin, focusing on areas with uneven texture and dullness.</li>\n<li>\n<strong>Absorb:</strong> Allow the serum to fully absorb into your skin before applying other skincare products.</li>\n<li>\n<strong>Frequency:</strong> Use once daily, preferably in the evening. Follow with a moisturizer and sunscreen during the day.</li>\n</ol>\n<h3><strong>Why Choose The Ordinary Lactic Acid 5% + HA</strong></h3>\n<p>Choosing <strong>The Ordinary Lactic Acid 5% + HA</strong> means opting for a product that provides gentle exfoliation and deep hydration with a lightweight, non-greasy formula. Its effective yet gentle formula ensures your skin stays smooth, radiant, and healthy, making it a perfect addition to your nightly skincare routine. Trust The Ordinary to deliver high-quality skincare solutions that enhance your natural beauty and promote a balanced complexion.</p>\n<h3><strong>FAQs About The Ordinary Lactic Acid 5% + HA</strong></h3>\n<p><strong>What are the main benefits of this lactic acid serum?</strong> The main benefits include gentle exfoliation, improving skin texture, enhancing radiance, and providing deep hydration and soothing benefits.</p>\n<p><strong>Is this serum suitable for all skin types?</strong> Yes, The Ordinary Lactic Acid 5% + HA is suitable for all skin types, including sensitive and acne-prone skin.</p>\n<p><strong>How often should I use this lactic acid serum?</strong> For best results, use the serum once daily, preferably in the evening.</p>\n<p><strong>Does this serum contain any harsh chemicals?</strong> No, the formula is free from harsh chemicals, making it gentle and safe for everyday use.</p>\n<p><strong>Will this serum leave my skin feeling greasy?</strong> No, the lightweight formula absorbs quickly into the skin, providing hydration without leaving a greasy residue.</p>\n<p><strong>Can I use this serum with other skincare products?</strong> Yes, The Ordinary Lactic Acid 5% + HA can be incorporated into your existing skincare routine. Use it before applying heavier creams or oils.</p>",
+      "published_at": "2026-10-30T13:22:16+05:30",
+      "created_at": "2022-09-25T05:47:27+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "simple",
+      "tags": [
+        "Skin Care",
+        "the ordinary"
+      ],
+      "variants": [
+        {
+          "id": 43394992537830,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "AB89",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7700.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 7988651753702,
+          "created_at": "2022-09-25T05:47:27+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 38434817605862,
+          "created_at": "2022-09-26T13:04:25+05:30",
+          "position": 1,
+          "updated_at": "2022-09-26T13:04:26+05:30",
+          "product_id": 7988651753702,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/products/TheOrdinaryLacticAcid5_Ha2_SuperficialPeelingFormulation30ml.jpg?v=1664177666",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8145552998630,
+      "title": "Sudocrem Antiseptic Healing Cream 125g",
+      "handle": "sudocrem-antiseptic-healing-cream-125g",
+      "body_html": "<p>Sudocrem Antiseptic Healing Cream is a multi-purpose skin cream that soothes, protects and helps heal irritated or sensitive skin. A trusted household staple, it is widely used for nappy rash, minor cuts and grazes, and everyday skin irritations.</p>\n<p> </p>\n<p>Size: 125g</p>\n<p>Helps with: nappy rash, minor cuts, grazes, minor burns and chapped skin</p>\n<p>Benefits: soothes, protects and helps the skin to heal</p>\n<p>Suitable for: the whole family, including babies</p>\n<p> </p>\n<p>How to use: Apply a thin layer to clean, dry skin and gently smooth in. Reapply as needed.</p>",
+      "published_at": "2026-10-26T15:49:00+05:30",
+      "created_at": "2023-02-19T19:24:14+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 43661813645542,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8145552998630,
+          "created_at": "2023-02-19T19:24:14+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46015093211366,
+          "created_at": "2025-11-19T12:18:32+05:30",
+          "position": 1,
+          "updated_at": "2025-11-19T12:18:34+05:30",
+          "product_id": 8145552998630,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_fbd7a8cb-e40e-4bc2-8359-6bd3364f0a40.png?v=1763534914",
+          "width": 2738,
+          "height": 3651
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9395513196774,
+      "title": "Cantu Coconut Curling Cream 340g",
+      "handle": "cantu-coconut-curling-cream-340g",
+      "body_html": "<p>Cantu Coconut Curling Cream is a rich styling cream made with shea butter and coconut oil to define and moisturise curls. It helps tame frizz and enhance natural curl definition for soft, manageable hair.</p>\n<p> </p>\n<p>Size: 340g</p>\n<p>Key ingredients: Shea butter and coconut oil</p>\n<p>Suitable for: Curly and coily hair</p>\n<p>Benefits: Defines curls, tames frizz and adds moisture</p>\n<p> </p>\n<p>How to use: Apply evenly to damp hair, scrunch into curls and style as desired.</p>",
+      "published_at": "2026-10-23T16:55:22+05:30",
+      "created_at": "2025-09-02T17:54:16+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 46592306643174,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "7400.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9395513196774,
+          "created_at": "2025-09-02T17:54:16+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46408545829094,
+          "created_at": "2026-01-08T20:56:45+05:30",
+          "position": 1,
+          "updated_at": "2026-01-08T20:56:46+05:30",
+          "product_id": 9395513196774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/Untitled_design_65.png?v=1767886006",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9400598659302,
+      "title": "Loreal Paris Leave in Serum 100 ml",
+      "handle": "loreal-paris-leave-in-serum-100-ml",
+      "body_html": "<p>L'Oreal Paris leave-in serum nourishes and smooths hair for a soft, shiny, frizz-free finish. Enriched with conditioning oils, it tames flyaways and adds lasting shine without weighing your hair down.</p>\n<p> </p>\n<p>Size: 100ml</p>\n<p>Type: Leave-in hair serum</p>\n<p>Suitable for: All hair types, especially dry or frizzy hair</p>\n<p>Benefits: Smooths frizz, tames flyaways and adds shine</p>\n<p> </p>\n<p>How to use: Apply a few drops to damp or dry hair, focusing on mid-lengths and ends. Do not rinse.</p>",
+      "published_at": "2026-10-23T16:47:32+05:30",
+      "created_at": "2025-09-06T18:54:56+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 46612963262694,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7400.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9400598659302,
+          "created_at": "2025-09-06T18:54:56+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 49291933450470,
+          "created_at": "2026-11-09T15:33:35+05:30",
+          "position": 1,
+          "updated_at": "2026-11-09T15:34:08+05:30",
+          "product_id": 9400598659302,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/1000177092.jpg?v=1794218648",
+          "width": 1041,
+          "height": 1041
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9575121256678,
+      "title": "Cetaphil Gentle Foaming Cleanser 236ml (All skin types)",
+      "handle": "cetaphil-gentle-foaming-cleanser-236ml-all-skin-types",
+      "body_html": "<p>Cetaphil Gentle Foaming Cleanser gently removes dirt, oil and makeup while caring for your skin's natural moisture. Its soft foaming formula cleanses without leaving skin feeling tight or stripped.</p>\n<p> </p>\n<p>Size: 236ml</p>\n<p>Type: Gentle foaming face cleanser</p>\n<p>Suitable for: All skin types</p>\n<p>Benefits: Cleanses and removes makeup without stripping</p>\n<p> </p>\n<p>How to use: Massage onto wet skin, work into a lather, then rinse thoroughly. Use daily.</p>",
+      "published_at": "2026-10-23T13:40:45+05:30",
+      "created_at": "2025-11-30T22:07:15+05:30",
+      "updated_at": "2026-11-24T16:25:16+05:30",
+      "vendor": "Angels Beauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 47003047952614,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "6200.00",
+          "grams": 0,
+          "compare_at_price": "8200.00",
+          "position": 1,
+          "product_id": 9575121256678,
+          "created_at": "2025-11-30T22:07:17+05:30",
+          "updated_at": "2026-11-24T16:25:16+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46112135315686,
+          "created_at": "2025-11-30T22:07:22+05:30",
+          "position": 1,
+          "updated_at": "2025-11-30T22:07:24+05:30",
+          "product_id": 9575121256678,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_62c3a516-b9ae-4cc7-9fe6-2c4f18ca5853.jpg?v=1764520644",
+          "width": 2560,
+          "height": 2560
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

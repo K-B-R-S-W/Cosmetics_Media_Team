@@ -1,0 +1,343 @@
+{
+  "read_at": "2026-11-24T10:56:51.966134+00:00",
+  "question": "Does the public catalogue expose a usable GTIN at all?",
+  "answer": {
+    "barcode_field": "Shopify /products.json does not include a 'barcode' key on variants, so reading barcode alone finds 0 GTINs. The SKU field is the only identifier.",
+    "sku_as_gtin": "A SKU that is exactly a valid 8/12/13/14-digit GS1 number is usable as an exact identifier."
+  },
+  "per_store": [
+    {
+      "domain": "angelsbeauty.lk",
+      "products": 510,
+      "variants": 510,
+      "sku_present": 107,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 20.98,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "1": 3,
+        "2": 58,
+        "3": 46
+      }
+    },
+    {
+      "domain": "blushme.lk",
+      "products": 623,
+      "variants": 1096,
+      "sku_present": 23,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 2.1,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "1": 2,
+        "3": 20,
+        "5": 1
+      }
+    },
+    {
+      "domain": "essentials.lk",
+      "products": 2716,
+      "variants": 2840,
+      "sku_present": 2817,
+      "sku_valid_gtin_exact": 2435,
+      "sku_pct": 99.19,
+      "valid_gtin_pct": 85.74,
+      "sku_digit_lengths": {
+        "0": 2,
+        "2": 4,
+        "3": 25,
+        "4": 9,
+        "6": 35,
+        "7": 13,
+        "8": 33,
+        "10": 2,
+        "11": 128,
+        "12": 426,
+        "13": 2132,
+        "14": 6,
+        "15": 1,
+        "16": 1
+      }
+    },
+    {
+      "domain": "janet.lk",
+      "products": 154,
+      "variants": 154,
+      "sku_present": 154,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 100.0,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "3": 1,
+        "4": 124,
+        "5": 29
+      }
+    },
+    {
+      "domain": "libertystore.lk",
+      "products": 3928,
+      "variants": 4067,
+      "sku_present": 4028,
+      "sku_valid_gtin_exact": 3619,
+      "sku_pct": 99.04,
+      "valid_gtin_pct": 88.98,
+      "sku_digit_lengths": {
+        "0": 44,
+        "1": 27,
+        "2": 13,
+        "3": 16,
+        "4": 11,
+        "5": 16,
+        "6": 10,
+        "7": 4,
+        "8": 26,
+        "9": 3,
+        "10": 2,
+        "11": 17,
+        "12": 1669,
+        "13": 2053,
+        "14": 116,
+        "15": 1
+      }
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "products": 1202,
+      "variants": 1202,
+      "sku_present": 1201,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 99.92,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "0": 12,
+        "4": 162,
+        "5": 1021,
+        "6": 1,
+        "10": 1,
+        "19": 1,
+        "21": 1,
+        "23": 1,
+        "24": 1
+      }
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "products": 154,
+      "variants": 185,
+      "sku_present": 9,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 4.86,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "1": 7,
+        "2": 2
+      }
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "products": 274,
+      "variants": 293,
+      "sku_present": 1,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 0.34,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "2": 1
+      }
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "products": 397,
+      "variants": 401,
+      "sku_present": 399,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 99.5,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "0": 3,
+        "2": 5,
+        "3": 30,
+        "4": 254,
+        "5": 8,
+        "8": 99
+      }
+    },
+    {
+      "domain": "runrabbit.lk",
+      "products": 216,
+      "variants": 470,
+      "sku_present": 390,
+      "sku_valid_gtin_exact": 0,
+      "sku_pct": 82.98,
+      "valid_gtin_pct": 0.0,
+      "sku_digit_lengths": {
+        "0": 8,
+        "1": 22,
+        "2": 243,
+        "3": 82,
+        "4": 1,
+        "5": 34
+      }
+    }
+  ],
+  "totals": {
+    "products": 10174,
+    "variants": 11218,
+    "sku_present": 9129,
+    "sku_valid_gtin_exact": 6054,
+    "distinct_valid_gtins": 5533,
+    "gtins_in_two_or_more_stores": 469,
+    "sku_pct": 81.38,
+    "valid_gtin_pct": 53.97
+  },
+  "cross_store_gtin_matches": [
+    {
+      "gtin": "8906087778677",
+      "hits": [
+        "essentials.lk: The Derma Co 5% Niacinamide Daily Face Serum 30ml",
+        "libertystore.lk: The Derma Co 5% Niacinamide Daily Face Serum 30ml"
+      ]
+    },
+    {
+      "gtin": "8809416470184",
+      "hits": [
+        "essentials.lk: Corsx Hyaluronic Acid Hydra Power Essence 100ml",
+        "libertystore.lk: COSRX Hyaluronic Acid Hydra Power Essence 100ml"
+      ]
+    },
+    {
+      "gtin": "8809738316139",
+      "hits": [
+        "essentials.lk: Beauty of Joseon Revive Serum  Ginseng + Snail Mucin 30ml",
+        "libertystore.lk: Beauty of Joseon Revive Serum Ginseng + Snail Mucin 30ml"
+      ]
+    },
+    {
+      "gtin": "8809447256085",
+      "hits": [
+        "essentials.lk: Dr. Althea Aqua Marine Watery Cream 50ml",
+        "libertystore.lk: Dr. Althea Aqua Marine Watery Cream 50ml"
+      ]
+    },
+    {
+      "gtin": "8809634610119",
+      "hits": [
+        "essentials.lk: AXIS-Y Complete No-Stress Physical Sunscreen SPF 50+ PA++++ ",
+        "libertystore.lk: AXIS-Y Complete No-Stress Physical Sunscreen SPF 50+ PA++++ "
+      ]
+    },
+    {
+      "gtin": "3574661681092",
+      "hits": [
+        "essentials.lk: OGX Renewing Moroccan Argan Oil Shampoo & Conditioner 385ml ",
+        "essentials.lk: OGX Renewing Moroccan Argan Oil Shampoo 385ml",
+        "libertystore.lk: OGX Argan Oil of Morocco Lightweight Shampoo 385ml"
+      ]
+    },
+    {
+      "gtin": "022796976017",
+      "hits": [
+        "essentials.lk: OGX Brazilian Keratin Therapy Shampoo & Conditioner 385ml Bu",
+        "essentials.lk: OGX Brazilian Keratin Therapy Shampoo 385ml",
+        "libertystore.lk: OGX Brazilian Keratin Therapy Shampoo & Conditioner 385ml"
+      ]
+    },
+    {
+      "gtin": "8809576260663",
+      "hits": [
+        "essentials.lk: Skin1004 Madagascar Centella Ampoule 100ml",
+        "libertystore.lk: SKIN1004 Madagascar Centella Ampoule 55ml"
+      ]
+    },
+    {
+      "gtin": "022796970053",
+      "hits": [
+        "essentials.lk: OGX Coconut Milk Shampoo 385ml",
+        "essentials.lk: OGX Coconut Milk Shampoo & Conditioner 385ml Bundle Pack",
+        "libertystore.lk: OGX Coconut Milk Hydrating Shampoo & Conditioner Set 385ml"
+      ]
+    },
+    {
+      "gtin": "6971764150185",
+      "hits": [
+        "essentials.lk: Dr. Rashel Whitening Fade Spf 20 Day Cream 50g",
+        "libertystore.lk: Dr Rashel Whitening Fade Day Cream SPF 20 - 50g"
+      ]
+    },
+    {
+      "gtin": "6971764150864",
+      "hits": [
+        "essentials.lk: Dr. Rashel Black Mask Blackhead Remover Peel Off Mask 120g",
+        "libertystore.lk: Dr. Rashel Black Peel-Off Mask 120g"
+      ]
+    },
+    {
+      "gtin": "6971764151960",
+      "hits": [
+        "essentials.lk: Dr Rashel Vitamin C Brightening & Antiaging Cleansing Milk",
+        "libertystore.lk: Dr. Rashel Vitamin C Brightening Cleansing Milk 100ml"
+      ]
+    },
+    {
+      "gtin": "6948996211571",
+      "hits": [
+        "essentials.lk: Dr Rashel Black Peel-off Mask Collagen And Charcoal Peel Off",
+        "libertystore.lk: Dr Rashel Black Peel-Off Mask 100ml"
+      ]
+    },
+    {
+      "gtin": "6971764151953",
+      "hits": [
+        "essentials.lk: Dr Rashel Vitamin C Essence Toner 100ml",
+        "libertystore.lk: Dr. Rashel Vitamin C Brightening & Anti-Aging Toner 100ml"
+      ]
+    },
+    {
+      "gtin": "6971764150543",
+      "hits": [
+        "essentials.lk: Dr. Rashel 24K Facial Wash Gel Foam With Real Gold Atoms & C",
+        "libertystore.lk: Dr. Rashel 24K Gold Collagen Facial Wash Gel Foam 100ml"
+      ]
+    },
+    {
+      "gtin": "6971764150970",
+      "hits": [
+        "essentials.lk: Dr. Rashel Black Whitening Cream For Body And Whitening Crea",
+        "libertystore.lk: Dr. Rashel Black Whitening Cream – 100g"
+      ]
+    },
+    {
+      "gtin": "5012368041132",
+      "hits": [
+        "essentials.lk: Balance Active Formula Skincare Gold + Marine Collagen Rejuv",
+        "libertystore.lk: BALANCE Gold + Vegan Collagen Firming Serum 30ml"
+      ]
+    },
+    {
+      "gtin": "5060120164087",
+      "hits": [
+        "essentials.lk: Argan Oil Conditioner 300ml",
+        "libertystore.lk: XHC Argan Oil Conditioner 300ml"
+      ]
+    },
+    {
+      "gtin": "6971764151977",
+      "hits": [
+        "essentials.lk: Dr.Rashel Vitamin C Brightening & Anti Aging Make up Fixer 3",
+        "libertystore.lk: Dr Rashel Vitamin C 3-in-1 Makeup Fixer Primer Spray"
+      ]
+    },
+    {
+      "gtin": "810912032613",
+      "hits": [
+        "essentials.lk: Sol de Janeiro Bum Bum Summer Jet Set",
+        "libertystore.lk: Sol de Janeiro Brazilian Bum Bum Jet Set Trio"
+      ]
+    }
+  ],
+  "limitations": [
+    "SKUs with a store suffix ('...-P', '-1') are counted separately, not as GTINs.",
+    "A truncated or mistyped SKU fails the GS1 check digit, so this is conservative.",
+    "cosmetics.lk could not be read (403), so our own side is not measured here."
+  ]
+}

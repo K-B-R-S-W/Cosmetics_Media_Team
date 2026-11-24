@@ -1,0 +1,122 @@
+{
+  "read_at": "2026-11-24T10:56:14.298042+00:00",
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 ground-truth catalogue read; ops@cosmetics.lk)",
+  "min_interval_sec": 1.2,
+  "stores": [
+    {
+      "domain": "angelsbeauty.lk",
+      "source": "/products.json",
+      "pages": 3,
+      "products": 510,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\angelsbeauty.lk\\products.json"
+    },
+    {
+      "domain": "blushme.lk",
+      "source": "/products.json",
+      "pages": 3,
+      "products": 623,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\blushme.lk\\products.json"
+    },
+    {
+      "domain": "cosmetics.lk",
+      "source": "/products.json",
+      "pages": 0,
+      "products": 0,
+      "status": 403,
+      "blocked": true,
+      "error": "HTTP 403",
+      "path": "E:\\product-intel-phase0-raw\\cosmetics.lk\\products.json"
+    },
+    {
+      "domain": "essentials.lk",
+      "source": "/products.json",
+      "pages": 11,
+      "products": 2716,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\essentials.lk\\products.json"
+    },
+    {
+      "domain": "janet.lk",
+      "source": "/products.json",
+      "pages": 1,
+      "products": 154,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\janet.lk\\products.json"
+    },
+    {
+      "domain": "libertystore.lk",
+      "source": "/products.json",
+      "pages": 16,
+      "products": 3928,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\libertystore.lk\\products.json"
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "source": "/products.json",
+      "pages": 5,
+      "products": 1202,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\lk.spaceylon.com\\products.json"
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "source": "/products.json",
+      "pages": 1,
+      "products": 154,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\luxessebeauty.lk\\products.json"
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "source": "/products.json",
+      "pages": 2,
+      "products": 274,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\naturalcosmeticslk.com\\products.json"
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "source": "/products.json",
+      "pages": 2,
+      "products": 397,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\orionxoxo.lk\\products.json"
+    },
+    {
+      "domain": "runrabbit.lk",
+      "source": "/products.json",
+      "pages": 1,
+      "products": 216,
+      "status": 200,
+      "blocked": false,
+      "error": null,
+      "path": "E:\\product-intel-phase0-raw\\runrabbit.lk\\products.json"
+    }
+  ],
+  "totals": {
+    "stores": 11,
+    "products": 10174,
+    "blocked": 1
+  }
+}

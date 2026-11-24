@@ -1,0 +1,515 @@
+{
+  "read_at": "2026-11-24T10:48:15.153439+00:00",
+  "account_tier": "FREE",
+  "account_limits": {
+    "maxMonthlyUsageUsd": 10,
+    "maxMonthlyActorComputeUnits": 625,
+    "maxMonthlyExternalDataTransferGbytes": 1000,
+    "maxMonthlyProxySerps": 50000,
+    "maxMonthlyUnblockerUnits": 1000000,
+    "maxMonthlyResidentialProxyGbytes": 20,
+    "maxActorMemoryGbytes": 16,
+    "maxActorCount": 500,
+    "maxActorTaskCount": 5000,
+    "maxScheduleCount": 100,
+    "maxConcurrentActorJobs": 5,
+    "maxTeamAccountSeatCount": 9,
+    "dataRetentionDays": 7
+  },
+  "account_current": {
+    "monthlyUsageUsd": 0.0002561314031481743,
+    "monthlyActorComputeUnits": 0,
+    "monthlyExternalDataTransferGbytes": 0.0012806570157408714,
+    "monthlyProxySerps": 0,
+    "monthlyUnblockerUnits": 0,
+    "monthlyResidentialProxyGbytes": 0,
+    "actorMemoryGbytes": 0,
+    "actorCount": 0,
+    "actorTaskCount": 0,
+    "scheduleCount": 0,
+    "activeActorJobCount": 0,
+    "teamAccountSeatCount": 1
+  },
+  "actors": [
+    {
+      "actor": "apify/e-commerce-scraping-tool",
+      "title": "E-commerce Scraping Tool",
+      "is_deprecated": false,
+      "modified_at": "2026-11-24T10:12:15.462Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-10-19T00:00:00.000Z",
+      "minimal_max_total_charge_usd": 1.0,
+      "reason_for_change": "E-commerce Scraping Tool now scrapes stores that block even residential proxies by auto-switching to an Unblocker proxy. Those products cost $0.00075–$0.0015 extra each, by plan. Other sites cost the same. Cap spend with maxProductResults.",
+      "events": {
+        "push-product": {
+          "title": "Product Details",
+          "description": "The fee per product successfully scraped from an e-commerce store. These requests will use http with a datacenter proxy",
+          "is_primary": true,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.006,
+            "BRONZE": 0.0015,
+            "SILVER": 0.00125,
+            "GOLD": 0.001,
+            "PLATINUM": 0.00075,
+            "DIAMOND": 0.0005
+          },
+          "price_for_this_account_usd": 0.006,
+          "priced_on_tier": "FREE"
+        },
+        "start-actor": {
+          "title": "Actor Start",
+          "description": "The price to start an actor run",
+          "is_primary": null,
+          "is_one_time": true,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0001,
+            "BRONZE": 9e-05,
+            "SILVER": 8e-05,
+            "GOLD": 7e-05,
+            "PLATINUM": 6e-05,
+            "DIAMOND": 5e-05
+          },
+          "price_for_this_account_usd": 0.0001,
+          "priced_on_tier": "FREE"
+        },
+        "product-search": {
+          "title": "Product Listing",
+          "description": "This is the fee per listing page scraped - product lists, search results pages, or category pages where you need a quick overview of many products. The cost is for each pagination page, not the number of products scraped. Example (Starter Plan) - If you scrape 5,000 listing pages from a batch of cat",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0005,
+            "BRONZE": 0.00042,
+            "SILVER": 0.00034,
+            "GOLD": 0.00026,
+            "PLATINUM": 0.00022,
+            "DIAMOND": 0.00019
+          },
+          "price_for_this_account_usd": 0.0005,
+          "priced_on_tier": "FREE"
+        },
+        "residential-proxy-per-product": {
+          "title": "Residential Proxy per Product",
+          "description": "This is an additional fee if the e-commerce website requires using residential proxy to overcome bot detection. This is a flat fee per product. Example (Starter Plan) if you scrape 10,000 products that require a residential proxy, the additional fee would be $10.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.003,
+            "BRONZE": 0.001,
+            "SILVER": 0.0009,
+            "GOLD": 0.0008,
+            "PLATINUM": 0.0007,
+            "DIAMOND": 0.0006
+          },
+          "price_for_this_account_usd": 0.003,
+          "priced_on_tier": "FREE"
+        },
+        "browser-rendering-per-product": {
+          "title": "Browser Rendering per Product",
+          "description": "This is the additional fee if the e-commerce website requires browser rendering to scrape product details. This is a flat fee per product. Example (Starter Plan) if you scrape 50,000 products that require using browser rendering, the additional fee would be $28.50.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0006,
+            "BRONZE": 0.00057,
+            "SILVER": 0.00054,
+            "GOLD": 0.00051,
+            "PLATINUM": 0.00045,
+            "DIAMOND": 0.000375
+          },
+          "price_for_this_account_usd": 0.0006,
+          "priced_on_tier": "FREE"
+        },
+        "push-review": {
+          "title": "Review Details",
+          "description": "This is a flat fee per review scraped.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.002,
+            "BRONZE": 0.001,
+            "SILVER": 0.00085,
+            "GOLD": 0.0007,
+            "PLATINUM": 0.00056,
+            "DIAMOND": 0.0004
+          },
+          "price_for_this_account_usd": 0.002,
+          "priced_on_tier": "FREE"
+        },
+        "push-seller": {
+          "title": "Seller Details",
+          "description": "This is a flat fee per seller page scraped",
+          "is_primary": null,
+          "is_one_time": true,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.003,
+            "BRONZE": 0.002,
+            "SILVER": 0.00125,
+            "GOLD": 0.001,
+            "PLATINUM": 0.0008,
+            "DIAMOND": 0.0005
+          },
+          "price_for_this_account_usd": 0.003,
+          "priced_on_tier": "FREE"
+        },
+        "ai-summary": {
+          "title": "AI Summary",
+          "description": "This service charges a fee specifically for the AI-powered analysis.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0075,
+            "BRONZE": 0.004,
+            "SILVER": 0.0035,
+            "GOLD": 0.00275,
+            "PLATINUM": 0.00225,
+            "DIAMOND": 0.002
+          },
+          "price_for_this_account_usd": 0.0075,
+          "priced_on_tier": "FREE"
+        },
+        "push-influencer-post": {
+          "title": "Influencer post details",
+          "description": "This is a flat fee per post scraped.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.002,
+            "BRONZE": 0.001,
+            "SILVER": 0.00085,
+            "GOLD": 0.0007,
+            "PLATINUM": 0.00055,
+            "DIAMOND": 0.0005
+          },
+          "price_for_this_account_usd": 0.002,
+          "priced_on_tier": "FREE"
+        },
+        "unblocker-proxy-per-product": {
+          "title": "Unblocker Proxy",
+          "description": "This is an additional fee if the e-commerce website blocks even residential proxies and requires an unblocker proxy to bypass bot detection. This is a flat fee per product.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0015,
+            "BRONZE": 0.0015,
+            "SILVER": 0.00125,
+            "GOLD": 0.001,
+            "PLATINUM": 0.00085,
+            "DIAMOND": 0.00075
+          },
+          "price_for_this_account_usd": 0.0015,
+          "priced_on_tier": "FREE"
+        }
+      },
+      "primary_event": "push-product",
+      "primary_event_price_usd": 0.006,
+      "stats": {
+        "totalBuilds": 690,
+        "totalRuns": 1450207,
+        "totalUsers": 16534,
+        "totalUsers7Days": 251,
+        "totalUsers30Days": 726,
+        "totalUsers90Days": 1435,
+        "lastRunStartedAt": "2026-11-24T10:47:39.353Z",
+        "publicActorRunStats30Days": {
+          "ABORTED": 252,
+          "FAILED": 734,
+          "SUCCEEDED": 98605,
+          "TIMED-OUT": 2081,
+          "TOTAL": 101672
+        },
+        "actorReviewCount": 53,
+        "actorReviewRating": 4.3133650418626885,
+        "bookmarkCount": 263
+      }
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "title": "E-commerce Scraper & Price Monitor — WooCommerce, Magento",
+      "is_deprecated": false,
+      "modified_at": "2026-11-09T09:37:55.787Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-11-09T09:28:34.216Z",
+      "minimal_max_total_charge_usd": 0.05,
+      "reason_for_change": "",
+      "events": {
+        "apify-actor-start": {
+          "title": "Actor Start",
+          "description": "Charged when the Actor starts running. Number of events charged depends on Actor memory (one event per GB, minimum one event).",
+          "is_primary": null,
+          "is_one_time": true,
+          "flat_price_usd": 5e-05,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 5e-05,
+          "priced_on_tier": "flat"
+        },
+        "product-scraped": {
+          "title": "product or variant record",
+          "description": "Charged once per catalog record written to the dataset in snapshot mode or as a first-run baseline in changes mode (one per variant, or one per product with granularity=product), whatever platform the store runs on. Error items for stores or product pages that could not be read are charged at the sa",
+          "is_primary": true,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0007,
+            "BRONZE": 0.0007,
+            "SILVER": 0.00063,
+            "GOLD": 0.00056,
+            "PLATINUM": 0.00056,
+            "DIAMOND": 0.00056
+          },
+          "price_for_this_account_usd": 0.0007,
+          "priced_on_tier": "FREE"
+        },
+        "change-detected": {
+          "title": "detected change",
+          "description": "Charged once per change record written in changes mode: new or removed product/variant, price or compare-at price change, availability change, title change.",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0005,
+            "BRONZE": 0.0005,
+            "SILVER": 0.00045,
+            "GOLD": 0.0004,
+            "PLATINUM": 0.0004,
+            "DIAMOND": 0.0004
+          },
+          "price_for_this_account_usd": 0.0005,
+          "priced_on_tier": "FREE"
+        },
+        "catalog-page-fetched": {
+          "title": "catalog page",
+          "description": "Charged once per catalog API page or sitemap file requested from the store (a WooCommerce Store API page of up to 100 products or variations, a Magento GraphQL page of up to 50 products, a Shopify products.json page of up to 250 products, a sitemap file read to find product pages), in snapshot and c",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.002,
+            "BRONZE": 0.002,
+            "SILVER": 0.0018,
+            "GOLD": 0.0016,
+            "PLATINUM": 0.0016,
+            "DIAMOND": 0.0016
+          },
+          "price_for_this_account_usd": 0.002,
+          "priced_on_tier": "FREE"
+        },
+        "product-page-fetched": {
+          "title": "store HTML page",
+          "description": "Charged once per HTML page requested from the store: the home page read once per store to detect its platform, and each product page read for its schema.org Product JSON-LD, whether or not the page carries a Product, including the request that times out or is blocked. Pages that robots.txt disallows",
+          "is_primary": null,
+          "is_one_time": false,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0005,
+            "BRONZE": 0.0005,
+            "SILVER": 0.00045,
+            "GOLD": 0.0004,
+            "PLATINUM": 0.0004,
+            "DIAMOND": 0.0004
+          },
+          "price_for_this_account_usd": 0.0005,
+          "priced_on_tier": "FREE"
+        }
+      },
+      "primary_event": "product-scraped",
+      "primary_event_price_usd": 0.0007,
+      "stats": {
+        "totalBuilds": 2,
+        "totalRuns": 19,
+        "totalUsers": 1,
+        "totalUsers7Days": 0,
+        "totalUsers30Days": 0,
+        "totalUsers90Days": 0,
+        "lastRunStartedAt": "2026-11-24T09:52:37.396Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 0,
+          "SUCCEEDED": 16,
+          "TIMED-OUT": 0,
+          "TOTAL": 16
+        }
+      }
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "title": "E-commerce Product Scraper - Prices, Stock, GTIN & Variants",
+      "is_deprecated": false,
+      "modified_at": "2026-11-21T01:34:39.609Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-10-28T05:40:11.000Z",
+      "minimal_max_total_charge_usd": null,
+      "reason_for_change": "",
+      "events": {
+        "product": {
+          "title": "Product scraped",
+          "description": "Charged once for each product written to the dataset (name, price, original price, currency, stock, brand, SKU / GTIN / MPN, images, rating, variants, category and source). Pages without product data, filtered-out products, duplicates and unchanged monitor products are not charged. No start fee, no ",
+          "is_primary": true,
+          "is_one_time": false,
+          "flat_price_usd": 0.00045,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 0.00045,
+          "priced_on_tier": "flat"
+        },
+        "residential-proxy-per-product": {
+          "title": "Residential proxy per product",
+          "description": "Added per product only when the store refused the direct and datacenter routes and the product was read through the Apify residential proxy (or you chose the residential proxy yourself). Covers the residential bytes, ~$0.001-0.0012 per product measured.",
+          "is_primary": false,
+          "is_one_time": false,
+          "flat_price_usd": 0.0076,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 0.0076,
+          "priced_on_tier": "flat"
+        },
+        "unblocker-proxy-per-product": {
+          "title": "Unblocker per product",
+          "description": "Added per product only when the store refused even the residential proxy and the product was read through the Apify Unblocker (or you chose the Unblocker yourself). Covers the Unblocker request, ~$0.0015 per page.",
+          "is_primary": false,
+          "is_one_time": false,
+          "flat_price_usd": 0.0062,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 0.0062,
+          "priced_on_tier": "flat"
+        }
+      },
+      "primary_event": "product",
+      "primary_event_price_usd": 0.00045,
+      "stats": {
+        "totalBuilds": 12,
+        "totalRuns": 85,
+        "totalUsers": 10,
+        "totalUsers7Days": 3,
+        "totalUsers30Days": 5,
+        "totalUsers90Days": 5,
+        "lastRunStartedAt": "2026-11-24T00:02:37.017Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 7,
+          "SUCCEEDED": 33,
+          "TIMED-OUT": 0,
+          "TOTAL": 40
+        }
+      }
+    },
+    {
+      "actor": "subimpact/shopify-store-products",
+      "title": "Shopify & WooCommerce Store Products Scraper",
+      "is_deprecated": false,
+      "modified_at": "2026-11-19T13:33:50.139Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-11-17T09:16:12.000Z",
+      "minimal_max_total_charge_usd": null,
+      "reason_for_change": "",
+      "events": {
+        "product-scraped": {
+          "title": "Product scraped",
+          "description": "One product row delivered to the dataset with its variants, prices, stock and images. Platform and proxy usage included. Store error rows are free.",
+          "is_primary": true,
+          "is_one_time": null,
+          "flat_price_usd": null,
+          "tier_ladder_usd": {
+            "FREE": 0.0005,
+            "BRONZE": 0.00045,
+            "SILVER": 0.0004,
+            "GOLD": 0.00035,
+            "PLATINUM": 0.00035,
+            "DIAMOND": 0.00035
+          },
+          "price_for_this_account_usd": 0.0005,
+          "priced_on_tier": "FREE"
+        }
+      },
+      "primary_event": "product-scraped",
+      "primary_event_price_usd": 0.0005,
+      "stats": {
+        "totalBuilds": 4,
+        "totalRuns": 41,
+        "totalUsers": 3,
+        "totalUsers7Days": 2,
+        "totalUsers30Days": 2,
+        "totalUsers90Days": 2,
+        "lastRunStartedAt": "2026-11-24T09:26:35.579Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 3,
+          "FAILED": 1,
+          "SUCCEEDED": 11,
+          "TIMED-OUT": 0,
+          "TOTAL": 15
+        }
+      }
+    },
+    {
+      "actor": "digital_influx/product-data",
+      "title": "E-commerce Product Scraper for Any Online Store",
+      "is_deprecated": false,
+      "modified_at": "2026-11-21T15:50:55.346Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-09-29T22:17:39.182Z",
+      "minimal_max_total_charge_usd": null,
+      "reason_for_change": "",
+      "events": {
+        "apify-actor-start": {
+          "title": "Actor Start",
+          "description": "Charged when the Actor starts running. Number of events charged depends on Actor memory (one event per GB, minimum one event).",
+          "is_primary": null,
+          "is_one_time": true,
+          "flat_price_usd": 5e-05,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 5e-05,
+          "priced_on_tier": "flat"
+        },
+        "product": {
+          "title": "Product read",
+          "description": "One product page read with its product data (price, stock, variants, identifiers). Store summaries, pages without product data, blocked pages and errors are free.",
+          "is_primary": true,
+          "is_one_time": false,
+          "flat_price_usd": 0.004,
+          "tier_ladder_usd": {},
+          "price_for_this_account_usd": 0.004,
+          "priced_on_tier": "flat"
+        }
+      },
+      "primary_event": "product",
+      "primary_event_price_usd": 0.004,
+      "stats": {
+        "totalBuilds": 13,
+        "totalRuns": 117,
+        "totalUsers": 21,
+        "totalUsers7Days": 5,
+        "totalUsers30Days": 11,
+        "totalUsers90Days": 15,
+        "lastRunStartedAt": "2026-11-24T04:30:32.813Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 1,
+          "SUCCEEDED": 65,
+          "TIMED-OUT": 0,
+          "TOTAL": 66
+        }
+      }
+    }
+  ]
+}

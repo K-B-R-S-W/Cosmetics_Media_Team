@@ -1,0 +1,412 @@
+{
+  "read_at": "2026-11-24T10:56:23.228809+00:00",
+  "method": "offline over saved public catalogues; no network call",
+  "priority_used": [
+    "1. exact valid GTIN/EAN/UPC (GS1 check digit verified)",
+    "2. manufacturer code (MPN)",
+    "3. normalised brand + name + size/variant",
+    "never price"
+  ],
+  "per_store": [
+    {
+      "domain": "essentials.lk",
+      "products": 2716,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 2698,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 99.34,
+      "barcode_digit_lengths": {},
+      "size_parsed": 2346,
+      "size_unparsed": 370,
+      "size_parse_pct": 86.38,
+      "size_ambiguous": 10,
+      "distinct_vendors": 318,
+      "top_vendors": [
+        [
+          "L'Oreal",
+          240
+        ],
+        [
+          "Garnier",
+          154
+        ],
+        [
+          "Dr. Rashel",
+          136
+        ],
+        [
+          "Dove",
+          119
+        ],
+        [
+          "Neutrogena",
+          87
+        ]
+      ]
+    },
+    {
+      "domain": "libertystore.lk",
+      "products": 3928,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 3910,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 99.54,
+      "barcode_digit_lengths": {},
+      "size_parsed": 3043,
+      "size_unparsed": 885,
+      "size_parse_pct": 77.47,
+      "size_ambiguous": 19,
+      "distinct_vendors": 262,
+      "top_vendors": [
+        [
+          "L'Oréal Paris",
+          218
+        ],
+        [
+          "Bath & Body Works",
+          203
+        ],
+        [
+          "CeraVe",
+          154
+        ],
+        [
+          "Dove",
+          134
+        ],
+        [
+          "Nivea",
+          119
+        ]
+      ]
+    },
+    {
+      "domain": "blushme.lk",
+      "products": 623,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 15,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 2.41,
+      "barcode_digit_lengths": {},
+      "size_parsed": 387,
+      "size_unparsed": 236,
+      "size_parse_pct": 62.12,
+      "size_ambiguous": 1,
+      "distinct_vendors": 84,
+      "top_vendors": [
+        [
+          "Medicube",
+          105
+        ],
+        [
+          "LA Girl",
+          54
+        ],
+        [
+          "Anua",
+          45
+        ],
+        [
+          "COSRX",
+          31
+        ],
+        [
+          "Jumiso",
+          26
+        ]
+      ]
+    },
+    {
+      "domain": "angelsbeauty.lk",
+      "products": 510,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 107,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 20.98,
+      "barcode_digit_lengths": {},
+      "size_parsed": 393,
+      "size_unparsed": 117,
+      "size_parse_pct": 77.06,
+      "size_ambiguous": 1,
+      "distinct_vendors": 1,
+      "top_vendors": [
+        [
+          "Angels Beauty",
+          510
+        ]
+      ]
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "products": 274,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 1,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 0.36,
+      "barcode_digit_lengths": {},
+      "size_parsed": 194,
+      "size_unparsed": 80,
+      "size_parse_pct": 70.8,
+      "size_ambiguous": 5,
+      "distinct_vendors": 1,
+      "top_vendors": [
+        [
+          "Natural Cosmetics LK",
+          274
+        ]
+      ]
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "products": 154,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 8,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 5.19,
+      "barcode_digit_lengths": {},
+      "size_parsed": 51,
+      "size_unparsed": 103,
+      "size_parse_pct": 33.12,
+      "size_ambiguous": 0,
+      "distinct_vendors": 1,
+      "top_vendors": [
+        [
+          "luxessebeauty",
+          154
+        ]
+      ]
+    },
+    {
+      "domain": "janet.lk",
+      "products": 154,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 154,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 100.0,
+      "barcode_digit_lengths": {},
+      "size_parsed": 70,
+      "size_unparsed": 84,
+      "size_parse_pct": 45.45,
+      "size_ambiguous": 0,
+      "distinct_vendors": 2,
+      "top_vendors": [
+        [
+          "Janet",
+          152
+        ],
+        [
+          "Fast Bundle",
+          2
+        ]
+      ]
+    },
+    {
+      "domain": "runrabbit.lk",
+      "products": 216,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 170,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 78.7,
+      "barcode_digit_lengths": {},
+      "size_parsed": 16,
+      "size_unparsed": 200,
+      "size_parse_pct": 7.41,
+      "size_ambiguous": 1,
+      "distinct_vendors": 28,
+      "top_vendors": [
+        [
+          "Centellian24",
+          58
+        ],
+        [
+          "Unleashia",
+          42
+        ],
+        [
+          "MIGUHARA",
+          28
+        ],
+        [
+          "Face Republic",
+          22
+        ],
+        [
+          "Fillimilli",
+          18
+        ]
+      ]
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "products": 397,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 395,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 99.5,
+      "barcode_digit_lengths": {},
+      "size_parsed": 242,
+      "size_unparsed": 155,
+      "size_parse_pct": 60.96,
+      "size_ambiguous": 2,
+      "distinct_vendors": 16,
+      "top_vendors": [
+        [
+          "SKIN1004",
+          95
+        ],
+        [
+          "Missha",
+          62
+        ],
+        [
+          "Nacific",
+          43
+        ],
+        [
+          "APLB",
+          33
+        ],
+        [
+          "Beauty of Joseon",
+          30
+        ]
+      ]
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "products": 1202,
+      "with_barcode": 0,
+      "with_valid_gtin": 0,
+      "with_sku": 1201,
+      "barcode_pct": 0.0,
+      "valid_gtin_pct": 0.0,
+      "sku_pct": 99.92,
+      "barcode_digit_lengths": {},
+      "size_parsed": 686,
+      "size_unparsed": 516,
+      "size_parse_pct": 57.07,
+      "size_ambiguous": 0,
+      "distinct_vendors": 2,
+      "top_vendors": [
+        [
+          "Spa Ceylon Sri Lanka",
+          1198
+        ],
+        [
+          "Fast Bundle",
+          4
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "products": 10174,
+    "with_barcode": 0,
+    "with_valid_gtin": 0,
+    "with_sku": 8659,
+    "size_parsed": 7428,
+    "size_ambiguous": 39,
+    "barcode_pct": 0.0,
+    "valid_gtin_pct": 0.0,
+    "sku_pct": 85.11,
+    "size_parse_pct": 73.01
+  },
+  "match_experiment": {
+    "tier1_gtin_matches": 0,
+    "tier1_examples": [],
+    "tier2_mpn": {
+      "note": "no MPN column exists in the public Shopify catalogue JSON",
+      "available": false
+    },
+    "tier3_name_size_groups": 222,
+    "tier3_examples": [
+      {
+        "key": "derma co|derma co 5 niacinamide daily face serum 30ml|ml:30.0",
+        "hits": [
+          "essentials.lk: The Derma Co 5% Niacinamide Daily Face Serum 30ml @ 4750.00",
+          "libertystore.lk: The Derma Co 5% Niacinamide Daily Face Serum 30ml @ 4750.00"
+        ]
+      },
+      {
+        "key": "neutrogena|neutrogena hydro boost gel cream 50ml|ml:50.0",
+        "hits": [
+          "essentials.lk: Neutrogena Hydro Boost Gel Cream 50ml @ 5750.00",
+          "essentials.lk: Neutrogena Hydro Boost Gel Cream 50ml @ 6800.00",
+          "libertystore.lk: Neutrogena Hydro Boost Gel Cream 50ml @ 8550.00",
+          "libertystore.lk: Neutrogena Hydro Boost Gel Cream 50ml @ 8450.00"
+        ]
+      },
+      {
+        "key": "beauty joseon|beauty joseon revive serum ginseng snail mucin 30ml|ml:30.0",
+        "hits": [
+          "essentials.lk: Beauty of Joseon Revive Serum  Ginseng + Snail Mucin 30ml @ 6700.00",
+          "libertystore.lk: Beauty of Joseon Revive Serum Ginseng + Snail Mucin 30ml @ 6400.00",
+          "orionxoxo.lk: Beauty of Joseon Revive Serum : Ginseng + Snail Mucin 30ml @ 6990.00"
+        ]
+      },
+      {
+        "key": "dr.althea|dr. althea aqua marine watery cream 50ml|ml:50.0",
+        "hits": [
+          "essentials.lk: Dr. Althea Aqua Marine Watery Cream 50ml @ 7400.00",
+          "libertystore.lk: Dr. Althea Aqua Marine Watery Cream 50ml @ 7450.00",
+          "blushme.lk: Dr. Althea Aqua Marine Watery Cream 50ml @ 6850.00"
+        ]
+      },
+      {
+        "key": "axis y|axis y complete no stress physical sunscreen spf 50 pa 50ml|ml:50.0",
+        "hits": [
+          "essentials.lk: AXIS-Y Complete No-Stress Physical Sunscreen SPF 50+ PA++++ 50ml @ 7600.00",
+          "libertystore.lk: AXIS-Y Complete No-Stress Physical Sunscreen SPF 50+ PA++++ 50ml @ 6500.00"
+        ]
+      },
+      {
+        "key": "neutrogena|neutrogena oil acne wash 269ml|ml:269.0",
+        "hits": [
+          "essentials.lk: Neutrogena Oil-Free Acne Wash 269ml @ 9900.00",
+          "essentials.lk: Neutrogena Oil-Free Acne Wash 269ml @ 6930.00",
+          "libertystore.lk: Neutrogena Oil-Free Acne Wash 269ml @ 8850.00"
+        ]
+      },
+      {
+        "key": "ogx|ogx coconut milk shampoo 385ml|ml:385.0",
+        "hits": [
+          "essentials.lk: OGX Coconut Milk Shampoo 385ml @ 5450.00",
+          "libertystore.lk: OGX Coconut Milk Shampoo 385ml @ 6450.00"
+        ]
+      },
+      {
+        "key": "medicube|medicube txa niacinamide capsule cream 55g|g:55.0",
+        "hits": [
+          "essentials.lk: Medicube TXA Niacinamide Capsule Cream 55g @ 8790.00",
+          "libertystore.lk: Medicube TXA Niacinamide Capsule Cream 55g @ 10500.00",
+          "blushme.lk: Medicube TXA Niacinamide Capsule Cream 55g @ 8950.00",
+          "runrabbit.lk: Medicube TXA Niacinamide Capsule Cream 55g @ 10790.00"
+        ]
+      }
+    ],
+    "review_queue_groups": 222
+  },
+  "limitations": [
+    "OUR OWN catalogue could not be read: cosmetics.lk answers 403 on /products.json.",
+    "Shopify's public JSON carries no MPN field, so tier 2 cannot be measured.",
+    "Vendors are Shopify 'vendor' values, which are the brand only when the store uses the field consistently; mismatches are a review-queue signal, not an error."
+  ]
+}

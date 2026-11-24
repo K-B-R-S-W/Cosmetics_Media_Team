@@ -1,0 +1,1459 @@
+{
+  "domain": "libertystore.lk",
+  "product_count": 3928,
+  "field_matrix": {
+    "products": 3928,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 99.9,
+      "tags": 100.0,
+      "body_html": 100.0,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 4067,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 99.0,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 16.7,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 15499011719220,
+      "title": "Casa Toscana Lavender Sage Hand Cream 30ml",
+      "handle": "casa-toscana-almond-milk-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Lavender Sage Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Enjoy a soothing floral fragrance with Casa Toscana Lavender Sage Hand Cream. Part of the Italian-inspired Body Care Collection, this compact hand cream combines the refreshing character of sage with the delicate scent of lavender, making it a lovely addition to your everyday hand care routine.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Pleasant lavender and sage fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Compact and travel-friendly packaging</span></p>\n</li>\n<li>\n<p><span>Easy to carry in your handbag or purse</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Lavender Sage</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Everyday hand care and anyone who enjoys fresh, floral and herbal fragrances.</span></p>",
+      "published_at": "2026-11-23T16:58:15+05:30",
+      "created_at": "2026-11-23T16:55:36+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122091520052,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-7",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15499011719220,
+          "created_at": "2026-11-23T16:55:36+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55917038633012,
+          "created_at": "2026-11-23T16:57:16+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:57:58+05:30",
+          "product_id": 15499011719220,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163845.061.png?v=1795433278",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15499007131700,
+      "title": "Casa Toscana Almond Milk Hand Cream 30ml",
+      "handle": "casa-toscana-coconut-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Almond Milk Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Add a touch of freshness to your daily hand care routine with Casa Toscana Almond Milk Hand Cream. Part of the Italian Inspired Body Care Collection, this compact hand cream features a pleasant almond milk fragrance and convenient packaging, making it ideal for everyday use and travel.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Pleasant almond milk fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Compact and travel-friendly packaging</span></p>\n</li>\n<li>\n<p><span>Convenient for carrying in your handbag or purse</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Almond Milk</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Everyday hand care and anyone who enjoys soft, pleasant fragrances.</span></p>",
+      "published_at": "2026-11-23T16:55:23+05:30",
+      "created_at": "2026-11-23T16:52:32+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122086539316,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-6",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15499007131700,
+          "created_at": "2026-11-23T16:52:32+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916960546868,
+          "created_at": "2026-11-23T16:54:15+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:55:07+05:30",
+          "product_id": 15499007131700,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163826.559.png?v=1795433107",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15499001266228,
+      "title": "Casa Toscana Coconut Hand Cream 30ml",
+      "handle": "casa-toscana-sweet-berry-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Coconut Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Bring a touch of tropical freshness to your daily hand care routine with Casa Toscana Coconut Hand Cream. Part of the Italian Inspired Body Care Collection, this hand cream features a pleasant coconut fragrance in a convenient 30ml tube, making it ideal for everyday use and travel.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><span>Pleasant coconut fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Compact and travel-friendly packaging</span></p>\n</li>\n<li>\n<p><span>Convenient for carrying in your handbag or purse</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Coconut</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<h3><span>Suitable For</span></h3>\n<p><span>Everyday hand care and anyone who enjoys tropical coconut fragrances.</span></p>",
+      "published_at": "2026-11-23T16:52:18+05:30",
+      "created_at": "2026-11-23T16:49:44+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122070646836,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-5",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15499001266228,
+          "created_at": "2026-11-23T16:49:44+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916857983028,
+          "created_at": "2026-11-23T16:51:05+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:51:55+05:30",
+          "product_id": 15499001266228,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163803.798.png?v=1795432915",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15498996252724,
+      "title": "Casa Toscana Sweet Berry Hand Cream 30ml",
+      "handle": "casa-toscana-mint-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Sweet Berry Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Add a touch of fruity freshness to your daily hand care routine with Casa Toscana Sweet Berry Hand Cream. Part of the Italian Inspired Body Care Collection, this hand cream features a delightful sweet berry fragrance in a convenient, travel-friendly 30ml tube.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><span>Sweet and fruity berry fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Convenient and compact packaging</span></p>\n</li>\n<li>\n<p><span>Easy to carry in your handbag or travel pouch</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Sweet Berry</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<h3><span>Suitable For</span></h3>\n<p><span>Everyday hand care and anyone who enjoys sweet, fruity fragrances.</span></p>",
+      "published_at": "2026-11-23T16:49:35+05:30",
+      "created_at": "2026-11-23T16:47:26+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122045841460,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-4",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15498996252724,
+          "created_at": "2026-11-23T16:47:26+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916777799732,
+          "created_at": "2026-11-23T16:48:44+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:49:29+05:30",
+          "product_id": 15498996252724,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163745.759.png?v=1795432769",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15498992156724,
+      "title": "Casa Toscana Mint Hand Cream 30ml",
+      "handle": "casa-toscana-sugar-honey-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Mint Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Refresh your daily hand care routine with Casa Toscana Mint Hand Cream. Featuring a fresh mint fragrance, this compact hand cream is part of the Italian Inspired Body Care Collection. Its convenient 30ml size makes it easy to carry and perfect for everyday use.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><span>Fresh and refreshing mint fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Convenient, travel-friendly packaging</span></p>\n</li>\n<li>\n<p><span>Easy to carry in your handbag or purse</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Mint</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<h3><span>Suitable For</span></h3>\n<p><span>Everyday hand care and anyone who enjoys fresh, mint-inspired fragrances.</span></p>",
+      "published_at": "2026-11-23T16:47:15+05:30",
+      "created_at": "2026-11-23T16:44:26+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122025754676,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-3",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15498992156724,
+          "created_at": "2026-11-23T16:44:27+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916671205428,
+          "created_at": "2026-11-23T16:46:41+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:47:05+05:30",
+          "product_id": 15498992156724,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163719.138.png?v=1795432625",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15498987667508,
+      "title": "Casa Toscana Sugar & Honey Hand Cream 30ml",
+      "handle": "casa-toscana-vanilla-hand-cream-30ml-copy",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Sugar &amp; Honey Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Enjoy the sweet, comforting fragrance of sugar and honey with Casa Toscana Sugar &amp; Honey Hand Cream. Part of the Italian Inspired Body Care Collection, this compact hand cream is a convenient addition to your daily hand care routine.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><span>Sweet sugar and honey fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Convenient, travel-friendly packaging</span></p>\n</li>\n<li>\n<p><span>Easy to carry in your handbag or travel pouch</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Sugar &amp; Honey</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<h3><span>Suitable For</span></h3>\n<p><span>Everyday hand care and anyone who enjoys sweet, warm fragrances.</span></p>",
+      "published_at": "2026-11-23T16:44:12+05:30",
+      "created_at": "2026-11-23T16:41:38+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122017431604,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-2",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15498987667508,
+          "created_at": "2026-11-23T16:41:39+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916542296116,
+          "created_at": "2026-11-23T16:43:01+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:43:38+05:30",
+          "product_id": 15498987667508,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163650.245.png?v=1795432418",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15498985209908,
+      "title": "Casa Toscana Vanilla Hand Cream 30ml",
+      "handle": "casa-toscana-vanilla-hand-cream-30ml",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Casa Toscana Vanilla Hand Cream 30ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : China</strong></span></p>\n<p><span>Enjoy the warm, sweet scent of vanilla with Casa Toscana Vanilla Hand Cream. Part of the Italian Inspired Body Care Collection, this compact hand cream is ideal for everyday hand care and convenient to carry wherever you go.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><span>Sweet and comforting vanilla fragrance</span></p>\n</li>\n<li>\n<p><span>Ideal for everyday hand care</span></p>\n</li>\n<li>\n<p><span>Convenient, travel-friendly size</span></p>\n</li>\n<li>\n<p><span>Perfect for your handbag or travel pouch</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Casa Toscana</span></p>\n</li>\n<li>\n<p><strong><span>Variant:</span></strong><span> Vanilla</span></p>\n</li>\n<li>\n<p><strong><span>Product Type:</span></strong><span> Hand Cream</span></p>\n</li>\n<li>\n<p><strong><span>Collection:</span></strong><span> Italian Inspired Body Care Collection</span></p>\n</li>\n<li>\n<p><strong><span>Size:</span></strong><span> 30ml</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><span>Apply a small amount to clean hands and gently massage until absorbed. Reapply as needed.</span></p>\n<h3><span>Suitable For</span></h3>\n<p><span>Everyday hand care and anyone who enjoys a warm vanilla fragrance.</span></p>",
+      "published_at": "2026-11-23T16:40:17+05:30",
+      "created_at": "2026-11-23T16:40:16+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Casa Toscana",
+      "product_type": "Hand Cream",
+      "tags": [
+        "Men",
+        "Men > Men Body Care > Men Hand & Foot Cream",
+        "New Arrivals",
+        "Women",
+        "Women > Body Care > Hand & Foot Cream"
+      ],
+      "variants": [
+        {
+          "id": 68122013106228,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "849525121643-1",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15498985209908,
+          "created_at": "2026-11-23T16:40:16+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55916387303476,
+          "created_at": "2026-11-23T16:39:15+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T16:40:05+05:30",
+          "product_id": 15498985209908,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-23T163625.874.png?v=1795432205",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15496149663796,
+      "title": "Mikeo Gluta Sakura Peach Collagen Dipeptide Vitamin Mix – 35 Sachets",
+      "handle": "mikeo-gluta-sakura-peach-collagen-dipeptide-vitamin-mix-35-sachets",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Mikeo Gluta Sakura Peach Collagen Dipeptide Vitamin Mix – 35 Sachets</span></h2>\n<p><strong><span style=\"color: rgb(255, 42, 0);\">Country of origin : Thailand </span></strong></p>\n<p><span>A beauty supplement powder formulated with collagen dipeptide, L-glutathione, vitamins and antioxidants. Features a refreshing Sakura Peach flavour and a no-added-sugar formula.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Supports skin hydration and elasticity</span></p>\n</li>\n<li>\n<p><span>Supports collagen production</span></p>\n</li>\n<li>\n<p><span>Provides antioxidant nutrients</span></p>\n</li>\n<li>\n<p><span>Supports healthy-looking hair and nails</span></p>\n</li>\n<li>\n<p><span>Convenient daily sachets</span></p>\n</li>\n<li>\n<p><span>No added sugar</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<p><span>Contains L-Glutathione, Fish Collagen Dipeptide, Vitamin C, Sakura Extract, Peach Powder, Zinc, Niacinamide, CoQ10 and botanical antioxidants.</span></p>\n<p><strong>How to Use</strong></p>\n<p><span>Follow the preparation and serving instructions on the product packaging.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Adults looking to complement their beauty and wellness routine.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>Contains fish-derived collagen. Check ingredients for potential allergens. Follow the recommended serving instructions. Store as directed on the packaging. This is a dietary supplement, not a medicin</span></p>",
+      "published_at": "2026-11-21T13:47:06+05:30",
+      "created_at": "2026-11-21T12:55:23+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Mikeo",
+      "product_type": "Vitamins & Supplements > Collagen",
+      "tags": [
+        "A05",
+        "beauty drink",
+        "Collagen Drink",
+        "collagen powder",
+        "Men",
+        "Mikeo",
+        "Vitamins & Supplements",
+        "Vitamins & Supplements > Collagen",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68107074011188,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "Mikeo Gluta Sakura Peach Collagen Dipeptide Vitamin Mix – 35 Sachets",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4550.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15496149663796,
+          "created_at": "2026-11-21T12:55:23+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55891014778932,
+          "created_at": "2026-11-21T12:44:11+05:30",
+          "position": 1,
+          "updated_at": "2026-11-21T12:45:42+05:30",
+          "product_id": 15496149663796,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Mikeo_Gluta_Sakura_Peach_Collagen_Dipeptide_Vitamin_Mix_35_Sachets.png?v=1795245342",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15495944929332,
+      "title": "AXIS-Y TXA 2.5% Intensive Brightening Cream 50ml",
+      "handle": "axis-y-txa-2-5-intensive-brightening-cream-50ml",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>AXIS-Y TXA 2.5% Intensive Brightening Cream 50ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of origin : South Korea </strong></span></p>\n<p><span>A lightweight brightening moisturiser formulated to improve the appearance of dark spots and uneven skin tone while keeping skin hydrated.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Helps reduce the appearance of dark spots</span></p>\n</li>\n<li>\n<p><span>Supports a more even-looking complexion</span></p>\n</li>\n<li>\n<p><span>Provides lightweight hydration</span></p>\n</li>\n<li>\n<p><span>Helps maintain the skin barrier</span></p>\n</li>\n<li>\n<p><span>Improves the appearance of post-acne marks</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<p><span>Formulated with 2.5% Tranexamic Acid, Niacinamide, Centella Asiatica and Panthenol to support brighter, smoother-looking skin.</span></p>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Volume:</span></strong><span> 50ml</span></p>\n</li>\n<li>\n<p><strong><span>Brand:</span></strong><span> AXIS-Y</span></p>\n</li>\n<li>\n<p><strong><span>Origin:</span></strong><span> South Korea</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply an appropriate amount to clean face and neck. Use morning and evening. Apply sunscreen during the daytime.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>All skin types, especially uneven skin tone and visible dark spots.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Patch test before use. Avoid contact with eyes.</span></p>",
+      "published_at": "2026-11-21T11:52:57+05:30",
+      "created_at": "2026-11-21T11:52:56+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "AXIS-Y",
+      "product_type": "Moisturiser",
+      "tags": [
+        "A10",
+        "Brightening Cream & Serum",
+        "face cream",
+        "Men",
+        "moisturizer",
+        "New",
+        "New Arrivals",
+        "Skin Concern",
+        "Skin Concern > Dry Skin Concern",
+        "Skin Concern > Oily Skin Concern",
+        "Skin Concern > Sensitive Skin Concern",
+        "Women",
+        "Women > Face Care"
+      ],
+      "variants": [
+        {
+          "id": 68106724802612,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8809634611178",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15495944929332,
+          "created_at": "2026-11-21T11:52:56+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55889652613172,
+          "created_at": "2026-11-21T11:33:09+05:30",
+          "position": 1,
+          "updated_at": "2026-11-21T11:46:21+05:30",
+          "product_id": 15495944929332,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/AXIS-Y_TXA_2.5_Intensive_Brightening_Cream_50ml.png?v=1795241781",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15493284888628,
+      "title": "( Discounted Product ) Manee Vitamin C Pomegranate Dietary Supplement",
+      "handle": "manee-vitamin-c-pomegranate-dietary-supplement-copy",
+      "body_html": "<h2 class=\"product__title\">\n<strong>( Discounted Product ) Manee Vitamin C Pomegranate Dietary Supplement</strong><br>\n</h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Special Discount Offer </strong></span><br><span style=\"color: rgb(255, 42, 0);\"><strong>       Reason: Packet Cover Damage </strong></span></p>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Grab this essential at an unbeatable price!</strong></span></p>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of origin : Thailand</strong></span></p>\n<p>Premium Vitamin C supplement with pomegranate flavour designed to support immunity, skin radiance, and daily wellness.</p>\n<p><strong>Key Benefits</strong><br>Supports immune health<br>Promotes healthy-looking skin glow<br>Antioxidant support<br>Helps collagen formation<br>Daily energy support<br>Sugar-free formula<br><strong>Product Details</strong></p>\n<p>Each sachet delivers Vitamin C with added antioxidants including Glutathione, CoQ10, and Pomegranate extract. Convenient single-serve powder format (1000mg Vitamin C per serving).</p>\n<p><strong>How to Use</strong></p>\n<p>Mix 1 sachet with 100–150ml water once daily.</p>\n<p><strong>Suitable For</strong></p>\n<p>Adults seeking immunity, skin support, and daily wellness.</p>\n<p><strong>Important Notes</strong></p>\n<p>Food supplement only, not a medicine. Do not exceed recommended dose. Consult a professional if pregnant, breastfeeding, or on medication. Store in a cool dry place.</p>",
+      "published_at": "2026-11-20T16:42:17+05:30",
+      "created_at": "2026-11-20T16:36:24+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Manee",
+      "product_type": "Vitamins & Supplements > Collagen",
+      "tags": [
+        "A10",
+        "Men",
+        "supplement",
+        "Vitamin C",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68095072272436,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "Manee Vitamin C Dietary Supplement Pomegranate Flavour (30 PCS)-1",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6150.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15493284888628,
+          "created_at": "2026-11-20T16:36:25+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 42366782013597,
+          "created_at": "2026-06-12T15:41:23+05:30",
+          "position": 1,
+          "updated_at": "2026-10-29T08:53:34+05:30",
+          "product_id": 15493284888628,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Manee_Vitamin_C_Pomegranate_Dietary_Supplement.png?v=1793244214",
+          "width": 1024,
+          "height": 1024
+        },
+        {
+          "id": 55887879864372,
+          "created_at": "2026-11-21T09:26:06+05:30",
+          "position": 2,
+          "updated_at": "2026-11-21T09:26:07+05:30",
+          "product_id": 15493284888628,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/226155.jpg?v=1795233367",
+          "width": 2054,
+          "height": 2488
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15490178416692,
+      "title": "Medicube Red Acne Body Wash 3.0 – 400ml",
+      "handle": "medicube-red-acne-body-wash-3-0-400ml",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Medicube Red Acne Body Wash 3.0 – 400ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : South Korea</strong></span></p>\n<p><span>A refreshing, low-pH body cleanser formulated for oily and acne-prone skin. Helps remove excess oil, impurities and dead skin cells while maintaining skin hydration.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Helps cleanse clogged pores.</span></p>\n</li>\n<li>\n<p><span>Removes excess oil and impurities.</span></p>\n</li>\n<li>\n<p><span>Gently exfoliates dead skin cells.</span></p>\n</li>\n<li>\n<p><span>Supports smoother-looking skin.</span></p>\n</li>\n<li>\n<p><span>Helps maintain skin moisture balance.</span></p>\n</li>\n<li>\n<p><span>Ideal for back, chest and shoulders.</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><strong><span>Brand:</span></strong><span> Medicube</span></p>\n</li>\n<li>\n<p><strong><span>Volume:</span></strong><span> 400ml</span></p>\n</li>\n<li>\n<p><strong><span>Key Ingredients:</span></strong><span> Salicylic Acid, Lactic Acid, Niacinamide and Hyaluronic Acid.</span></p>\n</li>\n<li>\n<p><strong><span>Formula:</span></strong><span> Low-pH body cleanser.</span></p>\n</li>\n<li>\n<p><strong><span>Origin:</span></strong><span> South Korea.</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply to wet skin, gently massage into a lather and rinse thoroughly. Use regularly.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>All skin types, especially oily and acne-prone body skin.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Avoid contact with eyes. Discontinue use if irritation occurs.</span></p>",
+      "published_at": "2026-11-20T09:48:22+05:30",
+      "created_at": "2026-11-19T16:37:45+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Medicube",
+      "product_type": "Body Wash",
+      "tags": [
+        "A10",
+        "Acne Concern",
+        "body care",
+        "body wash",
+        "Men",
+        "New Arrivals",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68081932369972,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8800289469077",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "10550.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15490178416692,
+          "created_at": "2026-11-19T16:37:45+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55848772010036,
+          "created_at": "2026-11-19T16:31:14+05:30",
+          "position": 1,
+          "updated_at": "2026-11-19T16:34:58+05:30",
+          "product_id": 15490178416692,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Medicube_Red_Acne_Body_Wash_3.0_400ml.png?v=1795086298",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55848771911732,
+          "created_at": "2026-11-19T16:31:14+05:30",
+          "position": 2,
+          "updated_at": "2026-11-19T16:31:16+05:30",
+          "product_id": 15490178416692,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T163101.882.png?v=1795086076",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55848771944500,
+          "created_at": "2026-11-19T16:31:14+05:30",
+          "position": 3,
+          "updated_at": "2026-11-19T16:31:16+05:30",
+          "product_id": 15490178416692,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T163041.592.png?v=1795086076",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55848771977268,
+          "created_at": "2026-11-19T16:31:14+05:30",
+          "position": 4,
+          "updated_at": "2026-11-19T16:31:16+05:30",
+          "product_id": 15490178416692,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T163024.594.png?v=1795086076",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15490168520756,
+      "title": "( Discounted Product ) Cetaphil Moisturising Lotion 500ml",
+      "handle": "cetaphil-moisturising-lotion-500ml-copy",
+      "body_html": "<h2>( Discounted Product ) Cetaphil Moisturising Lotion 500ml </h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Special Discount Offer </strong></span><br><span style=\"color: rgb(255, 42, 0);\"><strong>       Reason: Short Expire in June of 2027</strong></span></p>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Grab this essential at an unbeatable price!</strong></span></p>\n<p><span>Give your skin everyday hydration with Cetaphil Moisturising Lotion. Its lightweight, non-greasy formula helps moisturise and soften skin while supporting the skin's natural moisture barrier.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Provides long-lasting hydration.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Helps soften dry skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Supports the skin's moisture barrier.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Lightweight, non-greasy texture.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Absorbs easily into the skin.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>Product Details</strong></span></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Brand: Cetaphil</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Product Type: Moisturising Lotion</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Size: 500ml</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Suitable for face and body.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>How to Use</strong></span></p>\n<p><span>Apply generously to clean skin on the face and body. Massage gently until absorbed. Use daily as needed.</span></p>\n<p><span><strong>Suitable For</strong></span></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Dry to normal skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Sensitive skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Everyday face and body moisturising.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>Important Notes</strong></span></p>\n<p><span>For external use only. Avoid direct contact with eyes. Store in a cool, dry place.</span></p>",
+      "published_at": "2026-11-19T16:22:56+05:30",
+      "created_at": "2026-11-19T16:18:10+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturizing",
+      "tags": [
+        "Hot Deals",
+        "Men",
+        "Moisturising Lotion",
+        "moisturizers",
+        "moisturizing",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68081796186164,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8906005274144-1",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "14800.00",
+          "grams": 0,
+          "compare_at_price": "16000.00",
+          "position": 1,
+          "product_id": 15490168520756,
+          "created_at": "2026-11-19T16:18:10+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55848631009332,
+          "created_at": "2026-11-19T16:11:50+05:30",
+          "position": 1,
+          "updated_at": "2026-11-19T16:13:01+05:30",
+          "product_id": 15490168520756,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T161141.456.png?v=1795084981",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15490168324148,
+      "title": "Cetaphil Moisturising Lotion 500ml",
+      "handle": "cetaphil-moisturising-lotion-500ml-1",
+      "body_html": "<h2>Cetaphil Moisturising Lotion 500ml</h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : India</strong></span></p>\n<p><span>Give your skin everyday hydration with Cetaphil Moisturising Lotion. Its lightweight, non-greasy formula helps moisturise and soften skin while supporting the skin's natural moisture barrier.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Provides long-lasting hydration.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Helps soften dry skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Supports the skin's moisture barrier.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Lightweight, non-greasy texture.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Absorbs easily into the skin.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>Product Details</strong></span></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Brand: Cetaphil</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Product Type: Moisturising Lotion</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Size: 500ml</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Suitable for face and body.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>How to Use</strong></span></p>\n<p><span>Apply generously to clean skin on the face and body. Massage gently until absorbed. Use daily as needed.</span></p>\n<p><span><strong>Suitable For</strong></span></p>\n<ul>\n<li>\n<div>\n<div>\n<p><span>Dry to normal skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Sensitive skin.</span></p>\n</div>\n</div>\n</li>\n<li>\n<div>\n<div>\n<p><span>Everyday face and body moisturising.</span></p>\n</div>\n</div>\n</li>\n</ul>\n<p><span><strong>Important Notes</strong></span></p>\n<p><span>For external use only. Avoid direct contact with eyes. Store in a cool, dry place.</span></p>",
+      "published_at": "2026-11-19T16:17:21+05:30",
+      "created_at": "2026-11-19T16:17:19+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturizing",
+      "tags": [
+        "A10",
+        "Men",
+        "Moisturising Lotion",
+        "moisturizers",
+        "moisturizing",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68081794056244,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8906005274144",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "16000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15490168324148,
+          "created_at": "2026-11-19T16:17:20+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55848631009332,
+          "created_at": "2026-11-19T16:11:50+05:30",
+          "position": 1,
+          "updated_at": "2026-11-19T16:13:01+05:30",
+          "product_id": 15490168324148,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T161141.456.png?v=1795084981",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15490084044852,
+      "title": "( Discounted Product ) Cetaphil Moisturising Cream for Face & Body 450g",
+      "handle": "cetaphil-moisturising-cream-for-face-body-450g-copy",
+      "body_html": "<h2>( Discounted Product ) Cetaphil Moisturising Cream for Face &amp; Body 450g </h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Special Discount Offer </strong></span><br><span style=\"color: rgb(255, 42, 0);\"><strong>       Reason: Short Expire in May of 2027</strong></span></p>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Grab this essential at an unbeatable price!</strong></span></p>\n<p class=\"isSelectedEnd\"><span>Keep dry, sensitive skin soft and comfortable with Cetaphil Moisturising Cream. This rich, fragrance-free formula provides long-lasting hydration while helping maintain the skin's natural moisture barrier. Suitable for everyday use on both the face and body.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li><span>Long-lasting hydration</span></li>\n<li><span>Fragrance-free &amp; non-comedogenic</span></li>\n<li><span>Suitable for face &amp; body</span></li>\n<li><span>Softens dry, rough skin</span></li>\n<li><span>Non-greasy formula</span></li>\n</ul>\n<p><strong>Product Details</strong></p>\n<p class=\"isSelectedEnd\"><span>Contains glycerin, sweet almond oil, petrolatum and vitamin E to help lock in moisture. pH-balanced for dry to normal, sensitive skin. </span></p>\n<p><strong>How to Use</strong></p>\n<p class=\"isSelectedEnd\"><span>Apply to clean, dry skin daily or whenever needed.</span></p>\n<p><strong>Suitable For</strong></p>\n<p class=\"isSelectedEnd\"><span>Dry to normal, sensitive skin.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Avoid contact with eyes. Store in a cool, dry place.</span></p>",
+      "published_at": "2026-11-19T15:42:13+05:30",
+      "created_at": "2026-11-19T15:35:16+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Cetaphil",
+      "product_type": "Moisturiser",
+      "tags": [
+        "Hot Deals",
+        "Men",
+        "moisturizers",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68081565958196,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "8906005275196-1",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "14400.00",
+          "grams": 0,
+          "compare_at_price": "16750.00",
+          "position": 1,
+          "product_id": 15490084044852,
+          "created_at": "2026-11-19T15:35:17+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 42627144024221,
+          "created_at": "2026-07-12T15:04:58+05:30",
+          "position": 1,
+          "updated_at": "2026-11-14T11:28:48+05:30",
+          "product_id": 15490084044852,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Cetaphil_Moisturising_Cream_for_Face_Body_450g.png?v=1794635928",
+          "width": 862,
+          "height": 862
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15489635057716,
+      "title": "Nature's Bounty Ginkgo Biloba 120mg Double Strength – 100 Capsules",
+      "handle": "natures-bounty-ginkgo-biloba-120mg-double-strength-100-capsules",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Nature's Bounty Ginkgo Biloba 120mg Double Strength – 100 Capsules</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : USA</strong></span></p>\n<p><span>Support your daily wellness routine with Nature's Bounty Ginkgo Biloba, featuring a standardized 120mg herbal extract in convenient capsules.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Supports healthy brain function and circulation.*</span></p>\n</li>\n<li>\n<p><span>Helps support mental alertness.*</span></p>\n</li>\n<li>\n<p><span>Standardized herbal extract.</span></p>\n</li>\n<li>\n<p><span>Non-GMO formula.</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Brand: Nature's Bounty</span></p>\n</li>\n<li>\n<p><span>Strength: 120mg per capsule</span></p>\n</li>\n<li>\n<p><span>Quantity: 100 capsules</span></p>\n</li>\n<li>\n<p><span>Standardized to 24% Ginkgo Flavone Glycosides and 6% Terpene Lactones.</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Adults: Take one capsule daily, preferably with a meal.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Adults looking to include Ginkgo Biloba in their daily wellness routine.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>Consult a healthcare professional before use if pregnant, nursing, taking medication, or planning a medical procedure. Not for under 18s. Keep out of reach of children.</span></p>",
+      "published_at": "2026-11-19T15:35:56+05:30",
+      "created_at": "2026-11-19T11:01:31+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Nature’s Bounty",
+      "product_type": "Vitamins & Supplements",
+      "tags": [
+        "A10",
+        "Men",
+        "New Arrivals",
+        "Vitamins & Supplements",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68080375889972,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "074312045448",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15489635057716,
+          "created_at": "2026-11-19T11:01:31+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55844757962804,
+          "created_at": "2026-11-19T10:57:09+05:30",
+          "position": 1,
+          "updated_at": "2026-11-19T10:57:31+05:30",
+          "product_id": 15489635057716,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Nature_s_Bounty_Ginkgo_Biloba_120mg_Double_Strength_100_Capsules.png?v=1795066051",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55844757897268,
+          "created_at": "2026-11-19T10:57:09+05:30",
+          "position": 2,
+          "updated_at": "2026-11-19T10:57:10+05:30",
+          "product_id": 15489635057716,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T105625.113.png?v=1795066030",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55844757930036,
+          "created_at": "2026-11-19T10:57:09+05:30",
+          "position": 3,
+          "updated_at": "2026-11-19T10:57:10+05:30",
+          "product_id": 15489635057716,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T105609.243.png?v=1795066030",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55844757864500,
+          "created_at": "2026-11-19T10:57:09+05:30",
+          "position": 4,
+          "updated_at": "2026-11-19T10:57:10+05:30",
+          "product_id": 15489635057716,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-19T105642.932.png?v=1795066030",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55845399658548,
+          "created_at": "2026-11-19T11:17:35+05:30",
+          "position": 5,
+          "updated_at": "2026-11-19T11:17:36+05:30",
+          "product_id": 15489635057716,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/225741.jpg?v=1795067256",
+          "width": 1920,
+          "height": 1920
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15489599733812,
+      "title": "CeraVe 1% Anti-Dandruff Hydrating Shampoo 355ml",
+      "handle": "cerave-1-anti-dandruff-hydrating-shampoo-355ml",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>CeraVe 1% Anti-Dandruff Hydrating Shampoo 355ml</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : USA</strong></span></p>\n<p><span>A hydrating anti-dandruff shampoo formulated to cleanse the scalp while helping maintain moisture and hair softness.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Helps reduce visible dandruff flakes.</span></p>\n</li>\n<li>\n<p><span>Supports scalp moisture and hydration.</span></p>\n</li>\n<li>\n<p><span>Helps maintain the scalp's protective barrier.</span></p>\n</li>\n<li>\n<p><span>Leaves hair feeling soft and manageable.</span></p>\n</li>\n<li>\n<p><span>Suitable for regular hair care.</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>1% Piroctone Olamine</span></p>\n</li>\n<li>\n<p><span>3 Essential Ceramides</span></p>\n</li>\n<li>\n<p><span>Hyaluronic Acid</span></p>\n</li>\n<li>\n<p><span>MVE Moisturising Technology</span></p>\n</li>\n<li>\n<p><span>Fragrance-free formula</span></p>\n</li>\n<li>\n<p><span>Size: 355ml</span></p>\n</li>\n<li>\n<p><span>Made in: USA</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply to wet hair, massage into the scalp, leave for several minutes and rinse thoroughly. Follow product label directions.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Those looking for dandruff care with additional scalp hydration.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Avoid contact with eyes. Follow the instructions on the original packaging.</span></p>",
+      "published_at": "2026-11-19T15:34:50+05:30",
+      "created_at": "2026-11-19T10:43:02+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "CeraVe",
+      "product_type": "Shampoo & Conditioner",
+      "tags": [
+        "A10",
+        "Men",
+        "Men > Men Hair Care > Men Shampoo & Conditioner",
+        "New Arrivals",
+        "shampoo",
+        "Women",
+        "Women > Hair Care > Shampoo & Conditioner"
+      ],
+      "variants": [
+        {
+          "id": 68080281878580,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "3606000612228",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "10100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15489599733812,
+          "created_at": "2026-11-19T10:43:02+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55844177281076,
+          "created_at": "2026-11-19T10:39:35+05:30",
+          "position": 1,
+          "updated_at": "2026-11-19T10:41:16+05:30",
+          "product_id": 15489599733812,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/CeraVe_1_Anti-Dandruff_Hydrating_Shampoo_355ml.png?v=1795065076",
+          "width": 1024,
+          "height": 1024
+        },
+        {
+          "id": 55845222219828,
+          "created_at": "2026-11-19T11:12:06+05:30",
+          "position": 2,
+          "updated_at": "2026-11-19T11:12:07+05:30",
+          "product_id": 15489599733812,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/225727.jpg?v=1795066927",
+          "width": 1920,
+          "height": 1920
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15489553694772,
+      "title": "( Discounted Product ) Vatika Volume & Thickness Conditioner 400ml",
+      "handle": "vatika-volume-thickness-conditioner-400ml-copy-1",
+      "body_html": "<h2>( Discounted Product ) Vatika Volume &amp; Thickness Conditioner 400ml </h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Special Discount Offer </strong></span><br><span style=\"color: rgb(255, 42, 0);\"><strong>       Reason: Cap Damaged</strong></span></p>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Grab this essential at an unbeatable price!</strong></span></p>\n<p>Boost the look of fuller, smoother hair with Vatika Volume &amp; Thickness Conditioner. Enriched with Coconut Oil, Castor Oil, and Henna to help nourish fine and flat hair without heaviness.</p>\n<p><strong>Key Benefits</strong></p>\n<p>• Helps improve volume and thickness<br>• Softens and smooths hair<br>• Reduces frizz and dryness<br>• Lightweight daily formula<br>• Adds natural shine</p>\n<p><strong>Product Details</strong></p>\n<p>Specially made for fine or limp hair, this conditioner helps moisturize and improve manageability while supporting a fuller appearance.</p>\n<p>Ingredients: Coconut Oil, Castor Oil, Henna<br>Size: 400ml<br>Hair Type: Fine, thin, or flat hair</p>\n<p><strong>How to Use</strong></p>\n<p>Apply after shampooing, leave for 2–3 minutes, then rinse thoroughly.</p>\n<p><strong>Suitable For</strong></p>\n<p>• Fine or flat hair<br>• Dry or frizzy hair<br>• Daily hair care</p>\n<p><strong>Important Notes</strong></p>\n<p>For external use only. Avoid contact with eyes. Store in a cool, dry place.</p>",
+      "published_at": "2026-11-19T10:32:38+05:30",
+      "created_at": "2026-11-19T10:25:36+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Vatika",
+      "product_type": "Shampoo & Conditioner",
+      "tags": [
+        "Hot Deals",
+        "Women",
+        "Women > Hair Care",
+        "Women > Hair Care > Shampoo & Conditioner"
+      ],
+      "variants": [
+        {
+          "id": 68080129048628,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "6291069701678-2",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2370.00",
+          "grams": 0,
+          "compare_at_price": "2470.00",
+          "position": 1,
+          "product_id": 15489553694772,
+          "created_at": "2026-11-19T10:25:36+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 42035272319133,
+          "created_at": "2026-05-02T01:00:32+05:30",
+          "position": 1,
+          "updated_at": "2026-10-10T16:12:26+05:30",
+          "product_id": 15489553694772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Vatika_Volume_Thickness_Conditioner_400ml.png?v=1791628946",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42035272351901,
+          "created_at": "2026-05-02T01:00:32+05:30",
+          "position": 2,
+          "updated_at": "2026-05-02T01:00:34+05:30",
+          "product_id": 15489553694772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/New-Project-12_857ff354-9bd4-436a-9c32-b910a5e7e005.png?v=1777663834",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42035272384669,
+          "created_at": "2026-05-02T01:00:32+05:30",
+          "position": 3,
+          "updated_at": "2026-05-02T01:00:34+05:30",
+          "product_id": 15489553694772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/New-Project-11_6317df20-f18a-4044-8651-44d53076b4fe.png?v=1777663834",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 42035272417437,
+          "created_at": "2026-05-02T01:00:32+05:30",
+          "position": 4,
+          "updated_at": "2026-06-18T09:19:59+05:30",
+          "product_id": 15489553694772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/1000001167-scaled.jpg?v=1781754599",
+          "width": 2560,
+          "height": 2560
+        },
+        {
+          "id": 55845462966324,
+          "created_at": "2026-11-19T11:19:12+05:30",
+          "position": 5,
+          "updated_at": "2026-11-19T11:19:13+05:30",
+          "product_id": 15489553694772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/225742.jpg?v=1795067353",
+          "width": 3000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15487927320628,
+      "title": "Differin Acne Treatment Gel 0.1% Adapalene – 15g",
+      "handle": "differin-acne-treatment-gel-0-1-adapalene-15g",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>Differin Acne Treatment Gel 0.1% Adapalene – 15g</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : Canada</strong></span></p>\n<p><span>Differin Gel features 0.1% adapalene, a topical retinoid formulated for acne-prone skin.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Helps manage acne and clogged pores.</span></p>\n</li>\n<li>\n<p><span>Supports clearer-looking skin.</span></p>\n</li>\n<li>\n<p><span>Lightweight, oil-free gel formula.</span></p>\n</li>\n<li>\n<p><span>Fragrance-free formulation.</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Brand: Differin</span></p>\n</li>\n<li>\n<p><span>Active Ingredient: Adapalene 0.1%</span></p>\n</li>\n<li>\n<p><span>Form: Gel</span></p>\n</li>\n<li>\n<p><span>Size: 15g</span></p>\n</li>\n<li>\n<p><span>Skin Type: Acne-prone skin</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply according to the product packaging or healthcare professional's instructions.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Suitable for acne-prone skin.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Avoid contact with eyes and lips. May cause dryness, redness or irritation. Use sun protection. Consult a healthcare professional before use, especially during pregnancy. Follow the original product label.</span></p>",
+      "published_at": "2026-11-19T09:30:42+05:30",
+      "created_at": "2026-11-18T16:55:43+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "Differin",
+      "product_type": "Skin Concern > Acne Scars Concern",
+      "tags": [
+        "A10",
+        "Acne",
+        "acne gel",
+        "Men",
+        "New Arrivals",
+        "Skin Concern > Acne Scars Concern",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68072976515124,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "302994920303",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15487927320628,
+          "created_at": "2026-11-18T16:55:44+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55829304180788,
+          "created_at": "2026-11-18T16:52:58+05:30",
+          "position": 1,
+          "updated_at": "2026-11-18T16:53:17+05:30",
+          "product_id": 15487927320628,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Differin_Acne_Treatment_Gel_0.1_Adapalene_15g.png?v=1795000997",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55829304115252,
+          "created_at": "2026-11-18T16:52:58+05:30",
+          "position": 2,
+          "updated_at": "2026-11-18T16:52:59+05:30",
+          "product_id": 15487927320628,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-18T165248.165.png?v=1795000979",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 55829304148020,
+          "created_at": "2026-11-18T16:52:58+05:30",
+          "position": 3,
+          "updated_at": "2026-11-18T16:52:59+05:30",
+          "product_id": 15487927320628,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NewProject-2026-11-18T165231.460.png?v=1795000979",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15487906644020,
+      "title": "California Gold Nutrition Vitamin D3 + K2 (MK-7) – 180 Veggie Capsules",
+      "handle": "california-gold-nutrition-vitamin-d3-k2-mk-7-180-veggie-capsules",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>California Gold Nutrition Vitamin D3 + K2 (MK-7) – 180 Veggie Capsules</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : USA</strong></span></p>\n<p><span>A high-potency vitamin combination featuring D3 and K2 (MK-7), formulated with MCT oil for convenient daily supplementation.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Supports normal bone health and calcium absorption.</span></p>\n</li>\n<li>\n<p><span>Provides Vitamin D3 and K2 in one capsule.</span></p>\n</li>\n<li>\n<p><span>Supports normal immune system function.</span></p>\n</li>\n<li>\n<p><span>Vegetarian-friendly capsules.</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Vitamin D3: 5,000 IU (125 mcg)</span></p>\n</li>\n<li>\n<p><span>Vitamin K2 (MK-7): 120 mcg</span></p>\n</li>\n<li>\n<p><span>Enhanced with MCT oil</span></p>\n</li>\n<li>\n<p><span>180 veggie capsules</span></p>\n</li>\n<li>\n<p><span>Free from gluten, soy and GMOs.</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Take 1 capsule daily with food, as directed by a healthcare professional.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Adults seeking convenient Vitamin D3 and K2 supplementation.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>Consult a healthcare professional before use, especially if pregnant, nursing, taking medication (particularly blood thinners), or managing a medical condition. Store in a cool, dry place. Keep out of reach of children.</span></p>",
+      "published_at": "2026-11-19T09:29:32+05:30",
+      "created_at": "2026-11-18T16:47:12+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "California Gold Nutrition",
+      "product_type": "Vitamins & Supplements",
+      "tags": [
+        "A10",
+        "Men",
+        "New Arrivals",
+        "supplement",
+        "Vitamins & Supplements",
+        "Women"
+      ],
+      "variants": [
+        {
+          "id": 68072909242420,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "898220023332",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "11000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15487906644020,
+          "created_at": "2026-11-18T16:47:12+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55829059371060,
+          "created_at": "2026-11-18T16:43:33+05:30",
+          "position": 1,
+          "updated_at": "2026-11-18T16:44:02+05:30",
+          "product_id": 15487906644020,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/California_Gold_Nutrition_Vitamin_D3_K2_MK-7_180_Veggie_Capsules.png?v=1795000442",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15487559008308,
+      "title": "OGX Keratin Smoothing Oil Shampoo & Conditioner",
+      "handle": "ogx-keratin-smoothing-oil-shampoo-conditioner",
+      "body_html": "<h2 data-pm-slice=\"1 1 []\"><span>OGX Keratin Smoothing Oil Shampoo &amp; Conditioner</span></h2>\n<p><span style=\"color: rgb(255, 42, 0);\"><strong>Country of Origin : Canada</strong></span></p>\n<p><span>Enjoy smoother, shinier-looking hair with OGX Keratin Smoothing Oil Shampoo and Conditioner, designed to help manage frizz and improve hair softness.</span></p>\n<p><strong>Key Benefits</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Helps control frizz</span></p>\n</li>\n<li>\n<p><span>Enhances shine</span></p>\n</li>\n<li>\n<p><span>Supports softer-feeling hair</span></p>\n</li>\n<li>\n<p><span>Helps improve manageability</span></p>\n</li>\n</ul>\n<p><strong>Product Details</strong></p>\n<ul data-spread=\"false\">\n<li>\n<p><span>Contains keratin and argan oil</span></p>\n</li>\n<li>\n<p><span>Designed for frizzy hair</span></p>\n</li>\n<li>\n<p><span>Paraben-free formula</span></p>\n</li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Apply shampoo to wet hair and rinse. Follow with conditioner, leave for 3–5 minutes and rinse thoroughly.</span></p>\n<p><strong>Suitable For</strong></p>\n<p><span>Ideal for frizzy hair needing extra smoothness and shine.</span></p>\n<p><strong>Important Notes</strong></p>\n<p><span>For external use only. Avoid eye contact. Store in a cool, dry place.</span></p>",
+      "published_at": "2026-11-19T09:22:15+05:30",
+      "created_at": "2026-11-18T13:10:26+05:30",
+      "updated_at": "2026-11-24T16:25:41+05:30",
+      "vendor": "OGX",
+      "product_type": "Shampoo & Conditioner",
+      "tags": [
+        "A10",
+        "Men",
+        "Men > Men Hair Care > Men Shampoo & Conditioner",
+        "New Arrivals",
+        "shampoo conditioner",
+        "Women",
+        "Women > Hair Care > Shampoo & Conditioner"
+      ],
+      "variants": [
+        {
+          "id": 68070545457204,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "062600385185",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "11450.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15487559008308,
+          "created_at": "2026-11-18T13:10:26+05:30",
+          "updated_at": "2026-11-24T16:25:41+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 55827019431988,
+          "created_at": "2026-11-18T13:08:12+05:30",
+          "position": 1,
+          "updated_at": "2026-11-18T13:08:45+05:30",
+          "product_id": 15487559008308,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/OGX_Keratin_Smoothing_Oil_Shampoo_Conditioner.png?v=1794987525",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

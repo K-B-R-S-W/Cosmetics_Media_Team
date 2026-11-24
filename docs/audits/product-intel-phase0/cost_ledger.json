@@ -1,0 +1,83 @@
+{
+  "phase": "Phase 0 — read-only audit + capped actor pilot",
+  "created_at": "2026-11-24T10:50:00+00:00",
+  "branch": "audit/product-intel-phase0",
+  "base_sha": "c8b4ad97c53748e5ed2ce9176281b123d1b72ec7",
+  "phase0_hard_cap_usd": "15.00",
+  "account_ceiling_usd": "10.00",
+  "account_ceiling_source": "GET /v2/users/me/limits -> limits.maxMonthlyUsageUsd = 10 (plan FREE), read 2026-11-24T10:44:33Z. This is an Apify-side hard limit that no Phase 0 guard can raise, so the effective cap is min(15.00, 10.00) = 10.00.",
+  "allocations_usd": {
+    "smoke": "0.50",
+    "pilot": "4.50",
+    "difficult": "1.00",
+    "reserve": "3.00"
+  },
+  "allocation_note": "smoke/pilot/difficult are per actor. reserve is usable only to re-run a failed run of an already chosen actor after fixing its input; every use is logged below.",
+  "reserve_used_usd": "0.00",
+  "verified_prices": {
+    "read_at": "2026-11-24T10:47:05Z",
+    "tier": "FREE",
+    "source": "GET /v2/acts/{slug} pricingInfos (newest entry) joined with the account plan tier; eventTieredPricingUsd for FREE.",
+    "actors": {
+      "apify/e-commerce-scraping-tool": {
+        "price_per_item_usd": "0.006",
+        "start_fee_usd": "0.0001",
+        "primary_event": "push-product",
+        "accepts_max_total_charge": true,
+        "minimal_max_total_charge_usd": "1.00",
+        "item_cap_field": "maxProductResults",
+        "other_events": {
+          "product-search": "0.006",
+          "residential-proxy-per-product": "0.0086",
+          "browser-rendering-per-product": "0.0086",
+          "unblocker-proxy-per-product": "0.00075-0.0015 (plan dependent)"
+        }
+      },
+      "owlabee/ecommerce-scraper": {
+        "price_per_item_usd": "0.0007",
+        "start_fee_usd": "0.00005",
+        "primary_event": "product-scraped",
+        "accepts_max_total_charge": true,
+        "minimal_max_total_charge_usd": "0.05",
+        "item_cap_field": "maxProductsPerStore",
+        "other_events": {
+          "change-detected": "0.0007",
+          "catalog-page-fetched": "0.0007",
+          "product-page-fetched": "0.0007"
+        }
+      },
+      "topapi/ecommerce-product-scraper": {
+        "price_per_item_usd": "0.00045",
+        "start_fee_usd": "0",
+        "primary_event": "product",
+        "accepts_max_total_charge": true,
+        "minimal_max_total_charge_usd": null,
+        "item_cap_field": "maxProductResults",
+        "other_events": {
+          "residential-proxy-per-product": "0.0076",
+          "unblocker-proxy-per-product": "0.0062"
+        }
+      },
+      "subimpact/shopify-store-products": {
+        "price_per_item_usd": "0.0005",
+        "start_fee_usd": "0",
+        "primary_event": "product-scraped",
+        "accepts_max_total_charge": true,
+        "minimal_max_total_charge_usd": null,
+        "item_cap_field": "maxItems",
+        "other_events": {}
+      },
+      "digital_influx/product-data": {
+        "price_per_item_usd": "0.004",
+        "start_fee_usd": "0.00005",
+        "primary_event": "product",
+        "accepts_max_total_charge": true,
+        "minimal_max_total_charge_usd": null,
+        "item_cap_field": "maxProductsPerStore",
+        "other_events": {}
+      }
+    },
+    "note": "accepts_max_total_charge is true for all five: apify-client 3.1.3 exposes max_total_charge_usd on actor().call()/start() as a run option, independent of the input schema. The charge cap is therefore enforceable for every candidate."
+  },
+  "entries": []
+}

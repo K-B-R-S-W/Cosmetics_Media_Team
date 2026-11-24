@@ -1,0 +1,1554 @@
+{
+  "domain": "lk.spaceylon.com",
+  "product_count": 1202,
+  "field_matrix": {
+    "products": 1202,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 23.6,
+      "tags": 79.7,
+      "body_html": 99.9,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 1202,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 99.9,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 3.9,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 14798264107374,
+      "title": "Pink Sapphire Fruits - Jewel Fruits - Natural Candle - 200g",
+      "handle": "pink-sapphire-fruits-jewel-fruits-natural-candle-200g",
+      "body_html": "<p class=\"MsoNoSpacing\" align=\"center\" style=\"text-align: left;\"><span lang=\"EN-GB\">A collection of rich home aromas inspired by fragrant tropical fruits from our island home of Ceylon. The fragrances capture the opulence of exotic Ceylonese Jewels &amp; sparkling Gemstones, which the Island has been renowned for over centuries of time. Each fragrance uniquely combines a selection of rich, colour-themed tropical fruit essences from Ceylon.</span></p>",
+      "published_at": "2026-11-23T14:13:55+05:30",
+      "created_at": "2025-09-09T16:48:45+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 52639525044590,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "68020",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "7900.00",
+          "grams": 400,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 14798264107374,
+          "created_at": "2025-09-09T16:48:45+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 65459929907566,
+          "created_at": "2026-05-27T10:37:46+05:30",
+          "position": 1,
+          "updated_at": "2026-05-27T10:37:47+05:30",
+          "product_id": 14798264107374,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/PinkSapphireFruitsNaturalCandle200gS.jpg?v=1779858467",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787458298222,
+      "title": "White Jasmine Body Care Mini Duo",
+      "handle": "white-jasmine-body-care-mini-duo",
+      "body_html": "<p class=\"MsoNoSpacing\" align=\"center\" style=\"text-align: left;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">Smoothen &amp; soften your skin with this duo of deep hydrating &amp; caring Ayurveda body Care formulae.<br><br></span>This Set Includes, <br>1.<span>White Jasmine - Brighten &amp; Treat - Rich Body Butter - 30g x1<br>2.White Jasmine - Glow Booster Body Pac + Exfoliator - 30g x1<br></span><br></p>",
+      "published_at": "2026-11-17T20:48:14+05:30",
+      "created_at": "2026-11-16T14:05:58+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68401563828590,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62295",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2900.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787458298222,
+          "created_at": "2026-11-16T14:05:58+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759671079278,
+          "created_at": "2026-11-17T20:42:31+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:42:33+05:30",
+          "product_id": 15787458298222,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/WhiteJasmineMiniCareDuo30gwithBox.jpg?v=1794928353",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68759671046510,
+          "created_at": "2026-11-17T20:42:31+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T20:42:33+05:30",
+          "product_id": 15787458298222,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/WhiteJasmineMiniCareDuo30gBox.jpg?v=1794928353",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787195367790,
+      "title": "Virgin Coconut Body Care Mini Duo",
+      "handle": "virgin-coconut-body-care-mini-duo",
+      "body_html": "<p class=\"MsoNoSpacing\" align=\"center\" style=\"text-align: left;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">Smoothen &amp; soften your skin with this duo of deep hydrating &amp; caring Ayurveda body Care formulae.<br><br></span>This Set Includes, <br>1.<span>Virgin Coconut - Intense Body Exfoliator - 30g x1</span><span><br>2.Virgin Coconut - 20% Rich Body Cream - 30gx1</span></p>",
+      "published_at": "2026-11-17T20:48:13+05:30",
+      "created_at": "2026-11-16T13:28:38+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400610017646,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62294",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2900.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787195367790,
+          "created_at": "2026-11-16T13:28:38+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759654039918,
+          "created_at": "2026-11-17T20:39:53+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:39:55+05:30",
+          "product_id": 15787195367790,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/VirginCoconutMiniCareDuo30gwithBox.jpg?v=1794928195",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68759654072686,
+          "created_at": "2026-11-17T20:39:53+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T20:39:54+05:30",
+          "product_id": 15787195367790,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/VirginCoconutMiniCareDuo30gBox.jpg?v=1794928194",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787162534254,
+      "title": "Neroli Jasmine Body Care Mini Duo",
+      "handle": "neroli-jasmine-body-care-mini-duo",
+      "body_html": "<p class=\"MsoNoSpacing\" align=\"center\" style=\"text-align: left;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">Smoothen &amp; soften your skin with this duo of deep hydrating &amp; caring Ayurveda body Care formulae.<br><br></span>This Set Includes, <br>1.<span>Neroli Jasmine - Hydrate &amp; Treat - Rich Body Butter - 30gx1<br>2.Neroli Jasmine - In-Shower Softening Body Polish - 45gx1</span></p>",
+      "published_at": "2026-11-17T20:48:12+05:30",
+      "created_at": "2026-11-16T13:20:38+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400479797614,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62293",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2900.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787162534254,
+          "created_at": "2026-11-16T13:20:38+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759584342382,
+          "created_at": "2026-11-17T20:37:39+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:37:41+05:30",
+          "product_id": 15787162534254,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/NeroliJasmineMiniCareDuo30gwithBox.jpg?v=1794928061",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68759584375150,
+          "created_at": "2026-11-17T20:37:39+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T20:37:41+05:30",
+          "product_id": 15787162534254,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/NeroliJasmineMiniCareDuo30gBox.jpg?v=1794928061",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787134026094,
+      "title": "Green Mint - Foot Recovery Trio",
+      "handle": "green-mint-foot-recovery-trio",
+      "body_html": "<p class=\"MsoNoSpacing\" style=\"text-align: justify;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">A trio of soothing Ayurveda foot care formulae infused with powerful Ayurveda herbs &amp; pure Ceylonese essential oils to help instantly cool, refresh &amp; rejuvenate over-worked &amp; tired legs &amp; feet. <br><br>This Set Includes, <br>1.<span>Green Mint - Refreshing Foot Mist - 20mlx1<br>2.Relax - Foot Relief Balm - 8g x1<br>3.Green Mint - Cooling Foot Relief - 30mlx1</span></span></p>",
+      "published_at": "2026-11-17T20:48:11+05:30",
+      "created_at": "2026-11-16T13:15:49+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400407052654,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62249",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4500.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787134026094,
+          "created_at": "2026-11-16T13:15:50+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759701324142,
+          "created_at": "2026-11-17T20:47:27+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:47:29+05:30",
+          "product_id": 15787134026094,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/GreenMintFootRecoveryTrio_9ec5bdc8-679f-4de8-9cc9-3d15608b4b6a.jpg?v=1794928649",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787106369902,
+      "title": "Green Mint - Foot Care Discovery Set",
+      "handle": "green-mint-foot-care-discovery-set",
+      "body_html": "<p class=\"MsoNoSpacing\" style=\"text-align: justify;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">Begin your voyage of Ayurveda discovery with this collection of natural foot care formulae infused with powerful Ayurveda herbs &amp; pure Ceylonese essential oils to help instantly cool, refresh &amp; rejuvenate over-worked &amp; tired legs &amp; feet. Comforts foot fatigue, while calming &amp; relaxing the body &amp; mind.<br><br></span>This Set Includes,<br>1.<span>Green Mint – Cooling Foot Relief - 50mlx1<br>2.Green Mint – Cooling Aloe Leg Gel - 50mlx1<br>3.Green Mint – Cooling Foot Scrub - 30gx1<br>4.Green Mint – Refreshing Foot Mist - 20mlx1</span></p>",
+      "published_at": "2026-11-17T20:48:10+05:30",
+      "created_at": "2026-11-16T13:10:31+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400338010478,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62265",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5600.00",
+          "grams": 300,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787106369902,
+          "created_at": "2026-11-16T13:10:31+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759690903918,
+          "created_at": "2026-11-17T20:45:56+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:45:57+05:30",
+          "product_id": 15787106369902,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/greenmintfootcarediscoveryset.jpg?v=1794928557",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15786916282734,
+      "title": "Seaveda & Forestveda Rich Body Cream Mini Duo",
+      "handle": "seaveda-forestveda-rich-body-cream-mini-duo",
+      "body_html": "<p class=\"MsoNoSpacing\" align=\"center\" style=\"text-align: left;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\">Smoothen &amp; soften your skin with this duo of deep hydrating &amp; caring Ayurveda body Care formulae.<br><br></span>This  Set Inlcudes,<br>1.Seaveda - Uplifting Rich Body Cream - 30g x1<br>2.Forestveda - Calming Rich Body Cream - 30g x1<br></p>",
+      "published_at": "2026-11-17T20:48:09+05:30",
+      "created_at": "2026-11-16T12:39:28+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68399939780974,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62292",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2900.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15786916282734,
+          "created_at": "2026-11-16T12:39:29+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759612359022,
+          "created_at": "2026-11-17T20:38:36+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:38:38+05:30",
+          "product_id": 15786916282734,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/SeavedaMiniCareDuo30gwithBox.jpg?v=1794928118",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68759612391790,
+          "created_at": "2026-11-17T20:38:36+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T20:38:38+05:30",
+          "product_id": 15786916282734,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/SeavedaMiniCareDuo30gBox.jpg?v=1794928118",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15786665574766,
+      "title": "Virgin Coconut Rich Body Cream Mini Duo",
+      "handle": "virgin-coconut-rich-body-cream-mini-duo",
+      "body_html": "<p>Smoothen &amp; soften your skin with this duo of deep hydrating &amp; caring Ayurveda body Care formulae.</p>\n<p>This Set Includes,<br>1.Virgin Coconut - 30% Ultra Rich Body Cream - 30gx1<br>2.Virgin Coconut - 10% Light Body Cream - 30gx1</p>",
+      "published_at": "2026-11-17T20:48:08+05:30",
+      "created_at": "2026-11-16T11:41:29+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68399464776046,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "62291",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2900.00",
+          "grams": 120,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15786665574766,
+          "created_at": "2026-11-16T11:41:29+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68759670030702,
+          "created_at": "2026-11-17T20:41:13+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T20:41:15+05:30",
+          "product_id": 15786665574766,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/VirginCoconutRichBodyCreamMiniDuo30gwithBox.jpg?v=1794928275",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68759670063470,
+          "created_at": "2026-11-17T20:41:13+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T20:41:15+05:30",
+          "product_id": 15786665574766,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/VirginCoconutRichBodyCreamMiniDuo30gBox.jpg?v=1794928275",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15571920126318,
+      "title": "Frankincense - Face Scrub for Men - 100g",
+      "handle": "frankincense-face-scrub-for-men-100g",
+      "body_html": "<p>An ultra-purifying formula with fine fruit particles &amp; powerful natural minerals to instantly refine &amp; freshen skin. Deep-acting Grape seed, Kay Lime peel &amp; natural clays combine to effectively exfoliate &amp; deep-clean skin, clearing blocked pores &amp; removing dead cells.</p>",
+      "published_at": "2026-11-17T17:22:16+05:30",
+      "created_at": "2026-11-12T12:58:54+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68144561815918,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "77001",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5900.00",
+          "grams": 300,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15571920126318,
+          "created_at": "2026-11-12T12:58:55+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68755865862510,
+          "created_at": "2026-11-17T14:28:36+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T14:28:38+05:30",
+          "product_id": 15571920126318,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/FrankincenseFaceScrubforMen100gwithBox.jpg?v=1794905918",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68755865895278,
+          "created_at": "2026-11-17T14:28:36+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T14:28:38+05:30",
+          "product_id": 15571920126318,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/FrankincenseFaceScrubforMen.jpg?v=1794905918",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68755865829742,
+          "created_at": "2026-11-17T14:28:36+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T14:28:38+05:30",
+          "product_id": 15571920126318,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/FrankincenseFaceScrubforMen100gBox.jpg?v=1794905918",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787067310446,
+      "title": "Lotus & Rambutan - Active Cell Extract + Vitamin B12 - Advanced Skin Booster Capsules - 30 Capsules",
+      "handle": "lotus-rambutan-active-cell-extract-vitamin-b12-advanced-skin-booster-capsules-30-capsules",
+      "body_html": "<p>Give your skin the gentle care it deserves with Lotus &amp; Rambutan Active Cell Extract + Vitamin B12 Advanced Skin Booster Capsules.</p>",
+      "published_at": "2026-11-17T17:18:33+05:30",
+      "created_at": "2026-11-16T13:03:20+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400273162606,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38006",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6400.00",
+          "grams": 90,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787067310446,
+          "created_at": "2026-11-16T13:03:20+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68757614559598,
+          "created_at": "2026-11-17T17:14:45+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T17:14:47+05:30",
+          "product_id": 15787067310446,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Lotus_RambutanAdvancedSkinBoosterCapsules30pcwithBox.jpg?v=1794915887",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757614592366,
+          "created_at": "2026-11-17T17:14:45+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T17:14:46+05:30",
+          "product_id": 15787067310446,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Lotus_RambutanAdvancedSkinBoosterCapsules30pc.jpg?v=1794915886",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757614625134,
+          "created_at": "2026-11-17T17:14:45+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T17:14:46+05:30",
+          "product_id": 15787067310446,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Lotus_RambutanAdvancedSkinBoosterCapsules30pcBox.jpg?v=1794915886",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787055481198,
+      "title": "White Rice - Advanced Skin Booster Capsules - 30 Capsules",
+      "handle": "white-rice-advanced-skin-booster-capsules-30-capsules",
+      "body_html": "<p class=\"MsoNoSpacing\" style=\"text-align: justify;\"><span lang=\"EN-GB\" style=\"mso-ascii-font-family: Calibri; mso-ascii-theme-font: minor-latin; mso-hansi-font-family: Calibri; mso-hansi-theme-font: minor-latin; mso-bidi-font-family: Calibri; mso-bidi-theme-font: minor-latin;\"> Restore your skin's natural-looking radiance with White Rice Advanced Skin Booster Capsules.</span></p>",
+      "published_at": "2026-11-17T17:18:32+05:30",
+      "created_at": "2026-11-16T13:01:54+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400252125550,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38004",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5900.00",
+          "grams": 90,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787055481198,
+          "created_at": "2026-11-16T13:01:54+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68757615739246,
+          "created_at": "2026-11-17T17:16:59+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T17:17:00+05:30",
+          "product_id": 15787055481198,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/WhiteRiceAdvancedSkinBoosterCapsules30pcwithbox.jpg?v=1794916020",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757615772014,
+          "created_at": "2026-11-17T17:16:59+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T17:17:00+05:30",
+          "product_id": 15787055481198,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/WhiteRiceAdvancedSkinBoosterCapsules30pc.jpg?v=1794916020",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757615804782,
+          "created_at": "2026-11-17T17:16:59+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T17:17:00+05:30",
+          "product_id": 15787055481198,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/WhiteRiceAdvancedSkinBoosterCapsules30pcBox.jpg?v=1794916020",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787050467694,
+      "title": "Skin-Smooth - Bakuchiol - Retinol Alternative - Advanced Skin Booster Capsules - 30 Capsules",
+      "handle": "skin-smooth-bakuchiol-retinol-alternative-advanced-skin-booster-capsules-30-capsules",
+      "body_html": "<p>Discover smoother, more youthful-looking skin with Skin-Smooth Bakuchiol Retinol Alternative Advanced Skin Booster Capsules.</p>",
+      "published_at": "2026-11-17T17:18:31+05:30",
+      "created_at": "2026-11-16T12:59:23+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400238526830,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38003",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6400.00",
+          "grams": 90,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787050467694,
+          "created_at": "2026-11-16T12:59:23+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68757615378798,
+          "created_at": "2026-11-17T17:16:06+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T17:16:07+05:30",
+          "product_id": 15787050467694,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Skin-SmoothBakuchiolAdvancedSkinBoosterCapsules30pcwithBox.jpg?v=1794915967",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757615411566,
+          "created_at": "2026-11-17T17:16:06+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T17:16:08+05:30",
+          "product_id": 15787050467694,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Skin-SmoothBakuchiolAdvancedSkinBoosterCapsules30pc.jpg?v=1794915968",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757615444334,
+          "created_at": "2026-11-17T17:16:06+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T17:16:08+05:30",
+          "product_id": 15787050467694,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Skin-SmoothBakuchiolAdvancedSkinBoosterCapsules30pcBox.jpg?v=1794915968",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787030282606,
+      "title": "Sal & Saffron - Vitamin E Rich - Advanced Skin Booster Capsules - 30 Capsules",
+      "handle": "sal-saffron-vitamin-e-rich-advanced-skin-booster-capsules-30-capsules",
+      "body_html": "<p><meta charset=\"utf-8\">Give dry and thirsty skin the intensive nourishment it deserves with Sal &amp; Saffron Vitamin E Rich Advanced Skin Booster Capsules.<strong></strong></p>",
+      "published_at": "2026-11-17T17:18:30+05:30",
+      "created_at": "2026-11-16T12:56:49+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400213459310,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38002",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5900.00",
+          "grams": 90,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787030282606,
+          "created_at": "2026-11-16T12:56:49+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68757614821742,
+          "created_at": "2026-11-17T17:15:27+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T17:15:29+05:30",
+          "product_id": 15787030282606,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sal_SaffronAdvancedSkinBoosterCapsules30pcwithBox.jpg?v=1794915929",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757614854510,
+          "created_at": "2026-11-17T17:15:27+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T17:15:29+05:30",
+          "product_id": 15787030282606,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sal_SaffronAdvancedSkinBoosterCapsules30pc.jpg?v=1794915929",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15787003806062,
+      "title": "True Turmeric - Vitamin C Glow - Advanced Skin Booster Capsules - 30 capsules",
+      "handle": "true-turmeric-vitamin-c-glow-advanced-skin-booster-capsules-30-capsules",
+      "body_html": "<p><meta charset=\"utf-8\"><meta charset=\"utf-8\"></p>\n<p dir=\"ltr\"><span>Reveal a brighter, more radiant-looking complexion with True Turmeric Vitamin C Glow Advanced Skin Booster Capsules.</span></p>\n<p> </p>",
+      "published_at": "2026-11-17T17:18:29+05:30",
+      "created_at": "2026-11-16T12:52:16+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68400161587566,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38001",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5900.00",
+          "grams": 90,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15787003806062,
+          "created_at": "2026-11-16T12:52:16+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 68757617738094,
+          "created_at": "2026-11-17T17:18:03+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T17:18:05+05:30",
+          "product_id": 15787003806062,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/TrueTurmericAdvancedSkinBoosterCapsules30pcwithBox.jpg?v=1794916085",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757617770862,
+          "created_at": "2026-11-17T17:18:03+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T17:18:05+05:30",
+          "product_id": 15787003806062,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/TrueTurmericAdvancedSkinBoosterCapsules30pc.jpg?v=1794916085",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 68757617803630,
+          "created_at": "2026-11-17T17:18:03+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T17:18:05+05:30",
+          "product_id": 15787003806062,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/TrueTurmericAdvancedSkinBoosterCapsules30pcBox.jpg?v=1794916085",
+          "width": 1500,
+          "height": 1500
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8820503052587,
+      "title": "Kay Lime Citron - Refreshing Deodorant - 60ml",
+      "handle": "kay-lime-citron-eau-de-ceylon-refreshing-deodorant-60ml",
+      "body_html": "<p>Set out on a blissful journey through tropical Ceylon with this gentle natural deodorant.</p>",
+      "published_at": "2026-11-11T18:43:04+05:30",
+      "created_at": "2023-10-20T10:27:37+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [
+        "BF 2025 - 30%",
+        "Deodorants - Fragrance"
+      ],
+      "variants": [
+        {
+          "id": 47282326569259,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "31652",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "3700.00",
+          "grams": 250,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8820503052587,
+          "created_at": "2023-10-20T10:27:37+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 65180373320046,
+          "created_at": "2026-05-06T12:59:27+05:30",
+          "position": 1,
+          "updated_at": "2026-05-06T12:59:28+05:30",
+          "product_id": 8820503052587,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/KayLimeCitronRefreshingDeodorant60ml.jpg?v=1778052568",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 52922940850542,
+          "created_at": "2024-10-07T14:59:14+05:30",
+          "position": 2,
+          "updated_at": "2024-10-07T14:59:14+05:30",
+          "product_id": 8820503052587,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Kay_Lime_Citron_-_Eau_de_Ceylon_-_Refreshing_Deodorant_-_60ml_-_Spa_Ceylon_Sri_Lanka-4362425.png?v=1728293354",
+          "width": 1538,
+          "height": 1538
+        },
+        {
+          "id": 52922941079918,
+          "created_at": "2024-10-07T14:59:20+05:30",
+          "position": 3,
+          "updated_at": "2024-10-07T14:59:20+05:30",
+          "product_id": 8820503052587,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Kay_Lime_Citron_-_Eau_de_Ceylon_-_Refreshing_Deodorant_-_60ml_-_Spa_Ceylon_Sri_Lanka-4362429.png?v=1728293360",
+          "width": 1538,
+          "height": 1538
+        },
+        {
+          "id": 52922941407598,
+          "created_at": "2024-10-07T14:59:26+05:30",
+          "position": 4,
+          "updated_at": "2024-10-07T14:59:26+05:30",
+          "product_id": 8820503052587,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Kay_Lime_Citron_-_Eau_de_Ceylon_-_Refreshing_Deodorant_-_60ml_-_Spa_Ceylon_Sri_Lanka-4362431.png?v=1728293366",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8640835617067,
+      "title": "Virgin Coconut - Extra Gentle Micellar Water Facial Cleanser - 100ml",
+      "handle": "virgin-coconut-extra-gentle-micellar-water-facial-cleanser-100ml",
+      "body_html": "<p>An advanced one-step makeup removing &amp; skin cleansing formula blended with pure Virgin Coconut water - freshly harvested at source in Ceylon. Gently, yet efficiently wipes away even waterproof makeup&amp; impurities from the face, eyelids &amp; lips, without over-drying. Rice Bran, Moringa &amp; Margosa help skin feel soft, soothed &amp; refreshed.</p>",
+      "published_at": "2026-11-11T18:35:08+05:30",
+      "created_at": "2023-09-03T01:25:21+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [
+        "11:11 2025",
+        "Cleansers - SW"
+      ],
+      "variants": [
+        {
+          "id": 46782174560555,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "A30141",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4500.00",
+          "grams": 200,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8640835617067,
+          "created_at": "2023-09-03T01:25:21+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 52923305230702,
+          "created_at": "2024-10-07T17:06:29+05:30",
+          "position": 1,
+          "updated_at": "2025-08-21T11:05:23+05:30",
+          "product_id": 8640835617067,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Virgin_Coconut_-_Extra_Gentle_Micellar_Water_Facial_Cleanser_-_100ml_-_Spa_Ceylon_Sri_Lanka-4366791.jpg?v=1755754523",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 52923305165166,
+          "created_at": "2024-10-07T17:06:25+05:30",
+          "position": 2,
+          "updated_at": "2025-08-21T11:05:23+05:30",
+          "product_id": 8640835617067,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Virgin_Coconut_-_Extra_Gentle_Micellar_Water_Facial_Cleanser_-_100ml_-_Spa_Ceylon_Sri_Lanka-4366789.jpg?v=1755754523",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923305296238,
+          "created_at": "2024-10-07T17:06:34+05:30",
+          "position": 3,
+          "updated_at": "2024-10-07T17:06:34+05:30",
+          "product_id": 8640835617067,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Virgin_Coconut_-_Extra_Gentle_Micellar_Water_Facial_Cleanser_-_100ml_-_Spa_Ceylon_Sri_Lanka-4366794.jpg?v=1728300994",
+          "width": 1200,
+          "height": 1200
+        },
+        {
+          "id": 52923305361774,
+          "created_at": "2024-10-07T17:06:38+05:30",
+          "position": 4,
+          "updated_at": "2024-10-07T17:06:38+05:30",
+          "product_id": 8640835617067,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Virgin_Coconut_-_Extra_Gentle_Micellar_Water_Facial_Cleanser_-_100ml_-_Spa_Ceylon_Sri_Lanka-4366796.jpg?v=1728300998",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923305427310,
+          "created_at": "2024-10-07T17:06:43+05:30",
+          "position": 5,
+          "updated_at": "2024-10-07T17:06:43+05:30",
+          "product_id": 8640835617067,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Virgin_Coconut_-_Extra_Gentle_Micellar_Water_Facial_Cleanser_-_100ml_-_Spa_Ceylon_Sri_Lanka-4366798.jpg?v=1728301003",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15104909050222,
+      "title": "Sandalwood Vetiver - Nourishing Hair Conditioner - 250ml",
+      "handle": "sandalwood-vetiver-nourishing-hair-conditioner-250ml_",
+      "body_html": "<p>A complete natural hair repair treatment, blended with Vitamin-rich Virgin Coconut &amp; Aloe Vera to help reinforce &amp; restore scalp &amp; hair Balance.</p>",
+      "published_at": "2026-11-11T18:32:14+05:30",
+      "created_at": "2026-06-25T12:01:51+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [
+        "Archived Products",
+        "BF 2025 - 30%",
+        "CM - 30%",
+        "Conditioners - Hair Wellness",
+        "Hair Care",
+        "OLD"
+      ],
+      "variants": [
+        {
+          "id": 54173274440046,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "30563",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4250.00",
+          "grams": 400,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15104909050222,
+          "created_at": "2026-06-25T12:01:53+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 52923240481134,
+          "created_at": "2024-10-07T16:18:49+05:30",
+          "position": 1,
+          "updated_at": "2024-10-07T16:18:49+05:30",
+          "product_id": 15104909050222,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandalwood_Vetiver_-_Nourishing_Hair_Conditioner_-_250ml_-_Spa_Ceylon_Sri_Lanka-4365253.jpg?v=1728298129",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15104928317806,
+      "title": "Almond Tinted Lip Balm - Sandalwood SPF 15+",
+      "handle": "almond-tinted-lip-balm-sandalwood-spf-15_",
+      "body_html": "<p>100% Natural Mineral Colour, ultra-rich natural blend of Virgin Coconut, Cocoa, Mango &amp; Kokum butters &amp; cold-pressed Almond, Rice Bran, Avocado &amp; Wheatgerm oils to treat, moisturize, soften &amp; smoothen lips.</p>",
+      "published_at": "2026-11-11T18:21:27+05:30",
+      "created_at": "2026-06-25T12:12:23+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "",
+      "tags": [
+        "BF 2025 -Buy 2  get 15%"
+      ],
+      "variants": [
+        {
+          "id": 54173485695342,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "2811",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "3950.00",
+          "grams": 200,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15104928317806,
+          "created_at": "2026-06-25T12:12:25+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 65516538757486,
+          "created_at": "2026-06-02T13:21:28+05:30",
+          "position": 1,
+          "updated_at": "2026-06-02T13:21:29+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_4g.jpg?v=1780386689",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 52922738639214,
+          "created_at": "2024-10-07T13:08:50+05:30",
+          "position": 2,
+          "updated_at": "2025-08-21T11:10:49+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_SPF_15_-_Spa_Ceylon_Sri_Lanka-4357645.jpg?v=1755754849",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 52922738770286,
+          "created_at": "2024-10-07T13:08:59+05:30",
+          "position": 3,
+          "updated_at": "2024-10-07T13:08:59+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_SPF_15_-_Spa_Ceylon_Sri_Lanka-4357651.jpg?v=1728286739",
+          "width": 621,
+          "height": 644
+        },
+        {
+          "id": 52922738835822,
+          "created_at": "2024-10-07T13:09:03+05:30",
+          "position": 4,
+          "updated_at": "2024-10-07T13:09:03+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_SPF_15_-_Spa_Ceylon_Sri_Lanka-4357655.jpg?v=1728286743",
+          "width": 621,
+          "height": 644
+        },
+        {
+          "id": 52922739032430,
+          "created_at": "2024-10-07T13:09:08+05:30",
+          "position": 5,
+          "updated_at": "2024-10-07T13:09:08+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_SPF_15_-_Spa_Ceylon_Sri_Lanka-4357657.jpg?v=1728286748",
+          "width": 621,
+          "height": 644
+        },
+        {
+          "id": 52922739229038,
+          "created_at": "2024-10-07T13:09:13+05:30",
+          "position": 6,
+          "updated_at": "2024-10-07T13:09:13+05:30",
+          "product_id": 15104928317806,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Almond_Tinted_Lip_Balm_-_Sandalwood_SPF_15_-_Spa_Ceylon_Sri_Lanka-4357661.jpg?v=1728286753",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15104945553774,
+      "title": "Sandal Rose Beauty Balm 1 - Light 50g",
+      "handle": "sandal-rose-beauty-balm-1-light-50g",
+      "body_html": "<p>A multi-tasking tinted formula to help instantly perfect, correct &amp; illuminate the skin, while concealing dark spots &amp; imperfections, evening out skin tones &amp; instantly brightening skin.</p>",
+      "published_at": "2026-11-11T18:19:34+05:30",
+      "created_at": "2026-06-25T12:20:57+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "On Offer",
+      "tags": [
+        "1 Month",
+        "30% OFF",
+        "BB Creams",
+        "CM - 30%",
+        "Stock Clearance"
+      ],
+      "variants": [
+        {
+          "id": 54173822615918,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "30301",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4300.00",
+          "grams": 200,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15104945553774,
+          "created_at": "2026-06-25T12:20:59+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 52923236417902,
+          "created_at": "2024-10-07T16:14:04+05:30",
+          "position": 1,
+          "updated_at": "2025-08-21T11:09:31+05:30",
+          "product_id": 15104945553774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_1_-_Light_50g_-_Spa_Ceylon_Sri_Lanka-4365100.jpg?v=1755754771",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923236221294,
+          "created_at": "2024-10-07T16:13:50+05:30",
+          "position": 2,
+          "updated_at": "2025-08-21T11:09:31+05:30",
+          "product_id": 15104945553774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_1_-_Light_50g_-_Spa_Ceylon_Sri_Lanka-4365092.jpg?v=1755754771",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923236286830,
+          "created_at": "2024-10-07T16:13:55+05:30",
+          "position": 3,
+          "updated_at": "2025-08-21T11:09:31+05:30",
+          "product_id": 15104945553774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_1_-_Light_50g_-_Spa_Ceylon_Sri_Lanka-4365094.jpg?v=1755754771",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923236352366,
+          "created_at": "2024-10-07T16:13:59+05:30",
+          "position": 4,
+          "updated_at": "2025-08-21T11:09:31+05:30",
+          "product_id": 15104945553774,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_1_-_Light_50g_-_Spa_Ceylon_Sri_Lanka-4365097.jpg?v=1755754771",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15104929562990,
+      "title": "Sandal Rose Beauty Balm 5 - Deep Rose 50g",
+      "handle": "sandal-rose-beauty-balm-5-deep-rose-50g",
+      "body_html": "<p>A multi-tasking tinted formula to help instantly perfect, correct &amp; illuminate skin. Natural minerals help conceal dark spots &amp; imperfections, evening out skin tone &amp; instantly brightening skin. Light textured buildable coverage easily blends into skin, adapting to natural tone.</p>",
+      "published_at": "2026-11-11T18:15:34+05:30",
+      "created_at": "2026-06-25T12:13:04+05:30",
+      "updated_at": "2026-11-24T16:26:00+05:30",
+      "vendor": "Spa Ceylon Sri Lanka",
+      "product_type": "On Offer",
+      "tags": [
+        "1 Month",
+        "30% OFF",
+        "BB Creams",
+        "CM - 30%",
+        "Stock Clearance"
+      ],
+      "variants": [
+        {
+          "id": 54173511483758,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "30297",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4300.00",
+          "grams": 200,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15104929562990,
+          "created_at": "2026-06-25T12:13:06+05:30",
+          "updated_at": "2026-11-24T16:26:00+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 52923237466478,
+          "created_at": "2024-10-07T16:15:28+05:30",
+          "position": 1,
+          "updated_at": "2025-08-28T11:57:39+05:30",
+          "product_id": 15104929562990,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_5_-_Deep_Rose_50g_-_Spa_Ceylon_Sri_Lanka-4365143.jpg?v=1756362459",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923237269870,
+          "created_at": "2024-10-07T16:15:13+05:30",
+          "position": 2,
+          "updated_at": "2025-08-28T11:57:39+05:30",
+          "product_id": 15104929562990,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_5_-_Deep_Rose_50g_-_Spa_Ceylon_Sri_Lanka-4365135.jpg?v=1756362459",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923237335406,
+          "created_at": "2024-10-07T16:15:18+05:30",
+          "position": 3,
+          "updated_at": "2025-08-28T11:57:39+05:30",
+          "product_id": 15104929562990,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_5_-_Deep_Rose_50g_-_Spa_Ceylon_Sri_Lanka-4365137.jpg?v=1756362459",
+          "width": 1600,
+          "height": 1600
+        },
+        {
+          "id": 52923237400942,
+          "created_at": "2024-10-07T16:15:23+05:30",
+          "position": 4,
+          "updated_at": "2025-08-28T11:57:39+05:30",
+          "product_id": 15104929562990,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Sandal_Rose_Beauty_Balm_5_-_Deep_Rose_50g_-_Spa_Ceylon_Sri_Lanka-4365140.jpg?v=1756362459",
+          "width": 1600,
+          "height": 1600
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

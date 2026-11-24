@@ -1,0 +1,239 @@
+{
+  "generated_at": "2026-11-24T11:11:04.562974+00:00",
+  "runs": [
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "smoke",
+      "store": "naturalcosmeticslk.com",
+      "purpose": "smoke test: confirm billing mechanics and caps",
+      "max_items": 25,
+      "worst_case_usd": "0.02",
+      "bucket_remaining_before_usd": "0.50",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.48"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "smoke",
+      "store": "naturalcosmeticslk.com",
+      "purpose": "smoke test: confirm billing mechanics and caps",
+      "max_items": 25,
+      "worst_case_usd": "0.01",
+      "bucket_remaining_before_usd": "0.50",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.49"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "blushme.lk",
+      "purpose": "pilot: smallest store with NO item cap, to measure real coverage",
+      "max_items": 623,
+      "worst_case_usd": "0.44",
+      "bucket_remaining_before_usd": "4.50",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "4.06"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "blushme.lk",
+      "purpose": "pilot: smallest store with NO item cap, to measure real coverage",
+      "max_items": 623,
+      "worst_case_usd": "0.28",
+      "bucket_remaining_before_usd": "4.50",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "4.22"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "realcosmetics.lk",
+      "purpose": "pilot: 741 of 1196 products (62% of that store, 62% of the set)",
+      "max_items": 741,
+      "worst_case_usd": "0.52",
+      "bucket_remaining_before_usd": "4.06",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "3.54"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "essentials.lk",
+      "purpose": "pilot: 1683 of 2716 products (62% of that store, 62% of the set)",
+      "max_items": 1683,
+      "worst_case_usd": "1.18",
+      "bucket_remaining_before_usd": "3.54",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "2.36"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "libertystore.lk",
+      "purpose": "pilot: 2435 of 3928 products (62% of that store, 62% of the set)",
+      "max_items": 2435,
+      "worst_case_usd": "1.70",
+      "bucket_remaining_before_usd": "2.36",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.66"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "naturalcosmeticslk.com",
+      "purpose": "pilot: 169 of 274 products (62% of that store, 62% of the set)",
+      "max_items": 169,
+      "worst_case_usd": "0.12",
+      "bucket_remaining_before_usd": "0.66",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.54"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "pilot",
+      "store": "cosmetics.lk",
+      "purpose": "pilot: 768 of 1239 products (62% of that store, 62% of the set)",
+      "max_items": 768,
+      "worst_case_usd": "0.54",
+      "bucket_remaining_before_usd": "0.54",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.00"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "realcosmetics.lk",
+      "purpose": "pilot: 1199 of 1196 products (100% of that store, 100% of the set)",
+      "max_items": 1199,
+      "worst_case_usd": "0.54",
+      "bucket_remaining_before_usd": "4.22",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "3.68"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "essentials.lk",
+      "purpose": "pilot: 2722 of 2716 products (100% of that store, 100% of the set)",
+      "max_items": 2722,
+      "worst_case_usd": "1.22",
+      "bucket_remaining_before_usd": "3.68",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "2.46"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "libertystore.lk",
+      "purpose": "pilot: 3938 of 3928 products (100% of that store, 100% of the set)",
+      "max_items": 3938,
+      "worst_case_usd": "1.77",
+      "bucket_remaining_before_usd": "2.46",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.69"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "naturalcosmeticslk.com",
+      "purpose": "pilot: 274 of 274 products (100% of that store, 100% of the set)",
+      "max_items": 274,
+      "worst_case_usd": "0.12",
+      "bucket_remaining_before_usd": "0.69",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.57"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "pilot",
+      "store": "cosmetics.lk",
+      "purpose": "pilot: 1242 of 1239 products (100% of that store, 100% of the set)",
+      "max_items": 1242,
+      "worst_case_usd": "0.56",
+      "bucket_remaining_before_usd": "0.57",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.01"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "difficult",
+      "store": "angelsbeauty.lk",
+      "purpose": "difficult store: default configuration, charge cap only",
+      "max_items": null,
+      "worst_case_usd": "1.00",
+      "bucket_remaining_before_usd": "1.00",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.00"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "bucket": "difficult",
+      "store": "beautyharbour.lk",
+      "purpose": "difficult store: default configuration, charge cap only",
+      "max_items": null,
+      "worst_case_usd": "0.00",
+      "bucket_remaining_before_usd": "0.00",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.00"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "difficult",
+      "store": "angelsbeauty.lk",
+      "purpose": "difficult store: default configuration, charge cap only",
+      "max_items": null,
+      "worst_case_usd": "1.00",
+      "bucket_remaining_before_usd": "1.00",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.00"
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "bucket": "difficult",
+      "store": "beautyharbour.lk",
+      "purpose": "difficult store: default configuration, charge cap only",
+      "max_items": null,
+      "worst_case_usd": "0.00",
+      "bucket_remaining_before_usd": "0.00",
+      "fits_bucket": true,
+      "bucket_remaining_after_usd": "0.00"
+    }
+  ],
+  "totals": {
+    "owlabee/ecommerce-scraper": {
+      "bucket_spend_usd": {
+        "smoke": "0.02",
+        "pilot": "4.50",
+        "difficult": "1.00"
+      },
+      "bucket_unused_usd": {
+        "smoke": "0.48",
+        "pilot": "0.00",
+        "difficult": "0.00"
+      },
+      "all_runs_fit": true
+    },
+    "topapi/ecommerce-product-scraper": {
+      "bucket_spend_usd": {
+        "smoke": "0.01",
+        "pilot": "4.49",
+        "difficult": "1.00"
+      },
+      "bucket_unused_usd": {
+        "smoke": "0.49",
+        "pilot": "0.01",
+        "difficult": "0.00"
+      },
+      "all_runs_fit": true
+    }
+  },
+  "grand_total": {
+    "planned_spend_usd": "11.02",
+    "phase0_cap_usd": "15.00",
+    "account_ceiling_usd": "10.00",
+    "effective_cap_usd": "10.00",
+    "reserve_unused_usd": "3.00",
+    "fits_effective_cap": false
+  }
+}
