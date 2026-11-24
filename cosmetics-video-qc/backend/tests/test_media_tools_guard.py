@@ -19,7 +19,12 @@ import pytest
 from dotenv import load_dotenv
 
 from preprocessor.media_tools import check_binary
-from tests.media_tools_guard import media_tools_required, require_binary, require_pymupdf
+from tests.media_tools_guard import (
+    media_suite_skip_reason,
+    media_tools_required,
+    require_binary,
+    require_pymupdf,
+)
 
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parents[1]
@@ -159,6 +164,31 @@ def test_the_real_media_binaries_are_runnable_when_the_tools_are_required(monkey
 
     failures = [check for check in check_media_tools() if not check.ok]
     assert not failures, "; ".join(f"{f.name}={f.binary}: {f.detail}" for f in failures)
+
+
+# --- collection-time skip for modules with clip fixtures --------------------
+
+
+def test_a_broken_tool_skips_the_module_locally(tmp_path):
+    reason = media_suite_skip_reason((("FFMPEG_PATH", _script_binary(tmp_path, 3)),))
+    assert reason is not None
+    assert "FFMPEG_PATH" in reason
+
+
+def test_a_broken_tool_does_not_skip_the_module_when_the_tools_are_required(tmp_path, monkeypatch):
+    monkeypatch.setenv("CI", "true")
+    assert media_suite_skip_reason((("FFMPEG_PATH", _script_binary(tmp_path, 3)),)) is None
+
+
+def test_a_working_tool_never_skips(tmp_path):
+    assert media_suite_skip_reason((("FFMPEG_PATH", _script_binary(tmp_path, 0)),)) is None
+
+
+def test_the_defect_clip_module_decides_before_its_clip_fixtures_run():
+    """A module-scoped fixture runs before the test body, so the check must be a marker."""
+    text = (TESTS / "test_qc_defect_clips.py").read_text(encoding="utf-8")
+    assert "media_suite_skip_reason" in text
+    assert "pytestmark" in text
 
 
 # --- regression guards ------------------------------------------------------

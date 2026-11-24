@@ -25,7 +25,7 @@ from preprocessor.qc_checks import (  # noqa: E402
     run_qc_checks,
 )
 from preprocessor.video_quality import measure_quality  # noqa: E402
-from tests.media_tools_guard import require_binary  # noqa: E402
+from tests.media_tools_guard import media_suite_skip_reason, require_binary  # noqa: E402
 
 SECONDS = 16
 BLACK_AT = (6.0, 7.5)
@@ -36,8 +36,19 @@ TITLE_AT = (4.0, 7.0)
 FADE_AT = 10.0
 
 
-@pytest.fixture(autouse=True)
+# The clips are built in module-scoped fixtures, so the runnable check has to happen
+# here at collection time: with the tools missing and not required the module skips as
+# it always did, and with them required the tests run so the guard fails loudly.
+_MEDIA_TOOLS_SKIP = media_suite_skip_reason(
+    (("FFMPEG_PATH", FFMPEG_BIN), ("FFPROBE_PATH", FFPROBE_BIN)),
+)
+pytestmark = pytest.mark.skipif(bool(_MEDIA_TOOLS_SKIP), reason=_MEDIA_TOOLS_SKIP or "")
+
+
+@pytest.fixture(scope="module", autouse=True)
 def _media_tools():
+    # Module scope so it is created before the clip fixtures below and the failure
+    # carries the guard's message instead of an empty "ffmpeg failed".
     require_binary("FFMPEG_PATH", FFMPEG_BIN)
     require_binary("FFPROBE_PATH", FFPROBE_BIN)
 

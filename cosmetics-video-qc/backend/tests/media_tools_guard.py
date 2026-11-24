@@ -46,6 +46,24 @@ def require_binary(name: str, binary: str) -> str:
     pytest.skip(message)
 
 
+def media_suite_skip_reason(tools) -> str | None:
+    """Collection-time skip reason, or None when the suite should run.
+
+    A module that builds its clips in a module-scoped fixture has to decide at
+    COLLECTION time: fixtures are created before the test body, so an in-test guard
+    would let the fixture hit a missing ffmpeg and ERROR instead of skipping. When the
+    tools are required this returns None on purpose, so the run reaches the guard and
+    fails with the binary and the exit code.
+    """
+    if media_tools_required():
+        return None
+    for name, binary in tools:
+        check = check_binary(name, binary)
+        if not check.ok:
+            return f"{name}={check.binary} is not usable: {check.detail}"
+    return None
+
+
 def require_pymupdf(module: str = "fitz") -> None:
     """PyMuPDF is what the PDF layout tests parse with; without it they all skip."""
     if importlib.util.find_spec(module) is not None:
