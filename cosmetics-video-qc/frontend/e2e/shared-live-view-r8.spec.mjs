@@ -121,6 +121,10 @@ test("both logins see the same History and the BY column names the right person"
   const b = await openAnalyzer(browser, backend, E2E_USER_B, STATE_B);
   try {
     await expect(a.page.getByTestId("history-by-cell")).toHaveCount(2);
+    // RUN 13: B is a second context with its own fetch. Sampling it straight after A's
+    // rows are ready lost the race in a full-suite run (B was still empty), so wait for
+    // B's History too. The comparison below is unchanged.
+    await expect(b.page.getByTestId("history-by-cell")).toHaveCount(2);
     const fromA = await historyRowTexts(a.page);
     const fromB = await historyRowTexts(b.page);
     expect(fromA.length).toBe(2);

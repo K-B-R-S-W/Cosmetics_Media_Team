@@ -1,0 +1,36 @@
+{
+  "run": "RUN 14",
+  "sweep": {
+    "method": "frontend/e2e/audit/screens.audit.spec.mjs — real dev server on 127.0.0.1:3101, every API mocked, auth via the local fake GoTrue provider",
+    "pages": ["dashboard", "analyzer", "competitors", "settings", "login", "forgot-password"],
+    "viewports": ["1918x1080", "1366x768", "1024x768", "390x844"],
+    "results": {
+      "horizontalOverflow": { "dashboard": 0, "analyzer": 0, "competitors": 0, "settings": 0 },
+      "imagesWithoutAlt": { "dashboard": 0, "analyzer": 0, "competitors": 0, "settings": 0 },
+      "unlabelledControls": { "dashboard": 0, "analyzer": 0, "competitors": 0, "settings": 2 },
+      "liveRegions": { "dashboard": 0, "analyzer": 0, "competitors": 0, "settings": 0 }
+    },
+    "notes": [
+      "The two Settings controls are the brand CTA and disclaimer inputs: a visible <label> with no htmlFor and no wrapper (F2-10).",
+      "liveRegions counts [aria-live], [role=status] and [role=alert] in the DEFAULT (healthy) state; error panels do carry role=alert and the existing specs assert it (F2-12)."
+    ]
+  },
+  "stateMatrix": {
+    "method": "Same spec, one route handler per state registered after the baseline so it wins for the page's data endpoints. 600 ms settle, then all four viewports.",
+    "states": ["empty", "500", "401", "malformed", "offline"],
+    "results": {
+      "dashboard": { "empty": "renders zeros with honest sub-copy ('No uploads yet')", "500": "banner + every tile reads -- / Data unavailable", "401": "redirect to /login?next=/", "malformed": "renders (treated as empty)", "offline": "banner, tiles -- " },
+      "analyzer": { "empty": "renders empty history", "500": "renders, no crash", "401": "redirect to /login?next=/analyzer", "malformed": "renders", "offline": "renders" },
+      "competitors": { "empty": "renders empty feed", "500": "error text, no crash", "401": "redirect to /login?next=/competitors", "malformed": "renders", "offline": "error text, no crash" },
+      "settings": { "empty": "defaults, NO banner", "500": "banner + defaults", "401": "redirect to /login?next=/settings", "malformed": "banner + defaults", "offline": "defaults, NO banner" }
+    },
+    "findings": [
+      "No state produced a blank page, a crash or a raw internal string on any of the four pages (all four body lengths are within 10% of the healthy page, and none contains a stack, a table name or an env name).",
+      "Settings 'empty' and 'offline' show the hard-coded defaults with no banner at all: an empty 200 is accepted as a valid body, and a network error is swallowed by the bare catch at page.jsx:327. Combined with F2-03 this is how a save can overwrite real rules without the operator being told anything is wrong."
+    ]
+  },
+  "leakCheck": {
+    "method": "For each forced-state body text: regex for PostgREST, supabase.co, .jsx?:, TypeError, stack, SUPABASE_, S3_, bucket",
+    "result": "0 matches across 20 captures (4 pages x 5 states)."
+  }
+}

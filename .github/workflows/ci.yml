@@ -166,12 +166,6 @@ jobs:
       SUPABASE_URL: https://ci-dummy.supabase.co
       SUPABASE_ANON_KEY: ci-dummy
       SUPABASE_SERVICE_ROLE_KEY: ci-dummy
-      S3_ENDPOINT_URL: https://ci-dummy.invalid
-      S3_ENDPOINT_URL_S3: https://ci-dummy.invalid
-      S3_REGION: auto
-      S3_ACCESS_KEY_ID: ci-dummy
-      S3_SECRET_ACCESS_KEY: ci-dummy
-      S3_BUCKET: ci-dummy
       ON_DEMAND_WAKE: "off"
       CRON_SECRET: ci-dummy
       ADMIN_OVERRIDE_KEY: ci-dummy
@@ -192,10 +186,20 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # RUN 13: no S3_* here. A unit test that reaches the real S3 SDK (duplicateRun
+      # went through the route's upload verification) would then perform a live DNS
+      # lookup against the dummy endpoint. Storage belongs to the build only.
       - name: Unit tests
         run: npm test
 
       - name: Next build
+        env:
+          S3_ENDPOINT_URL: https://ci-dummy.invalid
+          S3_ENDPOINT_URL_S3: https://ci-dummy.invalid
+          S3_REGION: auto
+          S3_ACCESS_KEY_ID: ci-dummy
+          S3_SECRET_ACCESS_KEY: ci-dummy
+          S3_BUCKET: ci-dummy
         run: npm run build
 
   deploy-script:

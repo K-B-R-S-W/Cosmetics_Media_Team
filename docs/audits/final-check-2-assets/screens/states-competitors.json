@@ -1,0 +1,352 @@
+[
+  {
+    "page": "competitors",
+    "state": "empty",
+    "url": "http://127.0.0.1:3101/competitors",
+    "shots": [
+      "competitors-empty-1918x1080.png",
+      "competitors-empty-1366x768.png",
+      "competitors-empty-1024x768.png",
+      "competitors-empty-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 892
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 892
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 892
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 892
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCompetitor Intelligence & Trend Pulse\n\nSocial monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.\n\nOrganic Feed & Trends\n0\nAd Intelligence & Creative Library\n0\nSocial KPI\nSOCIAL FEED MONITOR\nSTANDBY\nLAST SYNC\n\nNot run yet\n\nTRACKED POSTS\n\n0 items\n\nManual only\nSchedule\nRefresh followers\nScan Trends Now\nAll\nOurs\nCompetitors\nAll Platforms\n0\nINSTAGRAM\n0\nTIKTOK\n0\nYOUTUBE\n0\nFacebook\n0\nSort\nNewest first\nOldest first\nMost likes\nMost views\nHighest engagement\nPage size\n25\n50\n100\n250\n1000 (max)\nShowing 0-0 of 0\nPrevious\nNext\nAll competitors\n14\nNo Competitor Posts Found Yet\n\nNo posts have been captured yet. Run Scan Trends Now.\n\nScan Trends Now retrieves the latest reels, shorts and posts from the configured competitor accounts."
+  },
+  {
+    "page": "competitors",
+    "state": "500",
+    "url": "http://127.0.0.1:3101/competitors",
+    "shots": [
+      "competitors-500-1918x1080.png",
+      "competitors-500-1366x768.png",
+      "competitors-500-1024x768.png",
+      "competitors-500-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 956
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 956
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 956
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 956
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCompetitor Intelligence & Trend Pulse\n\nSocial monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.\n\nOrganic Feed & Trends\n0\nAd Intelligence & Creative Library\n0\nSocial KPI\nCould not refresh the organic feed: Internal server error\nRetry\nSOCIAL FEED MONITOR\nSTANDBY\nLAST SYNC\n\nNot run yet\n\nTRACKED POSTS\n\n0 items\n\nManual only\nSchedule\nRefresh followers\nScan Trends Now\nAll\nOurs\nCompetitors\nAll Platforms\n0\nINSTAGRAM\n0\nTIKTOK\n0\nYOUTUBE\n0\nFacebook\n0\nSort\nNewest first\nOldest first\nMost likes\nMost views\nHighest engagement\nPage size\n25\n50\n100\n250\n1000 (max)\nShowing 0-0 of 0\nPrevious\nNext\nAll competitors\n14\nNo Competitor Posts Found Yet\n\nNo posts have been captured yet. Run Scan Trends Now.\n\nScan Trends Now retrieves the latest reels, shorts and posts from the configured competitor accounts."
+  },
+  {
+    "page": "competitors",
+    "state": "401",
+    "url": "http://127.0.0.1:3101/login?next=%2Fcompetitors",
+    "shots": [
+      "competitors-401-1918x1080.png",
+      "competitors-401-1366x768.png",
+      "competitors-401-1024x768.png",
+      "competitors-401-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCosmetics.lk\n\nCONTENT INTELLIGENCE — MEDIA TEAM SIGN IN\n\nEMAIL\nPASSWORD\nForgot password?\nSign in\n\nAccounts are Created by The Administrator."
+  },
+  {
+    "page": "competitors",
+    "state": "malformed",
+    "url": "http://127.0.0.1:3101/competitors",
+    "shots": [
+      "competitors-malformed-1918x1080.png",
+      "competitors-malformed-1366x768.png",
+      "competitors-malformed-1024x768.png",
+      "competitors-malformed-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1004
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1004
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1004
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1004
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCompetitor Intelligence & Trend Pulse\n\nSocial monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.\n\nOrganic Feed & Trends\n0\nAd Intelligence & Creative Library\n0\nSocial KPI\nCould not refresh the organic feed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\nRetry\nSOCIAL FEED MONITOR\nSTANDBY\nLAST SYNC\n\nNot run yet\n\nTRACKED POSTS\n\n0 items\n\nManual only\nSchedule\nRefresh followers\nScan Trends Now\nAll\nOurs\nCompetitors\nAll Platforms\n0\nINSTAGRAM\n0\nTIKTOK\n0\nYOUTUBE\n0\nFacebook\n0\nSort\nNewest first\nOldest first\nMost likes\nMost views\nHighest engagement\nPage size\n25\n50\n100\n250\n1000 (max)\nShowing 0-0 of 0\nPrevious\nNext\nAll competitors\n14\nNo Competitor Posts Found Yet\n\nNo posts have been captured yet. Run Scan Trends Now.\n\nScan Trends Now retrieves the latest reels, shorts and posts from the configured competitor accounts."
+  },
+  {
+    "page": "competitors",
+    "state": "offline",
+    "url": "http://127.0.0.1:3101/competitors",
+    "shots": [
+      "competitors-offline-1918x1080.png",
+      "competitors-offline-1366x768.png",
+      "competitors-offline-1024x768.png",
+      "competitors-offline-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 950
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 950
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 950
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 950
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCompetitor Intelligence & Trend Pulse\n\nSocial monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.\n\nOrganic Feed & Trends\n0\nAd Intelligence & Creative Library\n0\nSocial KPI\nCould not refresh the organic feed: Failed to fetch\nRetry\nSOCIAL FEED MONITOR\nSTANDBY\nLAST SYNC\n\nNot run yet\n\nTRACKED POSTS\n\n0 items\n\nManual only\nSchedule\nRefresh followers\nScan Trends Now\nAll\nOurs\nCompetitors\nAll Platforms\n0\nINSTAGRAM\n0\nTIKTOK\n0\nYOUTUBE\n0\nFacebook\n0\nSort\nNewest first\nOldest first\nMost likes\nMost views\nHighest engagement\nPage size\n25\n50\n100\n250\n1000 (max)\nShowing 0-0 of 0\nPrevious\nNext\nAll competitors\n14\nNo Competitor Posts Found Yet\n\nNo posts have been captured yet. Run Scan Trends Now.\n\nScan Trends Now retrieves the latest reels, shorts and posts from the configured competitor accounts."
+  }
+]

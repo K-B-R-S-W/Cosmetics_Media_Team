@@ -1,0 +1,352 @@
+[
+  {
+    "page": "dashboard",
+    "state": "empty",
+    "url": "http://127.0.0.1:3101/",
+    "shots": [
+      "dashboard-empty-1918x1080.png",
+      "dashboard-empty-1366x768.png",
+      "dashboard-empty-1024x768.png",
+      "dashboard-empty-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nContent Intelligence Dashboard\n\nProduction health, prediction accuracy calibration, and creator talent intelligence.\n\nAnalyze Video\nVIDEOS ANALYZED\n\n0\n\nNo uploads yet\nCRITICAL FIX RATE\n\n0.0%\n\nNo critical issues\nQC PASS RATE\n\n--\n\nAwaiting first review\nFORECAST ACCURACY\n\n--\n\nAwaiting post actuals\nPresenter & Talent Leaderboard\nno scan yet\n\nCreator / Account · Stats: all tracked posts\n\nRank by\nAudience (followers + subscribers)\nAll\nInstagram\nTikTok\nFacebook\nYouTube\nStats:\nLast 30 days\nAll tracked posts\n\nNo accounts to rank yet\n\nRun a scan on Competitor Intel to load public post counts.\n\nForecast Calibration\n\nPredicted reach vs real post performance\n\nAWAITING ACTUALS\n\nForecast accuracy unlocks with post actuals\n\nOnce analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy diagnostics appear here automatically.\n\nAdd our brands in Settings > Our brands to see where we stand.\n\nPost Growth\n\nRefresh metrics\n\nNo tracked post has 2+ readings yet; growth appears after the next scan or refresh.\n\nViews\nLikes\nComments\nShares\n7d\n30d\n\nGrowth appears after the next scan or refresh.\n\nNot refreshed yet\n\nRecent Video Quality Reports\nLatest Completed Reviews\n\nNo analyzed videos yet\n\nRun your first video review in the Video Analyzer to see quality scores and improvement breakdowns here."
+  },
+  {
+    "page": "dashboard",
+    "state": "500",
+    "url": "http://127.0.0.1:3101/",
+    "shots": [
+      "dashboard-500-1918x1080.png",
+      "dashboard-500-1366x768.png",
+      "dashboard-500-1024x768.png",
+      "dashboard-500-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1514
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1514
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1514
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1514
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nContent Intelligence Dashboard\n\nProduction health, prediction accuracy calibration, and creator talent intelligence.\n\nAnalyze Video\nInternal server error. Showing fallback layout, not live data (request audit).\nVIDEOS ANALYZED\n\n--\n\nData unavailable\nCRITICAL FIX RATE\n\n--\n\nData unavailable\nQC PASS RATE\n\n--\n\nData unavailable\nFORECAST ACCURACY\n\n--\n\nData unavailable\nPresenter & Talent Leaderboard\nno scan yet\n\nCreator / Account · Stats: all tracked posts\n\nRank by\nAudience (followers + subscribers)\nAll\nInstagram\nTikTok\nFacebook\nYouTube\nStats:\nLast 30 days\nAll tracked posts\n\nNo accounts to rank yet\n\nRun a scan on Competitor Intel to load public post counts.\n\nForecast Calibration\n\nPredicted reach vs real post performance\n\nAWAITING ACTUALS\n\nForecast accuracy unlocks with post actuals\n\nOnce analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy diagnostics appear here automatically.\n\nAdd our brands in Settings > Our brands to see where we stand.\n\nPost Growth\n\nRefresh metrics\n\nNo tracked post has 2+ readings yet; growth appears after the next scan or refresh.\n\nViews\nLikes\nComments\nShares\n7d\n30d\n\nGrowth appears after the next scan or refresh.\n\nNot refreshed yet\n\nRecent Video Quality Reports\nLatest Completed Reviews\n\nNo analyzed videos yet\n\nRun your first video review in the Video Analyzer to see quality scores and improvement breakdowns here."
+  },
+  {
+    "page": "dashboard",
+    "state": "401",
+    "url": "http://127.0.0.1:3101/login?next=%2F",
+    "shots": [
+      "dashboard-401-1918x1080.png",
+      "dashboard-401-1366x768.png",
+      "dashboard-401-1024x768.png",
+      "dashboard-401-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCosmetics.lk\n\nCONTENT INTELLIGENCE — MEDIA TEAM SIGN IN\n\nEMAIL\nPASSWORD\nForgot password?\nSign in\n\nAccounts are Created by The Administrator."
+  },
+  {
+    "page": "dashboard",
+    "state": "malformed",
+    "url": "http://127.0.0.1:3101/",
+    "shots": [
+      "dashboard-malformed-1918x1080.png",
+      "dashboard-malformed-1366x768.png",
+      "dashboard-malformed-1024x768.png",
+      "dashboard-malformed-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1446
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nContent Intelligence Dashboard\n\nProduction health, prediction accuracy calibration, and creator talent intelligence.\n\nAnalyze Video\nVIDEOS ANALYZED\n\n0\n\nNo uploads yet\nCRITICAL FIX RATE\n\n0.0%\n\nNo critical issues\nQC PASS RATE\n\n--\n\nAwaiting first review\nFORECAST ACCURACY\n\n--\n\nAwaiting post actuals\nPresenter & Talent Leaderboard\nno scan yet\n\nCreator / Account · Stats: all tracked posts\n\nRank by\nAudience (followers + subscribers)\nAll\nInstagram\nTikTok\nFacebook\nYouTube\nStats:\nLast 30 days\nAll tracked posts\n\nNo accounts to rank yet\n\nRun a scan on Competitor Intel to load public post counts.\n\nForecast Calibration\n\nPredicted reach vs real post performance\n\nAWAITING ACTUALS\n\nForecast accuracy unlocks with post actuals\n\nOnce analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy diagnostics appear here automatically.\n\nAdd our brands in Settings > Our brands to see where we stand.\n\nPost Growth\n\nRefresh metrics\n\nNo tracked post has 2+ readings yet; growth appears after the next scan or refresh.\n\nViews\nLikes\nComments\nShares\n7d\n30d\n\nGrowth appears after the next scan or refresh.\n\nNot refreshed yet\n\nRecent Video Quality Reports\nLatest Completed Reviews\n\nNo analyzed videos yet\n\nRun your first video review in the Video Analyzer to see quality scores and improvement breakdowns here."
+  },
+  {
+    "page": "dashboard",
+    "state": "offline",
+    "url": "http://127.0.0.1:3101/",
+    "shots": [
+      "dashboard-offline-1918x1080.png",
+      "dashboard-offline-1366x768.png",
+      "dashboard-offline-1024x768.png",
+      "dashboard-offline-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1506
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1506
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1506
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 1,
+        "bodyLength": 1506
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nContent Intelligence Dashboard\n\nProduction health, prediction accuracy calibration, and creator talent intelligence.\n\nAnalyze Video\nDashboard data is unavailable. Showing fallback layout, not live data.\nVIDEOS ANALYZED\n\n--\n\nData unavailable\nCRITICAL FIX RATE\n\n--\n\nData unavailable\nQC PASS RATE\n\n--\n\nData unavailable\nFORECAST ACCURACY\n\n--\n\nData unavailable\nPresenter & Talent Leaderboard\nno scan yet\n\nCreator / Account · Stats: all tracked posts\n\nRank by\nAudience (followers + subscribers)\nAll\nInstagram\nTikTok\nFacebook\nYouTube\nStats:\nLast 30 days\nAll tracked posts\n\nNo accounts to rank yet\n\nRun a scan on Competitor Intel to load public post counts.\n\nForecast Calibration\n\nPredicted reach vs real post performance\n\nAWAITING ACTUALS\n\nForecast accuracy unlocks with post actuals\n\nOnce analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy diagnostics appear here automatically.\n\nAdd our brands in Settings > Our brands to see where we stand.\n\nPost Growth\n\nRefresh metrics\n\nNo tracked post has 2+ readings yet; growth appears after the next scan or refresh.\n\nViews\nLikes\nComments\nShares\n7d\n30d\n\nGrowth appears after the next scan or refresh.\n\nNot refreshed yet\n\nRecent Video Quality Reports\nLatest Completed Reviews\n\nNo analyzed videos yet\n\nRun your first video review in the Video Analyzer to see quality scores and improvement breakdowns here."
+  }
+]
