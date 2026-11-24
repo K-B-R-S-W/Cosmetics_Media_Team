@@ -23,6 +23,15 @@ prefix-scoped 14-day rules (`uploads/`, `reports/`, `videos/`, `frames/`,
 `healthcheck/`). `competitor-posts/previews/` and `competitor-ads/previews/` are not
 covered. Final check: `exposed=false`, `covers_previews=[]` for both preview prefixes.
 
+**Later change (RUN 11 / F-04, 2026-11-23):** the report prefix was REMOVED from the
+rule set. A finished report PDF is the audit trail and is not regenerable — the worker
+renders it once and stores the key in `reports.pdf_key` — so expiring the object while
+the key survived produced History rows whose download 403'd. The set applied on
+2026-11-14 above included that prefix; the CURRENT set is four prefixes:
+`uploads/`, `videos/`, `frames/`, `healthcheck/`. `python -m storage.s3 --dry-run` is
+the ground truth for what should be live. The frontend also HEADs the object before
+signing and answers "This PDF has expired" if an older object is already gone.
+
 Rollback:
 
 ```powershell

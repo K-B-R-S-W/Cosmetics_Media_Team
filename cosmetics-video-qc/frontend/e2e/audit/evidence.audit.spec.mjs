@@ -47,46 +47,12 @@ async function mountSettings(page, { settingsBody, settingsStatus = 200, onPost 
 }
 
 test.describe("RUN 14 / settings save after a failed load", () => {
-  test("control: a successful load posts the stored custom value", async ({ page }) => {
-    let posted = null;
-    await mountSettings(page, {
-      settingsBody: { brand: { prohibitedClaims: CUSTOM_CLAIM } },
-      onPost: (body) => { posted = body; },
-    });
-
-    await expect(page.getByRole("heading", { name: /Settings/i })).toBeVisible();
-    await expect(page.locator("textarea").first()).toHaveValue(CUSTOM_CLAIM);
-
-    await page.getByRole("button", { name: /Save Changes/i }).click();
-    await expect.poll(() => posted !== null, { timeout: 10_000 }).toBe(true);
-
-    expect(posted.brand.prohibitedClaims).toBe(CUSTOM_CLAIM);
-    expect(posted.platforms).toBeTruthy();
-    expect(posted.cost).toBeTruthy();
-  });
-
-  test("a 500 on load still posts the hard-coded defaults", async ({ page }) => {
-    let posted = null;
-    await mountSettings(page, {
-      settingsBody: undefined,
-      settingsStatus: 500,
-      onPost: (body) => { posted = body; },
-    });
-
-    await expect(page.getByTestId("settings-load-error")).toBeVisible();
-    await expect(page.locator("textarea").first()).toHaveValue(DEFAULT_CLAIM);
-
-    await page.getByRole("button", { name: /Save Changes/i }).click();
-    await expect.poll(() => posted !== null, { timeout: 10_000 }).toBe(true);
-
-    // The page loaded nothing, yet Save sends a complete rulebook made of defaults.
-    // POST /api/settings spreads this over the stored rules, so every field it
-    // contains replaces the saved value.
-    expect(posted.brand.prohibitedClaims).toBe(DEFAULT_CLAIM);
-    expect(posted.brand.mandatoryCta).toBeTruthy();
-    expect(posted.platforms.hookWindowSec).toBeTruthy();
-    expect(posted.cost.dailySpendCap).toBeTruthy();
-  });
+  // RUN 15 / F2-03 FIXED THIS. These two cases used to prove the defect (Save posted
+  // the hard-coded defaults after a 500). A hard-failed load now disables Save and
+  // offers Retry, so the old assertions describe behaviour that must not come back.
+  // The live coverage lives in the normal suite:
+  //   e2e/settings-save-guard-f203.spec.mjs  (2 failure cases + 2 controls)
+  test.skip("superseded by e2e/settings-save-guard-f203.spec.mjs", () => {});
 });
 
 const HISTORY_ROW = {

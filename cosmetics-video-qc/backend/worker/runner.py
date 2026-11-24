@@ -34,6 +34,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(Path(_backend_root) / ".env")
 
 from config.competitor_check import CHECK_RUN_KIND  # noqa: E402
+from config.env_numbers import env_float  # noqa: E402
 from db.resilience import is_transient_error, with_retries  # noqa: E402
 
 from worker.cost_router import CostRouter  # noqa: E402
@@ -1238,7 +1239,9 @@ def main():
     parser.add_argument(
         "--poll-interval",
         type=float,
-        default=float(os.getenv("WORKER_POLL_INTERVAL_SEC", "3")),
+        # RUN 15 / F2-11: a blank WORKER_POLL_INTERVAL_SEC used to raise here and the
+        # worker would not start. env_float falls back to the documented 3 s.
+        default=env_float("WORKER_POLL_INTERVAL_SEC", 3.0, minimum=0.001),
         help="Poll interval in seconds",
     )
     parser.add_argument("--output-json", type=str, help="Path to write full output report JSON")

@@ -11,6 +11,10 @@ export const PUBLIC_PATHS = [
   "/forgot-password",
   "/api/health",
   "/api/cron/competitor-scan",
+  // RUN 15 / F2-07: browsers POST CSP violation reports without cookies. The route
+  // logs one line, stores nothing, and returns 204, so an anonymous caller gains only
+  // a log line. Exact path, like the other entries - never a prefix.
+  "/api/csp-report",
 ];
 const PUBLIC_PREFIXES = ["/_next/static/", "/_next/image/"];
 const PUBLIC_FILES = [

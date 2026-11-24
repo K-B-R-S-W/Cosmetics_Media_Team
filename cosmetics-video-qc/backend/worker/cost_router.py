@@ -7,9 +7,14 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("worker.cost_router")
+
+# RUN 15 / F2-02: how long a `usage_events` daily total may be reused. The claim gate
+# asks once per poll (~3 s), so 30 s removes at least 9 of every 10 reads while still
+# noticing a burst from another worker within one poll interval or two.
+LEDGER_TTL_SEC = 30.0
 
 # Standard Rates per 1M tokens or unit.
 # Gemini prices come from the official pricing page (fetched 2026-11-02), with the
@@ -130,6 +135,8 @@ class CostRouter:
         self._default_budget = daily_budget_usd
         self.persist = persist
         self.records: list[UsageRecord] = []
+        # (read_at, total) for `usage_events` today; see _persisted_spend_today().
+        self._ledger_cache: tuple[datetime, float] | None = None
 
     @property
     def daily_budget_usd(self) -> float:
@@ -223,6 +230,9 @@ class CostRouter:
             stage=stage,
         )
         self.records.append(record)
+        # The new row belongs in the persisted total too; drop the cached read so the
+        # next gate check is not up to LEDGER_TTL_SEC stale.
+        self._ledger_cache = None
         self._persist(record)
         logger.info(
             "Usage logged: job=%s provider=%s model=%s stage=%s input_tokens=%d "
@@ -235,12 +245,74 @@ class CostRouter:
         return sum(r.estimated_cost_usd for r in self.records if r.job_id == job_id)
 
     def spend_since(self, moment: datetime) -> float:
-        """Estimated spend recorded at or after ``moment``."""
+        """Estimated spend recorded at or after ``moment``.
+
+        RUN 15 / F2-02: this is the IN-PROCESS ledger only. The daily gate uses
+        ``spend_today()``, which also counts what earlier worker processes persisted.
+        """
         return sum(r.estimated_cost_usd for r in self.records if r.timestamp >= moment)
 
+    def _persisted_spend_today(self, start: datetime, end: datetime) -> float | None:
+        """Today's spend already written to ``usage_events``, or None when unreadable.
+
+        The on-demand worker exits when idle and is woken per job, so a fresh process
+        normally holds an empty ``records`` list. Without this read the "daily" budget
+        restarted at $0 on every wake and never capped anything.
+
+        Cost: ONE aggregate SELECT, and only when the gate asks (once per claim poll,
+        every ``WORKER_POLL_INTERVAL_SEC`` ≈ 3 s), cached for
+        ``LEDGER_TTL_SEC`` so a burst of calls cannot multiply it. A DB error returns
+        None and the caller falls back to the in-process total: the worker must never
+        be blocked, or crashed, by a ledger read.
+        """
+        now = datetime.now(timezone.utc)
+        if self._ledger_cache is not None and (now - self._ledger_cache[0]).total_seconds() < LEDGER_TTL_SEC:
+            return self._ledger_cache[1]
+        try:
+            from db.client import get_db
+
+            result = (
+                get_db()
+                .table("usage_events")
+                .select("estimated_cost_usd")
+                .gte("timestamp", start.isoformat())
+                .lt("timestamp", end.isoformat())
+                .execute()
+            )
+            rows = getattr(result, "data", None)
+            if not isinstance(rows, list):
+                raise RuntimeError("usage_events returned no row list")
+            total = sum(float(row.get("estimated_cost_usd") or 0.0) for row in rows)
+        except Exception as exc:  # noqa: BLE001 - a ledger read must never stop the worker
+            logger.warning(
+                "Daily spend could not be read from usage_events (%s: %s); "
+                "falling back to this process's ledger only.",
+                type(exc).__name__, exc,
+            )
+            return None
+        self._ledger_cache = (now, total)
+        return total
+
     def spend_today(self) -> float:
+        """Today's spend: the larger of the persisted ledger and this process's records.
+
+        ``max()`` rather than a sum, because a record can be in both. Every row this
+        process writes is persisted immediately, so for any record both sides know
+        about, the two totals differ only by rows the other one is missing (another
+        process's spend, or a write that has not landed yet). Summing would
+        double-count; max counts each known dollar once and never under-reports.
+
+        A router built with ``persist=False`` is a scratch/inspection ledger (tests,
+        cost previews); it has no database to reconcile with, so it stays in-memory.
+        """
         start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        return self.spend_since(start)
+        memory_total = self.spend_since(start)
+        if not self.persist:
+            return memory_total
+        persisted = self._persisted_spend_today(start, start + timedelta(days=1))
+        if persisted is None:
+            return memory_total
+        return max(persisted, memory_total)
 
     def budget_status(self) -> BudgetStatus:
         """Whether the daily budget still allows a new analysis."""

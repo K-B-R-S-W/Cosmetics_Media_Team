@@ -12,6 +12,7 @@ import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
+import PageStatus from "../components/PageStatus";
 import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageCircleState } from "@/lib/analyzerStages";
 import { forecastDisplayState, FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { mapHistoryRows, formatHistoryPlatforms } from "@/lib/historyList";
@@ -375,6 +376,10 @@ export default function AnalyzerPage() {
         `/api/analyze/history?cursor=${encodeURIComponent(historyCursor)}`,
         { cache: "no-store" },
       );
+      // RUN 15 / F2-04: same rule as loadHistory above. Without it an expired session
+      // painted the API's "Authentication required" as a data error and left the tab
+      // signed in, still polling.
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const payload = await res.json();
       if (!res.ok || payload.error) {
         throw new Error(payload.error || "Unable to load older reports");
@@ -858,6 +863,16 @@ export default function AnalyzerPage() {
         </div>
       )}
 
+      {/* RUN 15 / F2-12: one always-present polite status line. It changes only on a
+          real transition, so the 5 s active-jobs poll announces nothing. */}
+      <PageStatus
+        message={
+          errorMessage ? "Analyzer error shown"
+            : analyzing ? "Analysis running"
+              : noticeMessage ? "Analyzer notice shown"
+                : "Analyzer ready"
+        }
+      />
       {noticeMessage && (
         <div
           role="status"

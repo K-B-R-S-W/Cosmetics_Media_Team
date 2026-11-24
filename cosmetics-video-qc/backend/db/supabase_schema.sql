@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS reports (
     recommended_count INTEGER NOT NULL DEFAULT 0,
     strategic_count INTEGER NOT NULL DEFAULT 0,
     prediction_status TEXT NOT NULL DEFAULT 'UNLOCKED' 
-        CHECK (prediction_status IN ('UNLOCKED', 'LOCKED_MUST_FIX')),
+        CHECK (prediction_status IN ('UNLOCKED', 'LOCKED_MUST_FIX', 'UNAVAILABLE')),
     executive_summary TEXT,
     full_report_json JSONB NOT NULL,
     rules_version TEXT,

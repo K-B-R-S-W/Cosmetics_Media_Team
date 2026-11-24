@@ -35,15 +35,20 @@ async function headersOf(page, url) {
 }
 
 test.describe("RUN 14 / real security headers", () => {
-  test("a public page carries all eight headers, and the CSP has no report endpoint", async ({ page }) => {
+  // RUN 15 / F2-07 CHANGED THIS: the RUN 14 assertion was "no collector, so the policy
+  // collects nothing". A report-uri + report-to now point at /api/csp-report, so the
+  // meaningful check is that a collector IS advertised while the policy stays
+  // Report-Only. The live coverage is e2e/csp-report-f207.spec.mjs.
+  test("a public page carries all eight headers and advertises the CSP collector", async ({ page }) => {
     const login = await headersOf(page, "/login");
     const missing = REQUIRED.filter((name) => !(name in login.headers));
     expect(missing, `missing headers: ${missing.join(", ")}`).toEqual([]);
 
     const csp = login.headers["content-security-policy-report-only"] || "";
     expect(csp).toContain("frame-ancestors 'none'");
-    // Report-only with no collector: violations are discarded by the browser.
-    const hasCollector = /report-to=|report-uri/i.test(csp);
+    const hasCollector = /report-uri\s+\/api\/csp-report/i.test(csp);
+    // Still report-only: this finding did not flip the policy to enforcing.
+    expect(login.headers["content-security-policy"]).toBeFalsy();
 
     const confirm = await headersOf(page, "/auth/confirm");
     fs.writeFileSync(OUT, JSON.stringify({
@@ -53,7 +58,7 @@ test.describe("RUN 14 / real security headers", () => {
       csp,
     }, null, 2));
 
-    expect(hasCollector, "a Report-Only CSP with no report-to/report-uri collects nothing").toBe(false);
+    expect(hasCollector, "the Report-Only policy must name its collector").toBe(true);
   });
 
   test("control: /auth/confirm overrides Referrer-Policy, every other page does not", async ({ page }) => {

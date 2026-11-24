@@ -78,7 +78,7 @@ test("a running spawned scrape is not shown offline", () => {
   assert.equal(result.body.displayState, "scan_running");
 });
 
-test("on-demand fresh heartbeat is online and deploy pause stays degraded", () => {
+test("on-demand fresh heartbeat is online and deploy pause reads paused", () => {
   const online = buildHealthResponse({
     databaseOk: true,
     heartbeatRow: heartbeat(),
@@ -95,7 +95,11 @@ test("on-demand fresh heartbeat is online and deploy pause stays degraded", () =
     onDemandWorker: true,
     queue: queue(),
   });
-  assert.equal(degraded.body.displayState, "degraded");
+  // RUN 15 / F2-06: the status stays "degraded" (API contract unchanged) but the
+  // display state is "paused", so a deliberate deploy drain is not shown as an incident.
+  assert.equal(degraded.body.status, "degraded");
+  assert.equal(degraded.body.reason, "deployment_paused");
+  assert.equal(degraded.body.displayState, "paused");
 });
 
 test("health fails closed without leaking internal heartbeat fields", () => {
@@ -399,4 +403,40 @@ test("R3-1 old rows without hard_timeout_sec use the job fallback and per-kind d
 
   const scraperExpired = healthFor(workRow({ kind: "scraper", ageSec: 3600 + 121 }));
   assert.equal(scraperExpired.body.reason, "poll_loop_stalled");
+});
+
+// RUN 15 / F2-06: a deliberate deploy drain must not present as an incident. The API
+// contract is unchanged (200, "degraded", "deployment_paused"); only the on-demand
+// DISPLAY state gains "paused", and only when nothing worse already applies.
+test("a deploy pause reports the unchanged API shape and a paused display state", () => {
+  const paused = buildHealthResponse({
+    databaseOk: true, heartbeatRow: heartbeat(), pauseValue: { paused: true }, now: NOW,
+    onDemandWorker: true, queue: queue(),
+  });
+  assert.equal(paused.statusCode, 200);
+  assert.equal(paused.body.status, "degraded");
+  assert.equal(paused.body.reason, "deployment_paused");
+  assert.equal(paused.body.deployPaused, true);
+  assert.equal(paused.body.displayState, "paused");
+});
+
+test("a paused system with a dead worker is still a problem, not paused", () => {
+  const stale = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: { updated_at: new Date(NOW - 10 * 60_000).toISOString(), value: { system_status: "SYSTEM ONLINE" } },
+    pauseValue: { paused: true }, now: NOW, onDemandWorker: true, queue: queue(),
+  });
+  assert.equal(stale.statusCode, 503);
+  assert.equal(stale.body.displayState, "problem");
+});
+
+test("a real failing streak is not relabelled by an unrelated pause value being false", () => {
+  const failing = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: heartbeat({ consecutive_degraded_or_failed_jobs: 3 }),
+    pauseValue: false, now: NOW, onDemandWorker: true, queue: queue(),
+  });
+  assert.equal(failing.body.status, "degraded");
+  assert.equal(failing.body.reason, "recent_jobs_failing");
+  assert.equal(failing.body.displayState, "degraded");
 });

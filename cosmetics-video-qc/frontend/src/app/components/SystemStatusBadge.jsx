@@ -7,12 +7,18 @@ const THEMES = {
   online: { color: "#10b981", bg: "rgba(16, 185, 129, 0.04)", border: "1px solid rgba(16, 185, 129, 0.2)", icon: ShieldCheck, label: "SYSTEM ONLINE" },
   degraded: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM DEGRADED" },
   standby: { color: "#94a3b8", bg: "rgba(148, 163, 184, 0.08)", border: "1px solid rgba(148, 163, 184, 0.25)", icon: Clock, label: "STANDBY" },
+  // RUN 15 / F2-06: the deploy gate is a deliberate drain, so it borrows the grey
+  // standby palette instead of the red incident one.
+  paused: { color: "#94a3b8", bg: "rgba(148, 163, 184, 0.08)", border: "1px solid rgba(148, 163, 184, 0.25)", icon: Clock, label: "PAUSED FOR DEPLOY" },
   starting: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Clock, label: "Starting…" },
   scan_running: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Activity, label: "SCAN RUNNING" },
   problem: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM OFFLINE" },
 };
 
 function displayStateOf(health) {
+  // F2-06: the deploy gate drains claims on purpose. Same HTTP status and reason as
+  // before; only the badge says "paused" rather than "degraded".
+  if (health.status === "degraded" && health.reason === "deployment_paused") return "paused";
   if (health.onDemandWorker) return health.displayState || "problem";
   if (health.status === "ok") return "online";
   if (health.status === "degraded") return "degraded";
