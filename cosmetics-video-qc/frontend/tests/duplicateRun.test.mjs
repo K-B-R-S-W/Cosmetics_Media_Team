@@ -9,6 +9,21 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 
+// This module tests the duplicate rules, not storage. The upload-verification branch
+// (RUN 11 / F-24) calls the real S3 SDK, which never goes through the mocked fetch
+// installed below, so a configured-but-unreachable bucket turns every "proceeds" case
+// into a 500 — which is exactly what the CI job's dummy S3 env does. Pin storage to
+// unconfigured so the outcome does not depend on the ambient environment.
+for (const name of [
+  "S3_ENDPOINT_URL",
+  "S3_ENDPOINT_URL_S3",
+  "S3_BUCKET",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+]) {
+  delete process.env[name];
+}
+
 const { POST } = await import("../src/app/api/analyze/route.js");
 
 const USER = { id: "user-1", email: "tester@example.com" };
