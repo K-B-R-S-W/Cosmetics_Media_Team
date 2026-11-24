@@ -11,12 +11,15 @@ import os
 import time
 
 from competitors.weekday import normalize_weekday, weekday_name
+from config.env_numbers import env_int
 
 logger = logging.getLogger("competitors.scheduler")
 
 COMPETITOR_SCHEDULE_WEEKDAY = os.getenv("COMPETITOR_SCHEDULE_WEEKDAY", "sunday")
-COMPETITOR_SCHEDULE_HOUR    = int(os.getenv("COMPETITOR_SCHEDULE_HOUR", "3"))
-POSTS_PER_ACCOUNT           = int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30"))
+# RUN 15 / F2-11: a blank or garbage value falls back to the documented default
+# instead of raising at import (the worker imports this module's siblings).
+COMPETITOR_SCHEDULE_HOUR    = env_int("COMPETITOR_SCHEDULE_HOUR", 3, minimum=0)
+POSTS_PER_ACCOUNT           = env_int("COMPETITOR_POSTS_PER_ACCOUNT", 30, minimum=1)
 COMPETITOR_SCHEDULER_RUN_ON_START = os.getenv(
     "COMPETITOR_SCHEDULER_RUN_ON_START", "1"
 ).strip().lower() not in ("0", "false", "off", "no")

@@ -492,8 +492,12 @@ def exempt_preview_lifecycle(dry_run: bool = True) -> dict:
 
     The bucket used to have one rule with an empty prefix, which also deleted every
     cached poster after 14 days. The new rule set has one scoped 14-day rule per
-    regenerable prefix (uploads/, reports/, healthcheck/) and NO rule at all for
-    ``competitor-posts/previews`` or ``competitor-ads/previews``.
+    regenerable prefix (uploads/, videos/, frames/, healthcheck/) and NO rule at all
+    for ``competitor-posts/previews`` or ``competitor-ads/previews``.
+
+    RUN 15 / F2-08: the report prefix is NOT in that list. F-04 removed it because a
+    finished report PDF is the audit trail and cannot be regenerated; the source of
+    truth is ``storage.s3.EXPIRING_PREFIXES``.
 
     Applying REPLACES the bucket's lifecycle configuration (S3 has no append/merge), so
     ``dry_run=True`` (the default) prints the plan and changes nothing. The equivalent

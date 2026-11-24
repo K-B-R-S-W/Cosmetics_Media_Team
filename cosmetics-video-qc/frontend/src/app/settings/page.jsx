@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
@@ -273,7 +273,7 @@ export default function SettingsPage() {
     let settingsRes;
     try {
       settingsRes = await fetch("/api/settings", { cache: "no-store" });
-    } catch (_) {
+    } catch {
       // No response at all: nothing was read, so nothing may be written back.
       setSettingsData(DEFAULT_SETTINGS);
       setSettingsLoadFailed(true);
@@ -301,7 +301,7 @@ export default function SettingsPage() {
     let sData = null;
     try {
       sData = await settingsRes.json();
-    } catch (_) {
+    } catch {
       sData = null;
     }
     if (sData === null) {
@@ -1130,7 +1130,7 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>LIVE USAGE (usage_events)</div>
                   {costSummary?.budgetReached && (
                     <span style={{ fontSize: "11px", fontWeight: "700", padding: "3px 9px", borderRadius: "999px", background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "var(--must-fix)" }}>
-                      Budget reached — new analyses are blocked
+                      Budget reached â€” new analyses are blocked
                     </span>
                   )}
                 </div>
@@ -1140,7 +1140,7 @@ export default function SettingsPage() {
                 )}
 
                 {!costSummary && !costError && (
-                  <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Loading usage…</p>
+                  <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>Loading usageâ€¦</p>
                 )}
 
                 {costSummary && (
@@ -2372,7 +2372,7 @@ export default function SettingsPage() {
                                 padding: "4px",
                                 transition: "color 0.2s ease",
                               }}
-                              title={comp.active ? "Active — click to disable" : "Disabled — click to enable"}
+                              title={comp.active ? "Active â€” click to disable" : "Disabled â€” click to enable"}
                             >
                               {comp.active ? <ToggleRight size={22} /> : <ToggleLeft size={22} />}
                             </button>
@@ -2418,7 +2418,7 @@ export default function SettingsPage() {
                             }}
                           >
                             {rowStatus.state === "pending" || rowStatus.state === "saving"
-                              ? "Saving…"
+                              ? "Savingâ€¦"
                               : rowStatus.state === "saved"
                                 ? "Saved"
                                 : rowStatus.message || "Not saved"}

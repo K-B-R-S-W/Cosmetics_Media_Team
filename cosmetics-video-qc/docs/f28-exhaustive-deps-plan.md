@@ -1,7 +1,11 @@
 # F-28 — `react-hooks/exhaustive-deps` remediation plan (RUN 11b)
 
 Status: **plan only, no code changed.** Prepared at the end of RUN 11b.
-17 warnings, 6 files. Lint gate today: `0 errors, 115 warnings`.
+17 warnings, 7 files. Lint gate today: `0 errors, 115 warnings`.
+(RUN 15 / F2-13 corrected the file count from 6 to 7: the document's own sections name
+seven files. Re-measured on this branch with `npx eslint` per file:
+analyzer/page.jsx 2, competitors/page.jsx 5, PostLinkingPanel.jsx 1,
+AdDetailsDialog.jsx 4, SocialKpi.jsx 2, GrowthDialog.jsx 1, LeaderboardCard.jsx 2.)
 
 Every entry below was read at the cited line, not inferred from the message.
 
@@ -74,6 +78,6 @@ Each step needs: the existing unit suite, `npm run build`, and the two Playwrigh
 that cover the touched area (`p25-ui`, `settings-p19`, `part-c-report-p39`,
 `shared-live-view-r8` for the analyzer poll, `social-kpi-*` for the KPI table).
 
-**Do not** flip `no-unused-vars` to `error` in the same run: 105 unrelated warnings
-remain (RUN 11b item 6 scope), and mixing them makes a regression impossible to
-attribute.
+**Do not** flip `no-unused-vars` to `error` in the same run: 98 unrelated warnings
+remain (115 total minus these 17 — RUN 15 corrected the earlier "105"), and mixing them
+makes a regression impossible to attribute.

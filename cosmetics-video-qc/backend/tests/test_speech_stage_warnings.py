@@ -12,12 +12,11 @@ change the verdict, the must-fix count, or the stage status.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from worker.orchestrator import AnalysisOrchestrator, JobContext, _is_degrading_warning
+from worker.orchestrator import AnalysisOrchestrator, _is_degrading_warning
 
 
 class _Ctx:
@@ -38,7 +37,6 @@ def _run(monkeypatch, *, extract=None, transcribe=None, loudness=None, tmp_path:
 
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"not-a-real-video")
-    audio = tmp_path / "clip_full_audio.wav"
 
     def _extract(_path, out):
         if extract:
