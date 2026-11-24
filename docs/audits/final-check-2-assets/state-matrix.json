@@ -1,0 +1,90 @@
+{
+  "run": "RUN 14",
+  "note": "Status vocabulary and every consumer, re-checked at c963701. file:line from fresh reads.",
+  "analysis_jobs.status": {
+    "allowed": ["queued", "running", "waiting", "completed", "failed", "cancelled"],
+    "writers": {
+      "queued": "insert + finish_reclaim_processing_job (supabase_schema.sql:931-942)",
+      "running": "claim RPC only (migration_015_atomic_deploy_claim_gate.sql:20-39)",
+      "waiting": "begin_reclaim_processing_job (supabase_schema.sql:915-921)",
+      "completed/failed": "complete_job (job_claim.py:247-251)",
+      "cancelled": "cancel_analysis_job (migration_018)"
+    },
+    "readers": {
+      "frontend/src/lib/activeJobs.js:10": "queued/running/waiting all active; waiting labelled 'Recovering' (:11)",
+      "frontend/src/app/analyzer/page.jsx:204": "inFlight = running|queued|waiting",
+      "frontend/src/lib/healthService.js:41": "running + waiting count as running for standby",
+      "backend/worker/deploy_gate.py:13": "running, and waiting only when current_stage='reclaim_cleanup'",
+      "backend/worker/runner.py:741-781": "queued + waiting block idle exit (running does NOT)"
+    },
+    "caveats": [
+      "deploy_gate is narrower than the frontend: a waiting row on another stage does not block drain().",
+      "A worker can idle-exit while another process has a 'running' row, because running is not counted as queued work."
+    ]
+  },
+  "reports.status": {
+    "allowed": "no CHECK (supabase_schema.sql:994)",
+    "writers": "orchestrator.py:1169 -> runner.py:492 (completed|degraded)",
+    "readers": {
+      "frontend/src/lib/reportMapping.js:355": "degraded -> unavailableCheckCount fallback",
+      "frontend/src/lib/reportMapping.js:474-488": "deriveVerdict: Needs fixes > Incomplete review > stored",
+      "backend/export/export_pdf.py:578-583": "degraded -> Incomplete review + banner",
+      "frontend/src/lib/healthContract.js:129-133": "recent_jobs_failing / deployment_paused -> status degraded",
+      "frontend/src/app/api/dashboard/route.js:37-44": "counts verdict='READY' as a pass (see S-01)"
+    }
+  },
+  "reports.prediction_status": {
+    "allowed": ["UNLOCKED", "LOCKED_MUST_FIX"],
+    "column_check": "supabase_schema.sql:126-127",
+    "writers": "orchestrator.py:1153 (UNLOCKED|UNAVAILABLE), :1157 (LOCKED_MUST_FIX); runner.py:475-477 fallback",
+    "readers": {
+      "frontend/src/lib/forecastDisplay.js:19,53-57": "UNAVAILABLE folds into locked",
+      "frontend/src/app/analyzer/page.jsx:2103-2104": "'Prediction unavailable' inside the LOCKED card"
+    },
+    "defect": "F2-01: UNAVAILABLE is not in the CHECK, so the insert is rejected. No migration adds it."
+  },
+  "scraper_runs.status": {
+    "allowed": "no CHECK",
+    "writers": ["queued (route insert)", "running (claim RPC)", "success", "partial (runner.py:184-190,889)", "error (runner.py:664-670)"],
+    "readers": {
+      "backend/worker/deploy_gate.py:18": "SCRAPER_ACTIVE_STATUSES = ('running',)",
+      "frontend/src/lib/competitorPosts.js:233-318": "banner text derives from per-target rows, not from run status"
+    },
+    "dead_values": ["recovering (removed from the reader by F-20; no writer)"]
+  },
+  "competitor_check_runs.status": {
+    "allowed": ["queued", "running", "completed", "failed", "refused"],
+    "writers": ["queued", "running", "completed", "failed", "interrupted"],
+    "readers": ["deploy_gate.py:22,59-65", "healthService.js:37-43,96-99", "analyzer/competitors poll routes"],
+    "dead_values": ["refused (schema-only; the API answers 429 without inserting) - S-04"]
+  },
+  "competitor_reports.status": {
+    "allowed": ["ready", "ai_unavailable"],
+    "writers": "competitors/check_run.py (status = ready if verdict.available else ai_unavailable)",
+    "readers": {
+      "frontend/src/app/competitors/reports/page.jsx": "ready -> included, else unavailable",
+      "frontend/src/app/competitors/report/[id]/page.jsx": "ignores the column; keys off verdict.overall_summary"
+    },
+    "caveats": ["The list and the detail page can disagree for the same report."]
+  },
+  "pdfAvailability": {
+    "video_report": {
+      "producer": "frontend/src/lib/reportExport.js:101-108 (pdfAvailable true only after a successful HEAD)",
+      "409_not_generated": "reportExport.js:66-75",
+      "409_expired": "reportExport.js:84-95 (S3 HEAD via s3Server.js:159-171)",
+      "502_storage": "reportExport.js:110-115",
+      "consumers": ["analyzer/page.jsx:493-500 (opens the presigned URL, else prints payload.error)", "historyList.js hasPdf = Boolean(pdf_key) - optimistic (S-02)"]
+    },
+    "competitor_report": {
+      "producer": "frontend/src/lib/competitorReportPdf.js — competitorReportPdfAvailable(env) = !env.VERCEL",
+      "consumers": ["api/competitors/reports/[reportId]/route.js:30-40", "api/competitors/reports/[reportId]/pdf/route.js:41-44", "competitors/report/[id]/page.jsx:123,144,174"]
+    }
+  },
+  "degradedStageRule": {
+    "stages": ["ocr", "qc_checks", "speech_music", "classification", "vision_events"],
+    "python": "backend/export/export_pdf.py:57",
+    "js": "frontend/src/lib/reportMapping.js:320",
+    "python_degrading_warnings": "orchestrator.py:151-157 DEGRADING_WARNING_TYPES + *_failure/*_invalid_shape at :219-230; ai_finder rows never degrade",
+    "verified_together": "shared/degraded_cases.json asserted by backend/tests/test_export_pdf.py and frontend/tests/degradedParity.test.mjs"
+  }
+}
