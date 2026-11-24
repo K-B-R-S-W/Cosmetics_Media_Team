@@ -102,6 +102,44 @@ informational only. CI and CD **never** apply migrations.
 
   </details>
 
+## Running the e2e suite locally
+
+The suite is offline: `e2e/support/fakeSupabase.mjs` is the identity provider and every
+API route a spec needs is mocked. Storage is the one thing that can escape, so the recipe
+pins it shut.
+
+```bash
+cd cosmetics-video-qc/frontend
+npm run e2e                                        # every spec
+npm run e2e -- on-demand-worker-p39.spec.mjs --headed
+```
+
+`npm run e2e` (`scripts/e2e.mjs`) runs Playwright with this environment:
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | `https://e2e-dummy.supabase.co` | never a real project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `e2e-dummy-*` | never a real key |
+| `ON_DEMAND_WAKE` | `local` | the UI is exercised with the on-demand worker on |
+| every `S3_*` | present but empty | storage is unconfigured |
+
+The storage pin works two ways:
+
+- `assertNoLiveStorage()` aborts the run when the shell exports a real `S3_BUCKET`.
+  Dummy names are allowed: `ci-dummy`, `e2e-dummy`, `dummy`, `dummy-bucket`, `test`,
+  `test-bucket`, `example`, and the empty string.
+- The child environment carries each `S3_*` name as an **empty string** instead of
+  deleting it. `@next/env` — what `next dev` uses — only sets a name that is not already
+  present, so this stops `frontend/.env.local` from supplying the live bucket. Without it
+  a spec that PUTs through `/api/analyze/upload-url` uploads to the real bucket instead of
+  failing. `tests/e2eEnv.test.mjs` proves both halves against the installed `@next/env`.
+
+`playwright.config.mjs` applies the same guard and the same blank values to the dev
+server, so a direct `npx playwright test` cannot reach live storage either.
+
+A spec that needs the upload path must mock it the way `e2e/support/sharedBackend.mjs`
+does (`/api/analyze/upload-url` plus `**/e2e-upload/**`) — never by pointing at a bucket.
+
 ## Fly config drift (found, not edited)
 
 - `backend/fly.toml` is the live app config used by CD: app
