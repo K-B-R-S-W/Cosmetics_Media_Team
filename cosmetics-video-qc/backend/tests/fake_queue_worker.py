@@ -217,6 +217,13 @@ def main(argv=None) -> int:
     runner.time.time = lambda: 1000.0
     runner.time.monotonic = clock.monotonic
     runner.time.sleep = clock.sleep
+    # RUN 16: run_daemon() starts with log_media_tools(), which really executes
+    # `ffmpeg -version` / `ffprobe -version`. With time.sleep replaced above, the
+    # POSIX subprocess wait loop (Popen.wait(timeout) polls with time.sleep) feeds the
+    # child's real wall time into this fake clock, so SLEEPS/LAST_POLL assertions move.
+    # The startup check itself is covered by tests/media_tools_guard.py and
+    # tests/test_media_tools*.py; this harness is about the loop, not the binaries.
+    runner.log_media_tools = lambda: []
     db_client.get_db = lambda: db
 
     import config.api_keys as api_keys
