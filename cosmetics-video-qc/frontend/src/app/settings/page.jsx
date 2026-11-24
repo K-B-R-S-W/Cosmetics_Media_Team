@@ -891,10 +891,11 @@ export default function SettingsPage() {
 
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                  <label htmlFor="settings-brand-prohibited-claims" style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
                     PROHIBITED MEDICAL & ACNE CLAIMS
                   </label>
                   <textarea
+                    id="settings-brand-prohibited-claims"
                     value={settingsData.brand.prohibitedClaims}
                     onChange={(e) => updateSetting("brand", "prohibitedClaims", e.target.value)}
                     rows={3}
@@ -912,10 +913,11 @@ export default function SettingsPage() {
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                  <label htmlFor="settings-brand-mandatory-cta" style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
                     MANDATORY CALL TO ACTION (CTA) OPTIONS
                   </label>
                   <input
+                    id="settings-brand-mandatory-cta"
                     type="text"
                     value={settingsData.brand.mandatoryCta}
                     onChange={(e) => updateSetting("brand", "mandatoryCta", e.target.value)}
@@ -932,10 +934,11 @@ export default function SettingsPage() {
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
+                  <label htmlFor="settings-brand-transformation-disclaimer" style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "8px", color: "var(--text-secondary)" }}>
                     TRANSFORMATION & RESULTS DISCLAIMER
                   </label>
                   <input
+                    id="settings-brand-transformation-disclaimer"
                     type="text"
                     value={settingsData.brand.transformationDisclaimer}
                     onChange={(e) => updateSetting("brand", "transformationDisclaimer", e.target.value)}
@@ -966,10 +969,11 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Hook Timing & Retention</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-hook-window" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         Hook Window Cutoff (seconds)
                       </label>
                       <input
+                        id="settings-platform-hook-window"
                         type="number"
                         value={settingsData.platforms.hookWindowSec}
                         step={0.5}
@@ -986,10 +990,11 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-min-scene-changes" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         Min Pacing Scene Changes / 10s
                       </label>
                       <input
+                        id="settings-platform-min-scene-changes"
                         type="number"
                         value={settingsData.platforms.minSceneChanges}
                         onChange={(e) => updateSetting("platforms", "minSceneChanges", parseInt(e.target.value, 10) || 0)}
@@ -1011,10 +1016,11 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Audio & Loudness Targets</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-target-lufs" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         Target Integrated Loudness (LUFS)
                       </label>
                       <input
+                        id="settings-platform-target-lufs"
                         type="text"
                         value={settingsData.platforms.targetLufs}
                         onChange={(e) => updateSetting("platforms", "targetLufs", e.target.value)}
@@ -1030,10 +1036,11 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-voice-music-headroom" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         Voice vs Music Min Headroom
                       </label>
                       <input
+                        id="settings-platform-voice-music-headroom"
                         type="text"
                         value={settingsData.platforms.voiceMusicHeadroom}
                         onChange={(e) => updateSetting("platforms", "voiceMusicHeadroom", e.target.value)}
@@ -1055,10 +1062,11 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Maximum Recommended Reel Duration</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-tiktok-duration" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         TikTok (optimal 15-30s)
                       </label>
                       <input
+                        id="settings-platform-tiktok-duration"
                         type="text"
                         value={settingsData.platforms.tiktokMaxDuration}
                         onChange={(e) => updateSetting("platforms", "tiktokMaxDuration", e.target.value)}
@@ -1074,10 +1082,11 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-reels-duration" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         Instagram Reels
                       </label>
                       <input
+                        id="settings-platform-reels-duration"
                         type="text"
                         value={settingsData.platforms.reelsMaxDuration}
                         onChange={(e) => updateSetting("platforms", "reelsMaxDuration", e.target.value)}
@@ -1093,10 +1102,11 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-platform-shorts-duration" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         YouTube Shorts
                       </label>
                       <input
+                        id="settings-platform-shorts-duration"
                         type="text"
                         value={settingsData.platforms.shortsMaxDuration}
                         onChange={(e) => updateSetting("platforms", "shortsMaxDuration", e.target.value)}
@@ -1214,6 +1224,7 @@ export default function SettingsPage() {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Limit ($):</span>
                       <input
+                        aria-label="Daily hard spend cap in US dollars"
                         type="number"
                         step="0.5"
                         min="1"
@@ -1255,9 +1266,10 @@ export default function SettingsPage() {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Ceiling ($):</span>
                       <input
+                        aria-label="Monthly budget ceiling in US dollars"
                         type="number"
-                        step="1.0"
-                        min="5"
+                        step="0.5"
+                        min="0"
                         value={settingsData.cost.monthlyBudgetCeiling}
                         onChange={(e) => updateSetting("cost", "monthlyBudgetCeiling", parseFloat(e.target.value) || 0)}
                         style={{
@@ -1350,7 +1362,7 @@ export default function SettingsPage() {
                 >
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-                    <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                    <label htmlFor="settings-key-gemini-video" style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
                       GEMINI API KEY (VIDEO STAGES)
                     </label>
                     <span style={{ fontSize: "11px", color: keysData.gemini.GEMINI_API_KEY_VIDEO ? "#10b981" : "var(--text-muted)", fontWeight: "600" }}>
@@ -1364,6 +1376,7 @@ export default function SettingsPage() {
 
                   <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                     <input
+                      id="settings-key-gemini-video"
                       type={revealed.GEMINI_API_KEY_VIDEO ? "text" : "password"}
                       value={keysData.gemini.GEMINI_API_KEY_VIDEO || ""}
                       onChange={(e) => updateKeyField("gemini", "GEMINI_API_KEY_VIDEO", e.target.value)}
@@ -1400,24 +1413,25 @@ export default function SettingsPage() {
                 </div>
 
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "#fff" }}>
+                  <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "#fff" }}>
                     CLOUD STORAGE & DATABASE
-                  </label>
+                  </div>
                   <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, color: "var(--text-secondary)" }}>
                     Supabase URL and credentials are environment-managed infrastructure settings. Update them in the local backend .env (or the host secret store once hosting is added), then restart or redeploy the affected service.
                   </p>
                 </div>
 
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>
+                  <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>
                     ACRCLOUD & MUSIC RECOGNITION
-                  </label>
+                  </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div style={{ gridColumn: "1 / -1" }}>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-acrcloud-host" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         ACRCLOUD HOST
                       </label>
                       <input
+                        id="settings-key-acrcloud-host"
                         type="text"
                         value={keysData.acrcloud.ACRCLOUD_HOST || ""}
                         onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_HOST", e.target.value)}
@@ -1434,11 +1448,12 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-acrcloud-access-key" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         ACCESS KEY
                       </label>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-acrcloud-access-key"
                           type={revealed.ACRCLOUD_ACCESS_KEY ? "text" : "password"}
                           value={keysData.acrcloud.ACRCLOUD_ACCESS_KEY || ""}
                           onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_ACCESS_KEY", e.target.value)}
@@ -1473,11 +1488,12 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-acrcloud-access-secret" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         ACCESS SECRET
                       </label>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-acrcloud-access-secret"
                           type={revealed.ACRCLOUD_ACCESS_SECRET ? "text" : "password"}
                           value={keysData.acrcloud.ACRCLOUD_ACCESS_SECRET || ""}
                           onChange={(e) => updateKeyField("acrcloud", "ACRCLOUD_ACCESS_SECRET", e.target.value)}
@@ -1517,9 +1533,9 @@ export default function SettingsPage() {
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
                         FACE++ COGNITIVE API (PRESENTER & CREATOR RECOGNITION)
-                      </label>
+                      </div>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", display: "block" }}>
                         1:N face identification, influencer tracking, and presenter database indexing.
                       </span>
@@ -1527,10 +1543,11 @@ export default function SettingsPage() {
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
                     <div style={{ gridColumn: "1 / -1" }}>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-facepp-url" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         FACE++ API ENDPOINT URL
                       </label>
                       <input
+                        id="settings-key-facepp-url"
                         type="text"
                         value={keysData.facepp?.FACEPP_API_URL || ""}
                         onChange={(e) => updateKeyField("facepp", "FACEPP_API_URL", e.target.value)}
@@ -1547,11 +1564,12 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-facepp-key" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         API KEY
                       </label>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-facepp-key"
                           type={revealed.FACEPP_API_KEY ? "text" : "password"}
                           value={keysData.facepp?.FACEPP_API_KEY || ""}
                           onChange={(e) => updateKeyField("facepp", "FACEPP_API_KEY", e.target.value)}
@@ -1586,11 +1604,12 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                      <label htmlFor="settings-key-facepp-secret" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
                         API SECRET
                       </label>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-facepp-secret"
                           type={revealed.FACEPP_API_SECRET ? "text" : "password"}
                           value={keysData.facepp?.FACEPP_API_SECRET || ""}
                           onChange={(e) => updateKeyField("facepp", "FACEPP_API_SECRET", e.target.value)}
@@ -1630,7 +1649,7 @@ export default function SettingsPage() {
                 <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
+                      <label htmlFor="settings-key-rapidapi" style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
                         RAPIDAPI / SONGFINDER
                       </label>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px", display: "block" }}>
@@ -1638,6 +1657,7 @@ export default function SettingsPage() {
                       </span>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-rapidapi"
                           type={revealed.RAPIDAPI_KEY ? "text" : "password"}
                           value={keysData.rapidapi?.RAPIDAPI_KEY || ""}
                           onChange={(e) => updateKeyField("rapidapi", "RAPIDAPI_KEY", e.target.value)}
@@ -1672,7 +1692,7 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
+                      <label htmlFor="settings-key-youtube" style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
                         YOUTUBE DATA API (DIRECT)
                       </label>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px", display: "block" }}>
@@ -1680,6 +1700,7 @@ export default function SettingsPage() {
                       </span>
                       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                         <input
+                          id="settings-key-youtube"
                           type={revealed.YOUTUBE_API_KEY ? "text" : "password"}
                           value={keysData.youtube?.YOUTUBE_API_KEY || ""}
                           onChange={(e) => updateKeyField("youtube", "YOUTUBE_API_KEY", e.target.value)}
@@ -1720,9 +1741,9 @@ export default function SettingsPage() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                     <div>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <label style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                        <div role="heading" aria-level="3" style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
                           APIFY 14-ACCOUNT MULTI-TOKEN POOL (ORGANIC & ADS)
-                        </label>
+                        </div>
                         <span style={{ fontSize: "11px", color: "#10b981", fontWeight: "600" }}>
                           {Object.values(keysData.apify || {}).filter(Boolean).length}/14 Configured
                         </span>
@@ -1752,6 +1773,7 @@ export default function SettingsPage() {
                               <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 1 (Primary)</span>
                               <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
                                 <input
+                                  aria-label={`${item.label} slot 1 APIFY token`}
                                   type={revealed[item.k1] ? "text" : "password"}
                                   value={keysData.apify?.[item.k1] || ""}
                                   onChange={(e) => updateKeyField("apify", item.k1, e.target.value)}
@@ -1775,6 +1797,7 @@ export default function SettingsPage() {
                               <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 2 (Fallback)</span>
                               <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
                                 <input
+                                  aria-label={`${item.label} slot 2 APIFY token`}
                                   type={revealed[item.k2] ? "text" : "password"}
                                   value={keysData.apify?.[item.k2] || ""}
                                   onChange={(e) => updateKeyField("apify", item.k2, e.target.value)}
@@ -1818,6 +1841,7 @@ export default function SettingsPage() {
                               <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 1 (Primary)</span>
                               <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
                                 <input
+                                  aria-label={`${item.label} slot 1 APIFY token`}
                                   type={revealed[item.k1] ? "text" : "password"}
                                   value={keysData.apify?.[item.k1] || ""}
                                   onChange={(e) => updateKeyField("apify", item.k1, e.target.value)}
@@ -1841,6 +1865,7 @@ export default function SettingsPage() {
                               <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 2 (Fallback)</span>
                               <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
                                 <input
+                                  aria-label={`${item.label} slot 2 APIFY token`}
                                   type={revealed[item.k2] ? "text" : "password"}
                                   value={keysData.apify?.[item.k2] || ""}
                                   onChange={(e) => updateKeyField("apify", item.k2, e.target.value)}
@@ -1866,10 +1891,11 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div style={{ padding: "14px", borderRadius: "8px", background: "rgba(244,63,94,0.08)", border: "1px solid rgba(244,63,94,0.25)" }}>
-                    <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#fff", marginBottom: "6px" }}>
+                    <label htmlFor="settings-admin-key" style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#fff", marginBottom: "6px" }}>
                       ADMIN KEY REQUIRED TO SAVE PROVIDER CHANGES
                     </label>
                     <input
+                      id="settings-admin-key"
                       type="password"
                       autoComplete="off"
                       value={adminPassword}
@@ -1945,6 +1971,7 @@ export default function SettingsPage() {
                             if (passwordError) setPasswordError(null);
                           }}
                           disabled={isUnlocking || (lockedUntil && lockoutRemaining > 0)}
+                          aria-label="Admin authorization key"
                           placeholder="Enter admin password..."
                           style={{
                             width: "100%",
@@ -2030,7 +2057,7 @@ export default function SettingsPage() {
             >
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>OUR BRANDS</label>
+                  <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>OUR BRANDS</div>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                     Max {MAX_OWN_BRANDS} brands. These rows are flagged is_own and are scanned like any competitor;
                     links are auto-normalized on save.
@@ -2095,9 +2122,9 @@ export default function SettingsPage() {
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
 
-                      <label style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
                         TRACKED COMPETITORS &amp; SOCIAL CHANNELS
-                      </label>
+                      </div>
                       <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                         Manage competitor accounts for trend scanning. Handles and links are auto-normalized.
                       </span>
