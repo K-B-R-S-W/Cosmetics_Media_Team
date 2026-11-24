@@ -95,6 +95,12 @@ def test_run_daemon_exits_zero_and_stops_the_heartbeat_after_the_grace(monkeypat
     monkeypatch.setattr("worker.runner.time.monotonic", clock.monotonic)
     monkeypatch.setattr("worker.runner.time.sleep", clock.sleep)
     monkeypatch.setattr("config.api_keys.GEMINI_KEY.reload_key", lambda: None)
+    # RUN 16: run_daemon() calls log_media_tools() at startup, which really runs
+    # `ffmpeg -version` / `ffprobe -version`. On POSIX, subprocess.run(timeout=...)
+    # enters Popen.wait(timeout)'s polling loop when the child closes its pipes before
+    # it exits, and that loop calls time.sleep — the very function patched above. The
+    # real wall time then lands in the fake clock and breaks the exact assertion below.
+    monkeypatch.setattr("worker.runner.log_media_tools", lambda: [])
 
     with patch("db.client.get_db", return_value=MagicMock()):
         code = service.run_daemon()
@@ -114,6 +120,9 @@ def test_run_daemon_once_processes_one_pass_and_exits_zero(monkeypatch):
     monkeypatch.setattr("worker.runner.time.monotonic", clock.monotonic)
     monkeypatch.setattr("worker.runner.time.sleep", clock.sleep)
     monkeypatch.setattr("config.api_keys.GEMINI_KEY.reload_key", lambda: None)
+    # RUN 16: same reason as the test above — no real media-tool subprocess may run
+    # while the clock is faked.
+    monkeypatch.setattr("worker.runner.log_media_tools", lambda: [])
 
     with patch("db.client.get_db", return_value=MagicMock()):
         code = service.run_daemon(once=True)
