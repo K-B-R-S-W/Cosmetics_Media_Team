@@ -89,8 +89,13 @@ test("a signed-in request passes through", () => {
 test("R9 the invite/confirm and forgot-password pages are the only new public routes", () => {
   assert.deepEqual(
     [...PUBLIC_PATHS].sort(),
-    ["/api/cron/competitor-scan", "/api/health", "/auth/confirm", "/forgot-password", "/login"],
+    // RUN 15 / F2-07: /api/csp-report is public by necessity - browsers POST CSP
+    // violation reports without cookies. It stores nothing and answers 204.
+    ["/api/cron/competitor-scan", "/api/csp-report", "/api/health", "/auth/confirm", "/forgot-password", "/login"],
   );
+
+  assert.equal(isPublicPath("/api/csp-report"), true);
+  assert.equal(isPublicPath("/api/csp-report/extra"), false, "exact match only");
 
   for (const pathname of ["/auth/confirm", "/forgot-password"]) {
     assert.equal(isPublicPath(pathname), true, pathname);

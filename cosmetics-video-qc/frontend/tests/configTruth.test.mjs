@@ -65,11 +65,16 @@ test("the vercel cron expression and the code constant agree", async () => {
 
 test("the backend scheduler default and the example agree", () => {
   const scheduler = read("../backend/competitors/scheduler.py");
-  const codeDefault = scheduler.match(/COMPETITOR_SCHEDULE_HOUR\s*=\s*int\(os\.getenv\("COMPETITOR_SCHEDULE_HOUR",\s*"(\d+)"\)\)/);
+  // RUN 15 / F2-11: the read goes through env_int(), so a blank value falls back to
+  // the documented default instead of raising at import. Both forms are accepted here
+  // so the parity assertion survives the helper change.
+  const codeDefault = scheduler.match(
+    /COMPETITOR_SCHEDULE_HOUR\s*=\s*(?:env_int\("COMPETITOR_SCHEDULE_HOUR",\s*(\d+)|int\(os\.getenv\("COMPETITOR_SCHEDULE_HOUR",\s*"(\d+)"\)\))/,
+  );
   assert.ok(codeDefault, "scheduler.py must declare a default hour");
   const documented = BACKEND_ENV.match(/^COMPETITOR_SCHEDULE_HOUR=(\d+)$/m);
   assert.ok(documented, "the example must document the hour");
-  assert.equal(documented[1], codeDefault[1], "example and code must agree");
+  assert.equal(documented[1], codeDefault[1] || codeDefault[2], "example and code must agree");
 });
 
 // ---------------------------------------------------------------------------

@@ -78,12 +78,6 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
         why_safe="the UPDATE does carry WHERE last_seen_at IS NULL; the scanner's window is too short to see it. It backfills one nullable column and is idempotent",
     ),
     ReviewedMigration(
-        name="migration_014_presenter_idempotency.sql",
-        checksum="32a736351c4182e2261504df5f6f9f9e80a4a8bae6c45dedd7e6f78ce42211e6",
-        reason="CREATE TABLE without IF NOT EXISTS",
-        why_safe="creates presenter_operations plus two idempotent functions; the table is new, so there is nothing to overwrite",
-    ),
-    ReviewedMigration(
         name="migration_015_atomic_deploy_claim_gate.sql",
         checksum="f5bb531cca1398186096cfbc954364883ed4b7d43a2bb3f3f1d0d9080c5fdb14",
         reason="UPDATE without WHERE",
@@ -118,6 +112,12 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
         checksum="06552de4636c10b6c72caba87a4c3341c17f0ed659912a9fa7f84182c46f0829",
         reason="ADD CONSTRAINT",
         why_safe="creates post_metric_snapshots and post_watchlist; the constraints are on the new tables only",
+    ),
+    ReviewedMigration(
+        name="migration_031_prediction_status_unavailable.sql",
+        checksum="d14500a47fa19b54c5f1b99bce4f628dc4735a0f7216a36df847cf2fa9410295",
+        reason="DROP, ADD CONSTRAINT",
+        why_safe="widens the reports.prediction_status CHECK to the three values the worker writes; it drops the constraint by name then re-adds the same name, so a rerun recreates an identical constraint. No row is rewritten and no other column changes",
     ),
 )
 

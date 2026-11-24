@@ -65,8 +65,19 @@ for (const target of PAGES) {
   test(`${target.name}: polling does not change the announcement`, async ({ page }) => {
     await mount(page, target.path);
     const region = page.getByTestId("page-status");
-    const before = await region.innerText();
     // Non-empty, so a missing region cannot pass this test vacuously.
+    await expect(region).not.toBeEmpty();
+
+    // Wait for the page to finish its FIRST load before snapshotting: under suite load
+    // the initial fetch can still be in flight when the heading appears, and
+    // "Loading dashboard" -> "Dashboard ready" is a legitimate transition, not a poll.
+    let before = await region.innerText();
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await page.waitForTimeout(300);
+      const current = await region.innerText();
+      if (current === before && current.trim().length > 0) break;
+      before = current;
+    }
     expect(before.trim().length).toBeGreaterThan(0);
 
     // Past at least two of this page's poll intervals.
