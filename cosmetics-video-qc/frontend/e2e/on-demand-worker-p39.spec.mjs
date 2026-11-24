@@ -173,6 +173,19 @@ test("an upload still succeeds when the wake hook fails", async ({ page }) => {
     jobId: "job-upload",
     videoId: "video-1",
   })));
+  // The presigned PUT is mocked the same way sharedBackend.mjs does it. Without this
+  // the page uploads to whatever /api/analyze/upload-url really signs: with storage
+  // configured that is the live bucket, and with it unconfigured the upload fails and
+  // the analyzer never queues. This test covers the wake hook, not storage.
+  await page.route(/\/api\/analyze\/upload-url$/, (route) => route.fulfill(json({
+    uploadUrl: "/e2e-upload/video-1",
+    jobId: "job-upload",
+    videoId: "video-1",
+    filename: "clip.mp4",
+    path: "uploads/video-1/clip.mp4",
+    contentType: "video/mp4",
+  })));
+  await page.route("**/e2e-upload/**", (route) => route.fulfill({ status: 200, body: "" }));
 
   await page.goto("/analyzer");
   const chooser = page.waitForEvent("filechooser");
