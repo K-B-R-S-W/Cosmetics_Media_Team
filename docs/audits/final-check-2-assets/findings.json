@@ -1,0 +1,240 @@
+{
+  "run": "RUN 14 — Final Audit #2 (read-only)",
+  "date": "2026-11-24",
+  "branch": "audit/final-check-2-2026-11",
+  "base": "origin/main @ c963701437b3297fa355da8a2d45924bc1a0ac7b",
+  "worktree": "clean checkout of c963701 (git status --porcelain empty before and after the run)",
+  "verdict": "READY WITH P1s",
+  "counts": { "p0": 0, "p1": 4, "p2": 9, "suspected": 4 },
+  "findings": [
+    {
+      "id": "F2-01",
+      "severity": "P1",
+      "confidence": "H",
+      "area": "worker / data",
+      "title": "reports.prediction_status CHECK rejects the UNAVAILABLE value the worker now writes; the insert fails and the finished report is never saved",
+      "files": [
+        "cosmetics-video-qc/backend/db/supabase_schema.sql:126-127",
+        "cosmetics-video-qc/backend/worker/orchestrator.py:1153",
+        "cosmetics-video-qc/backend/worker/runner.py:475-477,491,504,438-447"
+      ],
+      "evidence": "supabase_schema.sql:126-127 defines `prediction_status TEXT NOT NULL DEFAULT 'UNLOCKED' CHECK (prediction_status IN ('UNLOCKED', 'LOCKED_MUST_FIX'))`. orchestrator.py:1153 sets 'UNAVAILABLE' when the prediction stage raised; runner.py:475-477 forwards it unchanged ('an explicit status from the orchestrator always wins') and inserts it at :491/:504. A CHECK violation makes write() raise RuntimeError after its 3 attempts (:438-447), so _save_results_to_supabase aborts and the job is marked failed with the analysis lost.",
+      "repro": "docs/audits/final-check-2-assets/check_prediction_status_constraint.py -> exit 1 with the bug; --control (allows UNAVAILABLE) -> exit 0. No migration in backend/db adds the value: `git grep prediction_status -- cosmetics-video-qc/backend/db` returns only supabase_schema.sql:126-127.",
+      "disprove": "Searched every migration for an ALTER of prediction_status (none), checked whether runner.py sanitises the value (it does not - an explicit value wins), and checked whether the report writer has a fallback on insert failure (write() raises, and the caller at :496-504 does not catch it).",
+      "effort": "S",
+      "introduced_by": "RUN 11 F-08 (07da4ee) - the orchestrator change shipped without the matching schema change"
+    },
+    {
+      "id": "F2-02",
+      "severity": "P1",
+      "confidence": "H",
+      "area": "cost",
+      "title": "The daily Gemini budget is per-process memory, so every on-demand wake starts with the full budget again",
+      "files": [
+        "cosmetics-video-qc/backend/worker/cost_router.py:129-132,237-266",
+        "cosmetics-video-qc/backend/worker/runner.py:235,1165-1176"
+      ],
+      "evidence": "CostRouter keeps `self.records: list[UsageRecord] = []` per instance (:132) and spend_today() sums only that list (:237-243). usage_events is written best-effort (:268-287) but never read back by budget_status()/can_start_job(). runner.py constructs one CostRouter per process (:235) and gates new claims on budget_status() (:1165-1176). The worker exits when idle (WORKER_IDLE_EXIT_SEC=60 in fly.toml) and is woken per job, so the normal lifecycle resets the day's spend.",
+      "repro": "docs/audits/final-check-2-assets/check_daily_budget_resets.py -> process 1 spends $21 of a $20 cap and blocks; a fresh CostRouter reports spent=$0.00 blocked=False -> exit 1. --control (records carried across) -> both blocked, exit 0.",
+      "disprove": "Looked for a DB-backed spend reader in cost_router.py (none - _persist is write-only), for a module-level singleton or cached instance in runner.py (one instance per process), and for a separate daily ledger table (usage_events exists but no read path). Also checked the frontend gate: it reads usage_events but only for display and does not block the worker.",
+      "effort": "M"
+    },
+    {
+      "id": "F2-03",
+      "severity": "P1",
+      "confidence": "H",
+      "area": "frontend / data loss",
+      "title": "Settings Save after a failed load posts the hard-coded defaults over the stored rules",
+      "files": [
+        "cosmetics-video-qc/frontend/src/app/settings/page.jsx:285-307,640-652,713-733",
+        "cosmetics-video-qc/frontend/src/app/api/settings/route.js:282-300,356-366"
+      ],
+      "evidence": "On any non-OK /api/settings response the page keeps DEFAULT_SETTINGS (:302) and shows a banner (:303-306). handleSave POSTs the whole settingsData object (:648-652), and POST /api/settings spreads each section over the stored rules (`{ ...(diskRules.brand || {}), ...sections.brand }`, :284-292) and upserts the result (:358-363). Every field therefore takes the hard-coded default.",
+      "repro": "frontend/e2e/audit/evidence.audit.spec.mjs 'a 500 on load still posts the hard-coded defaults' (passes; asserts the captured POST body carries the default claim text) with the control 'a successful load posts the stored custom value' (passes; asserts the custom value is posted instead).",
+      "disprove": "Checked whether Save is disabled while settingsLoadError is set (it is not), whether POST merges only changed fields (it merges whole sections over disk), and whether the banner blocks the button (it does not).",
+      "effort": "S"
+    },
+    {
+      "id": "F2-04",
+      "severity": "P1",
+      "confidence": "H",
+      "area": "frontend / auth",
+      "title": "\"Load older\" in History has no 401 handling, so an expired session paints the API's auth error instead of signing out",
+      "files": [
+        "cosmetics-video-qc/frontend/src/app/analyzer/page.jsx:369-389,1463-1465"
+      ],
+      "evidence": "loadHistory() calls handleUnauthorized (:324) and loadActiveJobs() does too (:347), but loadMoreHistory() (:369-389) fetches the next page, throws on !res.ok, and stores the body's error text in historyError; the text is rendered at :1463-1465. F-06's rule ('a 401 means the session is gone') is therefore not applied on this path.",
+      "repro": "frontend/e2e/audit/evidence.audit.spec.mjs 'a 401 on Load older paints the raw auth text instead' (passes; asserts the page stays on /analyzer and shows 'Authentication required') with the control 'a 401 on the first history page redirects to /login' (passes).",
+      "disprove": "Read every history/active fetch in analyzer/page.jsx; loadMoreHistory is the only one without handleUnauthorized. Checked whether the parent effect re-runs and redirects (it does not - it only runs on mount).",
+      "effort": "S",
+      "regression_of": "F-06"
+    },
+    {
+      "id": "F2-05",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "worker / data honesty",
+      "title": "Audio extraction, transcription and loudness failures are logged but never recorded as a warning",
+      "files": [
+        "cosmetics-video-qc/backend/worker/orchestrator.py:1270-1275,1293-1313"
+      ],
+      "evidence": "The three failures are each wrapped in `except Exception: logger.warning(...)` and the stage returns status 'ok'. No warning row is appended, so artifacts['warnings'] and the audit trail cannot show that no transcript or loudness measurement exists. Only TranscriptionUnavailable (a provider-capability case) writes a row (:1297-1305).",
+      "repro": "docs/audits/final-check-2-assets/check_silent_transcription.py -> stage status 'ok', transcript length 0, warning rows [] -> exit 1.",
+      "disprove": "Checked whether loudness/transcript failures surface elsewhere: the qc_checks stage records its own unavailable checks for audio metrics (so the report still reads 'Incomplete review' when loudness is missing), but the transcript has no consumer in qc_checks and no warning row is written. No test covers this path (`git grep transcription_skipped_provider_unsupported -- tests` is empty).",
+      "effort": "S",
+      "note": "Downgraded from P1: the deterministic checks still refuse to claim a pass, so this costs diagnosis, not a wrong verdict."
+    },
+    {
+      "id": "F2-06",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "frontend / data honesty",
+      "title": "A deliberate deployment pause renders as a red SYSTEM DEGRADED alert",
+      "files": [
+        "cosmetics-video-qc/frontend/src/lib/healthContract.js:132",
+        "cosmetics-video-qc/frontend/src/app/components/SystemStatusBadge.jsx:8,15-20"
+      ],
+      "evidence": "healthContract returns `response(200, \"degraded\", \"deployment_paused\", ...)` for the deploy gate. displayStateOf() maps any 'degraded' status to the 'degraded' theme, whose label is SYSTEM DEGRADED with a red border and an AlertTriangle. Nothing on the badge distinguishes a routine drain from a failing worker.",
+      "repro": "frontend/e2e/audit/deploypause.audit.spec.mjs: control 'a real degraded state reads SYSTEM DEGRADED' passes (asserts the 3-job streak line); 'a deliberate deploy pause is indistinguishable from that incident' passes (asserts SYSTEM DEGRADED and that no 'paused/deploying' text appears).",
+      "disprove": "Read the whole badge component and the health-contract branches; the only reason-specific text is the raw reason in the detail block, which the control proves is not the label.",
+      "effort": "S"
+    },
+    {
+      "id": "F2-07",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "security / CSP",
+      "title": "The report-only CSP has no report-to/report-uri, so it collects nothing",
+      "files": [
+        "cosmetics-video-qc/frontend/next.config.mjs:18-38"
+      ],
+      "evidence": "The policy ships as Content-Security-Policy-Report-Only with no reporting directive, and no route in the app accepts CSP reports (`git grep report-to|report-uri|Reporting-Endpoints -- frontend` is empty). The deferral says the CSP stays report-only 'until the report shows a clean page set' - there is no report to look at.",
+      "repro": "frontend/e2e/audit/headers.audit.spec.mjs 'a public page carries all eight headers, and the CSP has no report endpoint' passes against the real response; the control proves middleware still overrides Referrer-Policy on /auth/confirm.",
+      "disprove": "Searched the built output and src for a reporting endpoint or a /api/csp-report route (none), and checked whether the header name is the enforcing one (it is the Report-Only name).",
+      "effort": "S"
+    },
+    {
+      "id": "F2-08",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "docs",
+      "title": "The P-IMG apply log still says reports/ expires after 14 days, which F-04 removed",
+      "files": [
+        "cosmetics-video-qc/docs/ops/p-img-apply-log.md:21-24",
+        "cosmetics-video-qc/backend/storage/s3.py:49-54",
+        "cosmetics-video-qc/backend/competitors/preview_cache.py:493-496"
+      ],
+      "evidence": "The log records 'five prefix-scoped 14-day rules (uploads/, reports/, videos/, frames/, healthcheck/)'. s3.py now keeps four prefixes and excludes reports/ explicitly; preview_cache.py:495 still lists reports/ in its prose too. The dry-run is the ground truth: `python -m storage.s3 --dry-run` printed expire-uploads / expire-videos / expire-frames / expire-healthcheck only.",
+      "repro": "python -m storage.s3 --dry-run (offline, S3_BUCKET=ci-dummy) printed four rules and no reports/ prefix.",
+      "disprove": "Checked whether docs/ops is a historical record that should not change (the file is titled an apply log for 2026-11-14, but the same section is the only place a reader learns the current rule set, and F-04's own note points at this command).",
+      "effort": "S"
+    },
+    {
+      "id": "F2-09",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "worker / robustness",
+      "title": "migration_014 cannot be re-run: CREATE TABLE without IF NOT EXISTS breaks the documented additive/idempotent rule",
+      "files": [
+        "cosmetics-video-qc/backend/db/migration_014_presenter_idempotency.sql:3-11",
+        "cosmetics-video-qc/docs/db-migrations.md:4"
+      ],
+      "evidence": "`CREATE TABLE public.presenter_operations (` has no IF NOT EXISTS, unlike every other migration. db-migrations.md:4 states the standing rule is 'additive/idempotent only'. Re-applying 014 fails with 'relation already exists'.",
+      "repro": "static reading only (no database in this run)",
+      "disprove": "Checked for a DROP TABLE or a DO-block guard earlier in the file (none) and for an IF NOT EXISTS wrapper (none). Checked whether the ledger (migration_025) makes re-runs impossible in practice - it records applied versions, but the documented rule is that each file is safe to re-run by hand.",
+      "effort": "S"
+    },
+    {
+      "id": "F2-10",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "frontend / a11y",
+      "title": "Two Settings inputs have a visible label with no programmatic association",
+      "files": [
+        "cosmetics-video-qc/frontend/src/app/settings/page.jsx:713-733"
+      ],
+      "evidence": "The brand fields render `<label>` with no htmlFor and the input is not nested inside it, so the accessible name is empty. The audit sweep found exactly 2 unlabelled controls on /settings (none on the other three pages) at all four viewports; unlabelledDetails recorded two `input type=text` with no id and no testid.",
+      "repro": "frontend/e2e/audit/screens.audit.spec.mjs facts for /settings -> unlabelledControls=2 with unlabelledDetails [{tag:input,type:text,id:null},{...}]; every other page reports 0.",
+      "disprove": "Checked for aria-label/aria-labelledby/placeholder/title on those inputs (none) and for a wrapping label (the label is a sibling).",
+      "effort": "S"
+    },
+    {
+      "id": "F2-11",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "config",
+      "title": "Four bare int()/float() numeric env reads survive outside config/env_numbers.py, and one of them is an import-time crash",
+      "files": [
+        "cosmetics-video-qc/backend/config/competitor_check.py:36-39",
+        "cosmetics-video-qc/backend/competitors/scheduler.py:18-19",
+        "cosmetics-video-qc/backend/worker/runner.py:1241"
+      ],
+      "evidence": "`float(os.getenv(\"COMPETITOR_PROFILE_COST_CAP_USD\", \"0.25\"))` and `_CALL_EST_COST_USD` at competitor_check.py:36-39, `int(os.getenv(\"COMPETITOR_SCHEDULE_HOUR\", \"3\"))` / `POSTS_PER_ACCOUNT` at scheduler.py:18-19, and `float(os.getenv(\"WORKER_POLL_INTERVAL_SEC\", \"3\"))` as the argparse default at runner.py:1241 all raise on a blank value. config/competitor_check.py is imported by the worker, so `COMPETITOR_PROFILE_COST_CAP_USD=` in .env crashes it at import. F-16b's fix (env_numbers.py) was applied to 13 reads and does not cover these.",
+      "repro": "static reading only: `git grep -n \"int(os.getenv\\|float(os.getenv\" -- backend` lists exactly these plus already-guarded ones (google_ads.py wraps in try/except, tiktok_ads.py and refresh_posts.py have local blank-safe helpers). tests/test_blank_numeric_env.py covers 8 other variables and none of these.",
+      "disprove": "Checked whether .env.example ships these blank (it ships values: COMPETITOR_PROFILE_COST_CAP_USD=0.25, COMPETITOR_SCHEDULE_HOUR=3, WORKER_POLL_INTERVAL_SEC=3), and whether an enclosing try/except exists (none). So this fires only if an operator blanks the line - which .env.example itself does for 81 other keys.",
+      "effort": "S",
+      "regression_of": "F-16b"
+    },
+    {
+      "id": "F2-12",
+      "severity": "P2",
+      "confidence": "H",
+      "area": "frontend / a11y",
+      "title": "No aria-live region on the four main pages",
+      "files": [
+        "cosmetics-video-qc/frontend/src/app/page.jsx",
+        "cosmetics-video-qc/frontend/src/app/analyzer/page.jsx",
+        "cosmetics-video-qc/frontend/src/app/competitors/page.jsx",
+        "cosmetics-video-qc/frontend/src/app/settings/page.jsx"
+      ],
+      "evidence": "The sweep counted 0 elements matching [aria-live],[role=status],[role=alert] on dashboard, analyzer, competitors and settings at every viewport. F-12 was reported fixed in RUN 11; the regions exist only in the specific error/notice components, which are absent in the default state this probe measures.",
+      "repro": "frontend/e2e/audit/screens.audit.spec.mjs facts: liveRegions=0 on every page/viewport (page-*.json).",
+      "disprove": "Checked the error-state captures too, and the existing specs assert role=alert on the dashboard error panel - so the finding is specifically that a healthy page has no live region, not that error panels lack one. Reporting as P2 rather than a regression of F-12.",
+      "effort": "S"
+    },
+    {
+      "id": "F2-13",
+      "severity": "P2",
+      "confidence": "M",
+      "area": "docs",
+      "title": "f28-exhaustive-deps-plan.md miscounts its own inventory (6 files for 7, and 105 residual warnings for 98)",
+      "files": [
+        "cosmetics-video-qc/docs/f28-exhaustive-deps-plan.md:4,77"
+      ],
+      "evidence": "Header says '17 warnings, 6 files'; the document's own sections name seven files. :77 says '105 unrelated warnings' remain after the 17 exhaustive-deps; the measured total is 115, so 98 remain.",
+      "repro": "npm run lint -> 115 problems (0 errors, 115 warnings); the warning list contains 7 exhaustive-deps entries in 7 distinct files.",
+      "disprove": "Counted the files named in the document's own headings (7) and the exhaustive-deps lines in the real lint output (analyzer x2, competitors x5, PostLinkingPanel x1, AdDetailsDialog x4, SocialKpi x2, GrowthDialog x1, LeaderboardCard x2 = 17 warnings in 7 files).",
+      "effort": "S"
+    }
+  ],
+  "suspected_not_counted": [
+    {
+      "id": "S-01",
+      "confidence": "L",
+      "title": "Dashboard QC PASS RATE counts a degraded report as a pass",
+      "files": ["cosmetics-video-qc/frontend/src/app/api/dashboard/route.js:37-44"],
+      "why_not_counted": "The tile's sub-copy is 'Reports with a PASS verdict' and the metric is passCount/totalReports where passCount is verdict='READY'. A 'READY' verdict with unavailable checks is possible, so the number can overstate. I could not build a controlled repro without a database, and the label is arguably honest about what it counts."
+    },
+    {
+      "id": "S-02",
+      "confidence": "L",
+      "title": "History row shows no marker for an expired PDF",
+      "files": ["cosmetics-video-qc/frontend/src/lib/historyList.js", "cosmetics-video-qc/frontend/src/app/analyzer/page.jsx:1496-1498"],
+      "why_not_counted": "hasPdf is key presence, so an expired object still looks downloadable in the list. The click path does answer 409 with the honest sentence (proved by pdfExpiry.test.mjs), so the user is told when it matters; only the row badge is optimistic."
+    },
+    {
+      "id": "S-03",
+      "confidence": "L",
+      "title": "A report whose only issue is STRATEGIC stores verdict READY and prints Passed",
+      "files": ["cosmetics-video-qc/backend/worker/runner.py:465-470", "cosmetics-video-qc/frontend/src/lib/reportMapping.js:474-488"],
+      "why_not_counted": "Strategic findings are deliberately filtered from the PDF and from visibleIssues, and 'checks suggested' is a separate label; the owner has previously chosen this. I did not prove the stored column and the JSON verdict actually diverge in a real run."
+    },
+    {
+      "id": "S-04",
+      "confidence": "L",
+      "title": "competitor_check_runs.status allows 'refused' with no writer",
+      "files": ["cosmetics-video-qc/backend/db/supabase_schema.sql:1111"],
+      "why_not_counted": "A schema-only dead value with no reader. Same class as F-20, which was fixed by removing the reader; this one is inert, so it is hygiene at most."
+    }
+  ]
+}

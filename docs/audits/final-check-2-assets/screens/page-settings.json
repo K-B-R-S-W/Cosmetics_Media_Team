@@ -1,0 +1,116 @@
+{
+  "page": "settings",
+  "state": "normal",
+  "shots": [
+    "settings-1918x1080.png",
+    "settings-1366x768.png",
+    "settings-1024x768.png",
+    "settings-390x844.png"
+  ],
+  "facts": [
+    {
+      "viewport": "1918x1080",
+      "overflow": false,
+      "scrollWidth": 1918,
+      "innerWidth": 1918,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 2,
+      "unlabelledDetails": [
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        },
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        }
+      ],
+      "liveRegions": 0,
+      "bodyLength": 571
+    },
+    {
+      "viewport": "1366x768",
+      "overflow": false,
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 2,
+      "unlabelledDetails": [
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        },
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        }
+      ],
+      "liveRegions": 0,
+      "bodyLength": 571
+    },
+    {
+      "viewport": "1024x768",
+      "overflow": false,
+      "scrollWidth": 1024,
+      "innerWidth": 1024,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 2,
+      "unlabelledDetails": [
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        },
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        }
+      ],
+      "liveRegions": 0,
+      "bodyLength": 571
+    },
+    {
+      "viewport": "390x844",
+      "overflow": false,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 2,
+      "unlabelledDetails": [
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        },
+        {
+          "tag": "input",
+          "type": "text",
+          "id": null,
+          "testid": null,
+          "hidden": false
+        }
+      ],
+      "liveRegions": 0,
+      "bodyLength": 571
+    }
+  ]
+}
