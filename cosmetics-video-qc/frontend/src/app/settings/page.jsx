@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
 import PasswordCard from "./PasswordCard";
@@ -260,51 +260,79 @@ export default function SettingsPage() {
     return () => clearInterval(interval);
   }, [lockedUntil]);
 
+  // RUN 15 / F2-03: a HARD-FAILED load (non-OK response, unparseable body, or a network
+  // error) must not be saveable. Save posts the whole settings object and the API
+  // spreads each section over the stored rules, so saving after a failed load replaced
+  // the real brand rules with these hard-coded defaults. The PARTIAL-SHAPE case is
+  // different and stays saveable: defaults only fill the fields the server omitted, and
+  // the banner lists exactly which ones.
+  const [settingsLoadFailed, setSettingsLoadFailed] = useState(false);
+  const loadSettings = useCallback(async () => {
+    setSettingsLoadFailed(false);
+    let settingsRes;
+    try {
+      settingsRes = await fetch("/api/settings", { cache: "no-store" });
+    } catch (_) {
+      // No response at all: nothing was read, so nothing may be written back.
+      setSettingsData(DEFAULT_SETTINGS);
+      setSettingsLoadFailed(true);
+      setSettingsLoadError({
+        message: "The settings could not be loaded. Reload them before saving, so a save cannot overwrite what is stored.",
+        problems: [],
+      });
+      return;
+    }
+    if (settingsRes.status === 401) {
+      // RUN 11 / F-06: an expired session signs out instead of showing a data error.
+      window.location.assign(loginRedirectPath("/settings"));
+      return;
+    }
+    if (!settingsRes.ok) {
+      setSettingsData(DEFAULT_SETTINGS);
+      setSettingsLoadFailed(true);
+      setSettingsLoadError({
+        message: "The settings could not be loaded. Reload them before saving, so a save cannot overwrite what is stored.",
+        problems: [],
+      });
+      return;
+    }
+    // RUN 11 / F-01: parse defensively and merge over the defaults.
+    let sData = null;
+    try {
+      sData = await settingsRes.json();
+    } catch (_) {
+      sData = null;
+    }
+    if (sData === null) {
+      setSettingsData(DEFAULT_SETTINGS);
+      setSettingsLoadFailed(true);
+      setSettingsLoadError({
+        message: "The settings could not be read. Reload them before saving, so a save cannot overwrite what is stored.",
+        problems: [],
+      });
+      return;
+    }
+    const { data, shapeProblems } = mergeSettingsWithRouting(sData);
+    setSettingsData(data);
+    setSettingsLoadError(
+      shapeProblems.length
+        ? {
+          message: "Some settings were missing or the wrong shape. The defaults are shown for those fields.",
+          problems: shapeProblems,
+        }
+        : null,
+    );
+  }, []);
+
   useEffect(() => {
     async function loadInitialData() {
+      // The settings themselves first: its failure state decides whether Save works.
+      await loadSettings();
       try {
-        const [settingsRes, compRes, ownRes] = await Promise.all([
-          fetch("/api/settings"),
+        const [compRes, ownRes] = await Promise.all([
           fetch("/api/settings/competitors"),
           fetch("/api/settings/competitors?scope=own", { cache: "no-store" }),
         ]);
-        if (settingsRes.status === 401) {
-          // RUN 11 / F-06: an expired session signs out instead of showing a data error.
-          window.location.assign(loginRedirectPath("/settings"));
-          return;
-        }
-        if (settingsRes.ok) {
-          // RUN 11 / F-01: parse defensively and merge over the defaults. A malformed
-          // body or a partial shape must never take the page down.
-          let sData = null;
-          try {
-            sData = await settingsRes.json();
-          } catch (_) {
-            sData = null;
-          }
-          const { data, shapeProblems } = mergeSettingsWithRouting(sData ?? undefined);
-          setSettingsData(data);
-          setSettingsLoadError(
-            sData === null
-              ? {
-                message: "The settings could not be read. The saved defaults are shown and saving still works.",
-                problems: [],
-              }
-              : shapeProblems.length
-                ? {
-                  message: "Some settings were missing or the wrong shape. The defaults are shown for those fields.",
-                  problems: shapeProblems,
-                }
-                : null,
-          );
-        } else {
-          // Keep the defaults and say so, instead of showing an empty form silently.
-          setSettingsData(DEFAULT_SETTINGS);
-          setSettingsLoadError({
-            message: "The settings could not be loaded. The saved defaults are shown and saving still works.",
-            problems: [],
-          });
-        }
         if (compRes.ok) {
           const cData = await compRes.json();
           if (Array.isArray(cData)) {
@@ -327,7 +355,7 @@ export default function SettingsPage() {
       } catch (err) {}
     }
     loadInitialData();
-  }, []);
+  }, [loadSettings]);
 
   const handleUnlock = async (e) => {
     if (e) e.preventDefault();
@@ -638,6 +666,11 @@ export default function SettingsPage() {
   };
 
   const handleSave = async () => {
+    // F2-03: nothing was read, so nothing may be written back over the stored rules.
+    if (settingsLoadFailed) {
+      setSaveError("Reload the settings before saving.");
+      return;
+    }
     if (isKeysUnlocked && dirtyKeys.size > 0 && !adminPassword.trim()) {
       setSaveError("Re-enter the admin key to save provider key changes");
       return;
@@ -734,6 +767,27 @@ export default function SettingsPage() {
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
+          )}
+          {/* F2-03: a hard-failed load has nothing safe to write back. Offer a way to
+              re-read instead of leaving Save available over hard-coded defaults. */}
+          {settingsLoadFailed && (
+            <button
+              type="button"
+              onClick={() => loadSettings()}
+              style={{
+                marginTop: "10px",
+                padding: "6px 14px",
+                borderRadius: "7px",
+                background: "rgba(255,255,255,0.06)",
+                border: "1px solid rgba(245, 158, 11, 0.5)",
+                color: "var(--recommended)",
+                fontSize: "12px",
+                fontWeight: "700",
+                cursor: "pointer",
+              }}
+            >
+              Retry
+            </button>
           )}
         </div>
       )}
@@ -2412,9 +2466,10 @@ export default function SettingsPage() {
 
             <button
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || settingsLoadFailed}
+              title={settingsLoadFailed ? "Reload the settings before saving" : undefined}
               style={{
-                background: isSaving ? "var(--text-muted)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                background: isSaving || settingsLoadFailed ? "var(--text-muted)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
                 color: "#fff",
                 padding: "10px 24px",
                 borderRadius: "8px",
@@ -2424,7 +2479,7 @@ export default function SettingsPage() {
                 display: "flex",
                 alignItems: "center",
                 gap: "8px",
-                cursor: isSaving ? "not-allowed" : "pointer",
+                cursor: isSaving || settingsLoadFailed ? "not-allowed" : "pointer",
                 transition: "all 0.2s ease",
               }}
             >
