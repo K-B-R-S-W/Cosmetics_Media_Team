@@ -5,9 +5,10 @@
 | Branch | `audit/product-intel-phase0` |
 | Base | `origin/main` @ `c8b4ad97c53748e5ed2ce9176281b123d1b72ec7` |
 | Run 16b started at | `65fec7483be23711c64fe231e4465310c77f8667` |
-| Status | **Steps A, B and A2 complete. Step C (paid pilot) NOT STARTED — awaiting CHECKPOINT 2.** |
-| Apify spend | **US$0.292** — all of it the user's manual run, on a **different Apify account**. Zero scripted spend. |
-| Spend cap in force | **US$5.00** (see §6.1 — the FREE plan's usage credits bind below the $10 hard ceiling) |
+| Status | **Run 1 executed and stopped as instructed. Steps A, A2 and B complete. Runs 1b–11 NOT started — awaiting your decision on the revised plan (§11 Q1).** |
+| Apify spend | **US$0.292450** total: $0.292 manual (different account) + **$0.00045** for Run 1 |
+| Spend cap in force | **US$5.00** (the FREE plan's usage credits bind below the $10 hard ceiling — §6.1) |
+| Remaining | **US$4.71** |
 | Report path | `docs/audits/product-intel-phase0/REPORT.md` |
 
 Only files under `docs/audits/product-intel-phase0/**` were created or changed. No migration,
@@ -409,6 +410,52 @@ stores. Adding the three WooCommerce stores (313 + 365 + 1196) and the three cus
 (386 + 34 + 2787) and our own (1239) gives **16,494 products across 17 domains**, which is the
 denominator §9 uses. Our own store's 1,239 comes from its sitemap, because its JSON is 403.
 
+### 4.8 Brand map from the INDEX PAGE, and why the counts disagreed
+
+Condition #4 requires the brand map to come from the store's brand index page, never the
+unfiltered `/collections.json` list. That turned out to be the single most consequential
+instruction in this run, because **the two sources disagree about both membership and counts.**
+
+**Source: `https://cosmetics.lk/pages/all-brands`** — one polite request (status 200,
+823 KB). Brands are read from the page's own `ai-brand-nav` block, which opens with
+alphabetical headings (A, B, C …) and lists one link per brand. Classification is therefore
+**structural**, not word-based.
+
+| | `/collections.json` (292 collections) | brand index page (171 links) |
+|---|---|---|
+| candidate "brand" links | 292 | 171 |
+| kept as brands | 89 (by the `-in-sri-lanka` suffix) | **49** |
+| actually categories | **30 of those 89** | 122 correctly excluded |
+
+The suffix rule is a trap: `all-products-in-sri-lanka`, `face-toners-in-sri-lanka`,
+`salicylic-acid-in-sri-lanka`, `cocoa-butter-products-in-sri-lanka` and 26 others all carry it
+while being categories. Conversely, a word-based filter suppresses real brands, because
+handles like `sunthera3`, `life-brand` and `the-ordinary` contain category-ish words. Only the
+index page separates the two, which is exactly why condition #4 exists.
+
+**The counts, reconciled** (`data/brand_count_reconciliation.json`):
+
+| brand | brief's expected | **index page label** | `/collections.json` | verdict |
+|---|---|---|---|---|
+| Cetaphil | 74 | **74** | 143 | **brief = index ✓** |
+| CeraVe | 119 | **119** | 148 | **brief = index ✓** |
+| Cantu | 19 | **19** | 48 | **brief = index ✓** |
+| COSRX | 10 | **10** | 22 | **brief = index ✓** |
+
+**All four of your expected counts are exactly the index page's numbers.** My earlier report
+called them "MISMATCH" against `collections.json` — that was wrong, and it is corrected here:
+`collections.json` is the misleading source. The median ratio is **1.71×** and the maximum is
+**27×**, so a collection count can overstate a brand by more than an order of magnitude.
+
+Why: a Shopify collection's `products_count` counts every product matching the collection's
+rules — including unpublished, out-of-stock and Sinhala-locale-mirror entries — while the index
+label counts what a shopper can actually browse. **A brand-scoped scan will return something
+close to the index number, so the index number is the right expectation for the count check.**
+
+**Consequence for Phase 1:** the brand map is built only from index-page links. No collection
+crawl is queued for anything that is not on the index. All 49 indexed brands resolved to a
+collection and a count, so nothing is unresolvable.
+
 ---
 
 ## 5. Verified actor table (Apify metadata as of 2026-11-24)
@@ -473,24 +520,84 @@ product needs must be copied out of Apify, not referenced.
 
 ---
 
-## 6. Pilot results — Step C NOT RUN (blocked at CHECKPOINT 2)
+## 6. Pilot results — Run 1 executed, stopped as instructed
 
-**No scripted paid actor was called. Scripted spend: $0.00.** The only Phase 0 spend is the
-user's **manual** $0.292 run, which is on a different Apify account (§6.3).
+**Run 1 ran. Both caps were honoured, but the run did not crawl — it delivered 1 item, so
+the duplicate question could not be answered. Step C is paused for your decision.**
 
-The brief requires me to stop at CHECKPOINT 2 and wait. So the Step D metric tables (coverage
-against ground truth, duplicates, brand fill and accuracy, 20-product live price/stock checks,
-the field-completeness matrix per actor, error handling, cost per 1,000 products) **do not exist
-yet** and are not fabricated here.
+### 6.0 Run 1 — cosmetics.lk, 25 items, $0.50 cap
 
-What *is* real, and is what this section now contains:
+Command (dry-run first, then `--confirm-spend`):
 
-* the account's true limits and the resulting cap (§6.1);
-* the ledger with the manual entry and its full billing breakdown (§6.2, §6.3);
-* the **effective cost per useful product** measured on the manual run (§6.3);
-* the offline grouping experiment on the manual dataset (§6.4);
-* the priced 12-run Step C plan and what fits (§6.5);
-* the ledger self-test output (§6.6).
+```
+python scripts/pilot_run.py --actor topapi/ecommerce-product-scraper \
+  --store cosmetics.lk --mode compare --bucket step_c \
+  --max-items 25 --max-charge-usd 0.50 --label "RUN 1 compare vs manual apify run"
+```
+
+| property | result |
+|---|---|
+| run id | `3XgqserZVlcfPdw1F` |
+| dataset id | `kLtSdHT54seCVvR58` |
+| status | `SUCCEEDED` — `"1 product(s) delivered in 1.2 s."` |
+| runtime | 8.0 s wall clock (2.9 s actor time) |
+| **items delivered** | **1** (of a 25 cap) |
+| **actual cost** | **$0.00045** (`usageTotalUsd`) |
+| charged events | `{"product": 1, "residential-proxy-per-product": 0, "unblocker-proxy-per-product": 0}` |
+| memory applied | 512 MB (requested 1024; the actor's own default won — recorded, not a cap failure) |
+| aborted by cap | **no** |
+
+**The three questions you asked, answered from the run object:**
+
+| question | answer | evidence |
+|---|---|---|
+| Was `maxItems` honoured? | **Yes** | `options.maxItems = 25`, `maxProductResults` input 25, and 1 ≤ 25 |
+| Was the max-charge cap honoured? | **Yes** | `options.maxTotalChargeUsd = 0.5`, `isMaxTotalChargeUsdSetByUser = true`; usage $0.00045 ≤ $0.50 |
+| Did it stay on the start domain? | **Yes** | the single row is `cosmetics.lk`, `marketplace: cosmetics.lk`; 0 off-domain rows |
+| Were `?variant=` duplicates charged? | **CANNOT BE DETERMINED** | 0 rows had a `?variant=` URL, because only 1 row was returned at all |
+
+**Why only one item.** The run's own `statusMessage` says `1 product(s) delivered in 1.2 s`,
+and the row carries `detailStatus: "detail-page"` — the actor treated the store **home page**
+as a single product page and read the one product linked from it
+(`/products/beauty-consultation`). A Shopify home page is not a product listing, and
+`urlIncludePatterns: ["cosmetics.lk/*"]` excludes nothing, so the pattern is not the cause.
+The fix is a listing URL, which is exactly what Run 2 (a collection) tests.
+
+**A cost-precision bug the run exposed, and fixed.** The ledger recorded Run 1 as
+**$0.00** because `money()` quantises to the cent and `$0.00045` rounds to zero. That
+understates spend and lets the cap check drift. `ledger.py` now separates the two:
+
+* `money()` — budgets and caps, cent-precise (unchanged);
+* `precise()` / `precise_str()` — **actual charges at 6 dp**;
+* `spent_usd()` uses `precise()`;
+* the self-test gained checks 10 and 11 that pin a $0.00045 charge surviving exactly and
+  `money()` still rounding budgets to the cent (now **11/11**).
+
+Run 1 was then re-reconciled at its true cost (`scripts/reconcile_run1.py`). Evidence:
+`data/run1_analysis.json`.
+
+**Ledger after Run 1** (`python scripts/ledger.py --status`):
+
+```
+hard cap        : $15.00
+account ceiling : $5
+effective cap   : $5
+spent           : $0.292450
+reserved        : $0.00
+remaining       : $4.71
+
+run_key                actor                              bucket   worst  actual   status
+manual-cosmetics.lk-20 apify/e-commerce-scraping-tool     None     5.00   0.292    reconciled-manual
+cosmetics.lk-step_c-20 topapi/ecommerce-product-scraper   step_c   0.50   0.00045  reconciled
+```
+
+**Total Phase 0 spend: $0.292450** — the $0.292 manual run (other account) plus Run 1's
+$0.00045. **$4.71 remains.**
+
+**Per your condition 1, I have NOT started Run 2.** The caps were honoured, so the trigger
+for stopping was not "a cap failed" — but Run 1 returned 1 item instead of a crawl, so its
+purpose (measuring duplicate charging and off-domain behaviour) is unmet. See §11 Q1 for
+the revised plan I propose.
 
 ### 6.1 The real cap: $5.00, and why two numbers disagreed
 
@@ -713,8 +820,14 @@ brief cap $15.00, account credits $5.00, account hard ceiling $10.00
 9. A negative gap (cheaper than the worst case) is recorded, not hidden
   PASS  cheaper-than-worst-case recorded: gap -0.01
 
+10. A sub-cent charge is recorded exactly, not rounded to $0.00
+  PASS  $0.00045 recorded as 0.00045, spent total 0.000450
+
+11. Budget caps stay cent-precise while actuals keep 6 dp
+  PASS  money() rounds a budget to the cent; precise() keeps an actual exact
+
 ==================================================================
-9/9 checks passed
+11/11 checks passed
 All checks passed: the ledger refuses an over-budget run.
 ```
 
@@ -722,6 +835,11 @@ Checks 5 and 6 deliberately attribute the near-cap spend to a **different actor*
 target actor's own bucket is empty and only the total ceiling can refuse the run. Without that
 split the bucket check fires first and the total-cap path is never actually exercised — which is
 what happened in the first draft of this test.
+
+Checks 10 and 11 exist because **Run 1 of the real pilot exposed the bug they now pin**: the
+ledger rounded a genuine $0.00045 charge to `$0.00`. The fix splits the two concerns —
+`money()` stays cent-precise for budgets and caps, `precise()`/`precise_str()` keep actuals at
+6 dp — and `spent_usd()` uses the precise form so the cap check cannot drift.
 
 ---
 
@@ -782,13 +900,58 @@ and tags, and records current prices and stock.
 |---|---|---|
 | Real Cosmetics sells **Cetaphil Oily Skin Cleanser** | `realcosmetics.lk` is **WooCommerce**; its catalogue is not exposed as JSON, so this could not be confirmed from the public source. Its on-site search returned HTTP 200 with 51 Cetaphil mentions, so the products exist. | **unconfirmed** |
 | Essentials sells **Cetaphil Night Comfort Cream** | `essentials.lk` has **58 Cetaphil products**. E.g. *Cetaphil Daily Advance Ultra Hydrating Lotion 225g* at **LKR 8,600, out of stock**; *Cetaphil Healthy Radiance Gentle Renewing Cleanser 100g* at **LKR 9,650, in stock**. A "Night Comfort Cream" was **not** among the 58. | **partly contradicted** |
-| Liberty lists **Cetaphil Moisturizing Lotion** and it is **sold out** | **103 Cetaphil products**. *Cetaphil Moisturising Lotion 500ml*: **LKR 16,000, out of stock** ✅, and a separate *(Discounted Product)* *Cetaphil Moisturising Lotion 500ml* at **LKR 14,800, in stock**. So "sold out" is true of one listing and false of another. | **true, but incomplete** |
+| Liberty lists **Cetaphil Moisturizing Lotion** and it is **sold out** | Re-checked at **variant** level in §8.1b: **11 listings**, **7 sold out and 4 in stock**. "Sold out" is true of most listings, not all. | **partly confirmed** — see §8.1b |
 | Watsans lists **Cetaphil Brightening-C Serum** | `watsans.lk` is a custom storefront; its sitemap exposes **2,787** product URLs but the page needs JavaScript. The product page returned 200 with only 2 Cetaphil mentions and no JSON-LD, so **the specific serum could not be verified**. | **unconfirmed** |
 | A **Blushme** collection was empty | Blushme has **623 products**. The collection URL is reachable; no Cetaphil products exist there. | **misleading** — an empty *collection* is not an empty *store* |
 
 **Conclusion: 2 of 5 seed observations are confirmed with a correction, 1 is contradicted, and
 2 are unverifiable without a paid actor or a JS-capable fetch.** None should be carried into
 the design as fact.
+
+### 8.1b The Liberty sold-out case, at variant level (condition #3)
+
+`libertystore.lk` stays **deferred** as a spend target, but the seed case does not need an
+actor: the store is Shopify, robots permits `/products.json`, and its full catalogue was
+already read for free in Run 16 and saved outside git. The **variant `available` flag** in that
+feed is the authoritative stock signal. `scripts/liberty_seed_case.py`, fully offline.
+
+**11 listings of Cetaphil Moisturising/Moisturizing Lotion. 7 are sold out, 4 are in stock:**
+
+| listing | price | compare-at | available |
+|---|---|---|---|
+| (Discounted Product) Moisturising Lotion 500ml | 14,800 | **16,000** | **true** |
+| Moisturising Lotion 500ml | 16,000 | – | false |
+| Moisturising Lotion 500ml (SKU 9318637042241) | 10,750 | – | false |
+| Moisturizing Lotion 236ml | 8,500 | – | **true** |
+| Moisturizing Lotion – Face & Body (2 variants: 59 / 100) | 3,050 / 5,100 | – | **59 true**, 100 false |
+| Moisturizing Lotion 591ml (SKU 302990241433) | 11,000 | – | **true** |
+| Moisturizing Lotion 250ml – Lightweight Hydration | 7,950 | – | false |
+| Moisturizing Lotion 591ml (SKU 772618840599) | 12,900 | – | false |
+| Moisturizing Lotion 60ml | 2,850 | – | false |
+| Moisturizing Lotion 250ml | 8,450 | – | false |
+| Moisturizing Lotion 500ml (Face & Body) | 10,450 | – | false |
+
+**Verdict: partly confirmed.** The brief's "sold out" holds for 7 of 11 listings. The same
+500ml product is listed **twice at two different prices** — 16,000 sold out, and a
+"Discounted Product" copy at 14,800 with a 16,000 compare-at **in stock** — which is precisely
+the case the display-time price-range rule (§10.4) exists to surface.
+
+**Two data-integrity findings from this one seed case:**
+
+* **GTIN `8906005274144` appears twice**: bare on the sold-out 16,000 listing, and as
+  `8906005274144-1` on the in-stock 14,800 copy. A suffix-stripped GTIN match would correctly
+  pair them; an exact-string match would miss it.
+* **SKU `772618073003` appears on two *different* 250ml products at different prices**
+  (7,950 and 8,450). A SKU is therefore **not unique** within a store, so a matching tier keyed
+  on SKU alone would produce a false merge. The match key must be (store, SKU) at minimum, and
+  a duplicate-SKU pair must go to review rather than auto-match.
+
+**Comparison with actor output — not possible, and here is why.** Condition #3 asks for a
+comparison against actor output "from a store we do run". The only store Run 1 touched is
+cosmetics.lk, and it **refuses `/products.json` (403)**, so there is no free catalogue to
+compare against; the actor run itself returned 1 row with `availability: "InStock"` and no
+variant list. The comparison becomes possible once a store-wide run on a store with a readable
+feed completes (e.g. `essentials.lk`, plan run 9).
 
 ### 8.2 Matching experiment (offline, no new spend)
 
@@ -1189,12 +1352,28 @@ Two filters are mandatory and both are pure functions with their own unit tests:
 **Off-domain filter**: `urlIncludePatterns` is set to the start host on every run, AND the
 result is re-checked after the fact, because the manual run proves an actor can leave the site.
 
+**Home-page filter (from Run 1):** `topapi` treats a store HOME page as a single product page
+and returns one row. Every scan must therefore start from a **listing URL** — Shopify
+`/collections/<handle>`, WooCommerce `/product-category/<slug>/` — and a run whose start URL is
+a bare domain root must be **rejected before spending**, not attempted. `pilot_run.py` now
+accepts a full URL for exactly this reason.
+
 **Brand alias table** (normalises before matching, never rewrites the source):
 `Cerave→CeraVe`, `Dr.Althea`/`dr althea→Dr. Althea`, `Cosrx→COSRX`, `Palmers→Palmer's`,
 `La Roche Posay`/`Laroche-Posay→La Roche-Posay`, `The Ordinary→The Ordinary`. The table lives in
 code with a test per alias, and every normalisation keeps `brand_raw` beside it so a wrong alias
 is visible and correctable. **`Centella` is NOT a brand** — it is a product line; the brand is
 Skin1004, which is why alias mapping alone is not enough and the review queue exists.
+
+**Identifier uniqueness (found in §8.1b, and it changes the match key):** SKU
+`772618073003` appears on **two different products at different prices** in one store, and GTIN
+`8906005274144` appears both bare and `-1`-suffixed. Therefore:
+
+* a GTIN match must **strip a store-added suffix** before comparing, and a suffix-stripped
+  match is still auto-safe because it is the same underlying barcode;
+* a **SKU is not unique per store**, so the second matching tier keys on
+  `(domain, sku)` and any SKU that maps to more than one product goes to the **review queue**,
+  never an automatic merge.
 
 ### 10.6 Popup with a cost estimate before queueing
 
@@ -1231,6 +1410,75 @@ Reuse the existing on-demand pattern rather than inventing a scheduler:
 
 No new cron, no new always-on process. The scan is asynchronous precisely so a 2–3 minute actor
 run does not hold an HTTP request open.
+
+### 10.7b Direct polite `/products.json` instead of an actor (evaluation, not implemented)
+
+Condition #5 asks whether we should read Shopify stores **ourselves** instead of paying an
+actor. Evidence assembled from the Step A2 measurements only
+(`data/direct_fetch_evaluation.json`); **nothing was implemented and no extra request was made**
+beyond the free platform detection already done.
+
+**Measured route per store:**
+
+| domain | platform | `/products.json` | route | why |
+|---|---|---|---|---|
+| angelsbeauty.lk | shopify | **510** | **direct** | returned 510 products, free |
+| blushme.lk | shopify | **623** | **direct** | free |
+| essentials.lk | shopify | **2716** | **direct** | free |
+| janet.lk | shopify | **154** | **direct** | free |
+| libertystore.lk | shopify | **3928** | **direct** | free |
+| lk.spaceylon.com | shopify | **1202** | **direct** | free |
+| luxessebeauty.lk | shopify | **154** | **direct** | free |
+| naturalcosmeticslk.com | shopify | **274** | **direct** | free |
+| orionxoxo.lk | shopify | **397** | **direct** | free |
+| runrabbit.lk | shopify | **216** | **direct** | free |
+| **cosmetics.lk** (own) | shopify | **403** | apify | storefront refuses the feed |
+| realcosmetics.lk | woocommerce | n/a | apify | no Shopify feed (WC Store API works, see below) |
+| glowskinlk.com | woocommerce | n/a | apify | same |
+| kikibeauty.lk | woocommerce | n/a | apify | same |
+| beautyharbour.lk | custom | n/a | apify | no feed |
+| hibeauty.lk | custom | n/a | apify | no feed |
+| watsans.lk | custom | n/a | apify | no feed |
+
+**The numbers:**
+
+```
+direct route         : 10 of 17 stores
+apify needed         : 7 stores
+direct requests      : 45 total (~0.9 min at 1.2 s apart)
+direct cost          : $0.00
+products on the apify route : 6,320  = $2.84 at topapi prices
+if EVERY store used topapi  :        = $7.47
+```
+
+So a direct fetch would cut the first-discovery cost from **$7.47 to $2.84** and make the whole
+first pass fit the $4.71 remaining budget with room to spare. It also removes the duplicate
+problem entirely: `/products.json` returns product objects, never `?variant=` URLs, so the
+2.32× waste measured on the manual run cannot occur.
+
+**But there are five real constraints, and one is fatal for a straight swap:**
+
+1. **No `barcode` key.** Verified on three stores: `variants[].barcode` is **absent** from the
+   feed, so a GTIN can still only come from `sku` (§8.2, 54% of variants). No worse than the
+   actor, but no better.
+2. **No currency field.** `currency` is absent from the product object on all three stores
+   sampled, so the currency must come from the store (or JSON-LD), never assumed.
+3. **No rating or review count.** Both absent, so a ratings feature needs a different source
+   under either route.
+4. **The Sinhala locale mirror** doubles any naive count; the reader must dedupe handles exactly
+   as the probe does (§4.2).
+5. **Our own store cannot use it** (403), so cosmetics.lk needs the actor **or** a per-product
+   JSON-LD fetcher (~1,239 requests, ~25 min at 1.2 s).
+
+**Recommendation: a hybrid, with direct fetch first.** Use `/products.json` for the 10 Shopify
+stores where it returns 200; use `topapi` for the 3 WooCommerce stores (whose own public Store
+API is also free and returns exact counts, so a direct reader is viable there too), the 3 custom
+storefronts, and cosmetics.lk. That is **$2.84 instead of $7.47** for the same coverage.
+
+**What I am NOT claiming:** I have not implemented the reader, have not measured its runtime
+against a real 3,928-product store, and have not proven the feed's price strings survive a
+locale change. Those are Phase 1 tasks. The evaluation above only shows the route exists and is
+free, which is what condition #5 asked for.
 
 ### 10.8 Module layout
 
@@ -1369,27 +1617,64 @@ No proxies, no evasion, no retry after a 429 on the same path.
 
 ### Open questions for you
 
-1. **CHECKPOINT 2 sign-off.** Approve the 11-run plan at **$4.11** of charge caps (runs 1–9,
-   11, 12) against the $4.41 budget, or change it. `libertystore.lk` is deferred at $2.21.
-   This is the only thing blocking Step C.
-2. **Does `topapi` stay on the start domain?** If Runs 1–4 show it follows off-site links like
-   `apify` did, I will stop and report rather than continue, because a crawl that leaves the
-   domain bills rows we cannot use. Confirm that is the behaviour you want.
-3. **The brief and the snapshot both went missing.** `competitor_brand_intelligence_claude_brief.md`
+1. **REVISED PLAN after Run 1 — I need your approval to continue.** Run 1 honoured both caps
+   but delivered 1 item (a Shopify home page is not a listing), so it measured the caps but not
+   the behaviour. Two changes are needed and both are cheap:
+
+   * **Re-run the comparison on a LISTING URL**, not the home page:
+     `https://cosmetics.lk/collections/all-products-in-sri-lanka` (the store's own "All
+     Products", 2,755 products per its index) with `maxItems 25`, cap **$0.05**. Expected cost
+     ≈ $0.011; this is the run that actually answers the duplicate/off-domain question.
+   * **Keep every later run on a listing URL too.** Every store has one: Shopify
+     `/collections/<handle>`, WooCommerce `/product-category/<slug>/`.
+
+   Revised order (11 runs, **$4.13** of caps against $4.41, expected actual **$3.19**;
+   planned + already spent = **$4.42**, inside the $5.00 cap):
+
+   | # | target | items | expected | cap | purpose |
+   |---|---|---|---|---|---|
+   | 1b | `cosmetics.lk/collections/all-products-in-sri-lanka` | 25 | $0.0112 | $0.05 | **the real comparison**: duplicates, off-domain, field fill |
+   | 2 | `cosmetics.lk/collections/cosrx-in-sri-lanka` | 25 | $0.0112 | $0.05 | collection URL + count check against **10** (index label) |
+   | 3 | `orionxoxo.lk/collections/vendors?q=Beauty of Joseon` | 50 | $0.0225 | $0.05 | vendor route |
+   | 4 | `realcosmetics.lk/product-category/aplb/` | 50 | $0.0225 | $0.05 | WooCommerce pagination |
+   | 5 | naturalcosmeticslk.com (`/collections/all`) | 274 | $0.1233 | $0.16 | pilot store |
+   | 6 | blushme.lk (`/collections/all`) | 623 | $0.2804 | $0.35 | pilot store |
+   | 7 | cosmetics.lk full | 1239 | $0.5576 | $0.70 | our own store |
+   | 8 | realcosmetics.lk full (WC API) | 1196 | $0.5382 | $0.68 | pilot store |
+   | 9 | essentials.lk full | 2716 | $1.2222 | $1.53 | pilot store |
+   | 10 | angelsbeauty.lk full | 510 | $0.2295 | $0.29 | difficult store |
+   | 11 | beautyharbour.lk full | 386 | $0.1737 | $0.22 | difficult store (non-Shopify) |
+
+   `libertystore.lk` stays deferred, as you directed. If you prefer to hold the budget further,
+   runs 1b–4 alone cost **$0.20** of caps ($0.068 expected) and answer every mechanism question
+   — I would do those first and return for a second look.
+
+2. **`topapi` will not crawl a home page.** Confirm the listing-URL approach above. If a store
+   has no usable listing URL, the run should be rejected before spending, not attempted.
+3. **The brand counts in your brief were RIGHT and my earlier reading was wrong.** The index
+   page says Cetaphil **74**, CeraVe **119**, Cantu **19**, COSRX **10** — your numbers exactly.
+   `/collections.json` reports 143/148/48/22 for the same handles because it counts products a
+   shopper cannot browse. §4.8 has the reconciliation; the count check must use the **index**
+   number.
+4. **Brand map source.** Built from `/pages/all-brands` as you required: **49 brands**, with
+   **122 non-brands excluded**. The `-in-sri-lanka` suffix alone would have kept 30 categories
+   ("all-products", "face-toners", "salicylic-acid"). No collection crawl will be queued for
+   anything not on the index. Note the index yields 49 brands, not the 89 I estimated earlier
+   from the suffix rule — the 89 was the wrong number.
+5. **Does `topapi` stay on the start domain?** Run 1 stayed on-domain but only saw 1 row. Run 1b
+   will give a real answer; if it follows off-site links like `apify` did, I stop and report.
+6. **The brief and the snapshot both went missing.** `competitor_brand_intelligence_claude_brief.md`
    and `cosmetics-competitors-2026-11-24.json` are not in the workspace. The live read-only DB is
    a stronger source for §3, but the `_key`/`row_ids` quirks cannot be checked without the file.
-4. **`cosmetics.lk` 403.** Our own store refuses `/products.json` **and** collection-scoped
+7. **`cosmetics.lk` 403.** Our own store refuses `/products.json` **and** collection-scoped
    `/collections/*/products.json`. Reading 1,239 products via JSON-LD is ~1,239 polite requests
-   (~21 minutes at 1 req/s). Approve that, or supply a Shopify Admin token (a new secret, which
-   Phase 0 forbade).
-5. **Refresh cadence.** §9.4 assumes 2,000 products/day of brand refresh and 500 matched
+   (~25 min at 1.2 s). Approve that, or supply a Shopify Admin token (a new secret, which Phase 0
+   forbade).
+8. **Refresh cadence.** §9.4 assumes 2,000 products/day of brand refresh and 500 matched
    products. Those two numbers swing the monthly bill between $18 and $66; what are the real
    targets?
-6. **`oz` in unit prices.** Imported sizes use `oz`, ambiguous between mass and volume. I mapped
+9. **`oz` in unit prices.** Imported sizes use `oz`, ambiguous between mass and volume. I mapped
    it to mass (28.3495 g). Confirm, or send those rows to the review queue instead.
-7. **Brand-count expectations.** Your notes said Cetaphil 74 / CeraVe 119 / Cantu 19 / COSRX 10;
-   the store's own `products_count` says **143 / 148 / 48 / 22**. Should the count check use the
-   store's number (my recommendation) or an expected count you maintain separately?
 
 ---
 
@@ -1460,7 +1745,8 @@ exit: 0
 file — `select = ["E4","E7","E9","F"]`, `ignore = ["E501"]`, `target-version = "py311"` — not
 a relaxation.)
 
-The ledger self-test output is quoted in full in §6.6: **9/9 checks passed**.
+The ledger self-test output is quoted in full in §6.6: **11/11 checks passed** (checks 10 and 11
+were added in this run to pin the sub-cent precision bug that Run 1 exposed).
 
 ### 12.4 No migration, scheduled job, UI change or `.env.example` change
 
@@ -1494,12 +1780,13 @@ $ python scripts/ledger.py --status
 hard cap        : $15.00
 account ceiling : $5
 effective cap   : $5
-spent           : $0.29
+spent           : $0.292450
 reserved        : $0.00
 remaining       : $4.71
 
-run_key                actor                              bucket     worst    actual   status
-manual-cosmetics.lk-20 apify/e-commerce-scraping-tool     None       5.00     0.292    reconciled-manual
+run_key                actor                              bucket   worst  actual   status
+manual-cosmetics.lk-20 apify/e-commerce-scraping-tool     None     5.00   0.292    reconciled-manual
+cosmetics.lk-step_c-20 topapi/ecommerce-product-scraper   step_c   0.50   0.00045  reconciled
 ```
 
 | | amount |
@@ -1508,23 +1795,25 @@ manual-cosmetics.lk-20 apify/e-commerce-scraping-tool     None       5.00     0.
 | Account usage credits | **$5.00** ← binds |
 | Account hard ceiling | $10.00 |
 | **Cap in force** | **$5.00** |
-| **Actual spend** | **$0.292** (manual, other account) |
+| **Actual spend** | **$0.292450** |
 | Reserved now | $0.00 |
 | **Remaining** | **$4.71** |
-| Planned Step C (11 admitted runs, §6.5) | **$4.11** of caps |
-| Planned + spent | **$4.40** — inside the $5.00 cap ✅ |
+| Revised Step C plan (§11 Q1) | **$4.13** of caps |
+| Planned + spent | **$4.42245** — inside the $5.00 cap ✅ |
 
 **Planned versus actual, per run:**
 
-| run | status | planned (worst case) | actual |
-|---|---|---|---|
-| manual `fbqmBoRucwO0eg1DQ`, cosmetics.lk | executed by user | $5.00 (console cap) | **$0.292** |
-| Step C runs 1–9, 11, 12 | planned, **not executed** | $4.11 total | – |
-| Step C run 10 (libertystore.lk) | deferred | $2.21 | – |
+| run | status | planned (worst case) | actual | gap |
+|---|---|---|---|---|
+| manual `fbqmBoRucwO0eg1DQ`, cosmetics.lk | executed by user, other account | $5.00 (console cap) | **$0.292** | −$4.708 |
+| **Run 1** `3XgqserZVlcfPdw1F`, cosmetics.lk home | **executed** | $0.50 | **$0.00045** | −$0.49955 |
+| Run 1b–11 (revised, §11 Q1) | planned, not executed | $4.13 total | – | – |
+| libertystore.lk | **deferred** by your instruction | $2.21 | – | – |
 
-The one executed run came in **$4.708 under its worst case**, because the console's $5 cap was
-never approached — the real cost was 44 products plus one start fee. That is the ledger working:
-the worst case held $5.00, the actual was $0.292, and the gap is recorded rather than assumed.
+Every executed run came in far under its worst case, which is the expected shape: the cap
+bounds the *worst* case, and a run that delivers fewer products costs proportionally less.
+The ledger records the gap explicitly for both runs rather than treating "under budget" as
+unremarkable.
 
 ---
 
@@ -1532,14 +1821,19 @@ the worst case held $5.00, the actual was $0.292, and the gap is recorded rather
 
 | file | what it is |
 |---|---|
-| `data/account_limit.json` | **Run 16b**: the real FREE-plan limits and the binding cap |
+| `data/run1_analysis.json` | **Run 16b Run 1**: caps honoured, on-domain, 1-item diagnosis |
+| `data/brand_index_map.json` | **§4.8** brand map from `/pages/all-brands` (49 brands, 122 non-brands) |
+| `data/brand_count_reconciliation.json` | **§4.8** brief's counts vs index vs `/collections.json` |
+| `data/liberty_seed_case.json` | **§8.1b** variant-level sold-out check, offline |
+| `data/direct_fetch_evaluation.json` | **§10.7b** direct `/products.json` feasibility, measurement only |
+| `data/account_limit.json` | the real FREE-plan limits and the binding cap |
 | `data/registry_snapshot_analysis.json` | §3, read-only registry read (snapshot absent) |
 | `data/platform_probe.json` | §4 platform + sitemap + `/products.json` + WC Store API counts |
 | `data/brand_url_map.json` | §4.4 raw collections per store |
-| `data/brand_collections.json` | §4.4 brand-vs-category split and the expected-count check |
+| `data/brand_collections.json` | §4.4 brand-vs-category split from the collection list |
 | `data/topapi_verification.json` | §5 pricing, schema and the open questions for `topapi` |
 | `data/cost_estimate.json` | §9.1 full-discovery cost and the §9.3 staging order |
-| `data/step_c_plan.json` | §6.5 the 12-run plan with per-run caps and admission |
+| `data/step_c_plan.json` | §6.5 the pre-Run-1 12-run plan (superseded by §11 Q1) |
 | `data/grouping_experiment.json` | §6.4 / §8.2 filters, badges, effective cost per useful product |
 | `data/repo_findings.json` | §2 Step A with file:line |
 | `data/catalogue_ground_truth.json` | §4.7 real product counts |
@@ -1549,16 +1843,19 @@ the worst case held $5.00, the actual was $0.292, and the gap is recorded rather
 | `data/seed_case_verification.json` | §8.1 seed-case recheck |
 | `data/own_store_probe.json` | §4.3 cosmetics.lk 403 + JSON-LD evidence |
 | `data/actor_pricing*.json`, `data/actor_verification.json` | Run 16 actor metadata (superseded by §5) |
-| `data/pilot_plan.json`, `data/cost_projection.json` | Run 16 two-actor artefacts (superseded by §6.5/§9) |
+| `data/pilot_plan.json`, `data/cost_projection.json` | Run 16 two-actor artefacts (superseded) |
+| `samples/run1_cosmetics_compare_sample.json` | **Run 1's dataset** (1 row returned) |
 | `samples/manual_run_fbqmBoRucwO0eg1DQ_sample.json` | **20 rows** of the manual run |
 | `samples/*_sample.json` | 20-product slices of each competitor catalogue |
-| `cost_ledger.json` | the spend ledger (manual entry + allocations) |
+| `cost_ledger.json` | the spend ledger (manual + Run 1, both reconciled) |
 
 Reproduce in order: `account_limit.py`, `registry_snapshot_analysis.py`, `platform_probe.py`,
-`brand_url_discovery.py`, `brand_collection_filter.py`, `verify_topapi.py`, `read_topapi_readme.py`,
-`grouping_experiment.py`, `save_manual_sample.py`, `rebuild_ledger.py`, `plan_step_c.py`,
-`cost_estimate.py`, `ledger.py --self-test`, `ledger.py --status`, `secret_scan.py`.
+`brand_url_discovery.py`, `brand_index_map.py`, `brand_count_reconciliation.py`,
+`verify_topapi.py`, `read_topapi_readme.py`, `grouping_experiment.py`, `liberty_seed_case.py`,
+`direct_fetch_evaluation.py`, `save_manual_sample.py`, `rebuild_ledger.py`, `reconcile_run1.py`,
+`plan_step_c.py`, `verify_revised_plan.py`, `cost_estimate.py`, `ledger.py --self-test`,
+`ledger.py --status`, `secret_scan.py`.
 
 `pilot_run.py` is the only script that can spend money. It is dry-run by default, needs
-`--confirm-spend`, and now carries `--mode compare|collection|store` plus `--expect` for the
-count check.
+`--confirm-spend`, accepts a full listing URL, and **refuses a store-root URL before spending**
+because Run 1 proved a home page yields a single row.

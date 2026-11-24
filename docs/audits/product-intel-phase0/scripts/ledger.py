@@ -53,10 +53,41 @@ class BudgetRefused(RuntimeError):
 
 
 def money(value: Decimal | float | str) -> Decimal:
-    """A money value rounded to the cent, so comparisons are exact and reproducible."""
+    """A BUDGET value rounded to the cent, so allocations compare exactly.
+
+    Caps and allocations are chosen by a human and are whole cents. Do NOT use this for
+    an actual charge: ``topapi`` bills $0.00045 per product, which this would round to
+    $0.00 and silently understate the ledger.
+    """
     if not isinstance(value, Decimal):
         value = Decimal(str(value))
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+#: Six decimal places — enough for the cheapest observed billing event ($0.00005 start
+#: fee on owlabee, $0.00045 on topapi) without pretending to more precision than Apify
+#: reports. Actual costs use this; budgets use ``money()``.
+ACTUAL_QUANTUM = Decimal("0.000001")
+
+
+def precise(value: Decimal | float | str) -> Decimal:
+    """An ACTUAL charge, rounded to 6 dp rather than to the cent."""
+    if not isinstance(value, Decimal):
+        value = Decimal(str(value))
+    return value.quantize(ACTUAL_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+def precise_str(value: Decimal | float | str) -> str:
+    """A stored actual as a plain decimal string: ``$0.05`` not ``$0.050000``.
+
+    ``Decimal.quantize`` pads to the quantum, so ``str()`` turns 5 cents into
+    "0.050000". Normalising strips those trailing zeros and keeps the ledger readable
+    without losing the sub-cent precision a $0.00045 charge needs.
+    """
+    text = format(precise(value), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
 
 
 @dataclass(frozen=True)
@@ -187,13 +218,17 @@ class Ledger:
         return list(self.data.get("entries") or [])
 
     def spent_usd(self) -> Decimal:
-        """Actual spend so far, from reconciled runs only."""
+        """Actual spend so far, from reconciled runs only.
+
+        Kept at 6 dp, NOT rounded to the cent: a run that costs $0.00045 must not read
+        as $0.00, or the ledger understates spend and the cap check drifts.
+        """
         total = Decimal("0")
         for entry in self.entries():
             actual = entry.get("actual_usd")
             if actual is not None:
                 total += Decimal(str(actual))
-        return money(total)
+        return precise(total)
 
     def reserved_usd(self) -> Decimal:
         """Worst-case money held for runs that have been planned but not reconciled."""
@@ -285,15 +320,15 @@ class Ledger:
         for entry in self.data.get("entries") or []:
             if entry.get("run_key") != run_key:
                 continue
-            actual = money(actual_usd)
+            actual = precise(actual_usd)
             estimate = money(entry.get("worst_case_usd") or "0")
-            entry["actual_usd"] = str(actual)
+            entry["actual_usd"] = precise_str(actual)
             entry["status"] = status
             if run_id:
                 entry["run_id"] = run_id
             if items is not None:
                 entry["items"] = items
-            entry["estimate_gap_usd"] = str(money(actual - estimate))
+            entry["estimate_gap_usd"] = precise_str(actual - estimate)
             # A negative gap means the run cost MORE than the worst case. That is the
             # dangerous direction and must be surfaced, never silently absorbed.
             entry["underestimated"] = actual > estimate
@@ -504,6 +539,34 @@ def self_test() -> int:
     else:
         failures += 1
         print(f"  FAIL  cheap run not recorded correctly: {entry2}")
+
+    print()
+    print("10. A sub-cent charge is recorded exactly, not rounded to $0.00")
+    # Run 1 of the real pilot cost $0.00045 (one product at topapi's price). Rounding
+    # that to cents reported '$0.00' and left spent_usd short, so this is pinned.
+    subcent = Ledger(json.loads(json.dumps(base)))
+    subcent.add_plan({
+        "run_key": "sub", "actor": "cheap/actor", "bucket": "step_c",
+        "worst_case_usd": "0.50", "actual_usd": None, "status": "planned",
+    })
+    sub_entry = subcent.reconcile("sub", actual_usd="0.00045", items=1)
+    checks += 1
+    if sub_entry["actual_usd"] == "0.00045" and subcent.spent_usd() == Decimal("0.00045"):
+        print(f"  PASS  $0.00045 recorded as {sub_entry['actual_usd']}, "
+              f"spent total {subcent.spent_usd()}")
+    else:
+        failures += 1
+        print(f"  FAIL  sub-cent charge lost: entry={sub_entry['actual_usd']}, "
+              f"spent={subcent.spent_usd()}")
+
+    print()
+    print("11. Budget caps stay cent-precise while actuals keep 6 dp")
+    checks += 1
+    if money("0.00045") == Decimal("0.00") and precise("0.00045") == Decimal("0.00045"):
+        print("  PASS  money() rounds a budget to the cent; precise() keeps an actual exact")
+    else:
+        failures += 1
+        print("  FAIL  the budget/actual rounding split is not behaving")
 
     print()
     print("=" * 66)

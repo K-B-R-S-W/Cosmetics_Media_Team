@@ -1,0 +1,1024 @@
+{
+  "read_at": "2026-11-24T13:37:28.968806+00:00",
+  "method": "the store's own /pages/all-brands index page, one request; brands are read from the ai-brand-nav block (alphabetical headings), never inferred from the unfiltered /collections.json list",
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 brand-index map; ops@cosmetics.lk)",
+  "index_url": "https://cosmetics.lk/pages/all-brands",
+  "status": 200,
+  "rule": "A link is a brand ONLY when it appears inside the index page's brand nav. Classification is structural, not word-based: a word filter cannot separate 'Cetaphil' from 'all-products-in-sri-lanka'.",
+  "brands": [
+    {
+      "label": "Anua 8 products",
+      "handle": "anua",
+      "url": "https://cosmetics.lk/collections/anua",
+      "brand_key": "anua",
+      "products_count": 13,
+      "on_index": true
+    },
+    {
+      "label": "Aunt Jackies 1 product",
+      "handle": "aunt-jackies",
+      "url": "https://cosmetics.lk/collections/aunt-jackies",
+      "brand_key": "aunt-jackies",
+      "products_count": 4,
+      "on_index": true
+    },
+    {
+      "label": "Aveeno 11 products",
+      "handle": "aveeno-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/aveeno-in-sri-lanka",
+      "brand_key": "aveeno",
+      "products_count": 52,
+      "on_index": true
+    },
+    {
+      "label": "AXIS-Y 3 products",
+      "handle": "axis-y-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/axis-y-in-sri-lanka",
+      "brand_key": "axis-y",
+      "products_count": 6,
+      "on_index": true
+    },
+    {
+      "label": "Balance Active Formula 3 products",
+      "handle": "balance-active-formula",
+      "url": "https://cosmetics.lk/collections/balance-active-formula",
+      "brand_key": "balance-active-formula",
+      "products_count": 11,
+      "on_index": true
+    },
+    {
+      "label": "Beau Monde 0 products",
+      "handle": "beau-monde",
+      "url": "https://cosmetics.lk/collections/beau-monde",
+      "brand_key": "beau-monde",
+      "products_count": 4,
+      "on_index": true
+    },
+    {
+      "label": "Beauty of Joseon 9 products",
+      "handle": "beauty-of-joseon-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/beauty-of-joseon-in-sri-lanka",
+      "brand_key": "beauty-of-joseon",
+      "products_count": 11,
+      "on_index": true
+    },
+    {
+      "label": "Cantu 19 products",
+      "handle": "cantu-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/cantu-in-sri-lanka",
+      "brand_key": "cantu",
+      "products_count": 48,
+      "on_index": true
+    },
+    {
+      "label": "Cerave 119 products",
+      "handle": "cerave-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/cerave-in-sri-lanka",
+      "brand_key": "cerave",
+      "products_count": 148,
+      "on_index": true
+    },
+    {
+      "label": "Cetaphil 74 products",
+      "handle": "cetaphil-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/cetaphil-in-sri-lanka",
+      "brand_key": "cetaphil",
+      "products_count": 143,
+      "on_index": true
+    },
+    {
+      "label": "COSRX 10 products",
+      "handle": "cosrx-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/cosrx-in-sri-lanka",
+      "brand_key": "cosrx",
+      "products_count": 22,
+      "on_index": true
+    },
+    {
+      "label": "Dr. Rashel 7 products",
+      "handle": "dr-rashel-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/dr-rashel-in-sri-lanka",
+      "brand_key": "dr-rashel",
+      "products_count": 41,
+      "on_index": true
+    },
+    {
+      "label": "Egyptian Magic 5 products",
+      "handle": "egyptian-magic-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/egyptian-magic-in-sri-lanka",
+      "brand_key": "egyptian-magic",
+      "products_count": 6,
+      "on_index": true
+    },
+    {
+      "label": "Fadeout 2 products",
+      "handle": "fadeout-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/fadeout-in-sri-lanka",
+      "brand_key": "fadeout",
+      "products_count": 15,
+      "on_index": true
+    },
+    {
+      "label": "Flawless 1 product",
+      "handle": "flawless-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/flawless-in-sri-lanka",
+      "brand_key": "flawless",
+      "products_count": 6,
+      "on_index": true
+    },
+    {
+      "label": "Garnier 63 products",
+      "handle": "garnier-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/garnier-in-sri-lanka",
+      "brand_key": "garnier",
+      "products_count": 122,
+      "on_index": true
+    },
+    {
+      "label": "Gluta White 3 products",
+      "handle": "gluta-white-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/gluta-white-in-sri-lanka",
+      "brand_key": "gluta-white",
+      "products_count": 4,
+      "on_index": true
+    },
+    {
+      "label": "Golden Rose 0 products",
+      "handle": "golden-rose",
+      "url": "https://cosmetics.lk/collections/golden-rose",
+      "brand_key": "golden-rose",
+      "products_count": 15,
+      "on_index": true
+    },
+    {
+      "label": "Herb Care 3 products",
+      "handle": "herb-care-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/herb-care-in-sri-lanka",
+      "brand_key": "herb-care",
+      "products_count": 6,
+      "on_index": true
+    },
+    {
+      "label": "Intimate 0 products",
+      "handle": "intimate-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/intimate-in-sri-lanka",
+      "brand_key": "intimate",
+      "products_count": 1,
+      "on_index": true
+    },
+    {
+      "label": "Jovees 47 products",
+      "handle": "jovees-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/jovees-in-sri-lanka",
+      "brand_key": "jovees",
+      "products_count": 47,
+      "on_index": true
+    },
+    {
+      "label": "K-Secret 4 products",
+      "handle": "k-secret",
+      "url": "https://cosmetics.lk/collections/k-secret",
+      "brand_key": "k-secret",
+      "products_count": 4,
+      "on_index": true
+    },
+    {
+      "label": "La Fresh 1 product",
+      "handle": "la-fresh-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/la-fresh-in-sri-lanka",
+      "brand_key": "la-fresh",
+      "products_count": 1,
+      "on_index": true
+    },
+    {
+      "label": "La Roche-Posay 71 products",
+      "handle": "la-roche-posay-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/la-roche-posay-in-sri-lanka",
+      "brand_key": "la-roche-posay",
+      "products_count": 88,
+      "on_index": true
+    },
+    {
+      "label": "Laneige 0 products",
+      "handle": "laneige-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/laneige-in-sri-lanka",
+      "brand_key": "laneige",
+      "products_count": 4,
+      "on_index": true
+    },
+    {
+      "label": "Loreal 197 products",
+      "handle": "loreal-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/loreal-in-sri-lanka",
+      "brand_key": "loreal",
+      "products_count": 336,
+      "on_index": true
+    },
+    {
+      "label": "Mamado 1 product",
+      "handle": "mamado-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/mamado-in-sri-lanka",
+      "brand_key": "mamado",
+      "products_count": 1,
+      "on_index": true
+    },
+    {
+      "label": "Medicube 43 products",
+      "handle": "medicube",
+      "url": "https://cosmetics.lk/collections/medicube",
+      "brand_key": "medicube",
+      "products_count": 43,
+      "on_index": true
+    },
+    {
+      "label": "Mielle 10 products",
+      "handle": "mielle-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/mielle-in-sri-lanka",
+      "brand_key": "mielle",
+      "products_count": 14,
+      "on_index": true
+    },
+    {
+      "label": "Motions 3 products",
+      "handle": "motions-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/motions-in-sri-lanka",
+      "brand_key": "motions",
+      "products_count": 3,
+      "on_index": true
+    },
+    {
+      "label": "Neutrogena 44 products",
+      "handle": "neutrogena-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/neutrogena-in-sri-lanka",
+      "brand_key": "neutrogena",
+      "products_count": 144,
+      "on_index": true
+    },
+    {
+      "label": "Nivea 43 products",
+      "handle": "nivea-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/nivea-in-sri-lanka",
+      "brand_key": "nivea",
+      "products_count": 79,
+      "on_index": true
+    },
+    {
+      "label": "OGX 35 products",
+      "handle": "ogx-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/ogx-in-sri-lanka",
+      "brand_key": "ogx",
+      "products_count": 51,
+      "on_index": true
+    },
+    {
+      "label": "Oils & Butter 14 products",
+      "handle": "oils-butter",
+      "url": "https://cosmetics.lk/collections/oils-butter",
+      "brand_key": "oils-butter",
+      "products_count": 16,
+      "on_index": true
+    },
+    {
+      "label": "Olay 16 products",
+      "handle": "olay",
+      "url": "https://cosmetics.lk/collections/olay",
+      "brand_key": "olay",
+      "products_count": 64,
+      "on_index": true
+    },
+    {
+      "label": "Olifair 1 product",
+      "handle": "olifair-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/olifair-in-sri-lanka",
+      "brand_key": "olifair",
+      "products_count": 1,
+      "on_index": true
+    },
+    {
+      "label": "Palmers 58 products",
+      "handle": "palmers-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/palmers-in-sri-lanka",
+      "brand_key": "palmers",
+      "products_count": 92,
+      "on_index": true
+    },
+    {
+      "label": "Purito 2 products",
+      "handle": "purito",
+      "url": "https://cosmetics.lk/collections/purito",
+      "brand_key": "purito",
+      "products_count": 2,
+      "on_index": true
+    },
+    {
+      "label": "Relumins 4 products",
+      "handle": "relumins-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/relumins-in-sri-lanka",
+      "brand_key": "relumins",
+      "products_count": 18,
+      "on_index": true
+    },
+    {
+      "label": "Roushun 1 product",
+      "handle": "roushun-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/roushun-in-sri-lanka",
+      "brand_key": "roushun",
+      "products_count": 2,
+      "on_index": true
+    },
+    {
+      "label": "Sanford 1 product",
+      "handle": "sanford",
+      "url": "https://cosmetics.lk/collections/sanford",
+      "brand_key": "sanford",
+      "products_count": 27,
+      "on_index": true
+    },
+    {
+      "label": "Savol 1 product",
+      "handle": "savol-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/savol-in-sri-lanka",
+      "brand_key": "savol",
+      "products_count": 2,
+      "on_index": true
+    },
+    {
+      "label": "Shea Moisture 12 products",
+      "handle": "shea-moisture-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/shea-moisture-in-sri-lanka",
+      "brand_key": "shea-moisture",
+      "products_count": 15,
+      "on_index": true
+    },
+    {
+      "label": "SKIN1004 Centella 20 products",
+      "handle": "centella",
+      "url": "https://cosmetics.lk/collections/centella",
+      "brand_key": "centella",
+      "products_count": 25,
+      "on_index": true
+    },
+    {
+      "label": "St. Ives 10 products",
+      "handle": "st-ives-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/st-ives-in-sri-lanka",
+      "brand_key": "st-ives",
+      "products_count": 25,
+      "on_index": true
+    },
+    {
+      "label": "The Body Shop 1 product",
+      "handle": "the-body-shop-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/the-body-shop-in-sri-lanka",
+      "brand_key": "the-body-shop",
+      "products_count": 5,
+      "on_index": true
+    },
+    {
+      "label": "The Ordinary 55 products",
+      "handle": "the-ordinary-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/the-ordinary-in-sri-lanka",
+      "brand_key": "the-ordinary",
+      "products_count": 74,
+      "on_index": true
+    },
+    {
+      "label": "Tresemme 44 products",
+      "handle": "tresemme-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/tresemme-in-sri-lanka",
+      "brand_key": "tresemme",
+      "products_count": 75,
+      "on_index": true
+    },
+    {
+      "label": "Tropic Isle 0 products",
+      "handle": "tropic-isle",
+      "url": "https://cosmetics.lk/collections/tropic-isle",
+      "brand_key": "tropic-isle",
+      "products_count": 2,
+      "on_index": true
+    }
+  ],
+  "not_brands": [
+    {
+      "label": "Women",
+      "handle": "women",
+      "url": "https://cosmetics.lk/collections/women"
+    },
+    {
+      "label": "Day Cream",
+      "handle": "day-cream",
+      "url": "https://cosmetics.lk/collections/day-cream"
+    },
+    {
+      "label": "Night Cream",
+      "handle": "night-cream",
+      "url": "https://cosmetics.lk/collections/night-cream"
+    },
+    {
+      "label": "Fairness",
+      "handle": "fairness",
+      "url": "https://cosmetics.lk/collections/fairness"
+    },
+    {
+      "label": "Face Oils & Serums",
+      "handle": "face-oils-serums",
+      "url": "https://cosmetics.lk/collections/face-oils-serums"
+    },
+    {
+      "label": "Face Wash & Scrub",
+      "handle": "face-wash-scrub",
+      "url": "https://cosmetics.lk/collections/face-wash-scrub"
+    },
+    {
+      "label": "Cleansers & Toners",
+      "handle": "cleansers-toners",
+      "url": "https://cosmetics.lk/collections/cleansers-toners"
+    },
+    {
+      "label": "Face Packs",
+      "handle": "face-packs",
+      "url": "https://cosmetics.lk/collections/face-packs"
+    },
+    {
+      "label": "Face Masks",
+      "handle": "face-masks",
+      "url": "https://cosmetics.lk/collections/face-masks"
+    },
+    {
+      "label": "Exfoliators",
+      "handle": "exfoliators",
+      "url": "https://cosmetics.lk/collections/exfoliators"
+    },
+    {
+      "label": "Moisturizers",
+      "handle": "moisturizers",
+      "url": "https://cosmetics.lk/collections/moisturizers"
+    },
+    {
+      "label": "Micellar Water",
+      "handle": "micellar-water",
+      "url": "https://cosmetics.lk/collections/micellar-water"
+    },
+    {
+      "label": "Anti Ageing",
+      "handle": "anti-ageing",
+      "url": "https://cosmetics.lk/collections/anti-ageing"
+    },
+    {
+      "label": "Eye Care",
+      "handle": "eye-care",
+      "url": "https://cosmetics.lk/collections/eye-care"
+    },
+    {
+      "label": "Lip Care",
+      "handle": "lip-care",
+      "url": "https://cosmetics.lk/collections/lip-care"
+    },
+    {
+      "label": "Treatments",
+      "handle": "treatments",
+      "url": "https://cosmetics.lk/collections/treatments"
+    },
+    {
+      "label": "Body Lotions",
+      "handle": "body-lotions",
+      "url": "https://cosmetics.lk/collections/body-lotions"
+    },
+    {
+      "label": "Body Creams",
+      "handle": "body-creams",
+      "url": "https://cosmetics.lk/collections/body-creams"
+    },
+    {
+      "label": "Body Oils",
+      "handle": "body-oils",
+      "url": "https://cosmetics.lk/collections/body-oils"
+    },
+    {
+      "label": "Body Scrubs",
+      "handle": "body-scrubs",
+      "url": "https://cosmetics.lk/collections/body-scrubs"
+    },
+    {
+      "label": "Body Wash",
+      "handle": "body-wash",
+      "url": "https://cosmetics.lk/collections/body-wash"
+    },
+    {
+      "label": "Deodorants & Antiperspirants",
+      "handle": "deodorants-antiperspirants",
+      "url": "https://cosmetics.lk/collections/deodorants-antiperspirants"
+    },
+    {
+      "label": "Essential Oils",
+      "handle": "essential-oils",
+      "url": "https://cosmetics.lk/collections/essential-oils"
+    },
+    {
+      "label": "Shampoo",
+      "handle": "shampoo",
+      "url": "https://cosmetics.lk/collections/shampoo"
+    },
+    {
+      "label": "Conditioner",
+      "handle": "conditioner",
+      "url": "https://cosmetics.lk/collections/conditioner"
+    },
+    {
+      "label": "Hair Cream & Lotion",
+      "handle": "hair-cream-lotion",
+      "url": "https://cosmetics.lk/collections/hair-cream-lotion"
+    },
+    {
+      "label": "Hair Masks",
+      "handle": "hair-masks",
+      "url": "https://cosmetics.lk/collections/hair-masks"
+    },
+    {
+      "label": "Hair Styling",
+      "handle": "hair-styling",
+      "url": "https://cosmetics.lk/collections/hair-styling"
+    },
+    {
+      "label": "Treatments & Oils",
+      "handle": "treatments-oils",
+      "url": "https://cosmetics.lk/collections/treatments-oils"
+    },
+    {
+      "label": "Accessories",
+      "handle": "accessories",
+      "url": "https://cosmetics.lk/collections/accessories"
+    },
+    {
+      "label": "Bath & Shower",
+      "handle": "bath-shower",
+      "url": "https://cosmetics.lk/collections/bath-shower"
+    },
+    {
+      "label": "Soap",
+      "handle": "soap",
+      "url": "https://cosmetics.lk/collections/soap"
+    },
+    {
+      "label": "Dental",
+      "handle": "dental",
+      "url": "https://cosmetics.lk/collections/dental"
+    },
+    {
+      "label": "Deodorant",
+      "handle": "deodorant",
+      "url": "https://cosmetics.lk/collections/deodorant"
+    },
+    {
+      "label": "Perfume",
+      "handle": "perfume",
+      "url": "https://cosmetics.lk/collections/perfume"
+    },
+    {
+      "label": "Men",
+      "handle": "men",
+      "url": "https://cosmetics.lk/collections/men"
+    },
+    {
+      "label": "Men Face Wash & Scrub",
+      "handle": "men-face-wash-scrub",
+      "url": "https://cosmetics.lk/collections/men-face-wash-scrub"
+    },
+    {
+      "label": "Men Face Cream",
+      "handle": "men-face-cream",
+      "url": "https://cosmetics.lk/collections/men-face-cream"
+    },
+    {
+      "label": "Men Fairness",
+      "handle": "men-fairness",
+      "url": "https://cosmetics.lk/collections/men-fairness"
+    },
+    {
+      "label": "Men Moisturizers",
+      "handle": "men-moisturizers",
+      "url": "https://cosmetics.lk/collections/men-moisturizers"
+    },
+    {
+      "label": "Men Exfoliators",
+      "handle": "men-exfoliators",
+      "url": "https://cosmetics.lk/collections/men-exfoliators"
+    },
+    {
+      "label": "Men Body Care",
+      "handle": "men-body-care",
+      "url": "https://cosmetics.lk/collections/men-body-care"
+    },
+    {
+      "label": "Men Hand & Foot Care",
+      "handle": "men-hand-foot-care",
+      "url": "https://cosmetics.lk/collections/men-hand-foot-care"
+    },
+    {
+      "label": "Men Shampoo",
+      "handle": "men-shampoo",
+      "url": "https://cosmetics.lk/collections/men-shampoo"
+    },
+    {
+      "label": "Men Conditioner",
+      "handle": "men-conditioner",
+      "url": "https://cosmetics.lk/collections/men-conditioner"
+    },
+    {
+      "label": "Men Hair Cream & Lotion",
+      "handle": "men-hair-cream-lotion",
+      "url": "https://cosmetics.lk/collections/men-hair-cream-lotion"
+    },
+    {
+      "label": "Men Hair Styling",
+      "handle": "men-hair-styling",
+      "url": "https://cosmetics.lk/collections/men-hair-styling"
+    },
+    {
+      "label": "Men Treatments & Oils",
+      "handle": "men-treatments-oils",
+      "url": "https://cosmetics.lk/collections/men-treatments-oils"
+    },
+    {
+      "label": "Men Body Sprays & Mist",
+      "handle": "men-body-sprays-mist",
+      "url": "https://cosmetics.lk/collections/men-body-sprays-mist"
+    },
+    {
+      "label": "Men Deodorant",
+      "handle": "men-deodorant",
+      "url": "https://cosmetics.lk/collections/men-deodorant"
+    },
+    {
+      "label": "Grooming Tools",
+      "handle": "grooming-tools",
+      "url": "https://cosmetics.lk/collections/grooming-tools"
+    },
+    {
+      "label": "K - Beauty",
+      "handle": "korean-beauty",
+      "url": "https://cosmetics.lk/collections/korean-beauty"
+    },
+    {
+      "label": "Makeup",
+      "handle": "makeup",
+      "url": "https://cosmetics.lk/collections/makeup"
+    },
+    {
+      "label": "Foundations",
+      "handle": "foundations",
+      "url": "https://cosmetics.lk/collections/foundations"
+    },
+    {
+      "label": "Concealers",
+      "handle": "concealers",
+      "url": "https://cosmetics.lk/collections/concealers"
+    },
+    {
+      "label": "CC Creams",
+      "handle": "cc-creams",
+      "url": "https://cosmetics.lk/collections/cc-creams"
+    },
+    {
+      "label": "Primers",
+      "handle": "primers",
+      "url": "https://cosmetics.lk/collections/primers"
+    },
+    {
+      "label": "Lipsticks",
+      "handle": "lipsticks",
+      "url": "https://cosmetics.lk/collections/lipsticks"
+    },
+    {
+      "label": "Lip Gloss",
+      "handle": "lip-gloss",
+      "url": "https://cosmetics.lk/collections/lip-gloss"
+    },
+    {
+      "label": "Lip Balms",
+      "handle": "lip-balms",
+      "url": "https://cosmetics.lk/collections/lip-balms"
+    },
+    {
+      "label": "Eyeliners & Pencils",
+      "handle": "eyeliners-pencils",
+      "url": "https://cosmetics.lk/collections/eyeliners-pencils"
+    },
+    {
+      "label": "Mascara",
+      "handle": "mascara",
+      "url": "https://cosmetics.lk/collections/mascara"
+    },
+    {
+      "label": "Kajals",
+      "handle": "kajals",
+      "url": "https://cosmetics.lk/collections/kajals"
+    },
+    {
+      "label": "Nail Polish",
+      "handle": "nail-polish",
+      "url": "https://cosmetics.lk/collections/nail-polish"
+    },
+    {
+      "label": "Hair Colors",
+      "handle": "hair-colour",
+      "url": "https://cosmetics.lk/collections/hair-colour"
+    },
+    {
+      "label": "Developers",
+      "handle": "developers",
+      "url": "https://cosmetics.lk/collections/developers"
+    },
+    {
+      "label": "Sun Protection",
+      "handle": "sun-protection",
+      "url": "https://cosmetics.lk/collections/sun-protection"
+    },
+    {
+      "label": "Mother & Baby",
+      "handle": "mother-baby",
+      "url": "https://cosmetics.lk/collections/mother-baby"
+    },
+    {
+      "label": "Body",
+      "handle": "body",
+      "url": "https://cosmetics.lk/collections/body"
+    },
+    {
+      "label": "Baby Bath",
+      "handle": "baby-bath",
+      "url": "https://cosmetics.lk/collections/baby-bath"
+    },
+    {
+      "label": "Baby Lotion",
+      "handle": "baby-lotion",
+      "url": "https://cosmetics.lk/collections/baby-lotion"
+    },
+    {
+      "label": "Nappy & Rash Cream",
+      "handle": "nappy-rash-cream",
+      "url": "https://cosmetics.lk/collections/nappy-rash-cream"
+    },
+    {
+      "label": "Baby & Kid Accessories",
+      "handle": "baby-kids-accessories",
+      "url": "https://cosmetics.lk/collections/baby-kids-accessories"
+    },
+    {
+      "label": "Acnes",
+      "handle": "acnes-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/acnes-in-sri-lanka"
+    },
+    {
+      "label": "Arencia",
+      "handle": "arencia",
+      "url": "https://cosmetics.lk/collections/arencia"
+    },
+    {
+      "label": "Celimax",
+      "handle": "celimax-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/celimax-in-sri-lanka"
+    },
+    {
+      "label": "Centellian24",
+      "handle": "centellian24",
+      "url": "https://cosmetics.lk/collections/centellian24"
+    },
+    {
+      "label": "Dewiness",
+      "handle": "dewiness-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/dewiness-in-sri-lanka"
+    },
+    {
+      "label": "Derma Roller",
+      "handle": "derma-roller",
+      "url": "https://cosmetics.lk/collections/derma-roller"
+    },
+    {
+      "label": "Dove",
+      "handle": "dove-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/dove-in-sri-lanka"
+    },
+    {
+      "label": "Dream Collection",
+      "handle": "dream-collection-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/dream-collection-in-sri-lanka"
+    },
+    {
+      "label": "Dr.Althea",
+      "handle": "dr-althea-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/dr-althea-in-sri-lanka"
+    },
+    {
+      "label": "Hada Labo",
+      "handle": "hada-labo-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/hada-labo-in-sri-lanka"
+    },
+    {
+      "label": "Keune",
+      "handle": "keune",
+      "url": "https://cosmetics.lk/collections/keune"
+    },
+    {
+      "label": "Kundal",
+      "handle": "kundal-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/kundal-in-sri-lanka"
+    },
+    {
+      "label": "Life Brand",
+      "handle": "life-brand-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/life-brand-in-sri-lanka"
+    },
+    {
+      "label": "LipIce",
+      "handle": "lipice",
+      "url": "https://cosmetics.lk/collections/lipice"
+    },
+    {
+      "label": "Lolane",
+      "handle": "lolane-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/lolane-in-sri-lanka"
+    },
+    {
+      "label": "Marc Anthony",
+      "handle": "marc-anthony-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/marc-anthony-in-sri-lanka"
+    },
+    {
+      "label": "Melano CC",
+      "handle": "melano-cc-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/melano-cc-in-sri-lanka"
+    },
+    {
+      "label": "Numbuzin",
+      "handle": "numbuzin",
+      "url": "https://cosmetics.lk/collections/numbuzin"
+    },
+    {
+      "label": "Oh K",
+      "handle": "oh-k-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/oh-k-in-sri-lanka"
+    },
+    {
+      "label": "Redwin",
+      "handle": "redwin-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/redwin-in-sri-lanka"
+    },
+    {
+      "label": "Romantic Collection",
+      "handle": "romantic-collection-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/romantic-collection-in-sri-lanka"
+    },
+    {
+      "label": "Satiny",
+      "handle": "satiny-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/satiny-in-sri-lanka"
+    },
+    {
+      "label": "Sebamed",
+      "handle": "sebamed-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/sebamed-in-sri-lanka"
+    },
+    {
+      "label": "Some By Mi",
+      "handle": "some-by-mi-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/some-by-mi-in-sri-lanka"
+    },
+    {
+      "label": "Sunthera3",
+      "handle": "sunthera3-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/sunthera3-in-sri-lanka"
+    },
+    {
+      "label": "Umecare",
+      "handle": "umecare-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/umecare-in-sri-lanka"
+    },
+    {
+      "label": "Vaseline",
+      "handle": "vaseline-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/vaseline-in-sri-lanka"
+    },
+    {
+      "label": "Wella",
+      "handle": "wella-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/wella-in-sri-lanka"
+    },
+    {
+      "label": "XHC",
+      "handle": "xhc-in-sri-lanka",
+      "url": "https://cosmetics.lk/collections/xhc-in-sri-lanka"
+    },
+    {
+      "label": "ZGTS",
+      "handle": "zgts",
+      "url": "https://cosmetics.lk/collections/zgts"
+    },
+    {
+      "label": "Deals & Gifts",
+      "handle": "gifts-deals",
+      "url": "https://cosmetics.lk/collections/gifts-deals"
+    },
+    {
+      "label": "On Sale",
+      "handle": "on-sale",
+      "url": "https://cosmetics.lk/collections/on-sale"
+    },
+    {
+      "label": "Bundles",
+      "handle": "bundles",
+      "url": "https://cosmetics.lk/collections/bundles"
+    },
+    {
+      "label": "Face Care",
+      "handle": "face-care",
+      "url": "https://cosmetics.lk/collections/face-care"
+    },
+    {
+      "label": "Body Care",
+      "handle": "body-care",
+      "url": "https://cosmetics.lk/collections/body-care"
+    },
+    {
+      "label": "Hair Care",
+      "handle": "hair-care",
+      "url": "https://cosmetics.lk/collections/hair-care"
+    },
+    {
+      "label": "Toiletries",
+      "handle": "toiletries",
+      "url": "https://cosmetics.lk/collections/toiletries"
+    },
+    {
+      "label": "Fragrance",
+      "handle": "fragrance",
+      "url": "https://cosmetics.lk/collections/fragrance"
+    },
+    {
+      "label": "Men Skin Care",
+      "handle": "men-skin-care",
+      "url": "https://cosmetics.lk/collections/men-skin-care"
+    },
+    {
+      "label": "Men Hair Care",
+      "handle": "men-hair-care",
+      "url": "https://cosmetics.lk/collections/men-hair-care"
+    },
+    {
+      "label": "Men Fragrance",
+      "handle": "men-fragrance",
+      "url": "https://cosmetics.lk/collections/men-fragrance"
+    },
+    {
+      "label": "Face",
+      "handle": "face",
+      "url": "https://cosmetics.lk/collections/face"
+    },
+    {
+      "label": "Lips",
+      "handle": "lips",
+      "url": "https://cosmetics.lk/collections/lips"
+    },
+    {
+      "label": "Eyes",
+      "handle": "eyes",
+      "url": "https://cosmetics.lk/collections/eyes"
+    },
+    {
+      "label": "Nails",
+      "handle": "nails",
+      "url": "https://cosmetics.lk/collections/nails"
+    },
+    {
+      "label": "Hair",
+      "handle": "hair",
+      "url": "https://cosmetics.lk/collections/hair"
+    },
+    {
+      "label": "Mother Care",
+      "handle": "mother-care",
+      "url": "https://cosmetics.lk/collections/mother-care"
+    },
+    {
+      "label": "Baby Care",
+      "handle": "baby-care",
+      "url": "https://cosmetics.lk/collections/baby-care"
+    },
+    {
+      "label": "Continue Shopping",
+      "handle": "all",
+      "url": "https://cosmetics.lk/collections/all"
+    }
+  ],
+  "totals": {
+    "collection_links_on_page": 171,
+    "brands_on_index": 49,
+    "not_brands": 122,
+    "brands_with_a_count": 49,
+    "brands_without_a_count": 0,
+    "collections_json_brands_estimate": 89,
+    "collections_json_categories_mistaken_for_brands": 30
+  },
+  "brands_without_a_count": []
+}
