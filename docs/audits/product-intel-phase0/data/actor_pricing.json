@@ -1,0 +1,312 @@
+{
+  "read_at": "2026-11-24T10:47:05.695965+00:00",
+  "actors": [
+    {
+      "actor": "apify/e-commerce-scraping-tool",
+      "title": "E-commerce Scraping Tool",
+      "username": "apify",
+      "is_deprecated": false,
+      "modified_at": "2026-11-24T10:12:15.462Z",
+      "stats": {
+        "totalBuilds": 690,
+        "totalRuns": 1450205,
+        "totalUsers": 16534,
+        "totalUsers7Days": 251,
+        "totalUsers30Days": 726,
+        "totalUsers90Days": 1435,
+        "lastRunStartedAt": "2026-11-24T10:46:36.002Z",
+        "publicActorRunStats30Days": {
+          "ABORTED": 252,
+          "FAILED": 734,
+          "SUCCEEDED": 98605,
+          "TIMED-OUT": 2081,
+          "TOTAL": 101672
+        },
+        "actorReviewCount": 53,
+        "actorReviewRating": 4.3133650418626885,
+        "bookmarkCount": 263
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 900,
+        "memoryMbytes": 512,
+        "maxItems": null,
+        "maxTotalChargeUsd": null
+      },
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-10-19T00:00:00.000Z",
+      "minimal_max_total_charge_usd": 1,
+      "events": {
+        "push-product": {
+          "title": "Product Details",
+          "price_usd": null,
+          "is_primary": true
+        },
+        "start-actor": {
+          "title": "Actor Start",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "product-search": {
+          "title": "Product Listing",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "residential-proxy-per-product": {
+          "title": "Residential Proxy per Product",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "browser-rendering-per-product": {
+          "title": "Browser Rendering per Product",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "push-review": {
+          "title": "Review Details",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "push-seller": {
+          "title": "Seller Details",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "ai-summary": {
+          "title": "AI Summary",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "push-influencer-post": {
+          "title": "Influencer post details",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "unblocker-proxy-per-product": {
+          "title": "Unblocker Proxy",
+          "price_usd": null,
+          "is_primary": null
+        }
+      },
+      "primary_event": "push-product",
+      "primary_event_price_usd": null,
+      "event_count": 10,
+      "pricing_history_entries": 22
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "title": "E-commerce Scraper & Price Monitor — WooCommerce, Magento",
+      "username": "owlabee",
+      "is_deprecated": false,
+      "modified_at": "2026-11-09T09:37:55.787Z",
+      "stats": {
+        "totalBuilds": 2,
+        "totalRuns": 19,
+        "totalUsers": 1,
+        "totalUsers7Days": 0,
+        "totalUsers30Days": 0,
+        "totalUsers90Days": 0,
+        "lastRunStartedAt": "2026-11-24T09:52:37.396Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 0,
+          "SUCCEEDED": 16,
+          "TIMED-OUT": 0,
+          "TOTAL": 16
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 512
+      },
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-11-09T09:28:34.216Z",
+      "minimal_max_total_charge_usd": 0.05,
+      "events": {
+        "apify-actor-start": {
+          "title": "Actor Start",
+          "price_usd": 5e-05,
+          "is_primary": null
+        },
+        "product-scraped": {
+          "title": "product or variant record",
+          "price_usd": null,
+          "is_primary": true
+        },
+        "change-detected": {
+          "title": "detected change",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "catalog-page-fetched": {
+          "title": "catalog page",
+          "price_usd": null,
+          "is_primary": null
+        },
+        "product-page-fetched": {
+          "title": "store HTML page",
+          "price_usd": null,
+          "is_primary": null
+        }
+      },
+      "primary_event": "product-scraped",
+      "primary_event_price_usd": null,
+      "event_count": 5,
+      "pricing_history_entries": 1
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "title": "E-commerce Product Scraper - Prices, Stock, GTIN & Variants",
+      "username": "topapi",
+      "is_deprecated": false,
+      "modified_at": "2026-11-21T01:34:39.609Z",
+      "stats": {
+        "totalBuilds": 12,
+        "totalRuns": 85,
+        "totalUsers": 10,
+        "totalUsers7Days": 3,
+        "totalUsers30Days": 5,
+        "totalUsers90Days": 5,
+        "lastRunStartedAt": "2026-11-24T00:02:37.017Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 7,
+          "SUCCEEDED": 33,
+          "TIMED-OUT": 0,
+          "TOTAL": 40
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 512
+      },
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-10-28T05:40:11.000Z",
+      "minimal_max_total_charge_usd": null,
+      "events": {
+        "product": {
+          "title": "Product scraped",
+          "price_usd": 0.00045,
+          "is_primary": true
+        },
+        "residential-proxy-per-product": {
+          "title": "Residential proxy per product",
+          "price_usd": 0.0076,
+          "is_primary": false
+        },
+        "unblocker-proxy-per-product": {
+          "title": "Unblocker per product",
+          "price_usd": 0.0062,
+          "is_primary": false
+        }
+      },
+      "primary_event": "product",
+      "primary_event_price_usd": 0.00045,
+      "event_count": 3,
+      "pricing_history_entries": 2
+    },
+    {
+      "actor": "subimpact/shopify-store-products",
+      "title": "Shopify & WooCommerce Store Products Scraper",
+      "username": "subimpact",
+      "is_deprecated": false,
+      "modified_at": "2026-11-19T13:33:50.139Z",
+      "stats": {
+        "totalBuilds": 4,
+        "totalRuns": 41,
+        "totalUsers": 3,
+        "totalUsers7Days": 2,
+        "totalUsers30Days": 2,
+        "totalUsers90Days": 2,
+        "lastRunStartedAt": "2026-11-24T09:26:35.579Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 3,
+          "FAILED": 1,
+          "SUCCEEDED": 11,
+          "TIMED-OUT": 0,
+          "TOTAL": 15
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 256
+      },
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-11-17T09:16:12.000Z",
+      "minimal_max_total_charge_usd": null,
+      "events": {
+        "product-scraped": {
+          "title": "Product scraped",
+          "price_usd": null,
+          "is_primary": true
+        }
+      },
+      "primary_event": "product-scraped",
+      "primary_event_price_usd": null,
+      "event_count": 1,
+      "pricing_history_entries": 1
+    },
+    {
+      "actor": "digital_influx/product-data",
+      "title": "E-commerce Product Scraper for Any Online Store",
+      "username": "digital_influx",
+      "is_deprecated": false,
+      "modified_at": "2026-11-21T15:50:55.346Z",
+      "stats": {
+        "totalBuilds": 13,
+        "totalRuns": 117,
+        "totalUsers": 21,
+        "totalUsers7Days": 5,
+        "totalUsers30Days": 11,
+        "totalUsers90Days": 15,
+        "lastRunStartedAt": "2026-11-24T04:30:32.813Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 1,
+          "SUCCEEDED": 65,
+          "TIMED-OUT": 0,
+          "TOTAL": 66
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 4096
+      },
+      "pricing_model": "PAY_PER_EVENT",
+      "pricing_in_force_since": "2026-09-29T22:17:39.182Z",
+      "minimal_max_total_charge_usd": null,
+      "events": {
+        "apify-actor-start": {
+          "title": "Actor Start",
+          "price_usd": 5e-05,
+          "is_primary": null
+        },
+        "product": {
+          "title": "Product read",
+          "price_usd": 0.004,
+          "is_primary": true
+        }
+      },
+      "primary_event": "product",
+      "primary_event_price_usd": 0.004,
+      "event_count": 2,
+      "pricing_history_entries": 1
+    }
+  ]
+}

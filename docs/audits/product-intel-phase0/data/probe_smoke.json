@@ -1,0 +1,95 @@
+{
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 competitor platform detection; ops@cosmetics.lk)",
+  "min_interval_sec": 1.0,
+  "domains": [
+    {
+      "domain": "cosmetics.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "cosmetics.lk",
+        "bytes": 1443041
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 8,
+        "product_url_count": 1239,
+        "child_sitemaps": [
+          {
+            "url": "https://cosmetics.lk/sitemap.xml",
+            "children": 7
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 0,
+        "pages": 0,
+        "stopped_reason": "fetch refused (robots, block or transport error)",
+        "first_product_handle": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 12,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": true,
+      "block_reason": "HTTP 403 on /products.json"
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "realcosmetics.lk",
+        "bytes": 320354
+      },
+      "platform": "woocommerce",
+      "confidence": "medium",
+      "evidence": [
+        "html contains 'woocommerce'",
+        "score 2 for woocommerce"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 14,
+        "product_url_count": 1196,
+        "child_sitemaps": [
+          {
+            "url": "https://realcosmetics.lk/sitemap.xml",
+            "children": 12
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 17,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    }
+  ]
+}

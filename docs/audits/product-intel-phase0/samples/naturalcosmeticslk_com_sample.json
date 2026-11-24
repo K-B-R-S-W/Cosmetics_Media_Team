@@ -1,0 +1,2362 @@
+{
+  "domain": "naturalcosmeticslk.com",
+  "product_count": 274,
+  "field_matrix": {
+    "products": 274,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 0.0,
+      "tags": 20.1,
+      "body_html": 99.6,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 293,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 0.3,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 29.4,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 15524547035412,
+      "title": "ANUA Retinol Berry Revitalizing Eye Patch – 60 Patches",
+      "handle": "anua-retinol-berry-revitalizing-eye-patch",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<h3><span>Target Fine Lines, Dark Circles &amp; Puffiness</span></h3>\n<p><span>A multi-tasking hydrogel eye treatment designed to revive tired-looking eyes and restore a smoother, brighter and more refreshed appearance.</span></p>\n<p><span>The </span><strong><span>ANUA Retinol Berry Revitalizing Eye Patch</span></strong><span> combines retinol, antioxidant-rich berry extracts and caffeine to address visible signs of aging around the delicate eye area. Each serum-infused patch delivers targeted hydration while helping soften the appearance of fine lines, improve firmness and reduce the look of dark circles and puffiness.</span></p>\n<p><span>Featuring ANUA's </span><strong><span>Ultra Filling Spheres™ technology</span></strong><span>, the formula provides an immediate moisture boost that temporarily plumps the skin, creating a smoother and more supple appearance.</span></p>\n<p><span>The flexible, contour-hugging hydrogel patches sit comfortably against the skin and can also be applied to areas such as the forehead, smile lines and neck for targeted care beyond the eyes.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul>\n<li>\n<p><strong><span>Fine Line Care:</span></strong><span> Helps smooth the appearance of crow's feet and fine lines around the eyes.</span></p>\n</li>\n<li>\n<p><strong><span>Dark Circle Care:</span></strong><span> Supports a brighter, more even-looking under-eye area.</span></p>\n</li>\n<li>\n<p><strong><span>Depuffing:</span></strong><span> Caffeine helps reduce the appearance of tired, puffy eyes.</span></p>\n</li>\n<li>\n<p><strong><span>Hydration &amp; Plumping:</span></strong><span> Ultra Filling Spheres™ deliver moisture for a smoother, fuller-looking appearance.</span></p>\n</li>\n<li>\n<p><strong><span>Firmness &amp; Elasticity:</span></strong><span> Retinol helps improve the appearance of skin firmness over time.</span></p>\n</li>\n<li>\n<p><strong><span>Multi-Area Treatment:</span></strong><span> Suitable for targeted application around the eyes, forehead, smile lines and neck.</span></p>\n</li>\n</ul>\n<h3><span>Clinically Tested Results</span></h3>\n<p><span>According to ANUA's clinical testing:</span></p>\n<ul>\n<li>\n<p><strong><span>7.1% improvement</span></strong><span> in the appearance of fine lines after 2 weeks.</span></p>\n</li>\n<li>\n<p><strong><span>10.5% improvement</span></strong><span> in the appearance of dark circles after 2 weeks.</span></p>\n</li>\n<li>\n<p><strong><span>14.3% reduction</span></strong><span> in the appearance of eye puffiness after one use.</span></p>\n</li>\n</ul>\n<p><em><span>Results are based on manufacturer-reported testing. Individual results may vary.</span></em></p>\n<p><strong><span>Skin Concerns:</span></strong><span> Fine lines, wrinkles, dark circles, puffiness, dryness and loss of firmness.</span></p>\n<p><strong><span>Contents:</span></strong><span> 60 hydrogel patches (30 pairs) | 83g</span></p>",
+      "published_at": "2026-11-23T14:13:34+05:30",
+      "created_at": "2026-11-23T14:13:31+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Anua",
+        "Dark Circles",
+        "Eye Patch",
+        "Fine Lines",
+        "K-beauty",
+        "Puffiness",
+        "Retinol"
+      ],
+      "variants": [
+        {
+          "id": 68269923270932,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15524547035412,
+          "created_at": "2026-11-23T14:13:31+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57852576170260,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T14:06:03+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/166.png?v=1795422963",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576203028,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 2,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/167.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576235796,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 3,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/168.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576268564,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 4,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/169.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576301332,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 5,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/170.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576334100,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 6,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/171.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576366868,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 7,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/172.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57852576399636,
+          "created_at": "2026-11-23T14:06:02+05:30",
+          "position": 8,
+          "updated_at": "2026-11-23T14:06:04+05:30",
+          "product_id": 15524547035412,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/173.png?v=1795422964",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15524284465428,
+      "title": "Numbuzin No.9 NAD+ BIO Lifting-sil Essence",
+      "handle": "numbuzin-no9-nad-bio-lifting-sil-essence",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<p><span>The </span><strong><span>Numbuzin No.9 NAD+ BIO Lifting-sil Essence</span></strong><span> is an intensive firming treatment developed to target visible signs of skin aging, including fine lines, wrinkles and loss of elasticity.</span></p>\n<p><span>Formulated with NAD+ and a complex of 50 different peptides, this advanced Korean essence helps improve the appearance of skin firmness, smooth uneven texture and restore a plumper, more youthful-looking complexion.</span></p>\n<p><span>Its distinctive thread-like, elastic texture glides effortlessly over the skin, delivering a comfortable, non-greasy finish. Enriched with niacinamide and adenosine, the formula also helps improve dullness, uneven skin tone and the appearance of wrinkles.</span></p>\n<p><span>Designed for skin experiencing a loss of firmness and resilience, it provides targeted care for areas prone to visible aging, including the forehead, smile lines, eye area and neck.</span></p>\n<p><strong><span>Key Benefits</span></strong></p>\n<ul>\n<li>\n<p><span>Improves the appearance of skin firmness and elasticity</span></p>\n</li>\n<li>\n<p><span>Helps reduce the visibility of fine lines and wrinkles</span></p>\n</li>\n<li>\n<p><span>Promotes a smoother, plumper-looking complexion</span></p>\n</li>\n<li>\n<p><span>Supports skin hydration and barrier function</span></p>\n</li>\n<li>\n<p><span>Helps improve uneven texture and dullness</span></p>\n</li>\n<li>\n<p><span>Quick-absorbing, non-sticky finish</span></p>\n</li>\n</ul>\n<p><strong><span>Suitable for:</span></strong><span> All skin types, particularly skin concerned with fine lines, wrinkles, sagging and reduced elasticity.</span></p>",
+      "published_at": "2026-11-23T12:39:51+05:30",
+      "created_at": "2026-11-23T12:39:48+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Anti-Aging",
+        "Elasticity",
+        "Firming",
+        "Korean skincare",
+        "NAD+",
+        "Niacinamide",
+        "Numbuzin",
+        "Peptides",
+        "Wrinkles"
+      ],
+      "variants": [
+        {
+          "id": 68269460095252,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15524284465428,
+          "created_at": "2026-11-23T12:39:49+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57851522515220,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 1,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/158.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522547988,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 2,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/159.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522580756,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 3,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/160.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522613524,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 4,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/161.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522646292,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 5,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/162.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522679060,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 6,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/163.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522711828,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 7,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/164.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57851522744596,
+          "created_at": "2026-11-23T12:25:26+05:30",
+          "position": 8,
+          "updated_at": "2026-11-23T12:25:28+05:30",
+          "product_id": 15524284465428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/165.png?v=1795416928",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15499195023636,
+      "title": "Numbuzin No.9 NAD+ Gold 3D Firming Cream 50ml",
+      "handle": "numbuzin-no9-nad-gold-3d-firming-cream-50ml",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<h3><span>Firmer, Smoother &amp; Plumper-Looking Skin 💜</span></h3>\n<p><span>Meet the next generation of Korean firming skincare.</span></p>\n<p><strong><span>Numbuzin No.9 NAD+ Gold 3D Firming Cream</span></strong><span> is an advanced face and body moisturiser formulated with </span><strong><span>4% Gold NAD+, 24K Gold Threads, Salmon PDRN, Collagen and Peptides</span></strong><span> to help improve the appearance of skin firmness, elasticity and visible signs of ageing.</span></p>\n<p><span>Designed for skin that feels less firm, looks dull or shows fine lines, this nourishing cream helps leave your complexion looking smoother, fuller and more radiant.</span></p>\n<p><span>Unlike ordinary moisturisers, its unique gold-thread formula can also be applied to areas such as the neck, décolletage and abdomen that need extra firming care.</span></p>\n<h3><span>Why You'll Love It</span></h3>\n<ul>\n<li>\n<p><strong><span>3D Firming Care:</span></strong><span> Helps improve the appearance of sagging skin and loss of elasticity.</span></p>\n</li>\n<li>\n<p><strong><span>Wrinkle Care:</span></strong><span> Helps visibly smooth fine lines and wrinkles.</span></p>\n</li>\n<li>\n<p><strong><span>Plumping Hydration:</span></strong><span> Nourishes skin for a softer, fuller-looking complexion.</span></p>\n</li>\n<li>\n<p><strong><span>24K Gold Threads:</span></strong><span> Features a unique gold-infused cream texture.</span></p>\n</li>\n<li>\n<p><strong><span>Collagen &amp; Peptide Support:</span></strong><span> Helps improve the appearance of skin texture and resilience.</span></p>\n</li>\n<li>\n<p><strong><span>Face &amp; Body Formula:</span></strong><span> Suitable for the face, neck, décolletage and targeted body areas.</span></p>\n</li>\n<li>\n<p><strong><span>Radiance Boost:</span></strong><span> Helps dull, tired-looking skin appear healthier and refreshed.</span></p>\n</li>\n</ul>\n<h3><span>Clinically Tested Firming Results</span></h3>\n<p><span>According to Numbuzin's clinical testing, after four weeks of use:</span></p>\n<ul>\n<li>\n<p><span>Neck wrinkle length improved by 36.4%.</span></p>\n</li>\n<li>\n<p><span>Forehead wrinkle length improved by 53.1%.</span></p>\n</li>\n<li>\n<p><span>Abdominal skin elasticity improved by 2.54%.</span></p>\n</li>\n</ul>\n<p><em><span>Brand-reported clinical results. Individual results may vary.</span></em></p>\n<h3><span>Who Is It Best For?</span></h3>\n<p><span>Ideal for anyone concerned about:</span></p>\n<ul>\n<li>\n<p><span>Fine lines and wrinkles</span></p>\n</li>\n<li>\n<p><span>Loss of skin firmness and elasticity</span></p>\n</li>\n<li>\n<p><span>Dry or dehydrated skin</span></p>\n</li>\n<li>\n<p><span>Dull, tired-looking complexion</span></p>\n</li>\n<li>\n<p><span>Uneven skin texture</span></p>\n</li>\n<li>\n<p><span>Visible signs of ageing</span></p>\n</li>\n<li>\n<p><span>Areas of the body needing extra moisturising and firming care</span></p>\n</li>\n</ul>\n<h3><span>Product Information</span></h3>\n<p><strong><span>Brand:</span></strong><span> Numbuzin</span><br><strong><span>Product:</span></strong><span> No.9 NAD+ Gold 3D Firming Cream</span><br><strong><span>Size:</span></strong><span> 50ml</span><br><strong><span>Origin:</span></strong><span> South Korea</span><br><strong><span>Category:</span></strong><span> Firming &amp; Anti-Aging Moisturiser</span><br><strong><span>Application:</span></strong><span> Face, Neck &amp; Targeted Body Areas</span></p>\n<p><span>100% Authentic Korean Skincare at Natural Cosmetics LK.</span></p>",
+      "published_at": "2026-11-17T14:17:36+05:30",
+      "created_at": "2026-11-17T14:17:33+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "24K Gold",
+        "Anti-Aging",
+        "Collagen Peptides",
+        "Face Cream",
+        "Firming Cream",
+        "Glass Skin",
+        "Gold 3D Firming Cream",
+        "Gold NAD+",
+        "Hydrating Cream",
+        "K-beauty",
+        "Korean Moisturizer",
+        "Korean skincare",
+        "Mature Skin",
+        "NAD+",
+        "Numbuzin",
+        "Numbuzin No.9",
+        "PDRN",
+        "Salmon PDRN",
+        "Skin Elasticity",
+        "Skin Firming",
+        "Skincare Sri Lanka",
+        "Wrinkle Care"
+      ],
+      "variants": [
+        {
+          "id": 68148919075092,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15499195023636,
+          "created_at": "2026-11-17T14:17:34+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57682055201044,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T14:05:58+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/148.png?v=1794904558",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055233812,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T14:05:59+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/149.png?v=1794904559",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055266580,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T14:05:59+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/150.png?v=1794904559",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055299348,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 4,
+          "updated_at": "2026-11-17T14:05:59+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/151.png?v=1794904559",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055332116,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 5,
+          "updated_at": "2026-11-17T14:05:59+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/152.png?v=1794904559",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055364884,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 6,
+          "updated_at": "2026-11-17T14:05:58+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/153.png?v=1794904558",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055397652,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 7,
+          "updated_at": "2026-11-17T14:05:58+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/154.png?v=1794904558",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57682055430420,
+          "created_at": "2026-11-17T14:05:56+05:30",
+          "position": 8,
+          "updated_at": "2026-11-17T14:05:59+05:30",
+          "product_id": 15499195023636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/155.png?v=1794904559",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15498961551636,
+      "title": "Numbuzin No.9 NAD+ PDRN Glow Boosting Toner 150ml",
+      "handle": "numbuzin-no-9-nad-pdrn-glow-boosting-toner-150ml",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<p><span>Meet your new glow essential! 💜</span></p>\n<p><span>The </span><strong><span>Numbuzin No.9 NAD+ PDRN Glow Boosting Toner</span></strong><span> is a radiance-enhancing Korean toner designed to hydrate, plump and improve the appearance of dull, tired-looking skin.</span></p>\n<p><span>Powered by </span><strong><span>1,000ppm Salmon PDRN, NAD+ and 50 Peptides</span></strong><span>, this innovative toner helps support skin elasticity, smoothness and a healthy-looking complexion while delivering a beautiful, dewy glow.</span></p>\n<p><span>Its unique purple pearlescent formula, featuring Vitamin B12 and Ceramide, leaves skin looking luminous and refreshed without artificial colourants or fragrance.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul>\n<li>\n<p><strong><span>Instant Glow:</span></strong><span> Gives skin a fresh, radiant and dewy finish.</span></p>\n</li>\n<li>\n<p><strong><span>Hydration &amp; Plumping:</span></strong><span> Helps replenish moisture for softer, smoother-looking skin.</span></p>\n</li>\n<li>\n<p><strong><span>Elasticity Support:</span></strong><span> 50 peptides help improve the appearance of firmness and skin texture.</span></p>\n</li>\n<li>\n<p><strong><span>Skin Barrier Care:</span></strong><span> Ceramide and hydrating ingredients support moisture retention.</span></p>\n</li>\n<li>\n<p><strong><span>Revitalising Care:</span></strong><span> Salmon PDRN and NAD+ help promote healthier-looking skin.</span></p>\n</li>\n<li>\n<p><strong><span>Brightening Care:</span></strong><span> Niacinamide supports a brighter, more even-looking complexion.</span></p>\n</li>\n</ul>\n<h3><span>Suitable For</span></h3>\n<ul>\n<li>\n<p><span>All skin types</span></p>\n</li>\n<li>\n<p><span>Dull and dehydrated skin</span></p>\n</li>\n<li>\n<p><span>Skin lacking elasticity</span></p>\n</li>\n<li>\n<p><span>Uneven skin texture</span></p>\n</li>\n<li>\n<p><span>Fine lines and early signs of ageing</span></p>\n</li>\n<li>\n<p><span>Anyone looking for a dewy, glass-skin finish</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Numbuzin</span><br><strong><span>Product:</span></strong><span> No.9 NAD+ PDRN Glow Boosting Toner</span><br><strong><span>Volume:</span></strong><span> 150ml / 5.07 fl. oz.</span><br><strong><span>Country of Origin:</span></strong><span> South Korea</span><br><strong><span>Skin Type:</span></strong><span> All Skin Types</span><br><strong><span>Fragrance:</span></strong><span> No artificial fragrance</span><br><strong><span>Category:</span></strong><span> Hydrating &amp; Glow Boosting Toner</span></p>",
+      "published_at": "2026-11-17T13:17:52+05:30",
+      "created_at": "2026-11-17T13:17:49+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "50 Peptides",
+        "All Skin Types",
+        "Anti-Aging",
+        "Ceramide",
+        "Dehydrated Skin",
+        "Dull Skin",
+        "Facial Toner",
+        "Glass Skin",
+        "Glow Boosting Toner",
+        "Glow Toner",
+        "Hydrating Toner",
+        "K-beauty",
+        "Korean Beauty",
+        "Korean skincare",
+        "NAD+",
+        "Niacinamide",
+        "Numbuzin",
+        "Numbuzin No.9",
+        "PDRN",
+        "Peptides",
+        "Radiant Skin",
+        "Salmon PDRN",
+        "Skin Brightening",
+        "Skin Elasticity",
+        "Skin Firming",
+        "Skincare Sri Lanka"
+      ],
+      "variants": [
+        {
+          "id": 68148547617044,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "7200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15498961551636,
+          "created_at": "2026-11-17T13:17:50+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57681006166292,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 1,
+          "updated_at": "2026-11-17T13:05:10+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/139.png?v=1794900910",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006199060,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 2,
+          "updated_at": "2026-11-17T13:05:11+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/140.png?v=1794900911",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006231828,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 3,
+          "updated_at": "2026-11-17T13:05:11+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/141.png?v=1794900911",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006264596,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 4,
+          "updated_at": "2026-11-17T13:05:11+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/142.png?v=1794900911",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006297364,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 5,
+          "updated_at": "2026-11-17T13:05:10+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/143.png?v=1794900910",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006330132,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 6,
+          "updated_at": "2026-11-17T13:05:11+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/144.png?v=1794900911",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006362900,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 7,
+          "updated_at": "2026-11-17T13:05:10+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/145.png?v=1794900910",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006395668,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 8,
+          "updated_at": "2026-11-17T13:05:11+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/146.png?v=1794900911",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57681006428436,
+          "created_at": "2026-11-17T13:05:08+05:30",
+          "position": 9,
+          "updated_at": "2026-11-17T13:05:10+05:30",
+          "product_id": 15498961551636,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/147.png?v=1794900910",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15493781586196,
+      "title": "Royal Joseon Secret | Beauty of Joseon 3-Piece Glow Bundle",
+      "handle": "royal-joseon-secret-beauty-of-joseon-bundle",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<h2><span>Royal Joseon Secret</span></h2>\n<p><strong><span>Glow + Nourish + Reveal</span></strong></p>\n<p><span>Discover the secret to timeless radiance with Royal Joseon Secret, a luxurious 3-piece skincare collection featuring three Beauty of Joseon favourites.</span></p>\n<p><span>Thoughtfully paired to brighten dull skin, nourish deeply and improve the appearance of fine lines, this Korean skincare trio brings together the essentials for a smoother, healthier-looking complexion.</span></p>\n<h3><span>What's Inside?</span></h3>\n<p><strong><span>1. Beauty of Joseon Glow Deep Serum: Rice + Alpha-Arbutin (30ml)</span></strong></p>\n<p><span>A lightweight brightening serum that helps improve uneven skin tone, reduce the appearance of dark spots and reveal a naturally radiant complexion.</span></p>\n<p><strong><span>2. Beauty of Joseon Dynasty Cream (50ml)</span></strong></p>\n<p><span>A rich yet comfortable moisturiser that delivers lasting hydration, nourishes the skin and leaves it looking soft, plump and dewy.</span></p>\n<p><strong><span>3. Beauty of Joseon Revive Eye Serum: Ginseng + Retinal (30ml)</span></strong></p>\n<p><span>An eye serum designed to improve the appearance of fine lines, wrinkles and tired-looking under-eyes while supporting smoother, firmer-looking skin.</span></p>\n<h3><span>Why You'll Love It</span></h3>\n<ul>\n<li>\n<p><span>Helps brighten dull and uneven skin tone</span></p>\n</li>\n<li>\n<p><span>Targets the appearance of dark spots</span></p>\n</li>\n<li>\n<p><span>Provides lasting hydration and nourishment</span></p>\n</li>\n<li>\n<p><span>Helps smooth the appearance of fine lines</span></p>\n</li>\n<li>\n<p><span>Leaves skin looking radiant, soft and refreshed</span></p>\n</li>\n<li>\n<p><span>Three complementary Korean skincare essentials in one set</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><strong><span>Evening Routine</span></strong></p>\n<ol start=\"1\">\n<li>\n<p><span>Cleanse your face with your preferred cleanser.</span></p>\n</li>\n<li>\n<p><span>Apply a few drops of Glow Deep Serum and gently pat into the skin.</span></p>\n</li>\n<li>\n<p><span>Apply a small amount of Revive Eye Serum around the eye contour, avoiding direct contact with the eyes.</span></p>\n</li>\n<li>\n<p><span>Finish with Dynasty Cream to lock in moisture.</span></p>\n</li>\n</ol>\n<p><span>Introduce the retinal eye serum gradually, starting 2–3 nights per week, depending on skin tolerance.</span></p>\n<p><strong><span>Morning Routine</span></strong></p>\n<p><span>Cleanse, apply Dynasty Cream and finish with a broad-spectrum SPF 30 or higher sunscreen.</span></p>\n<p><strong><span>Important:</span></strong><span> Patch test before use. Avoid retinal products during pregnancy or breastfeeding. If irritation occurs, reduce frequency or discontinue use.</span></p>\n<h3><span>The Royal Glow, For Less</span></h3>\n<p><strong><span>Bundle Price: Rs. 16,990</span></strong></p>\n<p><span>Regular Value: Rs. 18,700</span></p>\n<p><strong><span>You Save Rs. 1,710</span></strong></p>\n<p><span>100% Authentic Products | Islandwide Delivery | Koko, Mintpay &amp; Payzy Available</span></p>\n<p><span>Exclusively bundled by Natural Cosmetics LK.</span></p>",
+      "published_at": "2026-11-15T19:45:36+05:30",
+      "created_at": "2026-11-15T19:45:34+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Anti-Aging",
+        "Beauty of Joseon",
+        "Brightening",
+        "Glow Bundle",
+        "Hydration",
+        "Korean skincare"
+      ],
+      "variants": [
+        {
+          "id": 68132569186580,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "16990.00",
+          "grams": 0,
+          "compare_at_price": "18700.00",
+          "position": 1,
+          "product_id": 15493781586196,
+          "created_at": "2026-11-15T19:45:34+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57643801674004,
+          "created_at": "2026-11-15T19:42:57+05:30",
+          "position": 1,
+          "updated_at": "2026-11-15T19:42:58+05:30",
+          "product_id": 15493781586196,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/RoyalJoseonShopify.png?v=1794751978",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15490050851092,
+      "title": "Numbuzin No.9 NAD+ Retinol Volumetox Eye Cream 10ml",
+      "handle": "numbuzin-no9-nad-retinol-volumetox-eye-cream-10ml",
+      "body_html": "<p><meta charset=\"utf-8\"></p>\n<p><span>Meet your new eye care essential! The </span><strong><span>Numbuzin No.9 NAD+ Retinol Volumetox Eye Cream</span></strong><span> is an advanced Korean eye treatment designed to target fine lines, wrinkles, dark circles and loss of firmness around the delicate eye area.</span></p>\n<p><span>Powered by NAD+, Retinol, 50 Peptides, 4% Niacinamide and Ceramides, this innovative formula helps improve skin elasticity, brighten tired-looking under-eyes and deliver a smoother, firmer, more youthful appearance.</span></p>\n<p><span>Its unique precision applicator makes application easy, while the hydrating formula leaves the under-eye area looking refreshed and radiant.</span></p>\n<h3><span>Key Benefits</span></h3>\n<ul>\n<li>\n<p><strong><span>Reduces the appearance of fine lines &amp; wrinkles</span></strong><span> – Retinol supports smoother-looking skin.</span></p>\n</li>\n<li>\n<p><strong><span>Improves firmness &amp; elasticity</span></strong><span> – NAD+ and peptides help promote firmer-looking under-eyes.</span></p>\n</li>\n<li>\n<p><strong><span>Brightens dark circles</span></strong><span> – 4% Niacinamide helps improve uneven skin tone.</span></p>\n</li>\n<li>\n<p><strong><span>Deeply hydrates</span></strong><span> – Ceramides support the skin's natural moisture barrier.</span></p>\n</li>\n<li>\n<p><strong><span>Instant luminous finish</span></strong><span> – Pearl pigments give the under-eye area a brighter, refreshed appearance.</span></p>\n</li>\n<li>\n<p><strong><span>Targets tired-looking eyes</span></strong><span> – Helps restore a smoother, more revitalised look.</span></p>\n</li>\n</ul>\n<h3><span>Perfect For</span></h3>\n<ul>\n<li>\n<p><span>Fine lines and crow's feet</span></p>\n</li>\n<li>\n<p><span>Dark circles and dull under-eyes</span></p>\n</li>\n<li>\n<p><span>Loss of firmness and elasticity</span></p>\n</li>\n<li>\n<p><span>Dry, tired-looking eye areas</span></p>\n</li>\n<li>\n<p><span>Those introducing retinol into their eye care routine</span></p>\n</li>\n</ul>\n<p><strong><span>Size:</span></strong><span> 10ml</span></p>\n<p><strong><span>Country of Origin:</span></strong><span> South Korea</span></p>\n<p><strong><span>Skin Type:</span></strong><span> Suitable for most skin types, depending on retinol tolerance.</span></p>\n<p><strong><span>Note:</span></strong><span> Patch test before use. Avoid combining with other strong retinoids or exfoliating acids around the eyes in the same routine. Not recommended during pregnancy. Individual results may vary.</span></p>",
+      "published_at": "2026-11-14T19:36:41+05:30",
+      "created_at": "2026-11-14T19:36:38+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Anti-Aging",
+        "Dark Circles",
+        "Eye Cream",
+        "Fine Lines",
+        "K-beauty",
+        "Korean skincare",
+        "NAD+",
+        "Niacinamide",
+        "Numbuzin",
+        "Retinol"
+      ],
+      "variants": [
+        {
+          "id": 68119781572884,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15490050851092,
+          "created_at": "2026-11-14T19:36:38+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57633142866196,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 1,
+          "updated_at": "2026-11-14T18:05:56+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/60_e238f8b8-bcfb-447e-ae68-913976903db9.png?v=1794659756",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633142898964,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 2,
+          "updated_at": "2026-11-14T18:05:58+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/61_2597927d-4ce4-4919-aa74-cabb5632ca69.png?v=1794659758",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633142931732,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 3,
+          "updated_at": "2026-11-14T18:05:57+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/62_890316d9-672a-4ccd-9786-df07f9058ec3.png?v=1794659757",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633142964500,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 4,
+          "updated_at": "2026-11-14T18:05:56+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/63_a5751f1b-fcd0-4b3b-b512-b0a6e5310cd0.png?v=1794659756",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633142997268,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 5,
+          "updated_at": "2026-11-14T18:05:56+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/64_bb4a1604-06c2-489b-b9e0-f7ebf7dda12b.png?v=1794659756",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633143030036,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 6,
+          "updated_at": "2026-11-14T18:05:57+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/65_fdfc0c29-2ff9-4c1b-875a-00f0b7fa050e.png?v=1794659757",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633143062804,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 7,
+          "updated_at": "2026-11-14T18:05:58+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/66_beb59c3e-7b23-40b4-87fc-19124eaeda15.png?v=1794659758",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633143095572,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 8,
+          "updated_at": "2026-11-14T18:05:57+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/67_1d252d75-07a1-49cc-abff-baf9df91ff14.png?v=1794659757",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57633143128340,
+          "created_at": "2026-11-14T18:05:54+05:30",
+          "position": 9,
+          "updated_at": "2026-11-14T18:05:56+05:30",
+          "product_id": 15490050851092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/68_709ee265-018b-4eda-987f-4041b6cca2b0.png?v=1794659756",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15468027412756,
+      "title": "ANUA Beginner Glass Skin Set | 3 Full-Size Products",
+      "handle": "anua-beginner-glass-skin-set",
+      "body_html": "<p><strong><span>Glass skin goals? Start here! 🫧✨</span></strong></p>\n<p><span>Meet the ANUA Beginner Glass Skin Set — your 3-step introduction to smoother, clearer and more radiant-looking skin.</span></p>\n<p><span>Featuring three full-size ANUA favourites, this routine combines double cleansing with targeted brightening care to help remove impurities, improve the appearance of uneven skin tone and achieve a healthy-looking glow.</span></p>\n<p><strong><span>What's Inside?</span></strong></p>\n<p><strong><span>1. ANUA Heartleaf Pore Control Cleansing Oil - 200ml</span></strong></p>\n<p><span>A lightweight cleansing oil that gently dissolves makeup, sunscreen and excess sebum, leaving skin feeling clean and refreshed.</span></p>\n<p><strong><span>2. ANUA Heartleaf Quercetinol Pore Deep Cleansing Foam - 150ml</span></strong></p>\n<p><span>A gentle foaming cleanser with Heartleaf and BHA that helps remove remaining impurities and excess oil for a fresh, thoroughly cleansed feel.</span></p>\n<p><strong><span>3. ANUA Niacinamide 10% + TXA 4% Serum - 30ml</span></strong></p>\n<p><span>A targeted brightening serum formulated to improve the appearance of dark spots, post-acne marks and uneven skin tone.</span></p>\n<p><strong><span>Why You'll Love It 🤍</span></strong></p>\n<ul>\n<li>\n<p><span>3 full-size ANUA skincare essentials</span></p>\n</li>\n<li>\n<p><span>Easy double-cleansing and brightening routine</span></p>\n</li>\n<li>\n<p><span>Helps improve the appearance of dullness and uneven skin tone</span></p>\n</li>\n<li>\n<p><span>Leaves skin feeling fresh, clean and radiant</span></p>\n</li>\n<li>\n<p><span>A great starting point for building your glass skin routine</span></p>\n</li>\n</ul>\n<p><strong><span>How to Use</span></strong></p>\n<ol start=\"1\">\n<li>\n<p><strong><span>Cleansing Oil:</span></strong><span> Massage onto dry skin, add water to emulsify and rinse thoroughly.</span></p>\n</li>\n<li>\n<p><strong><span>Cleansing Foam:</span></strong><span> Apply to damp skin, gently massage and rinse.</span></p>\n</li>\n<li>\n<p><strong><span>Brightening Serum:</span></strong><span> Apply a few drops to clean, dry skin and follow with moisturiser.</span></p>\n</li>\n</ol>\n<p><span>Use sunscreen during the day. If you're new to active ingredients, introduce the serum gradually and patch-test first.</span></p>\n<p><strong><span>Your glass skin journey starts here! ✨</span></strong></p>\n<p><span>100% Authentic Products | Islandwide Delivery | Koko, Mintpay &amp; Payzy Available</span></p>",
+      "published_at": "2026-11-06T20:55:46+05:30",
+      "created_at": "2026-11-06T20:55:43+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "3 Piece Skincare Set",
+        "Anua",
+        "Anua Sri Lanka",
+        "Brightening Skincare",
+        "Double Cleansing",
+        "Glass Skin",
+        "Glass Skin Beginner Set",
+        "Heartleaf",
+        "K Beauty",
+        "Korean skincare",
+        "Natural Cosmetics LK",
+        "Niacinamide",
+        "Skincare Bundle",
+        "Skincare Starter Set",
+        "Tranexamic Acid"
+      ],
+      "variants": [
+        {
+          "id": 68001076773140,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "17900.00",
+          "grams": 0,
+          "compare_at_price": "19300.00",
+          "position": 1,
+          "product_id": 15468027412756,
+          "created_at": "2026-11-06T20:55:43+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57428583481620,
+          "created_at": "2026-11-06T20:53:46+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T20:53:48+05:30",
+          "product_id": 15468027412756,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/AnuaGlassskinshopify.png?v=1793978628",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15461025513748,
+      "title": "CeraVe Brightening Vitamin C Cleanser 236ml - France",
+      "handle": "cerave-brightening-vitamin-c-cleanser-236ml",
+      "body_html": "<h3><span>Your Daily Cleanse, With a Brighter Glow! ✨</span></h3>\n<p><span>Meet the CeraVe Brightening Vitamin C Cleanser, a gentle yet effective facial cleanser designed to revive dull-looking skin, improve the appearance of uneven skin tone, and reveal a naturally radiant complexion.</span></p>\n<p><span>Formulated with stabilized Vitamin C, Niacinamide, and 3 Essential Ceramides, this dermatologist-developed cleanser gently exfoliates while helping maintain your skin's natural protective barrier.</span></p>\n<h3><span>Why You'll Love It 💜</span></h3>\n<ul>\n<li>\n<p><span>✨ </span><strong><span>Stabilized Vitamin C</span></strong><span> – Helps brighten dull skin and improve the appearance of uneven skin tone.</span></p>\n</li>\n<li>\n<p><span>💜 </span><strong><span>Niacinamide</span></strong><span> – Helps refine and improve the look of skin.</span></p>\n</li>\n<li>\n<p><span>🫧 </span><strong><span>Gentle Exfoliation</span></strong><span> – Contains salicylic acid to help remove dull surface buildup.</span></p>\n</li>\n<li>\n<p><span>💧 </span><strong><span>3 Essential Ceramides</span></strong><span> – Help support the skin's protective barrier.</span></p>\n</li>\n<li>\n<p><span>🌸 </span><strong><span>Non-Drying Formula</span></strong><span> – Cleanses without leaving skin feeling stripped.</span></p>\n</li>\n<li>\n<p><span>🩷 </span><strong><span>Sensitive Skin Friendly</span></strong><span> – Fragrance-free, non-comedogenic, and suitable for all skin types.</span></p>\n</li>\n</ul>\n<h3><span>Perfect For</span></h3>\n<p><span>Dull Skin | Uneven Skin Tone | Discoloration | Sensitive Skin | Normal Skin | Combination Skin</span></p>\n<h3><span>How to Use</span></h3>\n<p><span>Apply to wet skin and gently massage in circular motions. Rinse thoroughly with water. Avoid direct contact with eyes. Follow with your favourite moisturizer and SPF during the day.</span></p>\n<h3><span>Product Details</span></h3>\n<p><span>Brand: CeraVe</span><br><span>Product: Brightening Vitamin C Cleanser</span><br><span>Size: 236ml / 8 fl oz</span><br><span>Country of Origin: France</span><br><span>Skin Type: All Skin Types</span><br><span>Texture: Gentle Gel Cleanser</span></p>\n<p><span>100% Authentic Products | Natural Cosmetics LK 🇱🇰</span></p>",
+      "published_at": "2026-11-04T12:31:22+05:30",
+      "created_at": "2026-11-04T12:31:20+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Authentic Skincare",
+        "Brightening Cleanser",
+        "Ceramides",
+        "CeraVe",
+        "CeraVe Cleanser",
+        "CeraVe Sri Lanka",
+        "Dull Skin",
+        "Face Wash",
+        "French Skincare",
+        "Made in France",
+        "Natural Cosmetics LK",
+        "Niacinamide",
+        "sensitive skin",
+        "Uneven Skin Tone",
+        "Vitamin C Cleanser"
+      ],
+      "variants": [
+        {
+          "id": 67978096738580,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15461025513748,
+          "created_at": "2026-11-04T12:31:20+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57382679249172,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 1,
+          "updated_at": "2026-11-04T12:24:08+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/130.png?v=1793775248",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57382679281940,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 2,
+          "updated_at": "2026-11-04T12:24:09+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/131.png?v=1793775249",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57382679314708,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 3,
+          "updated_at": "2026-11-04T12:24:08+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/132.png?v=1793775248",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57382679347476,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 4,
+          "updated_at": "2026-11-04T12:24:09+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/133.png?v=1793775249",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57382679380244,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 5,
+          "updated_at": "2026-11-04T12:24:09+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/135.png?v=1793775249",
+          "width": 1254,
+          "height": 1254
+        },
+        {
+          "id": 57382679413012,
+          "created_at": "2026-11-04T12:24:06+05:30",
+          "position": 6,
+          "updated_at": "2026-11-04T12:24:09+05:30",
+          "product_id": 15461025513748,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/134.png?v=1793775249",
+          "width": 1254,
+          "height": 1254
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15458437136660,
+      "title": "Medicube Kojic Acid Turmeric Pad – 70 Pads (160ml)",
+      "handle": "medicube-kojic-acid-turmeric-pad-70-pads",
+      "body_html": "<h3><span>Brighter, Smoother &amp; Clearer-Looking Skin ✨</span></h3>\n<p><span>Meet your new glow essential! 💛 The </span><strong><span>Medicube Kojic Acid Turmeric Clarifying Pad</span></strong><span> combines Kojic Acid, Turmeric and 3% Glycolic Acid to gently exfoliate, brighten dull-looking skin and improve the appearance of uneven skin tone.</span></p>\n<p><span>These convenient, pre-soaked toner pads help remove dead skin cells, refine rough texture and leave your complexion looking smoother, fresher and more radiant.</span></p>\n<h3><span>Why You'll Love It 💛</span></h3>\n<ul>\n<li>\n<p><span>✨ </span><strong><span>Brightens Uneven Skin Tone:</span></strong><span> Helps reduce the appearance of dark spots and post-acne marks.</span></p>\n</li>\n<li>\n<p><span>🌿 </span><strong><span>Calms &amp; Refreshes:</span></strong><span> Turmeric provides antioxidant care for stressed-looking skin.</span></p>\n</li>\n<li>\n<p><span>💧 </span><strong><span>Smooths Skin Texture:</span></strong><span> 3% Glycolic Acid helps exfoliate dead skin cells and improve skin smoothness.</span></p>\n</li>\n<li>\n<p><span>🌸 </span><strong><span>Refines the Look of Pores:</span></strong><span> Helps remove surface buildup and excess oil.</span></p>\n</li>\n<li>\n<p><span>💛 </span><strong><span>Face &amp; Body Care:</span></strong><span> Suitable for targeting uneven-looking areas on the face and body.</span></p>\n</li>\n</ul>\n<h3><span>Best For</span></h3>\n<ul>\n<li>\n<p><span>Dull and uneven-looking skin</span></p>\n</li>\n<li>\n<p><span>Dark spots and post-acne marks</span></p>\n</li>\n<li>\n<p><span>Rough skin texture</span></p>\n</li>\n<li>\n<p><span>Excess oil and clogged-looking pores</span></p>\n</li>\n<li>\n<p><span>Uneven-looking areas on the face and body</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Medicube</span><br><strong><span>Product:</span></strong><span> Kojic Acid Turmeric Clarifying Pad</span><br><strong><span>Quantity:</span></strong><span> 70 Pads</span><br><strong><span>Volume:</span></strong><span> 160ml / 5.41 fl. oz.</span><br><strong><span>Skin Type:</span></strong><span> Best suited to skin that tolerates chemical exfoliation</span><br><strong><span>Origin:</span></strong><span> South Korea</span></p>\n<h3><span>Shop with Confidence 🇱🇰</span></h3>\n<p><span>100% Authentic Korean Skincare from Natural Cosmetics LK, trusted since 2015.</span></p>\n<p><span>🚚 Islandwide Delivery Available</span><br><span>💳 Cash on Delivery | Koko | Mintpay | Payzy</span></p>\n<p><strong><span>Add to Cart &amp; Start Your Glow Routine Today! 💛</span></strong></p>",
+      "published_at": "2026-11-03T14:12:28+05:30",
+      "created_at": "2026-11-03T14:12:25+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Authentic Korean Skincare",
+        "brightening toner pads",
+        "Dark Spot Care",
+        "exfoliating pads",
+        "Face and Body Care",
+        "glass skin routine",
+        "glycolic acid 3%",
+        "kojic acid turmeric pad",
+        "Korean Skincare Sri Lanka",
+        "Medicube",
+        "Medicube Sri Lanka",
+        "medicube toner pads",
+        "Natural Cosmetics LK",
+        "pigmentation skincare",
+        "Post Acne Marks",
+        "turmeric skincare",
+        "Uneven Skin Tone"
+      ],
+      "variants": [
+        {
+          "id": 67970559017236,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15458437136660,
+          "created_at": "2026-11-03T14:12:25+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57368811405588,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 1,
+          "updated_at": "2026-11-03T13:52:24+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_Kojic_Acid_Turmeric_Clarifying_Pad_70_Pads_Sri_Lanka.png?v=1793694144",
+          "width": 4096,
+          "height": 4096
+        },
+        {
+          "id": 57368811438356,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 2,
+          "updated_at": "2026-11-03T13:52:42+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_Kojic_Acid_Turmeric_exfoliating_toner_pad_for_face.png?v=1793694162",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57368811471124,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 3,
+          "updated_at": "2026-11-03T13:52:55+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_brightening_toner_pads_for_uneven_skin_tone.png?v=1793694175",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57368811503892,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 4,
+          "updated_at": "2026-11-03T13:49:22+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/126.png?v=1793693962",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57368811536660,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 5,
+          "updated_at": "2026-11-03T13:49:22+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/127.png?v=1793693962",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57368811569428,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 6,
+          "updated_at": "2026-11-03T13:49:22+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/128.png?v=1793693962",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57368811602196,
+          "created_at": "2026-11-03T13:49:20+05:30",
+          "position": 7,
+          "updated_at": "2026-11-03T13:49:22+05:30",
+          "product_id": 15458437136660,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/129.png?v=1793693962",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15446822813972,
+      "title": "Soft Girl Essentials Duo 🎀 | Medicube",
+      "handle": "medicube-soft-girl-essentials-duo-sri-lanka",
+      "body_html": "<p>Your soft girl era starts here! 🎀✨</p>\n<p>Sweet, fresh &amp; effortlessly glowy. Meet your new everyday essentials from Medicube, bringing together dreamy vanilla freshness and radiant SPF protection.</p>\n<p>💛 What's Inside?</p>\n<p>🌼 Medicube Fresh That Lasts Vanilla &amp; Pistachio Deodorant (83g)<br>A sweet, creamy fragrance for everyday freshness.</p>\n<p>🎀 Medicube Collagen Glow Sunscreen SPF 50 (50ml)<br>Daily sun protection with a beautiful, dewy glow.</p>\n<p>💕 Why You'll Love It<br>• Sweet vanilla &amp; pistachio freshness<br>• Radiant, glowy skin finish<br>• SPF 50 sun protection<br>• Perfect everyday self-care duo</p>\n<p>✨ Duo Price: Rs. 12,990<br>🎁 You Save: Rs. 1,110</p>\n<p>🚚 Islandwide Delivery<br>💳 KOKO | Mintpay | Payzy Available</p>",
+      "published_at": "2026-10-29T19:36:00+05:30",
+      "created_at": "2026-10-29T19:35:58+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Beauty Gift Set",
+        "Body Care",
+        "Dewy Skin",
+        "Glowy Sunscreen",
+        "K Beauty Sri Lanka",
+        "Korean Skincare Sri Lanka",
+        "Korean Sunscreen",
+        "Medicube",
+        "Medicube Collagen Glow Sunscreen",
+        "Medicube Deodorant",
+        "Medicube SPF 50",
+        "Medicube Sri Lanka",
+        "Medicube Sunscreen",
+        "Medicube Vanilla Pistachio",
+        "Natural Cosmetics LK",
+        "Skincare Bundle",
+        "Skincare Combo",
+        "Skincare Gift Set",
+        "Soft Girl Bundle",
+        "Soft Girl Essentials",
+        "Sun Protection",
+        "Vanilla Pistachio Deodorant"
+      ],
+      "variants": [
+        {
+          "id": 67934314889492,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "12990.00",
+          "grams": 0,
+          "compare_at_price": "14100.00",
+          "position": 1,
+          "product_id": 15446822813972,
+          "created_at": "2026-10-29T19:35:59+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57297511809300,
+          "created_at": "2026-10-29T19:29:35+05:30",
+          "position": 1,
+          "updated_at": "2026-10-29T19:29:38+05:30",
+          "product_id": 15446822813972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/SoftGirl.png?v=1793282378",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15439116108052,
+      "title": "Garnier Banana Hair Food Nourishing Duo – Shampoo & Conditioner 350ml",
+      "handle": "garnier-banana-hair-food-shampoo-conditioner-duo",
+      "body_html": "<h2><span>Your Complete Dry Hair Nourishment Routine 🍌💛</span></h2>\n<p><span>Dry, rough or frizzy hair? Give your strands the nourishment they deserve with the Garnier Ultimate Blends Banana Hair Food Nourishing Duo!</span></p>\n<p><span>This carefully paired shampoo and conditioner bundle is specially formulated for dry hair, combining gentle cleansing with rich conditioning care for softer, smoother and more manageable strands.</span></p>\n<h3><span>What's Inside Your Duo?</span></h3>\n<p><strong><span>🍌 1. Garnier Banana Hair Food Nourishing Shampoo – 350ml</span></strong></p>\n<p><span>Formulated with 96% natural-origin ingredients, this banana-enriched shampoo gently cleanses without leaving hair feeling stripped, helping restore softness and natural-looking shine.</span></p>\n<p><strong><span>💛 2. Garnier Banana Hair Food Nourishing Conditioner – 350ml</span></strong></p>\n<p><span>Formulated with 98% natural-origin ingredients, this creamy conditioner helps deeply nourish, detangle and smooth dry, rough hair without weighing it down.</span></p>\n<h3><span>Why You'll Love This Duo</span></h3>\n<ul>\n<li>\n<p><span>Helps achieve up to 7X smoother hair*</span></p>\n</li>\n<li>\n<p><span>Nourishes dry, rough and frizz-prone strands</span></p>\n</li>\n<li>\n<p><span>Gently cleanses without stripping</span></p>\n</li>\n<li>\n<p><span>Helps reduce tangles and improves manageability</span></p>\n</li>\n<li>\n<p><span>Leaves hair feeling softer and looking shinier</span></p>\n</li>\n<li>\n<p><span>Silicone-free and vegan formulas</span></p>\n</li>\n<li>\n<p><span>A convenient two-step dry haircare routine</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<p><strong><span>Step 1 – Cleanse:</span></strong><span> Apply Banana Hair Food Shampoo to wet hair, massage gently and rinse thoroughly.</span></p>\n<p><strong><span>Step 2 – Nourish:</span></strong><span> Apply Banana Hair Food Conditioner to wet mid-lengths and ends, distribute evenly and rinse.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Ideal for dry, rough, frizzy or dull-looking hair that needs extra nourishment, softness and manageability.</span></p>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Bundle:</span></strong><span> Banana Nourishing Shampoo + Conditioner</span><br><strong><span>Quantity:</span></strong><span> 2 products</span><br><strong><span>Size:</span></strong><span> 350ml each (700ml total)</span><br><strong><span>Hair Type:</span></strong><span> Dry Hair</span><br><strong><span>Formula:</span></strong><span> Vegan and silicone-free</span></p>\n<h3><span>Exclusive Bundle Offer 🎁</span></h3>\n<p><span>Regular Price: Rs. 9,500</span></p>\n<p><span>Bundle Price: Rs. 8,500</span></p>\n<p><span>You Save Rs. 1,000!</span></p>\n<p><span>Shop at Natural Cosmetics LK with islandwide delivery and convenient payment options.</span></p>\n<p><span>KOKO | Mintpay | Payzy Available</span></p>\n<p><em><span>Up to 7X smoother hair claim is based on Garnier's instrumental test using Banana Shampoo + Conditioner versus a non-conditioning shampoo on bleached hair. Individual results may vary.</span></em></p>",
+      "published_at": "2026-10-26T13:12:56+05:30",
+      "created_at": "2026-10-26T13:12:54+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Banana Hair Food",
+        "Banana Nourishing Duo",
+        "Dry Hair Care",
+        "Dry Hair Routine",
+        "Frizzy Hair Care",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Sri Lanka",
+        "Hair Care Sri Lanka",
+        "Natural Cosmetics LK",
+        "Nourishing Conditioner",
+        "Nourishing Shampoo",
+        "Shampoo Conditioner Bundle",
+        "Silicone Free Haircare",
+        "Vegan Haircare"
+      ],
+      "variants": [
+        {
+          "id": 67794597019924,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "8500.00",
+          "grams": 0,
+          "compare_at_price": "9500.00",
+          "position": 1,
+          "product_id": 15439116108052,
+          "created_at": "2026-10-26T13:12:54+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57251169435924,
+          "created_at": "2026-10-26T13:10:39+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T13:12:47+05:30",
+          "product_id": 15439116108052,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Garnier_Ultimate_Blends_Banana_Hair_Food_Nourishing_Shampoo_and_Conditioner_Duo_350ml_each_for_dry_frizzy_hair_in_Sri_Lanka..png?v=1793000567",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15439093661972,
+      "title": "Garnier Ultimate Blends Banana Hair Food Nourishing Conditioner 350ml – For Dry Hair",
+      "handle": "garnier-banana-hair-food-nourishing-conditioner-350ml",
+      "body_html": "<h2><span>Give Dry Hair the Nourishment It Deserves! 🍌💛</span></h2>\n<p><span>Say hello to softer, smoother and beautifully nourished hair with Garnier Ultimate Blends Banana Hair Food Nourishing Conditioner 350ml.</span></p>\n<p><span>Specially developed for dry, rough and frizz-prone hair, this banana-enriched conditioner delivers rich nourishment while helping detangle, smooth and soften your strands without weighing them down.</span></p>\n<p><span>With 98% natural-origin ingredients, a vegan formula and no silicones, it's the perfect addition to your dry haircare routine.</span></p>\n<h3><span>Why You'll Love It 💛</span></h3>\n<p><span>🍌 </span><strong><span>Deep Nourishment:</span></strong><span> Helps replenish softness in dry, thirsty hair.</span></p>\n<p><span>✨ </span><strong><span>Up to 7X Smoother Hair:</span></strong><span> Garnier's tested result when used as part of the Banana Shampoo + Conditioner routine.</span></p>\n<p><span>💛 </span><strong><span>Smooth &amp; Silky Finish:</span></strong><span> Leaves hair feeling beautifully soft and manageable.</span></p>\n<p><span>🌿 </span><strong><span>98% Natural-Origin Ingredients:</span></strong><span> A nourishing formula enriched with banana extract.</span></p>\n<p><span>💦 </span><strong><span>Effortless Detangling:</span></strong><span> Helps reduce knots and improves manageability.</span></p>\n<p><span>✨ </span><strong><span>Lightweight Conditioning:</span></strong><span> Nourishes without weighing hair down.</span></p>\n<p><span>🌱 </span><strong><span>Silicone-Free &amp; Vegan:</span></strong><span> Provides a natural feel without silicone buildup.</span></p>\n<h3><span>Key Ingredients</span></h3>\n<p><strong><span>Banana Extract 🍌</span></strong></p>\n<p><span>Helps nourish dry hair, improving softness and smoothness.</span></p>\n<p><strong><span>Coconut Oil 🥥</span></strong></p>\n<p><span>A conditioning ingredient that helps soften hair and enhance manageability.</span></p>\n<p><strong><span>Plant-Based Nourishing Ingredients 🌿</span></strong></p>\n<p><span>Help care for dry strands and promote healthier-looking hair.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Ideal for:</span></p>\n<ul>\n<li>\n<p><span>Dry and dehydrated-feeling hair</span></p>\n</li>\n<li>\n<p><span>Frizzy or rough strands</span></p>\n</li>\n<li>\n<p><span>Tangled and difficult-to-manage hair</span></p>\n</li>\n<li>\n<p><span>Dull hair lacking shine</span></p>\n</li>\n<li>\n<p><span>Hair needing extra nourishment</span></p>\n</li>\n<li>\n<p><span>Anyone seeking silicone-free conditioning</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Wash hair with Garnier Banana Hair Food Nourishing Shampoo.</span></p>\n</li>\n<li>\n<p><span>Apply conditioner to wet hair, focusing on the mid-lengths and ends.</span></p>\n</li>\n<li>\n<p><span>Massage gently and leave briefly.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with water.</span></p>\n</li>\n</ol>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Product:</span></strong><span> Banana Nourishing Conditioner</span><br><strong><span>Size:</span></strong><span> 350ml</span><br><strong><span>Hair Type:</span></strong><span> Dry Hair</span><br><strong><span>Formula:</span></strong><span> 98% Natural-Origin Ingredients, Vegan &amp; Silicone-Free</span><br><strong><span>Product Type:</span></strong><span> Rinse-Off Conditioner</span></p>\n<h3><span>Complete Your Banana Hair Food Routine 🍌</span></h3>\n<p><span>Pair with Garnier Banana Hair Food Nourishing Shampoo 350ml for a complete cleansing and conditioning routine.</span></p>\n<p><span>Shampoo sold separately.</span></p>\n<h3><span>Shop Garnier Haircare in Sri Lanka 🇱🇰</span></h3>\n<p><span>Available at Natural Cosmetics LK with islandwide delivery and convenient payment options.</span></p>\n<p><span>💳 KOKO | Mintpay | Payzy Available</span></p>\n<p><em><span>For external use only. Avoid contact with eyes. Individual results may vary.</span></em></p>",
+      "published_at": "2026-10-26T12:55:30+05:30",
+      "created_at": "2026-10-26T12:55:26+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Banana Conditioner",
+        "Banana Hair Food",
+        "Banana Hair Food 350ml",
+        "Deep Nourishment",
+        "Dry Hair Conditioner",
+        "Frizzy Hair Care",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Sri Lanka",
+        "Garnier Ultimate Blends",
+        "Hair Care Sri Lanka",
+        "Natural Cosmetics LK",
+        "Nourishing Conditioner",
+        "Silicone Free Conditioner",
+        "Vegan Haircare"
+      ],
+      "variants": [
+        {
+          "id": 67794515755284,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15439093661972,
+          "created_at": "2026-10-26T12:55:27+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57251026698516,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T12:54:34+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Garnier_Ultimate_Blends_Banana_Hair_Food_Nourishing_Conditioner_350ml_for_dry_frizzy_hair_98_natural-origin_ingredients_sri_lanka.png?v=1792999474",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57251026731284,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T12:52:54+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/117.png?v=1792999374",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57251026764052,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T12:52:54+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/118.png?v=1792999374",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57251026796820,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 4,
+          "updated_at": "2026-10-26T12:52:54+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/119.png?v=1792999374",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57251026829588,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 5,
+          "updated_at": "2026-10-26T12:52:54+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/120.png?v=1792999374",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57251026862356,
+          "created_at": "2026-10-26T12:52:52+05:30",
+          "position": 6,
+          "updated_at": "2026-10-26T12:52:55+05:30",
+          "product_id": 15439093661972,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/121.png?v=1792999375",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15439055978772,
+      "title": "Garnier Banana Hair Food Nourishing Shampoo 350ml",
+      "handle": "garnier-banana-hair-food-nourishing-shampoo-350ml",
+      "body_html": "<h2><span>Say Goodbye to Dry Hair. Hello Silky Smoothness! 🍌✨</span></h2>\n<p><span>Give dry, thirsty hair the nourishment it deserves with Garnier Ultimate Blends Banana Hair Food Nourishing Shampoo 350ml.</span></p>\n<p><span>Enriched with banana extract and formulated with 96% natural-origin ingredients, this nourishing shampoo gently cleanses while helping replenish softness, improve manageability and leave hair looking naturally shiny.</span></p>\n<p><span>Its vegan, silicone-free formula is specially designed for dry hair that needs extra care without feeling weighed down.</span></p>\n<h3><span>Why You'll Love It 💛</span></h3>\n<p><span>🍌 </span><strong><span>Deeply Nourishing:</span></strong><span> Helps restore softness and comfort to dry, rough-feeling hair.</span></p>\n<p><span>✨ </span><strong><span>Up to 7X Smoother Hair:</span></strong><span> Garnier's instrumental test result using the Banana Shampoo + Conditioner routine versus a non-conditioning shampoo on bleached hair.</span></p>\n<p><span>🌿 </span><strong><span>96% Natural-Origin Ingredients:</span></strong><span> A carefully formulated blend enriched with banana extract.</span></p>\n<p><span>💦 </span><strong><span>Gentle Cleansing:</span></strong><span> Helps remove impurities without leaving hair feeling stripped.</span></p>\n<p><span>💛 </span><strong><span>Softness &amp; Shine:</span></strong><span> Leaves hair feeling smoother and looking healthier.</span></p>\n<p><span>🌱 </span><strong><span>Silicone-Free &amp; Vegan:</span></strong><span> Lightweight haircare with no animal-derived ingredients.</span></p>\n<h3><span>Key Ingredients &amp; Benefits</span></h3>\n<p><strong><span>Banana Extract 🍌</span></strong><br><span>Helps nourish dry hair for a softer, smoother-looking finish.</span></p>\n<p><strong><span>Plant-Based Oils 🌿</span></strong><br><span>Conditioning ingredients help care for dry strands and improve their overall feel.</span></p>\n<p><strong><span>Gentle Cleansing Agents 💦</span></strong><br><span>Help remove everyday buildup while maintaining a comfortable, refreshed feel.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Ideal for:</span></p>\n<ul>\n<li>\n<p><span>Dry and dehydrated-feeling hair</span></p>\n</li>\n<li>\n<p><span>Rough, dull or frizzy strands</span></p>\n</li>\n<li>\n<p><span>Hair lacking softness and shine</span></p>\n</li>\n<li>\n<p><span>Difficult-to-manage hair</span></p>\n</li>\n<li>\n<p><span>Anyone seeking a nourishing, silicone-free shampoo</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Wet hair thoroughly.</span></p>\n</li>\n<li>\n<p><span>Apply an appropriate amount of Banana Hair Food Shampoo.</span></p>\n</li>\n<li>\n<p><span>Massage gently into the scalp and hair.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly.</span></p>\n</li>\n<li>\n<p><span>Follow with Garnier Banana Hair Food Nourishing Conditioner for best results.</span></p>\n</li>\n</ol>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Product:</span></strong><span> Banana Nourishing Shampoo</span><br><strong><span>Size:</span></strong><span> 350ml</span><br><strong><span>Hair Type:</span></strong><span> Dry Hair</span><br><strong><span>Formula:</span></strong><span> 96% natural-origin ingredients, silicone-free and vegan</span><br><strong><span>Product Type:</span></strong><span> Rinse-off Shampoo</span></p>\n<h3><span>Complete Your Banana Hair Food Routine 🍌</span></h3>\n<p><span>Pair with Garnier Banana Hair Food Nourishing Conditioner 350ml for extra smoothness and manageability.</span></p>\n<p><span>Conditioner sold separately.</span></p>\n<h3><span>Shop Garnier Haircare in Sri Lanka 🇱🇰</span></h3>\n<p><span>Available at Natural Cosmetics LK with islandwide delivery and flexible payment options.</span></p>\n<p><span>💳 KOKO | Mintpay | Payzy Available</span></p>\n<p><em><span>For external use only. Avoid contact with eyes. Individual results may vary.</span></em></p>",
+      "published_at": "2026-10-26T12:34:52+05:30",
+      "created_at": "2026-10-26T12:34:49+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Banana Hair Food",
+        "Banana Hair Food 350ml",
+        "Banana Shampoo",
+        "Dry Hair Shampoo",
+        "Frizzy Hair Care",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Sri Lanka",
+        "Garnier Ultimate Blends",
+        "Hair Care Sri Lanka",
+        "Hair Nourishment",
+        "Natural Cosmetics LK",
+        "Nourishing Shampoo",
+        "Silicone Free Shampoo",
+        "Vegan Shampoo"
+      ],
+      "variants": [
+        {
+          "id": 67794446811412,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15439055978772,
+          "created_at": "2026-10-26T12:34:50+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57250794537236,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T12:34:37+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Garnier_Ultimate_Blends_Banana_Hair_Food_Nourishing_Shampoo_350ml_for_dry_hair_silicone-free_vegan_formula_Sri_Lanka.png?v=1792998277",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57250794570004,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T12:32:32+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/111_821bd94f-8bae-4580-aae3-ee367c3ac33d.png?v=1792998152",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57250794602772,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T12:32:33+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/112.png?v=1792998153",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57250794635540,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 4,
+          "updated_at": "2026-10-26T12:32:32+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/113.png?v=1792998152",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57250794668308,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 5,
+          "updated_at": "2026-10-26T12:32:32+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/114.png?v=1792998152",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57250794701076,
+          "created_at": "2026-10-26T12:32:30+05:30",
+          "position": 6,
+          "updated_at": "2026-10-26T12:32:33+05:30",
+          "product_id": 15439055978772,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/115.png?v=1792998153",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15438908915988,
+      "title": "Garnier Papaya Hair Food Repair Duo – Shampoo & Conditioner 350ml",
+      "handle": "garnier-papaya-hair-food-shampoo-conditioner-duo",
+      "body_html": "<h2><span>Double the Care. Double the Hair Love! 🧡🥭</span></h2>\n<p><span>Say hello to softer, smoother and healthier-looking hair with the Garnier Ultimate Blends Papaya Hair Food Repair Duo!</span></p>\n<p><span>This complete shampoo and conditioner bundle is specially designed for dry, damaged and breakage-prone hair, combining gentle cleansing with nourishing care to help restore softness, shine and manageability.</span></p>\n<p><span>Powered by papaya-enriched formulas, this repairing duo helps care for weakened strands without weighing your hair down.</span></p>\n<h3><span>What's Inside Your Repair Duo?</span></h3>\n<p><strong><span>🥭 1. Garnier Papaya Hair Food Repairing Shampoo – 350ml</span></strong></p>\n<p><span>A gentle yet effective shampoo formulated with 96% natural-origin ingredients to cleanse damaged hair while leaving it feeling fresh, soft and manageable.</span></p>\n<p><strong><span>🧡 2. Garnier Papaya Hair Food Repairing Conditioner – 350ml</span></strong></p>\n<p><span>A nourishing conditioner formulated with 98% natural-origin ingredients to help detangle, smooth and soften damaged hair without weighing it down.</span></p>\n<h3><span>Why You'll Love This Duo</span></h3>\n<p><span>✨ Helps reduce hair breakage during brushing</span></p>\n<p><span>🥭 Nourishes dry, damaged and fragile hair</span></p>\n<p><span>💛 Leaves hair feeling softer and smoother</span></p>\n<p><span>✨ Helps detangle and improve manageability</span></p>\n<p><span>🌿 Vegan and silicone-free formulas</span></p>\n<p><span>💦 Lightweight care without heavy buildup</span></p>\n<p><span>✨ Promotes naturally shiny, healthier-looking hair</span></p>\n<h3><span>The Power of Papaya Hair Food</span></h3>\n<p><span>Enriched with papaya extract and conditioning ingredients, this complementary haircare routine is designed to help improve the appearance and feel of damaged hair.</span></p>\n<p><span>Garnier reports up to 94% less breakage in instrumental brushing testing compared with a classical shampoo on bleached hair.</span></p>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Apply Papaya Repairing Shampoo to wet hair and massage gently.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly.</span></p>\n</li>\n<li>\n<p><span>Apply Papaya Repairing Conditioner to mid-lengths and ends.</span></p>\n</li>\n<li>\n<p><span>Distribute evenly and rinse thoroughly.</span></p>\n</li>\n</ol>\n<p><span>Use regularly as part of your haircare routine.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Perfect for anyone experiencing:</span></p>\n<ul>\n<li>\n<p><span>Dry and damaged hair</span></p>\n</li>\n<li>\n<p><span>Breakage-prone strands</span></p>\n</li>\n<li>\n<p><span>Rough or tangled hair</span></p>\n</li>\n<li>\n<p><span>Dull-looking hair</span></p>\n</li>\n<li>\n<p><span>Hair affected by frequent heat styling</span></p>\n</li>\n<li>\n<p><span>Difficulty managing frizz and dryness</span></p>\n</li>\n</ul>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Bundle:</span></strong><span> Repairing Shampoo + Repairing Conditioner</span><br><strong><span>Quantity:</span></strong><span> 2 Products</span><br><strong><span>Size:</span></strong><span> 350ml Each (700ml Total)</span><br><strong><span>Hair Type:</span></strong><span> Dry, damaged and breakage-prone hair</span><br><strong><span>Formula:</span></strong><span> Vegan and silicone-free</span></p>\n<h3><span>Exclusive Bundle Offer 🎁</span></h3>\n<p><span>Regular Price: Rs. 9,500</span></p>\n<p><span>Bundle Price: Rs. 8,500</span></p>\n<p><span>You Save Rs. 1,000!</span></p>\n<p><span>Give your hair the complete Papaya Hair Food experience while enjoying better value.</span></p>\n<p><span>🛍️ Available at Natural Cosmetics LK</span><br><span>💳 KOKO | Mintpay | Payzy Available</span><br><span>📦 Islandwide Delivery Across Sri Lanka</span></p>\n<p><em><span>Results may vary according to hair type and condition. For external use only.</span></em></p>",
+      "published_at": "2026-10-26T11:02:16+05:30",
+      "created_at": "2026-10-26T11:02:14+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Damaged Hair Care",
+        "Dry Hair Care",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Repair Duo",
+        "Garnier Sri Lanka",
+        "Hair Breakage Care",
+        "Hair Care Sri Lanka",
+        "Hair Repair Bundle",
+        "Natural Cosmetics LK",
+        "Papaya Conditioner",
+        "Papaya Hair Food",
+        "Papaya Shampoo",
+        "Shampoo Conditioner Bundle",
+        "Silicone Free Haircare",
+        "Vegan Haircare"
+      ],
+      "variants": [
+        {
+          "id": 67793877238036,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "8500.00",
+          "grams": 0,
+          "compare_at_price": "9500.00",
+          "position": 1,
+          "product_id": 15438908915988,
+          "created_at": "2026-10-26T11:02:14+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57249810055444,
+          "created_at": "2026-10-26T10:59:14+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T10:59:16+05:30",
+          "product_id": 15438908915988,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/GarnierPapayaDuo.png?v=1792992556",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356284180,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T09:58:45+05:30",
+          "product_id": 15438908915988,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/97_4735dcdf-fa33-4058-892c-e90d8e30717b.png?v=1792988925",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249650508052,
+          "created_at": "2026-10-26T10:31:52+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T10:31:53+05:30",
+          "product_id": 15438908915988,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/103.png?v=1792990913",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15438882865428,
+      "title": "Garnier Ultimate Blends Papaya Hair Food Repairing Conditioner 350ml – For Damaged Hair",
+      "handle": "garnier-papaya-hair-food-repairing-conditioner-350ml",
+      "body_html": "<h2><span>Repair, Nourish &amp; Reveal Softer, Smoother Hair! 🧡</span></h2>\n<p><span>Give damaged hair the nourishment it deserves with Garnier Ultimate Blends Papaya Hair Food Repairing Conditioner 350ml.</span></p>\n<p><span>Specially formulated for dry, damaged and breakage-prone hair, this creamy conditioner helps detangle, smooth and nourish your strands without weighing them down.</span></p>\n<p><span>Enriched with papaya extract and formulated with 98% natural-origin ingredients, its vegan, silicone-free formula leaves hair feeling softer, smoother and more manageable.</span></p>\n<h3><span>Why You'll Love It 🥭</span></h3>\n<ul>\n<li>\n<p><strong><span>Repairing Care:</span></strong><span> Helps improve the feel and appearance of damaged hair.</span></p>\n</li>\n<li>\n<p><strong><span>Up to 94% Less Breakage:</span></strong><span> Garnier's claim based on an instrumental brushing test versus a classical shampoo on bleached hair.</span></p>\n</li>\n<li>\n<p><strong><span>98% Natural-Origin Ingredients:</span></strong><span> A nourishing formula enriched with papaya extract.</span></p>\n</li>\n<li>\n<p><strong><span>Easy Detangling:</span></strong><span> Helps reduce knots and friction during brushing.</span></p>\n</li>\n<li>\n<p><strong><span>Smoothness &amp; Shine:</span></strong><span> Leaves hair looking healthier and feeling softer.</span></p>\n</li>\n<li>\n<p><strong><span>Silicone-Free:</span></strong><span> Provides a lightweight, natural feel without heavy buildup.</span></p>\n</li>\n<li>\n<p><strong><span>Vegan Formula:</span></strong><span> Contains no animal-derived ingredients.</span></p>\n</li>\n</ul>\n<h3><span>What Makes It Special?</span></h3>\n<p><span>🥭 </span><strong><span>Papaya-Enriched Formula</span></strong></p>\n<p><span>Designed to help care for damaged and weakened hair, supporting a smoother, healthier-looking finish.</span></p>\n<p><span>💛 </span><strong><span>Nourishing Haircare Complex</span></strong></p>\n<p><span>The formula features a nourishing complex with fatty acids, helping hair feel smoother and more conditioned.</span></p>\n<p><span>🌿 </span><strong><span>Lightweight Conditioning</span></strong></p>\n<p><span>Helps detangle and soften without leaving hair feeling weighed down.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Ideal for:</span></p>\n<ul>\n<li>\n<p><span>Dry and damaged hair</span></p>\n</li>\n<li>\n<p><span>Hair prone to breakage</span></p>\n</li>\n<li>\n<p><span>Rough, tangled or difficult-to-manage strands</span></p>\n</li>\n<li>\n<p><span>Hair affected by heat styling</span></p>\n</li>\n<li>\n<p><span>Anyone seeking a silicone-free conditioner</span></p>\n</li>\n<li>\n<p><span>Those who prefer vegan haircare</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Wash your hair with Garnier Papaya Hair Food Repairing Shampoo.</span></p>\n</li>\n<li>\n<p><span>Apply conditioner to wet hair, concentrating on mid-lengths and ends.</span></p>\n</li>\n<li>\n<p><span>Distribute evenly and gently detangle.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with water.</span></p>\n</li>\n</ol>\n<p><span>For additional nourishment, follow your routine with a compatible Garnier Papaya Hair Food Mask when needed.</span></p>\n<h3><span>Product Information</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Product:</span></strong><span> Papaya Repairing Conditioner</span><br><strong><span>Size:</span></strong><span> 350ml</span><br><strong><span>Hair Type:</span></strong><span> Damaged, dry and breakage-prone hair</span><br><strong><span>Formula:</span></strong><span> 98% natural-origin ingredients, silicone-free, vegan</span><br><strong><span>Product Type:</span></strong><span> Rinse-off conditioner</span></p>\n<h3><span>Complete Your Haircare Routine 🧡</span></h3>\n<p><span>Pair with Garnier Papaya Hair Food Repairing Shampoo 350ml for a complementary cleansing and conditioning routine.</span></p>\n<p><em><span>Shampoo sold separately.</span></em></p>\n<h3><span>Shop Garnier Haircare in Sri Lanka 🇱🇰</span></h3>\n<p><span>Available at Natural Cosmetics LK with islandwide delivery and flexible payment options.</span></p>\n<p><span>KOKO | Mintpay | Payzy Available</span></p>\n<p><em><span>For external use only. Avoid contact with eyes. Individual results may vary.</span></em></p>",
+      "published_at": "2026-10-26T10:35:45+05:30",
+      "created_at": "2026-10-26T10:35:42+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Damaged Hair Conditioner",
+        "Dry Hair Conditioner",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Papaya",
+        "Garnier Sri Lanka",
+        "Garnier Ultimate Blends",
+        "Hair Breakage Care",
+        "Hair Care Sri Lanka",
+        "Hair Detangling",
+        "Natural Cosmetics LK",
+        "Papaya Hair Food 350ml",
+        "Papaya Repairing Conditioner",
+        "Silicone Free Conditioner",
+        "Vegan Haircare"
+      ],
+      "variants": [
+        {
+          "id": 67793826480404,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15438882865428,
+          "created_at": "2026-10-26T10:35:43+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57249663582484,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T10:34:39+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Garnier_Ultimate_Blends_Papaya_Hair_Food_Repairing_Conditioner_350ml_with_98_natural-origin_ingredients_for_dry_damaged_hair_in_Sri_Lanka.png?v=1792991079",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249663615252,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T10:33:16+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/104_b09644fa-9844-4dfa-a5f5-0036f5237ede.png?v=1792990996",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249663648020,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T10:33:16+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/105_d4144bbe-0099-48ad-bc8e-9ceb7a2d7246.png?v=1792990996",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249663680788,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 4,
+          "updated_at": "2026-10-26T10:33:16+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/106_8d924ed9-ffc7-4982-bdfb-ed0c2b6b7709.png?v=1792990996",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249663713556,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 5,
+          "updated_at": "2026-10-26T10:33:16+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/107_dadb3e00-1228-43eb-8d21-bec0ea0f01b5.png?v=1792990996",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249663746324,
+          "created_at": "2026-10-26T10:33:13+05:30",
+          "position": 6,
+          "updated_at": "2026-10-26T10:33:16+05:30",
+          "product_id": 15438882865428,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/108_55c01b7f-cd88-43d1-866e-9d9cccc59352.png?v=1792990996",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15438856028436,
+      "title": "Garnier Ultimate Blends Papaya Hair Food Repairing Shampoo 350ml – For Damaged Hair",
+      "handle": "garnier-papaya-hair-food-repairing-shampoo-350ml",
+      "body_html": "<h2><span>Say Goodbye to Damaged Hair. Hello Softer, Stronger-Looking Hair! 🧡</span></h2>\n<p><span>Give damaged, dry and breakage-prone hair the care it deserves with </span><strong><span>Garnier Ultimate Blends Papaya Hair Food Repairing Shampoo 350ml</span></strong><span>.</span></p>\n<p><span>Enriched with papaya extract and formulated with </span><strong><span>96% natural-origin ingredients</span></strong><span>, this lightweight repairing shampoo gently cleanses your hair while helping it feel smoother, healthier and more manageable — without weighing it down.</span></p>\n<p><span>Designed especially for damaged hair, its silicone-free, vegan formula delivers a refreshing cleanse while helping restore a soft, naturally beautiful feel.</span></p>\n<h3><span>Why You'll Love It 🧡</span></h3>\n<ul>\n<li>\n<p><strong><span>Designed for Damaged Hair:</span></strong><span> Helps care for weakened, dry and breakage-prone strands.</span></p>\n</li>\n<li>\n<p><strong><span>Up to 94% Less Breakage:</span></strong><span> Garnier's instrumental brushing-test claim, compared with a classical shampoo on bleached hair.</span></p>\n</li>\n<li>\n<p><strong><span>96% Natural-Origin Ingredients:</span></strong><span> A carefully formulated blend enriched with papaya extract.</span></p>\n</li>\n<li>\n<p><strong><span>Gentle, Effective Cleansing:</span></strong><span> Removes impurities without leaving hair feeling weighed down.</span></p>\n</li>\n<li>\n<p><strong><span>Smoothness &amp; Shine:</span></strong><span> Helps hair feel softer and look healthier.</span></p>\n</li>\n<li>\n<p><strong><span>Silicone-Free Formula:</span></strong><span> Leaves hair with a natural, lightweight feel.</span></p>\n</li>\n<li>\n<p><strong><span>Vegan Formula:</span></strong><span> Contains no animal-derived ingredients or by-products.</span></p>\n</li>\n</ul>\n<h3><span>Key Ingredients &amp; Benefits</span></h3>\n<p><strong><span>Papaya Fruit Extract 🧡</span></strong></p>\n<p><span>An ingredient at the heart of Garnier's Papaya Hair Food range, designed for damaged and fragile hair.</span></p>\n<p><strong><span>Coconut Oil 🥥</span></strong></p>\n<p><span>A conditioning ingredient that helps support soft, smooth and manageable-feeling hair.</span></p>\n<p><strong><span>Plant-Based Cleansing Ingredients 🌿</span></strong></p>\n<p><span>Help cleanse the scalp and hair while removing everyday buildup and impurities.</span></p>\n<h3><span>Who Is It Best For?</span></h3>\n<p><span>An excellent choice for:</span></p>\n<ul>\n<li>\n<p><span>Dry, damaged and fragile hair</span></p>\n</li>\n<li>\n<p><span>Hair prone to breakage during brushing</span></p>\n</li>\n<li>\n<p><span>Rough or dull-looking strands</span></p>\n</li>\n<li>\n<p><span>Hair affected by frequent heat styling</span></p>\n</li>\n<li>\n<p><span>Anyone looking for a silicone-free repairing shampoo</span></p>\n</li>\n<li>\n<p><span>Those who prefer lightweight, vegan haircare formulas</span></p>\n</li>\n</ul>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Wet your hair thoroughly with water.</span></p>\n</li>\n<li>\n<p><span>Apply an appropriate amount of Garnier Papaya Hair Food Shampoo.</span></p>\n</li>\n<li>\n<p><span>Massage gently into your scalp and hair to create a lather.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with water.</span></p>\n</li>\n<li>\n<p><span>Follow with </span><strong><span>Garnier Papaya Hair Food Repairing Conditioner</span></strong><span> for a complete haircare routine.</span></p>\n</li>\n</ol>\n<p><span>For additional conditioning, incorporate a compatible Papaya Hair Food mask into your routine.</span></p>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Garnier</span><br><strong><span>Range:</span></strong><span> Ultimate Blends Hair Food</span><br><strong><span>Product:</span></strong><span> Papaya Repairing Shampoo</span><br><strong><span>Size:</span></strong><span> 350ml</span><br><strong><span>Hair Type:</span></strong><span> Damaged, dry and breakage-prone hair</span><br><strong><span>Formula:</span></strong><span> Silicone-free, vegan, 96% natural-origin ingredients</span><br><strong><span>Product Type:</span></strong><span> Rinse-off shampoo</span></p>\n<h3><span>Complete Your Papaya Hair Food Routine</span></h3>\n<p><span>Pair this shampoo with the matching </span><strong><span>Garnier Papaya Hair Food Repairing Conditioner</span></strong><span> for a more complete haircare experience.</span></p>\n<p><em><span>Conditioner is sold separately.</span></em></p>\n<h3><span>Shop Garnier Haircare in Sri Lanka 🇱🇰</span></h3>\n<p><span>Discover the Garnier Hair Food collection at </span><strong><span>Natural Cosmetics LK</span></strong><span>, with convenient shopping, islandwide delivery and flexible payment options.</span></p>\n<p><strong><span>KOKO | Mintpay | Payzy Available</span></strong></p>\n<p><em><span>For external use only. Avoid contact with eyes. Results vary depending on hair condition and usage.</span></em></p>",
+      "published_at": "2026-10-26T10:12:57+05:30",
+      "created_at": "2026-10-26T10:12:54+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Damaged Hair Shampoo",
+        "Dry Hair Care",
+        "Garnier",
+        "Garnier Hair Food",
+        "Garnier Papaya",
+        "Garnier Sri Lanka",
+        "Garnier Ultimate Blends",
+        "Hair Breakage Care",
+        "Hair Care Sri Lanka",
+        "Natural Cosmetics LK",
+        "Papaya Hair Food Shampoo",
+        "Papaya Shampoo 350ml",
+        "Repairing Shampoo",
+        "Silicone Free Shampoo",
+        "Vegan Shampoo"
+      ],
+      "variants": [
+        {
+          "id": 67793782079764,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "4750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15438856028436,
+          "created_at": "2026-10-26T10:12:55+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57249356284180,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T09:58:45+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/97_4735dcdf-fa33-4058-892c-e90d8e30717b.png?v=1792988925",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356316948,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T09:58:46+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/98_49ab36a5-57ee-4856-a499-e9c3a035c05f.png?v=1792988926",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356349716,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T09:58:46+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/99_056df585-5002-4916-8501-0cdbf7af3375.png?v=1792988926",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356382484,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 4,
+          "updated_at": "2026-10-26T09:58:46+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/100_e1aa3fda-16e6-4179-9825-455fb77f7ef0.png?v=1792988926",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356415252,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 5,
+          "updated_at": "2026-10-26T09:58:46+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/101_d2f5daef-4fbd-41fb-9a81-18d1219c40ac.png?v=1792988926",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57249356448020,
+          "created_at": "2026-10-26T09:58:44+05:30",
+          "position": 6,
+          "updated_at": "2026-10-26T09:58:46+05:30",
+          "product_id": 15438856028436,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/102_3999d390-fca4-4a9a-8cf8-67408bbe4f2a.png?v=1792988926",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15438051410196,
+      "title": "Medicube Kojic Acid Turmeric Face & Body Peel Shot Bundle",
+      "handle": "medicube-kojic-acid-turmeric-face-body-peel-shot-bundle",
+      "body_html": "<h1><span>Your Complete Head-to-Toe Glow Routine 💛</span></h1>\n<p><strong><span>Two targeted exfoliating treatments. One complete glow routine.</span></strong></p>\n<p><span>Meet the </span><strong><span>Medicube Head-to-Toe Glow Duo</span></strong><span>, a specially paired Korean skincare bundle designed to help you achieve smoother, brighter and more even-looking skin from face to body.</span></p>\n<p><span>Featuring Medicube's popular </span><strong><span>Kojic Acid Turmeric Peel Shot for the face</span></strong><span> and </span><strong><span>Turmeric Body Peel Shot</span></strong><span>, this duo combines gentle exfoliation with brightening ingredients to tackle the appearance of dullness, dark spots, rough texture and dead skin buildup.</span></p>\n<p><strong><span>EXFOLIATE + SMOOTH + BRIGHTEN ✨</span></strong></p>\n<h3><span>What's Inside Your Glow Duo?</span></h3>\n<p><strong><span>1. Medicube Kojic Acid Turmeric Peel Shot – 80ml (Face)</span></strong></p>\n<p><span>A rinse-off facial exfoliating treatment designed to improve the appearance of dull, congested and uneven-looking skin.</span></p>\n<ul>\n<li>\n<p><span>Helps visibly refine pores and rough skin texture</span></p>\n</li>\n<li>\n<p><span>Gently removes dead skin cells and excess sebum</span></p>\n</li>\n<li>\n<p><span>Helps improve the appearance of dark spots and post-blemish marks</span></p>\n</li>\n<li>\n<p><span>Promotes a brighter, smoother-looking complexion</span></p>\n</li>\n<li>\n<p><span>Features Turmeric, Niacinamide and exfoliating acids</span></p>\n</li>\n</ul>\n<p><strong><span>2. Medicube Kojic Acid Turmeric Body Peel Shot – 250ml (Body)</span></strong></p>\n<p><span>A lightweight body exfoliating treatment formulated to improve the appearance and feel of rough, bumpy and uneven skin.</span></p>\n<ul>\n<li>\n<p><span>Helps smooth rough and bumpy skin texture</span></p>\n</li>\n<li>\n<p><span>Gently exfoliates dead skin buildup</span></p>\n</li>\n<li>\n<p><span>Targets the appearance of uneven skin tone and dark patches</span></p>\n</li>\n<li>\n<p><span>Helps remove excess oil and surface impurities</span></p>\n</li>\n<li>\n<p><span>Ideal for areas such as arms, legs, elbows and knees</span></p>\n</li>\n</ul>\n<h3><span>Why You'll Love This Bundle</span></h3>\n<p><span>✨ </span><strong><span>Head-to-Toe Exfoliation</span></strong><span> – Dedicated formulas for both your face and body.</span></p>\n<p><span>💛 </span><strong><span>Brighter-Looking Skin</span></strong><span> – Helps improve the appearance of dullness, dark spots and uneven skin tone.</span></p>\n<p><span>✨ </span><strong><span>Smoother Texture</span></strong><span> – Exfoliating acids help remove buildup for softer-feeling skin.</span></p>\n<p><span>💛 </span><strong><span>More Complete Skincare</span></strong><span> – Extend your skincare routine beyond your face.</span></p>\n<p><span>✨ </span><strong><span>Better Value</span></strong><span> – Enjoy two complementary Medicube treatments while saving Rs. 1,000.</span></p>\n<h3><span>Key Ingredients</span></h3>\n<p><strong><span>Kojic Acid &amp; Turmeric:</span></strong><span> Help improve the appearance of uneven skin tone and dullness.</span></p>\n<p><strong><span>BHA, PHA &amp; LHA:</span></strong><span> Exfoliating acids that help remove dead skin cells, excess oil and pore buildup.</span></p>\n<p><strong><span>Niacinamide &amp; Vitamin C:</span></strong><span> Support a brighter and more even-looking complexion.</span></p>\n<p><em><span>Ingredients differ between the two formulations.</span></em></p>\n<h3><span>How to Use</span></h3>\n<p><strong><span>Face Peel Shot (80ml)</span></strong></p>\n<ol start=\"1\">\n<li>\n<p><span>After cleansing, apply an appropriate amount to dry facial skin, avoiding the eye and lip areas.</span></p>\n</li>\n<li>\n<p><span>Massage gently.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with lukewarm water.</span></p>\n</li>\n<li>\n<p><span>Follow with a hydrating moisturiser.</span></p>\n</li>\n</ol>\n<p><strong><span>Body Peel Shot (250ml)</span></strong></p>\n<ol start=\"1\">\n<li>\n<p><span>Apply to clean, dry body skin as directed on the product packaging.</span></p>\n</li>\n<li>\n<p><span>Massage gently over areas of rough or uneven skin.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with lukewarm water.</span></p>\n</li>\n<li>\n<p><span>Follow with a nourishing body moisturiser.</span></p>\n</li>\n</ol>\n<p><strong><span>Skincare Tips:</span></strong><span> Introduce exfoliating treatments gradually, avoid applying to irritated or broken skin, and always use adequate sun protection. Follow the manufacturer's recommended frequency for each product.</span></p>\n<h3><span>Who Is This Bundle For?</span></h3>\n<p><span>Perfect for anyone concerned about:</span></p>\n<ul>\n<li>\n<p><span>Dull and uneven-looking skin</span></p>\n</li>\n<li>\n<p><span>Dark spots and post-blemish marks</span></p>\n</li>\n<li>\n<p><span>Rough or bumpy body texture</span></p>\n</li>\n<li>\n<p><span>Dead skin buildup</span></p>\n</li>\n<li>\n<p><span>Visible pores and blackheads</span></p>\n</li>\n<li>\n<p><span>Maintaining a smoother-looking face and body</span></p>\n</li>\n</ul>\n<h3><span>Exclusive Bundle Offer</span></h3>\n<p><strong><span>Regular Price: Rs. 15,450</span></strong></p>\n<p><strong><span>Bundle Price: Rs. 14,450</span></strong></p>\n<p><strong><span>You Save Rs. 1,000! 🎉</span></strong></p>\n<p><span>Enjoy convenient payment options with </span><strong><span>KOKO, Mintpay and Payzy</span></strong><span>, plus islandwide delivery across Sri Lanka.</span></p>\n<p><strong><span>Shop the Medicube Head-to-Toe Glow Duo at Natural Cosmetics LK and bring Korean skincare innovation to your complete body-care routine.</span></strong></p>\n<p><em><span>Results vary by individual. Patch test before use and discontinue if irritation occurs. These products do not replace sunscreen.</span></em></p>",
+      "published_at": "2026-10-26T00:40:35+05:30",
+      "created_at": "2026-10-26T00:40:32+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "BHA PHA LHA",
+        "Body Peel Shot",
+        "Brightening Skincare",
+        "Dark Spot Care",
+        "Exfoliating Treatment",
+        "Face and Body Care",
+        "Face Peel Shot",
+        "Head to Toe Glow Duo",
+        "Kojic Acid Turmeric",
+        "Korean Skincare Sri Lanka",
+        "Medicube",
+        "Medicube Bundle",
+        "Medicube Sri Lanka",
+        "Natural Cosmetics LK",
+        "Uneven Skin Tone"
+      ],
+      "variants": [
+        {
+          "id": 67791937536276,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "14450.00",
+          "grams": 0,
+          "compare_at_price": "15450.00",
+          "position": 1,
+          "product_id": 15438051410196,
+          "created_at": "2026-10-26T00:40:33+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57244073885972,
+          "created_at": "2026-10-26T00:38:20+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T00:38:22+05:30",
+          "product_id": 15438051410196,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/HeadToToe.png?v=1792955302",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15438007075092,
+      "title": "Medicube Kojic Acid Turmeric Peel Shot 80ml",
+      "handle": "medicube-kojic-acid-turmeric-peel-shot-80ml",
+      "body_html": "<h2><span>Reveal Smoother, Brighter &amp; Clearer-Looking Skin ✨</span></h2>\n<p><span>Meet the </span><strong><span>Medicube Kojic Acid Turmeric Peel Shot 80ml</span></strong><span>, a Korean exfoliating facial treatment designed to target dullness, uneven skin tone, clogged pores, blackheads and rough skin texture.</span></p>\n<p><span>Powered by </span><strong><span>Kojic Acid, Turmeric, Niacinamide and a gentle exfoliating blend of BHA, PHA &amp; LHA</span></strong><span>, this innovative peel shot helps lift away dead skin cells and excess oil while improving the appearance of dark spots and uneven texture.</span></p>\n<p><strong><span>Exfoliate. Refine. Glow.</span></strong><span> Your skincare reset in one simple step.</span></p>\n<h3><span>Why You'll Love It 💛</span></h3>\n<ul>\n<li>\n<p><strong><span>Brightens Dull Skin:</span></strong><span> Helps improve the appearance of dark spots, post-blemish marks and uneven skin tone.</span></p>\n</li>\n<li>\n<p><strong><span>Gently Exfoliates:</span></strong><span> Removes dead skin buildup to reveal a smoother, fresher-looking complexion.</span></p>\n</li>\n<li>\n<p><strong><span>Refines Pores:</span></strong><span> Helps reduce pore-clogging impurities, excess sebum and the appearance of blackheads and whiteheads.</span></p>\n</li>\n<li>\n<p><strong><span>Smooths Skin Texture:</span></strong><span> Targets roughness and uneven skin texture for softer-feeling skin.</span></p>\n</li>\n<li>\n<p><strong><span>Supports Hydration:</span></strong><span> Hyaluronic Acid and Ceramide help maintain moisture and support the skin barrier.</span></p>\n</li>\n<li>\n<p><strong><span>No Harsh Scrubbing:</span></strong><span> An easy rinse-off exfoliating treatment designed for convenient skincare.</span></p>\n</li>\n</ul>\n<h3><span>Key Ingredients</span></h3>\n<p><strong><span>Kojic Acid:</span></strong><span> Helps improve the appearance of pigmentation, dark spots and uneven skin tone.</span></p>\n<p><strong><span>Turmeric Extract:</span></strong><span> Provides antioxidant benefits and helps soothe the appearance of stressed skin.</span></p>\n<p><strong><span>BHA + PHA + LHA:</span></strong><span> A combination of exfoliating acids that helps remove dead skin cells, excess oil and pore buildup.</span></p>\n<p><strong><span>Niacinamide &amp; Vitamin C:</span></strong><span> Help support a brighter, more even-looking complexion.</span></p>\n<p><strong><span>Hyaluronic Acid &amp; Ceramide:</span></strong><span> Help maintain hydration and support the skin's moisture barrier.</span></p>\n<h3><span>How to Use</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Cleanse your face and gently pat dry.</span></p>\n</li>\n<li>\n<p><span>Apply an appropriate amount of Medicube Turmeric Peel Shot to dry skin, avoiding the eye and lip areas.</span></p>\n</li>\n<li>\n<p><span>Massage gently to exfoliate.</span></p>\n</li>\n<li>\n<p><span>Rinse thoroughly with lukewarm water.</span></p>\n</li>\n<li>\n<p><span>Follow with your favourite hydrating serum and moisturiser.</span></p>\n</li>\n</ol>\n<p><strong><span>Skincare Tip:</span></strong><span> Start with 1–2 applications per week and adjust according to your skin's tolerance. Use sunscreen daily, especially when using exfoliating products.</span></p>\n<h3><span>Who Is It For?</span></h3>\n<p><span>Ideal for those concerned about:</span></p>\n<ul>\n<li>\n<p><span>Dark spots and uneven skin tone</span></p>\n</li>\n<li>\n<p><span>Dull and tired-looking skin</span></p>\n</li>\n<li>\n<p><span>Blackheads and whiteheads</span></p>\n</li>\n<li>\n<p><span>Clogged pores and excess oil</span></p>\n</li>\n<li>\n<p><span>Rough or bumpy skin texture</span></p>\n</li>\n<li>\n<p><span>Post-blemish marks</span></p>\n</li>\n</ul>\n<p><span>Suitable for various skin types, including oily, combination and dry skin. Sensitive skin types should patch test before use.</span></p>\n<h3><span>Product Details</span></h3>\n<p><strong><span>Brand:</span></strong><span> Medicube</span><br><strong><span>Product:</span></strong><span> Kojic Acid Turmeric Peel Shot</span><br><strong><span>Size:</span></strong><span> 80ml</span><br><strong><span>Product Type:</span></strong><span> Rinse-Off Facial Exfoliating Treatment</span><br><strong><span>Country of Origin:</span></strong><span> South Korea</span></p>\n<p><strong><span>Discover Korean skincare with Natural Cosmetics LK — your destination for carefully selected K-beauty products in Sri Lanka.</span></strong></p>\n<p><em><span>For external use only. Avoid irritated or broken skin. Discontinue use if irritation occurs. Results may vary depending on individual skin types.</span></em></p>",
+      "published_at": "2026-10-26T00:14:36+05:30",
+      "created_at": "2026-10-26T00:14:34+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "80ml",
+        "BHA PHA LHA",
+        "Blackheads",
+        "Brightening Skincare",
+        "Dark Spots",
+        "Exfoliating Serum",
+        "Facial Exfoliator",
+        "K Beauty Sri Lanka",
+        "Kojic Acid",
+        "Kojic Acid Turmeric Peel Shot",
+        "Korean skincare",
+        "Medicube",
+        "Medicube Sri Lanka",
+        "Niacinamide",
+        "Pore Care",
+        "Turmeric",
+        "Turmeric Peel Shot",
+        "Uneven Skin Tone"
+      ],
+      "variants": [
+        {
+          "id": 67791852077332,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6950.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15438007075092,
+          "created_at": "2026-10-26T00:14:34+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57243764031764,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T00:10:46+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_Kojic_Acid_Turmeric_Peel_Shot_80ml_Korean_Sri_lanka.png?v=1792953646",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764064532,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 2,
+          "updated_at": "2026-10-26T00:08:43+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/89_5f7c2dbb-f65c-44f1-a073-c4e2cc52ac0b.png?v=1792953523",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764097300,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 3,
+          "updated_at": "2026-10-26T00:08:43+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/90_dc3dd31e-42a1-4814-bef2-1f5379681636.png?v=1792953523",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764130068,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 4,
+          "updated_at": "2026-10-26T00:08:43+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/91_e3d3771b-5a11-452f-9876-b463b4b77bea.png?v=1792953523",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764162836,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 5,
+          "updated_at": "2026-10-26T00:08:43+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/92_66683508-0c5b-463e-bc69-7ee1f6c5e983.png?v=1792953523",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764195604,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 6,
+          "updated_at": "2026-10-26T00:08:42+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/93_d7f46307-6795-4882-9913-fe3bf9b11664.png?v=1792953522",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57243764228372,
+          "created_at": "2026-10-26T00:08:41+05:30",
+          "position": 7,
+          "updated_at": "2026-10-26T00:08:43+05:30",
+          "product_id": 15438007075092,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/94_712d8658-3ebc-4774-8229-7d24bf73f1be.png?v=1792953523",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15433741959444,
+      "title": "ANUA Pro Makeup Prep Bundle – PDRN Mist 100ml + Moisturizing Cream 60ml",
+      "handle": "anua-pro-makeup-prep-bundle-pdrn-mist-100ml-moisturizing-cream-60ml",
+      "body_html": "<h3><span>The Secret to Smoother, Flawless-Looking Makeup 💧✨</span></h3>\n<p><span>Beautiful makeup starts long before foundation.</span></p>\n<p><span>Ever noticed your foundation clinging to dry patches, looking uneven or losing that fresh, dewy finish?</span></p>\n<p><span>Meet the ANUA Pro Makeup Prep Bundle — your two-step Korean skincare ritual for deeply hydrated, soft, smooth-looking skin before makeup.</span></p>\n<p><span>Powered by PDRN and Hyaluronic Acid, this duo combines a refreshing capsule mist with a moisturizing cream to help create a beautifully prepped canvas for your makeup routine.</span></p>\n<h3><span>Why Your Makeup Routine Needs This Duo</span></h3>\n<p><span>💧 </span><strong><span>Hydration Before Foundation</span></strong><br><span>Replenishes moisture to help prevent a dry, patchy-looking makeup finish.</span></p>\n<p><span>✨ </span><strong><span>Smoother-Looking Makeup Application</span></strong><br><span>Helps soften rough areas and improve the appearance of skin texture, so foundation glides on more evenly.</span></p>\n<p><span>🤍 </span><strong><span>Fresh, Dewy-Looking Skin</span></strong><br><span>Promotes a plump, radiant appearance without an unnecessarily heavy skincare routine.</span></p>\n<p><span>🫧 </span><strong><span>Lightweight, Comfortable Layers</span></strong><br><span>The refreshing mist and moisturizing cream work together to hydrate and nourish before makeup.</span></p>\n<p><span>💚 </span><strong><span>Makeup-Friendly Skincare</span></strong><br><span>Helps prepare the skin for your favourite foundation, skin tint or everyday makeup look.</span></p>\n<h3><span>What's Inside Your Bundle?</span></h3>\n<p><strong><span>STEP 1 — ANUA PDRN Hyaluronic Acid Hydrating Capsule Mist | 100ml</span></strong></p>\n<p><span>A refreshing facial mist with encapsulated skincare ingredients that delivers lightweight hydration and helps give skin a fresh, dewy appearance.</span></p>\n<p><span>Perfect for preparing your skin before moisturizer and refreshing it throughout the day.</span></p>\n<p><strong><span>STEP 2 — ANUA PDRN Hyaluronic Acid 100 Moisturizing Cream | 60ml</span></strong></p>\n<p><span>A moisturizing cream formulated to nourish and hydrate skin, soften dry-looking areas and provide a smooth, comfortable finish before makeup.</span></p>\n<p><span>Together, they create a simple, effective skin-prep routine for a more polished-looking makeup application.</span></p>\n<h3><span>Your Pro Makeup Prep Routine</span></h3>\n<ol start=\"1\">\n<li>\n<p><span>Start with freshly cleansed skin.</span></p>\n</li>\n<li>\n<p><span>Spray the ANUA PDRN Capsule Mist evenly over your face.</span></p>\n</li>\n<li>\n<p><span>Apply a thin, even layer of ANUA PDRN Moisturizing Cream.</span></p>\n</li>\n<li>\n<p><span>During the day, follow with your favourite broad-spectrum sunscreen.</span></p>\n</li>\n<li>\n<p><span>Allow your skincare to settle, then apply primer or foundation as desired.</span></p>\n</li>\n</ol>\n<h3><span>Your Best Makeup Starts With Better Skin Prep.</span></h3>\n<p><span>Whether you're getting ready for work, a special occasion or your everyday makeup look, give your skin the hydration and comfort it deserves.</span></p>\n<p><strong><span>Bundle Includes:</span></strong><span> 100ml Capsule Mist + 60ml Moisturizing Cream</span></p>\n<p><strong><span>Bundle Price: Rs 14,900</span></strong></p>\n<p><span>✨ Save Rs 900 compared with purchasing separately.</span></p>\n<p><span>🚚 FREE DELIVERY across Sri Lanka.</span></p>\n<p><span>💳 KOKO | Mintpay | Payzy available.</span></p>\n<p><span>Shop the ANUA Pro Makeup Prep Bundle exclusively as a bundle at Natural Cosmetics LK.</span><br></p>\n<p> </p>\n<h3><span>Frequently Asked Questions</span></h3>\n<p><strong><span>Is the ANUA Pro Makeup Prep Bundle suitable for use before foundation?</span></strong></p>\n<p><span>Yes. The duo is designed to hydrate and moisturize the skin before makeup, helping create a smoother-looking base.</span></p>\n<p><strong><span>Will this bundle help prevent cakey-looking makeup?</span></strong></p>\n<p><span>Proper hydration can help reduce the appearance of dryness and patchiness under foundation. Results also depend on your skin type, makeup products and application.</span></p>\n<p><strong><span>Can I use the ANUA Capsule Mist over makeup?</span></strong></p>\n<p><span>Yes. The mist can also be used to refresh skin after makeup application. Spray lightly and allow it to settle.</span></p>\n<p><strong><span>Can I use both products every day?</span></strong></p>\n<p><span>Yes. Both products are suitable for regular use according to individual skin tolerance.</span></p>\n<p><strong><span>Does this bundle include full-size products?</span></strong></p>\n<p><span>Yes. The bundle contains the 100ml Capsule Mist and the 60ml Moisturizing Cream.</span></p>\n<p><strong><span>Is delivery free?</span></strong></p>\n<p><span>Yes. This bundle includes free delivery across Sri Lanka.</span></p>",
+      "published_at": "2026-10-22T10:50:31+05:30",
+      "created_at": "2026-10-22T10:50:29+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "Anua",
+        "Anua PDRN",
+        "Anua Sri Lanka",
+        "Dewy Makeup",
+        "Glass Skin",
+        "Hyaluronic Acid",
+        "Hydrating Skincare",
+        "K Beauty Sri Lanka",
+        "Korean skincare",
+        "Makeup Base",
+        "Makeup Prep",
+        "Makeup Skincare",
+        "Natural Cosmetics LK",
+        "PDRN Capsule Mist",
+        "PDRN Moisturizing Cream",
+        "Pro Makeup Prep Bundle",
+        "Skincare Bundles",
+        "Smooth Makeup Base"
+      ],
+      "variants": [
+        {
+          "id": 67760506241300,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "14900.00",
+          "grams": 0,
+          "compare_at_price": "15800.00",
+          "position": 1,
+          "product_id": 15433741959444,
+          "created_at": "2026-10-22T10:50:29+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57203383206164,
+          "created_at": "2026-10-22T10:46:20+05:30",
+          "position": 1,
+          "updated_at": "2026-10-22T10:47:25+05:30",
+          "product_id": 15433741959444,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/ANUA_SRI_LANKA_NATURAL_COSMETICS.png?v=1792646245",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15429202149652,
+      "title": "Medicube Zero Pore One Day Serum 30ml – AHA BHA PHA 15.2%",
+      "handle": "medicube-zero-pore-one-day-serum-30ml",
+      "body_html": "<h3><span>Clearer-Looking Pores. Smoother Skin. 💙</span></h3>\n<p><span>Struggling with clogged pores, excess oil or rough, uneven skin texture?</span></p>\n<p><span>Meet the </span><strong><span>Medicube Zero Pore One Day Serum</span></strong><span>, a concentrated exfoliating serum designed to help refine the appearance of pores and reveal smoother, clearer-looking skin.</span></p>\n<p><span>Powered by </span><strong><span>15.2% AHA + BHA + PHA</span></strong><span>, this targeted formula works to remove dead skin buildup, address excess sebum and improve the appearance of congested pores, while Allantoin helps support skin comfort.</span></p>\n<p><strong><span>Why You'll Love It</span></strong></p>\n<ul>\n<li>\n<p><span>💙 </span><strong><span>Refines Visible Pores</span></strong><span> – Helps reduce the appearance of enlarged and congested pores.</span></p>\n</li>\n<li>\n<p><span>✨ </span><strong><span>Smooths Uneven Texture</span></strong><span> – Exfoliates dead skin cells for a smoother-looking complexion.</span></p>\n</li>\n<li>\n<p><span>🫧 </span><strong><span>Targets Excess Oil</span></strong><span> – Helps clear pore-clogging buildup and reduce visible shine.</span></p>\n</li>\n<li>\n<p><span>🤍 </span><strong><span>Helps With Blackheads</span></strong><span> – Supports clearer-looking pores by addressing excess sebum and dead skin.</span></p>\n</li>\n<li>\n<p><span>💧 </span><strong><span>Allantoin-Enriched Formula</span></strong><span> – Helps soothe and comfort skin during exfoliation.</span></p>\n</li>\n</ul>\n<p><strong><span>Powerful Pore Care, Made Simple.</span></strong></p>\n<p><span>A targeted addition to your skincare routine for skin that looks smoother, fresher and more refined.</span></p>\n<p><strong><span>Size:</span></strong><span> 30ml | </span><strong><span>Brand:</span></strong><span> Medicube | </span><strong><span>Made in Korea</span></strong></p>",
+      "published_at": "2026-10-19T16:19:13+05:30",
+      "created_at": "2026-10-19T16:19:10+05:30",
+      "updated_at": "2026-11-24T16:12:36+05:30",
+      "vendor": "Natural Cosmetics LK",
+      "product_type": "",
+      "tags": [
+        "AHA BHA PHA",
+        "AHA BHA PHA LHA",
+        "Blackheads",
+        "Clogged Pores",
+        "Enlarged Pores",
+        "Exfoliating Serum",
+        "K Beauty Sri Lanka",
+        "Korean skincare",
+        "Medicube",
+        "Medicube Sri Lanka",
+        "Niacinamide",
+        "Oily Skin",
+        "One Day Peptide Serum",
+        "Pore Care",
+        "Pore Refining Serum",
+        "Skin Texture",
+        "Zero Pore One Day Serum",
+        "Zero Pore Serum"
+      ],
+      "variants": [
+        {
+          "id": 67735589880084,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "6900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15429202149652,
+          "created_at": "2026-10-19T16:19:11+05:30",
+          "updated_at": "2026-11-24T16:12:36+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57175858741524,
+          "created_at": "2026-10-19T18:42:28+05:30",
+          "position": 1,
+          "updated_at": "2026-10-19T18:46:04+05:30",
+          "product_id": 15429202149652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_Zero_Pore_One_Day_exfoliating_serum_with_pipette_and_blue_serum_texture.png?v=1792415764",
+          "width": 1254,
+          "height": 1254
+        },
+        {
+          "id": 57175858774292,
+          "created_at": "2026-10-19T18:42:28+05:30",
+          "position": 2,
+          "updated_at": "2026-10-19T18:45:14+05:30",
+          "product_id": 15429202149652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Medicube_Zero_Pore_One_Day_Serum_30ml_blue_bottle_with_dropper.png?v=1792415714",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57175858807060,
+          "created_at": "2026-10-19T18:42:28+05:30",
+          "position": 3,
+          "updated_at": "2026-10-19T18:42:31+05:30",
+          "product_id": 15429202149652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/57_a9e7ba0a-0e1d-4605-943b-bcfb262193cd.png?v=1792415551",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57175858839828,
+          "created_at": "2026-10-19T18:42:28+05:30",
+          "position": 4,
+          "updated_at": "2026-10-19T18:42:31+05:30",
+          "product_id": 15429202149652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/58_8d5985bf-7622-48d3-a31c-d46e2f07b8e2.png?v=1792415551",
+          "width": 2048,
+          "height": 2048
+        },
+        {
+          "id": 57175858872596,
+          "created_at": "2026-10-19T18:42:28+05:30",
+          "position": 5,
+          "updated_at": "2026-10-19T18:42:31+05:30",
+          "product_id": 15429202149652,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/59_55e828dd-31e2-4fb4-9885-1d8dec1c2fe2.png?v=1792415551",
+          "width": 2048,
+          "height": 2048
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

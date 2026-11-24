@@ -1,0 +1,4036 @@
+{
+  "read_at": "2026-11-24T10:53:48.991820+00:00",
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 seed-case verification; ops@cosmetics.lk)",
+  "method": "public catalogue endpoint per store (one request per page, 1.2 s apart); cetaphil matched on word boundaries against title, vendor and tags",
+  "note": "A claim in the brief is a hypothesis. These are the current facts.",
+  "cases": [
+    {
+      "case": "Cetaphil Oily Skin Cleanser",
+      "domain": "realcosmetics.lk",
+      "brief_claim": "Real Cosmetics sells Cetaphil Oily Skin Cleanser at a specific price",
+      "platform": "woocommerce",
+      "catalogue": {
+        "source": "not Shopify",
+        "note": "no public catalogue JSON; coverage is measured from the sitemap"
+      },
+      "cetaphil_matches": [],
+      "cetaphil_match_count": 0
+    },
+    {
+      "case": "Cetaphil Night Comfort Cream",
+      "domain": "essentials.lk",
+      "brief_claim": "Essentials sells Cetaphil Night Comfort Cream at a specific price",
+      "platform": "shopify",
+      "catalogue": {
+        "source": "shopify /products.json",
+        "product_count": 2716,
+        "pages": 11,
+        "status": 200,
+        "blocked": false,
+        "error": null
+      },
+      "cetaphil_matches": [
+        {
+          "title": "Cetaphil Healthy Radiance Gentle Renewing Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-gentle-renewing-cleanser-100g",
+          "product_type": "Face Care",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320016049-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle SA Cleanser 124ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-sa-cleanser-124ml",
+          "product_type": "Face Care",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8400.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618836592-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Advance Ultra Hydrating Lotion 225g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-advance-ultra-hydrating-lotion-225g",
+          "product_type": "Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8600.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618072259"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-236ml",
+          "product_type": "",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7400.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202592 - O"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Ultra Light Sunscreen Lotion SPF 50+ 100ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-ultra-light-sunscreen-lotion-spf-50-100ml",
+          "product_type": "Sun Care",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10000.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637043774"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Exfoliating SA Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-exfoliating-sa-cleanser-236ml",
+          "product_type": "facial cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9800.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "9318637044467-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Intensive Moisturising Cream 85g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-intensive-moisturising-cream-85g",
+          "product_type": "Moisturising Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "4200.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637043675"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser All skin types 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-for-all-skin-type-473ml",
+          "product_type": "Face Care",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044535"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Cream For Dry to Very Dry,Sensitive Skin 80g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-for-dry-to-very-dry-sensitive-skin-100g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "4990.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274151"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Cream-to-Foam Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-cream-to-foam-cleanser-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7750.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618528404"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser 250ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser-250ml-1",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8750.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618071009"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 250ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-250ml",
+          "product_type": "Moisturizing Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7800.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618073003-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser For Dry to Normal,Senstive Skin 125ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-for-dry-to-normal-senstive-skin-125ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7475.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274106"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Cleanser 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-cleanser-237ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8600.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320015660"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Healthy Radiance Brightening Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-brightening-cream-50g",
+          "product_type": "Moisturizer",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12790.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618848205"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Optimal Hydration Skin Restoring Water Gel - 48g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-optimal-hydration-skin-restoring-water-gel-48g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9100.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302990117073"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Night Cream for Very dry to Normal Skin 48g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-night-cream-for-very-dry-to-normal-skin-48g",
+          "product_type": "Night Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8360.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618097009"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Daily Lotion For Sensitive Skin 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-daily-lotion-400-ml-1",
+          "product_type": "Daily Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11650.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080711"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Shea Butter Daily Lotion 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-shea-butter-daily-lotion-400-ml",
+          "product_type": "Daily Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10000.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618083187-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Gentle Wash & Shampoo 230ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-gentle-wash-shampoo-230ml",
+          "product_type": "Baby Gentle Wash and Shampoo",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "6500.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618080704-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Moisturizing & Massage Oil 200ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-moisturizing-massage-oil-200ml",
+          "product_type": "Moisturizing & Massage Oil",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5800.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080827"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Restoraderm Itch Relief Gel 59ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-restoraderm-itch-relief-gel-59ml",
+          "product_type": "Itch Relief Gel",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618850598"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Urea 10 Healing Lotion Very Rough & Cracked Skin 473ml ( Made In Canada )",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-urea-10-healing-lotion-very-rough-cracked-skin-473ml",
+          "product_type": "Lotion & Moisturizer",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10000.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090901"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 59ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-59ml",
+          "product_type": "skin cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "3800.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618047103"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 60ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-60ml",
+          "product_type": "Moisturizing Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "2800.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618047202-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Calming Wash 295ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-calming-wash-400ml",
+          "product_type": "Baby Body Wash",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618083156-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Cream For Dry to Very Dry,Normal Skin 453g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-for-dry-to-very-dry-sensitive-skin-550g",
+          "product_type": "Moisturizing Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9235.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637391714"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-236ml",
+          "product_type": "face lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10585.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202592-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser For Normal to Dry,Senstive Skin 118ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-118ml",
+          "product_type": "Facial Cleansers",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7475.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202691"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-cleanser-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044313"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser-500ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11370.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637042326"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Foaming Cream Cleanser For All Skin Types Sensitive Skin 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-foaming-cream-cleanser-for-all-skin-types-sensitive-skin-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465203278"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-236ml",
+          "product_type": "Face cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202554-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream Very Dry To Normal Skin 85g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-cream-very-dry-to-normal-skin-85g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080957"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Sheer Mineral Sunscreen Broad Spectrum SPF 50 89ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-sheer-mineral-sunscreen-broad-spectrum-spf-50",
+          "product_type": "Moisturizing Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302994122004"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion For Dry to Normal,Sensitive Skin 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-for-dry-to-normal-sensitive-skin-237ml",
+          "product_type": "Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302990241327"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleaser For Dry to Normal,Sensitive Skin 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleaser-for-dry-to-normal-sensitive-skin-237ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8670.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302990110265"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Foaming Cream Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-foaming-cream-cleanser-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9100.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465203278-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Hydrating Lotion For Normal To Very Dry Skin 88ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-hydrating-lotion-normal-to-very-dry-skin-hyaluronic-acid-88ml",
+          "product_type": "Daily Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7665.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044016"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Rich Night Cream For Normal To Very Dry Skin 48g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-rich-night-cream-normal-to-very-dry-skin-48g",
+          "product_type": "Night Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8360.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044023"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Lotion Dry To Normal, Sensitive Skin 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-dry-to-normal-sensitive-skin-237ml",
+          "product_type": "Moisturizing Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7400.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044306"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser All Skin Type 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-all-skin-type-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9400.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202554-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Foaming Cleanser For All Skin Types  236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-foaming-cleanser-all-skin-type-236ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7590.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320009881"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Exfoliating Cleanser For All Skin Types 178ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-exfoliating-cleanser-all-skin-type-178ml",
+          "product_type": "Cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7590.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637044030"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Clear Triple - Action Blemish Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-clear-triple-action-blemish-serum-30ml",
+          "product_type": "Face Serum",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465203377"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Rich Night Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-rich-night-cream-50g-span-data-mce-fragment-1-span-70g",
+          "product_type": "Fairness Night Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8350.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202967-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Creamy Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-gentle-renewing-cleanser",
+          "product_type": "Face cleanser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "6770.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011556"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Perfecting Serum 7X Power 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-perfecting-serum",
+          "product_type": "Face Serum",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "13650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618324747"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Brightening Day Protective Cream SPF15 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brightening-day-protective-cream",
+          "product_type": "Day Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "14560.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011549"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Brightening Night Comfort Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brightening-night-comfort-cream",
+          "product_type": "Night Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "13200.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202141"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Pro Acne Prone Oil-Free Moisturising Lotion SPF25 118ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-acne-prone-oil-free-moisturising-lotion",
+          "product_type": "Oil Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11540.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637042685"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Pro Acne Prone Oil Control Foam Wash 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-acne-prone-oil-control-foam-wash",
+          "product_type": "oil control foam",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11540.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637042678"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser-236ml-280g",
+          "product_type": "Facial Cleansers",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202578"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Advance Moisturising Lotion 227g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-advance-moisturising-lotion-227g",
+          "product_type": "Lotion & Moisturizer",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202677"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Defence Moisturiser SPF 50 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-defence-moisturiser-spf-50-50g",
+          "product_type": "face lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10015.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465201304"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Wash & Shampoo For Sensitive Skin 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-daily-lotion-400-ml",
+          "product_type": "Daily Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11650.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618080810-P"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Face Daily Hydrating Lotion with Hyaluronic Acid 88ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-face-daily-hydrating-lotion-with-hyaluronic-acid-88ml",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9650.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465201779"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Redness Relieving Foaming Face Wash For Sensitive Skin 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-redness-relieving-foaming-face-wash-for-sensitive-skin-237ml",
+          "product_type": "Moisturizing Cream",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993889083"
+          ],
+          "barcode": [
+            null
+          ]
+        }
+      ],
+      "cetaphil_match_count": 58
+    },
+    {
+      "case": "Cetaphil Moisturizing Lotion",
+      "domain": "libertystore.lk",
+      "brief_claim": "Liberty lists Cetaphil Moisturizing Lotion and it is sold out",
+      "platform": "shopify",
+      "catalogue": {
+        "source": "shopify /products.json",
+        "product_count": 3928,
+        "pages": 16,
+        "status": 200,
+        "blocked": false,
+        "error": null
+      },
+      "cetaphil_matches": [
+        {
+          "title": "( Discounted Product ) Cetaphil Moisturising Lotion 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-500ml-copy",
+          "product_type": "Moisturizing",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "14800.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "8906005274144-1"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Lotion 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-500ml-1",
+          "product_type": "Moisturizing",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "16000.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274144"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "( Discounted Product ) Cetaphil Moisturising Cream for Face & Body 450g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-for-face-body-450g-copy",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "14400.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "8906005275196-1"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil PRO Oil Control Foam Wash 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-oil-control-foam-wash-236ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7300.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320011877"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "( Discounted Product ) Cetaphil Restoraderm Itch Relief Gel 59ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-restoraderm-itch-relief-gel-59ml-copy",
+          "product_type": "Itch Relief",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "3200.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618850598-1"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "( Discounted Product ) Cetaphil Brightness Reveal Creamy Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-brightness-reveal-creamy-cleanser-100g-copy",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011556-1"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Repair & Renew Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-repair-amp-renew-serum-30ml",
+          "product_type": "Women > Face Care > Serums & Creams",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7890.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618853957"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-473ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "13000.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618532104"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Daily Lotion 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-daily-lotion-400ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637043316"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Wash & Shampoo with Organic Calendula 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-wash-shampoo-with-organic-calendula-400ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993936374"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Daily Lotion with Organic Calendula 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-daily-lotion-with-organic-calendula-400ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9670.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "7640203241850"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Cream for Face & Body 450g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-for-face-body-450g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "16750.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "8906005275196"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Advanced Defence Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-advanced-defence-serum-30ml",
+          "product_type": "Women > Face Care > Serums & Creams",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9800.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618853940"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Cleanser 20 fl oz  591ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-cleanser-20-fl-oz-2-pack",
+          "product_type": "Women > Face Care > Face wash & Cleansers",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993927372"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Toner 150ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-toner-150ml",
+          "product_type": "Toner",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274380"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturising Lotion 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-500ml",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637042241"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Advance Ultra Hydrating Lotion 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-advance-ultra-hydrating-lotion-473ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618840612"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-lotion-236ml",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8500.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202592"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser for Sensitive Skin – 60ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-for-sensitive-skin-60ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "2950.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618047103"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-500ml-1",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10150.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618075007"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Moisturizer SPF 15 – 120ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-moisturizer-spf-15-120ml-1",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7200.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618081251"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Shea Butter Daily Lotion 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-shea-butter-daily-lotion-400ml",
+          "product_type": "Daily Moisturizing Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618083187"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Cream-to-Foam Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-cream-to-foam-cleanser-236ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8550.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465203278"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Cleansing Bar",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-cleansing-bar",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5950.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618081275"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Brightening Night Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-brightening-night-comfort-cream-50-g",
+          "product_type": "Brightening Cream & Serum",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7950.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274403"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Day Cream SPF15 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brightening-day-protection-cream-50g",
+          "product_type": "Women > Face Care > Day Cream",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7950.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274397"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Reveal Creamy Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-reveal-creamy-cleanser-100g",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011075"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser-236ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8750.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "5020465202578"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Pro Oil Removing Foam Face Wash 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-oil-removing-foam-face-wash-8fl-oz-237ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993931188"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser – Sensitive Skin Face Wash",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser",
+          "product_type": "Women > Face Care > Face wash & Cleansers",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 3,
+          "prices": [
+            "2150.00",
+            "3540.00",
+            "5180.00"
+          ],
+          "available": [
+            false,
+            false,
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005275165",
+            "8906005274106",
+            null
+          ],
+          "barcode": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion – Face & Body Hydration",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion",
+          "product_type": "Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 2,
+          "prices": [
+            "3050.00",
+            "5100.00"
+          ],
+          "available": [
+            true,
+            false
+          ],
+          "any_available": true,
+          "sku": [
+            "8906005275172",
+            "8906005274137"
+          ],
+          "barcode": [
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 3,
+          "prices": [
+            "2580.00",
+            "4800.00",
+            "7570.00"
+          ],
+          "available": [
+            true,
+            true,
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "8906005275158",
+            "8906005274090",
+            "8906005275189"
+          ],
+          "barcode": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil DAM Ultra Hydrating Lotion 30g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-dam-daily-advance-ultra-hydrating-lotion-30g",
+          "product_type": "Deep hydration & Moisture balance",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "2200.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274168"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil SPF 50+ Light Gel Sunscreen 50ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-spf-50-sunscreen-very-high-protection-light-gel-50ml",
+          "product_type": "Sun Protection",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9800.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320013192"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Brightening Day Cream SPF15 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brightening-day-protection-cream-spf15-50g",
+          "product_type": "Women > Face Care > Day Cream",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011549"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Toner 150ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brighteness-refresh-toner-150ml",
+          "product_type": "Toner",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8060.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011525"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Sun Kids SPF 50+ Lotion 150ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-sun-kids-spf-50-lotion-150-ml",
+          "product_type": "Sun Protection",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12250.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320012065"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Sun SPF 30 Light Gel Sunscreen 100ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-sun-spf-30-sunscreen-gel-100-ml",
+          "product_type": "Sun Protection",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7800.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320010993"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream 80g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-for-face-amp-body-80g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "3570.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "8906005274151"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Lotion 245ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-lotion-245ml",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11760.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011532"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil PRO Oil Control Foam Wash 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-dermacontrol-oil-control-foam-wash-236ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618252408"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream - Dry Skin Care",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-cream-ultimate-with-prebiotic-aloe-vitamin-e-for-dry-irriated-skin",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 2,
+          "prices": [
+            "13850.00",
+            "16500.00"
+          ],
+          "available": [
+            false,
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "Cetaphil Moisturizing Cream Ultimate -2",
+            "Cetaphil Moisturizing Cream Ultimate 566g"
+          ],
+          "barcode": [
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Exfoliating SA Lotion 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-exfloating-sa-lotion-236ml",
+          "product_type": "Skin Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465203988"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Exfoliating SA Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-exfloating-sa-cleanser-236ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7400.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465203964"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Foaming Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-foaming-cleanser-for-all-skin-type-236ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618075403"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Foaming Facial Cleanser 237ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-facial-foaming-cleanser-for-all-skin-types-237ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993889175"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Wash & Shampoo + Lotion Duo Pack",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-wash-amp-shampoo-with-cetaphil-baby-daily-lotion-duo-pack",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "16500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302990200102"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 591ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-for-normal-to-dry-skin-591ml",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11000.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302990241426"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 591ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-for-normal-to-dry-skin-591ml",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11000.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "302990241433"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Exfoliating SA Lotion 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-exfoliating-sa-lotion-473ml",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618531220"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream 450g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-body-moisturizing-cream-450g-packaging-may-vary",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9820.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202653"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 250ml – Lightweight Hydration",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-lightweight-hydrating-lotion-for-very-dry-to-normal-skin-250ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7950.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618073003 Very Dry to Normal skin"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Ceramide Skin Barrier Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-ceramide-serum-30-ml",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8920.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618852738"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Restoraderm Itch Relief Gel 59ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-restoraderm-itch-relief-gel-59ml",
+          "product_type": "Itch Relief",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7950.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618850598"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Restoraderm Flare-Up Relief Cream 227g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-restoraderm-flare-up-cream-48-hour-hydration-for-dry-and-eczema-prone-skin-fragrance-free-227g",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618530247"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Exfoliating SA Cleanser 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-exfoliating-sa-cleanser-473ml",
+          "product_type": "Women > Face Care > Face wash & Cleansers",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618531237"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil PRO DermaControl Oil Control Moisturizer SPF 30 120ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-pro-dermacontrol-oil-control-moisturizer-spf-30-with-zinc-complex-for-oily-and-sensitive-skin-120ml",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618251203"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Moisturizer SPF 15 – 120ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-moisturizer-spf-15-120ml",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7150.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618081206"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Facial Cleanser Fragrance Free 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-cleanser-fragrance-free-473ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618530032"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Brightness Reveal Creamy Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-brightness-reveal-creamy-cleanser-100g",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8550.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "3499320011556"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Optimal Hydration Daily Glow Cream 48g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-optimal-hydration-daily-glow-cream-for-sensitive-dry-and-dehydrated-skin-48g",
+          "product_type": "Brightening Cream & Serum",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7990.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090444"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Wash & Shampoo 230ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-wash-and-shampoo-230ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7350.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080704"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Moisturizing Bath & Wash 230ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-moisturising-bath-amp-wash-230-ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7150.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080735"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 236ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-normal-to-dry-sensitive-skin-236ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7980.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "5020465202554"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Oily Skin Cleanser – Combination to Oily Skin",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-oily-skin-cleanser-combination-to-oily-skin",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 2,
+          "prices": [
+            "8225.00",
+            "11450.00"
+          ],
+          "available": [
+            false,
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618071009",
+            "772618072006"
+          ],
+          "barcode": [
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Moisturizer SPF 50 50ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-facial-moisturizer-spf-50-50ml",
+          "product_type": "Sun Protection",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618070507"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Hydrating Lotion 88ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-hydrating-lotion-normal-to-very-dry-skin-88ml",
+          "product_type": "Skin Concern",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8150.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618096002"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 250ml | Sensitive Skin Care",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-250-ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "6990.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618072501"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Healthy Radiance Hydrating Toner 150ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-hydrating-toner-150ml",
+          "product_type": "Women > Face Care > Toner & Exfoliate",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618845310"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 591ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-hydrating-body-lotion-and-moisturizer-for-all-skin-types-nourishing-lotion-for-sensitive-skin-591ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618840599"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Wash & Shampoo For Sensitive Skin 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-wash-amp-shampoo-for-sensitive-skin-400ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080810"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Bright Healthy Radiance Brightening Night Comfort Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-bright-healthy-radiance-brightening-night-comfort-cream-50g",
+          "product_type": "Skin Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "3499320011518"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Extra Gentle Daily Scrub 6oz",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-extra-gentle-daily-scrub-6-oz",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618075250"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Optimal Hydration Illuminating Lotion Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-optimal-hydration-illuminating-lotion-serum-30ml",
+          "product_type": "Skin Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090482"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Cream-to-Foam Cleanser",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-cream-to-foam-cleanser",
+          "product_type": "Women > Face Care > Face wash & Cleansers",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 2,
+          "prices": [
+            "7850.00",
+            "10750.00"
+          ],
+          "available": [
+            false,
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618528404",
+            "772618528411"
+          ],
+          "barcode": [
+            null,
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 60ml – Lightweight Hydration",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-60ml",
+          "product_type": "Skin Concern > Dry Skin Concern",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "2850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618047202"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Salicylic Acid Cleanser 124ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-salicylic-acid-cleanser-124ml",
+          "product_type": "Women > Face Care > Face wash & Cleansers",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618836592"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Healthy Radiance Gentle Renewing Cleanser 100g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-gentle-renewing-cleanser-for-dull-or-uneven-sensitive-skin-100g",
+          "product_type": "Women",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618845280"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Optimal Hydration Water Gel 48g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-optimal-hydration-skin-restoring-water-gel-48g",
+          "product_type": "Deep hydration & Moisture balance",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7150.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618841770"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Urea 10 Healing Lotion 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-urea-10-healing-lotion-473ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "12100.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090901"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Eczema Calming Moisturizer 295ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-eczema-calming-moisturizer-for-baby-s-dry-itchy-sensitive-skin-295ml",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7290.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618083101"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Diaper Rash Cream with Organic Calendula 70g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-diaper-rash-cream-with-organic-calendula-70-g",
+          "product_type": "Mother & Baby",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5550.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090529"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Daily Advance Ultra Hydrating Lotion 225g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-daily-advance-ultra-hydrating-lotion-225-g",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "6500.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618072259"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Restoraderm Soothing Moisturizer 295ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-restoraderm-soothing-moisturizer-for-eczema-295ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8990.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618530322"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Salicylic Acid Acne Serum 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-salicylic-acid-acne-serum-30ml",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618843897"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Optimal Hydration Eye Serum 14g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-optimal-hydration-eye-serum-for-dry-or-dehydrated-sensitive-skin-14g",
+          "product_type": "Eye Serum",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618075304"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Healthy Radiance Brightening C-Serum – For Dull or Uneven, Sensitive Skin 30ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-brightening-c-serum-for-dull-or-uneven-sensitive-skin-30ml",
+          "product_type": "Hot Deals",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9150.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618845303"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Clear Acne Moisturizer 89ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-clear-acne-moisturizer-with-salicylic-acid-89ml-packaging-may-vary",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618836608"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream 85ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-cream-85ml-lightweight-hydrating-lotion-for-sensitive-skin",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5700.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080957"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Soothing Gel Cream 453g – Dry & Sensitive Skin Care",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-soothing-gel-cream-453g-for-dry-cracked-chapped-and-sensitive-skin-packaging-may-vary",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618090567"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 250ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-250ml-lightweight-hydrating-lotion-for-normal-to-sensitive-skin",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "8450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618073003"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Intensive Repair Lotion with Ceramides | Hydrating and Restoring Formula for Dry to Very Dry Skin 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-intensive-repair-lotion-with-ceramides-hydrating-and-restoring-formula-for-dry-to-very-dry-skin-473ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618530087"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Lotion 500ml (Face & Body)",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-lotion-for-face-amp-body-with-vitamin-e-and-panthenol-500ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618074000"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Ultra Hydrating Lotion 473ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-dailyadvance-ultra-hydrating-lotion-with-shea-butter-and-vitamin-e-473ml",
+          "product_type": "Women > Body Care > Body Lotion",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618072280"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Healthy Radiance Brightening Cream 50g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-healthy-radiance-brightening-cream-for-dull-or-uneven-sensitive-skin",
+          "product_type": "Brightening Cream & Serum",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "11500.00"
+          ],
+          "available": [
+            true
+          ],
+          "any_available": true,
+          "sku": [
+            "772618848205"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Gentle Skin Cleanser 500ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-gentle-skin-cleanser-500ml",
+          "product_type": "cleanser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637069637"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream 550g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturising-cream-550g",
+          "product_type": "Women > Body Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10900.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "9318637391714"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Baby Daily Lotion with Organic Calendula 400ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-baby-daily-lotion-with-organic-calendula-24-hour-hydration-hypoallergenic-and-pediatrician-recommended-400ml-with-pump",
+          "product_type": "Women > Body Care",
+          "matched_in": [
+            "title",
+            "vendor",
+            "tags"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "10450.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618080711"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Moisturizing Cream Non-Greasy 453g",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-moisturizing-cream-non-greasy-453g",
+          "product_type": "Moisturiser",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "9870.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618084535"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Redness Relieving Foaming Face Wash",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-redness-relieving-foaming-face-wash-for-sensitive-skin",
+          "product_type": "Women > Face Care",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5750.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993889083"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Rich Hydrating Cream with Hyaluronic Acid",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-night-cream-for-normal-to-very-dry-skin-48g",
+          "product_type": "Deep hydration & Moisture balance",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "7250.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "772618097009"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Deep Hydration Eye Serum",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-deep-hydration-refreshing-eye-serum-48-hour-hydrating-under-eye-cream-for-dark-circles-and-puffiness",
+          "product_type": "Eye Serum",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5650.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "Cetaphil Deep Hydration Eye Serum"
+          ],
+          "barcode": [
+            null
+          ]
+        },
+        {
+          "title": "Cetaphil Hydrating Eye Gel Cream 14ml",
+          "vendor": "Cetaphil",
+          "handle": "cetaphil-hydrating-eye-gel-cream-0-5-oz-14ml",
+          "product_type": "Skin Concern",
+          "matched_in": [
+            "title",
+            "vendor"
+          ],
+          "variant_count": 1,
+          "prices": [
+            "5850.00"
+          ],
+          "available": [
+            false
+          ],
+          "any_available": false,
+          "sku": [
+            "302993889168"
+          ],
+          "barcode": [
+            null
+          ]
+        }
+      ],
+      "cetaphil_match_count": 103
+    },
+    {
+      "case": "Cetaphil Brightening-C Serum",
+      "domain": "watsans.lk",
+      "brief_claim": "Watsans lists a Cetaphil Brightening-C serum",
+      "platform": "custom-storefront",
+      "catalogue": {
+        "source": "not Shopify",
+        "note": "no public catalogue JSON; coverage is measured from the sitemap"
+      },
+      "cetaphil_matches": [],
+      "cetaphil_match_count": 0
+    },
+    {
+      "case": "Empty collection",
+      "domain": "blushme.lk",
+      "brief_claim": "a Blushme collection was observed empty",
+      "platform": "shopify",
+      "catalogue": {
+        "source": "shopify /products.json",
+        "product_count": 623,
+        "pages": 3,
+        "status": 200,
+        "blocked": false,
+        "error": null
+      },
+      "cetaphil_matches": [],
+      "cetaphil_match_count": 0
+    }
+  ]
+}

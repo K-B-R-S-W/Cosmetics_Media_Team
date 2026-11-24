@@ -1,0 +1,8 @@
+# Python bytecode produced when these audit scripts are run locally.
+__pycache__/
+*.pyc
+
+# Raw page bodies and full catalogues are large and live outside git
+# (E:\product-intel-phase0-raw\). Only derived JSON and 20-item samples are committed.
+*.html
+raw/

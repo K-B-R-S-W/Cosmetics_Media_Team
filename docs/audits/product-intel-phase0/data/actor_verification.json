@@ -1,0 +1,1651 @@
+{
+  "read_at": "2026-11-24T10:48:46.190585+00:00",
+  "note": "Read-only Apify API and Store metadata. No actor run was started.",
+  "account": {
+    "read_at": "2026-11-24T10:48:46.190608+00:00",
+    "me_status": 200,
+    "account": {
+      "plan": "FREE",
+      "is_paying": null
+    },
+    "limits_status": 200,
+    "limits": {
+      "monthly_usage_cycle": {
+        "startAt": "2026-11-23T00:00:00.000Z",
+        "endAt": "2026-12-22T23:59:59.999Z"
+      },
+      "current": {
+        "monthlyUsageUsd": 0.00028541702777147294,
+        "monthlyActorComputeUnits": 0,
+        "monthlyExternalDataTransferGbytes": 0.0014270851388573647,
+        "monthlyProxySerps": 0,
+        "monthlyUnblockerUnits": 0,
+        "monthlyResidentialProxyGbytes": 0,
+        "actorMemoryGbytes": 0,
+        "actorCount": 0,
+        "actorTaskCount": 0,
+        "scheduleCount": 0,
+        "activeActorJobCount": 0,
+        "teamAccountSeatCount": 1
+      },
+      "limits": {
+        "maxMonthlyUsageUsd": 10,
+        "maxMonthlyActorComputeUnits": 625,
+        "maxMonthlyExternalDataTransferGbytes": 1000,
+        "maxMonthlyProxySerps": 50000,
+        "maxMonthlyUnblockerUnits": 1000000,
+        "maxMonthlyResidentialProxyGbytes": 20,
+        "maxActorMemoryGbytes": 16,
+        "maxActorCount": 500,
+        "maxActorTaskCount": 5000,
+        "maxScheduleCount": 100,
+        "maxConcurrentActorJobs": 5,
+        "maxTeamAccountSeatCount": 9,
+        "dataRetentionDays": 7
+      },
+      "using_proxy": null
+    }
+  },
+  "actors": [
+    {
+      "actor": "apify/e-commerce-scraping-tool",
+      "read_at": "2026-11-24T10:48:47.906023+00:00",
+      "actor_status": 200,
+      "title": "E-commerce Scraping Tool",
+      "username": "apify",
+      "is_public": true,
+      "created_at": "2025-07-11T13:35:10.235Z",
+      "modified_at": "2026-11-24T10:12:15.462Z",
+      "stats": {
+        "totalBuilds": 690,
+        "totalRuns": 1450207,
+        "totalUsers": 16534,
+        "totalUsers7Days": 251,
+        "totalUsers30Days": 726,
+        "totalUsers90Days": 1435,
+        "lastRunStartedAt": "2026-11-24T10:47:39.353Z",
+        "publicActorRunStats30Days": {
+          "ABORTED": 252,
+          "FAILED": 734,
+          "SUCCEEDED": 98605,
+          "TIMED-OUT": 2081,
+          "TOTAL": 101672
+        },
+        "actorReviewCount": 53,
+        "actorReviewRating": 4.3133650418626885,
+        "bookmarkCount": 263
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 900,
+        "memoryMbytes": 512,
+        "maxItems": null,
+        "maxTotalChargeUsd": null
+      },
+      "build_status": 200,
+      "build_number": "0.0.158",
+      "build_finished_at": "2026-11-24T10:12:15.462Z",
+      "actor_definition": {
+        "actorSpecification": 1,
+        "title": "E-commerce Scraper",
+        "version": "0.0",
+        "readme": "**What does E-commerce Scraping Tool do?**\n\n[E-commerce Scraping Tool](https://apify.com/apify/e-commerce-scraping-tool) extracts product and price data, category listings, reviews, and seller information from online retailers, from a product URL, a category URL, or a keyword. It works on Amazon, Walmart, eBay, and Alibaba, on regional players like Target, Flipkart, Mercado Livre, Lidl, and Rakuten, and on local shops running Shopify, WooCommerce, Magento, BigCommerce, or PrestaShop.\n\n**Core capabilities:**\n\n- **Works on any e-commerce site.** Multinationals, regional retailers, and local shops take the same input.\n- **Several sites in one run**, so a competitor price comparison comes back as one dataset.\n- **Stays undetected.** Proxy rotation and browser rendering are applied per site, automatically, where needed.\n- **Five kinds of output** from one input: products, reviews, sellers, food delivery, Amazon influencer storefronts.\n- **Search across retailers** by keyword, instead of naming every site.\n- **Track change over time** by scheduling runs and letting the dataset accumulate.\n- **Export anywhere:** JSON, CSV, Excel, XML, HTML, the API, webhooks, or an MCP client.\n\n**What e-commerce data can you extract with E-commerce Scraping Tool?**\n\n| **Product data**       | **Commercial info**                            | **More details**      |\n| ---------------------- | ---------------------------------------------- | --------------------- |\n| 📝 Product name        | 💰 Price and currency                          | 📊 Stock status       |\n| 🔗 Product description | 🏷️ Product ID (SKU, MPN, GTIN, EAN, UPC, ISBN) | ⭐ Average rating     |\n| 🏢 Brand               | 🚚 Shipping information                        | 💬 Review count       |\n| 🖼️ Image URL           | 📂 Category                                    | 🏪 Seller information |\n| 🔗 Product URL         | 📺 Product variants                            |                       |\n\n### Can I use E-commerce Scraping Tool to scrape Amazon, Walmart, eBay, Alibaba, Etsy, etc.?\n\nYes, from the product URL alone. It covers global, regional, and local shops, so you can monitor a whole market. You get name, price, brand, identifiers, and image, exportable as JSON, CSV, Excel, or over the API.\n\n## How does E-commerce Scraping Tool work?\n\nIt does what you'd do by hand: opens the store, goes to the product or category page, scrolls the listing, and reads every field the page shows into a structured row. One row per product, review, seller, or post.\n\n**Scrape mode** decides how a page is fetched. `AUTO` picks per site and is the right default. `HTTP` is cheaper but misses anything rendered by JavaScript. `BROWSER` renders fully and costs more per product.\n\n## Why use E-commerce Scraping Tool rather than a single-site scraper?\n\nA per-site scraper is better when you only need one site and want its every last field. This one earns its place across several sites at once, or on a site nobody has built a scraper for.\n\nWhere a specialist exists for a site you use heavily, run both: this one for breadth, that one for depth.\n\n## What can you do with data after scraping product prices and details?\n\n### [💰 Price monitoring and dynamic pricing](https://apify.com/use-cases/e-commerce-pricing-monitoring)\n\n[![Watch the video](https://img.youtube.com/vi/ZCpld19dq0k/maxresdefault.jpg)](https://www.youtube.com/watch?v=ZCpld19dq0k)\n\nPricing data is only useful while it's fresh. Schedule it hourly for fast-moving categories, daily for benchmarking and MAP compliance, weekly for stable catalogs. Product URLs track specific items, category URLs give you the shelf. Send the output to Slack, a pricing tool or your warehouse so it reaches a decision.\n\nIf the moves you care about happen overnight, [catching an unannounced price drop automatically](https://www.youtube.com/watch?v=7p9uM2BCKBc) walks through the scheduling and alerting side of it.\n\n### [😊 Customer sentiment and review analysis](https://apify.com/use-cases/e-commerce-reviews-sentiment)\n\n[![Watch the video](https://img.youtube.com/vi/sx3fAHspuWA/maxresdefault.jpg)](https://www.youtube.com/watch?v=sx3fAHspuWA)\n\nReviews are the richest product signal and the worst-organized one. Collect them in bulk across marketplaces and pipe them into a sentiment model, a CRM, or your own analysis. Switch the dataset to the **Product reviews** view, one review per row. Product teams catch quality issues early, marketing teams mine the language customers use, brand teams watch sentiment move after a launch.\n\n### [📊 Market research and competitive intelligence](https://apify.com/use-cases/market-research)\n\nCategory URLs map a market, keywords discover products inside it. Weekly to track a category, once to size a new one. Pair the product rows with the seller rows to see who sells what.\n\n### [🥡 Zone-level competitive intelligence](https://apify.com/use-cases/competitive-intelligence)\n\n[![Watch the video](https://img.youtube.com/vi/fUymQq5llCo/maxresdefault.jpg)](https://www.youtube.com/watch?v=fUymQq5llCo)\n\nA brand average hides the thing you can act on. Delivery marketplaces price and stock by zone, so one location can be undercut by a rival two streets away while the national number looks fine. Give the food delivery section a delivery address and it reads what a customer at that address sees, across the platforms you pick, so you see prices zone by zone. Restaurant groups and grocers use it to audit their own listings location by location; everyone else uses it to benchmark a catchment area.\n\n### [📢 Find competitor ads and benchmark products](https://apify.com/use-cases/find-competitor-ads)\n\nProduct data tells you what a competitor sells and at what price. It doesn't tell you what they're pushing. Pair this Actor with [Facebook Ads Library Scraper](https://apify.com/apify/facebook-ads-scraper) to get both halves. Run E-commerce Scraping Tool on their catalog for prices, variants, and stock. Run the ads scraper on their page for live creatives, reach estimates, and how long each ad has been running.\n\nThe two line up on the product, which is what makes the pair useful: the discount a competitor advertises against the price actually on the page, which SKUs get budget and which are left to sell themselves, and a launch while it's still an ad. If you don't yet know who to watch, the [full pipeline](https://apify.com/use-cases/find-competitor-ads) starts a step earlier and discovers the competitors on Facebook and Instagram first.\n\n## How to use E-commerce Scraping Tool to scrape product data?\n\n1. [**Create an Apify account**](https://console.apify.com/sign-up)\n2. **Open E-commerce Scraping Tool** in Apify Store\n3. **Add URLs or a keyword** to the section that matches what you want: products, reviews, sellers, delivery, or influencers\n4. **Set a total maximum**, which is what caps the cost of the run\n5. Click **Start**\n\n[![Watch the video](https://img.youtube.com/vi/p8gV_7zFN44/maxresdefault.jpg)](https://www.youtube.com/watch?v=p8gV_7zFN44)\n\n## ⬇️ Input\n\nSix independent sections. Fill the one you need and leave the rest empty.\n\n### Product options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Details options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-details.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n| Field                  | What it does                                                           |\n| ---------------------- | ---------------------------------------------------------------------- |\n| `detailsUrls`          | Product URLs. The most accurate input, and the one for a tracking list |\n| `listingUrls`          | Category URLs. Far cheaper per product than naming every URL           |\n| `keyword`              | Search term, used with `marketplaces`                                  |\n| `marketplaces`         | Which marketplaces the keyword searches                                |\n| `scrapeMode`           | `AUTO`, `HTTP`, or `BROWSER`. Leave it on `AUTO`                       |\n| `additionalProperties` | Adds the platform-specific fields a store publishes                    |\n| `fieldsToAnalyze`      | Which fields go to the AI summary                                      |\n| `customPrompt`         | Your own summary instructions instead of the default                   |\n| `maxProductResults`    | **The total for the run, not per URL.** This is the cost cap           |\n| `deduplicateProducts`  | Saves and charges each product once, even if several inputs return it  |\n\n```json\n{\n    \"detailsUrls\": [{ \"url\": \"https://www.amazon.com/dp/B09WNK39JN/\" }],\n    \"scrapeMode\": \"AUTO\",\n    \"additionalProperties\": true,\n    \"maxProductResults\": 100\n}\n```\n\n### Search engine options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Search engine options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-search-engine.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\nSearch across many retailers at once with one keyword per line, up to 50. Each keyword runs as its own search.\n\n| Field                                    | What it does                                                                     |\n| ---------------------------------------- | -------------------------------------------------------------------------------- |\n| `searchEngineKeyword`                    | Search terms, one per line, up to 50                                             |\n| `scrapeModeSearchEngine`                 | What to collect: `Google Listing` (default), `Products`, `Reviews`, or `Sellers` |\n| `countryCode`                            | ISO country code, for localized results and pricing                              |\n| `citySearchEngine`, `regionSearchEngine` | Narrow the results further                                                       |\n| `additionalPropertiesSearchEngine`       | Adds the extra attributes a result carries                                       |\n| `maxSearchEngineProducts`                | Products taken from one results page                                             |\n| `maxSearchEngineSellersPerProduct`       | Sellers collected per product found                                              |\n| `maxSearchEngineResults`                 | Total for the run in this mode                                                   |\n\n`scrapeModeSearchEngine` is one choice, not a set of switches: a run collects products, or reviews, or sellers.\n\n```json\n{\n    \"searchEngineKeyword\": \"Sony WH-1000XM5 headphones\",\n    \"scrapeModeSearchEngine\": \"Sellers\",\n    \"countryCode\": \"us\",\n    \"maxSearchEngineSellersPerProduct\": 5,\n    \"maxSearchEngineResults\": 200\n}\n```\n\n### Review options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Review options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-reviews.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n`reviewDetailsUrls` takes product URLs and returns their reviews; `reviewListingUrls` takes a category and returns reviews across it; `keywordReviews` with `marketplacesReviews` finds them by search. `sortReview` accepts `Most recent`, `Most relevant`, `Most helpful`, `Highest rated`, or `Lowest rated`. `additionalReviewProperties` adds verified-purchase badges, images, and helpful votes. `maxReviewResults` caps the run.\n\n### Seller options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Seller options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-sellers.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n`sellerUrls` takes seller or store profile URLs, one visit each. `maxSellerResults` caps the run.\n\n### Food delivery options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Food delivery options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-food.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n`keywordDelivery` with `marketplacesDelivery` searches the delivery platforms, or give `deliveryDetailsUrls` and `deliveryListingUrls` directly. `addressDelivery` matters more here than anywhere: availability and pricing are local, so a city, ZIP, or address changes the answer. `scrapeReviewsDelivery` adds reviews, `maxDeliveryResults` caps the run.\n\n### Influencer options\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Influencer options image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-input-influencer.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n`influencerUrls` takes Amazon influencer storefronts. `scrapeInfluencerProducts` follows each post through to the products it promotes. `maxInfluencerResults` caps the run.\n\n## ⬆️ Output\n\nOne row per item, in the dataset on the Output tab. Five views, so one run reads several ways:\n\n- **Products details** (default), one row per product\n- **Product reviews**, one row per review, for sentiment work\n- **Seller info**, aggregated per seller\n- **Influencer post**, with the post's product images and URLs\n- **All fields**, everything scraped, platform-specific extras included\n\n<a href=\"https://console.apify.com/actors/2APbAvDfNDOWXbkWf/\">\n    <img alt=\"Table view image\" src=\"https://github.com/apify-projects/actor-readme-images/blob/master/e-commerce-scraping-tool-output-books.png?raw=true\" style=\"width:70%;\"/>\n</a>\n\n```json\n{\n    \"url\": \"https://www.amazon.com/dp/B09WNK39JN/\",\n    \"name\": \"Sony WH-1000XM5 Wireless Noise Cancelling Headphones\",\n    \"brand\": { \"name\": \"Sony\" },\n    \"offers\": {\n        \"price\": 328.0,\n        \"priceCurrency\": \"USD\",\n        \"availability\": \"InStock\",\n        \"seller\": { \"name\": \"Amazon.com\" }\n    },\n    \"aggregateRating\": { \"ratingValue\": 4.4, \"reviewCount\": 8214 },\n    \"image\": \"https://m.media-amazon.com/images/I/41+WBH38aeL.jpg\",\n    \"sku\": \"B09WNK39JN\",\n    \"gtin\": \"0027242923058\"\n}\n```\n\nExport as JSON, CSV, Excel, XML, or HTML, picking fields or taking a whole view.\n\n## How much will data scraping for e-commerce cost you?\n\nPay per event, so you pay for records rather than runtime. Prices below are the free tier, and six volume tiers apply, so every price falls with monthly volume.\n\n| Event                         | Free tier | Top tier  | When it applies                                    |\n| ----------------------------- | --------- | --------- | -------------------------------------------------- |\n| Product Details               | $0.006    | $0.0005   | Per product scraped                                |\n| Product Listing               | $0.0005   | $0.00019  | Per listing or category page read                  |\n| Review Details                | $0.002    | $0.0004   | Per review                                         |\n| Seller Details                | $0.003    | $0.0005   | Per seller page                                    |\n| Influencer post details       | $0.002    | $0.0005   | Per post                                           |\n| AI Summary                    | $0.0075   | $0.002    | Per summary, only if you enable it                 |\n| Actor Start                   | $0.0001   | $0.00005  | Once per run                                       |\n| Residential Proxy per Product | $0.003    | $0.0006   | **Surcharge.** The site blocks datacenter traffic  |\n| Browser Rendering per Product | $0.0006   | $0.000375 | **Surcharge.** The page needs JavaScript to render |\n| Unblocker Proxy               | $0.0015   | $0.00075  | **Surcharge.** The site needs an unblocking proxy  |\n\nThe last three rows are the ones that catch people out, because the site decides them rather than you.\nOn a heavily protected, JavaScript-rendered store a product costs $0.0096 on the free tier rather\nthan $0.006. It's why `AUTO` mode is worth leaving alone: it only pays for browser rendering on the\nsites that need it.\n\n### Keeping the cost down\n\n- **Use category URLs, not thousands of product URLs.** A listing page is $0.0005 against $0.006 per product.\n- **Set `maxProductResults`.** It caps the whole run, not each URL, so it's a real limit.\n- **Turn on `deduplicateProducts`** when your URLs or keywords overlap. A product found twice is saved and charged once.\n- **Leave AI summary off** unless you want it. At $0.0075 it's the most expensive event here.\n- **Schedule daily, not hourly**, unless the category moves that fast.\n\nFull detail is on the [pricing tab](https://apify.com/apify/e-commerce-scraping-tool/pricing); plan discounts are on the [pricing page](https://apify.com/pricing).\n\n## Are there other e-commerce data scraping tools in Apify Store?\n\nThis Actor covers any retailer broadly. Where you need one site in depth, the e-commerce team\nmaintains a specialist for it, and running both is a reasonable pattern: this one for breadth, the\nspecialist for every last field.\n\n| Product detail                                                                                     | Reviews                                                                              |\n| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |\n| ❄️ [Walmart Product Detail Scraper](https://apify.com/e-commerce/walmart-product-detail-scraper)   | ❄️ [Walmart Reviews Scraper](https://apify.com/e-commerce/walmart-reviews-scraper)   |\n| 🛒 [Allegro Product Detail Scraper](https://apify.com/e-commerce/allegro-product-detail-scraper)   | 🛍️ [eBay Reviews Scraper](https://apify.com/e-commerce/store-ebay)                   |\n| 🏷️ [Kroger Product Details Scraper](https://apify.com/e-commerce/kroger-product-details-scraper)   | 🥡 [DoorDash Reviews Scraper](https://apify.com/e-commerce/doordash-reviews-scraper) |\n| 🇩🇪 [Kaufland Product Detail Scraper](https://apify.com/e-commerce/kaufland-product-detail-scraper) | 🍔 [UberEats Reviews Scraper](https://apify.com/e-commerce/ubereats-reviews-scraper) |\n| ⏱️ [CostCo Fast Product Scraper](https://apify.com/e-commerce/costco-fast-product-scraper)         | 🛒 [Kaufland Reviews Scraper](https://apify.com/e-commerce/kaufland-reviews-scraper) |\n\nThe two delivery scrapers pair with the food delivery section above: this Actor finds the listings,\nthey go deep on the reviews. The full set is in the\n[e-commerce category](https://apify.com/store/categories/ecommerce-scrapers).\n\n## ❓ Frequently asked questions\n\n### Can I scrape Amazon, Walmart, eBay, and other major retailers?\n\nYes. Amazon, eBay, Alibaba, AliExpress, Etsy, Rakuten, Walmart, Target, Best Buy, Home Depot, Costco, Tesco, Argos, John Lewis, Flipkart, Zalando, Otto, and any store on Shopify, WooCommerce, Magento, BigCommerce, or PrestaShop. If it has public product pages, give it the URL.\n\n### How many products can I scrape per run?\n\nNo hard limit. What limits you is your plan, your budget, and how heavily the site is protected. `maxProductResults` sets the limit, and it applies to the run as a whole.\n\n### Can I scrape products behind a login or account wall?\n\nNo. It reads public pages only and doesn't authenticate.\n\n### Can I scrape historical prices?\n\nNo, each run captures what the site shows at that moment. To build a history, schedule it and let the dataset accumulate: every run is a timestamped dataset you can compare, or push each one into your own database and build a time series there.\n\n### How often should I schedule runs for price monitoring?\n\nHourly for fast-moving categories, daily for most cases, weekly for stable catalogs. Cost scales with frequency, so match it to how often prices in the category change.\n\n### Why did my search engine run return nothing?\n\nAlmost always `scrapeModeSearchEngine`. It's a single choice, and a run collects products, or reviews, or sellers. Setting the sellers maximum while leaving the mode on its default returns listings, not sellers.\n\n### What if it doesn't work on a specific website?\n\nOpen an issue on the [Issues tab](https://apify.com/apify/e-commerce-scraping-tool/issues/open) with the URL and what you expected. A site that has changed its markup is usually a quick fix.\n\n### Can I use integrations with E-commerce Scraping Tool?\n\nYes: **Zapier, IFTTT, n8n, Slack, Airbyte, Make, LangChain, GitHub, Google Sheets, Google Drive**, and [plenty more](https://apify.com/integrations). [Webhooks](https://docs.apify.com/integrations/webhooks) fire when a run finishes.\n\n### Can I use E-commerce Scraping Tool with the Apify API?\n\nYes. Use the `apify-client` [npm package](https://apify.com/apify/e-commerce-scraping-tool/api/javascript) for Node.js or the [PyPI package](https://apify.com/apify/e-commerce-scraping-tool/api/python) for Python. The [API tab](https://apify.com/apify/e-commerce-scraping-tool/api) has ready-made code.\n\n### Can I use E-commerce Scraping Tool through an MCP server?\n\nYes. Point an MCP client such as Claude Desktop or Claude Code at `mcp.apify.com?tools=apify/e-commerce-scraping-tool` and the model can set the input itself. See the [MCP tab](https://apify.com/apify/e-commerce-scraping-tool/api/mcp).\n\n### Is scraping e-commerce data legal?\n\nThis Actor reads publicly available pages and nothing behind a login. Product names, prices, and store information are public. Reviews, seller profiles, and influencer posts can include personal data, such as a reviewer's name. You're responsible for having a legal basis to collect and use it under privacy laws such as GDPR. How you store, redistribute, or act on the data is governed by your own agreements and local rules, so take your own legal advice. The Apify [blog post on the legality of web scraping](https://blog.apify.com/is-web-scraping-legal/) covers the general position.\n\n### Your feedback\n\nFound a field a store publishes that this Actor misses, or a site it won't read? [Open an issue](https://apify.com/apify/e-commerce-scraping-tool/issues/open) with the URL and what you expected.\n"
+      },
+      "input_property_count": 39,
+      "input_properties": {
+        "scrapeMode": {
+          "type": "string",
+          "title": "Scrape mode",
+          "editor": "select",
+          "description": "Select how the data should be scraped: 'Browser' for full browser rendering, 'HTTP' for lightweight requests, or 'Auto' to let the system decide automatically.",
+          "default": "AUTO",
+          "enum": [
+            "AUTO",
+            "BROWSER",
+            "HTTP"
+          ]
+        },
+        "detailsUrls": {
+          "type": "array",
+          "title": "Product detail URLs",
+          "editor": "requestListSources",
+          "description": "Direct URLs to individual product detail pages.",
+          "default": null,
+          "enum": null
+        },
+        "listingUrls": {
+          "type": "array",
+          "title": "Category listing URLs",
+          "editor": "requestListSources",
+          "description": "URLs to category or listing pages that contain multiple products.",
+          "default": null,
+          "enum": null
+        },
+        "keyword": {
+          "type": "string",
+          "title": "Keyword for search",
+          "editor": "textfield",
+          "description": "A keyword used to search for products across marketplaces.",
+          "default": null,
+          "enum": null
+        },
+        "marketplaces": {
+          "type": "array",
+          "title": "Marketplaces for keyword search",
+          "editor": "select",
+          "description": "Select the marketplaces where the keyword search should be performed.",
+          "default": null,
+          "enum": null
+        },
+        "additionalProperties": {
+          "type": "boolean",
+          "title": "Include additional properties",
+          "editor": "checkbox",
+          "description": "Includes additional properties in the response.",
+          "default": null,
+          "enum": null
+        },
+        "fieldsToAnalyze": {
+          "type": "array",
+          "title": "AI summary - data points",
+          "editor": "select",
+          "description": "Select the data point(s) you want to pass to ai. These selected data points will be used to generate a summary.",
+          "default": null,
+          "enum": null
+        },
+        "customPrompt": {
+          "type": "string",
+          "title": "AI summary - custom prompt",
+          "editor": "textarea",
+          "description": "Enter a custom prompt to instruct ai how to process the data points. If left blank, Apify’s default prompt will be used.",
+          "default": null,
+          "enum": null
+        },
+        "maxProductResults": {
+          "type": "integer",
+          "title": "Total maximum products",
+          "editor": null,
+          "description": "Defines the total number of product results to collect during the entire run. This is a cap on the run as a whole, not on each URL, so it is the reliable way to put a ceiling on cost. Examples: 50, 100, 1000.",
+          "default": null,
+          "enum": null
+        },
+        "deduplicateProducts": {
+          "type": "boolean",
+          "title": "Remove duplicate products",
+          "editor": "checkbox",
+          "description": "Saves each product only once per run, even when it appears under several URLs, on several pages or for several keywords.",
+          "default": false,
+          "enum": null
+        },
+        "searchEngineKeyword": {
+          "type": "string",
+          "title": "Keyword search",
+          "editor": "textarea",
+          "description": "Search terms for finding products. Enter one keyword per line up to 50 keywords. Each keyword runs as an independent search.",
+          "default": null,
+          "enum": null
+        },
+        "scrapeModeSearchEngine": {
+          "type": "string",
+          "title": "Scrape mode",
+          "editor": "select",
+          "description": "Select the type of data to scrape from Search engine results. This is a single choice, not a set of switches: one run collects Google Listing results, or Products, or Reviews, or Sellers. Setting a maximum for sellers wh",
+          "default": "Google Listing",
+          "enum": [
+            "Google Listing",
+            "Products",
+            "Reviews",
+            "Sellers"
+          ]
+        },
+        "countryCode": {
+          "type": "string",
+          "title": "Country codes",
+          "editor": "select",
+          "description": "Select the country/region to use for the Search Engine search context (affects currency, shipping, and availability). Default is United States (us).",
+          "default": "us",
+          "enum": [
+            "af",
+            "al",
+            "dz",
+            "as",
+            "ad",
+            "ao",
+            "ai",
+            "aq",
+            "ag",
+            "ar",
+            "am",
+            "aw",
+            "au",
+            "at",
+            "az",
+            "bs",
+            "bh",
+            "bd",
+            "bb",
+            "by",
+            "be",
+            "bz",
+            "bj",
+            "bm",
+            "bt",
+            "bo",
+            "ba",
+            "bw",
+            "bv",
+            "br",
+            "io",
+            "bn",
+            "bg",
+            "bf",
+            "bi",
+            "kh",
+            "cm",
+            "ca",
+            "cv",
+            "ky",
+            "cf",
+            "td",
+            "cl",
+            "cn",
+            "cx",
+            "cc",
+            "co",
+            "km",
+            "cg",
+            "cd",
+            "ck",
+            "cr",
+            "ci",
+            "hr",
+            "cu",
+            "cy",
+            "cz",
+            "dk",
+            "dj",
+            "dm",
+            "do",
+            "ec",
+            "eg",
+            "sv",
+            "gq",
+            "er",
+            "ee",
+            "et",
+            "fk",
+            "fo",
+            "fj",
+            "fi",
+            "fr",
+            "gf",
+            "pf",
+            "tf",
+            "ga",
+            "gm",
+            "ge",
+            "de",
+            "gh",
+            "gi",
+            "gr",
+            "gl",
+            "gd",
+            "gp",
+            "gu",
+            "gt",
+            "gn",
+            "gw",
+            "gy",
+            "ht",
+            "hm",
+            "va",
+            "hn",
+            "hk",
+            "hu",
+            "is",
+            "in",
+            "id",
+            "ir",
+            "iq",
+            "ie",
+            "il",
+            "it",
+            "jm",
+            "jp",
+            "jo",
+            "kz",
+            "ke",
+            "ki",
+            "kp",
+            "kr",
+            "kw",
+            "kg",
+            "la",
+            "lv",
+            "lb",
+            "ls",
+            "lr",
+            "ly",
+            "li",
+            "lt",
+            "lu",
+            "mo",
+            "mk",
+            "mg",
+            "mw",
+            "my",
+            "mv",
+            "ml",
+            "mt",
+            "mh",
+            "mq",
+            "mr",
+            "mu",
+            "yt",
+            "mx",
+            "fm",
+            "md",
+            "mc",
+            "mn",
+            "ms",
+            "ma",
+            "mz",
+            "mm",
+            "na",
+            "nr",
+            "np",
+            "nl",
+            "an",
+            "nc",
+            "nz",
+            "ni",
+            "ne",
+            "ng",
+            "nu",
+            "nf",
+            "mp",
+            "no",
+            "om",
+            "pk",
+            "pw",
+            "ps",
+            "pa",
+            "pg",
+            "py",
+            "pe",
+            "ph",
+            "pn",
+            "pl",
+            "pt",
+            "pr",
+            "qa",
+            "re",
+            "ro",
+            "ru",
+            "rw",
+            "sh",
+            "kn",
+            "lc",
+            "pm",
+            "vc",
+            "ws",
+            "sm",
+            "st",
+            "sa",
+            "sn",
+            "cs",
+            "sc",
+            "sl",
+            "sg",
+            "sk",
+            "si",
+            "sb",
+            "so",
+            "za",
+            "gs",
+            "es",
+            "lk",
+            "sd",
+            "sr",
+            "sj",
+            "sz",
+            "se",
+            "ch",
+            "sy",
+            "tw",
+            "tj",
+            "tz",
+            "th",
+            "tl",
+            "tg",
+            "tk",
+            "to",
+            "tt",
+            "tn",
+            "tr",
+            "tm",
+            "tc",
+            "tv",
+            "ug",
+            "ua",
+            "ae",
+            "gb",
+            "us",
+            "um",
+            "uy",
+            "uz",
+            "vu",
+            "ve",
+            "vn",
+            "vg",
+            "vi",
+            "wf",
+            "eh",
+            "ye",
+            "zm",
+            "zw"
+          ]
+        },
+        "citySearchEngine": {
+          "type": "string",
+          "title": "City",
+          "editor": "textfield",
+          "description": "City name to localize Search Engine results (e.g. 'New York', 'London').",
+          "default": null,
+          "enum": null
+        },
+        "regionSearchEngine": {
+          "type": "string",
+          "title": "Region",
+          "editor": "textfield",
+          "description": "Region or state name to localize Search Engine results (e.g. 'California', 'Bavaria').",
+          "default": null,
+          "enum": null
+        },
+        "additionalPropertiesSearchEngine": {
+          "type": "boolean",
+          "title": "Include additional properties",
+          "editor": "checkbox",
+          "description": "Includes additional properties in the products scrape response.",
+          "default": null,
+          "enum": null
+        },
+        "maxSearchEngineProducts": {
+          "type": "integer",
+          "title": "Maximum products per page",
+          "editor": null,
+          "description": "Defines the maximum number of products to collect from a single Search Engine search results page during the run.",
+          "default": null,
+          "enum": null
+        },
+        "maxSearchEngineSellersPerProduct": {
+          "type": "integer",
+          "title": "Maximum sellers per product",
+          "editor": null,
+          "description": "Defines the maximum number of sellers to collect for each product found in Search Engine search results.",
+          "default": null,
+          "enum": null
+        },
+        "maxSearchEngineResults": {
+          "type": "integer",
+          "title": "Total maximum search engine results",
+          "editor": null,
+          "description": "Defines the total limit of items (products, sellers, or reviews) to be collected during the run. This limit applies specifically to the Search Engine mode.",
+          "default": null,
+          "enum": null
+        },
+        "keywordDelivery": {
+          "type": "string",
+          "title": "Keyword for search",
+          "editor": "textfield",
+          "description": "Search keyword used to find delivery products across selected delivery marketplaces.",
+          "default": null,
+          "enum": null
+        },
+        "marketplacesDelivery": {
+          "type": "array",
+          "title": "Marketplaces for keyword search",
+          "editor": "select",
+          "description": "Specifies which delivery marketplaces will be used for keyword-based product search.",
+          "default": null,
+          "enum": null
+        },
+        "deliveryDetailsUrls": {
+          "type": "array",
+          "title": "Delivery product detail URLs",
+          "editor": "requestListSources",
+          "description": "Direct links to individual delivery product pages. Each URL will be processed separately to extract product and review data.",
+          "default": null,
+          "enum": null
+        },
+        "deliveryListingUrls": {
+          "type": "array",
+          "title": "Delivery listing URLs",
+          "editor": "requestListSources",
+          "description": "Links to delivery category or listing pages. Products found on these pages will be processed automatically.",
+          "default": null,
+          "enum": null
+        },
+        "addressDelivery": {
+          "type": "string",
+          "title": "Delivery address or location",
+          "editor": "textfield",
+          "description": "Delivery location (e.g. city, ZIP code, or full address) used to localize delivery product availability and results.",
+          "default": null,
+          "enum": null
+        },
+        "scrapeReviewsDelivery": {
+          "type": "boolean",
+          "title": "Include extended delivery review data",
+          "editor": "checkbox",
+          "description": "When enabled, reviews will be included in the output.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under privacy laws.",
+          "default": null,
+          "enum": null
+        },
+        "maxDeliveryResults": {
+          "type": "integer",
+          "title": "Total maximum results",
+          "editor": null,
+          "description": "Defines the maximum total number of delivery products or reviews to collect across the entire run.",
+          "default": null,
+          "enum": null
+        },
+        "reviewDetailsUrls": {
+          "type": "array",
+          "title": "Review detail URLs",
+          "editor": "requestListSources",
+          "description": "Direct links to individual product detail pages. Each page will be visited separately to extract review information.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under",
+          "default": null,
+          "enum": null
+        },
+        "reviewListingUrls": {
+          "type": "array",
+          "title": "Review listing URLs",
+          "editor": "requestListSources",
+          "description": "Links to pages with multiple product reviews. The scraper will collect all reviews from these listings.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under privacy laws",
+          "default": null,
+          "enum": null
+        },
+        "keywordReviews": {
+          "type": "string",
+          "title": "Keyword for search",
+          "editor": "textfield",
+          "description": "A keyword used to search for product reviews across marketplaces.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under privacy laws.",
+          "default": null,
+          "enum": null
+        },
+        "marketplacesReviews": {
+          "type": "array",
+          "title": "Marketplaces for keyword search",
+          "editor": "select",
+          "description": "Select the marketplaces where the keyword search should be performed for reviews.",
+          "default": null,
+          "enum": null
+        },
+        "sortReview": {
+          "type": "string",
+          "title": "Review sort type",
+          "editor": "select",
+          "description": "Select how product reviews should be sorted. Some marketplaces may not support all sorting options — in such cases, the scraper will fall back to the default.",
+          "default": "Most recent",
+          "enum": [
+            "Most recent",
+            "Most relevant",
+            "Most helpful",
+            "Highest rated",
+            "Lowest rated"
+          ]
+        },
+        "additionalReviewProperties": {
+          "type": "boolean",
+          "title": "Include additional review properties",
+          "editor": "checkbox",
+          "description": "Includes additional properties in the response.",
+          "default": null,
+          "enum": null
+        },
+        "maxReviewResults": {
+          "type": "integer",
+          "title": "Total maximum reviews",
+          "editor": null,
+          "description": "Defines the total number of review results to collect during the entire run.",
+          "default": null,
+          "enum": null
+        },
+        "sellerUrls": {
+          "type": "array",
+          "title": "Seller profile URLs",
+          "editor": "requestListSources",
+          "description": "Direct links to seller profile or store pages. Each URL will be visited to extract detailed seller information.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under priv",
+          "default": null,
+          "enum": null
+        },
+        "maxSellerResults": {
+          "type": "integer",
+          "title": "Total maximum sellers",
+          "editor": null,
+          "description": "Defines the total number of seller results to collect during the entire run.",
+          "default": null,
+          "enum": null
+        },
+        "influencerUrls": {
+          "type": "array",
+          "title": "Influencer URLs",
+          "editor": "requestListSources",
+          "description": "Direct links to individual influencer pages. Each page will be visited separately to extract post information.\n\n⚠️ This returns personal data. You're responsible for having a legal basis to collect and use it under priva",
+          "default": null,
+          "enum": null
+        },
+        "scrapeInfluencerProducts": {
+          "type": "boolean",
+          "title": "Scrape influencer post products",
+          "editor": "checkbox",
+          "description": "Scrape products from influencer posts.",
+          "default": null,
+          "enum": null
+        },
+        "maxInfluencerResults": {
+          "type": "integer",
+          "title": "Total maximum influencer results",
+          "editor": null,
+          "description": "Limits the total number of influencer posts or items to collect during the run.",
+          "default": null,
+          "enum": null
+        },
+        "disableFallbacks": {
+          "type": "boolean",
+          "title": "Disable fallbacks",
+          "editor": "hidden",
+          "description": "Internal: skip Zyte/Shopify/Oxylabs fallbacks; use marketplace standby only.",
+          "default": false,
+          "enum": null
+        }
+      },
+      "caps_present": {
+        "maxTotalChargeUsd": false,
+        "maxItems": false,
+        "maxItemsPerRun": false,
+        "maxResults": false
+      },
+      "store_crawl_inputs": [
+        "listingUrls"
+      ],
+      "supports_store_crawl": true,
+      "item_cap_inputs": [
+        "maxProductResults"
+      ],
+      "variant_inputs": [],
+      "gtin_inputs": [],
+      "readme_chars": 22107,
+      "readme_pricing_snippets": [
+        "[E-commerce Scraping Tool](https://apify.com/apify/e-commerce-scraping-tool) extracts product and price data, category listings, reviews, and seller information from online retailers, from a product URL, a category URL, or a keyword. It works on Amazon, Walmart, eBay, and Alibaba, on regional player",
+        "- **Several sites in one run**, so a competitor price comparison comes back as one dataset.",
+        "| 📝 Product name | 💰 Price and currency | 📊 Stock status |",
+        "Yes, from the product URL alone. It covers global, regional, and local shops, so you can monitor a whole market. You get name, price, brand, identifiers, and image, exportable as JSON, CSV, Excel, or over the API.",
+        "## What can you do with data after scraping product prices and details?",
+        "### [💰 Price monitoring and dynamic pricing](https://apify.com/use-cases/e-commerce-pricing-monitoring)",
+        "Pricing data is only useful while it's fresh. Schedule it hourly for fast-moving categories, daily for benchmarking and MAP compliance, weekly for stable catalogs. Product URLs track specific items, category URLs give you the shelf. Send the output to Slack, a pricing tool or your warehouse so it re",
+        "If the moves you care about happen overnight, [catching an unannounced price drop automatically](https://www.youtube.com/watch?v=7p9uM2BCKBc) walks through the scheduling and alerting side of it.",
+        "A brand average hides the thing you can act on. Delivery marketplaces price and stock by zone, so one location can be undercut by a rival two streets away while the national number looks fine. Give the food delivery section a delivery address and it reads what a customer at that address sees, across",
+        "Product data tells you what a competitor sells and at what price. It doesn't tell you what they're pushing. Pair this Actor with [Facebook Ads Library Scraper](https://apify.com/apify/facebook-ads-scraper) to get both halves. Run E-commerce Scraping Tool on their catalog for prices, variants, and st",
+        "The two line up on the product, which is what makes the pair useful: the discount a competitor advertises against the price actually on the page, which SKUs get budget and which are left to sell themselves, and a launch while it's still an ad. If you don't yet know who to watch, the [full pipeline](",
+        "| `deduplicateProducts` | Saves and charges each product once, even if several inputs return it |",
+        "| `countryCode` | ISO country code, for localized results and pricing |",
+        "`keywordDelivery` with `marketplacesDelivery` searches the delivery platforms, or give `deliveryDetailsUrls` and `deliveryListingUrls` directly. `addressDelivery` matters more here than anywhere: availability and pricing are local, so a city, ZIP, or address changes the answer. `scrapeReviewsDeliver",
+        "\"price\": 328.0,",
+        "\"priceCurrency\": \"USD\",",
+        "Pay per event, so you pay for records rather than runtime. Prices below are the free tier, and six volume tiers apply, so every price falls with monthly volume.",
+        "| Product Details | $0.006 | $0.0005 | Per product scraped |",
+        "| Product Listing | $0.0005 | $0.00019 | Per listing or category page read |",
+        "| Review Details | $0.002 | $0.0004 | Per review |",
+        "| Seller Details | $0.003 | $0.0005 | Per seller page |",
+        "| Influencer post details | $0.002 | $0.0005 | Per post |",
+        "| AI Summary | $0.0075 | $0.002 | Per summary, only if you enable it |",
+        "| Actor Start | $0.0001 | $0.00005 | Once per run |",
+        "| Residential Proxy per Product | $0.003 | $0.0006 | **Surcharge.** The site blocks datacenter traffic |",
+        "| Browser Rendering per Product | $0.0006 | $0.000375 | **Surcharge.** The page needs JavaScript to render |",
+        "| Unblocker Proxy | $0.0015 | $0.00075 | **Surcharge.** The site needs an unblocking proxy |",
+        "On a heavily protected, JavaScript-rendered store a product costs $0.0096 on the free tier rather",
+        "than $0.006. It's why `AUTO` mode is worth leaving alone: it only pays for browser rendering on the",
+        "- **Use category URLs, not thousands of product URLs.** A listing page is $0.0005 against $0.006 per product.",
+        "- **Turn on `deduplicateProducts`** when your URLs or keywords overlap. A product found twice is saved and charged once.",
+        "- **Leave AI summary off** unless you want it. At $0.0075 it's the most expensive event here.",
+        "Full detail is on the [pricing tab](https://apify.com/apify/e-commerce-scraping-tool/pricing); plan discounts are on the [pricing page](https://apify.com/pricing).",
+        "### Can I scrape historical prices?",
+        "### How often should I schedule runs for price monitoring?",
+        "Hourly for fast-moving categories, daily for most cases, weekly for stable catalogs. Cost scales with frequency, so match it to how often prices in the category change.",
+        "This Actor reads publicly available pages and nothing behind a login. Product names, prices, and store information are public. Reviews, seller profiles, and influencer posts can include personal data, such as a reviewer's name. You're responsible for having a legal basis to collect and use it under "
+      ],
+      "store": {
+        "actor": "apify/e-commerce-scraping-tool",
+        "store_status": 404,
+        "store_error": "HTTP 404: {\n  \"error\": {\n    \"type\": \"page-not-found\",\n    \"message\": \"We have bad news: there is no API endpoint at this URL. Did you specify it correctly?\"\n  }\n}"
+      }
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "read_at": "2026-11-24T10:48:52.103257+00:00",
+      "actor_status": 200,
+      "title": "E-commerce Scraper & Price Monitor — WooCommerce, Magento",
+      "username": "owlabee",
+      "is_public": true,
+      "created_at": "2026-11-09T08:13:28.261Z",
+      "modified_at": "2026-11-09T09:37:55.787Z",
+      "stats": {
+        "totalBuilds": 2,
+        "totalRuns": 19,
+        "totalUsers": 1,
+        "totalUsers7Days": 0,
+        "totalUsers30Days": 0,
+        "totalUsers90Days": 0,
+        "lastRunStartedAt": "2026-11-24T09:52:37.396Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 0,
+          "SUCCEEDED": 16,
+          "TIMED-OUT": 0,
+          "TOTAL": 16
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 512
+      },
+      "build_status": 200,
+      "build_number": "0.1.2",
+      "build_finished_at": "2026-11-09T09:33:05.631Z",
+      "actor_definition": {
+        "actorSpecification": 1,
+        "title": "E-commerce Scraper & Price Monitor — WooCommerce, Magento",
+        "version": "0.1",
+        "readme": "# E-commerce Scraper & Price Monitor — WooCommerce, Magento\n\n![E-commerce Scraper & Price Monitor — WooCommerce, Magento: banner with the main output fields](https://api.apify.com/v2/key-value-stores/r8pLvIribNPHYI9gX/records/ecommerce-scraper-banner.png)\n\n**E-commerce scraper and price monitor for online stores that are not (only) on Shopify**: give it a store's domain and get its catalog, every product or variant with price, compare-at price, currency, availability, SKU and image, from the store's own public catalog API (WooCommerce Store API, Magento GraphQL, Shopify `products.json`) or, on any other platform, from the schema.org Product JSON-LD its product pages publish for search engines. Run it on a schedule to get price, stock and new or removed product change events by webhook.\n\n## What it does\n\nThe Actor looks at a store's home page once, detects the platform, and reads the catalog the cheapest public way that platform offers:\n\n| Platform | How it is read | Products per request |\n|---|---|---|\n| WooCommerce | Store API `/wp-json/wc/store/v1/products` (the unauthenticated API WooCommerce's block checkout uses), trimmed with `_fields`; variations by id | 100 |\n| Magento 2 / Adobe Commerce | Guest storefront GraphQL `/graphql` (GET), configurable products with their variants | 50 |\n| Shopify | Public `products.json` | 250 |\n| Squarespace, BigCommerce, Wix, Salesforce Commerce Cloud, custom stores | Product URLs from the store's XML sitemap, then the schema.org `Product` / `ProductGroup` JSON-LD on each product page | 1 per page |\n\nIf a platform's catalog API is disabled, blocked or disallowed by the store's robots.txt, `auto` mode falls back to the product pages' JSON-LD. You can also skip discovery and give a list of **product page URLs** on any platform to watch a fixed set of competitor products.\n\nEvery record has the same shape whatever the platform, the record of the [Shopify Catalog Monitor](https://apify.com/owlabee/shopify-catalog-monitor) plus `platform`, `source`, `currency` and `categories`, so datasets from both Actors line up. Switch to **changes** mode and the Actor keeps the previous snapshot of each store in a key-value store you name, diffs the new catalog against it and writes only what changed, with `before`/`after` values and the percentage price move. Typical users are competitor price trackers, resellers watching supplier stock, brand teams auditing MAP compliance, deal sites and analysts building catalog datasets. No browsers, proxies, logins or API keys; output as JSON, CSV, Excel, through the Apify API, webhooks, or the Apify MCP server for AI agents.\n\nTested on 2026-11-09 against WooCommerce (mercantile.wordpress.org), Magento (venia.magento.com) and Squarespace (a product page on hester-demo.squarespace.com, via JSON-LD); Shopify reuses the Shopify Catalog Monitor's reader. The JSON-LD reader is generic, so other platforms work when their product pages carry Product JSON-LD with an offer; pages without it are counted and reported, not guessed at.\n\n## How to use\n\n1. Enter one or more **Store URLs** (bare domains like `venia.magento.com` or any URL on the store), or a list of **Product page URLs**.\n2. Pick a **Mode**: `snapshot` for the full catalog, `changes` to receive only price, stock, title and new/removed product events compared with the previous run. Optionally set **Platform**, **Granularity**, **Max products per store** and a **Webhook URL**.\n3. Click **Start** (or schedule it daily). Records appear in the dataset as they are saved; download them or consume them via API, integrations or MCP.\n\n### Quick start input\n\nThe input the Store runs in its daily automated test (one Magento and one WooCommerce store, 10 products each):\n\n```json\n{\n  \"storeUrls\": [\"venia.magento.com\", \"mercantile.wordpress.org\"],\n  \"mode\": \"snapshot\",\n  \"maxProductsPerStore\": 10\n}\n```\n\n**Daily price and stock monitor with a webhook** (the first run writes the baseline):\n\n```json\n{\n  \"storeUrls\": [\"mercantile.wordpress.org\"],\n  \"mode\": \"changes\",\n  \"granularity\": \"variant\",\n  \"stateStoreName\": \"mercantile-price-watch\",\n  \"webhookUrl\": \"https://hooks.example.com/price-changes\"\n}\n```\n\n**Watch a fixed list of competitor product pages on any platform:**\n\n```json\n{\n  \"productUrls\": [\"https://hester-demo.squarespace.com/shop/p/kimchi\"],\n  \"mode\": \"changes\",\n  \"stateStoreName\": \"competitor-products\"\n}\n```\n\n## Input\n\n| Field | Type | Required | Description |\n|---|---|---|---|\n| `storeUrls` | string[] | one of the two | Stores to read; domains or any store URL, reduced to the origin |\n| `productUrls` | string[] | one of the two | Product pages to read instead of whole catalogs (JSON-LD, any platform) |\n| `platform` | `auto` \\| `woocommerce` \\| `magento` \\| `shopify` \\| `jsonld` | no | `auto` (default) detects the platform and falls back to JSON-LD |\n| `mode` | `snapshot` \\| `changes` | no | Full catalog (default) or only changes since the last run |\n| `granularity` | `variant` \\| `product` | no | One record per variant (default) or per product |\n| `maxProductsPerStore` | integer | no | Cap per store (default 1000) |\n| `maxSecondsPerStore` | integer | no | Time budget per store (default 900 s) |\n| `stateStoreName` | string | no | Key-value store holding snapshots for `changes` mode (default `ecommerce-scraper-state`) |\n| `webhookUrl` | string | no | POST target for the run summary and change sample |\n\n## Output example\n\n![Sample output of E-commerce Scraper & Price Monitor — WooCommerce, Magento as a table: the dataset overview columns from the quick-start run](https://api.apify.com/v2/key-value-stores/r8pLvIribNPHYI9gX/records/ecommerce-scraper-output.png)\n\nA variant record from the WooCommerce Store API (`recordType` is `snapshot`, or `baseline` on the first `changes` run):\n\n```json\n{\n  \"storeDomain\": \"mercantile.wordpress.org\",\n  \"platform\": \"woocommerce\",\n  \"source\": \"woocommerce-store-api\",\n  \"productId\": \"34907\",\n  \"productHandle\": \"blue-wordpress-flannel-button-down\",\n  \"productTitle\": \"Blue WordPress Flannel Button-down\",\n  \"vendor\": null,\n  \"productType\": \"Apparel\",\n  \"categories\": [\"Apparel\", \"Unisex\"],\n  \"tags\": [],\n  \"productUrl\": \"https://mercantile.wordpress.org/product/blue-wordpress-flannel-button-down/\",\n  \"variantId\": \"34916\",\n  \"variantTitle\": \"Adult Unisex MD\",\n  \"sku\": \"A8C-151-M\",\n  \"barcode\": null,\n  \"price\": 48,\n  \"compareAtPrice\": null,\n  \"currency\": \"USD\",\n  \"available\": true,\n  \"option1\": \"Adult Unisex MD\",\n  \"imageUrl\": \"https://mercantile.wordpress.org/wp-content/uploads/2026/10/Howdy-51.png\",\n  \"fetchedAt\": \"2026-11-09T06:04:35.773Z\",\n  \"recordType\": \"snapshot\"\n}\n```\n\n`source` is `woocommerce-store-api`, `magento-graphql`, `shopify-products-json` or `json-ld`. JSON-LD records take `barcode` from a GTIN, `compareAtPrice` from a strike-through price, and set `available` to `null` when the offer does not say.\n\nChange record (`changes` mode, from the second run on). `changeType` is one of `new-product`, `removed-product`, `new-variant`, `removed-variant`, `price-changed`, `availability-changed`, `title-changed`:\n\n```json\n{\n  \"recordType\": \"change\",\n  \"changeType\": \"price-changed\",\n  \"changedFields\": [\"price\"],\n  \"before\": { \"price\": 48, \"compareAtPrice\": null },\n  \"after\": { \"price\": 40, \"compareAtPrice\": 48 },\n  \"percentChange\": -16.67,\n  \"detectedAt\": \"2026-11-10T06:00:00.000Z\",\n  \"storeDomain\": \"mercantile.wordpress.org\",\n  \"productTitle\": \"Blue WordPress Flannel Button-down\",\n  \"variantTitle\": \"Adult Unisex MD\",\n  \"price\": 40,\n  \"available\": true\n}\n```\n\nError items look like `{ \"storeDomain\": \"example.com\", \"recordType\": \"error\", \"error\": \"ROBOTS_DISALLOWED\", \"errorMessage\": \"...\" }`, with codes such as `BLOCKED`, `RATE_LIMITED`, `PASSWORD_PROTECTED`, `ROBOTS_DISALLOWED`, `ROBOTS_UNREACHABLE`, `NO_SITEMAP`, `NO_PRODUCTS_FOUND`, `EMPTY_CATALOG`, `NOT_SUPPORTED`, `API_ERROR`, `FETCH_FAILED`, `TIME_BUDGET`, `INVALID_STORE_URL` or `INVALID_PRODUCT_URL`. They are charged like one product record, because the work to discover the problem was done.\n\n## Pricing\n\nPay per event. Set a **maximum cost per run** in the run options to cap spend.\n\n| Event | Price | Notes |\n|---|---|---|\n| Product or variant record | $0.0007 | Per record in `snapshot` mode and per `baseline` record on the first `changes` run; error items too |\n| Detected change | $0.0005 | Per change record in `changes` mode |\n| Catalog page | $0.002 | Per catalog API page (WooCommerce 100 products or variations, Magento 50, Shopify 250) or sitemap file requested, in both modes, including pages that fail or come back empty |\n| Store HTML page | $0.0005 | Per HTML page requested: the home page once per store for platform detection, and each product page read for JSON-LD, with or without a Product on it |\n| Actor start | $0.00005 | Apify platform event |\n\n**Examples:** 1,000 variants from a WooCommerce store with 400 products ≈ $0.70 + 4 product pages and ~10 variation pages $0.028 + home page $0.0005 ≈ **$0.73**. A daily `changes` check of a 1,000-product Magento store with 20 price changes ≈ 20 pages $0.04 + 20 changes $0.01 ≈ **$0.05**. A JSON-LD store costs $0.0005 per product page plus $0.0007 per record: 500 products ≈ **$0.60**.\n\nStore pricing discounts: users on the Scale plan (Silver) pay 10% less per event, Business (Gold) 20% less.\n\n## Limits and fair use\n\n- robots.txt is read first and honored for every request: a disallowed catalog API sends `auto` mode to the product pages, and disallowed product pages are skipped without being requested. An unreachable robots.txt (server error or 5 s timeout) means the store is not read.\n- Requests to one store are spaced at least 500 ms apart with bounded retries on 429/5xx; two stores are processed in parallel. The Actor identifies itself in its User-Agent and uses no proxies, logins, CAPTCHA solving or browsers. Stores that block it return an error item.\n- Each store has a time budget (`maxSecondsPerStore`, default 900 s) and stops after 60 s without a finished page; HTML pages have a 6 s deadline and catalog pages 20 s, retries included. A stalled first product page, or two failed product pages in a row, end the store. What was read before a stop is kept and charged, and in `changes` mode no removals are reported for that store.\n- Only the first 768 KB of an HTML page is read, and a catalog page or sitemap file over 4 MB is refused; the JSON-LD route reads at most 25 sitemap files per store. Default run memory is 512 MB.\n- Product data only: the Actor reads what the store publishes to every visitor and never touches carts, checkout, customer accounts or customer data.\n- Ecwid and Shopware 6 are not supported: their storefront APIs need an access token taken from the page, which is the merchant's credential. PrestaShop, OpenCart and Wix's private API are not used either; Wix stores are read through JSON-LD.\n\n## Related Actors\n\n- [Shopify Catalog Monitor & Price Tracker — Products Scraper](https://apify.com/owlabee/shopify-catalog-monitor): the Shopify-only sibling, same record shape and change events.\n- [Website Change Monitor — Sitemap Monitor & Page Diff](https://apify.com/owlabee/website-change-monitor): page and sitemap changes on any site.\n\n## Use from AI agents (MCP)\n\nPin this Actor in the Apify MCP server with `https://mcp.apify.com?tools=owlabee/ecommerce-scraper`, or let the agent find it with `search-actors`. It is pay-per-event with limited permissions. Prompts that map directly onto the input:\n\n1. \"Export every variant of mercantile.wordpress.org with price, stock and SKU as a spreadsheet.\"\n2. \"Every morning check these three Magento and WooCommerce competitor stores for price drops and new products and post only the changes to my webhook.\"\n3. \"Track the price and availability of these 20 product pages on different stores and tell me when any of them changes.\"\n\n## FAQ\n\n**Does this need proxies or an API key?** No. It reads public catalog endpoints and product pages with plain HTTP from Apify's standard infrastructure. Stores that block datacenter traffic return an error item; there is no workaround on purpose.\n\n**How is cost controlled?** Set `maxProductsPerStore`, `maxSecondsPerStore` and the run's maximum total charge. The Actor charges each page and record as it goes and stops cleanly at the limit; in `changes` mode it keeps the old snapshot so the next run re-detects anything it could not emit.\n\n**Which platform will my store be read with?** The `platform` and `source` fields on every record and in the run's `SUMMARY` say so. Set `platform` to force one.\n\n**Why does a JSON-LD store cost more per product?** Catalog APIs return 50–250 products per request; the JSON-LD route needs one page per product, so each page is a small charge of its own.\n\n**Why does the first `changes` run write so many records?** There is nothing to compare against yet, so the full catalog is stored as `baseline` records at the product rate. From the next run on you only receive change events.\n\n**Is there a Shopify-only version?** Yes, the [Shopify Catalog Monitor](https://apify.com/owlabee/shopify-catalog-monitor), with collection membership; this Actor reads Shopify stores too, without collections.\n\n## Support\n\nQuestions, bugs or a platform you'd like added? Open an issue on the Actor's **Issues** tab, or email jacob@owlabee.com.\n\n## Changelog\n\n- **2026-11-09** — First release: WooCommerce Store API, Magento GraphQL, Shopify products.json and schema.org Product JSON-LD (Squarespace, BigCommerce, Wix, custom stores) with platform detection and fallback, `snapshot` and `changes` modes, product page URL lists, webhook delivery.\n\n## Legal\n\nNot affiliated with or endorsed by Automattic, Adobe, BigCommerce, Squarespace, Shopify or Wix; the names identify the platform a store runs on. This Actor accesses only product data the store publishes to every visitor, honors robots.txt and per-host rate limits, and never logs in or collects customer data. Use the data in compliance with each store's terms and applicable law. It is not a consumer reporting agency and its output must not be used for employment, credit, insurance, or tenant screening decisions.\n"
+      },
+      "input_property_count": 9,
+      "input_properties": {
+        "storeUrls": {
+          "type": "array",
+          "title": "Store URLs",
+          "editor": "stringList",
+          "description": "Online stores to read, one per line. Bare domains (venia.magento.com) or any URL on the store both work; each is reduced to the store origin. The platform is detected from the home page (WooCommerce, Magento, Shopify; an",
+          "default": null,
+          "enum": null
+        },
+        "productUrls": {
+          "type": "array",
+          "title": "Product page URLs (optional)",
+          "editor": "stringList",
+          "description": "Individual product pages to read instead of a whole catalog, one per line, on any platform. Each page is fetched once and its schema.org Product JSON-LD becomes the record (price, compare-at price, availability, SKU, GTI",
+          "default": null,
+          "enum": null
+        },
+        "platform": {
+          "type": "string",
+          "title": "Platform",
+          "editor": "select",
+          "description": "`auto` (default) detects the platform from one home-page request and falls back to product-page JSON-LD when a platform's catalog API is disabled, blocked or disallowed by robots.txt. Pick a platform to skip detection.",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "woocommerce",
+            "magento",
+            "shopify",
+            "jsonld"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "title": "Mode",
+          "editor": "select",
+          "description": "`snapshot` writes the current catalog (one record per variant or product). `changes` compares the catalog with the snapshot saved by the previous run in the state store and writes only change records (price, compare-at p",
+          "default": "snapshot",
+          "enum": [
+            "snapshot",
+            "changes"
+          ]
+        },
+        "granularity": {
+          "type": "string",
+          "title": "Granularity",
+          "editor": "select",
+          "description": "`variant` (default) emits one record per variant with its own price, SKU and availability. `product` emits one record per product with the lowest variant price, price range, variant count and any-variant availability. On",
+          "default": "variant",
+          "enum": [
+            "variant",
+            "product"
+          ]
+        },
+        "maxProductsPerStore": {
+          "type": "integer",
+          "title": "Max products per store",
+          "editor": null,
+          "description": "Stop reading a store after this many products (100 per API page on WooCommerce and Magento, 250 on Shopify, one page per product for JSON-LD). Use it with the run's maximum cost to cap spend. When the cap is hit in `chan",
+          "default": 1000,
+          "enum": null
+        },
+        "maxSecondsPerStore": {
+          "type": "integer",
+          "title": "Max seconds per store",
+          "editor": "number",
+          "description": "Time budget for one store. When it runs out, or when no page arrived for 60 seconds, reading stops and the pages already fetched are kept (and charged as usual); the store is then treated like a truncated listing, so no ",
+          "default": 900,
+          "enum": null
+        },
+        "stateStoreName": {
+          "type": "string",
+          "title": "State store name",
+          "editor": "textfield",
+          "description": "Named key-value store that keeps the last snapshot per store for `changes` mode. Use different names to run independent monitors on the same store; delete a key to re-baseline.",
+          "default": "ecommerce-scraper-state",
+          "enum": null
+        },
+        "webhookUrl": {
+          "type": "string",
+          "title": "Webhook URL (optional)",
+          "editor": "textfield",
+          "description": "If set, the Actor POSTs a JSON summary of the run (per-store counts, change counts by type and up to 200 change records) to this URL when it finishes. Delivery failures are logged, never fatal.",
+          "default": null,
+          "enum": null
+        }
+      },
+      "caps_present": {
+        "maxTotalChargeUsd": false,
+        "maxItems": false,
+        "maxItemsPerRun": false,
+        "maxResults": false
+      },
+      "store_crawl_inputs": [
+        "storeUrls",
+        "productUrls"
+      ],
+      "supports_store_crawl": true,
+      "item_cap_inputs": [
+        "maxProductsPerStore"
+      ],
+      "variant_inputs": [
+        "granularity"
+      ],
+      "gtin_inputs": [],
+      "readme_chars": 14132,
+      "readme_pricing_snippets": [
+        "# E-commerce Scraper & Price Monitor — WooCommerce, Magento",
+        "![E-commerce Scraper & Price Monitor — WooCommerce, Magento: banner with the main output fields](https://api.apify.com/v2/key-value-stores/r8pLvIribNPHYI9gX/records/ecommerce-scraper-banner.png)",
+        "**E-commerce scraper and price monitor for online stores that are not (only) on Shopify**: give it a store's domain and get its catalog, every product or variant with price, compare-at price, currency, availability, SKU and image, from the store's own public catalog API (WooCommerce Store API, Magen",
+        "Every record has the same shape whatever the platform, the record of the [Shopify Catalog Monitor](https://apify.com/owlabee/shopify-catalog-monitor) plus `platform`, `source`, `currency` and `categories`, so datasets from both Actors line up. Switch to **changes** mode and the Actor keeps the previ",
+        "2. Pick a **Mode**: `snapshot` for the full catalog, `changes` to receive only price, stock, title and new/removed product events compared with the previous run. Optionally set **Platform**, **Granularity**, **Max products per store** and a **Webhook URL**.",
+        "**Daily price and stock monitor with a webhook** (the first run writes the baseline):",
+        "\"stateStoreName\": \"mercantile-price-watch\",",
+        "\"webhookUrl\": \"https://hooks.example.com/price-changes\"",
+        "![Sample output of E-commerce Scraper & Price Monitor — WooCommerce, Magento as a table: the dataset overview columns from the quick-start run](https://api.apify.com/v2/key-value-stores/r8pLvIribNPHYI9gX/records/ecommerce-scraper-output.png)",
+        "\"price\": 48,",
+        "\"compareAtPrice\": null,",
+        "`source` is `woocommerce-store-api`, `magento-graphql`, `shopify-products-json` or `json-ld`. JSON-LD records take `barcode` from a GTIN, `compareAtPrice` from a strike-through price, and set `available` to `null` when the offer does not say.",
+        "Change record (`changes` mode, from the second run on). `changeType` is one of `new-product`, `removed-product`, `new-variant`, `removed-variant`, `price-changed`, `availability-changed`, `title-changed`:",
+        "\"changeType\": \"price-changed\",",
+        "\"changedFields\": [\"price\"],",
+        "\"before\": { \"price\": 48, \"compareAtPrice\": null },",
+        "\"after\": { \"price\": 40, \"compareAtPrice\": 48 },",
+        "\"price\": 40,",
+        "Error items look like `{ \"storeDomain\": \"example.com\", \"recordType\": \"error\", \"error\": \"ROBOTS_DISALLOWED\", \"errorMessage\": \"...\" }`, with codes such as `BLOCKED`, `RATE_LIMITED`, `PASSWORD_PROTECTED`, `ROBOTS_DISALLOWED`, `ROBOTS_UNREACHABLE`, `NO_SITEMAP`, `NO_PRODUCTS_FOUND`, `EMPTY_CATALOG`, `NO",
+        "## Pricing",
+        "Pay per event. Set a **maximum cost per run** in the run options to cap spend.",
+        "| Event | Price | Notes |",
+        "| Product or variant record | $0.0007 | Per record in `snapshot` mode and per `baseline` record on the first `changes` run; error items too |",
+        "| Detected change | $0.0005 | Per change record in `changes` mode |",
+        "| Catalog page | $0.002 | Per catalog API page (WooCommerce 100 products or variations, Magento 50, Shopify 250) or sitemap file requested, in both modes, including pages that fail or come back empty |",
+        "| Store HTML page | $0.0005 | Per HTML page requested: the home page once per store for platform detection, and each product page read for JSON-LD, with or without a Product on it |",
+        "| Actor start | $0.00005 | Apify platform event |",
+        "**Examples:** 1,000 variants from a WooCommerce store with 400 products ≈ $0.70 + 4 product pages and ~10 variation pages $0.028 + home page $0.0005 ≈ **$0.73**. A daily `changes` check of a 1,000-product Magento store with 20 price changes ≈ 20 pages $0.04 + 20 changes $0.01 ≈ **$0.05**. A JSON-LD ",
+        "Store pricing discounts: users on the Scale plan (Silver) pay 10% less per event, Business (Gold) 20% less.",
+        "- Each store has a time budget (`maxSecondsPerStore`, default 900 s) and stops after 60 s without a finished page; HTML pages have a 6 s deadline and catalog pages 20 s, retries included. A stalled first product page, or two failed product pages in a row, end the store. What was read before a stop i",
+        "- [Shopify Catalog Monitor & Price Tracker — Products Scraper](https://apify.com/owlabee/shopify-catalog-monitor): the Shopify-only sibling, same record shape and change events.",
+        "1. \"Export every variant of mercantile.wordpress.org with price, stock and SKU as a spreadsheet.\"",
+        "2. \"Every morning check these three Magento and WooCommerce competitor stores for price drops and new products and post only the changes to my webhook.\"",
+        "3. \"Track the price and availability of these 20 product pages on different stores and tell me when any of them changes.\"",
+        "**How is cost controlled?** Set `maxProductsPerStore`, `maxSecondsPerStore` and the run's maximum total charge. The Actor charges each page and record as it goes and stops cleanly at the limit; in `changes` mode it keeps the old snapshot so the next run re-detects anything it could not emit.",
+        "**Why does a JSON-LD store cost more per product?** Catalog APIs return 50–250 products per request; the JSON-LD route needs one page per product, so each page is a small charge of its own."
+      ],
+      "store": {
+        "actor": "owlabee/ecommerce-scraper",
+        "store_status": 404,
+        "store_error": "HTTP 404: {\n  \"error\": {\n    \"type\": \"page-not-found\",\n    \"message\": \"We have bad news: there is no API endpoint at this URL. Did you specify it correctly?\"\n  }\n}"
+      }
+    },
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "read_at": "2026-11-24T10:48:55.202258+00:00",
+      "actor_status": 200,
+      "title": "E-commerce Product Scraper - Prices, Stock, GTIN & Variants",
+      "username": "topapi",
+      "is_public": true,
+      "created_at": "2026-10-28T04:47:38.727Z",
+      "modified_at": "2026-11-21T01:34:39.609Z",
+      "stats": {
+        "totalBuilds": 12,
+        "totalRuns": 85,
+        "totalUsers": 10,
+        "totalUsers7Days": 3,
+        "totalUsers30Days": 5,
+        "totalUsers90Days": 5,
+        "lastRunStartedAt": "2026-11-24T00:02:37.017Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 7,
+          "SUCCEEDED": 33,
+          "TIMED-OUT": 0,
+          "TOTAL": 40
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 512
+      },
+      "build_status": 200,
+      "build_number": "0.1.10",
+      "build_finished_at": "2026-11-21T01:32:01.331Z",
+      "actor_definition": {
+        "actorSpecification": 1,
+        "title": "E-commerce Product Scraper - Prices, Stock, GTIN & Variants",
+        "version": "0.1",
+        "readme": "## What does E-commerce Product Scraper do?\r\n\r\n**E-commerce Product Scraper** turns any online-store URL into clean product rows: name, price, sale price, currency, stock, brand, SKU, GTIN, MPN, images, rating, review count, variants, category and where the product came from. Paste a product page, a category or collection page, a search page or a store home page, or search inside any store by keyword. One row per product, from as many stores as you like in one run.\r\n\r\nE-commerce product scraper - product data scraper - price scraper - online store product extractor - Shopify / WooCommerce product export\r\n\r\n- 🛒 **Any store** - reads the product data the store publishes for search engines (schema.org JSON-LD, microdata, RDFa, OpenGraph product tags), so independent shops, brand sites and big retailers all work the same way.\r\n- ⚡ **Store platforms read natively** - Shopify, WooCommerce and VTEX stores are read through their own open product feeds: full variant lists with SKU, barcode, price, compare-at price and stock, 100-250 products per request.\r\n- 🏷️ **Variants and identifiers** - every size and colour with its own SKU, GTIN, price, stock and image; or one row per variant.\r\n- 📉 **Price and stock monitor** - schedule it and get only new products, or products whose price, sale price or stock changed, with the previous values.\r\n- 🚚 **Shipping and returns** - shipping cost, delivery days and return policy when the store publishes them.\r\n- 🔓 **No login, no cookies, no API key** - public store pages only.\r\n- 🔌 **Export and integrate** - JSON, CSV, Excel, API, webhooks, Make, Zapier, n8n, MCP for AI agents.\r\n\r\n## What data can you get from an online store?\r\n\r\n<table>\r\n<tr><td>🏷️ Name <code>name</code></td><td>💲 Price <code>price</code></td><td>🔖 Original price <code>originalPrice</code></td></tr>\r\n<tr><td>📉 Discount % <code>discountPercent</code></td><td>💱 Currency <code>currency</code></td><td>📦 Stock <code>availability</code> / <code>inStock</code></td></tr>\r\n<tr><td>🏢 Brand <code>brand</code></td><td>🔢 SKU <code>sku</code></td><td>📇 GTIN / EAN / UPC <code>gtin</code></td></tr>\r\n<tr><td>🔩 MPN <code>mpn</code></td><td>🆔 Store product id <code>productId</code></td><td>🖼️ Images <code>image</code> / <code>images</code></td></tr>\r\n<tr><td>⭐ Rating <code>rating</code></td><td>💬 Review count <code>reviewCount</code></td><td>🧭 Category / breadcrumbs</td></tr>\r\n<tr><td>🎨 Variants (size, colour...) <code>variants</code></td><td>📝 Description <code>description</code></td><td>📋 Specifications <code>specifications</code></td></tr>\r\n<tr><td>🚚 Shipping cost and days <code>shippingCost</code></td><td>↩️ Return policy <code>returnsPolicy</code></td><td>💳 Installments <code>paymentPlans</code></td></tr>\r\n<tr><td>🏪 Seller <code>seller</code></td><td>🧱 Store platform <code>platform</code></td><td>🔗 URL, store, source page</td></tr>\r\n</table>\r\n\r\n## How to scrape product data with E-commerce Product Scraper\r\n\r\n1. [Create a free Apify account](https://console.apify.com/sign-up) (it comes with monthly platform credit).\r\n2. Open **E-commerce Product Scraper** and paste store URLs under **Start URLs**: product pages, category or collection pages, search pages or home pages.\r\n3. Or type a **Keyword** and the **Stores to search in** (e.g. `backpack` in `bergfreunde.eu`, `nalgene.com`).\r\n4. Set **Total maximum products** and any filters (in stock only, price range, discounted only).\r\n5. Click **Start**, then download the products as JSON, CSV or Excel, or read them through the API.\r\n\r\n## ⬇️ Input\r\n\r\n| Parameter | Type | Description |\r\n|---|---|---|\r\n| `startUrls` | array | Any store URL: product, category / collection, search or home page. Type detected automatically. Prefilled. |\r\n| `detailsUrls` | array | URLs you know are single product pages. |\r\n| `listingUrls` | array | URLs you know are category, collection or search pages; pagination is followed. |\r\n| `keyword` / `keywords` | string / list | Search terms, searched inside every store in `storeUrls` with the store's own search. |\r\n| `storeUrls` | list | Stores for the keyword search (domains or URLs). Empty = the stores of your Start URLs. |\r\n| `maxListingPages` | integer | Listing pages to follow per URL. Default 20. |\r\n| `onlyInStock`, `onlyOnSale`, `minPrice`, `maxPrice`, `onlyWithGtin` | filters | Applied before a product is saved; removed products are not charged. |\r\n| `updatedSince` | date | Skip products the store says were last updated earlier (`2026-10-01` or `7 days`). Shopify stores publish this date. |\r\n| `urlIncludePatterns` / `urlExcludePatterns` | list | Keep / skip product URLs containing a text or regular expression. |\r\n| `scrapeProductDetails` | boolean | Open each listed product for what only its page has (rating, GTIN, breadcrumbs, shipping). Default on. |\r\n| `includeVariants`, `additionalProperties`, `includeReviews`, `includeDescription` | booleans | What each row carries. |\r\n| `monitorMode`, `monitorChanges`, `monitorStoreName` | monitoring | Only new products, plus price / stock changes, remembered in a named store. |\r\n| `maxProductResults` | integer | Products per run (0 = no limit). Default 50, prefilled 20. |\r\n| `maxResultsPerUrl` | integer | Cap per start URL or keyword-and-store search, so one big catalogue does not use up the total. |\r\n| `compact`, `splitVariants`, `descriptionMaxLength` | output | Core fields only; one row per variant; shorter descriptions. |\r\n| `proxyConfiguration`, `useResidentialFallback`, `useUnblockerFallback` | network | Default: direct, then datacenter, residential and Unblocker only for a store that refuses. |\r\n| `maxConcurrency`, `maxConcurrencyPerStore`, `requestTimeoutSecs`, `maxRunSeconds` | speed | Parallel pages overall (8) and per store (4). |\r\n\r\n### Input JSON\r\n\r\n```json\r\n{\r\n  \"startUrls\": [\r\n    { \"url\": \"https://www.allbirds.com/collections/mens\" },\r\n    { \"url\": \"https://www.ikea.com/us/en/cat/bookcases-shelving-units-st002/\" },\r\n    { \"url\": \"https://www.bergfreunde.eu/stoic-nijakst-ii-backpack-18-walking-backpack/\" }\r\n  ],\r\n  \"keyword\": \"bottle\",\r\n  \"storeUrls\": [\"nalgene.com\"],\r\n  \"onlyInStock\": true,\r\n  \"maxResultsPerUrl\": 25,\r\n  \"maxProductResults\": 100\r\n}\r\n```\r\n\r\n### Paste the page that lists the products you want\r\n\r\nA collection, category or search page gives you every product it lists, page after page. A store's home page reads its whole catalogue on Shopify and WooCommerce stores; on other stores it reads the products the home page links to. A product page gives that one product.\r\n\r\n### Use maxResultsPerUrl when you mix stores\r\n\r\nProducts are collected from all your URLs at once and the run stops at **Total maximum products**. A fast store can fill that total before a slow one starts; set `maxResultsPerUrl` to give each URL its own share.\r\n\r\n## ⬆️ Output\r\n\r\n<a href=\"https://console.apify.com/actors/cYy3xGj0rHwSo93YR\"><img src=\"https://api.apify.com/v2/key-value-stores/qNQ9zP0xaj2yxGeMY/records/ecommerce-product-scraper-output.png\" alt=\"E-commerce Product Scraper output - product rows from seven stores with price, stock, SKU, GTIN and rating\" style=\"width:70%\"></a>\r\n\r\nA real row (bergfreunde.eu, run `08Re5Qwm1rV0nMnRc`, trimmed):\r\n\r\n```json\r\n{\r\n  \"url\": \"https://www.bergfreunde.eu/stoic-nijakst-ii-backpack-18-walking-backpack/\",\r\n  \"name\": \"Stoic - NijakSt. II Backpack 18 - Walking backpack\",\r\n  \"brand\": \"Stoic\",\r\n  \"price\": 71.97,\r\n  \"currency\": \"EUR\",\r\n  \"availability\": \"InStock\",\r\n  \"inStock\": true,\r\n  \"sku\": \"504-1788\",\r\n  \"rating\": 5,\r\n  \"reviewCount\": 1,\r\n  \"category\": \"Outdoor equipment > Backpacks > Walking backpacks\",\r\n  \"variantCount\": 3,\r\n  \"shippingCost\": { \"amount\": 4.45, \"currency\": \"EUR\", \"destination\": \"AT\" },\r\n  \"deliveryTime\": { \"handlingDaysMin\": 1, \"handlingDaysMax\": 1, \"transitDaysMin\": 1, \"transitDaysMax\": 2 },\r\n  \"returnsPolicy\": { \"category\": \"MerchantReturnFiniteReturnWindow\", \"days\": 100, \"fees\": \"FreeReturn\", \"method\": \"ReturnByMail\" },\r\n  \"marketplace\": \"bergfreunde.eu\",\r\n  \"detailStatus\": \"detail-page\",\r\n  \"extractionMethod\": \"json-ld\",\r\n  \"fetchedVia\": \"direct\"\r\n}\r\n```\r\n\r\n### Fields\r\n\r\nFill rates from a 93-product run across seven stores (IKEA, Bergfreunde, ColourPop, WebstaurantStore, Naldo, Nalgene, MUJI; run `iPdzncxl6t3mOgjLm`). A field is filled when the store publishes it.\r\n\r\n| Field | Meaning | Filled |\r\n|---|---|---:|\r\n| `url`, `name`, `price`, `currency`, `availability`, `inStock`, `image`, `images`, `brand`, `category` | The product and its offer | 100% |\r\n| `offers` | The same offer in the schema.org shape (`price`, `priceCurrency`, `availability`...) | 100% |\r\n| `sku` | Store SKU | 84% |\r\n| `breadcrumbs` | The page's breadcrumb trail | 68% |\r\n| `productId` | Shopify / WooCommerce / VTEX / schema.org product id | 68% |\r\n| `rating`, `reviewCount` | Average rating and number of reviews | 67% |\r\n| `mpn` | Manufacturer part number | 54% |\r\n| `gtin` | GTIN / EAN / UPC (8-14 digits) on the product; variants carry their own | 45% |\r\n| `variants`, `variantCount` | Sizes, colours, options with SKU, GTIN, price, stock, image | 45% |\r\n| `seller`, `condition` | Seller and condition named in the offer | 48-49% |\r\n| `returnsPolicy` | Return window, fees, method | 32% |\r\n| `specifications`, `categories` | Specification table; platform categories | 32% |\r\n| `productType`, `tags`, `createdAt`, `publishedAt`, `updatedAt`, `handle` | Shopify / WooCommerce catalogue data | 16-35% |\r\n| `originalPrice`, `discountPercent` | Price before the discount, when discounted | 19% |\r\n| `shipping`, `shippingCost`, `deliveryTime` | Shipping offers from the page | 16% |\r\n| `paymentPlans`, `paymentMethods`, `warranty` | Installments and warranty (VTEX stores) | 16% |\r\n| `platform`, `marketplace`, `inputUrl`, `sourceUrl`, `keyword` | Where the product came from | - |\r\n| `detailStatus`, `extractionMethod`, `fetchedVia` | How it was read: platform feed or page, which sources, which route | 100% |\r\n| `monitorStatus`, `previousPrice`, `previousAvailability`, `priceChange`, `changedFields`, `firstSeenAt` | Monitor mode only | - |\r\n\r\nThe run summary (key-value store record `RUN_SUMMARY`) lists, per input, how many products were found and delivered, the platform and method used, and every page not read with the reason (not found, refused, no product data).\r\n\r\n## How can I use online store product data?\r\n\r\n- 💲 **Pricing teams** - track competitors' prices, discounts and stock across many stores in one scheduled run, with only the changes delivered.\r\n- 🛍️ **Marketplaces and comparison sites** - fill a catalogue with GTINs, brands, images and variants from brand stores.\r\n- 📦 **Brands and distributors** - check how resellers list, price and stock your products (MAP monitoring).\r\n- 🔎 **Market researchers** - pull whole categories with ratings and review counts to size a niche.\r\n- 🤖 **AI and agent builders** - feed clean product rows (`compact` mode) to an LLM or a shopping assistant.\r\n- 📈 **Dropshippers and buyers** - watch a supplier's catalogue for new products and stock changes.\r\n\r\n## How much does it cost to scrape products?\r\n\r\nE-commerce Product Scraper is pay-per-result: **$0.45 per 1,000 products**, no start fee and no fee per listing page. Pages without product data, products your filters remove, duplicates and unchanged monitor products are not charged.\r\n\r\n| Products | Cost |\r\n|---:|---:|\r\n| 100 | $0.045 |\r\n| 1,000 | $0.45 |\r\n| 10,000 | $4.50 |\r\n| 100,000 | $45.00 |\r\n\r\nTwo surcharges apply only to products from stores that refuse normal requests, because those pages go through paid proxies: **+$7.60 per 1,000** for products read through the residential proxy and **+$6.20 per 1,000** for products read through the Unblocker. Every row's `fetchedVia` field says which route read it. Measured speed on the default 512 MB: 93 products from seven stores in 23 s; 1,000 products from one Shopify store in 8 minutes.\r\n\r\n## Integrations, API, scheduling & MCP\r\n\r\n- **Schedules:** run E-commerce Product Scraper daily or hourly from the **Schedules** tab; turn on **Monitor mode** to get only new products and price or stock changes.\r\n- **Webhooks:** call a URL when a run finishes to push products to your database, Slack or a sheet.\r\n- **No-code:** Make, Zapier, n8n, Google Sheets, Airtable via [Apify integrations](https://docs.apify.com/integrations).\r\n- **API:** start runs and read products with `apify-client` - code on the [API tab](https://apify.com/TopApi/ecommerce-product-scraper/api/python) and the [Apify API reference](https://docs.apify.com/api/v2).\r\n- **MCP / AI agents:** connect Claude, Cursor or any MCP client through the [MCP tab](https://apify.com/TopApi/ecommerce-product-scraper/api/mcp) and ask for products from a store in plain language.\r\n\r\n## More e-commerce scrapers\r\n\r\n<table>\r\n<tr>\r\n<td>👗 <a href=\"https://apify.com/TopApi/shein-product-scraper\">SHEIN Product Scraper</a></td>\r\n<td>🛍️ <a href=\"https://apify.com/TopApi/tiktok-shop-scraper\">TikTok Shop Scraper</a></td>\r\n<td>🌎 <a href=\"https://apify.com/TopApi/mercadolibre-scraper\">MercadoLibre Scraper</a></td>\r\n</tr>\r\n<tr>\r\n<td>🏮 <a href=\"https://apify.com/TopApi/taobao-scraper\">Taobao & Tmall Product Scraper</a></td>\r\n<td>🇰🇷 <a href=\"https://apify.com/TopApi/naver-shopping-scraper\">Naver Shopping Scraper</a></td>\r\n<td>🧱 <a href=\"https://apify.com/TopApi/website-technology-scraper\">Website Technology Scraper</a> (which platform a store runs on)</td>\r\n</tr>\r\n</table>\r\n\r\nAll our actors: [apify.com/TopApi](https://apify.com/TopApi).\r\n\r\n## Limits & empty runs\r\n\r\n- **Stores that render products with JavaScript only:** product pages almost always carry structured data, but some search and category pages build their product list in the browser (Target, Best Buy and Zumiez search pages in our tests). Paste category or product URLs of those stores instead.\r\n- **Marketplaces with bot walls:** each store is tried directly, then through the datacenter proxy, the residential proxy and the Unblocker. A store that refuses every route (eBay and Etsy search pages in our tests) is named in the run summary and nothing is charged for it. Walmart opened only through the Unblocker, and its pages carry no schema.org product data, so they yield no rows.\r\n- **Platform caps:** Shopify catalogue feeds go to 25,000 products per store; VTEX search to 2,500 per query; WooCommerce has no cap.\r\n- **Prices follow the store's market:** many stores price by visitor country. Pick a proxy country to see that market's prices; every row carries its `currency`.\r\n- **Empty dataset:** the run summary says why: page not found, refused on every route, no product data on the page, or filters removed everything. Nothing is charged.\r\n\r\n## FAQ\r\n\r\n### How many products can E-commerce Product Scraper collect in one run?\r\nAs many as you set in **Total maximum products** (0 = no limit). On Shopify and WooCommerce stores whole catalogues are read through the store's feed; on other stores every listing page is followed up to **Max listing pages per URL**.\r\n\r\n### Can E-commerce Product Scraper track price changes on a schedule?\r\nYes. Turn on **Monitor mode**, save the input as a task and schedule it. Each run delivers only products that are new or whose price, original price or stock changed, with `previousPrice`, `previousAvailability` and `changedFields`. Unchanged products are not charged.\r\n\r\n### Which stores does E-commerce Product Scraper work with?\r\nAny store whose pages publish product data for search engines (schema.org JSON-LD, microdata, RDFa or OpenGraph product tags), which most stores do. Shopify, WooCommerce and VTEX stores are also read through their own product feeds for full variant data.\r\n\r\n### Can E-commerce Product Scraper search for a keyword inside a store?\r\nYes. Put the keyword under **Keyword search** and the stores under **Stores to search in**. It uses the store's own search (Shopify, WooCommerce, VTEX, Magento, BigCommerce, or the search address the store declares).\r\n\r\n### Can I get one row per variant with E-commerce Product Scraper?\r\nYes, turn on **One row per variant**: each size or colour becomes a row with its own SKU, GTIN, price and stock, linked to its product by `parentId`. Each row is charged as a product.\r\n\r\n### Can I use E-commerce Product Scraper with the Apify API?\r\nYes. Use `apify-client` for [Node.js](https://apify.com/TopApi/ecommerce-product-scraper/api/javascript) or [Python](https://apify.com/TopApi/ecommerce-product-scraper/api/python) to start runs and read products; the API tab has code ready to paste.\r\n\r\n### Can I use E-commerce Product Scraper through an MCP server?\r\nYes. Open the [MCP tab](https://apify.com/TopApi/ecommerce-product-scraper/api/mcp), connect Claude Desktop, Cursor or another MCP client and ask for products from a store URL. Turn on **Compact output** for short rows.\r\n\r\n### Do I need an account, cookies or an API key for E-commerce Product Scraper?\r\nNo. It reads public store pages only; you paste URLs or a keyword and a store.\r\n\r\n### Why did E-commerce Product Scraper return no products?\r\nOpen the `RUN_SUMMARY` record: it lists each page not read and why. The usual causes are a page that is not a product or listing page (a blog or help page), a search page that lists products only through JavaScript (paste a category URL instead), filters that removed everything, or a store that refused every route.\r\n\r\n### Is it legal to scrape product data from online stores?\r\nE-commerce Product Scraper extracts only publicly available product information - names, prices, stock and store details. It does not log in or collect private data.\r\n\r\n### Your feedback\r\nMissing a store, a field or a platform? Open an issue on the [Issues tab](https://apify.com/TopApi/ecommerce-product-scraper/issues/open) and we will look at it.\r\n"
+      },
+      "input_property_count": 36,
+      "input_properties": {
+        "startUrls": {
+          "type": "array",
+          "title": "Start URLs",
+          "editor": "requestListSources",
+          "description": "Any online-store URL: a product page, a category or collection page, a search results page or a store home page. The page type is detected for you, e.g. https://www.allbirds.com/collections/mens",
+          "default": null,
+          "enum": null
+        },
+        "detailsUrls": {
+          "type": "array",
+          "title": "Product detail URLs",
+          "editor": "requestListSources",
+          "description": "URLs you know are single product pages (read as products without detection), e.g. https://www.ikea.com/us/en/p/billy-bookcase-white-00263850/",
+          "default": null,
+          "enum": null
+        },
+        "listingUrls": {
+          "type": "array",
+          "title": "Category listing URLs",
+          "editor": "requestListSources",
+          "description": "URLs you know are category, collection or search pages: every product listed is read, following the store's pagination.",
+          "default": null,
+          "enum": null
+        },
+        "keyword": {
+          "type": "string",
+          "title": "Keyword search",
+          "editor": "textfield",
+          "description": "Search for this term inside every store under \"Stores to search in\" (the store's own search), e.g. \"backpack\". Several keywords: use Keywords below.",
+          "default": null,
+          "enum": null
+        },
+        "keywords": {
+          "type": "array",
+          "title": "Keywords",
+          "editor": "stringList",
+          "description": "More search terms, one per line. Each keyword is searched in each store.",
+          "default": null,
+          "enum": null
+        },
+        "storeUrls": {
+          "type": "array",
+          "title": "Stores to search in",
+          "editor": "stringList",
+          "description": "Store domains or URLs for the keyword search, e.g. muji.us, nalgene.com, www.gymshark.com. Empty = the stores of your Start URLs.",
+          "default": null,
+          "enum": null
+        },
+        "maxListingPages": {
+          "type": "integer",
+          "title": "Max listing pages per URL",
+          "editor": null,
+          "description": "How many pages of a category or search page to follow (platform feeds such as Shopify and WooCommerce read up to 250 / 100 products per page).",
+          "default": 20,
+          "enum": null
+        },
+        "onlyInStock": {
+          "type": "boolean",
+          "title": "Only in-stock products",
+          "editor": null,
+          "description": "Skip products the store marks out of stock (or sold out). Products the store gives no stock status for are skipped too.",
+          "default": false,
+          "enum": null
+        },
+        "onlyOnSale": {
+          "type": "boolean",
+          "title": "Only discounted products",
+          "editor": null,
+          "description": "Keep products whose price is below the store's original / compare-at price.",
+          "default": false,
+          "enum": null
+        },
+        "minPrice": {
+          "type": "number",
+          "title": "Minimum price",
+          "editor": null,
+          "description": "Keep products priced at or above this amount, in the store's currency. Products without a price are skipped when set.",
+          "default": null,
+          "enum": null
+        },
+        "maxPrice": {
+          "type": "number",
+          "title": "Maximum price",
+          "editor": null,
+          "description": "Keep products priced at or below this amount, in the store's currency. Products without a price are skipped when set.",
+          "default": null,
+          "enum": null
+        },
+        "onlyWithGtin": {
+          "type": "boolean",
+          "title": "Only products with a GTIN",
+          "editor": null,
+          "description": "Keep products with a barcode (GTIN / EAN / UPC / ISBN) on the product or one of its variants.",
+          "default": false,
+          "enum": null
+        },
+        "updatedSince": {
+          "type": "string",
+          "title": "Updated since",
+          "editor": "textfield",
+          "description": "Skip products the store says were last updated before this date (YYYY-MM-DD) or this many days ago (\"7 days\"). Stores that publish no update date (most non-Shopify stores) are not filtered.",
+          "default": null,
+          "enum": null
+        },
+        "urlIncludePatterns": {
+          "type": "array",
+          "title": "Only product URLs matching",
+          "editor": "stringList",
+          "description": "Keep only products whose URL contains one of these texts or regular expressions, e.g. /mens- or /products/.*-boot. Applied to listing links before they are opened.",
+          "default": null,
+          "enum": null
+        },
+        "urlExcludePatterns": {
+          "type": "array",
+          "title": "Skip product URLs matching",
+          "editor": "stringList",
+          "description": "Skip products whose URL contains one of these texts or regular expressions, e.g. gift-card or /sale/.",
+          "default": null,
+          "enum": null
+        },
+        "scrapeProductDetails": {
+          "type": "boolean",
+          "title": "Get product details",
+          "editor": null,
+          "description": "Open each product found on a listing for what only its page carries (rating, reviews, GTIN, breadcrumbs, shipping). Off = faster rows from the store's feed (Shopify, WooCommerce, VTEX).",
+          "default": true,
+          "enum": null
+        },
+        "includeVariants": {
+          "type": "boolean",
+          "title": "Include variants",
+          "editor": null,
+          "description": "Every size / colour / option the store lists, with its own SKU, barcode, price, stock and image.",
+          "default": true,
+          "enum": null
+        },
+        "additionalProperties": {
+          "type": "boolean",
+          "title": "Include additional properties",
+          "editor": null,
+          "description": "Adds the product's other attributes (specifications table, colour, size, material, model, weight) as one object.",
+          "default": true,
+          "enum": null
+        },
+        "includeReviews": {
+          "type": "boolean",
+          "title": "Include reviews on the page",
+          "editor": null,
+          "description": "Adds the reviews the product page publishes in its structured data (author, rating, title, text, date).",
+          "default": false,
+          "enum": null
+        },
+        "maxReviewsPerProduct": {
+          "type": "integer",
+          "title": "Max reviews per product",
+          "editor": null,
+          "description": "Cap for the reviews array when reviews are included.",
+          "default": 20,
+          "enum": null
+        },
+        "includeDescription": {
+          "type": "boolean",
+          "title": "Include description",
+          "editor": null,
+          "description": "The product description as plain text. Turn off for smaller rows (e.g. for AI agents).",
+          "default": true,
+          "enum": null
+        },
+        "monitorMode": {
+          "type": "boolean",
+          "title": "Monitor mode",
+          "editor": null,
+          "description": "Deliver only products new since the previous monitor run (and, with the switch below, products whose price or stock changed). Pairs with a daily schedule.",
+          "default": false,
+          "enum": null
+        },
+        "monitorChanges": {
+          "type": "boolean",
+          "title": "Also deliver price / stock changes",
+          "editor": null,
+          "description": "In monitor mode, re-deliver a known product when its price, original price or availability changed, with the previous values and the changed fields named.",
+          "default": true,
+          "enum": null
+        },
+        "monitorStoreName": {
+          "type": "string",
+          "title": "Monitor store name",
+          "editor": "textfield",
+          "description": "Named key-value store that remembers the products already delivered. Use one name per watch list.",
+          "default": "ecommerce-product-monitor",
+          "enum": null
+        },
+        "maxProductResults": {
+          "type": "integer",
+          "title": "Total maximum products",
+          "editor": null,
+          "description": "Products to deliver in this run across all inputs (0 = no limit). Shopify catalogue feeds go to 25,000 products per store; VTEX search to 2,500 per query.",
+          "default": 50,
+          "enum": null
+        },
+        "maxResultsPerUrl": {
+          "type": "integer",
+          "title": "Max products per URL / search",
+          "editor": null,
+          "description": "Cap per start URL or per keyword-and-store search (0 = no per-URL cap), so one big catalogue does not use up the total.",
+          "default": 0,
+          "enum": null
+        },
+        "compact": {
+          "type": "boolean",
+          "title": "Compact output",
+          "editor": null,
+          "description": "Core fields only (name, brand, price, original price, currency, stock, SKU, GTIN, image, rating, category, store, URL), trimmed for AI agents and spreadsheets.",
+          "default": false,
+          "enum": null
+        },
+        "splitVariants": {
+          "type": "boolean",
+          "title": "One row per variant",
+          "editor": null,
+          "description": "Deliver each variant (size, colour...) as its own row with its own SKU, GTIN, price and stock (each row is charged as a product).",
+          "default": false,
+          "enum": null
+        },
+        "descriptionMaxLength": {
+          "type": "integer",
+          "title": "Max description length",
+          "editor": null,
+          "description": "Cut descriptions to this many characters (0 = full text).",
+          "default": 0,
+          "enum": null
+        },
+        "proxyConfiguration": {
+          "type": "object",
+          "title": "Proxy",
+          "editor": "proxy",
+          "description": "Default: each store is read directly first, then through the Apify datacenter proxy, residential proxy and Unblocker only if it refuses. Pick a country to see that market's prices.",
+          "default": {
+            "useApifyProxy": true
+          },
+          "enum": null
+        },
+        "useResidentialFallback": {
+          "type": "boolean",
+          "title": "Residential proxy fallback",
+          "editor": null,
+          "description": "Let a store that refuses the datacenter route move to the Apify residential proxy (adds the residential surcharge per product read that way).",
+          "default": true,
+          "enum": null
+        },
+        "useUnblockerFallback": {
+          "type": "boolean",
+          "title": "Unblocker fallback",
+          "editor": null,
+          "description": "Let a store that refuses even the residential proxy move to the Apify Unblocker (adds the Unblocker surcharge per product read that way).",
+          "default": true,
+          "enum": null
+        },
+        "maxConcurrency": {
+          "type": "integer",
+          "title": "Max concurrency",
+          "editor": null,
+          "description": "Pages fetched in parallel across all stores.",
+          "default": 8,
+          "enum": null
+        },
+        "maxConcurrencyPerStore": {
+          "type": "integer",
+          "title": "Max concurrency per store",
+          "editor": null,
+          "description": "Pages fetched in parallel from one store.",
+          "default": 4,
+          "enum": null
+        },
+        "requestTimeoutSecs": {
+          "type": "integer",
+          "title": "Request timeout (s)",
+          "editor": null,
+          "description": "Per page. The Unblocker always gets at least 90 s.",
+          "default": 30,
+          "enum": null
+        },
+        "maxRunSeconds": {
+          "type": "integer",
+          "title": "Max run time (s)",
+          "editor": null,
+          "description": "Stop collecting after this many seconds and finish cleanly (0 = until the run timeout).",
+          "default": 0,
+          "enum": null
+        }
+      },
+      "caps_present": {
+        "maxTotalChargeUsd": false,
+        "maxItems": false,
+        "maxItemsPerRun": false,
+        "maxResults": false
+      },
+      "store_crawl_inputs": [
+        "storeUrls",
+        "listingUrls",
+        "startUrls"
+      ],
+      "supports_store_crawl": true,
+      "item_cap_inputs": [
+        "maxProductResults",
+        "maxResultsPerUrl",
+        "maxListingPages"
+      ],
+      "variant_inputs": [
+        "includeVariants",
+        "splitVariants"
+      ],
+      "gtin_inputs": [
+        "onlyWithGtin"
+      ],
+      "readme_chars": 17707,
+      "readme_pricing_snippets": [
+        "**E-commerce Product Scraper** turns any online-store URL into clean product rows: name, price, sale price, currency, stock, brand, SKU, GTIN, MPN, images, rating, review count, variants, category and where the product came from. Paste a product page, a category or collection page, a search page or ",
+        "E-commerce product scraper - product data scraper - price scraper - online store product extractor - Shopify / WooCommerce product export",
+        "- ⚡ **Store platforms read natively** - Shopify, WooCommerce and VTEX stores are read through their own open product feeds: full variant lists with SKU, barcode, price, compare-at price and stock, 100-250 products per request.",
+        "- 🏷️ **Variants and identifiers** - every size and colour with its own SKU, GTIN, price, stock and image; or one row per variant.",
+        "- 📉 **Price and stock monitor** - schedule it and get only new products, or products whose price, sale price or stock changed, with the previous values.",
+        "<tr><td>🏷️ Name <code>name</code></td><td>💲 Price <code>price</code></td><td>🔖 Original price <code>originalPrice</code></td></tr>",
+        "4. Set **Total maximum products** and any filters (in stock only, price range, discounted only).",
+        "| `onlyInStock`, `onlyOnSale`, `minPrice`, `maxPrice`, `onlyWithGtin` | filters | Applied before a product is saved; removed products are not charged. |",
+        "| `monitorMode`, `monitorChanges`, `monitorStoreName` | monitoring | Only new products, plus price / stock changes, remembered in a named store. |",
+        "<a href=\"https://console.apify.com/actors/cYy3xGj0rHwSo93YR\"><img src=\"https://api.apify.com/v2/key-value-stores/qNQ9zP0xaj2yxGeMY/records/ecommerce-product-scraper-output.png\" alt=\"E-commerce Product Scraper output - product rows from seven stores with price, stock, SKU, GTIN and rating\" style=\"wid",
+        "\"price\": 71.97,",
+        "| `url`, `name`, `price`, `currency`, `availability`, `inStock`, `image`, `images`, `brand`, `category` | The product and its offer | 100% |",
+        "| `offers` | The same offer in the schema.org shape (`price`, `priceCurrency`, `availability`...) | 100% |",
+        "| `variants`, `variantCount` | Sizes, colours, options with SKU, GTIN, price, stock, image | 45% |",
+        "| `originalPrice`, `discountPercent` | Price before the discount, when discounted | 19% |",
+        "| `monitorStatus`, `previousPrice`, `previousAvailability`, `priceChange`, `changedFields`, `firstSeenAt` | Monitor mode only | - |",
+        "- 💲 **Pricing teams** - track competitors' prices, discounts and stock across many stores in one scheduled run, with only the changes delivered.",
+        "- 📦 **Brands and distributors** - check how resellers list, price and stock your products (MAP monitoring).",
+        "E-commerce Product Scraper is pay-per-result: **$0.45 per 1,000 products**, no start fee and no fee per listing page. Pages without product data, products your filters remove, duplicates and unchanged monitor products are not charged.",
+        "| 100 | $0.045 |",
+        "| 1,000 | $0.45 |",
+        "| 10,000 | $4.50 |",
+        "| 100,000 | $45.00 |",
+        "Two surcharges apply only to products from stores that refuse normal requests, because those pages go through paid proxies: **+$7.60 per 1,000** for products read through the residential proxy and **+$6.20 per 1,000** for products read through the Unblocker. Every row's `fetchedVia` field says which",
+        "- **Schedules:** run E-commerce Product Scraper daily or hourly from the **Schedules** tab; turn on **Monitor mode** to get only new products and price or stock changes.",
+        "- **Marketplaces with bot walls:** each store is tried directly, then through the datacenter proxy, the residential proxy and the Unblocker. A store that refuses every route (eBay and Etsy search pages in our tests) is named in the run summary and nothing is charged for it. Walmart opened only throu",
+        "- **Prices follow the store's market:** many stores price by visitor country. Pick a proxy country to see that market's prices; every row carries its `currency`.",
+        "- **Empty dataset:** the run summary says why: page not found, refused on every route, no product data on the page, or filters removed everything. Nothing is charged.",
+        "### Can E-commerce Product Scraper track price changes on a schedule?",
+        "Yes. Turn on **Monitor mode**, save the input as a task and schedule it. Each run delivers only products that are new or whose price, original price or stock changed, with `previousPrice`, `previousAvailability` and `changedFields`. Unchanged products are not charged.",
+        "Yes, turn on **One row per variant**: each size or colour becomes a row with its own SKU, GTIN, price and stock, linked to its product by `parentId`. Each row is charged as a product.",
+        "E-commerce Product Scraper extracts only publicly available product information - names, prices, stock and store details. It does not log in or collect private data."
+      ],
+      "store": {
+        "actor": "topapi/ecommerce-product-scraper",
+        "store_status": 404,
+        "store_error": "HTTP 404: {\n  \"error\": {\n    \"type\": \"page-not-found\",\n    \"message\": \"We have bad news: there is no API endpoint at this URL. Did you specify it correctly?\"\n  }\n}"
+      }
+    },
+    {
+      "actor": "subimpact/shopify-store-products",
+      "read_at": "2026-11-24T10:48:58.303964+00:00",
+      "actor_status": 200,
+      "title": "Shopify & WooCommerce Store Products Scraper",
+      "username": "subimpact",
+      "is_public": true,
+      "created_at": "2026-11-15T09:55:38.968Z",
+      "modified_at": "2026-11-19T13:33:50.139Z",
+      "stats": {
+        "totalBuilds": 4,
+        "totalRuns": 41,
+        "totalUsers": 3,
+        "totalUsers7Days": 2,
+        "totalUsers30Days": 2,
+        "totalUsers90Days": 2,
+        "lastRunStartedAt": "2026-11-24T09:26:35.579Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 3,
+          "FAILED": 1,
+          "SUCCEEDED": 11,
+          "TIMED-OUT": 0,
+          "TOTAL": 15
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 256
+      },
+      "build_status": 200,
+      "build_number": "0.1.4",
+      "build_finished_at": "2026-11-19T13:31:31.899Z",
+      "actor_definition": {
+        "actorSpecification": 1,
+        "title": "Shopify & WooCommerce Store Products Scraper",
+        "version": "0.1",
+        "readme": "# Shopify & WooCommerce Store Products Scraper\n\nExport the whole product catalogue of any Shopify or WooCommerce store as clean JSON — title, price,\ncompare-at price, currency, stock, tags, images, variants — from the store's own public catalogue JSON.\nNo browser, no login, no API key.\n\nPaste one store URL or a hundred. The actor detects the platform for each store by itself and reads\nwhichever public endpoint that platform serves:\n\n| Platform | Endpoint read |\n| --- | --- |\n| Shopify | `https://<store>/products.json?limit=250&page=N`, `https://<store>/collections/<handle>/products.json` |\n| WooCommerce | `https://<store>/wp-json/wc/store/v1/products?per_page=100&page=N` (the public Store API) |\n\n**Pricing: $0.50 per 1,000 products** ($0.0005 per delivered product row). Store error rows and empty\ncatalogues are free.\n\n## What you get\n\nOne dataset row per product: store URL, platform, product id, handle, title, vendor, product type, tags,\nproduct URL, lowest variant price, compare-at price, currency, availability, variant count, the variants\nthemselves, image URLs, a plain-text description, Shopify created/updated timestamps, scrape timestamp and\na status.\n\n- **Variants**: id, title, SKU, price, compare-at price and stock per variant (`includeVariants`, on by default).\n- **Price** is the cheapest variant price — the \"from\" price a storefront shows — so it always describes\n  something you can actually buy. `compareAtPrice` is the compare-at price of that same variant.\n- **available** is true when any variant is buyable.\n- **description** is HTML-stripped, entity-decoded and capped at 20,000 characters.\n- **text fields** (title, vendor, product type, tags, variant titles) are entity-decoded too, so\n  `Dropshipfy &#8211; Easy Dropshipping` arrives as `Dropshipfy – Easy Dropshipping`.\n- **Currency**: Shopify stores are asked for it once per store (`/meta.json`, falling back to `/cart.js`);\n  WooCommerce returns `prices.currency_code` on every product. Unknown currencies are `null`, never guessed.\n- Nothing is invented: a missing upstream value (no SKU, no sale price, no image) stays `null`.\n\n## Quick start\n\nInput:\n\n```json\n{\n  \"storeUrls\": [\"https://www.allbirds.com\"],\n  \"maxProductsPerStore\": 250,\n  \"maxItems\": 1000,\n  \"includeVariants\": true\n}\n```\n\nThat is one product request plus a currency lookup: a couple of seconds and $0.125 for 250 products.\n\n### Scrape only some Shopify collections\n\n```json\n{\n  \"storeUrls\": [\"https://www.allbirds.com\"],\n  \"collectionHandles\": [\"mens\", \"womens-shoes\"],\n  \"maxItems\": 500\n}\n```\n\n`collectionHandles` accepts bare handles (`mens`) or pasted URLs (`https://store.com/collections/mens`); a collection title is converted to its handle (`\"Men's Shoes\"` -> `mens-shoes`), and the exact handle is the part after `/collections/` in the collection URL.\nIt is ignored for WooCommerce stores, which are scraped whole. A product that appears in two collections is\ndelivered once.\n\n### Scrape a set of stores\n\n```json\n{\n  \"storeUrls\": [\n    \"https://www.allbirds.com\",\n    \"https://woocommerce.com\",\n    \"https://www.advancedcustomfields.com\"\n  ],\n  \"maxProductsPerStore\": 100,\n  \"maxItems\": 300\n}\n```\n\n## Output example\n\nA real row from a live run (formatted for readability):\n\n```json\n{\n  \"storeUrl\": \"https://www.mvmt.com\",\n  \"platform\": \"shopify\",\n  \"productId\": \"10221706969336\",\n  \"handle\": \"odyssey-ii-carnation-gold-25mm-28000352\",\n  \"title\": \"Odyssey II Carnation Gold 25mm\",\n  \"vendor\": \"MVMT\",\n  \"productType\": \"Watches\",\n  \"tags\": [\"BOGO_50\", \"BOGO_Y\", \"Womens\", \"YGroup_odyssey-ii-25\"],\n  \"url\": \"https://www.mvmt.com/products/odyssey-ii-carnation-gold-25mm-28000352\",\n  \"price\": 153.95,\n  \"compareAtPrice\": 192.95,\n  \"currency\": \"USD\",\n  \"available\": true,\n  \"variantCount\": 1,\n  \"variants\": [\n    {\n      \"id\": \"49993854943480\",\n      \"title\": \"Carnation Gold\",\n      \"sku\": \"28000352\",\n      \"price\": 153.95,\n      \"compareAtPrice\": 192.95,\n      \"available\": true\n    }\n  ],\n  \"images\": [\n    \"https://cdn.shopify.com/s/files/1/0834/8654/0024/files/28000352_fr.jpg?v=1784141353\",\n    \"https://cdn.shopify.com/s/files/1/0834/8654/0024/files/28000352_b.jpg?v=1784147241\"\n  ],\n  \"description\": \"A West Coast approach to an iconic 1970's silhouette. Reimagined from the distinct 70’s shape that’s defied the ordinary for decades, the Odyssey II features hand-polished steel contrasts, faceted hour markers that glint in motion, and a sleek profile.\",\n  \"createdAt\": \"2026-07-15T14:49:09-04:00\",\n  \"updatedAt\": \"2026-11-15T04:16:38-05:00\",\n  \"scrapedAt\": \"2026-11-15T09:16:16.257Z\",\n  \"status\": \"ok\",\n  \"error\": null\n}\n```\n\nA WooCommerce row carries the same fields; `createdAt`/`updatedAt` are `null` because the public Store API\ndoes not publish creation or modification dates, and WooCommerce variations carry their option values\n(`title`: `\"License Type: Bundling\"`) without per-variation prices or stock.\n\n### Status values\n\n| status | meaning | charged |\n| --- | --- | --- |\n| `ok` | product row | yes |\n| `error` | the store could not be read — invalid URL, or its catalogue endpoint is disabled, blocked or returned something that is not JSON. `error` names the HTTP status of each endpoint tried | no |\n| `empty` | the store answered, but published no products (empty catalogue, or a collection handle with no products) | no |\n\nA run never fails because one store in the list is broken: you get a free `error` row for that store and the\nother stores are still scraped.\n\n## Input\n\n| Field | Type | Default | Meaning |\n| --- | --- | --- | --- |\n| `storeUrls` | array | — (required) | Shopify or WooCommerce store URLs. Pasted `/products.json`, `/collections/...` or `/wp-json/...` URLs are reduced to the store root. |\n| `collectionHandles` | array | `[]` | Shopify only: scrape just these collections instead of the whole catalogue. |\n| `maxProductsPerStore` | integer | `250` | Stop paging a store after this many products. |\n| `maxItems` | integer | `1000` | Hard cap on product rows for the whole run (max 100,000). |\n| `includeVariants` | boolean | `true` | Add the `variants` array to each row. |\n| `proxyConfiguration` | object | Apify residential proxy | Residential proxy is on by default and its cost is included in the price (see rate limits below). |\n\nA run also stops cleanly when the account's paid-event / max-dataset-items limit is reached; rows already\ndelivered are kept and charged, and the run status message says how many rows were delivered.\n\n## Rate limits and politeness\n\nThe actor makes at most **one request per second per store**, sends no cookies and keeps no session, and\nhonours `HTTP 429 Retry-After` before retrying (two retries, then the store gets a free `error` row instead\nof a hammering loop).\n\nShopify rate-limits its public `products.json` **per client IP**, shared across stores, and answers\n`HTTP 429` with `Retry-After` when the budget is exhausted, and datacenter IP ranges are limited almost at once\n(measured 2026-11-15 from Apify: 5 of 6 Shopify stores answered 429 or 403 without a proxy or through datacenter\nproxy, 5 of 6 answered 200 through residential proxy). The actor therefore uses Apify residential proxy by default,\nwithout a pinned session, so each request leaves from a rotating IP; the proxy cost is included in the price. A few\nlarge brands block storefront JSON altogether (403); those stores get a free error row.\n\nThe actor also stays on HTTP/1.1 for these endpoints: measured on 2026-11-15, identical requests over HTTP/2\ngot `429` where HTTP/1.1 got `200` (Shopify's limiter is sensitive to the HTTP/2 client fingerprint).\n\n## Notes and limits\n\n- Public catalogue data only: password-protected stores, draft/unpublished products and stores that have\n  disabled `products.json` / the Store API cannot be scraped. They produce a free `error` row that names both\n  endpoints' HTTP status.\n- Product ids are delivered as strings so long ids stay exact.\n- Prices are in the store's own currency (a Shopify store selling in EUR gives EUR prices). No FX conversion.\n- One row per product, not per variant; use `variants` for variant-level data. To get one row per variant,\n  expand the array downstream.\n- WooCommerce exposes at most 100 products per request and Shopify 250, so very large catalogues take\n  `products / page size` requests at one request per second.\n\n## Development\n\n```bash\nnpm ci && npm test     # offline: node:test against saved fixtures, no network\nnode test/live.mjs 5   # live smoke run of the real fetch+parse path (not part of npm test)\n```\n\n`src/http.js` owns pacing/retries, `src/shopify.js` and `src/woo.js` are the pure parsers, `src/scrape.js`\nowns detection and paging, `src/main.js` owns delivery and charging (a row is pushed first, then charged).\n\n## Run monitoring and privacy\n\nIf a run fails or times out, this Actor tells its developer the run ID and status, so we can fix problems fast. It never sends your input, your results or your account data.\n"
+      },
+      "input_property_count": 6,
+      "input_properties": {
+        "storeUrls": {
+          "type": "array",
+          "title": "Store URLs",
+          "editor": "stringList",
+          "description": "One or more Shopify or WooCommerce stores. Paste the shop URL (https://store.com) — a pasted /products.json, /collections/... or /wp-json/... URL is reduced to the store root automatically. The platform (Shopify or WooCo",
+          "default": null,
+          "enum": null
+        },
+        "collectionHandles": {
+          "type": "array",
+          "title": "Collection handles (Shopify only)",
+          "editor": "stringList",
+          "description": "Optional. Scrape only these Shopify collections, e.g. shoes or mens-jackets, in the order given. A collection title is accepted and converted to its handle (e.g. Men's Shoes -> mens-shoes); the exact handle is the part a",
+          "default": null,
+          "enum": null
+        },
+        "maxProductsPerStore": {
+          "type": "integer",
+          "title": "Max products per store",
+          "editor": "number",
+          "description": "Stop paging a store once this many products have been delivered from it. Shopify serves 250 products per request and WooCommerce 100, so the default 250 is one request per store.",
+          "default": 250,
+          "enum": null
+        },
+        "maxItems": {
+          "type": "integer",
+          "title": "Max products per run",
+          "editor": "number",
+          "description": "Hard cap on product rows for the whole run, across all stores. The run stops cleanly when it is reached (already-delivered rows are kept and charged). Also bounded by the account's max paid dataset items.",
+          "default": 1000,
+          "enum": null
+        },
+        "includeVariants": {
+          "type": "boolean",
+          "title": "Include variants",
+          "editor": "checkbox",
+          "description": "Add a variants array to every product row (id, title, sku, price, compareAtPrice, available). Turn it off for smaller rows — variantCount is still delivered. WooCommerce's public Store API exposes variation ids and optio",
+          "default": true,
+          "enum": null
+        },
+        "proxyConfiguration": {
+          "type": "object",
+          "title": "Proxy configuration",
+          "editor": "proxy",
+          "description": "Apify Proxy is on by default because Shopify rate-limits its public products.json per IP address (HTTP 429 with Retry-After). Rotating proxy IPs keep large multi-store runs clean. Choose 'No proxy' to use the actor's own",
+          "default": {
+            "useApifyProxy": true,
+            "apifyProxyGroups": [
+              "RESIDENTIAL"
+            ]
+          },
+          "enum": null
+        }
+      },
+      "caps_present": {
+        "maxTotalChargeUsd": false,
+        "maxItems": true,
+        "maxItemsPerRun": false,
+        "maxResults": false
+      },
+      "store_crawl_inputs": [
+        "storeUrls"
+      ],
+      "supports_store_crawl": true,
+      "item_cap_inputs": [
+        "maxProductsPerStore",
+        "maxItems"
+      ],
+      "variant_inputs": [
+        "includeVariants"
+      ],
+      "gtin_inputs": [],
+      "readme_chars": 8932,
+      "readme_pricing_snippets": [
+        "Export the whole product catalogue of any Shopify or WooCommerce store as clean JSON — title, price,",
+        "compare-at price, currency, stock, tags, images, variants — from the store's own public catalogue JSON.",
+        "**Pricing: $0.50 per 1,000 products** ($0.0005 per delivered product row). Store error rows and empty",
+        "product URL, lowest variant price, compare-at price, currency, availability, variant count, the variants",
+        "- **Variants**: id, title, SKU, price, compare-at price and stock per variant (`includeVariants`, on by default).",
+        "- **Price** is the cheapest variant price — the \"from\" price a storefront shows — so it always describes",
+        "something you can actually buy. `compareAtPrice` is the compare-at price of that same variant.",
+        "WooCommerce returns `prices.currency_code` on every product. Unknown currencies are `null`, never guessed.",
+        "- Nothing is invented: a missing upstream value (no SKU, no sale price, no image) stays `null`.",
+        "That is one product request plus a currency lookup: a couple of seconds and $0.125 for 250 products.",
+        "\"price\": 153.95,",
+        "\"compareAtPrice\": 192.95,",
+        "\"price\": 153.95,",
+        "\"compareAtPrice\": 192.95,",
+        "(`title`: `\"License Type: Bundling\"`) without per-variation prices or stock.",
+        "| status | meaning | charged |",
+        "| `proxyConfiguration` | object | Apify residential proxy | Residential proxy is on by default and its cost is included in the price (see rate limits below). |",
+        "delivered are kept and charged, and the run status message says how many rows were delivered.",
+        "without a pinned session, so each request leaves from a rotating IP; the proxy cost is included in the price. A few",
+        "- Prices are in the store's own currency (a Shopify store selling in EUR gives EUR prices). No FX conversion.",
+        "owns detection and paging, `src/main.js` owns delivery and charging (a row is pushed first, then charged)."
+      ],
+      "store": {
+        "actor": "subimpact/shopify-store-products",
+        "store_status": 404,
+        "store_error": "HTTP 404: {\n  \"error\": {\n    \"type\": \"page-not-found\",\n    \"message\": \"We have bad news: there is no API endpoint at this URL. Did you specify it correctly?\"\n  }\n}"
+      }
+    },
+    {
+      "actor": "digital_influx/product-data",
+      "read_at": "2026-11-24T10:49:01.406045+00:00",
+      "actor_status": 200,
+      "title": "E-commerce Product Scraper for Any Online Store",
+      "username": "digital_influx",
+      "is_public": true,
+      "created_at": "2026-09-28T23:34:04.940Z",
+      "modified_at": "2026-11-21T15:50:55.346Z",
+      "stats": {
+        "totalBuilds": 13,
+        "totalRuns": 117,
+        "totalUsers": 21,
+        "totalUsers7Days": 5,
+        "totalUsers30Days": 11,
+        "totalUsers90Days": 15,
+        "lastRunStartedAt": "2026-11-24T04:30:32.813Z",
+        "actorReviewCount": 0,
+        "actorReviewRating": 0,
+        "bookmarkCount": 0,
+        "publicActorRunStats30Days": {
+          "ABORTED": 0,
+          "FAILED": 1,
+          "SUCCEEDED": 65,
+          "TIMED-OUT": 0,
+          "TOTAL": 66
+        }
+      },
+      "default_run_options": {
+        "build": "latest",
+        "timeoutSecs": 3600,
+        "memoryMbytes": 4096
+      },
+      "build_status": 200,
+      "build_number": "1.0.13",
+      "build_finished_at": "2026-11-21T15:50:55.346Z",
+      "actor_definition": {
+        "actorSpecification": 1,
+        "title": "E-commerce Product Scraper for Any Online Store",
+        "version": "1.0",
+        "readme": "# E-commerce Product Scraper for Any Online Store\n\nGet the products of **any online store**: name, brand, SKU, GTIN, price, sale price and discount, currency, stock, **every variant with its own price and stock**, rating and reviews, images and description.\n\n- **A whole catalog:** give the store (`thesill.com`) and the Actor finds every product page in the store's sitemap.\n- **Just some products:** give product page URLs from any store.\n- **Price monitoring:** schedule it daily or weekly and each product says what changed since the last run: price drops and increases with the amount and percent, back in stock, sold out, new products, and products removed from the store.\n\nIt reads the product data that stores publish for Google and link previews: schema.org JSON-LD, microdata, Open Graph product tags, and the product object every Shopify page carries. No browser, so it is fast and cheap, and no guessing from the page layout: a value is either published by the store or `null`.\n\n## What it works on\n\nChecked live on 2026-09-25 against 31 stores:\n\n| Works | Examples |\n|---|---|\n| **Shopify** (with or without JSON-LD in the theme) | The Sill, Brooklinen, Stumptown, Cotopaxi, Natori, Tentree, Cosmoparis, Burrow |\n| **WooCommerce** | Nalgene |\n| **Salesforce Commerce Cloud** stores that print JSON-LD | Christopher Ward |\n| BigCommerce, Magento, PrestaShop, Shopware, Wix, Squarespace, Tiendanube, VTEX and custom stores | whenever the product page carries schema.org, Open Graph or microdata product data |\n\n**What it does not do:** big retailers that block automated visits (REI, Decathlon, LEGO, Newegg and others answered 403 in the test) and pages built only by JavaScript. The Actor does not try to get around a block: those pages are reported as `blocked_by_site` or `no_product_data` and **cost nothing**.\n\n## Ready-to-use examples\n\n**Export a whole Shopify or WooCommerce catalog** (to CSV, Excel or Google Sheets from the dataset tab):\n\n```json\n{ \"storeUrls\": [\"https://www.thesill.com\"], \"maxProductsPerStore\": 1000 }\n```\n\n**Competitor price tracker** (schedule it daily; you get only the products whose price or stock moved by 5 % or more):\n\n```json\n{ \"storeUrls\": [\"brooklinen.com\", \"www.cotopaxi.com\"], \"maxProductsPerStore\": 500, \"compareWithPreviousRun\": true, \"onlyChanges\": true, \"minPriceChangePercent\": 5 }\n```\n\n**A few products you care about** (a lighter, cheaper watch list):\n\n```json\n{ \"productUrls\": [\"https://www.cotopaxi.com/products/allpa-50l-duffel\"], \"compareWithPreviousRun\": true }\n```\n\n## Input\n\n| Field | What it does |\n|---|---|\n| Store URLs | Whole stores, one per line (`thesill.com`). The Actor finds the product pages in the store's sitemap. |\n| Product URLs | Single product pages from any store. |\n| Max products per store | 100 by default, up to 5,000. Product pages you list yourself are always read. On the free Apify plan a run reads at most 50 products in all; any paid Apify plan removes that limit. |\n| Compare with the previous run | For schedules: each product gets `changes` against the last time it was read. |\n| Only changes | With monitoring on, unchanged products are not saved (they are still read and charged). |\n| Minimum price change (%) | Smaller price changes are not reported; the last reported price stays the reference, so small changes that add up are reported once the total passes it. |\n| Memory name | Optional: a separate price history, for example one per client, or a new name to start over. |\n| Variants / Description | Each size or color with its own price, SKU, GTIN and stock; the first 1,000 characters of the description. Both on by default. |\n\n```json\n{\n  \"storeUrls\": [\"https://www.thesill.com\", \"brooklinen.com\"],\n  \"productUrls\": [\"https://www.cotopaxi.com/products/allpa-50l-duffel\"],\n  \"maxProductsPerStore\": 500,\n  \"compareWithPreviousRun\": true,\n  \"minPriceChangePercent\": 5\n}\n```\n\n## Output\n\nOne row per product:\n\n```json\n{\n  \"type\": \"product\",\n  \"store\": \"thesill.com\",\n  \"url\": \"https://www.thesill.com/products/plant-mom-tote-bag\",\n  \"status\": \"ok\",\n  \"name\": \"Plant Mom Tote Bag\",\n  \"brand\": \"The Sill\",\n  \"sku\": \"AC-TBG-PM-NT\",\n  \"gtin\": null,\n  \"productId\": \"9400312081\",\n  \"category\": \"Accessory\",\n  \"price\": 15,\n  \"currency\": \"USD\",\n  \"listPrice\": 19,\n  \"onSale\": true,\n  \"discountPercent\": 21.1,\n  \"minPrice\": null,\n  \"maxPrice\": null,\n  \"availability\": \"out_of_stock\",\n  \"inStock\": false,\n  \"rating\": 5,\n  \"reviewCount\": 1,\n  \"variantCount\": 1,\n  \"variants\": [\n    { \"id\": \"34400340561\", \"name\": \"Plant Mom Tote Bag\", \"sku\": \"AC-TBG-PM-NT\", \"gtin\": null, \"price\": 15, \"listPrice\": 19,\n      \"currency\": \"USD\", \"availability\": \"out_of_stock\", \"url\": \"https://www.thesill.com/products/plant-mom-tote-bag?variant=34400340561\" }\n  ],\n  \"image\": \"https://www.thesill.com/cdn/shop/products/the-sill_plant-mom-tote_variant_01.jpg\",\n  \"platform\": \"shopify\",\n  \"dataSources\": [\"json-ld\", \"shopify\", \"open-graph\"],\n  \"checkedAt\": \"2026-09-25T20:32:33.842Z\"\n}\n```\n\n- `price` is the product's price, or the lowest one when variants differ (`minPrice` and `maxPrice` then give the range).\n- `listPrice` is the price before a sale (a strikethrough, list or compare-at price), only when it is higher than `price`.\n- `availability` is one of `in_stock`, `limited_stock`, `out_of_stock`, `pre_order`, `back_order`, `made_to_order`, `in_store_only`, `discontinued`, `reserved` or `null` (not published). `inStock` is `true` when any variant can be bought.\n- `gtin` is only filled when its check digit is valid; some stores put other numbers in that field.\n- `dataSources` says where the data came from.\n\nWhen you give a store, a summary row per store (`type: \"store\"`) says how many product pages its sitemap lists, how many were read, and `truncated: true` when there were more than the limit.\n\nRows for pages you listed that could not be read are free and say why: `blocked_by_robots`, `blocked_by_site` (the store answered 401/403), `not_found`, `no_product_data`, `error` or `invalid`.\n\n## Price monitoring: only what changed\n\nTurn on **Compare with the previous run** and schedule the Actor. Each product then has:\n\n```json\n\"changes\": { \"status\": \"changed\", \"price\": { \"from\": 10, \"to\": 8, \"change\": -2, \"percent\": -20 }, \"availability\": null, \"currency\": null }\n```\n\n`status` is `new` (the first time this product is checked: when the whole store fits in the limit, a product added to the store), `changed` or `unchanged`. The store row adds `changes` with the counts of new products, price drops, price increases, products back in stock and sold out, and the products **removed** from the store since the last run. Removed products are only reported when the whole catalog was read, so a run cut by the limit never claims a product disappeared.\n\n- **Only save products that changed** keeps the dataset small for alerts: unchanged products are still checked, and charged, but not saved.\n- **Minimum price change (%)** ignores small moves. The last reported price stays the reference, so small changes that add up are reported once the total passes the threshold.\n- Give a **Memory name** to keep separate histories, for example one per client.\n- The first run has nothing to compare with (`changes: null`).\n- Some stores show prices in the visitor's currency. If a store switches currency, the change is reported as `currency: { from, to }` and the prices are not compared.\n\n## Pricing\n\n**Pay per event:** one `product` event per product page read with product data. Store summary rows, pages without product data, blocked pages and errors are free. Set a maximum charge per run in Apify and the Actor stops there.\n\n**Free Apify plan:** a run reads at most **50 products** in all, with every option (variants, monitoring, descriptions), so you can try it on a real store. A run that reaches 50 ends normally with a status message that says so, and the store row gets `truncated: true` and a `note`. Any paid Apify plan removes the limit: up to 5,000 products per store.\n\n**What it costs in practice** (at USD 0.004 per product, the price on the Pricing tab on 20 November 2026, plus Apify's USD 0.00005 start fee per run):\n\n| Job | Products read | Cost |\n|---|---:|---:|\n| Export a 1,000-product catalog once | 1,000 | USD 4.00 |\n| Track 500 competitor products weekly | 2,000 a month | USD 8.00 a month |\n| Watch 50 key products daily | 1,500 a month | USD 6.00 a month |\n\n## How it reads a store\n\n- It asks `robots.txt` first, for every store and every page: pages it disallows are not read, and a `Crawl-delay` is respected.\n- Pages are read at most 2 at a time per store, and 429 or 503 answers are retried after a pause.\n- Product pages come from the store's product sitemap (`sitemap_products_1.xml` on Shopify, `product-sitemap.xml` on WooCommerce, and others). Without one, the Actor tries the sitemap pages that are not blog posts, categories or other obvious non-product pages.\n\nUse it on stores whose terms allow reading their public pages, such as your own store, stores that have given you permission, or public price information you are allowed to collect. The User-Agent names the Actor, so store owners can see it and allow or block it in their robots.txt.\n\n## Use it from AI agents (MCP)\n\nClaude, ChatGPT, Cursor and any other MCP client can run this Actor as a tool: add `https://mcp.apify.com?tools=digital_influx/product-data` as a remote MCP server and sign in with your Apify account. It is also one of the tools of Marketing & SEO Research MCP (`digital_influx/marketing-research-mcp`), by the same author, made for agents.\n\n## FAQ\n\n**Can it read Amazon, Walmart or other marketplaces?** No. They block automated visits and their terms forbid it.\n\n**Why is a price `null`?** The store does not publish a price in its product data (for example, \"price on request\"). The Actor never guesses a price from the page layout.\n\n**Does it follow a category page?** Give the store address instead: the sitemap lists every product, including ones not shown in any category.\n"
+      },
+      "input_property_count": 10,
+      "input_properties": {
+        "storeUrls": {
+          "type": "array",
+          "title": "Stores (whole catalog)",
+          "editor": "stringList",
+          "description": "One store per line, for example allbirds.com. The Actor finds the product pages in the store's sitemap (Shopify, WooCommerce, BigCommerce, Salesforce and most platforms publish one) and reads up to the limit below.",
+          "default": null,
+          "enum": null
+        },
+        "productUrls": {
+          "type": "array",
+          "title": "Product pages",
+          "editor": "stringList",
+          "description": "One product page per line, from any store. Pages without product data are saved free with a status that says why.",
+          "default": null,
+          "enum": null
+        },
+        "maxProductsPerStore": {
+          "type": "integer",
+          "title": "Max products per store",
+          "editor": "number",
+          "description": "How many products to read from each store (1 to 5000). Product pages you list yourself are always read. On the free Apify plan a run reads at most 50 products in all; any paid Apify plan removes that limit.",
+          "default": 100,
+          "enum": null
+        },
+        "compareWithPreviousRun": {
+          "type": "boolean",
+          "title": "Compare with the previous run (price monitoring)",
+          "editor": null,
+          "description": "For scheduled runs: each product gets \"changes\" (new product, price change with amount and percent, stock change) against the last time it was read, and each store row counts price drops, increases, products back in stoc",
+          "default": false,
+          "enum": null
+        },
+        "onlyChanges": {
+          "type": "boolean",
+          "title": "Only save products that changed",
+          "editor": null,
+          "description": "With monitoring on: products whose price and stock did not change are not saved (they are still read and charged, since the check is the work).",
+          "default": false,
+          "enum": null
+        },
+        "minPriceChangePercent": {
+          "type": "integer",
+          "title": "Minimum price change (%)",
+          "editor": "number",
+          "description": "With monitoring on: price changes smaller than this percent are not reported (0 = every change). The last reported price stays the reference, so small changes that add up are reported once the total passes the threshold.",
+          "default": 0,
+          "enum": null
+        },
+        "memoryName": {
+          "type": "string",
+          "title": "Memory name (optional)",
+          "editor": "textfield",
+          "description": "Give a name to keep a separate price history, for example one per client, or a new name to start over.",
+          "default": null,
+          "enum": null
+        },
+        "includeVariants": {
+          "type": "boolean",
+          "title": "Include variants",
+          "editor": null,
+          "description": "Each size, color or pack with its own price, SKU, GTIN and stock (up to 100 per product).",
+          "default": true,
+          "enum": null
+        },
+        "includeDescription": {
+          "type": "boolean",
+          "title": "Include description",
+          "editor": null,
+          "description": "The product description (first 1000 characters).",
+          "default": true,
+          "enum": null
+        },
+        "maxConcurrency": {
+          "type": "integer",
+          "title": "Stores in parallel",
+          "editor": "number",
+          "description": "How many stores are read at the same time (1 to 10). Each store is read at most 2 pages at a time, or one page at a time with the pause its robots.txt asks for (Crawl-delay).",
+          "default": 4,
+          "enum": null
+        }
+      },
+      "caps_present": {
+        "maxTotalChargeUsd": false,
+        "maxItems": false,
+        "maxItemsPerRun": false,
+        "maxResults": false
+      },
+      "store_crawl_inputs": [
+        "storeUrls",
+        "productUrls"
+      ],
+      "supports_store_crawl": true,
+      "item_cap_inputs": [
+        "maxProductsPerStore"
+      ],
+      "variant_inputs": [
+        "includeVariants"
+      ],
+      "gtin_inputs": [],
+      "readme_chars": 9983,
+      "readme_pricing_snippets": [
+        "Get the products of **any online store**: name, brand, SKU, GTIN, price, sale price and discount, currency, stock, **every variant with its own price and stock**, rating and reviews, images and description.",
+        "- **Price monitoring:** schedule it daily or weekly and each product says what changed since the last run: price drops and increases with the amount and percent, back in stock, sold out, new products, and products removed from the store.",
+        "**Competitor price tracker** (schedule it daily; you get only the products whose price or stock moved by 5 % or more):",
+        "{ \"storeUrls\": [\"brooklinen.com\", \"www.cotopaxi.com\"], \"maxProductsPerStore\": 500, \"compareWithPreviousRun\": true, \"onlyChanges\": true, \"minPriceChangePercent\": 5 }",
+        "| Only changes | With monitoring on, unchanged products are not saved (they are still read and charged). |",
+        "| Minimum price change (%) | Smaller price changes are not reported; the last reported price stays the reference, so small changes that add up are reported once the total passes it. |",
+        "| Memory name | Optional: a separate price history, for example one per client, or a new name to start over. |",
+        "| Variants / Description | Each size or color with its own price, SKU, GTIN and stock; the first 1,000 characters of the description. Both on by default. |",
+        "\"minPriceChangePercent\": 5",
+        "\"price\": 15,",
+        "\"listPrice\": 19,",
+        "\"minPrice\": null,",
+        "\"maxPrice\": null,",
+        "{ \"id\": \"34400340561\", \"name\": \"Plant Mom Tote Bag\", \"sku\": \"AC-TBG-PM-NT\", \"gtin\": null, \"price\": 15, \"listPrice\": 19,",
+        "- `price` is the product's price, or the lowest one when variants differ (`minPrice` and `maxPrice` then give the range).",
+        "- `listPrice` is the price before a sale (a strikethrough, list or compare-at price), only when it is higher than `price`.",
+        "## Price monitoring: only what changed",
+        "\"changes\": { \"status\": \"changed\", \"price\": { \"from\": 10, \"to\": 8, \"change\": -2, \"percent\": -20 }, \"availability\": null, \"currency\": null }",
+        "`status` is `new` (the first time this product is checked: when the whole store fits in the limit, a product added to the store), `changed` or `unchanged`. The store row adds `changes` with the counts of new products, price drops, price increases, products back in stock and sold out, and the product",
+        "- **Only save products that changed** keeps the dataset small for alerts: unchanged products are still checked, and charged, but not saved.",
+        "- **Minimum price change (%)** ignores small moves. The last reported price stays the reference, so small changes that add up are reported once the total passes the threshold.",
+        "- Some stores show prices in the visitor's currency. If a store switches currency, the change is reported as `currency: { from, to }` and the prices are not compared.",
+        "## Pricing",
+        "**Pay per event:** one `product` event per product page read with product data. Store summary rows, pages without product data, blocked pages and errors are free. Set a maximum charge per run in Apify and the Actor stops there.",
+        "**What it costs in practice** (at USD 0.004 per product, the price on the Pricing tab on 20 November 2026, plus Apify's USD 0.00005 start fee per run):",
+        "Use it on stores whose terms allow reading their public pages, such as your own store, stores that have given you permission, or public price information you are allowed to collect. The User-Agent names the Actor, so store owners can see it and allow or block it in their robots.txt.",
+        "**Why is a price `null`?** The store does not publish a price in its product data (for example, \"price on request\"). The Actor never guesses a price from the page layout."
+      ],
+      "store": {
+        "actor": "digital_influx/product-data",
+        "store_status": 404,
+        "store_error": "HTTP 404: {\n  \"error\": {\n    \"type\": \"page-not-found\",\n    \"message\": \"We have bad news: there is no API endpoint at this URL. Did you specify it correctly?\"\n  }\n}"
+      }
+    }
+  ],
+  "budget_viability": {
+    "phase0_hard_cap_usd": 15.0,
+    "account_max_monthly_usage_usd": 10,
+    "account_monthly_usage_usd_so_far": 0.00028541702777147294,
+    "headroom_usd": 10.0,
+    "can_spend_the_full_phase0_cap": false,
+    "verdict": "the account ceiling is BELOW the US$15.00 Phase 0 cap; the pilot can only spend up to the account ceiling"
+  }
+}

@@ -1,0 +1,1785 @@
+{
+  "domain": "luxessebeauty.lk",
+  "product_count": 154,
+  "field_matrix": {
+    "products": 154,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 0.0,
+      "tags": 0.0,
+      "body_html": 75.3,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 185,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 4.9,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 67.0,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 15483191394519,
+      "title": "Dr.Althea 345 Relief Cream Mist",
+      "handle": "dr-althea-345-relief-cream-mist",
+      "body_html": null,
+      "published_at": "2026-11-11T20:23:55+05:30",
+      "created_at": "2026-11-11T20:20:36+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68038831210711,
+          "title": "60ml",
+          "option1": "60ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "4900.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15483191394519,
+          "created_at": "2026-11-11T20:21:52+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        },
+        {
+          "id": 68038831243479,
+          "title": "100ml",
+          "option1": "100ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6800.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 15483191394519,
+          "created_at": "2026-11-11T20:21:52+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57641398501591,
+          "created_at": "2026-11-11T20:21:01+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T20:21:02+05:30",
+          "product_id": 15483191394519,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2652.jpg?v=1794408662",
+          "width": 1400,
+          "height": 1400
+        },
+        {
+          "id": 57641398403287,
+          "created_at": "2026-11-11T20:21:01+05:30",
+          "position": 2,
+          "updated_at": "2026-11-11T20:21:02+05:30",
+          "product_id": 15483191394519,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2653.webp?v=1794408662",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57641398534359,
+          "created_at": "2026-11-11T20:21:01+05:30",
+          "position": 3,
+          "updated_at": "2026-11-11T20:21:02+05:30",
+          "product_id": 15483191394519,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2651.webp?v=1794408662",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57641398567127,
+          "created_at": "2026-11-11T20:21:01+05:30",
+          "position": 4,
+          "updated_at": "2026-11-11T20:21:03+05:30",
+          "product_id": 15483191394519,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2654.jpg?v=1794408663",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57641398599895,
+          "created_at": "2026-11-11T20:21:01+05:30",
+          "position": 5,
+          "updated_at": "2026-11-11T20:21:03+05:30",
+          "product_id": 15483191394519,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2655.png?v=1794408663",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "60ml",
+            "100ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15483181564119,
+      "title": "Medicube Vanilla & Pistachio Deodorant",
+      "handle": "medicube-vanilla-pistachio-deodorant",
+      "body_html": null,
+      "published_at": "2026-11-11T20:02:31+05:30",
+      "created_at": "2026-11-11T19:59:10+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 68038643613911,
+          "title": "83g",
+          "option1": "83g",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "7250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15483181564119,
+          "created_at": "2026-11-11T20:01:59+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57639931150551,
+          "created_at": "2026-11-11T19:59:34+05:30",
+          "position": 1,
+          "updated_at": "2026-11-11T19:59:36+05:30",
+          "product_id": 15483181564119,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2642.png?v=1794407376",
+          "width": 900,
+          "height": 900
+        },
+        {
+          "id": 57639931117783,
+          "created_at": "2026-11-11T19:59:34+05:30",
+          "position": 2,
+          "updated_at": "2026-11-11T19:59:36+05:30",
+          "product_id": 15483181564119,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2643.jpg?v=1794407376",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 57639931085015,
+          "created_at": "2026-11-11T19:59:33+05:30",
+          "position": 3,
+          "updated_at": "2026-11-11T19:59:35+05:30",
+          "product_id": 15483181564119,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2644.jpg?v=1794407375",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57639931183319,
+          "created_at": "2026-11-11T19:59:35+05:30",
+          "position": 4,
+          "updated_at": "2026-11-11T19:59:36+05:30",
+          "product_id": 15483181564119,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_2645.jpg?v=1794407376",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "83g"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15473170776279,
+      "title": "Cerave hydrating foaming oil cleanser",
+      "handle": "cerave-hydrating-foaming-oil-cleanser",
+      "body_html": null,
+      "published_at": "2026-11-06T02:44:52+05:30",
+      "created_at": "2026-11-06T02:41:40+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67994745602263,
+          "title": "473ml",
+          "option1": "473ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "9650.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15473170776279,
+          "created_at": "2026-11-06T02:44:33+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57389023625431,
+          "created_at": "2026-11-06T02:43:20+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T02:43:21+05:30",
+          "product_id": 15473170776279,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1499.webp?v=1793913201",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 57389023690967,
+          "created_at": "2026-11-06T02:43:21+05:30",
+          "position": 2,
+          "updated_at": "2026-11-06T02:43:22+05:30",
+          "product_id": 15473170776279,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1497.jpg?v=1793913202",
+          "width": 700,
+          "height": 875
+        },
+        {
+          "id": 57389023592663,
+          "created_at": "2026-11-06T02:43:20+05:30",
+          "position": 3,
+          "updated_at": "2026-11-06T02:43:21+05:30",
+          "product_id": 15473170776279,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1496.webp?v=1793913201",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57389023723735,
+          "created_at": "2026-11-06T02:43:22+05:30",
+          "position": 4,
+          "updated_at": "2026-11-06T02:43:23+05:30",
+          "product_id": 15473170776279,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1498.jpg?v=1793913203",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "473ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15473159209175,
+      "title": "Haru Haru wonder Black rice Hyaluronic Toner",
+      "handle": "haru-haru-wonder-black-rice-hyaluronic-toner",
+      "body_html": null,
+      "published_at": "2026-11-06T02:31:33+05:30",
+      "created_at": "2026-11-06T02:27:51+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67994717683927,
+          "title": "150ml",
+          "option1": "150ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5300.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15473159209175,
+          "created_at": "2026-11-06T02:29:22+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57388877545687,
+          "created_at": "2026-11-06T02:28:27+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T02:28:28+05:30",
+          "product_id": 15473159209175,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1493.webp?v=1793912308",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 57388878201047,
+          "created_at": "2026-11-06T02:28:28+05:30",
+          "position": 2,
+          "updated_at": "2026-11-06T02:28:29+05:30",
+          "product_id": 15473159209175,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1494.webp?v=1793912309",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57388878561495,
+          "created_at": "2026-11-06T02:28:28+05:30",
+          "position": 3,
+          "updated_at": "2026-11-06T02:28:29+05:30",
+          "product_id": 15473159209175,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1495.webp?v=1793912309",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "150ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15473153507543,
+      "title": "Cosrx Oil free Ultra Moisturizing Lotion (with Birch Sap)",
+      "handle": "cosrx-oil-free-ultra-moisturizing-lotion-with-birch-sap",
+      "body_html": null,
+      "published_at": "2026-11-06T02:24:39+05:30",
+      "created_at": "2026-11-06T02:18:22+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67994702774487,
+          "title": "100ml",
+          "option1": "100ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6800.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15473153507543,
+          "created_at": "2026-11-06T02:19:40+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57388098584791,
+          "created_at": "2026-11-06T02:18:37+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T02:18:38+05:30",
+          "product_id": 15473153507543,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1489.webp?v=1793911718",
+          "width": 858,
+          "height": 1140
+        },
+        {
+          "id": 57388100616407,
+          "created_at": "2026-11-06T02:18:38+05:30",
+          "position": 2,
+          "updated_at": "2026-11-06T02:18:39+05:30",
+          "product_id": 15473153507543,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1490.png?v=1793911719",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 57388099928279,
+          "created_at": "2026-11-06T02:18:38+05:30",
+          "position": 3,
+          "updated_at": "2026-11-06T02:18:39+05:30",
+          "product_id": 15473153507543,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1492.png?v=1793911719",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 57388100387031,
+          "created_at": "2026-11-06T02:18:38+05:30",
+          "position": 4,
+          "updated_at": "2026-11-06T02:18:39+05:30",
+          "product_id": 15473153507543,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1491.jpg?v=1793911719",
+          "width": 1125,
+          "height": 925
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "100ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15473150591191,
+      "title": "Cosrx BHA Blackhead Power Liquid",
+      "handle": "cosrx-bha-blackhead-power-liquid",
+      "body_html": null,
+      "published_at": "2026-11-06T02:16:45+05:30",
+      "created_at": "2026-11-06T02:12:24+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67994684457175,
+          "title": "100ml",
+          "option1": "100ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15473150591191,
+          "created_at": "2026-11-06T02:13:18+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        },
+        {
+          "id": 67994684489943,
+          "title": "50ml",
+          "option1": "50ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "4100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 15473150591191,
+          "created_at": "2026-11-06T02:13:18+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 57387841683671,
+          "created_at": "2026-11-06T02:13:00+05:30",
+          "position": 1,
+          "updated_at": "2026-11-06T02:13:01+05:30",
+          "product_id": 15473150591191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1487.jpg?v=1793911381",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 57387841585367,
+          "created_at": "2026-11-06T02:12:59+05:30",
+          "position": 2,
+          "updated_at": "2026-11-06T02:13:01+05:30",
+          "product_id": 15473150591191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1488.jpg?v=1793911381",
+          "width": 500,
+          "height": 500
+        },
+        {
+          "id": 57387841781975,
+          "created_at": "2026-11-06T02:13:00+05:30",
+          "position": 3,
+          "updated_at": "2026-11-06T02:13:02+05:30",
+          "product_id": 15473150591191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1485.jpg?v=1793911382",
+          "width": 800,
+          "height": 1067
+        },
+        {
+          "id": 57387841913047,
+          "created_at": "2026-11-06T02:13:01+05:30",
+          "position": 4,
+          "updated_at": "2026-11-06T02:13:02+05:30",
+          "product_id": 15473150591191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_1486.jpg?v=1793911382",
+          "width": 800,
+          "height": 1067
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "100ml",
+            "50ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15448023597271,
+      "title": "MEDICUBE PDRN Collagen Gua Sha Neck Wrinkle Cream",
+      "handle": "medicube-pdrn-collagen-gua-sha-neck-wrinkle-cream",
+      "body_html": "<p>MEDICUBE PDRN Collagen Gua Sha Neck Wrinkle Cream is a multi functional firming cream designed to improve the appearance of neck wrinkles, fine lines, and loss of skin firmness. Enriched with PDRN, collagen, niacinamide, and 5% Volufiline, this formula helps hydrate the skin while promoting a smoother, plumper, and firmer looking appearance.</p>\n<p><span>Featuring a built in gua sha applicator, the cream allows for a convenient massage experience that targets the neck, jawline, collarbone, and décolleté. Its lightweight, non-sticky texture makes it easy to incorporate into your daily skincare routine, helping skin look smoother, more supple, and refreshed.</span></p>\n<p><strong>Benefits</strong></p>\n<ul>\n<li><span>Helps improve the appearance of neck wrinkles and fine lines.</span></li>\n<li><span>Supports firmer, smoother, and more elastic-looking skin.</span></li>\n<li><span>Helps hydrate and plump the skin for a supple appearance.</span></li>\n<li><span>Helps improve the appearance of horizontal neck lines.</span></li>\n<li><span>Supports a more defined looking jawline and facial contours.</span></li>\n<li><span>Helps nourish the skin and maintain moisture.</span></li>\n<li><span>Features a built-in gua sha applicator for a convenient massage.</span></li>\n<li><span>Suitable for targeted care of the neck, jawline, collarbone, and décolleté.</span></li>\n<li><span>Lightweight, non sticky finish for comfortable daily use.</span></li>\n</ul>\n<p><strong>Directions for Use</strong></p>\n<ul>\n<li><span>Twist to open: Turn the applicator to unlock the dispenser.</span></li>\n<li><span>Apply the cream: Gently squeeze out an appropriate amount onto the desired area.</span></li>\n<li><span>Massage upward: Glide the built-in gua sha applicator gently along the neck, jawline, collarbone, and décolleté using upward strokes.</span></li>\n<li><span>Close securely: Twist the applicator back to lock it after use.</span></li>\n</ul>\n<p><span>Use as part of your daily skincare routine. Since the formula contains retinol, introduce it gradually if you are new to retinol, avoid combining it with other potentially irritating products until your skin tolerates it, and apply sunscreen during the day to exposed areas.</span></p>\n<p><strong>Main Ingredients</strong></p>\n<ul>\n<li><span>PDRN (Sodium DNA): Helps condition the skin and supports a healthy-looking, revitalised appearance.</span></li>\n<li><span>Volufiline (Anemarrhena Asphodeloides Root Extract): A featured ingredient in the formula, promoted for improving the appearance of skin volume and fullness.</span></li>\n<li><span>Hydrolyzed Collagen: Helps attract and retain moisture on the skin’s surface, leaving it feeling smoother and more supple.</span></li>\n<li><span>Niacinamide: Helps brighten the appearance of uneven skin tone and supports the skin barrier.</span></li>\n<li><span>Hyaluronic Acid: Helps hydrate the skin and maintain a plump, moisturised appearance.</span></li>\n<li><span>Retinol: Helps improve the appearance of fine lines and uneven skin texture.</span></li>\n<li><span>Ceramide NP: Helps support the skin’s protective moisture barrier.</span></li>\n<li><span>Adenosine: Helps improve the appearance of fine lines.</span></li>\n<li><span>Peptides: Help condition the skin and support a smoother-looking complexion.</span></li>\n<li><span>Macadamia Seed Oil: Helps soften and nourish the skin.</span></li>\n<li><span>Tocopherol (Vitamin E): An antioxidant that helps protect the formula and condition the skin.</span></li>\n</ul>\n<p><strong>Full Ingredient List </strong></p>\n<p><span>Water, Glycerin, Hydrogenated Polyisobutene, Dimethicone, Niacinamide, Pentylene Glycol, 1,2-Hexanediol, Caprylic/Capric Triglyceride, Caprylyl Methicone, Vinyl Dimethicone, Ammonium Acryloyldimethyltaurate/VP Copolymer, Cetearyl Alcohol, Glyceryl Stearate, Polyglyceryl-3 Methylglucose Distearate, Carbomer, Tromethamine, Palmitic Acid, Ethylhexylglycerin, Stearic Acid, Adenosine, Sodium Phytate, Anemarrhena Asphodeloides Root Extract, Butylene Glycol, Tocopherol, Hyaluronic Acid, Sorbitol, Lecithin, Hydrogenated Lecithin, Macadamia Ternifolia Seed Oil, Nicotinamide Adenine Dinucleotide, Sodium DNA, Retinol, Brassica Campestris (Rapeseed) Sterols, Cholesterol, Polyglyceryl-10 Laurate, Ceramide NP, Dipotassium Glycyrrhizate, Phytosteryl/Behenyl/Octyldodecyl Lauroyl Glutamate, Tocopheryl Acetate, Aluminum/Magnesium Hydroxide Stearate, Pentaerythrityl Tetra-Di-T-Butyl Hydroxyhydrocinnamate, Potassium Cetyl Phosphate, Diethylhexyl Syringylidenemalonate, Tris(Tetramethylhydroxypiperidinol) Citrate, Acetyl Hexapeptide-8, Malus Domestica Fruit Cell Culture Extract, Quercetin, Ascorbic Acid Polypeptide, Hydrolyzed Collagen, Acetyl Octapeptide-3, Acetyl Tetrapeptide-2, Acetyl Tetrapeptide-3, Acetyl Tetrapeptide-5, Acetyl Tetrapeptide-9, Carnosine, Copper Tripeptide-1, Nonapeptide-1, Palmitoyl Pentapeptide-4, Palmitoyl Tripeptide-1, Palmitoyl Tripeptide-5.</span></p>\n<p> </p>",
+      "published_at": "2026-10-23T11:42:33+05:30",
+      "created_at": "2026-10-23T11:38:15+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67858020696279,
+          "title": "90g",
+          "option1": "90g",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "9750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 15448023597271,
+          "created_at": "2026-10-23T11:41:18+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 56743891894487,
+          "created_at": "2026-10-23T11:38:33+05:30",
+          "position": 1,
+          "updated_at": "2026-10-23T11:38:34+05:30",
+          "product_id": 15448023597271,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/2BB6B2E4-F970-4D18-9C92-99FCB6AADB55.jpg?v=1792735714",
+          "width": 2000,
+          "height": 2000
+        },
+        {
+          "id": 56743891861719,
+          "created_at": "2026-10-23T11:38:33+05:30",
+          "position": 2,
+          "updated_at": "2026-10-23T11:38:34+05:30",
+          "product_id": 15448023597271,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/FA358BCE-E669-4931-A7F3-AEC448B45566.jpg?v=1792735714",
+          "width": 1946,
+          "height": 1946
+        },
+        {
+          "id": 56743891828951,
+          "created_at": "2026-10-23T11:38:33+05:30",
+          "position": 3,
+          "updated_at": "2026-10-23T11:38:34+05:30",
+          "product_id": 15448023597271,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/6FCD21D0-27B9-452A-AB7D-BB53B64861A1.jpg?v=1792735714",
+          "width": 2000,
+          "height": 2000
+        },
+        {
+          "id": 56743891796183,
+          "created_at": "2026-10-23T11:38:33+05:30",
+          "position": 4,
+          "updated_at": "2026-10-23T11:38:34+05:30",
+          "product_id": 15448023597271,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/68ECFB74-8C4F-454F-96A1-20CEEFC266D4.jpg?v=1792735714",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 56743891763415,
+          "created_at": "2026-10-23T11:38:33+05:30",
+          "position": 5,
+          "updated_at": "2026-10-23T11:38:34+05:30",
+          "product_id": 15448023597271,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/6B5F750A-E5A5-4E65-A381-4406ADB4EA84.jpg?v=1792735714",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "90g"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9374746181847,
+      "title": "Medicube vanilla Hair Body fragrance mist",
+      "handle": "medicube-vanilla-hair-body-fragrance-mist",
+      "body_html": "<p><span>Indulge in a sweet, creamy vanilla scent with the </span><span>Medicube Glow Vanilla Hair &amp; Body Fragrance Mist</span><span>. This lightweight, ultra fine mist combines fragrance with skincare-inspired ingredients to refresh, hydrate and enhance the healthy looking glow of your hair and body.</span></p>\n<p><span>The gourmand fragrance opens with creamy vanilla, coconut and pistachio, followed by warm vanilla, cashmere wood and amber, and finishes with soft vanilla, caramel and sandalwood.</span></p>\n<p><span>Infused with </span><span>Niacinamide, Kojic Acid and 7 types of Hyaluronic Acid</span><span>, it provides more than just fragrance—helping keep skin and hair feeling hydrated and refreshed while supporting a brighter, smoother-looking appearance.</span></p>\n<p><strong>Benefits</strong></p>\n<ul>\n<li><span>Leaves hair and body smelling fresh with a warm, creamy vanilla fragrance.</span></li>\n<li><span>Helps control unwanted body odour and keeps you feeling fresh.</span></li>\n<li>\n<span>Contains </span><span>Niacinamide</span><span> to support a brighter, more even-looking complexion.</span>\n</li>\n<li>\n<span>Contains </span><span>Kojic Acid</span><span> to help care for dull and uneven-looking skin.</span>\n</li>\n<li>\n<span>7 types of Hyaluronic Acid</span><span> help provide hydration to skin and hair.</span>\n</li>\n<li><span>Helps improve the appearance of hair shine.</span></li>\n<li><span>Lightweight, ultra-fine mist that absorbs without a heavy or sticky feeling.</span></li>\n<li><span>Can be used on both hair and body and reapplied throughout the day.</span></li>\n<li><span>Perfect for wearing alone or layering with your favourite vanilla or gourmand fragrances.</span></li>\n</ul>\n<p><strong>How to Use</strong></p>\n<p><span>Shake well before use. Spray evenly onto hair and body from approximately </span><span>15–20 cm away</span><span>. Gently pat the product into the skin if desired.</span></p>\n<p><span>Reapply throughout the day whenever you want to refresh your fragrance and freshness.</span></p>\n<p><span>Avoid spraying directly onto the face and eyes. For external use only.</span></p>\n<p><strong>Key Ingredients</strong></p>\n<p><span>Niacinamide</span><span><br> </span><span>Helps support a brighter, more even-looking skin appearance.</span></p>\n<p><span>Kojic Acid</span><span><br> </span><span>Helps care for the appearance of dullness and uneven-looking skin tone.</span></p>\n<p><span>7 Types of Hyaluronic Acid</span><span><br> </span><span>A multi-form hyaluronic acid complex designed to provide hydration and help maintain a soft, smooth feel for both skin and hair.</span></p>\n<p><strong>Fragrance Notes</strong></p>\n<p><span>Top:</span><span> Creamy Vanilla, Coconut, Pistachio</span><span><br> </span><span>Middle:</span><span> Warm Vanilla, Cashmere Wood, Amber</span><span><br> </span><span>Base:</span><span> Soft Vanilla, Caramel, Sandalwood</span></p>\n<p><strong>Full Ingredients</strong></p>\n<p><span>Alcohol Denat., Water, Fragrance, Dipropylene Glycol, Niacinamide, Benzyl Salicylate, Kojic Acid, Ethylhexylglycerin, Hydroxycitronellal, Coumarin, Limonene, 1,2-Hexanediol, Sodium Hyaluronate, Hydroxypropyltrimonium Hyaluronate, Hydrolyzed Hyaluronic Acid, Sodium Acetylated Hyaluronate, Hyaluronic Acid, Sodium Hyaluronate Crosspolymer, Potassium Hyaluronate.</span></p>\n<p> </p>",
+      "published_at": "2026-08-23T02:21:02+05:30",
+      "created_at": "2026-08-23T02:19:49+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 67715896344791,
+          "title": "250ml",
+          "option1": "250ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "8200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9374746181847,
+          "created_at": "2026-10-08T20:29:37+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        },
+        {
+          "id": 67715896377559,
+          "title": "100ml",
+          "option1": "100ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "7000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 2,
+          "product_id": 9374746181847,
+          "created_at": "2026-10-08T20:29:37+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47749558927575,
+          "created_at": "2026-08-23T02:20:08+05:30",
+          "position": 1,
+          "updated_at": "2026-08-23T02:20:09+05:30",
+          "product_id": 9374746181847,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/401D2B28-89BA-4AC9-A869-57828D77FB47.webp?v=1787431809",
+          "width": 1346,
+          "height": 1346
+        },
+        {
+          "id": 47749558894807,
+          "created_at": "2026-08-23T02:20:08+05:30",
+          "position": 2,
+          "updated_at": "2026-08-23T02:20:09+05:30",
+          "product_id": 9374746181847,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/F1FE53F9-A312-4D7B-86D3-84D35A9386A5.webp?v=1787431809",
+          "width": 1346,
+          "height": 1346
+        },
+        {
+          "id": 47749558862039,
+          "created_at": "2026-08-23T02:20:08+05:30",
+          "position": 3,
+          "updated_at": "2026-08-23T02:20:09+05:30",
+          "product_id": 9374746181847,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/8B9A33D7-12B2-486B-9175-58CC17FAAF78.webp?v=1787431809",
+          "width": 1346,
+          "height": 1346
+        },
+        {
+          "id": 47749558829271,
+          "created_at": "2026-08-23T02:20:08+05:30",
+          "position": 4,
+          "updated_at": "2026-08-23T02:20:09+05:30",
+          "product_id": 9374746181847,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/99414788-25FB-4499-802F-5C5D15620D11.webp?v=1787431809",
+          "width": 1346,
+          "height": 1346
+        },
+        {
+          "id": 47749558796503,
+          "created_at": "2026-08-23T02:20:08+05:30",
+          "position": 5,
+          "updated_at": "2026-08-23T02:20:09+05:30",
+          "product_id": 9374746181847,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/67C265BB-EAAC-48DB-A042-FB2FF670C1A1.webp?v=1787431809",
+          "width": 1346,
+          "height": 1346
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "250ml",
+            "100ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9354230399191,
+      "title": "The ordinary Niacinamide 10% + zinc 1%",
+      "handle": "the-ordinary-niacinamide-10-zinc-1",
+      "body_html": "<p><span>The Ordinary Niacinamide 10% + Zinc 1%</span><span> is a lightweight, water-based serum formulated to visibly reduce blemishes, minimize the appearance of enlarged pores, and improve uneven skin tone. With a high concentration of niacinamide (Vitamin B3) and zinc PCA, it helps regulate excess sebum, strengthens the skin barrier, and promotes a clearer, smoother-looking complexion. Suitable for oily, combination, and acne-prone skin.</span></p>\n<p><span>Direction to Use</span></p>\n<ol>\n<li><span>Cleanse your face and apply toner (if using).</span></li>\n<li><span>Apply 2–3 drops to the entire face in the morning and/or evening before heavier serums, oils, or moisturizers.</span></li>\n<li><span>Follow with a moisturizer.</span></li>\n<li><span>In the daytime, finish with a broad-spectrum sunscreen (SPF 30 or higher).</span></li>\n</ol>\n<p><span>Note:</span><span> Do not use in the same routine with pure Vitamin C (L-Ascorbic Acid or Ethylated Ascorbic Acid).</span></p>\n<p><span>Main Ingredients</span></p>\n<ul>\n<li>\n<span>Niacinamide (10%)</span><span> – Helps reduce the appearance of blemishes, balances excess oil, improves uneven skin tone, and strengthens the skin barrier.</span>\n</li>\n<li>\n<span>Zinc PCA (1%)</span><span> – Helps regulate sebum production and supports skin prone to congestion and blemishes.</span>\n</li>\n</ul>\n<p><span>Full Ingredient </span></p>\n<p><span>Aqua (Water), Niacinamide, Pentylene Glycol, Zinc PCA, Dimethyl Isosorbide, Tamarindus Indica Seed Gum, Xanthan Gum, Isoceteth-20, Ethoxydiglycol, Phenoxyethanol, Chlorphenesin.</span></p>\n<p><span> </span></p>",
+      "published_at": "2026-08-04T19:42:04+05:30",
+      "created_at": "2026-08-04T19:37:18+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 49537913094359,
+          "title": "30ml",
+          "option1": "30ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5250.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9354230399191,
+          "created_at": "2026-08-04T19:41:43+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47603672121559,
+          "created_at": "2026-08-04T19:38:02+05:30",
+          "position": 1,
+          "updated_at": "2026-08-04T19:38:03+05:30",
+          "product_id": 9354230399191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/476685C8-EA20-4D94-A5CD-8A9A7C6BEBB3.jpg?v=1785852483",
+          "width": 704,
+          "height": 720
+        },
+        {
+          "id": 47603672088791,
+          "created_at": "2026-08-04T19:38:02+05:30",
+          "position": 2,
+          "updated_at": "2026-08-04T19:38:04+05:30",
+          "product_id": 9354230399191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/887C1456-B1C9-4CDA-BD15-956D81BE13D3.jpg?v=1785852484",
+          "width": 1946,
+          "height": 1460
+        },
+        {
+          "id": 47603672056023,
+          "created_at": "2026-08-04T19:38:02+05:30",
+          "position": 3,
+          "updated_at": "2026-08-04T19:38:03+05:30",
+          "product_id": 9354230399191,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/FF010E4B-DC95-46D9-9B2C-24732D7E6EF9.jpg?v=1785852483",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "30ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9346467987671,
+      "title": "Anua heartleaf pore control cleansing oil MILD - Sensitive skin",
+      "handle": "anua-heartleaf-pore-control-cleansing-oil-mild-sensitive-skin",
+      "body_html": "<p><span>The Anua Heartleaf Pore Control Cleansing Oil Mild is a gentle, fragrance free cleansing oil specially formulated for sensitive and easily irritated skin. It effectively dissolves makeup, sunscreen, excess sebum, and daily impurities while helping to keep pores clean without stripping the skin of its natural moisture.</span></p>\n<p><span>Infused with Heartleaf Extract (Houttuynia Cordata), this lightweight cleansing oil helps soothe irritation, reduce redness, and support a healthy skin barrier. Its mild, non-comedogenic formula emulsifies easily with water, rinses off cleanly without leaving a greasy residue, and leaves the skin feeling soft, fresh, and hydrated.</span></p>\n<p><span>Suitable for all skin types, especially sensitive, acne-prone, and combination skin.</span></p>\n<p><strong>How to Use</strong></p>\n<ol>\n<li><span>Pump 2–3 pumps onto dry hands.</span></li>\n<li><span>Gently massage onto a dry face in circular motions to dissolve makeup, sunscreen, and excess oil.</span></li>\n<li><span>Add a small amount of lukewarm water to emulsify the oil into a milky texture.</span></li>\n<li><span>Continue massaging for a few seconds.</span></li>\n<li><span>Rinse thoroughly with lukewarm water.</span></li>\n<li><span>Follow with a water-based cleanser as the second step of your double cleansing routine.</span></li>\n</ol>\n<p><strong>Main Ingredients</strong></p>\n<ul>\n<li>\n<span>Heartleaf (Houttuynia Cordata) Extract</span><span> – Helps soothe sensitive skin, calm redness, and support the skin barrier.</span>\n</li>\n<li>\n<span>Sunflower Seed Oil</span><span> – Gently removes impurities while nourishing and maintaining skin moisture.</span>\n</li>\n<li>\n<span>Grapeseed Oil</span><span> – Rich in antioxidants and lightweight fatty acids that help soften and condition the skin.</span>\n</li>\n<li>\n<span>Jojoba Seed Oil</span><span> – Helps balance excess sebum while providing hydration without clogging pores.</span>\n</li>\n<li>\n<span>Rosemary Leaf Oil</span><span> – Provides antioxidant benefits and helps refresh the skin.</span>\n</li>\n</ul>\n<p><strong>Full Ingredients</strong></p>\n<p><span>Ethylhexyl Palmitate, Sorbeth-30 Tetraoleate, Helianthus Annuus (Sunflower) Seed Oil, Vitis Vinifera (Grape) Seed Oil, Simmondsia Chinensis (Jojoba) Seed Oil, Caprylic/Capric Triglyceride, Houttuynia Cordata Extract, Tocopherol, Rosmarinus Officinalis (Rosemary) Leaf Oil.</span></p>",
+      "published_at": "2026-07-28T11:25:13+05:30",
+      "created_at": "2026-07-28T11:20:19+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 49503953125591,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9346467987671,
+          "created_at": "2026-07-28T11:20:20+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47536367108311,
+          "created_at": "2026-07-28T11:20:35+05:30",
+          "position": 1,
+          "updated_at": "2026-07-28T11:20:37+05:30",
+          "product_id": 9346467987671,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/7E6B527E-A001-4D0C-A590-FD391975E7BD.jpg?v=1785217837",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47536367075543,
+          "created_at": "2026-07-28T11:20:35+05:30",
+          "position": 2,
+          "updated_at": "2026-07-28T11:20:37+05:30",
+          "product_id": 9346467987671,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/BD80D3EC-5D9A-4053-9DC0-5C1AF27DE518.png?v=1785217837",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 47536367042775,
+          "created_at": "2026-07-28T11:20:35+05:30",
+          "position": 3,
+          "updated_at": "2026-07-28T11:20:37+05:30",
+          "product_id": 9346467987671,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/E6DE4CD5-D0F4-47FB-AA31-A8BB877AB783.png?v=1785217837",
+          "width": 800,
+          "height": 800
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9334449995991,
+      "title": "Medicube zero foam cleanser",
+      "handle": "medicube-zero-foam-cleanser",
+      "body_html": "<p><span>Medicube Zero Foam Cleanser is a rich, creamy facial cleanser that effectively removes dirt, excess sebum, sunscreen residue, and fine pollutants while helping to maintain the skin’s natural moisture balance. Its dense, cushion like foam deeply cleanses pores without leaving the skin feeling tight or stripped. Formulated with botanical extracts including Wintergreen Leaf, Quince Fruit, Orange Blossom, and Lemon Balm, it helps refine the appearance of pores, smooth skin texture, and leave the complexion feeling fresh and comfortable. Suitable for daily use and all skin types, including sensitive skin.<span class=\"Apple-converted-space\"> </span></span></p>\n<p> </p>\n<p><strong>Directions to Use</strong></p>\n<ol>\n<li><span>Wet your face with lukewarm water.</span></li>\n<li><span>Dispense a small amount of cleanser onto your palms.</span></li>\n<li><span>Add water and work into a rich lather.</span></li>\n<li><span>Gently massage over the face using circular motions, avoiding the eye area.</span></li>\n<li><span>Rinse thoroughly with lukewarm water.</span></li>\n<li><span>Use morning and evening as the first step of your skincare routine.<span class=\"Apple-converted-space\"> </span></span></li>\n</ol>\n<p><strong><br>Main Ingredients</strong></p>\n<ul>\n<li>\n<span>Chlorogalum Leaf &amp; Root Extract</span><span> – Helps gently cleanse impurities while supporting the skin barrier.</span>\n</li>\n<li>\n<span>Wintergreen Leaf Extract</span><span> – A natural source of salicylic acid that helps remove dead skin cells and keep pores clear.</span>\n</li>\n<li>\n<span>Quince Fruit Extract</span><span> – Helps improve the appearance of enlarged pores and promotes smoother-looking skin.</span>\n</li>\n<li>\n<span>Orange Blossom Extract</span><span> – Refreshes and helps maintain healthy-looking skin.</span>\n</li>\n<li>\n<span>Lemon Balm Extract</span><span> – Provides soothing antioxidant care while supporting skin elasticity.</span>\n</li>\n</ul>\n<p> </p>\n<p><strong>Full Ingredients</strong></p>\n<p><span>Water (Aqua), Glycerin, Myristic Acid, Sorbitol, Palmitic Acid, Potassium Hydroxide, Stearic Acid, Lauric Acid, Cetearyl Olivate, Potassium Cocoyl Glycinate, Fragrance (Parfum), Sodium Cocoyl Isethionate, Sorbitan Olivate, Potassium Cocoate, Coconut Acid, Butylene Glycol, Sodium Isethionate, Sodium Polyacrylate, Portulaca Oleracea Extract, Gaultheria Procumbens (Wintergreen) Leaf Extract, Disodium EDTA, Camellia Japonica Flower Extract, Propanediol, Diisopropyl Adipate, Lecithin, 1,2-Hexanediol, Saponaria Officinalis Leaf Extract, Acrylic Acid/Acrylamidomethyl Propane Sulfonic Acid Copolymer, Dimethylmethoxy Chromanol, Glyceryl Caprylate, Citric Acid, Potassium Sorbate, Sodium Benzoate, Xanthan Gum, Chaenomeles Sinensis Fruit Extract, Citrus Aurantium Dulcis (Orange) Flower Extract, Melissa Officinalis Extract.<span class=\"Apple-converted-space\"> </span></span></p>",
+      "published_at": "2026-07-18T18:15:23+05:30",
+      "created_at": "2026-07-18T18:11:08+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 49457956946135,
+          "title": "120g",
+          "option1": "120g",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5800.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9334449995991,
+          "created_at": "2026-07-18T18:12:08+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47473747329239,
+          "created_at": "2026-07-18T18:11:44+05:30",
+          "position": 1,
+          "updated_at": "2026-07-18T18:11:46+05:30",
+          "product_id": 9334449995991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/FF268C8E-558C-41E8-857B-9C7F5CB4830B.jpg?v=1784378506",
+          "width": 1946,
+          "height": 1946
+        },
+        {
+          "id": 47473747296471,
+          "created_at": "2026-07-18T18:11:44+05:30",
+          "position": 2,
+          "updated_at": "2026-07-18T18:11:45+05:30",
+          "product_id": 9334449995991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/6CE196E1-50F3-4C4C-BF3A-C1D0408F17DA.jpg?v=1784378505",
+          "width": 800,
+          "height": 800
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "120g"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9301660631255,
+      "title": "Arencia Retinal Booster Shot",
+      "handle": "arencia-retinal-booster-shot",
+      "body_html": "<p>Achieve smoother, firmer, and more youthful-looking skin with the Arencia Retinal Booster Shot. This advanced gel-cream treatment is powered by Retinal (Vitamin A) and Arencia's exclusive Retin-A Complex to help improve skin elasticity, refine texture, and visibly reduce the appearance of fine lines and wrinkles.</p>\n<p>Formulated with soothing and barrier-supporting ingredients such as Ectoin, Centella Asiatica Extract, Ceramide NP, Panthenol, and Allantoin, it helps minimize potential irritation while keeping the skin hydrated and comfortable. Enriched with Caffeine, Bakuchiol, and Peptides, this formula promotes a firmer, healthier-looking complexion with regular use.</p>\n<p>Its lightweight, fast-absorbing texture glides smoothly onto the skin without leaving a greasy finish, making it an ideal nighttime anti-aging treatment for all skin types.</p>\n<p> </p>\n<p><strong>Directions to Use</strong></p>\n<p>1. Use in the evening after cleansing and toning.<br>2. Apply a pea-sized amount evenly over the face, avoiding the eye and lip areas.<br>3. Follow with a moisturizer to lock in hydration.<br>4. Begin by using 2–3 nights per week and gradually increase frequency as your skin builds tolerance.<br>5. Always apply a broad-spectrum sunscreen during the day while using retinal products.</p>\n<p>Avoid using alongside strong exfoliating acids or other retinoids in the same routine.</p>\n<p><strong>Main Ingredient</strong></p>\n<p>Retinal (Vitamin A)<br>A highly effective retinoid that helps accelerate skin renewal, improve elasticity, smooth rough texture, and reduce the appearance of fine lines and wrinkles.</p>\n<p>Bakuchiol<br>A plant-derived ingredient that complements retinal by supporting skin firmness and improving the appearance of aging skin while being gentle on the skin barrier.</p>\n<p>Ectoin<br>A protective and soothing ingredient that helps calm irritation, strengthen the skin barrier, and maintain long-lasting hydration.</p>\n<p>Ceramide NP<br>Helps reinforce the skin's natural moisture barrier, preventing moisture loss and improving skin resilience.</p>\n<p>Centella Asiatica Extract<br>Known for its calming and repairing properties, it helps soothe redness and support skin recovery.</p>\n<p>Caffeine &amp; Peptide Complex<br>Caffeine helps revitalize tired-looking skin, while multiple peptides support collagen production and improve firmness and elasticity for a smoother complexion.</p>\n<p><strong>Full Ingredient </strong></p>\n<p>Water, Glycerin, Methylpropanediol, Butylene Glycol, Caprylic/Capric Triglyceride, 1,2-Hexanediol, Niacinamide, Cetyl Ethylhexanoate, Cetearyl Olivate, Polyglyceryl-3 Methylglucose Distearate, Diisostearyl Malate, Sodium Polyacrylate, Sorbitan Olivate, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Arginine, Macadamia Ternifolia Seed Oil, Hydrogenated Lecithin, Ethylhexylglycerin, Adenosine, Gardenia Florida Fruit Extract, Xanthan Gum, Cholesterol, Polyglyceryl-10 Laurate, Allantoin, Retinal (200 ppm), Silica, Brassica Campestris (Rapeseed) Sterols, Dextrin, Panthenol, Tocopherol, Aluminum/Magnesium Hydroxide Stearate, Potassium Cetyl Phosphate, Pentaerythrityl Tetra-di-t-butyl Hydroxyhydrocinnamate, Caffeine, Disodium EDTA, Ectoin, Bakuchiol, Ceramide NP, Centella Asiatica Extract, Glycosphingolipids, Palmitoyl Pentapeptide-4, Hexapeptide-2, Hexapeptide-9, Tripeptide-1, Pentapeptide-3, Palmitoyl Tripeptide-1, Palmitoyl Tripeptide-5, Acetyl Hexapeptide-8, Copper Tripeptide-1.</p>",
+      "published_at": "2026-06-16T13:58:34+05:30",
+      "created_at": "2026-06-16T13:56:07+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48791031742679,
+          "title": "30ml",
+          "option1": "30ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9301660631255,
+          "created_at": "2026-06-16T13:58:14+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47233756561623,
+          "created_at": "2026-06-16T13:56:18+05:30",
+          "position": 1,
+          "updated_at": "2026-06-16T13:56:20+05:30",
+          "product_id": 9301660631255,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/70423121-D070-4A98-AC5C-4D2EC217C0E3.png?v=1781598380",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 47233756528855,
+          "created_at": "2026-06-16T13:56:18+05:30",
+          "position": 2,
+          "updated_at": "2026-06-16T13:56:20+05:30",
+          "product_id": 9301660631255,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/C65680C2-1F59-4058-BF37-96FBF90D7637.jpg?v=1781598380",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 47233756496087,
+          "created_at": "2026-06-16T13:56:18+05:30",
+          "position": 3,
+          "updated_at": "2026-06-16T13:56:20+05:30",
+          "product_id": 9301660631255,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/8A7C6FE7-7A57-4146-ACAB-98895FB91ED5.jpg?v=1781598380",
+          "width": 554,
+          "height": 554
+        },
+        {
+          "id": 47233756463319,
+          "created_at": "2026-06-16T13:56:18+05:30",
+          "position": 4,
+          "updated_at": "2026-06-16T13:56:20+05:30",
+          "product_id": 9301660631255,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/32A14CD2-A7BB-46C5-BEFE-E9FB58397A2B.jpg?v=1781598380",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "30ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9301658009815,
+      "title": "Arencia Vitamin C Booster Shot 30ml",
+      "handle": "arencia-vitamin-c-booster-shot-30ml",
+      "body_html": "<p>Reveal a brighter, more radiant complexion with the Arencia Vitamin C Booster Shot. This lightweight gel-cream serum is formulated with a potent blend of pure Vitamin C and stabilized Vitamin C derivatives to help visibly brighten dull skin, even out skin tone, and reduce the appearance of dark spots and hyperpigmentation.</p>\n<p>Enriched with niacinamide, glutathione, panthenol, and allantoin, it provides antioxidant protection while soothing and hydrating the skin, leaving it smooth, healthy-looking, and luminous without feeling heavy or sticky. Suitable for all skin types, including sensitive skin.</p>\n<p> </p>\n<p><strong>Directions to Use</strong></p>\n<p>1. After cleansing and toning, apply 2–3 drops to the face and neck.<br>2. Gently pat until fully absorbed.<br>3. Follow with a moisturizer.<br>4. In the morning, always finish with a broad-spectrum sunscreen.</p>\n<p>For beginners or sensitive skin, start by using every other day and gradually increase to daily use as tolerated.</p>\n<p> </p>\n<p><strong>Main Ingredient </strong></p>\n<p>3-O-Ethyl Ascorbic Acid (Vitamin C Derivative)<br>A stable and highly effective form of Vitamin C that helps brighten the complexion, reduce the appearance of pigmentation, and provide antioxidant protection against environmental damage.</p>\n<p>Niacinamide<br>Helps improve uneven skin tone, refine the appearance of pores, strengthen the skin barrier, and enhance overall skin radiance.</p>\n<p>Glutathione<br>A powerful antioxidant that works alongside Vitamin C to promote a brighter, more even-looking complexion while helping protect the skin from oxidative stress.</p>\n<p>Panthenol (Pro Vitamin B5)<br>Provides long-lasting hydration, supports the skin barrier, and helps soothe irritation for healthier, more resilient skin.</p>\n<p>Allantoin<br>A calming ingredient that helps reduce redness and discomfort while promoting softer, smoother skin.</p>\n<p>Tocopherol (Vitamin E)<br>An antioxidant that helps defend the skin against free radicals while nourishing and supporting skin health.</p>\n<p> </p>\n<p><strong>Full Ingredient</strong></p>\n<p>Water, Glycerin, Methylpropanediol, 3-O-Ethyl Ascorbic Acid (50,000 ppm), Butylene Glycol, Caprylic/Capric Triglyceride, 1,2-Hexanediol, Niacinamide, Cetyl Ethylhexanoate, Cetearyl Olivate, Polyglyceryl-3 Methylglucose Distearate, Diisostearyl Malate, Sodium Polyacrylate, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Sorbitan Olivate, Arginine, Gardenia Florida Fruit Extract, Xanthan Gum, Ethylhexylglycerin, Dextrin, Adenosine, Allantoin, Ascorbic Acid, Glutathione, Panthenol, Pyridoxine, Tocopherol, Ascorbyl Glucoside, Sodium Ascorbyl Phosphate.</p>",
+      "published_at": "2026-06-16T13:54:17+05:30",
+      "created_at": "2026-06-16T13:51:26+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48791029121239,
+          "title": "30ml",
+          "option1": "30ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9301658009815,
+          "created_at": "2026-06-16T13:53:59+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47233746763991,
+          "created_at": "2026-06-16T13:51:37+05:30",
+          "position": 1,
+          "updated_at": "2026-06-16T13:52:01+05:30",
+          "product_id": 9301658009815,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/7021BB77-4E91-45A8-A3E3-21A4DE990B08.jpg?v=1781598121",
+          "width": 803,
+          "height": 803
+        },
+        {
+          "id": 47233746698455,
+          "created_at": "2026-06-16T13:51:37+05:30",
+          "position": 2,
+          "updated_at": "2026-06-16T13:51:39+05:30",
+          "product_id": 9301658009815,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/E718F320-FB89-4810-8701-EDBBCA154A57.jpg?v=1781598099",
+          "width": 679,
+          "height": 679
+        },
+        {
+          "id": 47233746731223,
+          "created_at": "2026-06-16T13:51:37+05:30",
+          "position": 3,
+          "updated_at": "2026-06-16T13:51:39+05:30",
+          "product_id": 9301658009815,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/8BA587A0-6099-4921-88E7-5CC5C5AB814F.jpg?v=1781598099",
+          "width": 679,
+          "height": 679
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "30ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9292274893015,
+      "title": "Haru Haru wonder Black rice moisture Airyfit daily sunscreen - spf 50+",
+      "handle": "haru-haru-wonder-black-rice-moisture-airyfit-daily-sunscreen-spf-50",
+      "body_html": "<p>Protect your skin every day with the Haruharu Wonder Black Rice Moisture Airyfit Daily Sunscreen SPF50+ PA++++. This lightweight chemical sunscreen offers broad-spectrum UVA and UVB protection while delivering lasting hydration and nourishment.</p>\n<p>Infused with black rice derived ingredients, niacinamide, ceramides, and botanical extracts, it helps strengthen the skin barrier, improve skin tone, and keep the complexion soft and healthy. Its airy, fast-absorbing texture leaves a comfortable natural finish with no white cast or greasy residue, making it ideal for daily wear under makeup or on its own.</p>\n<p>Suitable for all skin types, including sensitive skin.</p>\n<p> </p>\n<p><strong>Directions to Use</strong></p>\n<p>1. Complete your skincare routine with moisturizer.<br>2. Apply an adequate amount of sunscreen evenly over the face and neck as the final step of your morning skincare routine.<br>3. Apply 15–20 minutes before sun exposure.<br>4. Reapply every 2–3 hours when outdoors or after sweating or towel drying for continuous protection.</p>\n<p> </p>\n<p><strong>Main Ingredient</strong></p>\n<p>Black Rice Extract &amp; Rice Bran Oil<br>Rich in antioxidants that help protect the skin from environmental stress while nourishing and maintaining healthy-looking skin.</p>\n<p>Niacinamide<br>Helps brighten dull skin, improve uneven skin tone, minimize the appearance of pores, and support the skin barrier.</p>\n<p>Ceramide NP<br>Strengthens the skin's natural moisture barrier and helps prevent moisture loss for soft, resilient skin.</p>\n<p>Cordata Extract<br>A soothing botanical extract that helps calm irritation and reduce visible redness, making it suitable for sensitive skin.</p>\n<p>Glycerin<br>A powerful humectant that attracts moisture to the skin, providing long-lasting hydration and preventing dryness.</p>\n<p>Tocopherol (Vitamin E)<br>An antioxidant that helps protect the skin from free radical damage while supporting a healthy complexion.</p>\n<p> </p>\n<p><strong>Full Ingredient </strong></p>\n<p>Water (Aqua), Dibutyl Adipate, Propanediol, Butyloctyl Salicylate, Terephthalylidene Dicamphor Sulfonic Acid, Ethylhexyl Triazone, Glycerin, Niacinamide, Tromethamine, Polyglyceryl-3 Distearate, 1,2-Hexanediol, Pentylene Glycol, Caprylyl Methicone, Cetearyl Alcohol, Diethylamino Hydroxybenzoyl Hexyl Benzoate, Polysilicone-15, Oryza Sativa (Rice) Bran Oil, Polymethylsilsesquioxane, Palmitic Acid, Butylene Glycol, Glyceryl Stearate Citrate, Stearic Acid, Bis-Ethylhexyloxyphenol Methoxyphenyl Triazine, Poly C10-30 Alkyl Acrylate, Potassium Cetyl Phosphate, Methylpropanediol, Carbomer, Ammonium Acryloyldimethyltaurate/VP Copolymer, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Ethylhexylglycerin, Adenosine, Polyether-1, Helianthus Annuus (Sunflower) Flower Extract, Stellaria Media Extract, Oryza Sativa (Rice) Extract, Vaccinium Vitis-Idaea Fruit Extract, Biosaccharide Gum-1, Tocopherol, Moringa Oleifera Seed Oil, Ceramide NP, Phytosphingosine, Bellis Perennis Flower Extract, Hydrogenated Lecithin, Houttuynia Cordata Extract, Phenethyl Alcohol, Sodium Chloride, Disodium Phosphate, Potassium Chloride, Potassium Phosphate.</p>",
+      "published_at": "2026-06-08T12:11:23+05:30",
+      "created_at": "2026-06-08T12:06:24+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48748919750871,
+          "title": "50ml",
+          "option1": "50ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "5100.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9292274893015,
+          "created_at": "2026-06-08T12:08:22+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47125418410199,
+          "created_at": "2026-06-08T12:06:36+05:30",
+          "position": 1,
+          "updated_at": "2026-06-08T12:06:38+05:30",
+          "product_id": 9292274893015,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/5B7B5406-B105-428A-AC42-F8CEE73EB452.jpg?v=1780900598",
+          "width": 1000,
+          "height": 1000
+        },
+        {
+          "id": 47125418377431,
+          "created_at": "2026-06-08T12:06:36+05:30",
+          "position": 2,
+          "updated_at": "2026-06-08T12:06:38+05:30",
+          "product_id": 9292274893015,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/96B49FFC-E7B5-4EF5-857A-1611D027D8C0.jpg?v=1780900598",
+          "width": 2000,
+          "height": 2000
+        },
+        {
+          "id": 47125418344663,
+          "created_at": "2026-06-08T12:06:36+05:30",
+          "position": 3,
+          "updated_at": "2026-06-08T12:06:38+05:30",
+          "product_id": 9292274893015,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/0B0D67A4-EB32-49ED-B45E-1320519E8FF4.jpg?v=1780900598",
+          "width": 800,
+          "height": 800
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "50ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9292273483991,
+      "title": "K secret Seoul 1988 Essence : Snail mucin 97% + Rice",
+      "handle": "k-secret-seoul-1988-essence-snail-mucin-97-rice",
+      "body_html": "<p>Restore your skin's natural glow with the K Secret Seoul 1988 Essence: Snail Mucin 97% + Rice. Formulated with 97% snail secretion filtrate and enriched with rice extract, rice water, and rice ferment filtrate, this lightweight essence deeply hydrates, soothes, and helps improve overall skin texture.</p>\n<p>It supports the skin barrier, enhances elasticity, and promotes a brighter, smoother complexion while absorbing quickly without leaving a sticky residue. Suitable for all skin types, including sensitive and acne-prone skin, it is the perfect addition to any daily skincare routine.</p>\n<p><br><strong>Directions to Use</strong></p>\n<p>1. Cleanse and tone your skin.<br>2. Dispense an appropriate amount of essence onto your hands.<br>3. Gently apply over the face and neck.<br>4. Pat lightly until fully absorbed.<br>5. Follow with your serum and moisturizer.</p>\n<p>Use morning and evening for best results.</p>\n<p> </p>\n<p><strong>Main Ingredient </strong></p>\n<p>97% Snail Secretion Filtrate</p>\n<p>A powerful skin conditioning ingredient that helps hydrate, soothe, and repair the skin while supporting elasticity and improving the appearance of uneven texture.</p>\n<p>Rice Extract<br>Helps nourish the skin and promotes a brighter, more even-looking complexion while providing antioxidant benefits.</p>\n<p>Rice Seed Water<br>Delivers lightweight hydration and helps maintain soft, healthy looking skin.</p>\n<p>Rice Ferment Filtrate (Sake)<br>A fermented ingredient rich in amino acids that helps improve skin texture, boost radiance, and enhance moisture retention for a smoother complexion.</p>\n<p>Sodium Hyaluronate<br>A moisture binding ingredient that attracts and retains water to keep skin plump, hydrated, and supple.</p>\n<p>Panthenol<br>Also known as Pro Vitamin B5, panthenol helps soothe irritation, strengthen the skin barrier, and maintain long-lasting hydration.</p>\n<p> </p>\n<p><strong>Full Ingredient </strong></p>\n<p>Snail Secretion Filtrate (970,000 ppm), Butylene Glycol, 1,2-Hexanediol, Ethylhexanediol, Allantoin, Phenoxyethanol, Sodium Polyacrylate, Sodium Hyaluronate, Carbomer, Ammonium Acryloyldimethyltaurate/VP Copolymer, Panthenol, Water, Oryza Sativa (Rice) Seed Extract (130 ppm), Arginine, Oryza Sativa (Rice) Seed Water (30 ppm), Rice Ferment Filtrate (Sake) (30 ppm).</p>",
+      "published_at": "2026-06-08T11:56:28+05:30",
+      "created_at": "2026-06-08T11:50:35+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48748913164503,
+          "title": "100ml",
+          "option1": "100ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "6200.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9292273483991,
+          "created_at": "2026-06-08T11:52:35+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 47125365227735,
+          "created_at": "2026-06-08T11:50:57+05:30",
+          "position": 1,
+          "updated_at": "2026-06-08T11:50:59+05:30",
+          "product_id": 9292273483991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/39843A9D-A6D3-43C2-9CFE-904602D8C889.jpg?v=1780899659",
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 47125365194967,
+          "created_at": "2026-06-08T11:50:57+05:30",
+          "position": 2,
+          "updated_at": "2026-06-08T11:50:59+05:30",
+          "product_id": 9292273483991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/03B374CB-BE4F-4910-97B1-FBD1A33EF200.jpg?v=1780899659",
+          "width": 1200,
+          "height": 1500
+        },
+        {
+          "id": 47125365162199,
+          "created_at": "2026-06-08T11:50:57+05:30",
+          "position": 3,
+          "updated_at": "2026-06-08T11:50:59+05:30",
+          "product_id": 9292273483991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/271D6022-08B8-443B-A58B-C31A4A576987.jpg?v=1780899659",
+          "width": 1290,
+          "height": 1726
+        },
+        {
+          "id": 47125365129431,
+          "created_at": "2026-06-08T11:50:57+05:30",
+          "position": 4,
+          "updated_at": "2026-06-08T11:50:59+05:30",
+          "product_id": 9292273483991,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/1F5329EE-1BDA-49E7-8E4F-95333267F8AB.png?v=1780899659",
+          "width": 1000,
+          "height": 1000
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "100ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9256281374935,
+      "title": "Numbuzin clear filter sun essence SPF 50+ PA++++",
+      "handle": "numbuzin-clear-filter-sub-essence-spf-50-pa",
+      "body_html": "<p><span>A lightweight chemical sunscreen that provides </span><span>broad-spectrum SPF50+ PA++++ protection</span><span> against harmful UVA and UVB rays. This essence-type formula absorbs quickly into the skin, delivering a refreshing, non greasy finish with no white cast. Enriched with soothing botanical extracts and hydrating ingredients, it helps calm sensitive skin while maintaining moisture throughout the day. <span class=\"Apple-converted-space\"> </span></span></p>\n<p> </p>\n<p><span>Benefits</span></p>\n<ul>\n<li>\n<span>Provides </span><span>high UV protection (SPF50+ PA++++)</span>\n</li>\n<li><span>Lightweight, fast-absorbing essence texture</span></li>\n<li>\n<span>No white cast</span><span>, suitable for all skin tones</span>\n</li>\n<li>\n<span>Helps </span><span>soothe irritated and sensitive skin</span>\n</li>\n<li><span>Contains hydrating ingredients to maintain moisture balance</span></li>\n<li>\n<span>Non comedogenic</span><span> formula (won’t clog pores)</span>\n</li>\n<li><span>Leaves a natural, fresh, slightly radiant finish</span></li>\n<li><span>Free from oxybenzone, octinoxate, and added fragrance <span class=\"Apple-converted-space\"> </span></span></li>\n</ul>\n<p> </p>\n<p><span>How to Use</span></p>\n<ul>\n<li>\n<span>Apply as the </span><span>final step of your skincare routine</span>\n</li>\n<li><span>Take an adequate amount and apply evenly on the face and neck</span></li>\n<li><span>Gently pat for better absorption</span></li>\n<li><span>Reapply every 2–3 hours when exposed to sunlight for optimal protection <span class=\"Apple-converted-space\"> </span></span></li>\n</ul>\n<p> </p>\n<p><span>Key Ingredients (with Benefits)</span></p>\n<ul>\n<li>\n<span>Houttuynia Cordata Extract (14.25%)</span><span><br> </span><span>Helps soothe irritation and calm sensitive or acne-prone skin</span>\n</li>\n<li>\n<span>Centella Asiatica Extract (15%)</span><span><br> </span><span>Supports skin repair, reduces redness, and strengthens the skin barrier</span>\n</li>\n<li>\n<span>Glycyrrhiza Glabra (Licorice) Root Water (20.55%)</span><span><br> </span><span>Brightens skin tone and provides anti-inflammatory benefits</span>\n</li>\n<li>\n<span>Niacinamide</span><span><br> </span><span>Improves skin tone, enhances radiance, and supports barrier function</span>\n</li>\n<li>\n<span>Hyaluronic Acid Complex</span><span><br> </span><span>Deeply hydrates and helps retain moisture in the skin</span>\n</li>\n<li>\n<span>Advanced UV Filters (e.g., Ethylhexyl Triazone, Tinosorb S)</span><span><br> </span><span>Provide stable, broad-spectrum UV protection against UVA &amp; UVB rays <span class=\"Apple-converted-space\"> </span></span>\n</li>\n</ul>\n<p> </p>\n<p><span>Full Ingredient </span></p>\n<p><span>Glycyrrhiza Glabra (Licorice) Root Water, Centella Asiatica Extract, Houttuynia Cordata Extract, Purified Water, Dibutyl Adipate, Propanediol, Butyloctyl Salicylate, Ethylhexyl Triazone, Terephthalylidene Dicamphor Sulfonic Acid, Polymethylsilsesquioxane, Niacinamide, Tromethamine, Polyglyceryl-3 Distearate, 1,2-Hexanediol, Pentylene Glycol, Diethylamino Hydroxybenzoyl Hexyl Benzoate, Cetearyl Alcohol, Caprylyl Methicone, Polysilicone-15, Melia Azadirachta Leaf Extract, Coccinia Indica Fruit Extract, Eclipta Prostrata Extract, Melia Azadirachta Flower Extract, Anastatica Hierochuntica Extract, Hyacinthus Orientalis (Hyacinth) Extract, Polygonatum Officinale Rhizome/Root Extract, Lycium Chinense Fruit Extract, Velvet Extract, Ophiopogon Japonicus Root Extract, Polygonum Multiflorum Root Extract, Astragalus Membranaceus Root Extract, Atractylodes Lancea Root Extract, Laminaria Japonica Extract, Ulmus Davidiana Root Extract, Aloe Barbadensis Leaf Extract, Viola Mandshurica Flower Extract, Dioscorea Japonica Root Extract, Sodium Hyaluronate, Glyceryl Stearate, Bis-Ethylhexyloxyphenol Methoxyphenyl Triazine, Potassium Cetyl Phosphate, Butylene Glycol, Methylpropanediol, Carbomer, Acrylate/C10-30 Alkyl Acrylate Crosspolymer, Glyceryl Stearate Citrate, Ethylhexylglycerin, Xanthan Gum, Adenosine, Polyether-1, Madecassoside, Biosaccharide Gum-1, Glycerin, Dimethylsilanol Hyaluronate, Hydrolyzed Sodium Hyaluronate, Hydrolyzed Hyaluronic Acid, Potassium Hyaluronate, Hyaluronic Acid, Sodium Hyaluronate Crosspolymer, Hydroxypropyltrimonium Hyaluronate, Sodium Hyaluronate Dimethylsilanol, Sodium Acetylated Hyaluronate.<span class=\"Apple-converted-space\"> </span></span></p>",
+      "published_at": "2026-05-04T04:03:48+05:30",
+      "created_at": "2026-05-04T04:00:41+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48573195190487,
+          "title": "50ml",
+          "option1": "50ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5800.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9256281374935,
+          "created_at": "2026-05-04T04:03:21+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46593864794327,
+          "created_at": "2026-05-04T04:00:51+05:30",
+          "position": 1,
+          "updated_at": "2026-05-04T04:00:52+05:30",
+          "product_id": 9256281374935,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/DBCAE325-C236-4679-BE7E-3915F22F234B.png?v=1777847452",
+          "width": 500,
+          "height": 500
+        },
+        {
+          "id": 46593864761559,
+          "created_at": "2026-05-04T04:00:51+05:30",
+          "position": 2,
+          "updated_at": "2026-05-04T04:00:52+05:30",
+          "product_id": 9256281374935,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/F772B9EB-5095-40B2-B791-46E1226F9A05.jpg?v=1777847452",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 46593864728791,
+          "created_at": "2026-05-04T04:00:51+05:30",
+          "position": 3,
+          "updated_at": "2026-05-04T04:00:52+05:30",
+          "product_id": 9256281374935,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/71EB0FC5-6910-4323-A98C-A3FB55C16433.jpg?v=1777847452",
+          "width": 720,
+          "height": 720
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "50ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9256035516631,
+      "title": "Celimax retinal shot tightening booster",
+      "handle": "celimax-retinal-shot-tightening-booster",
+      "body_html": "<p><span>A targeted anti aging booster formulated with </span><span>0.1% retinal (retinaldehyde)</span><span> to visibly improve wrinkles, uneven texture, and enlarged pores. This advanced formula uses </span><span>micro delivery (A-Shot™) technology</span><span> to enhance absorption of active ingredients, helping to refine skin texture while maintaining hydration and barrier support.</span></p>\n<p><span>Lightweight yet effective, it is designed for those looking to upgrade from basic retinol to a faster acting vitamin A solution for smoother, firmer looking skin.</span></p>\n<p> </p>\n<p><span>Key Benefits</span></p>\n<ul>\n<li>\n<span>Visibly reduces </span><span>fine lines and wrinkles</span>\n</li>\n<li>\n<span>Helps </span><span>tighten pores</span><span> and smooth skin texture</span>\n</li>\n<li>\n<span>Improves </span><span>skin firmness and elasticity</span>\n</li>\n<li>\n<span>Supports </span><span>skin renewal and collagen care</span>\n</li>\n<li>\n<span>Hydrates and strengthens the </span><span>skin barrier</span>\n</li>\n<li><span>More effective and fast-acting than traditional retinol</span></li>\n</ul>\n<p> </p>\n<p><span>How to Use</span></p>\n<ul>\n<li>\n<span>Apply a </span><span>small amount at night</span><span> on clean, dry skin</span>\n</li>\n<li>\n<span>Start </span><span>2 - 3 times per week</span><span>, then increase frequency as tolerated</span>\n</li>\n<li>\n<span>Follow with a </span><span>moisturizer</span><span> to minimize dryness</span>\n</li>\n<li>\n<span>Use </span><span>sunscreen during the day</span><span> (SPF is essential when using vitamin A)</span>\n</li>\n</ul>\n<p><span>Caution:</span></p>\n<ul>\n<li><span>Avoid using with strong exfoliating acids (AHA/BHA) in the same routine</span></li>\n<li><span>Mild tingling or dryness may occur during initial use</span></li>\n<li><span>Not recommended during pregnancy</span></li>\n</ul>\n<p> </p>\n<p><span>Main Ingredients &amp; Their Benefits</span></p>\n<ul>\n<li>\n<span>Retinal (0.1%)</span><span><br> </span><span>A potent vitamin A derivative that works faster than retinol to support skin renewal, reduce wrinkles, and improve overall texture</span>\n</li>\n<li>\n<span>Niacinamide</span><span><br> </span><span>Helps brighten the skin, regulate oil production, and minimize the appearance of pores</span>\n</li>\n<li>\n<span>Panthenol (Pro-Vitamin B5)</span><span><br> </span><span>Soothes irritation, hydrates, and strengthens the skin barrier</span>\n</li>\n<li>\n<span>Peptides (Palmitoyl Tripeptide-1, Palmitoyl Tetrapeptide-7)</span><span><br> </span><span>Support collagen production and improve skin firmness</span>\n</li>\n<li>\n<span>Adenosine</span><span><br> </span><span>Helps smooth fine lines and improve skin elasticity</span>\n</li>\n<li>\n<span>Tocopherol (Vitamin E)</span><span><br> </span><span>Provides antioxidant protection against environmental damage</span>\n</li>\n</ul>\n<p> </p>\n<p><span>Full Ingredient List</span></p>\n<p><span>Water, Butylene Glycol, Glycerin, Caprylic/Capric Triglyceride, Cetearyl Alcohol, Niacinamide, Diisostearyl Malate, 1,2-Hexanediol, Polypropylsilsesquioxane, Panthenol, Cetearyl Olivate, Cetearyl Glucoside, Sorbitan Olivate, Hydroxyethyl Acrylate/Sodium Acryloyldimethyl Taurate Copolymer, Lecithin, Carbomer, Arginine, Dimethicone/Vinyl Dimethicone Crosspolymer, Tocopherol, Retinal, Xanthan Gum, Ethylhexylglycerin, Adenosine, Sorbitan Isostearate, Sodium Lactate, Hydrolyzed Sponge, Disodium EDTA, Polysorbate 20, Ascorbic Acid, Glucose, Palmitoyl Tripeptide-1, Palmitoyl Tetrapeptide-7</span></p>",
+      "published_at": "2026-05-03T04:58:07+05:30",
+      "created_at": "2026-05-03T04:49:21+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48571714175191,
+          "title": "15ml",
+          "option1": "15ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "5750.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9256035516631,
+          "created_at": "2026-05-03T04:50:33+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46580991131863,
+          "created_at": "2026-05-03T04:49:34+05:30",
+          "position": 1,
+          "updated_at": "2026-05-03T04:58:40+05:30",
+          "product_id": 9256035516631,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/8201C5CA-8FEF-4E9A-96E7-82EC9618D1F2.jpg?v=1777764520",
+          "width": 834,
+          "height": 834
+        },
+        {
+          "id": 46580991099095,
+          "created_at": "2026-05-03T04:49:34+05:30",
+          "position": 2,
+          "updated_at": "2026-05-03T04:49:38+05:30",
+          "product_id": 9256035516631,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/C27E8ADB-1651-49FD-97F5-8EA131D523E2.png?v=1777763978",
+          "width": 2000,
+          "height": 2000
+        },
+        {
+          "id": 46580991066327,
+          "created_at": "2026-05-03T04:49:34+05:30",
+          "position": 3,
+          "updated_at": "2026-05-03T04:49:36+05:30",
+          "product_id": 9256035516631,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/7C34349B-0C65-4C2B-A7E0-A7D2C20D40C1.jpg?v=1777763976",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 46580991033559,
+          "created_at": "2026-05-03T04:49:34+05:30",
+          "position": 4,
+          "updated_at": "2026-05-03T04:49:36+05:30",
+          "product_id": 9256035516631,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/006D845B-683A-44DF-93BD-7C9C1357153A.jpg?v=1777763976",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 46580991000791,
+          "created_at": "2026-05-03T04:49:34+05:30",
+          "position": 5,
+          "updated_at": "2026-05-03T04:49:36+05:30",
+          "product_id": 9256035516631,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/AABC3E4F-3F65-4713-8A74-3D1DA1490C12.jpg?v=1777763976",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "15ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9208934793431,
+      "title": "Centellian24 Madeca cream Time Reverse",
+      "handle": "untitled-mar5_14-05",
+      "body_html": "",
+      "published_at": "2026-03-05T14:23:51+05:30",
+      "created_at": "2026-03-05T14:05:43+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48347725332695,
+          "title": "50ml",
+          "option1": "50ml",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "5000.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9208934793431,
+          "created_at": "2026-03-05T14:22:14+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 45644406063319,
+          "created_at": "2026-03-05T14:21:01+05:30",
+          "position": 1,
+          "updated_at": "2026-03-05T14:21:03+05:30",
+          "product_id": 9208934793431,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/6C88EAB1-86BD-4AFC-AF7B-29272596CE6E.png?v=1772700663",
+          "width": 990,
+          "height": 1320
+        },
+        {
+          "id": 45644406030551,
+          "created_at": "2026-03-05T14:21:01+05:30",
+          "position": 2,
+          "updated_at": "2026-03-05T14:21:03+05:30",
+          "product_id": 9208934793431,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/FD37F4F3-AACF-441B-A025-78FF30DD1898.jpg?v=1772700663",
+          "width": 768,
+          "height": 768
+        },
+        {
+          "id": 45644405997783,
+          "created_at": "2026-03-05T14:21:01+05:30",
+          "position": 3,
+          "updated_at": "2026-03-05T14:21:03+05:30",
+          "product_id": 9208934793431,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/7C3AD772-4E92-44ED-A43F-9F3F83C159DF.jpg?v=1772700663",
+          "width": 554,
+          "height": 553
+        },
+        {
+          "id": 45644405965015,
+          "created_at": "2026-03-05T14:21:01+05:30",
+          "position": 4,
+          "updated_at": "2026-03-05T14:21:03+05:30",
+          "product_id": 9208934793431,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/019FDF0C-677A-4819-A656-3132C921C64B.jpg?v=1772700663",
+          "width": 960,
+          "height": 960
+        }
+      ],
+      "options": [
+        {
+          "name": "Size",
+          "position": 1,
+          "values": [
+            "50ml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8897519321303,
+      "title": "Medicube Zero Pore Cooling Sheet Mask",
+      "handle": "medicube-zero-pore-cooling-sheet-mask",
+      "body_html": "<div>Benefits</div>\n<div><br></div>\n<div><span> • Instant Cooling Sensation: Provides immediate relief for irritated or overheated skin, leaving you feeling refreshed and revitalized. </span></div>\n<div><span> • Visible Pore Tightening: Niacinamide and other powerful ingredients work to minimize the appearance of pores for a smoother, more refined complexion. </span></div>\n<div><span> • Sebum Control: Helps to regulate sebum production, preventing shine and keeping your skin looking matte and healthy. </span></div>\n<div><span> • Enhanced Absorption: The cooling effect helps to enhance the absorption of active ingredients, maximizing their benefits. </span></div>\n<div><span> • Soothing and Calming: Reduces redness and blotchiness, leaving your skin feeling calm and comfortable. </span></div>\n<div><br></div>\n<div>Directions for Use</div>\n<div><br></div>\n<div><span> 1. Cleanse: Start with a freshly cleansed face.</span></div>\n<div><span> 2. Tone: Apply toner to prepare your skin for better absorption.</span></div>\n<div><span> 3. Apply Mask: Remove the sheet mask from its packaging and unfold it. Place it gently over your face, aligning it with your eyes, nose, and mouth.</span></div>\n<div><span> 4. Relax: Leave the mask on for 10–20 minutes to allow the essence to absorb into the skin.</span></div>\n<div><span> 5. Remove &amp; Pat: Gently remove the mask and pat any remaining essence into the skin until fully absorbed.</span></div>\n<div><span> 6. Follow-Up: Proceed with your regular skincare routine. For best results, use 1–2 times a week.</span></div>\n<div><br></div>\n<div>Key Ingredients</div>\n<div><br></div>\n<div><span> • Niacinamide: A form of vitamin B3 that helps to control oil, minimize pores, and improve skin tone. ￼</span></div>\n<div><span> • Adenosine: A yeast-derived ingredient that helps to improve skin elasticity and reduce the appearance of wrinkles. </span></div>\n<div><span> • Allantoin: A natural extract that soothes and calms irritated skin. </span></div>\n<div><span> • Camphor: Provides a cooling effect and helps to soothe the skin.</span></div>\n<div><span> • Pueraria Lobata Root Extract: Known for its anti-aging and soothing properties. </span></div>\n<div><span> • Ulmus Davidiana Root Extract: Offers moisturizing and anti-inflammatory benefits.</span></div>\n<div><span> • Evening Primrose Flower Extract: Helps to soothe and moisturize the skin.</span></div>\n<div><span> • Indigofera Tinctoria Extract: Provides antioxidant benefits and helps to calm the skin.</span></div>\n<div><span> • Palmitoyl Tripeptide-5: A peptide that helps to improve skin elasticity and reduce the appearance of wrinkles.</span></div>\n<div><br></div>\n<div>*Note: This mask is free from parabens, sulfates, alcohol, silicones, fragrances, and essential oils, making it suitable for all skin types, including sensitive skin. *</div>",
+      "published_at": "2026-03-03T16:50:50+05:30",
+      "created_at": "2025-04-30T00:24:03+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 46294842573015,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "1500.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 8897519321303,
+          "created_at": "2025-04-30T00:24:04+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 43428761600215,
+          "created_at": "2025-04-30T00:22:39+05:30",
+          "position": 1,
+          "updated_at": "2025-04-30T00:22:40+05:30",
+          "product_id": 8897519321303,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_5258.jpg?v=1745952760",
+          "width": 1024,
+          "height": 1024
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9206311846103,
+      "title": "Medicube kojic turmeric brightening gel mask",
+      "handle": "medicube-kojic-turmeric-brightening-gel-mask",
+      "body_html": "",
+      "published_at": "2026-03-03T16:46:26+05:30",
+      "created_at": "2026-03-03T16:44:32+05:30",
+      "updated_at": "2026-11-24T16:12:26+05:30",
+      "vendor": "luxessebeauty",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 48341939257559,
+          "title": "Single pack",
+          "option1": "Single pack",
+          "option2": null,
+          "option3": null,
+          "sku": null,
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "2300.00",
+          "grams": 0,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 9206311846103,
+          "created_at": "2026-03-03T16:46:10+05:30",
+          "updated_at": "2026-11-24T16:12:26+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 45636459135191,
+          "created_at": "2026-03-03T16:44:44+05:30",
+          "position": 1,
+          "updated_at": "2026-03-03T16:44:46+05:30",
+          "product_id": 9206311846103,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG-2671.png?v=1772536486",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 45636459102423,
+          "created_at": "2026-03-03T16:44:44+05:30",
+          "position": 2,
+          "updated_at": "2026-03-03T16:44:46+05:30",
+          "product_id": 9206311846103,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG-2673.jpg?v=1772536486",
+          "width": 1500,
+          "height": 1500
+        },
+        {
+          "id": 45636459069655,
+          "created_at": "2026-03-03T16:44:44+05:30",
+          "position": 3,
+          "updated_at": "2026-03-03T16:44:46+05:30",
+          "product_id": 9206311846103,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG-2672.jpg?v=1772536486",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Quantity",
+          "position": 1,
+          "values": [
+            "Single pack"
+          ]
+        }
+      ]
+    }
+  ]
+}

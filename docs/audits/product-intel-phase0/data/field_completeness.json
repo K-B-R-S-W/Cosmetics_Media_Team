@@ -1,0 +1,516 @@
+{
+  "generated_at": "2026-11-24T10:58:33.928709+00:00",
+  "note": "20-item slices of the public catalogues; raw data stays outside git",
+  "stores": {
+    "angelsbeauty.lk": {
+      "product_count": 510,
+      "sample_file": "angelsbeauty_lk_sample.json",
+      "field_matrix": {
+        "products": 510,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 15.3,
+          "tags": 16.3,
+          "body_html": 98.0,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 510,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 21.0,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 10.4,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "blushme.lk": {
+      "product_count": 623,
+      "sample_file": "blushme_lk_sample.json",
+      "field_matrix": {
+        "products": 623,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 97.3,
+          "tags": 94.1,
+          "body_html": 98.7,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 1096,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 2.1,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 6.6,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "essentials.lk": {
+      "product_count": 2716,
+      "sample_file": "essentials_lk_sample.json",
+      "field_matrix": {
+        "products": 2716,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 97.9,
+          "tags": 99.1,
+          "body_html": 99.9,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 2840,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 99.2,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 53.4,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "janet.lk": {
+      "product_count": 154,
+      "sample_file": "janet_lk_sample.json",
+      "field_matrix": {
+        "products": 154,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 0.0,
+          "tags": 96.1,
+          "body_html": 100.0,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 154,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 100.0,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 11.0,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "libertystore.lk": {
+      "product_count": 3928,
+      "sample_file": "libertystore_lk_sample.json",
+      "field_matrix": {
+        "products": 3928,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 99.9,
+          "tags": 100.0,
+          "body_html": 100.0,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 4067,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 99.0,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 16.7,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "lk.spaceylon.com": {
+      "product_count": 1202,
+      "sample_file": "lk_spaceylon_com_sample.json",
+      "field_matrix": {
+        "products": 1202,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 23.6,
+          "tags": 79.7,
+          "body_html": 99.9,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 1202,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 99.9,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 3.9,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "luxessebeauty.lk": {
+      "product_count": 154,
+      "sample_file": "luxessebeauty_lk_sample.json",
+      "field_matrix": {
+        "products": 154,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 0.0,
+          "tags": 0.0,
+          "body_html": 75.3,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 185,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 4.9,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 67.0,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "naturalcosmeticslk.com": {
+      "product_count": 274,
+      "sample_file": "naturalcosmeticslk_com_sample.json",
+      "field_matrix": {
+        "products": 274,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 0.0,
+          "tags": 20.1,
+          "body_html": 99.6,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 293,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 0.3,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 29.4,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 0.0,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "orionxoxo.lk": {
+      "product_count": 397,
+      "sample_file": "orionxoxo_lk_sample.json",
+      "field_matrix": {
+        "products": 397,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 99.7,
+          "tags": 99.5,
+          "body_html": 100.0,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 401,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 99.5,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 36.7,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 2.7,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    },
+    "runrabbit.lk": {
+      "product_count": 216,
+      "sample_file": "runrabbit_lk_sample.json",
+      "field_matrix": {
+        "products": 216,
+        "product_fields_pct": {
+          "id": 100.0,
+          "handle": 100.0,
+          "title": 100.0,
+          "vendor": 100.0,
+          "product_type": 37.0,
+          "tags": 85.6,
+          "body_html": 99.5,
+          "published_at": 100.0,
+          "variants": 100.0,
+          "options": 100.0,
+          "images": 100.0
+        },
+        "variants_seen": 470,
+        "variant_fields_pct": {
+          "id": 100.0,
+          "title": 100.0,
+          "sku": 83.0,
+          "barcode": 0.0,
+          "price": 100.0,
+          "compare_at_price": 11.9,
+          "available": 100.0,
+          "option1": 100.0,
+          "option2": 8.7,
+          "option3": 0.0,
+          "grams": 100.0,
+          "weight": 0.0,
+          "weight_unit": 0.0
+        },
+        "variant_key_absent": {
+          "id": false,
+          "title": false,
+          "sku": false,
+          "barcode": true,
+          "price": false,
+          "compare_at_price": false,
+          "available": false,
+          "option1": false,
+          "option2": false,
+          "option3": false,
+          "grams": false,
+          "weight": true,
+          "weight_unit": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-11-24T11:09:06.233039+00:00",
+  "inputs": {
+    "competitor_products": 10174,
+    "own_products": 1239,
+    "total_products": 11413,
+    "tracked_products": 2853,
+    "tracked_share_assumed": "0.25",
+    "weeks_per_month": "4.333333333333333333333333333",
+    "days_per_month": "30.41666666666666666666666667",
+    "median_store_products": 566
+  },
+  "assumptions": [
+    "weekly full discovery = one whole catalogue per week",
+    "daily refresh = the newest price/stock for 25% of each catalogue (ASSUMPTION - dominates the monthly figure)",
+    "excludes failed re-runs, proxy surcharges, reviews and compute overage",
+    "residential proxy on topapi adds $0.0076/product, i.e. 17x the base price"
+  ],
+  "rows": [
+    {
+      "actor": "topapi/ecommerce-product-scraper",
+      "price_per_product_usd": "0.00045",
+      "per_1000_products_usd": "0.45",
+      "per_median_store_usd": "0.25",
+      "full_10174_sweep_usd": "4.58",
+      "weekly_full_discovery_usd": "22.26",
+      "daily_refresh_tracked_usd": "39.05",
+      "monthly_total_usd": "61.31"
+    },
+    {
+      "actor": "subimpact/shopify-store-products",
+      "price_per_product_usd": "0.0005",
+      "per_1000_products_usd": "0.50",
+      "per_median_store_usd": "0.28",
+      "full_10174_sweep_usd": "5.09",
+      "weekly_full_discovery_usd": "24.73",
+      "daily_refresh_tracked_usd": "43.39",
+      "monthly_total_usd": "68.12"
+    },
+    {
+      "actor": "owlabee/ecommerce-scraper",
+      "price_per_product_usd": "0.0007",
+      "per_1000_products_usd": "0.70",
+      "per_median_store_usd": "0.40",
+      "full_10174_sweep_usd": "7.12",
+      "weekly_full_discovery_usd": "34.62",
+      "daily_refresh_tracked_usd": "60.75",
+      "monthly_total_usd": "95.36"
+    },
+    {
+      "actor": "digital_influx/product-data",
+      "price_per_product_usd": "0.004",
+      "per_1000_products_usd": "4.00",
+      "per_median_store_usd": "2.26",
+      "full_10174_sweep_usd": "40.70",
+      "weekly_full_discovery_usd": "197.83",
+      "daily_refresh_tracked_usd": "347.12",
+      "monthly_total_usd": "544.94"
+    },
+    {
+      "actor": "apify/e-commerce-scraping-tool",
+      "price_per_product_usd": "0.006",
+      "per_1000_products_usd": "6.00",
+      "per_median_store_usd": "3.40",
+      "full_10174_sweep_usd": "61.04",
+      "weekly_full_discovery_usd": "296.74",
+      "daily_refresh_tracked_usd": "520.67",
+      "monthly_total_usd": "817.41"
+    }
+  ]
+}

@@ -1,0 +1,1221 @@
+{
+  "domain": "janet.lk",
+  "product_count": 154,
+  "field_matrix": {
+    "products": 154,
+    "product_fields_pct": {
+      "id": 100.0,
+      "handle": 100.0,
+      "title": 100.0,
+      "vendor": 100.0,
+      "product_type": 0.0,
+      "tags": 96.1,
+      "body_html": 100.0,
+      "published_at": 100.0,
+      "variants": 100.0,
+      "options": 100.0,
+      "images": 100.0
+    },
+    "variants_seen": 154,
+    "variant_fields_pct": {
+      "id": 100.0,
+      "title": 100.0,
+      "sku": 100.0,
+      "barcode": 0.0,
+      "price": 100.0,
+      "compare_at_price": 11.0,
+      "available": 100.0,
+      "option1": 100.0,
+      "option2": 0.0,
+      "option3": 0.0,
+      "grams": 100.0,
+      "weight": 0.0,
+      "weight_unit": 0.0
+    },
+    "variant_key_absent": {
+      "id": false,
+      "title": false,
+      "sku": false,
+      "barcode": true,
+      "price": false,
+      "compare_at_price": false,
+      "available": false,
+      "option1": false,
+      "option2": false,
+      "option3": false,
+      "grams": false,
+      "weight": true,
+      "weight_unit": true
+    }
+  },
+  "items": [
+    {
+      "id": 10899544015153,
+      "title": "Extreme Men's Bundle",
+      "handle": "extreme-mens-bundle",
+      "body_html": "<p>Passion &amp; Lime Fairness Face Wash - 100 ML</p>\n<p>Xtreme Power - Perfume Active Body Spray for Men 100ml</p>\n<p>Jupiter -Anti-Perspirant Deodorant for Men 50ML</p>\n<p>Herb Active for Men Fairness Cream - 50 ML</p>",
+      "published_at": "2026-10-28T16:38:23+05:30",
+      "created_at": "2026-10-23T13:23:35+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "Bundle",
+        "Men's",
+        "NON BYOB"
+      ],
+      "variants": [
+        {
+          "id": 57068355223857,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4731",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2600.00",
+          "grams": 350,
+          "compare_at_price": "3430.00",
+          "position": 1,
+          "product_id": 10899544015153,
+          "created_at": "2026-10-23T13:23:35+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60841693937969,
+          "created_at": "2026-10-28T16:26:27+05:30",
+          "position": 1,
+          "updated_at": "2026-10-28T16:26:29+05:30",
+          "product_id": 10899544015153,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/XtremeMen_sBundle_2.png?v=1793184989",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10228910850353,
+      "title": "Advanced Glow Bundle",
+      "handle": "newadvanced-glow-bundle",
+      "body_html": "<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Fair &amp; Natural Fairness Face Wash 100ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Fair &amp; Natural Fairness Cream 50ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Pink Rose Vitamin E Cream 50ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Wild Turmeric Fair Skin Scrub 225ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Orange Peel Fair Skin Pac 225ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Fair &amp; Natural Fairness Body Lotion 100ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Wild Strawberry Lip Balm</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\" style=\"color: #000000; font-family: Calibri; font-size: medium;\">Janet Perfumed Deodorant - Pink Petals 30ml</span></p>",
+      "published_at": "2026-10-28T16:15:37+05:30",
+      "created_at": "2025-03-27T16:21:55+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 51167191826737,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4640",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5750.00",
+          "grams": 900,
+          "compare_at_price": "7680.00",
+          "position": 1,
+          "product_id": 10228910850353,
+          "created_at": "2025-03-27T16:21:55+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60841744302385,
+          "created_at": "2026-10-28T16:30:46+05:30",
+          "position": 1,
+          "updated_at": "2026-10-28T16:30:48+05:30",
+          "product_id": 10228910850353,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/AdvanceGlowBundle_1.png?v=1793185248",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9720056152369,
+      "title": "Body Polishing Essentials",
+      "handle": "body-polishing-essentials",
+      "body_html": "<p>Wild Turmeric Fair Skin Scrub 225ml</p>\n<p>Orange Peel Fair Skin Pac 225ml</p>\n<p>Avocado Body Butter 225ml</p>\n<p>Orange C Extra Mild Bleaching Cream 225ml </p>\n<!---->",
+      "published_at": "2026-10-28T16:11:22+05:30",
+      "created_at": "2024-05-21T13:09:03+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "Bundle",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 49270945087793,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4727",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": false,
+          "price": "5999.00",
+          "grams": 1100,
+          "compare_at_price": "7930.00",
+          "position": 1,
+          "product_id": 9720056152369,
+          "created_at": "2024-05-21T13:09:03+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60841571352881,
+          "created_at": "2026-10-28T16:10:27+05:30",
+          "position": 1,
+          "updated_at": "2026-10-28T16:10:28+05:30",
+          "product_id": 9720056152369,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/BodyPolishingEssentials.png?v=1793184028",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9453865500977,
+      "title": "Dry Skin Essential Bundle",
+      "handle": "dry-skin-essential-bundle",
+      "body_html": "<p data-mce-fragment=\"1\">Real Carrot Soft &amp; Gentle Face Wash - 100 ML</p>\n<p data-mce-fragment=\"1\">Apricot Facial Scrub - 100 ML</p>\n<p data-mce-fragment=\"1\">Sandalwood Facial Pac - 100 ML</p>\n<p data-mce-fragment=\"1\">Fair &amp; Natural Fairness Cream - 25 ML</p>\n<p data-mce-fragment=\"1\">Janet Cucumber water Oil Control Facial Toner </p>\n<p data-mce-fragment=\"1\">Tutty Fruity Lip Balm</p>",
+      "published_at": "2026-10-28T16:02:21+05:30",
+      "created_at": "2024-03-28T17:17:23+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "Bundle",
+        "DRY SKIN ESSENTIAL BUNDLE",
+        "NON BYOB",
+        "ONL-4677"
+      ],
+      "variants": [
+        {
+          "id": 48609773617457,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4677",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "3000.00",
+          "grams": 530,
+          "compare_at_price": "3670.00",
+          "position": 1,
+          "product_id": 9453865500977,
+          "created_at": "2024-03-28T17:17:23+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60841549332785,
+          "created_at": "2026-10-28T16:01:09+05:30",
+          "position": 1,
+          "updated_at": "2026-10-28T16:01:11+05:30",
+          "product_id": 9453865500977,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/DrySkincareEssentialBundle.png?v=1793183471",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10900191838513,
+      "title": "Quick & Easy Make-up Bundle",
+      "handle": "quick-easy-make-up-bundle",
+      "body_html": "<p>Create your everyday look! Customize your bundle with your choice of BB Cream, Shine On Glossy Lip Balm, and Powder for a quick and easy makeup look.</p>",
+      "published_at": "2026-10-26T00:00:00+05:30",
+      "created_at": "2026-10-23T21:59:55+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Fast Bundle",
+      "product_type": "",
+      "tags": [
+        "bundle"
+      ],
+      "variants": [
+        {
+          "id": 57074407506225,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4733",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2450.00",
+          "grams": 300,
+          "compare_at_price": "3240.00",
+          "position": 1,
+          "product_id": 10900191838513,
+          "created_at": "2026-10-23T21:59:56+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60810492051761,
+          "created_at": "2026-10-26T16:01:24+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T16:01:26+05:30",
+          "product_id": 10900191838513,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/temp_WlwXHHa.jpg?v=1793010686",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10900180435249,
+      "title": "Perfect Make-up Bundle",
+      "handle": "perfect-make-up-bundle",
+      "body_html": "<p>Create your perfect look! Customize your bundle with your choice of foundation, pancake, and powder to suit your skin tone.</p>",
+      "published_at": "2026-10-26T00:00:00+05:30",
+      "created_at": "2026-10-23T21:33:05+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Fast Bundle",
+      "product_type": "",
+      "tags": [
+        "bundle"
+      ],
+      "variants": [
+        {
+          "id": 57074337939761,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4732",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "2650.00",
+          "grams": 300,
+          "compare_at_price": "3445.00",
+          "position": 1,
+          "product_id": 10900180435249,
+          "created_at": "2026-10-23T21:33:05+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60810478747953,
+          "created_at": "2026-10-26T16:00:39+05:30",
+          "position": 1,
+          "updated_at": "2026-10-26T16:00:40+05:30",
+          "product_id": 10900180435249,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/temp_iegbK43.jpg?v=1793010640",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10868444856625,
+      "title": "Real Carrot Soft & Gentle Face Wash - 250 ML",
+      "handle": "real-carrot-soft-gentle-face-wash-250-ml",
+      "body_html": "<p><span style=\"text-decoration: underline;\"><strong>Key Benefits</strong></span><br></p>\n<ul>\n<li>\n<span>Effectively removes debris and excess</span><span> </span><span>oil</span>\n</li>\n<li>Prevents skin from drying out, leaving it soft and supple </li>\n</ul>\n<p><br><span style=\"text-decoration: underline;\"><strong>How does it work</strong></span><br>A gentle foaming PH-balanced cleansing formula that nourishes and revitalises dry skin.<br><br><span style=\"text-decoration: underline;\"><strong>How to use</strong></span><br><span>Apply all over wet face and neck.</span><br><span>Gently massage to lather up and wash off.</span><br><br><span style=\"text-decoration: underline;\"><strong>Ingredients</strong></span><br>Carrot, Aloe Vera, Wheatgerm, Honey.<br><br><span style=\"text-decoration: underline;\"><strong>Remarks</strong></span><br><span>Perfect for daily usage.<br><br>Suitable for normal to dry skin</span></p>",
+      "published_at": "2026-10-23T15:37:36+05:30",
+      "created_at": "2026-10-08T13:50:51+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "Facial Care",
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 56673817100593,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4623",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "1500.00",
+          "grams": 298,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10868444856625,
+          "created_at": "2026-10-08T13:50:51+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 46608828694833,
+          "created_at": "2024-09-18T09:31:53+05:30",
+          "position": 1,
+          "updated_at": "2024-09-18T09:31:55+05:30",
+          "product_id": 10868444856625,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Real_Carrot_300mkl.png?v=1726632115",
+          "width": 1080,
+          "height": 1080
+        },
+        {
+          "id": 41399376347441,
+          "created_at": "2023-05-02T20:26:05+05:30",
+          "position": 2,
+          "updated_at": "2023-05-02T20:26:06+05:30",
+          "product_id": 10868444856625,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/01_4.png?v=1683039366",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10224120561969,
+      "title": "Brightening Bundle",
+      "handle": "brightening-bundle-2",
+      "body_html": "<p><span color=\"#000000\" size=\"3\" face=\"Calibri\">Real Papaya No Marks Face Wash 100ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\">Fair &amp; Natural Fairness Cream 50ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\">Wild Turmeric Fair Skin Scrub 225ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\">Orange Peel Fair Skin Pac 225ml</span></p>\n<p><span color=\"#000000\" size=\"3\" face=\"Calibri\">Orange C Extra Mild Bleaching Cream 225ml</span></p>",
+      "published_at": "2026-10-23T13:12:40+05:30",
+      "created_at": "2025-03-24T15:48:58+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": 51079382204721,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "ONL-4557",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "5500.00",
+          "grams": 1175,
+          "compare_at_price": "7360.00",
+          "position": 1,
+          "product_id": 10224120561969,
+          "created_at": "2025-03-24T15:48:58+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 60841806954801,
+          "created_at": "2026-10-28T16:35:17+05:30",
+          "position": 1,
+          "updated_at": "2026-10-28T16:35:19+05:30",
+          "product_id": 10224120561969,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/BrighteningBundle_3.png?v=1793185519",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10866958827825,
+      "title": "Nelli Gotukola - 250 ML",
+      "handle": "nelli-gotukola-250-ml",
+      "body_html": "<p><span style=\"text-decoration: underline;\"><strong>Key Benefit</strong></span><br></p>\n<ul>\n<li>Controls dryness</li>\n</ul>\n<p><span style=\"text-decoration: underline;\"><strong>How does it work</strong></span><br>Cools scalp and helps clear inflammation, enhancing moisture retention.<br>Works roots upwards, adding new life to your hair.<br><br><span style=\"text-decoration: underline;\"><strong>How to use<br></strong></span><span>Apply directly to the scalp and hair, massage for 5 minutes, and leave on.</span><br><span>Shake the bottle before using.</span><br><br><span style=\"text-decoration: underline;\"><strong>Ingredients</strong></span><br>Nelli, Gotukola, Henna, Olive.<br><br><span style=\"text-decoration: underline;\"><strong>Remarks</strong></span><br><span>5 x Treatment System (Treats, Soothes, Protects, Strengthens, and Nourishes).</span><br><span>Perfect for daily usage.<br><br></span>Suitable for dry hair</p>",
+      "published_at": "2026-10-07T15:24:25+05:30",
+      "created_at": "2026-10-07T15:02:59+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 56660763279665,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4619",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "1600.00",
+          "grams": 265,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10866958827825,
+          "created_at": "2026-10-07T15:02:59+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 41376465912113,
+          "created_at": "2023-04-28T12:56:55+05:30",
+          "position": 1,
+          "updated_at": "2023-04-28T12:56:56+05:30",
+          "product_id": 10866958827825,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Nelli-Gotukola-Hair-Oil-Dry-Hair-Treatment_dce13f36-7f17-45b7-9453-0cf45d711b9b.png?v=1682666816",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10866958369073,
+      "title": "Indigo Herb - 250 ML",
+      "handle": "indigo-herb-250-ml",
+      "body_html": "<p><strong>Key Benefit</strong><br></p>\n<ul>\n<li>Controls dandruff</li>\n<li>Soothes the scalp and lessens flaking</li>\n</ul>\n<p><br><span style=\"text-decoration: underline;\"><strong>How does it work<br></strong></span><span>Soothes the scalp. <br>Reduces scalp irritation and inflammation.</span><br><br><span style=\"text-decoration: underline;\"><strong>How to use<br></strong></span><span>Apply directly to the scalp and hair, massage for 5 minutes, and leave on.</span><br><span>Shake the bottle before using.</span><br><br><span style=\"text-decoration: underline;\"><strong>Ingredients</strong></span><br><span>Henna, Keekirindiya, Coconut, Aloe Vera.</span><br><br><span style=\"text-decoration: underline;\"><strong>Remarks</strong></span><br><span>5 x Treatment System (Treats, Soothes, Protects, Strengthens, and Nourishes).</span><br><span>Perfect for daily usage.</span><br><br>Suitable for dandruff hair</p>",
+      "published_at": "2026-10-07T15:24:24+05:30",
+      "created_at": "2026-10-07T14:57:46+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 56660762132785,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4620",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "1600.00",
+          "grams": 265,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10866958369073,
+          "created_at": "2026-10-07T14:57:47+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 41367875453233,
+          "created_at": "2023-04-27T11:28:10+05:30",
+          "position": 1,
+          "updated_at": "2023-04-27T11:28:11+05:30",
+          "product_id": 10866958369073,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Indigo-Herb-Hair-Oil-Dandruff-Control_78a60207-f078-4277-8851-f584aeef7b0a.png?v=1682575091",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10866819334449,
+      "title": "Dark Henna - 250 ML",
+      "handle": "dark-henna-250-ml",
+      "body_html": "<p><span style=\"text-decoration: underline;\"><strong>Key Benefit</strong></span><br></p>\n<ul>\n<li>Controls hair fall </li>\n</ul>\n<p><br><span style=\"text-decoration: underline;\"><strong>How does it work<br></strong></span>Soothes the scalp, reduces scalp irritation, and promotes new hair growth.<br>Effectively controls hair fall by deeply penetrating and working the roots upward.<br><br><span style=\"text-decoration: underline;\"><strong>How to use<br></strong></span>Apply directly to the scalp and hair, massage for 5 minutes, and leave on.<br>Shake the bottle before using.<br><br><span style=\"text-decoration: underline;\"><strong>Ingredients</strong></span><br>Henna, Keekirindiya, Coconut, Aloe Vera.<br><br><span style=\"text-decoration: underline;\"><strong>Remarks</strong></span><br>5 x Treatment System (Treats, Soothes, Protects, Strengthens, and Nourishes).<br>Perfect for daily usage.<br><br>Suitable for hair fall</p>",
+      "published_at": "2026-10-07T15:24:23+05:30",
+      "created_at": "2026-10-07T13:20:43+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "Hair Oil",
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 56659737215281,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4621",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": true,
+          "price": "1600.00",
+          "grams": 265,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10866819334449,
+          "created_at": "2026-10-07T13:20:44+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 41363337052465,
+          "created_at": "2023-04-26T17:46:19+05:30",
+          "position": 1,
+          "updated_at": "2023-04-26T17:46:20+05:30",
+          "product_id": 10866819334449,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Dark-Henna-Hair-Oil-Hair-Fall-Control_9a1ac05e-58f6-49d8-aa3e-2f1efcb64908.png?v=1682511380",
+          "width": 1200,
+          "height": 1200
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10750007312689,
+      "title": "Xtreme Drive - Perfume Active Body Spray for Men 100ml",
+      "handle": "xtreme-drive-perfume-active-body-spray-for-men-100ml",
+      "body_html": "<p>For the go-getter, the guy who is always moving forward, ambitious, relentless &amp; focused.<br><br>After bath, spray on all over body for all day freshness.<br><br><br><br><br><br></p>\n<p> </p>\n<p> </p>",
+      "published_at": "2026-08-06T13:39:49+05:30",
+      "created_at": "2026-08-05T11:05:05+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55599878471985,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4229",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1250.00",
+          "grams": 170,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10750007312689,
+          "created_at": "2026-08-05T11:05:05+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59348229783857,
+          "created_at": "2026-08-06T12:17:57+05:30",
+          "position": 1,
+          "updated_at": "2026-08-06T12:17:58+05:30",
+          "product_id": 10750007312689,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Xtream_Drive_WhiteBG.jpg?v=1785998878",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10750005051697,
+      "title": "Xtreme Power - Perfume Active Body Spray for Men 100ml",
+      "handle": "xtreme-power-perfume-active-body-spray-for-men-100ml",
+      "body_html": "<p>For the leader, the guy who commands attention with strength, confidence &amp; control.<br><br>After bath, spray on all over body for all day freshness.<br><br><br><br><br><br></p>\n<p> </p>\n<p> </p>",
+      "published_at": "2026-08-06T13:39:49+05:30",
+      "created_at": "2026-08-05T11:03:07+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55599867593009,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4228",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1250.00",
+          "grams": 170,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10750005051697,
+          "created_at": "2026-08-05T11:03:07+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59348237451569,
+          "created_at": "2026-08-06T12:18:42+05:30",
+          "position": 1,
+          "updated_at": "2026-08-06T12:18:44+05:30",
+          "product_id": 10750005051697,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Xtream_Power_WhiteBG.jpg?v=1785998924",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10749997220145,
+      "title": "Xtreme Adventure - Perfume Active Body Spray for Men 100ml",
+      "handle": "xtreme-adventure-perfume-active-body-spray-for-men-100ml",
+      "body_html": "<p>For the explorer, the guy who loves the thrill of nature, discovery &amp; pushing boundaries.<br><br>After bath, spray on all over body for all day freshness.<br><br><br><br><br><br></p>\n<p> </p>\n<p> </p>",
+      "published_at": "2026-08-06T13:39:48+05:30",
+      "created_at": "2026-08-05T10:55:06+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55599821357361,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4227",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1250.00",
+          "grams": 170,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10749997220145,
+          "created_at": "2026-08-05T10:55:07+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59348239876401,
+          "created_at": "2026-08-06T12:19:06+05:30",
+          "position": 1,
+          "updated_at": "2026-08-06T12:19:08+05:30",
+          "product_id": 10749997220145,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Xtream_Advanture_WhiteBG.jpg?v=1785998948",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10749988503857,
+      "title": "Xtreme Sport - Perfume Active Body Spray for Men 100ml",
+      "handle": "xtreme-sport-for-men-perfume-active-body-spray-100ml",
+      "body_html": "<p>For the competitor, the guy who thrives on adrenaline, speed &amp; high-intensity action.<br><br>After bath, spray on all over body for all day freshness.<br><br><br><br><br><br></p>\n<p> </p>\n<p> </p>",
+      "published_at": "2026-08-06T13:39:47+05:30",
+      "created_at": "2026-08-05T10:45:39+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55599783706929,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "4226",
+          "requires_shipping": true,
+          "taxable": true,
+          "featured_image": null,
+          "available": true,
+          "price": "1250.00",
+          "grams": 170,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10749988503857,
+          "created_at": "2026-08-05T10:45:40+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59348245578033,
+          "created_at": "2026-08-06T12:19:30+05:30",
+          "position": 1,
+          "updated_at": "2026-08-06T12:19:32+05:30",
+          "product_id": 10749988503857,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Xtream_Sport_WhiteBG.jpg?v=1785998972",
+          "width": 1080,
+          "height": 1080
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10741745221937,
+      "title": "Natural Finish Powder N Blush Luxury Compact - Deep Bronze (16g)",
+      "handle": "janet-sheersilk-powder-n-blush-deep-bronze-16g",
+      "body_html": "<p><span>A sheer fine face powder &amp; blush-on smoothens &amp; perfects for a lasting silky natural glow. Enriched with natural minerals.<br><br>Apply all over face and neck using powder applicator.</span></p>",
+      "published_at": "2026-07-30T17:46:54+05:30",
+      "created_at": "2026-07-27T11:12:00+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55467390271793,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38-207",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "1595.00",
+          "grams": 45,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10741745221937,
+          "created_at": "2026-07-27T11:12:02+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59239061029169,
+          "created_at": "2026-07-30T17:42:38+05:30",
+          "position": 1,
+          "updated_at": "2026-07-30T17:42:41+05:30",
+          "product_id": 10741745221937,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/DeepBronze_No_07_2912b9d7-03c4-4c7b-a3a3-facae4d52395.png?v=1785413561",
+          "width": 4000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10741743878449,
+      "title": "Natural Finish Powder N Blush Luxury Compact - Deep Saffron Glow (16g)",
+      "handle": "janet-sheersilk-powder-n-blush-deep-saffron-glow-16g",
+      "body_html": "<p><span>A sheer fine face powder &amp; blush-on smoothens &amp; perfects for a lasting silky natural glow. Enriched with natural minerals.<br><br>Apply all over face and neck using powder applicator.</span></p>",
+      "published_at": "2026-07-30T17:46:54+05:30",
+      "created_at": "2026-07-27T11:10:34+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55467388600625,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38-206",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "1595.00",
+          "grams": 45,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10741743878449,
+          "created_at": "2026-07-27T11:10:35+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59300942905649,
+          "created_at": "2026-08-03T16:20:59+05:30",
+          "position": 1,
+          "updated_at": "2026-08-03T16:21:02+05:30",
+          "product_id": 10741743878449,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/DEEPSaffron_NO_06_1.png?v=1785754262",
+          "width": 4000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10741742960945,
+      "title": "Natural Finish Powder N Blush Luxury Compact - Sandal Glow (16g)",
+      "handle": "janet-sheersilk-powder-n-blush-sandal-glow-16g",
+      "body_html": "<p><span>A sheer fine face powder &amp; blush-on smoothens &amp; perfects for a lasting silky natural glow. Enriched with natural minerals.<br><br>Apply all over face and neck using powder applicator.</span></p>",
+      "published_at": "2026-07-30T17:46:53+05:30",
+      "created_at": "2026-07-27T11:09:40+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55467387617585,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38-204",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "1595.00",
+          "grams": 45,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10741742960945,
+          "created_at": "2026-07-27T11:09:41+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59300952146225,
+          "created_at": "2026-08-03T16:21:50+05:30",
+          "position": 1,
+          "updated_at": "2026-08-03T16:21:53+05:30",
+          "product_id": 10741742960945,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/SandalGlow_No_04_1.png?v=1785754313",
+          "width": 4000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10741741551921,
+      "title": "Natural Finish Powder N Blush Luxury Compact - Saffron Glow (16g)",
+      "handle": "janet-sheersilk-powder-n-blush-saffron-glow-16g",
+      "body_html": "<p><span>A sheer fine face powder &amp; blush-on smoothens &amp; perfects for a lasting silky natural glow. Enriched with natural minerals.<br><br>Apply all over face and neck using powder applicator.</span></p>",
+      "published_at": "2026-07-30T17:46:52+05:30",
+      "created_at": "2026-07-27T11:08:05+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55467385979185,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38-203",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "1595.00",
+          "grams": 45,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10741741551921,
+          "created_at": "2026-07-27T11:08:06+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59300962599217,
+          "created_at": "2026-08-03T16:22:41+05:30",
+          "position": 1,
+          "updated_at": "2026-08-03T16:22:44+05:30",
+          "product_id": 10741741551921,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/SaffronGlow_NO_03_1.png?v=1785754364",
+          "width": 4000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10741735784753,
+      "title": "Natural Finish Powder N Blush Luxury Compact - Natural Glow (16g)",
+      "handle": "janet-sheersilk-powder-n-blush-natural-glow-16g",
+      "body_html": "<p><span>A sheer fine face powder &amp; blush-on smoothens &amp; perfects for a lasting silky natural glow. Enriched with natural minerals.<br><br>Apply all over face and neck using powder applicator.</span></p>",
+      "published_at": "2026-07-30T17:46:51+05:30",
+      "created_at": "2026-07-27T11:01:42+05:30",
+      "updated_at": "2026-11-24T16:25:39+05:30",
+      "vendor": "Janet",
+      "product_type": "",
+      "tags": [
+        "NON BYOB",
+        "Non-Bundles"
+      ],
+      "variants": [
+        {
+          "id": 55467377623345,
+          "title": "Default Title",
+          "option1": "Default Title",
+          "option2": null,
+          "option3": null,
+          "sku": "38-201",
+          "requires_shipping": true,
+          "taxable": false,
+          "featured_image": null,
+          "available": false,
+          "price": "1595.00",
+          "grams": 45,
+          "compare_at_price": null,
+          "position": 1,
+          "product_id": 10741735784753,
+          "created_at": "2026-07-27T11:01:43+05:30",
+          "updated_at": "2026-11-24T16:25:39+05:30"
+        }
+      ],
+      "images": [
+        {
+          "id": 59301040095537,
+          "created_at": "2026-08-03T16:29:37+05:30",
+          "position": 1,
+          "updated_at": "2026-08-03T16:29:40+05:30",
+          "product_id": 10741735784753,
+          "variant_ids": [],
+          "src": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/NaturalGlow_NO_01_1_704eff44-1524-4855-904c-6400b5a90598.png?v=1785754780",
+          "width": 4000,
+          "height": 4000
+        }
+      ],
+      "options": [
+        {
+          "name": "Title",
+          "position": 1,
+          "values": [
+            "Default Title"
+          ]
+        }
+      ]
+    }
+  ]
+}

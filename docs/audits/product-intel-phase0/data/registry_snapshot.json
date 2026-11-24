@@ -1,0 +1,354 @@
+{
+  "source": "public.competitors (read-only transaction)",
+  "read_only": true,
+  "columns_present": {
+    "is_own": true,
+    "website_domain": true,
+    "alternate_domains": true
+  },
+  "total_rows": 67,
+  "distinct_brands": 17,
+  "distinct_domains": 17,
+  "own_store": {
+    "own_host": "cosmetics.lk",
+    "row_count": 5,
+    "rows": [
+      {
+        "name": "Cosmetics.lk",
+        "platform": "facebook",
+        "website_domain": "cosmetics.lk",
+        "is_active": false,
+        "is_own": true
+      },
+      {
+        "name": "Cosmetics.lk",
+        "platform": "facebook",
+        "website_domain": "cosmetics.lk",
+        "is_active": true,
+        "is_own": true
+      },
+      {
+        "name": "Cosmetics.lk",
+        "platform": "instagram",
+        "website_domain": "cosmetics.lk",
+        "is_active": true,
+        "is_own": true
+      },
+      {
+        "name": "Cosmetics.lk",
+        "platform": "tiktok",
+        "website_domain": "cosmetics.lk",
+        "is_active": true,
+        "is_own": true
+      },
+      {
+        "name": "Cosmetics.lk",
+        "platform": "youtube",
+        "website_domain": "cosmetics.lk",
+        "is_active": true,
+        "is_own": true
+      }
+    ],
+    "exists": true,
+    "has_is_own_true": true
+  },
+  "domains": [
+    {
+      "domain": "angelsbeauty.lk",
+      "rows": 4,
+      "brands": [
+        "angel beauty"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "beautyharbour.lk",
+      "rows": 6,
+      "brands": [
+        "beautyharbour.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 2,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "blushme.lk",
+      "rows": 3,
+      "brands": [
+        "Blushme"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 3,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "cosmetics.lk",
+      "rows": 5,
+      "brands": [
+        "Cosmetics.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 1,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": true
+    },
+    {
+      "domain": "essentials.lk",
+      "rows": 4,
+      "brands": [
+        "essential.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "glowskinlk.com",
+      "rows": 3,
+      "brands": [
+        "Glow Skin"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 3,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "hibeauty.lk",
+      "rows": 3,
+      "brands": [
+        "hibeauty.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 3,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "janet.lk",
+      "rows": 4,
+      "brands": [
+        "Janet"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "kikibeauty.lk",
+      "rows": 4,
+      "brands": [
+        "Kiki beauty"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "libertystore.lk",
+      "rows": 4,
+      "brands": [
+        "libertystore.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "rows": 5,
+      "brands": [
+        "Spa Ceylon"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 1,
+      "active_rows": 4,
+      "alternate_domains": [
+        "spaceylon.com"
+      ],
+      "has_is_own": false
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "rows": 2,
+      "brands": [
+        "luxessebeauty.lk"
+      ],
+      "platforms": [
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 2,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "rows": 3,
+      "brands": [
+        "Nautral Cosmeitcs"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 3,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "rows": 4,
+      "brands": [
+        "orion xo"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "rows": 3,
+      "brands": [
+        "Real Cosmetics"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 3,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "runrabbit.lk",
+      "rows": 4,
+      "brands": [
+        "runrabbit"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [],
+      "has_is_own": false
+    },
+    {
+      "domain": "watsans.lk",
+      "rows": 4,
+      "brands": [
+        "watsan.lk"
+      ],
+      "platforms": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "inactive_rows": 0,
+      "active_rows": 4,
+      "alternate_domains": [
+        "watsans.com"
+      ],
+      "has_is_own": false
+    }
+  ],
+  "rows_without_domain": [
+    {
+      "name": "Janet",
+      "platform": "instagram"
+    },
+    {
+      "name": "Spa Ceylon",
+      "platform": "tiktok"
+    }
+  ],
+  "rows_with_unusable_domain": []
+}

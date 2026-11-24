@@ -1,0 +1,787 @@
+{
+  "user_agent": "CosmeticsLK-ProductIntelAudit/0.1 (+https://cosmetics.lk; Phase 0 competitor platform detection; ops@cosmetics.lk)",
+  "min_interval_sec": 1.0,
+  "domains": [
+    {
+      "domain": "angelsbeauty.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "angelsbeauty.lk",
+        "bytes": 447842
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 7,
+        "product_url_count": 510,
+        "product_url_count_raw": 510,
+        "child_sitemaps": [
+          {
+            "url": "https://angelsbeauty.lk/sitemap.xml",
+            "children": 6
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 510,
+        "pages": 3,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "cosrx-advanced-snail-92-all-in-one-cream-100g-tube",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 13,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "beautyharbour.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "beautyharbour.lk",
+        "bytes": 435295
+      },
+      "platform": "custom-storefront",
+      "confidence": "medium",
+      "evidence": [
+        "server/framework hint: litespeed-php"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 1,
+        "product_url_count": 386,
+        "product_url_count_raw": 771,
+        "child_sitemaps": [],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 4,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "blushme.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "www.blushme.lk",
+        "bytes": 611978
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 8,
+        "product_url_count": 623,
+        "product_url_count_raw": 623,
+        "child_sitemaps": [
+          {
+            "url": "https://www.blushme.lk/sitemap.xml",
+            "children": 7
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 623,
+        "pages": 3,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "forgotten-skincare-the-original-underarm-brightening-deodorant-cream",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 14,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "cosmetics.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "cosmetics.lk",
+        "bytes": 1443041
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 8,
+        "product_url_count": 1239,
+        "product_url_count_raw": 1239,
+        "child_sitemaps": [
+          {
+            "url": "https://cosmetics.lk/sitemap.xml",
+            "children": 7
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": null,
+        "pages": 0,
+        "stopped_reason": "fetch refused (robots, block or transport error)",
+        "first_product_handle": null,
+        "endpoint_blocked": "the store refuses /products.json"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 12,
+      "refused_by_robots": [],
+      "errors": [
+        "HTTP 403 on /products.json"
+      ],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "essentials.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "www.essentials.lk",
+        "bytes": 794507
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 9,
+        "product_url_count": 2716,
+        "product_url_count_raw": 2716,
+        "child_sitemaps": [
+          {
+            "url": "https://www.essentials.lk/sitemap.xml",
+            "children": 8
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 2716,
+        "pages": 11,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "garnier-skin-active-vitamin-c-clarifying-wash-200ml",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 23,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "glowskinlk.com",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "glowskinlk.com",
+        "bytes": 738376
+      },
+      "platform": "woocommerce",
+      "confidence": "medium",
+      "evidence": [
+        "html contains 'woocommerce'",
+        "score 2 for woocommerce"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 10,
+        "product_url_count": 313,
+        "product_url_count_raw": 313,
+        "child_sitemaps": [
+          {
+            "url": "https://glowskinlk.com/wp-sitemap.xml",
+            "children": 9
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 13,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "hibeauty.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "hibeauty.lk",
+        "bytes": 447000
+      },
+      "platform": "custom-storefront",
+      "confidence": "medium",
+      "evidence": [
+        "server/framework hint: nextjs"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 1,
+        "product_url_count": 34,
+        "product_url_count_raw": 34,
+        "child_sitemaps": [],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 4,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "janet.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "janet.lk",
+        "bytes": 975716
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 12,
+        "product_url_count": 154,
+        "product_url_count_raw": 308,
+        "child_sitemaps": [
+          {
+            "url": "https://janet.lk/sitemap.xml",
+            "children": 11
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 154,
+        "pages": 1,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "extreme-mens-bundle",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 16,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "kikibeauty.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "kikibeauty.lk",
+        "bytes": 276669
+      },
+      "platform": "woocommerce",
+      "confidence": "medium",
+      "evidence": [
+        "html contains 'woocommerce'",
+        "score 2 for woocommerce"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 9,
+        "product_url_count": 365,
+        "product_url_count_raw": 365,
+        "child_sitemaps": [
+          {
+            "url": "https://kikibeauty.lk/sitemap_index.xml",
+            "children": 8
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 12,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "libertystore.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "libertystore.lk",
+        "bytes": 705601
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 10,
+        "product_url_count": 3928,
+        "product_url_count_raw": 3928,
+        "child_sitemaps": [
+          {
+            "url": "https://libertystore.lk/sitemap.xml",
+            "children": 9
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 3928,
+        "pages": 16,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "casa-toscana-almond-milk-hand-cream-30ml-copy",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 29,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "lk.spaceylon.com",
+        "bytes": 1608508
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 10,
+        "product_url_count": 1196,
+        "product_url_count_raw": 1196,
+        "child_sitemaps": [
+          {
+            "url": "https://lk.spaceylon.com/sitemap.xml",
+            "children": 9
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 1202,
+        "pages": 5,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "pink-sapphire-fruits-jewel-fruits-natural-candle-200g",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 18,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "luxessebeauty.lk",
+        "bytes": 254873
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 6,
+        "product_url_count": 154,
+        "product_url_count_raw": 154,
+        "child_sitemaps": [
+          {
+            "url": "https://luxessebeauty.lk/sitemap.xml",
+            "children": 5
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 154,
+        "pages": 1,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "dr-althea-345-relief-cream-mist",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 10,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "naturalcosmeticslk.com",
+        "bytes": 384172
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 6,
+        "product_url_count": 274,
+        "product_url_count_raw": 274,
+        "child_sitemaps": [
+          {
+            "url": "https://naturalcosmeticslk.com/sitemap.xml",
+            "children": 5
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 274,
+        "pages": 2,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "anua-retinol-berry-revitalizing-eye-patch",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 11,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "orionxoxo.lk",
+        "bytes": 1491430
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 12,
+        "product_url_count": 397,
+        "product_url_count_raw": 794,
+        "child_sitemaps": [
+          {
+            "url": "https://orionxoxo.lk/sitemap.xml",
+            "children": 11
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 397,
+        "pages": 2,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "skin1004-madagascar-centella-even-tone-kit",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 17,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "realcosmetics.lk",
+        "bytes": 320354
+      },
+      "platform": "woocommerce",
+      "confidence": "medium",
+      "evidence": [
+        "html contains 'woocommerce'",
+        "score 2 for woocommerce"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 14,
+        "product_url_count": 1196,
+        "product_url_count_raw": 1196,
+        "child_sitemaps": [
+          {
+            "url": "https://realcosmetics.lk/sitemap.xml",
+            "children": 12
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 17,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "runrabbit.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "runrabbit.lk",
+        "bytes": 1092075
+      },
+      "platform": "shopify",
+      "confidence": "high",
+      "evidence": [
+        "response header powered-by: Shopify",
+        "html contains 'cdn.shopify.com'",
+        "score 6 for shopify"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 12,
+        "product_url_count": 215,
+        "product_url_count_raw": 430,
+        "child_sitemaps": [
+          {
+            "url": "https://runrabbit.lk/sitemap.xml",
+            "children": 11
+          }
+        ],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": true,
+        "allowed_by_robots": true,
+        "products": 216,
+        "pages": 1,
+        "stopped_reason": "reached the last page",
+        "first_product_handle": "laneige-lip-sleeping-mask-ex-mini",
+        "endpoint_blocked": null
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 16,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    },
+    {
+      "domain": "watsans.lk",
+      "homepage": {
+        "status": 200,
+        "final_url_host": "watsans.lk",
+        "bytes": 701371
+      },
+      "platform": "custom-storefront",
+      "confidence": "medium",
+      "evidence": [
+        "server/framework hint: apache-php"
+      ],
+      "captcha_detected": false,
+      "sitemap": {
+        "sitemap_found": true,
+        "sitemap_files_read": 1,
+        "product_url_count": 2787,
+        "product_url_count_raw": 2787,
+        "child_sitemaps": [],
+        "sitemap_refused_by_robots": [],
+        "notes": []
+      },
+      "shopify_json": {
+        "attempted": false,
+        "reason": "not detected as Shopify"
+      },
+      "robots": {
+        "fetched": true,
+        "blocked": false,
+        "block_reason": null
+      },
+      "requests": 4,
+      "refused_by_robots": [],
+      "errors": [],
+      "blocked": false,
+      "block_reason": null
+    }
+  ]
+}
