@@ -1,6 +1,6 @@
 BEGIN;
 
-CREATE TABLE public.presenter_operations (
+CREATE TABLE IF NOT EXISTS public.presenter_operations (
     operation_key TEXT PRIMARY KEY,
     presenter_cluster_id UUID NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'recoverable_error')),

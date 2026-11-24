@@ -237,6 +237,14 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
     displayState = "starting";
   }
 
+  // RUN 15 / F2-06: a deliberate deploy drain is not an incident. The HTTP status and
+  // `reason` stay exactly as they were (API consumers are unaffected); only the DISPLAY
+  // state says what is really happening, and only when nothing worse already applies -
+  // a paused system with a dead worker must still read "problem", not "paused".
+  if (displayState === "degraded" && result.body.reason === "deployment_paused") {
+    displayState = "paused";
+  }
+
   return {
     ...result,
     body: {

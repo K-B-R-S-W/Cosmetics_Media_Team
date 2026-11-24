@@ -32,8 +32,17 @@ export const SECURITY_HEADERS = [
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
+      // RUN 15 / F2-07: a Report-Only policy with no collector discards every
+      // violation, so the "enforce once the report is clean" step had nothing to read.
+      // report-uri is the widest-supported form; report-to needs the companion
+      // Reporting-Endpoints header below in SECURITY_HEADERS.
+      "report-uri /api/csp-report",
+      "report-to csp-endpoint",
     ].join("; "),
   },
+  // The modern reporting API: names the endpoint that `report-to csp-endpoint` refers
+  // to. Browsers that support it use this; the rest fall back to report-uri.
+  { key: "Reporting-Endpoints", value: 'csp-endpoint="/api/csp-report"' },
   // Clickjacking: the app is never meant to be framed.
   { key: "X-Frame-Options", value: "DENY" },
   // Never leak the invite/reset token or an internal path to another origin.

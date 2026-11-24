@@ -31,6 +31,7 @@ import { handleUnauthorized } from "@/lib/sessionFetch";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
 import StartingNote from "../components/StartingNote";
+import PageStatus from "../components/PageStatus";
 import CompetitorPicker from "./CompetitorPicker";
 import ScheduleDialog from "./ScheduleDialog";
 import { scheduleStatus } from "@/lib/competitorSchedule";
@@ -843,6 +844,17 @@ export default function CompetitorIntelligencePage() {
       </div>
 
       {activeTab === "kpi" && <SocialKpi accounts={organicOptions} />}
+
+      {/* RUN 15 / F2-12: one always-present polite status line. It reads the scan
+          STATUS only (never the post counts), so the 4 s poll stays silent. */}
+      <PageStatus
+        message={
+          organicError || adsError ? "Competitor data error shown"
+            : String(scraperStatus.status || "").toUpperCase() === "RUNNING" ? "Competitor scan running"
+              : String(scraperStatus.status || "").toUpperCase() === "QUEUED" ? "Competitor scan queued"
+                : "Competitors ready"
+        }
+      />
 
       {/* ---------------- ORGANIC TAB CONTENT ---------------- */}
       {activeTab === "organic" && (

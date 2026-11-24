@@ -6,6 +6,8 @@ deployment configuration.
 
 import os
 
+from config.env_numbers import env_float
+
 # Refuse a new check for a competitor that was checked within this window unless the
 # caller passes force=true.
 CHECK_COOLDOWN_MINUTES = 60
@@ -33,9 +35,10 @@ ITEMS_REQUESTED_PER_PLATFORM = 10
 # Profile capture (followers/subscribers) spends an actor run per platform row. A check
 # run is capped so one large brand list cannot spend without bound. The estimate is the
 # reservation made before a call; the actor's reported cost replaces it afterwards.
-DEFAULT_PROFILE_COST_CAP_USD = float(os.getenv("COMPETITOR_PROFILE_COST_CAP_USD", "0.25"))
-DEFAULT_PROFILE_CALL_EST_COST_USD = float(
-    os.getenv("COMPETITOR_PROFILE_CALL_EST_COST_USD", "0.01")
+# RUN 15 / F2-11: blank/garbage means the documented default, never an import crash.
+DEFAULT_PROFILE_COST_CAP_USD = env_float("COMPETITOR_PROFILE_COST_CAP_USD", 0.25, minimum=0.0)
+DEFAULT_PROFILE_CALL_EST_COST_USD = env_float(
+    "COMPETITOR_PROFILE_CALL_EST_COST_USD", 0.01, minimum=0.0
 )
 
 

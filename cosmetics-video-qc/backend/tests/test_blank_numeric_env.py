@@ -31,6 +31,13 @@ IMPORT_TIME_READS = [
     ("OCR_TOTAL_BUDGET_SEC", "preprocessor.ocr_facts", 240),
     ("SCENE_THRESHOLD", "preprocessor.scene_detect", 27.0),
     ("SCRAPER_DELAY_MIN_SEC", "scrapers.config", 10),
+    # RUN 15 / F2-11: the four reads that were still bare int()/float() calls.
+    # config.competitor_check is imported by the worker, so a blank line in .env used
+    # to crash it at import; the other two are import-time constants as well.
+    ("COMPETITOR_PROFILE_COST_CAP_USD", "config.competitor_check", 0.25),
+    ("COMPETITOR_PROFILE_CALL_EST_COST_USD", "config.competitor_check", 0.01),
+    ("COMPETITOR_SCHEDULE_HOUR", "competitors.scheduler", 3),
+    ("COMPETITOR_POSTS_PER_ACCOUNT", "competitors.scheduler", 30),
 ]
 
 
@@ -75,3 +82,23 @@ def test_garbage_numeric_env_falls_back_to_the_default(monkeypatch, variable, mo
     # The module either exposes the constant directly or a parser that returned it;
     # either way it must not be a crash and must not be the garbage string.
     assert printed != "not-a-number"
+
+
+# RUN 15 / F2-11: WORKER_POLL_INTERVAL_SEC is read when the CLI parser is built, not at
+# import. `--help` builds the parser and exits, so it is the smallest honest probe: a
+# blank value used to raise ValueError before a single line of help was printed.
+@pytest.mark.parametrize("value", ["", "  ", "not-a-number"])
+def test_a_blank_or_garbage_poll_interval_does_not_stop_the_worker_cli(monkeypatch, value):
+    env = {k: v for k, v in os.environ.items()}
+    env["WORKER_POLL_INTERVAL_SEC"] = value
+    env["PYTHONPATH"] = str(BACKEND)
+    env["PYTHONIOENCODING"] = "utf-8"
+    result = subprocess.run(
+        [sys.executable, "-m", "worker.runner", "--help"],
+        cwd=BACKEND, env=env, capture_output=True, text=True, timeout=180,
+    )
+    assert result.returncode == 0, (
+        f"worker.runner --help crashed with WORKER_POLL_INTERVAL_SEC={value!r}:\n"
+        f"{(result.stderr or '')[-600:]}"
+    )
+    assert "--poll-interval" in (result.stdout or "")

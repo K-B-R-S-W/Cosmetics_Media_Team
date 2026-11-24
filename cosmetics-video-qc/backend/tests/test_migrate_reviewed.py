@@ -81,19 +81,23 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
         "migration_008_job_attempts.sql",
         "migration_009_ads_dedup.sql",
         "migration_010_ads_last_seen.sql",
-        "migration_014_presenter_idempotency.sql",
+        # migration_014 left this list in RUN 15 / F2-09: it is now idempotent
+        # (CREATE TABLE IF NOT EXISTS), so the scanner no longer refuses it.
         "migration_015_atomic_deploy_claim_gate.sql",
         "migration_016_atomic_prediction_unlink.sql",
         "migration_017_release_a_followup_hardening.sql",
         "migration_018_analysis_job_cancellation.sql",
         "migration_019_competitor_website_domain.sql",
         "migration_021_post_metric_snapshots.sql",
+        # RUN 15 / F2-01: drops and re-adds the prediction_status CHECK.
+        "migration_031_prediction_status_unavailable.sql",
     }
     assert reviewed_names() == expected
     assert len(REVIEWED) == len(expected)
 
 
-@pytest.mark.parametrize("number", [4, 5, 7, 8, 14, 17, 19, 21])
+# RUN 15: 014 is no longer refused (it is idempotent now); 031 is.
+@pytest.mark.parametrize("number", [4, 5, 7, 8, 17, 19, 21, 31])
 def test_the_expected_migrations_are_in_the_allowlist(number):
     names = {entry.name for entry in REVIEWED}
     assert any(name.startswith(f"migration_{number:03d}_") for name in names)
@@ -129,7 +133,8 @@ def test_discovery_is_numeric_and_skips_down_files():
 def test_the_next_free_number_follows_the_highest_file():
     numbers = [migration.number for migration in migrate.discover()]
     next_free = max(numbers) + 1
-    assert next_free == 31, f"expected 031 to be next, got {next_free:03d}"
+    # RUN 15 / F2-01 added 031, so the next file to write is 032.
+    assert next_free == 32, f"expected 032 to be next, got {next_free:03d}"
 
 
 def test_an_applied_migration_file_is_never_modified_by_this_work():
