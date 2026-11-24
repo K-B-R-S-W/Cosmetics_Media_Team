@@ -98,6 +98,10 @@ access and the service-role key boundary — see §3.)
 | F-14 | Frontend | Dead tables in the schema (schema vs code, A3) | Zero real queries for `brand_rules`, `model_providers`, `analysis_stages`, `analysis_artifacts`, `error_events`, `presenter_performance` (grep for `.table("x")`/`from_("x")`/`INSERT INTO x`/`FROM x` across `backend/**/*.py` = 0 each) | Drop them in one reviewed migration, or document them as reserved | S | med |
 | F-15 | Config | Settings fields that nothing enforces | `api/settings/route.js:330-344` writes `monthly_budget_ceiling` and `primary_vision_model`; `rules_compat.cost_block()` (`:230`) is **never called** by any module. Model is resolved only from env at `agents/base.py:219-231`. On Vercel the `.env` write is skipped entirely (`route.js:373`) | Point the reader at the value, or mark the fields read-only/"informational" | M | high |
 | F-16 | Config | Documented-but-unread env vars | `GEMINI_CLASSIFIER_TIMEOUT_MS` (`backend/.env.example:76`), `PERSON_MATCH_MIN` (`:272`, comment says "not read yet"), `S3_ENDPOINT_URL_IAM` (`:41`) — no reader anywhere | Delete or implement | S | high |
+| F-16b | Config | **Found in RUN 11b.** A numeric env var set to a blank string crashes the worker at import | `int(os.getenv(NAME, "60000"))` reads the blank line as the value and `int("")` raises. Reproduced by subprocess import in 8 modules: `agents/base.py:69`, `agents/classifier.py:28`, `competitors/apify_client.py:148-151`, `preprocessor/ocr_facts.py:61,76,77,80`, `preprocessor/scene_detect.py:18`, `scrapers/config.py:5,6,8`. `.env.example` ships blank lines deliberately | One shared blank/invalid-safe parser | S | high |
+| F-31 | Backend tests | **Found in RUN 11b.** A unit test silently required a real API key, so it only passed on the owner's machine | `tests/test_model_and_usage_honesty.py:129` mocks `genai.Client` but not `GEMINI_KEY.get_key()`, which `preprocess/transcribe.py:186` calls first. Fails with `MissingProviderKeyError` on a clean checkout; reproduced on pristine `origin/main` | Stub the key lookup | S | med |
+| F-32 | Frontend tests | **Found in RUN 11b.** The RUN 10 evidence collectors joined the regression sweep and write into tracked files | The main config is `testDir: "./e2e"`; PR #91 added `e2e/audit/*.spec.mjs`, so a plain `npx playwright test` went 326 → 394 and rewrote 70 tracked files under `docs/audits/final-check-assets/`. `page-sweep.spec.mjs` then failed with `UNKNOWN: unknown error, open …sweep.json` (two workers, one JSON). Their own `audit.config.mjs` says to run them explicitly | `testIgnore: "**/audit/**"` | S | high |
+| F-33 | Frontend tests | **Found in RUN 11b.** A token-leak assertion sampled the URL once and raced hydration | `e2e/auth-invite-reset-r9.spec.mjs:110` read `page.url()` once; the strip is a client effect (`src/app/auth/confirm/page.jsx:227` → `history.replaceState`) that runs after hydration, so under load the assertion saw `token_hash` still present | `expect.poll()` with a 10 s budget | S | med |
 | F-17 | Config | Read-but-undocumented env vars | `GEMINI_VIDEO_FPS` (`agents/base.py:236`), `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (`worker/runtime_config.py:40`), `WORKER_WAKE_LOCK_FILE` (`frontend/src/lib/wakeWorker.js:26`), `DAILY_BUDGET_USD` missing from `frontend/.env.example` (`lib/costSummary.js:7` reads it) | Add to the `.env.example` files; the existing `tests/test_env_example_complete.py` guard should then also cover the frontend | S | high |
 | F-18 | Config | Scheduler defaults disagree between doc and code | `backend/competitors/scheduler.py:18` defaults `COMPETITOR_SCHEDULE_HOUR` to `3`; `backend/.env.example:228` documents `2`; the Vercel cron fires `0 20 * * *` UTC = **01:30 Sri Lanka** (`frontend/vercel.json:7`). UI copy says "early morning" | One documented value, and make the cron hour match the copy | S | high |
 | F-19 | Frontend | `NEXT_PUBLIC_ON_DEMAND_WORKER` is a server-only policy switch | `src/lib/onDemandWorker.js:17`, consumed by server routes only (`healthService.js:6`, status route, competitors routes) | Rename to `ON_DEMAND_WORKER` and keep the old name as a documented alias | S | med |
@@ -405,3 +409,247 @@ no push to `main`.
 Asset footprint: 83 files / 19.9 MB under `docs/audits/final-check-assets/` (PNG
 screenshots dominate). If that is too heavy for the repository, the JSON summaries plus
 `sweep/` alone would cut it to roughly a third with no loss of the recorded facts.
+
+---
+
+# RUN 11 — FIX STATUS (2026-11-23)
+
+Branch `fix/final-audit-2026-11` from `origin/main` (`c6fcc2f`), 24 commits, not merged.
+This is the only change to `docs/audits/**` in that branch; every other file is product
+code or a test.
+
+## Status of every finding
+
+| ID | Status | Summary |
+|---|---|---|
+| F-01 | **fixed** | Settings deep-merges over complete defaults + shape validation + visible banner; 7-case Playwright spec. Follow-ups: a BOM I introduced was stripped, and `modelRouting` (not an editable section) is carried through explicitly — the regression `settings-p19` caught. |
+| F-02 | **fixed** | `qc_checks` and `intelligence` failures append a `*_failure` warning → job degrades; `reporting` failure now fails the job. `qc_check_unavailable` unchanged. |
+| F-03 | **fixed** | Both PDF-export branches return a fixed sentence + requestId; the route throws the error code, not the message; the leak guard now also scans handler libraries. |
+| F-04 | **fixed (code)** | `reports/` removed from `EXPIRING_PREFIXES`; presign HEADs the object and answers 409 "This PDF has expired". Live bucket NOT touched — command below. |
+| F-05 | **not a bug (verified)** | The audited path (open another History row after the API fails) DOES show an error. Pinned as e2e spec `f05-report-open-failure.spec.mjs`. No product change. |
+| F-06 | **fixed** | One `sessionFetch` helper: 401 → `/login?next=…`, polling stops, never shows "Authentication required". Wired on all four pages. |
+| F-07 | **fixed** | Schedule text always renders; the stale note is its own line. Two previously-red specs now green. |
+| F-08 | **fixed** | Failed prediction records `UNAVAILABLE`; forecast card locks with "Prediction unavailable". |
+| F-09 | **mitigated** | `pdfAvailable` capability on the payload, one shared predicate, disabled button + honest note. Worker-side rendering deliberately NOT built (design below). |
+| F-10 | **fixed** | Constant-time compare via new `src/lib/constantTime.js` (runtime-neutral; the module is client-imported). |
+| F-11 | **fixed (deleted)** | Confirmed `d48c017` replaced `StructuredSummary` on purpose. Component, `summaryText.js` and its test removed; F9 specs retargeted to the real markdown renderer. RUN 11b: the file is confirmed absent from `HEAD` and from disk; the last reference was a comment narrating its removal, now replaced with a plain description of the renderer. |
+| F-12 | **fixed** | `role="alert"` for errors, `role="status" aria-live="polite"` for notices on all four pages. |
+| F-13 | **fixed** | Hint renders the server's `maxUploadMb` (300 default). |
+| F-14 | **documented** | 4 unreferenced tables listed as reserved in `docs/db-migrations.md`. Nothing dropped. `analysis_stages` excluded (cleanup.py uses it); `brand_rules` noted as a JSON key. |
+| F-15 | **verified + pinned** | UI already said "Not enforced"/read-only correctly; regression test added. Nothing wired. |
+| F-16 | **fixed (premise corrected twice)** | `agents/competitor_classifier.py` does NOT exist — it was deleted on main in `d64ae29` and guarded by `test_gemini_only_provider.py`; RUN 11 wired `classifier_timeout_ms()` into the one real reader, `agents/classifier.py`. RUN 11b confirms there is exactly ONE reader of `GEMINI_CLASSIFIER_TIMEOUT_MS` and decides explicitly against a second variable (dead config); a test fails if a second classifier module reappears. |
+| F-16b | **fixed (new in RUN 11b)** | Blank numeric env var crashed 8 modules at import. `config/env_numbers.py` added (`env_int`/`env_float`/`env_bool`: blank, whitespace, garbage, NaN/inf and below-minimum all mean the documented default — never 0, never a clamp); applied to all 13 import-time reads. 31 new tests, including subprocess imports proving blank and garbage no longer crash. |
+| F-31 | **fixed (new in RUN 11b)** | Found by running the suite from a pristine checkout, which the audit had never done. Test stubs `GEMINI_KEY.get_key`; verified with `backend/.env` moved aside (10 passed). Reproduced on pristine `origin/main` first, so the status is pre-existing-and-fixed rather than a regression. |
+| F-32 | **fixed (new in RUN 11b)** | `testIgnore: "**/audit/**"` keeps the RUN 10 evidence collectors out of the regression sweep. Verified: `--list` back to 326 tests in 75 files, and the 70 evidence files the failed run had overwritten were restored with `git checkout -- docs/audits/final-check-assets/`. They still run with `--config=e2e/audit/audit.config.mjs`. |
+| F-33 | **fixed (new in RUN 11b)** | `expectNoTokenInUrl` now polls for up to 10 s instead of sampling the URL once. 17 passed in isolation, and the full suite passed twice afterwards. |
+| F-17 | **fixed** | `GEMINI_VIDEO_FPS` + `WORKER_COMPETITOR_CHECK_HARD_TIMEOUT_SEC` (backend), `WORKER_WAKE_LOCK_FILE` + `DAILY_BUDGET_USD` (frontend). |
+| F-18 | **fixed** | One hour: example now 3 (= code); UI/runbook say "01:30 (Sri Lanka time)" from one constant; Vercel cron untouched. |
+| F-19 | **fixed** | `ON_DEMAND_WORKER` wins; `NEXT_PUBLIC_ON_DEMAND_WORKER` documented fallback. Behaviour tests. |
+| F-20 | **fixed** | `"recovering"` removed from `SCRAPER_ACTIVE_STATUSES` and the preflight query after grep proved no writer; guard test fails if a status with no producer is re-added. |
+| F-21 | **fixed** | `waiting` in `ACTIVE_JOB_STATUSES`, label "Recovering", not stalled, not terminal. |
+| F-22 | **fixed** | Third queue in `active_work()`/`drain()` and in `buildQueue`/`normalizeQueue`; standby now needs all three empty. |
+| F-23 | **fixed** | Full header block; CSP **report-only** with Supabase + Tigris origins; `/auth/confirm` keeps no-referrer. Real-header e2e spec. |
+| F-24 | **fixed** | Single presigned-PUT path; multipart branch returns 415 and reads no body; upload object verified (exists + size) before a paid job; KPI import caps `Content-Length` first. |
+| F-25 | **fixed** | `requirements-dev.txt` (pymupdf 2.1) + CI step; all 13 report-polish tests now run. Guard test makes a missing parser a FAILURE, not a skip. |
+| F-26 | **not present** | The stray file was untracked and is not on this branch; `.gitignore` pattern added so it cannot return. |
+| F-27 | **fixed** | `resetFakeSupabaseState()` at setup load; `ensureFakeSupabaseStrict()` probes `/auth/v1/health`, so a leftover provider fails loudly. Proven: two consecutive full runs, both 326 passed. |
+| F-28 | **deferred (deliberate)** | 7 real `exhaustive-deps` warnings analysed. The mount-only pattern is intentional and `useCallback` changes function identity, which can re-run poll effects — a behaviour change outside this run's remit. Attempted and reverted; documented below. |
+| F-29 | **partial** | Dead icon imports removed in the analyzer (file 9→7 warnings). The remaining ~105 unused vars need per-file judgement; `eslint --fix` resolves none of them. Rule left as a warning. |
+| F-30 | **fixed** | Runbook numbers corrected to 0.50/10 (read from the code constants by a test), "local only" replaced with the two real paths + the cron time. |
+| stale specs | **fixed** | F6 (precedence), p6 (current copy), p25 (valid URL + real PNG via `makePng`). |
+
+## Gates (real output)
+
+Run 11 (first pass):
+
+```
+git diff origin/main --name-only | wc      78 files        no docs/audits change except this table
+                                           0 migrations added (only a read-only SELECT changed)
+pytest -q                                  1547 passed, 28 skipped (143 s)
+  skips now = 26 ffmpeg-missing + 2 opt-in (was 40: the 12 PyMuPDF ones now RUN)
+ruff check .                               All checks passed!
+npm test                                   958 pass, 0 fail
+npm run lint                               0 errors, 115 warnings (was 0/120)
+npm run build                              Compiled successfully
+npx playwright test (run 1)                326 passed, 0 failed (8.5 min)
+npx playwright test (run 2, same process)  326 passed, 0 failed (8.5 min) — identical
+npm audit --omit=dev                       0 vulnerabilities
+RLS probe (13 schema/RLS tests)             13 passed
+```
+
+Run 11b (after the blank-env fix and the F-28 plan):
+
+```
+pytest -q (dev folder)                     1578 passed, 28 skipped (118.18 s)
+pytest -q (PRISTINE checkout, no .env)     1574 passed, 32 skipped (37.86 s)
+  +31 = 15 test_env_numbers.py + 16 test_blank_numeric_env.py, skip count unchanged
+  the clean-checkout delta is exactly one skip reason: test_music_detector.py's 4
+  tests need ../Test/ALL VIDEOS golden files that live outside the git tree
+ruff check . (backend, ruff.toml)          All checks passed!
+tests/test_env_example_complete.py         4 passed  (no LLM_PROVIDER/COMMANDCODE added)
+tests/test_gemini_only_provider.py
+  + test_classifier_timeout.py             18 passed
+npm test                                   958 pass, 0 fail        (unchanged)
+npm run lint                               0 errors, 115 warnings  (unchanged)
+npm run build                              Compiled successfully
+npx playwright test (run 1)                326 passed, 0 failed (8.7 min)
+npx playwright test (run 2, second process) 326 passed, 0 failed (8.5 min) — identical
+```
+
+Numbers that changed vs Run 11: **pytest 1547 → 1578** (new tests). Everything else is
+identical (958, 0/115, 326).
+
+### Final gates after merging the remote (PR #91 + main)
+
+The owner merged PR #91 and `main` into this branch on the remote, so every gate was
+re-run on the merged tree:
+
+```
+pytest -q                                  1578 passed, 28 skipped (132.44 s)
+pytest -q (pristine checkout, no .env)     1574 passed, 32 skipped (37.86 s)
+ruff check . (backend, ruff.toml)          All checks passed!
+npm test                                   958 pass, 0 fail
+npm run lint                               0 errors, 115 warnings
+npm run build                              Compiled successfully (890 ms)
+npx playwright test (run A, 8.5 min)       326 passed, 0 failed
+npx playwright test (run B, 10.1 min)      326 passed, 0 failed — identical
+git status                                  no tracked file modified by the test runs
+```
+
+Every number matches Run 11 exactly. The only numbers that ever moved were pytest
+(1547 → 1578, new tests) and, transiently, Playwright (326 → 394 → 326), explained by
+F-32 below.
+
+Three real problems surfaced only because these gates were run on the merged tree and
+from a clean checkout — none of them existed before the merges, and none would have been
+found by re-running the suite the way it had always been run:
+
+- **F-31** a unit test that only passed where a local `.env` existed;
+- **F-32** the RUN 10 evidence collectors being swept into the regression suite, which
+  rewrote 70 tracked evidence files on every run and failed on a JSON write collision;
+- **F-33** a token-leak assertion that sampled the URL once and raced hydration.
+
+### The clean checkout caught a real failure the working folder was hiding — F-31
+
+The first clean checkout failed on `test_model_and_usage_honesty.py::test_transcription_records_usage_before_parsing`:
+
+```
+config.api_keys.MissingProviderKeyError: GEMINI_API_KEY_VIDEO is not set.
+```
+
+The test mocks `genai.Client` but not the key lookup, and `preprocess/transcribe.py:186`
+calls `GEMINI_KEY.get_key()` before it ever touches the client. On the owner's machine a
+populated `backend/.env` supplied the key and the test passed; on a pristine checkout it
+raised. **Reproduced on pristine `origin/main` (`c6fcc2f`) in a separate worktree**, so it
+is pre-existing and not introduced by this branch.
+
+Fixed in `c065932` by stubbing `GEMINI_KEY.get_key`. Verified by moving `backend/.env`
+aside entirely: 10 passed. This is the same blind spot as F-25 — the suite had only ever
+run where a local secret made it pass.
+
+Note on `ruff check .` from the repository root: it reports 72 errors, all in
+`AUDIO/*.ipynb` (not part of the app) plus 4 pre-existing `E402` in
+`cosmetics-video-qc/scripts/*_contract_check.py`, which are untouched by this branch and
+deliberately import after a `sys.path.insert`. The project gate is ruff against
+`cosmetics-video-qc/backend` with `ruff.toml`, which is clean. This discrepancy is
+pre-existing and was not introduced here.
+
+
+## F-04 live-bucket command (owner only, not run)
+
+```bash
+cd cosmetics-video-qc/backend
+python -m storage.s3 --dry-run     # confirm reports/ is absent, uploads/ present
+python -m storage.s3 --configure   # REPLACES the bucket lifecycle configuration
+```
+
+`--configure` replaces (S3 has no append). Existing PDFs already expired stay missing;
+their History rows now say "This PDF has expired" instead of failing the download.
+
+## F-09 design write-up (not built in this run)
+
+**Problem.** `api/competitors/reports/[reportId]/pdf` shells out to
+`python -m export.competitor_report_pdf`; Vercel has no Python, so the route can only
+work on a host with the interpreter and the bundled fonts.
+
+**Option A — render in the worker, store, presign (recommended).**
+Reuse the analyzer pattern exactly: when `check_run` finishes it already writes the
+competitor report row, so add one step that calls `export.competitor_report_pdf`
+in-process (no subprocess), uploads to `reports/competitor-<reportId>.pdf` through
+`storage.s3`, and stores the key in a new `competitor_reports.pdf_key` column. The route
+becomes a presign (same as `reportExport.js`), the UI shows Download when the key exists.
+*Cost:* one extra PDF render per check (fpdf2, no AI, ~0.2 s, negligible). *Risk:* needs
+one additive migration and a worker release. *Trigger:* automatic at report creation —
+no user action, no extra worker wake, because the worker is already running the check.
+
+**Option B — a separate Python function host.** Keep the subprocess and point
+`BACKEND_PYTHON` at a small always-on service. Rejected for now: a second host to secure
+and pay for, for one button.
+
+**Option C — render in the browser.** Rejected: the report layout, fonts and Sinhala
+shaping are already correct in Python, and duplicating them in JS would drift.
+
+## F-28 deferral detail (so the next run can act)
+
+RUN 11b replaced the rough table below with a full plan:
+**`cosmetics-video-qc/docs/f28-exhaustive-deps-plan.md`** — all 17 warnings (not 8),
+each with its exact file:line, the state it reads, a class (stale closure / memo
+identity / intentional mount-only) and the safest fix, plus a 5-step run shape with a
+gate per step. No code was changed.
+
+Correction to the earlier table: the analyzer lines are **309** and **409**, not 298 and
+394 (the table was written before the F-06/F-12 edits in this same run shifted them).
+It also listed only the 8 `useEffect` warnings; the other 9 are `useMemo` identity
+warnings in `AdDetailsDialog` (4), `SocialKpi` (2), `GrowthDialog` (1) and
+`LeaderboardCard` (2), which cannot show wrong data and should be done last.
+
+The two analyzer warnings were attempted via a "latest closure in a ref" pattern; the
+compiled bundle failed with `ReferenceError: Cannot access … before initialization`
+(TDZ) and the change was reverted in full. The plan records the correct ordering —
+assign the ref **inside an effect declared before** the consuming effect, never during
+render. The competitors page attempt was reverted before commit for the same reason
+plus scope: converting five state-reading fetchers to `useCallback` touches ~1,000 lines
+of dependency graph and is a refactor, not a fix.
+
+## Owner decisions still open
+
+1. **Apply the F-04 lifecycle change** with the command above.
+2. **Build F-09 Option A** (additive migration + worker release) or accept the disabled
+   button indefinitely.
+3. **Merge this branch** — it is not merged and `main` is untouched.
+4. **F-29/F-28 cleanup** as a separate, test-per-file run.
+
+## RUN 11b — step 0, tracked-vs-leftover audit of every path the brief named
+
+The brief named six paths as "still present" that are not on this branch. Verified with
+`git ls-files --error-unmatch`, `git cat-file -e HEAD:<path>` and an on-disk check:
+
+| path named in the brief | tracked | on disk | verdict |
+|---|---|---|---|
+| `backend/agents/competitor_classifier.py` | no | no | **deleted on main in `d64ae29`** — "remove Competitor Intel caption classification from the backend"; that commit is an ancestor of `origin/main` |
+| `backend/config/llm_provider.py` | no | no | deleted on main in `92a5633` — "remove the Command Code provider and call Gemini directly"; unimportable |
+| `backend/agents/openai_compat.py` | no | no | same `92a5633` |
+| `scripts/probe_provider.py` | no | no | same `92a5633` |
+| `tests/test_openai_compat_provider.py` | no | no | same `92a5633` |
+| `tests/test_probe_provider.py` | no | no | same `92a5633` |
+| `frontend/src/app/components/StructuredSummary.jsx` | no | no | deleted in RUN 11 (F-11) |
+
+Nothing was re-added, and no `LLM_PROVIDER` / `COMMANDCODE_*` entry was added to
+`.env.example` or the docs: documenting them would re-introduce a provider the project
+deliberately removed. `tests/test_env_example_complete.py` passes **without** them
+(4 passed), and `tests/test_gemini_only_provider.py` passes (18 with the timeout suite).
+
+### Leftovers deleted locally (untracked, never part of the branch)
+
+- `cosmetics-video-qc/C?Users?DEATHSEC?run3-report?b2-deploy.log` — 43 chars, control
+  characters where Windows path separators were when the name was stripped. Report only.
+- Not deleted, because it is **tracked and intentional**: `.commandcode/taste/taste.md`
+  (modified in the working tree, committed separately by the owner).
+- Not deleted, because it is an owner export, not a build artifact:
+  `command-code-session-00987956.html` (2.5 MB, repo root). Flagged, left in place.
+
+### F-28
+
+See `cosmetics-video-qc/docs/f28-exhaustive-deps-plan.md`. Plan only — no code changed.
+
+

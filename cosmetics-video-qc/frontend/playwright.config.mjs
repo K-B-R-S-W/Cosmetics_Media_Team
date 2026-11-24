@@ -34,6 +34,13 @@ if (startup && typeof startup.then === "function") {
 
 export default defineConfig({
   testDir: "./e2e",
+  // e2e/audit/* are READ-ONLY EVIDENCE COLLECTORS from the RUN 10 audit, not
+  // regression tests: they write screenshots and JSON into tracked files under
+  // docs/audits/final-check-assets/ and are meant to be run explicitly with
+  // `npx playwright test --config=e2e/audit/audit.config.mjs`. Left in the default
+  // sweep they re-write tracked evidence on every test run and two serial workers
+  // can collide on the same JSON file (seen as "UNKNOWN: unknown error, open …").
+  testIgnore: "**/audit/**",
   outputDir: "test-results",
   timeout: 60_000,
   expect: { timeout: 10_000 },

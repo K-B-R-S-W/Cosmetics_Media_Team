@@ -1,11 +1,12 @@
 import os
 from typing import Optional
+from config.env_numbers import env_float, env_int
 from db.client import get_db
 
-DELAY_MIN_SEC = float(os.getenv("SCRAPER_DELAY_MIN_SEC", "10"))
-DELAY_MAX_SEC = float(os.getenv("SCRAPER_DELAY_MAX_SEC", "30"))
+DELAY_MIN_SEC = env_float("SCRAPER_DELAY_MIN_SEC", 10.0, minimum=0.0)
+DELAY_MAX_SEC = env_float("SCRAPER_DELAY_MAX_SEC", 30.0, minimum=0.0)
 
-SCHEDULE_HOUR = int(os.getenv("SCRAPER_SCHEDULE_HOUR", "2"))
+SCHEDULE_HOUR = env_int("SCRAPER_SCHEDULE_HOUR", 2, minimum=0)
 
 INSTAGRAM_USERNAME = os.getenv("INSTAGRAM_USERNAME", "")
 INSTAGRAM_PASSWORD = os.getenv("INSTAGRAM_PASSWORD", "")

@@ -106,8 +106,12 @@ async function expectExpiredLink(page) {
 }
 
 async function expectNoTokenInUrl(page) {
-  const url = new URL(page.url());
-  expect(url.searchParams.has("token_hash")).toBe(false);
+  // The token is stripped by a client-side effect (src/app/auth/confirm/page.jsx:227),
+  // which runs after hydration. Reading page.url() once raced that effect and failed
+  // under load, so this retries until the strip has happened.
+  await expect
+    .poll(() => new URL(page.url()).searchParams.has("token_hash"), { timeout: 10_000 })
+    .toBe(false);
 }
 
 function trackAuth(page) {

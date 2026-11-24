@@ -126,9 +126,16 @@ def test_a_failed_stage_keeps_its_model():
 # --------------------------------------------------------------------------- #
 # Step 5: transcription must write a usage row
 # --------------------------------------------------------------------------- #
-def test_transcription_records_usage_before_parsing():
-    """A 200 response is billed even if the answer cannot be parsed."""
+def test_transcription_records_usage_before_parsing(monkeypatch):
+    """A 200 response is billed even if the answer cannot be parsed.
+
+    RUN 11b: GEMINI_KEY.get_key() runs before genai.Client is used, so this test used
+    to pass only on a machine with a real .env — on a clean checkout it raised
+    MissingProviderKeyError instead. The key is stubbed, so the test no longer depends
+    on a developer secret.
+    """
     recorded = []
+    monkeypatch.setattr(transcribe_mod.GEMINI_KEY, "get_key", lambda **_: "test-key")
     monkeypatch_target = transcribe_mod
     original = monkeypatch_target._record_usage
 

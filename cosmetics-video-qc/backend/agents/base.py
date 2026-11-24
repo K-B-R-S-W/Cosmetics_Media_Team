@@ -30,6 +30,7 @@ from google import genai
 from google.genai import types
 
 from config.api_keys import GEMINI_KEY
+from config.env_numbers import env_int
 
 _GEMINI_LOCK = threading.Lock()
 logger = logging.getLogger("agents.base")
@@ -66,7 +67,8 @@ RETRYABLE_HTTP_STATUS = {429, 500, 503}
 # P18: the Gemini SDK was created without any HTTP timeout, so one stalled TLS read froze
 # the whole competitor scan (py-spy showed SSLSocket.read under generate_content). Every
 # Gemini call is now bounded, and the caller-side deadline is a second safety net.
-GEMINI_HTTP_TIMEOUT_MS = int(os.getenv("GEMINI_HTTP_TIMEOUT_MS", "60000"))
+# RUN 11b: a blank .env line means "use the default", not "crash at import".
+GEMINI_HTTP_TIMEOUT_MS = env_int("GEMINI_HTTP_TIMEOUT_MS", 60000, minimum=1)
 
 
 class GeminiStallError(RuntimeError):

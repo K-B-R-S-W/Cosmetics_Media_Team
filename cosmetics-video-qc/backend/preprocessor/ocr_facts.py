@@ -38,6 +38,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from agents.base import call_gemini, prompt_version, resolve_model
+from config.env_numbers import env_float, env_int
 from preprocessor.qc_checks import FFMPEG_BIN, _run, probe_media
 
 logger = logging.getLogger("preprocessor.ocr_facts")
@@ -58,7 +59,7 @@ MAX_KEPT_FRAMES = 40
 # RUN 5g: OCR reads at most 40 kept frames. RUN 5f measured a full-clip pass on a
 # 52 s video at 104 frames ($0.77, 406 s), and cap 40 gives a 1.28 s sampling stride
 # for ~$0.32 / 169 s, which fits OCR_TOTAL_BUDGET_SEC=240 with margin. Env-overridable.
-OCR_MAX_FRAMES = int(os.getenv("OCR_MAX_FRAMES", "40"))
+OCR_MAX_FRAMES = env_int("OCR_MAX_FRAMES", 40, minimum=1)
 MAX_WIDTH_PX = 1080
 THUMB_PX = 64
 # Mean absolute gray difference (0-255) above which a still is a new picture.
@@ -73,11 +74,11 @@ MAX_WORKERS = 5
 # Overall: 240 s. At ~15 s/frame that still covers ~16 of the 40 kept frames (the
 # useful on-screen text is front-loaded), and it leaves the rest of the job budget
 # intact. Both are env-overridable.
-OCR_REQUEST_TIMEOUT_MS = int(os.getenv("GEMINI_OCR_REQUEST_TIMEOUT_MS", "45000"))
-OCR_TOTAL_BUDGET_SEC = float(os.getenv("OCR_TOTAL_BUDGET_SEC", "240"))
+OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 45000, minimum=1)
+OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 240.0, minimum=1.0)
 # Frame extraction is a separate, cheap 60 s operation; it must not borrow the
 # whole analysis budget.
-STILLS_TIMEOUT_SEC = float(os.getenv("OCR_STILLS_TIMEOUT_SEC", "60"))
+STILLS_TIMEOUT_SEC = env_float("OCR_STILLS_TIMEOUT_SEC", 60.0, minimum=1.0)
 # Backwards-compatible name used by the join() signature and the harness.
 OCR_TIMEOUT_SEC = OCR_TOTAL_BUDGET_SEC
 # RUN 5g: a per-job dollar ceiling for the OCR sensor, checked after every sheet.
