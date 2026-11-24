@@ -1,0 +1,56 @@
+{
+  "page": "dashboard",
+  "state": "normal",
+  "shots": [
+    "dashboard-1918x1080.png",
+    "dashboard-1366x768.png",
+    "dashboard-1024x768.png",
+    "dashboard-390x844.png"
+  ],
+  "facts": [
+    {
+      "viewport": "1918x1080",
+      "overflow": false,
+      "scrollWidth": 1918,
+      "innerWidth": 1918,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 0,
+      "unlabelledDetails": [],
+      "liveRegions": 0,
+      "bodyLength": 1446
+    },
+    {
+      "viewport": "1366x768",
+      "overflow": false,
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 0,
+      "unlabelledDetails": [],
+      "liveRegions": 0,
+      "bodyLength": 1446
+    },
+    {
+      "viewport": "1024x768",
+      "overflow": false,
+      "scrollWidth": 1024,
+      "innerWidth": 1024,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 0,
+      "unlabelledDetails": [],
+      "liveRegions": 0,
+      "bodyLength": 1446
+    },
+    {
+      "viewport": "390x844",
+      "overflow": false,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "imagesWithoutAlt": 0,
+      "unlabelledControls": 0,
+      "unlabelledDetails": [],
+      "liveRegions": 0,
+      "bodyLength": 1446
+    }
+  ]
+}

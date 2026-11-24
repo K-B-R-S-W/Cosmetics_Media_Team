@@ -1,0 +1,352 @@
+[
+  {
+    "page": "analyzer",
+    "state": "empty",
+    "url": "http://127.0.0.1:3101/analyzer",
+    "shots": [
+      "analyzer-empty-1918x1080.png",
+      "analyzer-empty-1366x768.png",
+      "analyzer-empty-1024x768.png",
+      "analyzer-empty-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nVideo Analyzer\n\nAutomated quality inspection, competitor benchmarking, and engagement predictions.\n\nPre-Production Scenario Planner\nAI review finders\nTeam-wide · applies to new analyses only · Off\nInternal server error\nUpload Video for Analysis\n\nDrag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 300 MB)\n\nTARGET PLATFORMS:\nTikTok\nInstagram\nFacebook\nYouTube Shorts\n(All platforms active)\nOPTIONAL CHECKS:\nTrue peak headroom\nPlatform duration limit\n(None selected)\nRun Deep Analysis\n1\nUpload\n2\nPreprocessing\n3\nTranscription\n4\nVision Analysis\n5\nQC Judging\n6\nCompetitive Context\n7\nPrediction\n8\nFinal Report\nNo Video Analyzed Yet\n\nSelect your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click \"Run Deep Analysis\" to check safe zones, audio levels, and view predictions.\n\nHistory\n0 saved reports\nRefresh\n\nNo saved reports yet."
+  },
+  {
+    "page": "analyzer",
+    "state": "500",
+    "url": "http://127.0.0.1:3101/analyzer",
+    "shots": [
+      "analyzer-500-1918x1080.png",
+      "analyzer-500-1366x768.png",
+      "analyzer-500-1024x768.png",
+      "analyzer-500-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1057
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nVideo Analyzer\n\nAutomated quality inspection, competitor benchmarking, and engagement predictions.\n\nPre-Production Scenario Planner\nAI review finders\nTeam-wide · applies to new analyses only · Off\nInternal server error\nUpload Video for Analysis\n\nDrag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 300 MB)\n\nTARGET PLATFORMS:\nTikTok\nInstagram\nFacebook\nYouTube Shorts\n(All platforms active)\nOPTIONAL CHECKS:\nTrue peak headroom\nPlatform duration limit\n(None selected)\nRun Deep Analysis\n1\nUpload\n2\nPreprocessing\n3\nTranscription\n4\nVision Analysis\n5\nQC Judging\n6\nCompetitive Context\n7\nPrediction\n8\nFinal Report\nNo Video Analyzed Yet\n\nSelect your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click \"Run Deep Analysis\" to check safe zones, audio levels, and view predictions.\n\nHistory\n0 saved reports\nRefresh\n\nInternal server error"
+  },
+  {
+    "page": "analyzer",
+    "state": "401",
+    "url": "http://127.0.0.1:3101/login?next=%2Fanalyzer",
+    "shots": [
+      "analyzer-401-1918x1080.png",
+      "analyzer-401-1366x768.png",
+      "analyzer-401-1024x768.png",
+      "analyzer-401-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 2,
+        "unlabelledDetails": [
+          {
+            "tag": "input",
+            "type": "email",
+            "id": "login-email",
+            "testid": null,
+            "hidden": false
+          },
+          {
+            "tag": "input",
+            "type": "password",
+            "id": "login-password",
+            "testid": null,
+            "hidden": false
+          }
+        ],
+        "liveRegions": 0,
+        "bodyLength": 276
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nCosmetics.lk\n\nCONTENT INTELLIGENCE — MEDIA TEAM SIGN IN\n\nEMAIL\nPASSWORD\nForgot password?\nSign in\n\nAccounts are Created by The Administrator."
+  },
+  {
+    "page": "analyzer",
+    "state": "malformed",
+    "url": "http://127.0.0.1:3101/analyzer",
+    "shots": [
+      "analyzer-malformed-1918x1080.png",
+      "analyzer-malformed-1366x768.png",
+      "analyzer-malformed-1024x768.png",
+      "analyzer-malformed-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1105
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1105
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1105
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1105
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nVideo Analyzer\n\nAutomated quality inspection, competitor benchmarking, and engagement predictions.\n\nPre-Production Scenario Planner\nAI review finders\nTeam-wide · applies to new analyses only · Off\nInternal server error\nUpload Video for Analysis\n\nDrag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 300 MB)\n\nTARGET PLATFORMS:\nTikTok\nInstagram\nFacebook\nYouTube Shorts\n(All platforms active)\nOPTIONAL CHECKS:\nTrue peak headroom\nPlatform duration limit\n(None selected)\nRun Deep Analysis\n1\nUpload\n2\nPreprocessing\n3\nTranscription\n4\nVision Analysis\n5\nQC Judging\n6\nCompetitive Context\n7\nPrediction\n8\nFinal Report\nNo Video Analyzed Yet\n\nSelect your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click \"Run Deep Analysis\" to check safe zones, audio levels, and view predictions.\n\nHistory\n0 saved reports\nRefresh\n\nExpected property name or '}' in JSON at position 1 (line 1 column 2)"
+  },
+  {
+    "page": "analyzer",
+    "state": "offline",
+    "url": "http://127.0.0.1:3101/analyzer",
+    "shots": [
+      "analyzer-offline-1918x1080.png",
+      "analyzer-offline-1366x768.png",
+      "analyzer-offline-1024x768.png",
+      "analyzer-offline-390x844.png"
+    ],
+    "facts": [
+      {
+        "viewport": "1918x1080",
+        "overflow": false,
+        "scrollWidth": 1918,
+        "innerWidth": 1918,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1051
+      },
+      {
+        "viewport": "1366x768",
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1051
+      },
+      {
+        "viewport": "1024x768",
+        "overflow": false,
+        "scrollWidth": 1024,
+        "innerWidth": 1024,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1051
+      },
+      {
+        "viewport": "390x844",
+        "overflow": false,
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "imagesWithoutAlt": 0,
+        "unlabelledControls": 0,
+        "unlabelledDetails": [],
+        "liveRegions": 0,
+        "bodyLength": 1051
+      }
+    ],
+    "text": "Cosmetics.lk\n\nCONTENT INTELLIGENCE\n\nDashboard\nAnalyzer\nCompetitor Intel\nSettings\nSign out\nSYSTEM ONLINE\nWorker: online\nHeartbeat: fresh\nVideo Analyzer\n\nAutomated quality inspection, competitor benchmarking, and engagement predictions.\n\nPre-Production Scenario Planner\nAI review finders\nTeam-wide · applies to new analyses only · Off\nInternal server error\nUpload Video for Analysis\n\nDrag and drop MP4 or MOV (9:16 vertical, 4:5 portrait, 1:1 square, or 16:9; up to 300 MB)\n\nTARGET PLATFORMS:\nTikTok\nInstagram\nFacebook\nYouTube Shorts\n(All platforms active)\nOPTIONAL CHECKS:\nTrue peak headroom\nPlatform duration limit\n(None selected)\nRun Deep Analysis\n1\nUpload\n2\nPreprocessing\n3\nTranscription\n4\nVision Analysis\n5\nQC Judging\n6\nCompetitive Context\n7\nPrediction\n8\nFinal Report\nNo Video Analyzed Yet\n\nSelect your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click \"Run Deep Analysis\" to check safe zones, audio levels, and view predictions.\n\nHistory\n0 saved reports\nRefresh\n\nFailed to fetch"
+  }
+]
