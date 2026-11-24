@@ -12,6 +12,7 @@ import LeaderboardCard from "./components/LeaderboardCard";
 import { formatCompact } from "@/lib/leaderboard";
 import { fetchJson } from "@/lib/sessionFetch";
 import GrowthTracker from "./components/GrowthTracker";
+import PageStatus from "./components/PageStatus";
 import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
 
 function median(values) {
@@ -176,6 +177,11 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      {/* RUN 15 / F2-12: one always-present polite status line. Derived only from
+          state that changes on a real transition, so the 8 s poll stays silent. */}
+      <PageStatus
+        message={dashboardError ? "Dashboard data unavailable" : loading ? "Loading dashboard" : "Dashboard ready"}
+      />
       {/* RUN 11 / F-12: an async failure is announced to assistive tech. */}
       {dashboardError && (
         <div

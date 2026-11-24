@@ -1267,11 +1267,38 @@ class AnalysisOrchestrator:
     def _run_speech_and_music(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         video_p = Path(ctx.video_path)
         audio_path = str(video_p.parent / f"{video_p.stem}_full_audio.wav")
+
+        def note(agent: str, warning_type: str, message: str) -> None:
+            """RUN 15 / F2-05: record a failure the stage survives.
+
+            These three sub-steps used to fail silently (a log line only), so a report
+            could hold an empty transcript and no loudness numbers with nothing in the
+            warnings list to say so. The type names end in ``_failed``/``_unavailable``
+            on purpose: they are NOT ``*_failure``, so ``_is_degrading_warning`` treats
+            them as non-degrading and the verdict, must-fix count and stage status are
+            unchanged. Audio is supplementary evidence; losing it never turns a report
+            into "Incomplete review", but a reader must be able to see that it is
+            unknown rather than "none".
+            """
+            artifacts.setdefault("warnings", []).append({
+                "agent": agent,
+                "stage": "speech_music",
+                "warning_type": warning_type,
+                "message": message,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+
         try:
             if not Path(audio_path).exists():
                 extract_full_audio(ctx.video_path, audio_path)
         except Exception as e:
             logger.warning("Audio extraction failed: %s", e)
+            note(
+                "audio",
+                "audio_extraction_failed",
+                f"The audio track could not be extracted ({e}); speech and loudness are "
+                "unknown for this video, not absent.",
+            )
 
         music_res = None
         try:
@@ -1305,12 +1332,24 @@ class AnalysisOrchestrator:
             logger.warning("Transcription skipped: test provider does not accept audio")
         except Exception as e:
             logger.warning("Transcription skipped or failed: %s", e)
+            note(
+                "transcribe",
+                "transcription_failed",
+                f"The transcript could not be produced ({e}); speech content is unknown "
+                "for this video, not empty.",
+            )
 
         loudness_data = {}
         try:
             loudness_data = analyze_loudness(ctx.video_path)
         except Exception as e:
             logger.warning("Audio loudness analysis skipped or failed: %s", e)
+            note(
+                "audio",
+                "loudness_unavailable",
+                f"Loudness could not be measured ({e}); the audio levels are unknown for "
+                "this video, not silent.",
+            )
 
         return {
             "status": "ok",

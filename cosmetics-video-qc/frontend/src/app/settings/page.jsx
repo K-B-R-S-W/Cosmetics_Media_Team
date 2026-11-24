@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
 import PasswordCard from "./PasswordCard";
+import PageStatus from "../components/PageStatus";
 import {
   createHttpCompetitorStore,
   importCompetitors,
@@ -741,6 +742,16 @@ export default function SettingsPage() {
 
   return (
     <div>
+      {/* RUN 15 / F2-12: one always-present polite status line, fed by the states
+          that already drive the saved/error notices below. */}
+      <PageStatus
+        message={
+          settingsLoadFailed ? "Settings load failed"
+            : saveError ? "Settings save failed"
+              : savedNotice ? "Settings saved"
+                : "Settings ready"
+        }
+      />
       {/* RUN 11 / F-01: a failed or partial load is visible and the page stays usable.
           role=alert so a screen reader announces it; never the raw server text. */}
       {settingsLoadError && (
