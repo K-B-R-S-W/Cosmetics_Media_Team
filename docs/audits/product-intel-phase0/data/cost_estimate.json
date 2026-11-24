@@ -1,0 +1,404 @@
+{
+  "read_at": "2026-11-24T13:03:18.040050+00:00",
+  "price_per_product_usd": "0.00045",
+  "account": {
+    "credits_usd": "5.00",
+    "hard_ceiling_usd": "10.00",
+    "brief_cap_usd": "15.00",
+    "manual_spent_usd": "0.292",
+    "remaining_usd": "4.71"
+  },
+  "duplicate_factor_measured": {
+    "source": "manual apify run on cosmetics.lk",
+    "rows_billed": 44,
+    "useful_products": 21,
+    "factor": 2.1,
+    "note": "topapi reads native store feeds and states duplicates are not charged, so this factor is NOT applied to its estimate; it is kept as the baseline the pilot compares against."
+  },
+  "stores": [
+    {
+      "domain": "angelsbeauty.lk",
+      "platform": "shopify",
+      "products": 510,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 510,
+      "brand_collections": 75,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.23"
+    },
+    {
+      "domain": "beautyharbour.lk",
+      "platform": "custom-storefront",
+      "products": 386,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 386,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "0.17"
+    },
+    {
+      "domain": "blushme.lk",
+      "platform": "shopify",
+      "products": 623,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 623,
+      "brand_collections": 142,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.28"
+    },
+    {
+      "domain": "cosmetics.lk",
+      "platform": "shopify",
+      "products": 1239,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 1239,
+      "brand_collections": 89,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.56"
+    },
+    {
+      "domain": "essentials.lk",
+      "platform": "shopify",
+      "products": 2716,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 2716,
+      "brand_collections": 477,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "1.22"
+    },
+    {
+      "domain": "glowskinlk.com",
+      "platform": "woocommerce",
+      "products": 313,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 313,
+      "brand_collections": 56,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.14"
+    },
+    {
+      "domain": "hibeauty.lk",
+      "platform": "custom-storefront",
+      "products": 34,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 34,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "0.02"
+    },
+    {
+      "domain": "janet.lk",
+      "platform": "shopify",
+      "products": 154,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 154,
+      "brand_collections": 66,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.07"
+    },
+    {
+      "domain": "kikibeauty.lk",
+      "platform": "woocommerce",
+      "products": 365,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 365,
+      "brand_collections": 12,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.16"
+    },
+    {
+      "domain": "libertystore.lk",
+      "platform": "shopify",
+      "products": 3928,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 3928,
+      "brand_collections": 281,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "1.77"
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "platform": "shopify",
+      "products": 1202,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 1196,
+      "brand_collections": 291,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.54"
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "platform": "shopify",
+      "products": 154,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 154,
+      "brand_collections": 37,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.07"
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "platform": "shopify",
+      "products": 274,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 274,
+      "brand_collections": 57,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.12"
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "platform": "shopify",
+      "products": 397,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 397,
+      "brand_collections": 146,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.18"
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "platform": "woocommerce",
+      "products": 1196,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 1196,
+      "brand_collections": 85,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.54"
+    },
+    {
+      "domain": "runrabbit.lk",
+      "platform": "shopify",
+      "products": 216,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 215,
+      "brand_collections": 11,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.10"
+    },
+    {
+      "domain": "watsans.lk",
+      "platform": "custom-storefront",
+      "products": 2787,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 2787,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "1.25"
+    }
+  ],
+  "totals": {
+    "stores": 17,
+    "products": 16494,
+    "full_discovery_cost_usd": "7.42",
+    "remaining_cap_usd": "4.71",
+    "fits_remaining_cap": false,
+    "shortfall_usd": "2.71"
+  },
+  "staging_order": [
+    {
+      "domain": "hibeauty.lk",
+      "platform": "custom-storefront",
+      "products": 34,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 34,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "0.02",
+      "staged": true,
+      "budget_left_after_usd": "4.69"
+    },
+    {
+      "domain": "janet.lk",
+      "platform": "shopify",
+      "products": 154,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 154,
+      "brand_collections": 66,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.07",
+      "staged": true,
+      "budget_left_after_usd": "4.62"
+    },
+    {
+      "domain": "luxessebeauty.lk",
+      "platform": "shopify",
+      "products": 154,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 154,
+      "brand_collections": 37,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.07",
+      "staged": true,
+      "budget_left_after_usd": "4.55"
+    },
+    {
+      "domain": "runrabbit.lk",
+      "platform": "shopify",
+      "products": 216,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 215,
+      "brand_collections": 11,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.10",
+      "staged": true,
+      "budget_left_after_usd": "4.46"
+    },
+    {
+      "domain": "naturalcosmeticslk.com",
+      "platform": "shopify",
+      "products": 274,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 274,
+      "brand_collections": 57,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.12",
+      "staged": true,
+      "budget_left_after_usd": "4.33"
+    },
+    {
+      "domain": "glowskinlk.com",
+      "platform": "woocommerce",
+      "products": 313,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 313,
+      "brand_collections": 56,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.14",
+      "staged": true,
+      "budget_left_after_usd": "4.19"
+    },
+    {
+      "domain": "kikibeauty.lk",
+      "platform": "woocommerce",
+      "products": 365,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 365,
+      "brand_collections": 12,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.16",
+      "staged": true,
+      "budget_left_after_usd": "4.03"
+    },
+    {
+      "domain": "beautyharbour.lk",
+      "platform": "custom-storefront",
+      "products": 386,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 386,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "0.17",
+      "staged": true,
+      "budget_left_after_usd": "3.85"
+    },
+    {
+      "domain": "orionxoxo.lk",
+      "platform": "shopify",
+      "products": 397,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 397,
+      "brand_collections": 146,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.18",
+      "staged": true,
+      "budget_left_after_usd": "3.68"
+    },
+    {
+      "domain": "angelsbeauty.lk",
+      "platform": "shopify",
+      "products": 510,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 510,
+      "brand_collections": 75,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.23",
+      "staged": true,
+      "budget_left_after_usd": "3.45"
+    },
+    {
+      "domain": "blushme.lk",
+      "platform": "shopify",
+      "products": 623,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 623,
+      "brand_collections": 142,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.28",
+      "staged": true,
+      "budget_left_after_usd": "3.17"
+    },
+    {
+      "domain": "realcosmetics.lk",
+      "platform": "woocommerce",
+      "products": 1196,
+      "count_source": "wc/store/v1/products",
+      "sitemap_product_urls": 1196,
+      "brand_collections": 85,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.54",
+      "staged": true,
+      "budget_left_after_usd": "2.63"
+    },
+    {
+      "domain": "lk.spaceylon.com",
+      "platform": "shopify",
+      "products": 1202,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 1196,
+      "brand_collections": 291,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.54",
+      "staged": true,
+      "budget_left_after_usd": "2.09"
+    },
+    {
+      "domain": "cosmetics.lk",
+      "platform": "shopify",
+      "products": 1239,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 1239,
+      "brand_collections": 89,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "0.56",
+      "staged": true,
+      "budget_left_after_usd": "1.53"
+    },
+    {
+      "domain": "essentials.lk",
+      "platform": "shopify",
+      "products": 2716,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 2716,
+      "brand_collections": 477,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "1.22",
+      "staged": true,
+      "budget_left_after_usd": "0.31"
+    },
+    {
+      "domain": "watsans.lk",
+      "platform": "custom-storefront",
+      "products": 2787,
+      "count_source": "sitemap",
+      "sitemap_product_urls": 2787,
+      "brand_collections": 0,
+      "brand_urls_available": false,
+      "full_store_cost_usd": "1.25",
+      "staged": false,
+      "budget_left_after_usd": "0.31"
+    },
+    {
+      "domain": "libertystore.lk",
+      "platform": "shopify",
+      "products": 3928,
+      "count_source": "/products.json",
+      "sitemap_product_urls": 3928,
+      "brand_collections": 281,
+      "brand_urls_available": true,
+      "full_store_cost_usd": "1.77",
+      "staged": false,
+      "budget_left_after_usd": "0.31"
+    }
+  ]
+}

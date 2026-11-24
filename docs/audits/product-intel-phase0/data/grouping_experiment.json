@@ -1,0 +1,361 @@
+{
+  "read_at": "2026-11-24T12:49:34.770349+00:00",
+  "source_dataset": "E:\\product-intel-phase0-raw\\cosmetics.lk\\manual_run_fbqmBoRucwO0eg1DQ\\all_fields.json",
+  "note": "Offline analysis of the user's manual run. No network call, no spend.",
+  "claims_rechecked": {
+    "rows_returned": 44,
+    "requested_max_items": 25,
+    "item_cap_honoured": false,
+    "distinct_stripped_urls_all": 23,
+    "distinct_stripped_urls_in_domain": 22,
+    "rows_with_variant_param": 21,
+    "off_domain_rows": 1,
+    "rows_with_null_price": 2,
+    "rows_with_gtin": 0,
+    "rows_with_availability": 0,
+    "distinct_brand_strings": 15,
+    "has_sku_field": false,
+    "has_mpn_field": false,
+    "has_compare_at_field": false,
+    "has_variant_list_field": false
+  },
+  "filtering": {
+    "rows_in": 44,
+    "rows_dropped": 2,
+    "dropped_detail": [
+      {
+        "url": "https://cosmetics.lk/products/beauty-consultation",
+        "name": "Beauty Consultation",
+        "reason": "null price"
+      },
+      {
+        "url": "https://paykoko.com/customer-education",
+        "name": "STEP 1",
+        "reason": "off-domain (paykoko.com)"
+      }
+    ],
+    "distinct_products_after_filter": 21
+  },
+  "grouping": {
+    "cards_after_dedupe": 19,
+    "origin_badges": {
+      "Canada": 3,
+      "Usa": 1,
+      "Korea": 1
+    },
+    "size_badges": {
+      "60ml": 2,
+      "100ml": 1,
+      "142g": 1,
+      "739ml": 1,
+      "50ml": 5,
+      "709g": 1,
+      "55g": 1,
+      "38ml": 1,
+      "250ml": 1,
+      "120ml": 1,
+      "30ml": 5,
+      "20g": 1
+    },
+    "unit_price_parse_failures": 0,
+    "unit_price_failure_examples": [],
+    "cards": [
+      {
+        "brand": "Cetaphil",
+        "brand_raw": "Cetaphil",
+        "title": "Cetaphil Gentle Skin Cleanser 60ml",
+        "size_badges": [
+          "60ml"
+        ],
+        "origin_badges": [],
+        "price_min": 2465.0,
+        "price_max": 2465.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "The Ordinary",
+        "brand_raw": "The Ordinary",
+        "title": "The Ordinary Glycolic Acid 7% Exfoliating Toner 100ml",
+        "size_badges": [
+          "100ml"
+        ],
+        "origin_badges": [
+          "Canada"
+        ],
+        "price_min": 7900.0,
+        "price_max": 7900.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "CeraVe",
+        "brand_raw": "Cerave",
+        "title": "Cerave Baby Eczema Relief Cream with 1% Colloidal Oatmeal & 3 Essential Ceramides 142g",
+        "size_badges": [
+          "142g"
+        ],
+        "origin_badges": [],
+        "price_min": 7500.0,
+        "price_max": 7500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Cantu",
+        "brand_raw": "Cantu",
+        "title": "Cantu Shea Butter Hydrating Cream Conditioner 739ml",
+        "size_badges": [
+          "739ml"
+        ],
+        "origin_badges": [],
+        "price_min": 8500.0,
+        "price_max": 8500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "AXIS-Y",
+        "brand_raw": "AXIS-Y",
+        "title": "AXIS-Y Dark Spot Correcting Glow Serum 50ml",
+        "size_badges": [
+          "50ml"
+        ],
+        "origin_badges": [],
+        "price_min": 8950.0,
+        "price_max": 8950.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Dr. Althea",
+        "brand_raw": "Dr.Althea",
+        "title": "Dr. Althea 345 Relief Cream 50ml",
+        "size_badges": [
+          "50ml"
+        ],
+        "origin_badges": [],
+        "price_min": 9950.0,
+        "price_max": 9950.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Cantu",
+        "brand_raw": "Cantu",
+        "title": "Cantu Shea butter Cleansing Cream Shampoo 709g",
+        "size_badges": [
+          "709g"
+        ],
+        "origin_badges": [],
+        "price_min": 8500.0,
+        "price_max": 8500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Medicube",
+        "brand_raw": "Medicube",
+        "title": "Medicube Deep Vita C Capsule Cream 55g",
+        "size_badges": [
+          "55g"
+        ],
+        "origin_badges": [],
+        "price_min": 10500.0,
+        "price_max": 10500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Nizoral",
+        "brand_raw": "Nizoral",
+        "title": "Nizoral Anti-Dandruff Treatment Shampoo 2% Ketoconazole 60ml",
+        "size_badges": [
+          "60ml"
+        ],
+        "origin_badges": [],
+        "price_min": 7500.0,
+        "price_max": 7500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Egyptian Magic",
+        "brand_raw": "Egyptian Magic",
+        "title": "Egyptian Magic Gold Night Cream 38ml",
+        "size_badges": [
+          "38ml"
+        ],
+        "origin_badges": [],
+        "price_min": 6500.0,
+        "price_max": 6500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "COSRX",
+        "brand_raw": "COSRX",
+        "title": "Cosrx Aloe Soothing Sun Cream SPF 50+ PA+++ 50ml",
+        "size_badges": [
+          "50ml"
+        ],
+        "origin_badges": [],
+        "price_min": 7950.0,
+        "price_max": 7950.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Palmer's",
+        "brand_raw": "Palmers",
+        "title": "Palmers Skin Success Anti Dark Spot Fade Milk 250ml",
+        "size_badges": [
+          "250ml"
+        ],
+        "origin_badges": [
+          "Usa"
+        ],
+        "price_min": 4900.0,
+        "price_max": 4900.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Nizoral",
+        "brand_raw": "Nizoral",
+        "title": "Nizoral Anti-Dandruff Shampoo 2% Ketoconazole for Dandruff, Flaking & Itchy Scalp 120ml",
+        "size_badges": [
+          "120ml"
+        ],
+        "origin_badges": [],
+        "price_min": 9500.0,
+        "price_max": 9500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "The Ordinary",
+        "brand_raw": "The Ordinary",
+        "title": "The Ordinary Niacinamide 10% + ZINC 1% 30ml",
+        "size_badges": [
+          "30ml"
+        ],
+        "origin_badges": [
+          "Canada"
+        ],
+        "price_min": 5900.0,
+        "price_max": 5900.0,
+        "show_price_range": false,
+        "row_count": 2
+      },
+      {
+        "brand": "The Ordinary",
+        "brand_raw": "The Ordinary",
+        "title": "The Ordinary Alpha Arbutin 2% + HA Serum 30ml",
+        "size_badges": [
+          "30ml"
+        ],
+        "origin_badges": [
+          "Canada"
+        ],
+        "price_min": 7065.0,
+        "price_max": 7065.0,
+        "show_price_range": false,
+        "row_count": 2
+      },
+      {
+        "brand": "Anua",
+        "brand_raw": "Anua",
+        "title": "Anua Niacinamide 10% + TXA 4% Serum 30ml",
+        "size_badges": [
+          "30ml"
+        ],
+        "origin_badges": [],
+        "price_min": 8500.0,
+        "price_max": 8500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Vaseline",
+        "brand_raw": "Vaseline",
+        "title": "Vaseline Rosy Lip Therapy 20g",
+        "size_badges": [
+          "20g"
+        ],
+        "origin_badges": [],
+        "price_min": 1657.5,
+        "price_max": 1657.5,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Centella",
+        "brand_raw": "Centella",
+        "title": "Centella Hyalu-Cica Water Fit Sun Serum SPF 50+ 50ml",
+        "size_badges": [
+          "50ml"
+        ],
+        "origin_badges": [
+          "Korea"
+        ],
+        "price_min": 9500.0,
+        "price_max": 9500.0,
+        "show_price_range": false,
+        "row_count": 1
+      },
+      {
+        "brand": "Medicube",
+        "brand_raw": "Medicube",
+        "title": "Medicube PDRN Pink Tone Up Sun Cream SPF50+ PA++++ 50ml",
+        "size_badges": [
+          "50ml"
+        ],
+        "origin_badges": [],
+        "price_min": 9950.0,
+        "price_max": 9950.0,
+        "show_price_range": false,
+        "row_count": 1
+      }
+    ]
+  },
+  "brand_normalisation": {
+    "distinct_raw_brand_strings": 15,
+    "alias_table": {
+      "cerave": "CeraVe",
+      "cosrx": "COSRX",
+      "dr.althea": "Dr. Althea",
+      "dr. althea": "Dr. Althea",
+      "dr althea": "Dr. Althea",
+      "the ordinary": "The Ordinary",
+      "palmers": "Palmer's",
+      "palmer's": "Palmer's"
+    },
+    "raw_to_normalised": {
+      "Cetaphil": "Cetaphil",
+      "The Ordinary": "The Ordinary",
+      "Cerave": "CeraVe",
+      "Cantu": "Cantu",
+      "AXIS-Y": "AXIS-Y",
+      "Dr.Althea": "Dr. Althea",
+      "Medicube": "Medicube",
+      "Nizoral": "Nizoral",
+      "Egyptian Magic": "Egyptian Magic",
+      "COSRX": "COSRX",
+      "Palmers": "Palmer's",
+      "Anua": "Anua",
+      "Vaseline": "Vaseline",
+      "Centella": "Centella"
+    }
+  },
+  "cost": {
+    "list_price_per_item_usd": 0.006,
+    "manual_run_actual_usd": 0.292,
+    "rows_billed": 44,
+    "useful_products": 21,
+    "wasted_rows": 23,
+    "wasted_usd_at_actual_rate": 0.1526,
+    "effective_cost_per_useful_product_usd": 0.0139,
+    "effective_vs_list_ratio": 2.32
+  }
+}

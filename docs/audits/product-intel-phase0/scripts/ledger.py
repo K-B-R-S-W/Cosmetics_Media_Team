@@ -33,13 +33,15 @@ LEDGER_PATH = AUDIT_ROOT / "cost_ledger.json"
 
 PHASE0_HARD_CAP_USD = Decimal("15.00")
 
-# Allocation buckets from the Phase 0 brief. A run names exactly one of them.
+# Run 16b allocations. One paid actor, so the buckets are no longer per-actor
+# smoke/pilot/difficult. ``step_c`` is everything left under the cap after the manual
+# run, less a small reserve for one re-run after fixing an input:
+#   cap $5.00 - manual $0.292 = $4.708  ->  $4.41 Step C  +  $0.30 reserve
 ALLOCATIONS = {
-    "smoke": Decimal("0.50"),      # per actor
-    "pilot": Decimal("4.50"),      # per actor
-    "difficult": Decimal("1.00"),  # per actor
+    "step_c": Decimal("4.41"),
+    "reserve": Decimal("0.30"),
 }
-RESERVE_TOTAL_USD = Decimal("3.00")
+RESERVE_TOTAL_USD = Decimal("0.30")
 
 
 class BudgetRefused(RuntimeError):
@@ -143,12 +145,35 @@ class Ledger:
     # ------------------------------------------------------------------ totals
     @property
     def hard_cap(self) -> Decimal:
-        return Decimal(str(self.data.get("phase0_hard_cap_usd", PHASE0_HARD_CAP_USD)))
+        """The brief's own ceiling, from either ledger shape (Run 16 or Run 16b)."""
+        caps = self.data.get("caps") or {}
+        for raw in (
+            self.data.get("phase0_hard_cap_usd"),
+            caps.get("phase0_brief_cap_usd"),
+        ):
+            if raw not in (None, ""):
+                return Decimal(str(raw))
+        return PHASE0_HARD_CAP_USD
 
     @property
     def account_ceiling(self) -> Decimal | None:
+        """The Apify-side ceiling, wherever the ledger happens to record it.
+
+        Run 16 wrote a flat ``account_ceiling_usd``; Run 16b records the two FREE-plan
+        limits under ``caps`` because the binding one is the smaller of usage credits
+        and the hard monthly ceiling. Both shapes are read so an older ledger cannot be
+        silently misread as having no ceiling.
+        """
         value = self.data.get("account_ceiling_usd")
-        return None if value in (None, "") else Decimal(str(value))
+        if value not in (None, ""):
+            return Decimal(str(value))
+        caps = self.data.get("caps") or {}
+        candidates = []
+        for key in ("account_monthly_usage_credits_usd", "account_max_monthly_usage_usd"):
+            raw = caps.get(key)
+            if raw not in (None, ""):
+                candidates.append(Decimal(str(raw)))
+        return min(candidates) if candidates else None
 
     @property
     def effective_cap(self) -> Decimal:
@@ -305,10 +330,14 @@ def self_test() -> int:
         else:
             print(f"  PASS  {label}\n          -> allowed, worst case {result['worst_case_usd']}")
 
-    # A ledger that mirrors the real account: cap $15, but the account ceiling is $10.
+    # Mirrors the real Run 16b account: brief $15, but the FREE plan's usage credits ($5)
+    # bind below maxMonthlyUsageUsd ($10).
     base = {
-        "phase0_hard_cap_usd": "15.00",
-        "account_ceiling_usd": "10.00",
+        "caps": {
+            "phase0_brief_cap_usd": "15.00",
+            "account_monthly_usage_credits_usd": "5.00",
+            "account_max_monthly_usage_usd": "10.00",
+        },
         "entries": [],
     }
     cheap = ActorPrice(
@@ -337,17 +366,19 @@ def self_test() -> int:
         minimal_max_total_charge_usd=Decimal("1.00"),
     )
 
-    print("Phase 0 spend-ledger self-test")
+    print("Phase 0 spend-ledger self-test (Run 16b caps)")
     print("=" * 66)
-    print(f"hard cap {base['phase0_hard_cap_usd']}, account ceiling {base['account_ceiling_usd']}")
+    print("brief cap $15.00, account credits $5.00, account hard ceiling $10.00")
+    print(f"-> effective cap {Ledger(json.loads(json.dumps(base))).effective_cap}")
     print()
 
     print("1. A run inside its allocation is allowed")
     ledger = Ledger(json.loads(json.dumps(base)))
     expect_allowed(
-        "smoke run: 25 items at $0.006 (=$0.15) fits the $0.50 smoke allocation",
+        f"step_c run: 25 items at $0.006 (=$0.15) fits the "
+        f"${ALLOCATIONS['step_c']} budget",
         lambda: ledger.check(
-            actor="nocap/actor", bucket="smoke", price=no_cap_actor, max_items=25,
+            actor="nocap/actor", bucket="step_c", price=no_cap_actor, max_items=25,
             max_total_charge_usd=None,
         ),
     )
@@ -355,9 +386,10 @@ def self_test() -> int:
     print()
     print("2. A run that exceeds its bucket allocation is REFUSED")
     expect_refused(
-        "smoke run: 500 items at $0.006 (=$3.00) blows the $0.50 smoke allocation",
+        f"step_c run: 5,000 items at $0.006 (=$30.00) blows the "
+        f"${ALLOCATIONS['step_c']} budget",
         lambda: ledger.check(
-            actor="nocap/actor", bucket="smoke", price=no_cap_actor, max_items=500,
+            actor="nocap/actor", bucket="step_c", price=no_cap_actor, max_items=5000,
             max_total_charge_usd=None,
         ),
     )
@@ -367,7 +399,7 @@ def self_test() -> int:
     expect_refused(
         "no item cap and no honoured charge cap: the cost is unbounded",
         lambda: ledger.check(
-            actor="nocap/actor", bucket="pilot", price=no_cap_actor, max_items=None,
+            actor="nocap/actor", bucket="step_c", price=no_cap_actor, max_items=None,
             max_total_charge_usd=Decimal("4.00"),
         ),
     )
@@ -377,48 +409,81 @@ def self_test() -> int:
     expect_refused(
         "$0.50 charge cap on an actor whose minimum cap is $1.00",
         lambda: ledger.check(
-            actor="min1/actor", bucket="smoke", price=min_one_dollar, max_items=None,
+            actor="min1/actor", bucket="step_c", price=min_one_dollar, max_items=None,
             max_total_charge_usd=Decimal("0.50"),
         ),
     )
 
     print()
     print("5. The TOTAL cap refuses a run even when the bucket has room")
+    # The spend is attributed to a DIFFERENT actor, so this actor's own bucket is still
+    # empty: only the total ceiling can refuse the run. Without that split the bucket
+    # check fires first and the total-cap path is never actually exercised.
     near_cap = json.loads(json.dumps(base))
     near_cap["entries"] = [
-        {"run_key": "a", "actor": "cheap/actor", "bucket": "pilot",
-         "worst_case_usd": "4.00", "actual_usd": "9.90", "status": "reconciled"},
+        {"run_key": "a", "actor": "other/actor", "bucket": "step_c",
+         "worst_case_usd": "4.00", "actual_usd": "4.90", "status": "reconciled"},
     ]
     spent_ledger = Ledger(near_cap)
-    expect_refused(
-        "only $0.10 of the $10 account ceiling left, a $1.00 run must be refused",
-        lambda: spent_ledger.check(
-            actor="cheap/actor", bucket="difficult", price=cheap,
+    checks += 1
+    try:
+        spent_ledger.check(
+            actor="cheap/actor", bucket="step_c", price=cheap,
             max_items=None, max_total_charge_usd=Decimal("1.00"),
-        ),
-    )
+        )
+    except BudgetRefused as exc:
+        if "above the" in str(exc) and "cap" in str(exc):
+            print(f"  PASS  only $0.10 of the $5.00 credit ceiling left, a $1.00 run in an "
+                  f"EMPTY bucket is still refused\n          -> refused: {exc}")
+        else:
+            failures += 1
+            print(f"  FAIL  refused, but not by the total cap: {exc}")
+    else:
+        failures += 1
+        print("  FAIL  was ALLOWED, but the total cap had only $0.10 left")
 
     print()
     print("6. Reserved (planned but unreconciled) money counts against the cap")
     reserved_only = json.loads(json.dumps(base))
     reserved_only["entries"] = [
-        {"run_key": "b", "actor": "cheap/actor", "bucket": "pilot",
-         "worst_case_usd": "9.50", "actual_usd": None, "status": "planned"},
+        {"run_key": "b", "actor": "other/actor", "bucket": "step_c",
+         "worst_case_usd": "4.90", "actual_usd": None, "status": "planned"},
     ]
     reserved_ledger = Ledger(reserved_only)
-    expect_refused(
-        "a $9.50 plan already holds the cap; a second $1.00 run must be refused",
-        lambda: reserved_ledger.check(
-            actor="cheap/actor", bucket="pilot", price=cheap,
+    checks += 1
+    try:
+        reserved_ledger.check(
+            actor="cheap/actor", bucket="step_c", price=cheap,
             max_items=None, max_total_charge_usd=Decimal("1.00"),
-        ),
-    )
+        )
+    except BudgetRefused as exc:
+        if "above the" in str(exc) and "cap" in str(exc):
+            print(f"  PASS  a $4.90 PLAN already holds the cap; a second $1.00 run is "
+                  f"refused\n          -> refused: {exc}")
+        else:
+            failures += 1
+            print(f"  FAIL  refused, but not by the reserved total: {exc}")
+    else:
+        failures += 1
+        print("  FAIL  was ALLOWED although $4.90 was reserved")
 
     print()
-    print("7. Reconciliation flags an estimate gap, and an underestimate explicitly")
+    print("7. The FREE-plan credits bind BELOW the hard ceiling")
+    credits_bind = Ledger(json.loads(json.dumps(base)))
+    checks += 1
+    if credits_bind.effective_cap == Decimal("5.00") and credits_bind.hard_cap == Decimal("15.00"):
+        print("  PASS  credits $5.00 bind under the $10.00 ceiling while the brief says "
+              "$15.00 -> effective $5.00")
+    else:
+        failures += 1
+        print(f"  FAIL  effective cap {credits_bind.effective_cap}, "
+              f"brief cap {credits_bind.hard_cap}")
+
+    print()
+    print("8. Reconciliation flags an estimate gap, and an underestimate explicitly")
     reconcile_ledger = Ledger(json.loads(json.dumps(base)))
     reconcile_ledger.add_plan({
-        "run_key": "c", "actor": "cheap/actor", "bucket": "smoke",
+        "run_key": "c", "actor": "cheap/actor", "bucket": "step_c",
         "worst_case_usd": "0.02", "actual_usd": None, "status": "planned",
     })
     entry = reconcile_ledger.reconcile("c", actual_usd="0.05", items=70, run_id="RUN1")
@@ -431,7 +496,7 @@ def self_test() -> int:
         print(f"  FAIL  underestimate not flagged: {entry}")
 
     print()
-    print("8. A negative gap (cheaper than the worst case) is recorded, not hidden")
+    print("9. A negative gap (cheaper than the worst case) is recorded, not hidden")
     entry2 = reconcile_ledger.reconcile("c", actual_usd="0.01", items=10)
     checks += 1
     if entry2["underestimated"] is False and entry2["estimate_gap_usd"] == "-0.01":

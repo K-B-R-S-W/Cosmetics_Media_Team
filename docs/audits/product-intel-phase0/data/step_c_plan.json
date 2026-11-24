@@ -1,0 +1,239 @@
+{
+  "read_at": "2026-11-24T13:07:43.392797+00:00",
+  "price_per_product_usd": "0.00045",
+  "effective_cap_usd": "5",
+  "spent_usd": "0.29",
+  "remaining_usd": "4.71",
+  "step_c_allocation_usd": "4.41",
+  "runs": [
+    {
+      "n": 1,
+      "mode": "compare",
+      "target": "cosmetics.lk",
+      "label": "compare with the manual apify run (availability, SKU/GTIN, variants, compare-at, duplicates, off-site rows)",
+      "max_items": 25,
+      "expect": null,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.01",
+      "charge_cap_usd": "0.05",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 2,
+      "mode": "collection",
+      "target": "https://cosmetics.lk/collections/cosrx-in-sri-lanka",
+      "label": "collection URL + count check",
+      "max_items": 25,
+      "expect": 22,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.01",
+      "charge_cap_usd": "0.05",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 3,
+      "mode": "collection",
+      "target": "https://orionxoxo.lk/collections/vendors?q=Beauty%20of%20Joseon",
+      "label": "Shopify /collections/vendors?q= vendor route",
+      "max_items": 50,
+      "expect": null,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.02",
+      "charge_cap_usd": "0.05",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 4,
+      "mode": "collection",
+      "target": "https://realcosmetics.lk/product-category/aplb/",
+      "label": "WooCommerce category pagination",
+      "max_items": 50,
+      "expect": null,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.02",
+      "charge_cap_usd": "0.05",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 5,
+      "mode": "store",
+      "target": "naturalcosmeticslk.com",
+      "label": "pilot store (smallest, full catalogue)",
+      "max_items": 274,
+      "expect": 274,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.12",
+      "charge_cap_usd": "0.15",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 6,
+      "mode": "store",
+      "target": "blushme.lk",
+      "label": "pilot store (full catalogue)",
+      "max_items": 623,
+      "expect": 623,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.28",
+      "charge_cap_usd": "0.35",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 7,
+      "mode": "store",
+      "target": "cosmetics.lk",
+      "label": "our own store (full sitemap count, /products.json is 403)",
+      "max_items": 1239,
+      "expect": 1239,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.56",
+      "charge_cap_usd": "0.70",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 8,
+      "mode": "store",
+      "target": "realcosmetics.lk",
+      "label": "pilot store (WooCommerce)",
+      "max_items": 1196,
+      "expect": 1196,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.54",
+      "charge_cap_usd": "0.67",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 9,
+      "mode": "store",
+      "target": "essentials.lk",
+      "label": "pilot store",
+      "max_items": 2716,
+      "expect": 2716,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "1.22",
+      "charge_cap_usd": "1.53",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 10,
+      "mode": "store",
+      "target": "libertystore.lk",
+      "label": "pilot store (largest)",
+      "max_items": 3928,
+      "expect": 3928,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "1.77",
+      "charge_cap_usd": "2.21",
+      "bucket": "step_c",
+      "admitted": false,
+      "reason": "REFUSED: topapi/ecommerce-product-scraper would take total spend to 6.10, above the 5.00 cap"
+    },
+    {
+      "n": 11,
+      "mode": "store",
+      "target": "angelsbeauty.lk",
+      "label": "difficult store, default config",
+      "max_items": 510,
+      "expect": 510,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.23",
+      "charge_cap_usd": "0.29",
+      "bucket": "step_c",
+      "admitted": true
+    },
+    {
+      "n": 12,
+      "mode": "store",
+      "target": "beautyharbour.lk",
+      "label": "difficult store (custom PHP, not Shopify), default config",
+      "max_items": 386,
+      "expect": 386,
+      "actor": "topapi/ecommerce-product-scraper",
+      "expected_cost_usd": "0.17",
+      "charge_cap_usd": "0.22",
+      "bucket": "step_c",
+      "admitted": true
+    }
+  ],
+  "totals": {
+    "runs_proposed": 12,
+    "runs_admitted": 11,
+    "runs_deferred": 1,
+    "sum_charge_caps_all_usd": "6.32",
+    "sum_charge_caps_admitted_usd": "4.11",
+    "sum_expected_cost_all_usd": "4.95",
+    "fits_step_c_allocation": true
+  },
+  "gate_results": [
+    {
+      "n": 1,
+      "target": "cosmetics.lk",
+      "fits": true
+    },
+    {
+      "n": 2,
+      "target": "https://cosmetics.lk/collections/cosrx-in-sri-lanka",
+      "fits": true
+    },
+    {
+      "n": 3,
+      "target": "https://orionxoxo.lk/collections/vendors?q=Beauty%20of%20Joseon",
+      "fits": true
+    },
+    {
+      "n": 4,
+      "target": "https://realcosmetics.lk/product-category/aplb/",
+      "fits": true
+    },
+    {
+      "n": 5,
+      "target": "naturalcosmeticslk.com",
+      "fits": true
+    },
+    {
+      "n": 6,
+      "target": "blushme.lk",
+      "fits": true
+    },
+    {
+      "n": 7,
+      "target": "cosmetics.lk",
+      "fits": true
+    },
+    {
+      "n": 8,
+      "target": "realcosmetics.lk",
+      "fits": true
+    },
+    {
+      "n": 9,
+      "target": "essentials.lk",
+      "fits": true
+    },
+    {
+      "n": 10,
+      "target": "libertystore.lk",
+      "fits": false,
+      "reason": "REFUSED: topapi/ecommerce-product-scraper would take total spend to 6.10, above the 5.00 cap"
+    },
+    {
+      "n": 11,
+      "target": "angelsbeauty.lk",
+      "fits": true
+    },
+    {
+      "n": 12,
+      "target": "beautyharbour.lk",
+      "fits": true
+    }
+  ]
+}

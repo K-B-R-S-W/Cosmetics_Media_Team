@@ -1,0 +1,26 @@
+{
+  "read_at": "2026-11-24T12:47:50.724199+00:00",
+  "plan": {
+    "id": "FREE",
+    "is_paying": false,
+    "monthly_usage_credits_usd": "5",
+    "max_monthly_usage_usd": "10"
+  },
+  "usage_cycle": {
+    "startAt": "2026-11-23T00:00:00.000Z",
+    "endAt": "2026-12-22T23:59:59.999Z"
+  },
+  "usage_so_far_usd": "0.0004313968122005463",
+  "headroom": {
+    "under_credits_usd": "4.9995686031877994537",
+    "under_hard_ceiling_usd": "9.9995686031877994537",
+    "binding_limit_usd": "4.9995686031877994537",
+    "binding_source": "monthly usage credits"
+  },
+  "manual_run": {
+    "run_id": "fbqmBoRucwO0eg1DQ",
+    "visible_to_our_token": false,
+    "http_status": 403,
+    "detail": null
+  }
+}
