@@ -40,6 +40,10 @@
         "first_product_handle": "cosrx-advanced-snail-92-all-in-one-cream-100g-tube",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -76,6 +80,10 @@
       "shopify_json": {
         "attempted": false,
         "reason": "not detected as Shopify"
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (custom-storefront)"
       },
       "robots": {
         "fetched": true,
@@ -126,6 +134,10 @@
         "first_product_handle": "forgotten-skincare-the-original-underarm-brightening-deodorant-cream",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -174,6 +186,10 @@
         "stopped_reason": "fetch refused (robots, block or transport error)",
         "first_product_handle": null,
         "endpoint_blocked": "the store refuses /products.json"
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
       },
       "robots": {
         "fetched": true,
@@ -226,6 +242,10 @@
         "first_product_handle": "garnier-skin-active-vitamin-c-clarifying-wash-200ml",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -269,12 +289,20 @@
         "attempted": false,
         "reason": "not detected as Shopify"
       },
+      "woocommerce_store_api": {
+        "attempted": true,
+        "reachable": true,
+        "products": 313,
+        "pages": 4,
+        "total_header": "313",
+        "stopped_reason": "reached the last page"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
         "block_reason": null
       },
-      "requests": 13,
+      "requests": 17,
       "refused_by_robots": [],
       "errors": [],
       "blocked": false,
@@ -285,7 +313,7 @@
       "homepage": {
         "status": 200,
         "final_url_host": "hibeauty.lk",
-        "bytes": 447000
+        "bytes": 447086
       },
       "platform": "custom-storefront",
       "confidence": "medium",
@@ -305,6 +333,10 @@
       "shopify_json": {
         "attempted": false,
         "reason": "not detected as Shopify"
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (custom-storefront)"
       },
       "robots": {
         "fetched": true,
@@ -355,6 +387,10 @@
         "first_product_handle": "extreme-mens-bundle",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -398,12 +434,20 @@
         "attempted": false,
         "reason": "not detected as Shopify"
       },
+      "woocommerce_store_api": {
+        "attempted": true,
+        "reachable": true,
+        "products": 365,
+        "pages": 4,
+        "total_header": "365",
+        "stopped_reason": "reached the last page"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
         "block_reason": null
       },
-      "requests": 12,
+      "requests": 16,
       "refused_by_robots": [],
       "errors": [],
       "blocked": false,
@@ -447,6 +491,10 @@
         "first_product_handle": "casa-toscana-almond-milk-hand-cream-30ml-copy",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -463,7 +511,7 @@
       "homepage": {
         "status": 200,
         "final_url_host": "lk.spaceylon.com",
-        "bytes": 1608508
+        "bytes": 1608513
       },
       "platform": "shopify",
       "confidence": "high",
@@ -495,6 +543,10 @@
         "stopped_reason": "reached the last page",
         "first_product_handle": "pink-sapphire-fruits-jewel-fruits-natural-candle-200g",
         "endpoint_blocked": null
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
       },
       "robots": {
         "fetched": true,
@@ -545,6 +597,10 @@
         "first_product_handle": "dr-althea-345-relief-cream-mist",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -594,6 +650,10 @@
         "first_product_handle": "anua-retinol-berry-revitalizing-eye-patch",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -610,7 +670,7 @@
       "homepage": {
         "status": 200,
         "final_url_host": "orionxoxo.lk",
-        "bytes": 1491430
+        "bytes": 1529251
       },
       "platform": "shopify",
       "confidence": "high",
@@ -642,6 +702,10 @@
         "stopped_reason": "reached the last page",
         "first_product_handle": "skin1004-madagascar-centella-even-tone-kit",
         "endpoint_blocked": null
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
       },
       "robots": {
         "fetched": true,
@@ -686,12 +750,20 @@
         "attempted": false,
         "reason": "not detected as Shopify"
       },
+      "woocommerce_store_api": {
+        "attempted": true,
+        "reachable": true,
+        "products": 1196,
+        "pages": 12,
+        "total_header": "1196",
+        "stopped_reason": "reached the last page"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
         "block_reason": null
       },
-      "requests": 17,
+      "requests": 29,
       "refused_by_robots": [],
       "errors": [],
       "blocked": false,
@@ -735,6 +807,10 @@
         "first_product_handle": "laneige-lip-sleeping-mask-ex-mini",
         "endpoint_blocked": null
       },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (shopify)"
+      },
       "robots": {
         "fetched": true,
         "blocked": false,
@@ -771,6 +847,10 @@
       "shopify_json": {
         "attempted": false,
         "reason": "not detected as Shopify"
+      },
+      "woocommerce_store_api": {
+        "attempted": false,
+        "reason": "not detected as WooCommerce (custom-storefront)"
       },
       "robots": {
         "fetched": true,

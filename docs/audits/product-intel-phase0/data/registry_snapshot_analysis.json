@@ -1,0 +1,274 @@
+{
+  "read_at": "2026-11-24T12:50:15.028372+00:00",
+  "notes": [
+    "The UI export snapshot (cosmetics-competitors-2026-11-24.json) was NOT present in the workspace, so the quirk checks that need it (row_ids vs _key) could not be run. The read-only database read is used instead and is the stronger source; the brief's '57 rows / 16 domains' is reported as an unverified snapshot figure."
+  ],
+  "snapshot": null,
+  "database": {
+    "source": "public.competitors (read-only transaction)",
+    "row_count": 67,
+    "distinct_brands": 17,
+    "distinct_domains": 17,
+    "domains": [
+      {
+        "domain": "angelsbeauty.lk",
+        "rows": 4,
+        "brands": [
+          "angel beauty"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "beautyharbour.lk",
+        "rows": 6,
+        "brands": [
+          "beautyharbour.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 2,
+        "has_is_own": false
+      },
+      {
+        "domain": "blushme.lk",
+        "rows": 3,
+        "brands": [
+          "Blushme"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "cosmetics.lk",
+        "rows": 5,
+        "brands": [
+          "Cosmetics.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 1,
+        "has_is_own": true
+      },
+      {
+        "domain": "essentials.lk",
+        "rows": 4,
+        "brands": [
+          "essential.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "glowskinlk.com",
+        "rows": 3,
+        "brands": [
+          "Glow Skin"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "hibeauty.lk",
+        "rows": 3,
+        "brands": [
+          "hibeauty.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "janet.lk",
+        "rows": 4,
+        "brands": [
+          "Janet"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "kikibeauty.lk",
+        "rows": 4,
+        "brands": [
+          "Kiki beauty"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "libertystore.lk",
+        "rows": 4,
+        "brands": [
+          "libertystore.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "lk.spaceylon.com",
+        "rows": 5,
+        "brands": [
+          "Spa Ceylon"
+        ],
+        "alternate_domains": [
+          "spaceylon.com"
+        ],
+        "inactive_rows": 1,
+        "has_is_own": false
+      },
+      {
+        "domain": "luxessebeauty.lk",
+        "rows": 2,
+        "brands": [
+          "luxessebeauty.lk"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "naturalcosmeticslk.com",
+        "rows": 3,
+        "brands": [
+          "Nautral Cosmeitcs"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "orionxoxo.lk",
+        "rows": 4,
+        "brands": [
+          "orion xo"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "realcosmetics.lk",
+        "rows": 3,
+        "brands": [
+          "Real Cosmetics"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "runrabbit.lk",
+        "rows": 4,
+        "brands": [
+          "runrabbit"
+        ],
+        "alternate_domains": [],
+        "inactive_rows": 0,
+        "has_is_own": false
+      },
+      {
+        "domain": "watsans.lk",
+        "rows": 4,
+        "brands": [
+          "watsan.lk"
+        ],
+        "alternate_domains": [
+          "watsans.com"
+        ],
+        "inactive_rows": 0,
+        "has_is_own": false
+      }
+    ],
+    "rows_without_domain": [
+      {
+        "name": "Janet",
+        "raw": null
+      },
+      {
+        "name": "Spa Ceylon",
+        "raw": null
+      }
+    ],
+    "quirks": {
+      "name_domain_mismatches": [
+        {
+          "name": "essential.lk",
+          "domain": "essentials.lk"
+        },
+        {
+          "name": "essential.lk",
+          "domain": "essentials.lk"
+        },
+        {
+          "name": "essential.lk",
+          "domain": "essentials.lk"
+        },
+        {
+          "name": "essential.lk",
+          "domain": "essentials.lk"
+        },
+        {
+          "name": "watsan.lk",
+          "domain": "watsans.lk"
+        },
+        {
+          "name": "watsan.lk",
+          "domain": "watsans.lk"
+        },
+        {
+          "name": "watsan.lk",
+          "domain": "watsans.lk"
+        },
+        {
+          "name": "watsan.lk",
+          "domain": "watsans.lk"
+        }
+      ],
+      "key_not_in_row_ids": [],
+      "subdomain_targets": [
+        "lk.spaceylon.com"
+      ],
+      "janet_present": true,
+      "spa_ceylon_present": true
+    },
+    "own_store": {
+      "own_host": "cosmetics.lk",
+      "present": true,
+      "row_count": 5,
+      "all_is_own": true,
+      "rows": [
+        {
+          "platform": "facebook",
+          "is_active": false,
+          "is_own": true
+        },
+        {
+          "platform": "facebook",
+          "is_active": true,
+          "is_own": true
+        },
+        {
+          "platform": "instagram",
+          "is_active": true,
+          "is_own": true
+        },
+        {
+          "platform": "tiktok",
+          "is_active": true,
+          "is_own": true
+        },
+        {
+          "platform": "youtube",
+          "is_active": true,
+          "is_own": true
+        }
+      ]
+    }
+  }
+}

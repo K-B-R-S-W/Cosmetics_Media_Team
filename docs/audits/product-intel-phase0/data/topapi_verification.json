@@ -1,0 +1,323 @@
+{
+  "read_at": "2026-11-24T13:01:01.797976+00:00",
+  "actor": "topapi/ecommerce-product-scraper",
+  "account_tier": "FREE",
+  "title": "E-commerce Product Scraper - Prices, Stock, GTIN & Variants",
+  "is_deprecated": false,
+  "modified_at": "2026-11-21T01:34:39.609Z",
+  "stats": {
+    "totalBuilds": 12,
+    "totalRuns": 85,
+    "totalUsers": 10,
+    "totalUsers7Days": 3,
+    "totalUsers30Days": 5,
+    "totalUsers90Days": 5,
+    "lastRunStartedAt": "2026-11-24T00:02:37.017Z",
+    "actorReviewCount": 0,
+    "actorReviewRating": 0,
+    "bookmarkCount": 0,
+    "publicActorRunStats30Days": {
+      "ABORTED": 0,
+      "FAILED": 7,
+      "SUCCEEDED": 33,
+      "TIMED-OUT": 0,
+      "TOTAL": 40
+    }
+  },
+  "default_run_options": {
+    "build": "latest",
+    "timeoutSecs": 3600,
+    "memoryMbytes": 512
+  },
+  "pricing": {
+    "model": "PAY_PER_EVENT",
+    "in_force_since": "2026-10-28T05:40:11.000Z",
+    "minimal_max_total_charge_usd": null,
+    "reason_for_change": "",
+    "events": {
+      "product": {
+        "title": "Product scraped",
+        "description": "Charged once for each product written to the dataset (name, price, original price, currency, stock, brand, SKU / GTIN / MPN, images, rating, variants, category and source). Pages without product data, filtered-out products, duplicates and unchanged monitor products are not charged. No start fee, no fee per listing page.",
+        "is_primary": true,
+        "price_usd": 0.00045
+      },
+      "residential-proxy-per-product": {
+        "title": "Residential proxy per product",
+        "description": "Added per product only when the store refused the direct and datacenter routes and the product was read through the Apify residential proxy (or you chose the residential proxy yourself). Covers the residential bytes, ~$0.001-0.0012 per product measured.",
+        "is_primary": false,
+        "price_usd": 0.0076
+      },
+      "unblocker-proxy-per-product": {
+        "title": "Unblocker per product",
+        "description": "Added per product only when the store refused even the residential proxy and the product was read through the Apify Unblocker (or you chose the Unblocker yourself). Covers the Unblocker request, ~$0.0015 per page.",
+        "is_primary": false,
+        "price_usd": 0.0062
+      }
+    },
+    "primary_event": "product",
+    "primary_price_usd": 0.00045
+  },
+  "input_schema": {
+    "property_count": 36,
+    "properties": {
+      "startUrls": {
+        "type": "array",
+        "title": "Start URLs",
+        "description": "Any online-store URL: a product page, a category or collection page, a search results page or a store home page. The page type is detected for you, e.g. https://www.allbirds.com/collections/mens",
+        "default": null
+      },
+      "detailsUrls": {
+        "type": "array",
+        "title": "Product detail URLs",
+        "description": "URLs you know are single product pages (read as products without detection), e.g. https://www.ikea.com/us/en/p/billy-bookcase-white-00263850/",
+        "default": null
+      },
+      "listingUrls": {
+        "type": "array",
+        "title": "Category listing URLs",
+        "description": "URLs you know are category, collection or search pages: every product listed is read, following the store's pagination.",
+        "default": null
+      },
+      "keyword": {
+        "type": "string",
+        "title": "Keyword search",
+        "description": "Search for this term inside every store under \"Stores to search in\" (the store's own search), e.g. \"backpack\". Several keywords: use Keywords below.",
+        "default": null
+      },
+      "keywords": {
+        "type": "array",
+        "title": "Keywords",
+        "description": "More search terms, one per line. Each keyword is searched in each store.",
+        "default": null
+      },
+      "storeUrls": {
+        "type": "array",
+        "title": "Stores to search in",
+        "description": "Store domains or URLs for the keyword search, e.g. muji.us, nalgene.com, www.gymshark.com. Empty = the stores of your Start URLs.",
+        "default": null
+      },
+      "maxListingPages": {
+        "type": "integer",
+        "title": "Max listing pages per URL",
+        "description": "How many pages of a category or search page to follow (platform feeds such as Shopify and WooCommerce read up to 250 / 100 products per page).",
+        "default": 20
+      },
+      "onlyInStock": {
+        "type": "boolean",
+        "title": "Only in-stock products",
+        "description": "Skip products the store marks out of stock (or sold out). Products the store gives no stock status for are skipped too.",
+        "default": false
+      },
+      "onlyOnSale": {
+        "type": "boolean",
+        "title": "Only discounted products",
+        "description": "Keep products whose price is below the store's original / compare-at price.",
+        "default": false
+      },
+      "minPrice": {
+        "type": "number",
+        "title": "Minimum price",
+        "description": "Keep products priced at or above this amount, in the store's currency. Products without a price are skipped when set.",
+        "default": null
+      },
+      "maxPrice": {
+        "type": "number",
+        "title": "Maximum price",
+        "description": "Keep products priced at or below this amount, in the store's currency. Products without a price are skipped when set.",
+        "default": null
+      },
+      "onlyWithGtin": {
+        "type": "boolean",
+        "title": "Only products with a GTIN",
+        "description": "Keep products with a barcode (GTIN / EAN / UPC / ISBN) on the product or one of its variants.",
+        "default": false
+      },
+      "updatedSince": {
+        "type": "string",
+        "title": "Updated since",
+        "description": "Skip products the store says were last updated before this date (YYYY-MM-DD) or this many days ago (\"7 days\"). Stores that publish no update date (most non-Shopify stores) are not filtered.",
+        "default": null
+      },
+      "urlIncludePatterns": {
+        "type": "array",
+        "title": "Only product URLs matching",
+        "description": "Keep only products whose URL contains one of these texts or regular expressions, e.g. /mens- or /products/.*-boot. Applied to listing links before they are opened.",
+        "default": null
+      },
+      "urlExcludePatterns": {
+        "type": "array",
+        "title": "Skip product URLs matching",
+        "description": "Skip products whose URL contains one of these texts or regular expressions, e.g. gift-card or /sale/.",
+        "default": null
+      },
+      "scrapeProductDetails": {
+        "type": "boolean",
+        "title": "Get product details",
+        "description": "Open each product found on a listing for what only its page carries (rating, reviews, GTIN, breadcrumbs, shipping). Off = faster rows from the store's feed (Shopify, WooCommerce, VTEX).",
+        "default": true
+      },
+      "includeVariants": {
+        "type": "boolean",
+        "title": "Include variants",
+        "description": "Every size / colour / option the store lists, with its own SKU, barcode, price, stock and image.",
+        "default": true
+      },
+      "additionalProperties": {
+        "type": "boolean",
+        "title": "Include additional properties",
+        "description": "Adds the product's other attributes (specifications table, colour, size, material, model, weight) as one object.",
+        "default": true
+      },
+      "includeReviews": {
+        "type": "boolean",
+        "title": "Include reviews on the page",
+        "description": "Adds the reviews the product page publishes in its structured data (author, rating, title, text, date).",
+        "default": false
+      },
+      "maxReviewsPerProduct": {
+        "type": "integer",
+        "title": "Max reviews per product",
+        "description": "Cap for the reviews array when reviews are included.",
+        "default": 20
+      },
+      "includeDescription": {
+        "type": "boolean",
+        "title": "Include description",
+        "description": "The product description as plain text. Turn off for smaller rows (e.g. for AI agents).",
+        "default": true
+      },
+      "monitorMode": {
+        "type": "boolean",
+        "title": "Monitor mode",
+        "description": "Deliver only products new since the previous monitor run (and, with the switch below, products whose price or stock changed). Pairs with a daily schedule.",
+        "default": false
+      },
+      "monitorChanges": {
+        "type": "boolean",
+        "title": "Also deliver price / stock changes",
+        "description": "In monitor mode, re-deliver a known product when its price, original price or availability changed, with the previous values and the changed fields named.",
+        "default": true
+      },
+      "monitorStoreName": {
+        "type": "string",
+        "title": "Monitor store name",
+        "description": "Named key-value store that remembers the products already delivered. Use one name per watch list.",
+        "default": "ecommerce-product-monitor"
+      },
+      "maxProductResults": {
+        "type": "integer",
+        "title": "Total maximum products",
+        "description": "Products to deliver in this run across all inputs (0 = no limit). Shopify catalogue feeds go to 25,000 products per store; VTEX search to 2,500 per query.",
+        "default": 50
+      },
+      "maxResultsPerUrl": {
+        "type": "integer",
+        "title": "Max products per URL / search",
+        "description": "Cap per start URL or per keyword-and-store search (0 = no per-URL cap), so one big catalogue does not use up the total.",
+        "default": 0
+      },
+      "compact": {
+        "type": "boolean",
+        "title": "Compact output",
+        "description": "Core fields only (name, brand, price, original price, currency, stock, SKU, GTIN, image, rating, category, store, URL), trimmed for AI agents and spreadsheets.",
+        "default": false
+      },
+      "splitVariants": {
+        "type": "boolean",
+        "title": "One row per variant",
+        "description": "Deliver each variant (size, colour...) as its own row with its own SKU, GTIN, price and stock (each row is charged as a product).",
+        "default": false
+      },
+      "descriptionMaxLength": {
+        "type": "integer",
+        "title": "Max description length",
+        "description": "Cut descriptions to this many characters (0 = full text).",
+        "default": 0
+      },
+      "proxyConfiguration": {
+        "type": "object",
+        "title": "Proxy",
+        "description": "Default: each store is read directly first, then through the Apify datacenter proxy, residential proxy and Unblocker only if it refuses. Pick a country to see that market's prices.",
+        "default": {
+          "useApifyProxy": true
+        }
+      },
+      "useResidentialFallback": {
+        "type": "boolean",
+        "title": "Residential proxy fallback",
+        "description": "Let a store that refuses the datacenter route move to the Apify residential proxy (adds the residential surcharge per product read that way).",
+        "default": true
+      },
+      "useUnblockerFallback": {
+        "type": "boolean",
+        "title": "Unblocker fallback",
+        "description": "Let a store that refuses even the residential proxy move to the Apify Unblocker (adds the Unblocker surcharge per product read that way).",
+        "default": true
+      },
+      "maxConcurrency": {
+        "type": "integer",
+        "title": "Max concurrency",
+        "description": "Pages fetched in parallel across all stores.",
+        "default": 8
+      },
+      "maxConcurrencyPerStore": {
+        "type": "integer",
+        "title": "Max concurrency per store",
+        "description": "Pages fetched in parallel from one store.",
+        "default": 4
+      },
+      "requestTimeoutSecs": {
+        "type": "integer",
+        "title": "Request timeout (s)",
+        "description": "Per page. The Unblocker always gets at least 90 s.",
+        "default": 30
+      },
+      "maxRunSeconds": {
+        "type": "integer",
+        "title": "Max run time (s)",
+        "description": "Stop collecting after this many seconds and finish cleanly (0 = until the run timeout).",
+        "default": 0
+      }
+    },
+    "store_crawl_inputs": [
+      "storeUrls",
+      "listingUrls",
+      "startUrls",
+      "detailsUrls"
+    ],
+    "item_cap_inputs": [
+      "maxProductResults",
+      "maxResultsPerUrl",
+      "maxListingPages"
+    ],
+    "has_proxy_input": true,
+    "proxy_default": {
+      "useApifyProxy": true
+    }
+  },
+  "questions": {
+    "honours_max_total_charge_usd": "yes (run-level option maxTotalChargeUsd; the actor needs no input for it)",
+    "stays_on_start_domain": "NOT documented and NOT assumed - the manual apify run left the domain, so the pilot must measure this",
+    "dedupes_variant_urls": "unknown - duplicates are not CHARGED, but the readme does not say two distinct ?variant= URLs collapse into one product row",
+    "evidence": {
+      "charge_lines": [
+        "| `onlyInStock`, `onlyOnSale`, `minPrice`, `maxPrice`, `onlyWithGtin` | filters | Applied before a product is saved; removed products are not charged. |",
+        "| `maxResultsPerUrl` | integer | Cap per start URL or keyword-and-store search, so one big catalogue does not use up the total. |",
+        "E-commerce Product Scraper is pay-per-result: **$0.45 per 1,000 products**, no start fee and no fee per listing page. Pages without product data, products your filters remove, duplicates and unchanged monitor products ar",
+        "Two surcharges apply only to products from stores that refuse normal requests, because those pages go through paid proxies: **+$7.60 per 1,000** for products read through the residential proxy and **+$6.20 per 1,000** fo",
+        "- **Marketplaces with bot walls:** each store is tried directly, then through the datacenter proxy, the residential proxy and the Unblocker. A store that refuses every route (eBay and Etsy search pages in our tests) is n",
+        "- **Platform caps:** Shopify catalogue feeds go to 25,000 products per store; VTEX search to 2,500 per query; WooCommerce has no cap.",
+        "- **Empty dataset:** the run summary says why: page not found, refused on every route, no product data on the page, or filters removed everything. Nothing is charged.",
+        "Yes. Turn on **Monitor mode**, save the input as a task and schedule it. Each run delivers only products that are new or whose price, original price or stock changed, with `previousPrice`, `previousAvailability` and `cha"
+      ],
+      "domain_lines": [
+        "| `storeUrls` | list | Stores for the keyword search (domains or URLs). Empty = the stores of your Start URLs. |"
+      ],
+      "dedupe_lines": [
+        "E-commerce Product Scraper is pay-per-result: **$0.45 per 1,000 products**, no start fee and no fee per listing page. Pages without product data, products your filters remove, duplicates and unchanged monitor products ar"
+      ]
+    },
+    "duplicates_not_charged": "yes - the readme states duplicates are not charged",
+    "billing_sentence": "E-commerce Product Scraper is pay-per-result: **$0.45 per 1,000 products**, no start fee and no fee per listing page. Pages without product data, products your filters remove, duplicates and unchanged monitor products are not charged."
+  }
+}

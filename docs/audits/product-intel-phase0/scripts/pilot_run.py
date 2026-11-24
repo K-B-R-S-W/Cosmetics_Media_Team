@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -33,6 +34,7 @@ import urllib.request
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -49,56 +51,26 @@ RUN_TIMEOUT_SEC = 900
 RUN_MEMORY_MB = 1024
 POLL_INTERVAL_SEC = 5
 
-# Per-actor input shape. Every entry maps a store domain onto the actor's own inputs.
+# Per-actor input shape. Every entry maps a target URL onto the actor's own inputs.
+#
+# Run 16b restricts paid work to topapi. Its templates take a full URL rather than a
+# bare domain because two of the six planned runs are COLLECTION URLs (a brand landing
+# page), and the checkout-URL shape must reach the actor unchanged.
 INPUT_TEMPLATES = {
-    "apify/e-commerce-scraping-tool": {
-        "item_cap_field": "maxProductResults",
-        "crawl_input": "listingUrls",
-        "build": lambda domain, max_items: {
-            "scrapeMode": "PRODUCTS",
-            "listingUrls": [{"url": f"https://{domain}/"}],
-            **({"maxProductResults": int(max_items)} if max_items else {}),
-            "deduplicateProducts": True,
-            "additionalProperties": False,
-        },
-    },
-    "owlabee/ecommerce-scraper": {
-        "item_cap_field": "maxProductsPerStore",
-        "crawl_input": "storeUrls",
-        "build": lambda domain, max_items: {
-            "storeUrls": [f"https://{domain}/"],
-            "mode": "snapshot",
-            "granularity": "variant",
-            **({"maxProductsPerStore": int(max_items)} if max_items else {}),
-        },
-    },
     "topapi/ecommerce-product-scraper": {
         "item_cap_field": "maxProductResults",
-        "crawl_input": "storeUrls",
-        "build": lambda domain, max_items: {
-            "storeUrls": [f"https://{domain}/"],
+        "crawl_input": "startUrls",
+        # startUrls: the exact page to crawl. storeUrls stays EMPTY on purpose: the
+        # readme says "Empty = the stores of your Start URLs", and filling it would
+        # turn a collection test into a whole-store keyword search.
+        "build": lambda target_url, max_items: {
+            "startUrls": [{"url": target_url}],
             "scrapeProductDetails": True,
             "includeVariants": True,
-            **({"maxProductResults": int(max_items)} if max_items else {}),
-        },
-    },
-    "subimpact/shopify-store-products": {
-        "item_cap_field": "maxItems",
-        "crawl_input": "storeUrls",
-        "build": lambda domain, max_items: {
-            "storeUrls": [f"https://{domain}/"],
-            "includeVariants": True,
-            **({"maxItems": int(max_items)} if max_items else {}),
-        },
-    },
-    "digital_influx/product-data": {
-        "item_cap_field": "maxProductsPerStore",
-        "crawl_input": "storeUrls",
-        "build": lambda domain, max_items: {
-            "storeUrls": [f"https://{domain}/"],
-            "includeVariants": True,
             "includeDescription": False,
-            **({"maxProductsPerStore": int(max_items)} if max_items else {}),
+            # Keep the crawl on the start domain unless the store itself links out.
+            "urlIncludePatterns": [f"{urlparse(target_url).netloc}/*"],
+            **({"maxProductResults": int(max_items)} if max_items else {}),
         },
     },
 }
@@ -112,6 +84,22 @@ def token() -> str:
     if not value:
         raise SystemExit("APIFY_API_TOKEN_PRODUCT_INTEL_1 is not set in backend/.env")
     return value
+
+
+def normalise_target(raw: str) -> str:
+    """Accept a bare domain or a full URL and return the URL to crawl.
+
+    Both shapes are used in the run plan: ``cosmetics.lk`` for a store and
+    ``https://cosmetics.lk/collections/cosrx-in-sri-lanka`` for a collection test.
+    A bare domain gets a trailing slash; an explicit URL is kept byte-for-byte so a
+    collection path is never rewritten into a store root.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        raise SystemExit("empty target")
+    if text.startswith(("http://", "https://")):
+        return text
+    return f"https://{text.rstrip('/')}/"
 
 
 def redact(text: str, secret: str) -> str:
@@ -255,6 +243,96 @@ def poll_run(run_id: str, secret: str, cap: Decimal) -> tuple[dict | None, bool]
         time.sleep(POLL_INTERVAL_SEC)
 
 
+def _row_price(row: dict):
+    offers = row.get("offers")
+    if isinstance(offers, dict):
+        return offers.get("price")
+    if isinstance(offers, list) and offers and isinstance(offers[0], dict):
+        return offers[0].get("price")
+    for key in ("price", "salePrice", "regularPrice"):
+        if row.get(key) not in (None, ""):
+            return row.get(key)
+    return None
+
+
+def _row_availability(row: dict):
+    offers = row.get("offers")
+    if isinstance(offers, dict):
+        return offers.get("availability")
+    if isinstance(offers, list) and offers and isinstance(offers[0], dict):
+        return offers[0].get("availability")
+    return row.get("availability")
+
+
+def _row_brand(row: dict):
+    brand = row.get("brand")
+    if isinstance(brand, dict):
+        return brand.get("name")
+    return brand
+
+
+def analyse_items(items: list[dict], target_url: str, *, expect: int | None = None) -> dict:
+    """The Step C questions, answered from the rows actually returned.
+
+    These are the things the manual apify run failed on and the pilot must check for
+    topapi: off-domain rows, variant-URL duplicates, and whether the fields the product
+    depends on (availability, gtin, sku, compare-at, variants) are filled at all.
+    """
+    target_host = urlparse(target_url).netloc.lower().removeprefix("www.")
+    off_domain = []
+    variant_rows = 0
+    distinct_products = set()
+    availability_filled = gtin_filled = sku_filled = compare_at_filled = 0
+    variant_lists = 0
+    brands = {}
+
+    for row in items:
+        url = str(row.get("url") or "")
+        host = urlparse(url).netloc.lower().removeprefix("www.") if url else ""
+        if host and host != target_host:
+            off_domain.append(url)
+        if re.search(r"[?&]variant=", url, re.I):
+            variant_rows += 1
+        if url:
+            parsed = urlparse(url)
+            distinct_products.add(f"{parsed.scheme}://{parsed.netloc}{parsed.path}")
+
+        if _row_availability(row) not in (None, ""):
+            availability_filled += 1
+        if row.get("gtin") not in (None, ""):
+            gtin_filled += 1
+        sku = row.get("sku")
+        if isinstance(sku, list):
+            if any(v for v in sku):
+                sku_filled += 1
+        elif sku not in (None, ""):
+            sku_filled += 1
+        if row.get("compareAtPrice") not in (None, "") or row.get("originalPrice") not in (None, ""):
+            compare_at_filled += 1
+        if isinstance(row.get("variants"), list) and row["variants"]:
+            variant_lists += 1
+        brand = _row_brand(row)
+        if brand:
+            brands[str(brand)] = brands.get(str(brand), 0) + 1
+
+    return {
+        "target_host": target_host,
+        "rows": len(items),
+        "distinct_products": len(distinct_products),
+        "variant_duplicate_rows": variant_rows,
+        "off_domain_rows": len(off_domain),
+        "off_domain_examples": off_domain[:5],
+        "availability_filled": availability_filled,
+        "gtin_filled": gtin_filled,
+        "sku_filled": sku_filled,
+        "compare_at_filled": compare_at_filled,
+        "rows_with_variant_list": variant_lists,
+        "distinct_brands": len(brands),
+        "expected": expect,
+        "count_matches_expect": (len(items) == expect) if expect is not None else None,
+    }
+
+
 def fetch_dataset(dataset_id: str, secret: str) -> list[dict]:
     items: list[dict] = []
     offset = 0
@@ -273,8 +351,18 @@ def fetch_dataset(dataset_id: str, secret: str) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Ledger-gated Phase 0 pilot runner")
     parser.add_argument("--actor", required=True)
-    parser.add_argument("--store", required=True, help="store domain, e.g. realcosmetics.lk")
-    parser.add_argument("--bucket", required=True, choices=["smoke", "pilot", "difficult"])
+    parser.add_argument(
+        "--store", required=True,
+        help="a bare domain (cosmetics.lk) or a full URL for a collection test",
+    )
+    parser.add_argument(
+        "--mode", default="store", choices=["store", "compare", "collection"],
+        help="store = crawl the page; compare = mirror the manual apify run; "
+             "collection = brand-URL test with an expected item count",
+    )
+    parser.add_argument("--expect", type=int, default=None,
+                        help="expected item count, for a collection test")
+    parser.add_argument("--bucket", required=True, choices=["step_c", "reserve"])
     parser.add_argument("--max-items", type=int, default=None,
                         help="item cap; omit ONLY when the charge cap alone bounds the run")
     parser.add_argument("--max-charge-usd", default=None,
@@ -298,18 +386,31 @@ def main(argv: list[str] | None = None) -> int:
         Decimal(str(args.max_charge_usd)) if args.max_charge_usd else allocation
     )
     template = INPUT_TEMPLATES[args.actor]
-    run_input = template["build"](args.store, args.max_items)
+    target_url = normalise_target(args.store)
+    run_input = template["build"](target_url, args.max_items)
 
-    print("Phase 0 pilot run plan")
-    print("=" * 66)
+    mode_note = {
+        "compare": "COMPARE MODE: mirrors the manual apify run on the same URL and cap, "
+                   "so the two datasets are directly comparable",
+        "collection": "COLLECTION TEST MODE: crawls one brand/collection URL to check the "
+                      "item count against the expected count and whether pagination works",
+        "store": "STORE MODE: crawls the given page",
+    }.get(args.mode, args.mode)
+
+    print("Phase 0 pilot run plan (topapi only, Run 16b)")
+    print("=" * 72)
+    print(f"mode             : {mode_note}")
     print(f"actor            : {args.actor}")
-    print(f"store            : {args.store}")
+    print(f"target           : {args.store}")
+    print(f"start url        : {target_url}")
     print(f"bucket           : {args.bucket} (allocation ${allocation})")
     print(f"item cap         : {args.max_items if args.max_items else 'none (charge cap only)'}")
     print(f"charge cap       : ${charge_cap}")
     print(f"run timeout      : {RUN_TIMEOUT_SEC}s, memory {RUN_MEMORY_MB}MB")
     print(f"price per item   : ${price.price_per_item_usd} ({price.primary_event})")
     print(f"start fee        : ${price.start_fee_usd}")
+    if args.expect is not None:
+        print(f"expected items   : {args.expect}")
     print(f"input            : {json.dumps(run_input, ensure_ascii=False)}")
 
     try:
@@ -342,9 +443,13 @@ def main(argv: list[str] | None = None) -> int:
     run_key = f"{args.store}-{args.bucket}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}"
     entry = {
         "run_key": run_key,
+        "source": "scripted",
         "label": args.label,
+        "mode": args.mode,
         "actor": args.actor,
         "store": args.store,
+        "target_url": target_url,
+        "expected_items": args.expect,
         "bucket": args.bucket,
         "planned_at": datetime.now(timezone.utc).isoformat(),
         "input": run_input,
@@ -398,7 +503,22 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  items       : {len(items)}")
     print(f"  actual cost : ${cost if cost is not None else 'not reported'}")
 
-    raw_dir = RAW_ROOT / args.store / args.actor.replace("/", "_")
+    # Mode-specific checks, computed on the rows actually returned.
+    diagnostics = analyse_items(items, target_url, expect=args.expect)
+    if diagnostics.get("off_domain_rows"):
+        print(f"  OFF-DOMAIN  : {diagnostics['off_domain_rows']} row(s) outside "
+              f"{diagnostics['target_host']} -- the crawl left the start domain")
+    if diagnostics.get("variant_duplicate_rows"):
+        print(f"  variant dupes: {diagnostics['variant_duplicate_rows']} ?variant= row(s) "
+              f"({diagnostics['distinct_products']} distinct products)")
+    if args.expect is not None:
+        verdict = "MATCH" if len(items) == args.expect else "MISMATCH"
+        print(f"  count check : got {len(items)}, expected {args.expect} -> {verdict}")
+    print(f"  availability: {diagnostics['availability_filled']}/{len(items)} rows filled")
+    print(f"  gtin        : {diagnostics['gtin_filled']}/{len(items)} rows filled")
+    print(f"  sku         : {diagnostics['sku_filled']}/{len(items)} rows filled")
+
+    raw_dir = RAW_ROOT / args.store.replace("https://", "").replace("/", "_") / args.actor.replace("/", "_")
     raw_dir.mkdir(parents=True, exist_ok=True)
     (raw_dir / f"{run_id}.json").write_text(
         json.dumps({
@@ -406,9 +526,12 @@ def main(argv: list[str] | None = None) -> int:
             "dataset_id": dataset_id,
             "status": status,
             "elapsed_sec": elapsed,
+            "mode": args.mode,
+            "target_url": target_url,
             "input": run_input,
             "detail": detail,
             "cost_evidence": evidence,
+            "diagnostics": diagnostics,
             "items": items,
         }, indent=2, ensure_ascii=False),
         encoding="utf-8",
@@ -422,10 +545,12 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps({
                 "actor": args.actor,
                 "store": args.store,
+                "mode": args.mode,
                 "run_id": run_id,
                 "status": status,
                 "item_count": len(items),
                 "actual_cost_usd": str(cost) if cost is not None else None,
+                "diagnostics": diagnostics,
                 "items": items[: args.sample_size],
             }, indent=2, ensure_ascii=False),
             encoding="utf-8",
@@ -445,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
             reconciled["cost_not_reported"] = True
         reconciled["aborted_by_cap"] = aborted
         reconciled["cost_evidence"] = evidence
+        reconciled["diagnostics"] = diagnostics
+        reconciled["dataset_id"] = dataset_id
         ledger.save()
         print(f"  ledger      : reconciled, gap {reconciled['estimate_gap_usd']}")
         if reconciled["underestimated"]:

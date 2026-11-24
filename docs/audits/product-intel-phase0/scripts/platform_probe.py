@@ -494,6 +494,67 @@ def shopify_product_count(fetcher: PoliteFetcher, domain: str, budget: int = 200
     return result
 
 
+def woocommerce_store_api_probe(
+    fetcher: PoliteFetcher, domain: str, budget_pages: int = 40
+) -> dict:
+    """The public WooCommerce Store API, if the store exposes it.
+
+    ``/wp-json/wc/store/v1/products`` is unauthenticated on WooCommerce 4.4+, so it is a
+    far cheaper ground-truth route than the HTML sitemap when it is reachable. Many
+    stores disable it, which is why the result is recorded rather than assumed.
+    """
+    result = {
+        "attempted": True,
+        "reachable": False,
+        "products": None,
+        "pages": 0,
+        "total_header": None,
+        "stopped_reason": None,
+    }
+    probe_url = f"https://{domain}/wp-json/wc/store/v1/products?per_page=1"
+    if not fetcher.allowed(probe_url):
+        result["stopped_reason"] = "disallowed by robots.txt"
+        return result
+
+    total = 0
+    page = 1
+    while page <= budget_pages:
+        fetched = fetcher.get(
+            f"https://{domain}/wp-json/wc/store/v1/products?per_page=100&page={page}",
+            block_on_403=False,
+        )
+        if fetched is None:
+            result["stopped_reason"] = "unreachable (403, 404, block or transport error)"
+            if total == 0:
+                return result
+            break
+        status, headers, body, _final = fetched
+        result["reachable"] = True
+        if page == 1:
+            for header_name, header_value in headers.items():
+                if header_name.lower() == "x-wp-total":
+                    result["total_header"] = header_value
+        try:
+            payload = json.loads(body.decode("utf-8", "replace"))
+        except ValueError:
+            result["stopped_reason"] = "response was not JSON (the Store API is disabled)"
+            result["reachable"] = False
+            return result
+        if not isinstance(payload, list):
+            result["stopped_reason"] = "response was not a product list"
+            return result
+        total += len(payload)
+        result["pages"] = page
+        if len(payload) < 100:
+            result["stopped_reason"] = "reached the last page"
+            break
+        page += 1
+    else:
+        result["stopped_reason"] = f"stopped at the {budget_pages}-page budget"
+    result["products"] = total
+    return result
+
+
 def probe_domain(fetcher: PoliteFetcher, domain: str) -> dict:
     """One domain: robots, homepage platform evidence, sitemaps, ground truth."""
     findings: dict = {
@@ -505,6 +566,7 @@ def probe_domain(fetcher: PoliteFetcher, domain: str) -> dict:
         "captcha_detected": False,
         "sitemap": {},
         "shopify_json": {},
+        "woocommerce_store_api": {},
     }
 
     if domain.startswith("lk."):
@@ -563,6 +625,15 @@ def probe_domain(fetcher: PoliteFetcher, domain: str) -> dict:
     else:
         findings["shopify_json"] = {"attempted": False, "reason": "not detected as Shopify"}
 
+    # 5. WooCommerce public Store API: a second, cheaper ground-truth route. Only tried
+    #    when the store looks like WooCommerce, so no request is wasted elsewhere.
+    if platform == "woocommerce":
+        findings["woocommerce_store_api"] = woocommerce_store_api_probe(fetcher, domain)
+    else:
+        findings["woocommerce_store_api"] = {
+            "attempted": False, "reason": f"not detected as WooCommerce ({platform})"
+        }
+
     findings["requests"] = blog.requests
     findings["refused_by_robots"] = blog.refused_by_robots
     findings["errors"] = blog.errors
@@ -617,17 +688,19 @@ def main(argv: list[str] | None = None) -> int:
     out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print()
-    print(f"{'domain':28} {'platform':12} {'conf':7} {'sitemap':8} {'prodURLs':9} {'json':7} blocked")
+    print(f"{'domain':28} {'platform':18} {'conf':7} {'sitemap':8} {'prodURLs':9} "
+          f"{'json':6} {'wcAPI':6} blocked")
     for entry in results:
         sitemap = entry.get("sitemap") or {}
         shop = entry.get("shopify_json") or {}
-        products = shop.get("products")
+        woo = entry.get("woocommerce_store_api") or {}
         print(
-            f"{entry.get('domain', ''):28} {str(entry.get('platform', 'ERR')):12} "
-            f"{str(entry.get('confidence', '')):7} "
-            f"{str(bool(sitemap.get('sitemap_found'))):8} "
-            f"{str(sitemap.get('product_url_count', '-')):9} "
-            f"{str(products if products is not None else '-'):7} "
+            f"{entry.get('domain', ''):28} {entry.get('platform', 'ERR')!s:18} "
+            f"{entry.get('confidence', '')!s:7} "
+            f"{bool(sitemap.get('sitemap_found'))!s:8} "
+            f"{sitemap.get('product_url_count', '-')!s:9} "
+            f"{(shop.get('products') if shop.get('products') is not None else '-')!s:6} "
+            f"{(woo.get('products') if woo.get('products') is not None else '-')!s:6} "
             f"{entry.get('blocked', False)}"
         )
     print(f"\nwrote {out_path}")

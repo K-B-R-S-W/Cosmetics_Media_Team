@@ -1,0 +1,457 @@
+{
+  "source": "manual apify/e-commerce-scraping-tool run, cosmetics.lk",
+  "run_id": "fbqmBoRucwO0eg1DQ",
+  "full_dataset_rows": 44,
+  "full_dataset_location": "E:\\product-intel-phase0-raw\\ (outside git)",
+  "sampled_at": "2026-11-24T13:07:57.021882+00:00",
+  "note": "First 20 of 44 rows, unmodified. The run was executed by hand in the Apify console, not by any script in this audit.",
+  "claims_rechecked": {
+    "rows_returned": 44,
+    "requested_max_items": 25,
+    "item_cap_honoured": false,
+    "distinct_stripped_urls_all": 23,
+    "distinct_stripped_urls_in_domain": 22,
+    "rows_with_variant_param": 21,
+    "off_domain_rows": 1,
+    "rows_with_null_price": 2,
+    "rows_with_gtin": 0,
+    "rows_with_availability": 0,
+    "distinct_brand_strings": 15,
+    "has_sku_field": false,
+    "has_mpn_field": false,
+    "has_compare_at_field": false,
+    "has_variant_list_field": false
+  },
+  "cost": {
+    "list_price_per_item_usd": 0.006,
+    "manual_run_actual_usd": 0.292,
+    "rows_billed": 44,
+    "useful_products": 21,
+    "wasted_rows": 23,
+    "wasted_usd_at_actual_rate": 0.1526,
+    "effective_cost_per_useful_product_usd": 0.0139,
+    "effective_vs_list_ratio": 2.32
+  },
+  "items": [
+    {
+      "url": "https://cosmetics.lk/products/cetaphil-gentle-skin-cleanser-60ml",
+      "name": "Cetaphil Gentle Skin Cleanser 60ml",
+      "description": "Cetaphil Gentle Skin Cleanser 60ml in Sri Lanka\n\nCetaphil Gentle Skin Cleanser 60ml is a mild, soap-free formula designed for everyday cleansing of sensitive and dry skin. This cleanser effectively removes dirt, makeup, and impurities without disrupting the skin's natural moisture balance.\n\nIt's enriched with key ingredients like glycerin, which attracts moisture to the skin, Niacinamide (Vitamin B3) to improve texture and reduce redness, and Pro-Vitamin B5 (Panthenol) for deep hydration and soothing effects.\n\nBenefits:\n\nGentle Cleansing: Removes dirt, oil, and makeup without irritating skin.\nHydrating: Keeps skin moisturized and prevents dryness.\nBarrier Support: Protects and strengthens the skin’s natural moisture barrier.\nNon-Irritating: Soap-free, fragrance-free, hypoallergenic, and non-comedogenic.\n\nHow to Use:\n\nApply: Dispense a small amount onto the skin.\nMassage: Gently massage over face or affected area.\nRinse or Wipe: Can be rinsed off with water or wiped away with a soft cloth.\nUse Daily: Suitable for daily use, morning and night.\n\nIngredients:\n\nWater (Aqua), Cetyl Alcohol, Propylene Glycol, Stearyl Alcohol, PEG-75, Disodium EDTA, Cetyl Hydroxyethylcellulose, Chlorhexidine Digluconate.\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 2465,
+        "priceText": "2465.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Cetaphil"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/CE67_1primaryimage.webp?v=1773326033",
+      "reviewCount": 44,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:38.561Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/the-ordinary-glycolic-acid-7-exfoliating-toner-100ml-2",
+      "name": "The Ordinary Glycolic Acid 7% Exfoliating Toner 100ml-Canada",
+      "description": "The Ordinary Glycolic Acid 7% Exfoliating Toner 100ml - Canada in Sri Lanka\n\nThe Ordinary Glycolic Acid 7% Exfoliating Toner 100ml, made in Canada, helps improve skin texture, even out skin tone, and reduce the appearance of fine lines with its gentle, water-based formula.\n\nPreviously known as Glycolic Acid 7% Toning Solution, this exfoliating toner works to enhance overall skin clarity and radiance while minimizing the look of wrinkles over time. Formulated with 7% Glycolic Acid (AHA) and a plant-derived Tasmanian Pepperberry derivative, it helps promote smoother, brighter-looking skin. Please note that this product should not be used on sensitive, peeling, or compromised skin. The Tasmanian Pepperberry ingredient may vary in color seasonally, which can cause slight color changes in the formula.\n\nBenefits:\n\nImproves Texture: Helps refine uneven skin texture and brighten dull skin.\nEnhances Radiance: Promotes a more radiant, glowing complexion.\nUnclogs Pores: Helps clear build‑up in pores to reduce breakouts.\nPreps Skin: Helps other skincare products absorb better.\n\nHow to Use:\n\nCleanse First: Wash your face with a gentle cleanser and pat dry.\nApply Toner: Saturate a cotton pad with the toner.\nSwipe Gently: Wipe over face and neck, avoiding the eye area.\nUse in Evening: Apply in the evening, 2 to 3 times per week to start.\n\nIngredients\n\nAqua (Water), Glycolic Acid, Rosa Damascena Flower Water, Centaurea Cyanus Flower Water, Aloe Barbadensis Leaf Water, Propanediol, Glycerin, Triethanolamine, Aminomethyl Propanol, Panax Ginseng Root Extract, Tasmannia.\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 7900,
+        "priceText": "7900.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "The Ordinary"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/The_Ordinary_Glycolic_Acid_7_Exfoliating_Toner_100ml_-_ORD38-2primary1.webp?v=1743407113&width=1946",
+      "reviewCount": 79,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:39.039Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/cerave-baby-eczema-relief-cream-142g",
+      "name": "Cerave Baby Eczema Relief Cream with 1% Colloidal Oatmeal & 3 Essential Ceramides 142g",
+      "description": "Cerave Baby Eczema Relief Cream with 1% Colloidal Oatmeal & 3 Essential Ceramides 142g in Sri Lanka\n\nCerave Baby Eczema Relief Cream instantly soothes and calms itchy, irritated baby skin. Developed with paediatric dermatologists, it gives immediate and long-lasting hydration while helping to maintain a baby's thinner skin barrier.\n\nThe formula combines 1% colloidal oatmeal, three essential ceramides, vitamin E and CeraVe's MVE Technology. It is free of fragrance, steroids and parabens, hypoallergenic and allergy-tested, and gentle enough for daily use on babies 1 month and older.\n\nBenefits of CeraVe Baby Eczema Relief Cream:\n\nItch relief: 1% colloidal oatmeal helps relieve itching due to eczema.\nBarrier support: Three essential ceramides (NP, AP and EOP) help maintain the skin's protective barrier.\nLong-lasting hydration: MVE Technology gives immediate and long-lasting hydration.\nFor dry, atopy-prone skin: Made with vitamin E for dry, eczema-prone baby skin.\nGentle formula: Free of fragrance, steroids and parabens; hypoallergenic and allergy-tested.\nFrom 1 month: Gentle enough for daily use on babies 1 month and older.\n\nHow to Use Cerave Baby Eczema Relief Cream:\n\nApply daily: Apply a liberal amount to baby's skin daily, as often as needed, or as directed by a physician.\nFlare-ups: Use on active eczema flare-ups as often as needed, or as directed by a physician.\nRoutine: Moisturise at least twice a day to keep dry skin comfortable.\nTake care: Avoid contact with the eyes (rinse well if contact occurs), do not swallow and keep out of reach of children.\n\nFull Ingredient List Cerave Baby Eczema Relief Cream:\n\nActive Ingredient: Colloidal Oatmeal 1%\n\nOther Ingredients: Aqua, Butyrospermum Parkii (Shea) Butter, Glycerin, Dimethicone, Cetearyl Alcohol, Niacinamide, Caprylic/Capric Triglyceride, Glyceryl Stearate, PEG-100 Stearate, Ammonium Polyacryloyldimethyl Taurate, Sorbitan Tristearate, Cetearyl Isononanoate, Phenoxyethanol, Octyldodecanol, PEG-20 Methyl Glucose Sesquistearate, Behentrimonium Methosulfate, Citric Acid, Xanthan Gum, Sodium Benzoate, Tocopherol, Sodium Lauroyl Lactylate, Trisodium Ethylenediamine Disuccinate, Pentaerythrityl Tetra-Di-T-Butyl Hydroxyhydrocinnamate, Sodium Hyaluronate, Ceramide NP, Triethyl Citrate, Caprylyl Glycol, Ceramide AP, Phytosphingosine, Cholesterol, Carbomer, Benzoic Acid, Ceramide EOP.\n\nPlease refer to the actual product pack for the latest instructions and ingredient list. If you need any further help, our Beauty Advisors will be happy to assist you.",
+      "offers": {
+        "price": 7500,
+        "priceText": "7500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Cerave"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/CE118_1Primary.webp?v=1795146936",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:39.337Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/cantu-shea-butter-hydrating-cream-conditioner-739ml",
+      "name": "Cantu Shea Butter Hydrating Cream Conditioner 739ml",
+      "description": "Cantu Shea Butter Hydrating Cream Conditioner 739ml in Sri Lanka\n\nCantu Shea Butter Hydrating Cream Conditioner is a sulfate-free conditioner for dry, brittle hair. Made with pure shea butter, it moisturises for healthier, hydrated-looking hair and helps hair keep its natural oils for fewer split ends.\n\nThe formula pairs shea butter with a B vitamin complex and is made without mineral oil, sulfates, parabens, silicones, phthalates, gluten, paraffin or propylene. It is part of Cantu's Curls, Coils & Waves range and won the 2015 CurlBox Best Conditioner award.\n\nBenefits of Cantu Hydrating Cream Conditioner:\n\nDeep moisture: Moisturises dry, brittle hair for a healthier, hydrated look.\nFewer split ends: Helps hair retain its natural oils, which helps reduce split ends.\nLess breakage: Conditions and adds slip to help reduce breakage.\nShea butter and B vitamins: Made with pure shea butter plus a B vitamin complex.\nSulfate-free: Formulated without sulfates, parabens, silicones, mineral oil or phthalates.\nFor curls, coils and waves: Made for textured hair as part of Cantu's Curls, Coils & Waves range.\n\nHow to Use Cantu Hydrating Cream Conditioner:\n\nShampoo: Wash your hair with your usual shampoo.\nApply: Apply a generous amount to the ends and work it up towards the roots.\nRinse: Rinse thoroughly with cool water.\n\nFull Ingredient List Cantu Hydrating Cream Conditioner:\n\nAqua (Water), Stearyl Alcohol, Cetyl Alcohol, Butyrospermum Parkii (Shea) Butter, Stearamidopropyl Dimethylamine, Glyceryl Stearate, Thiamine (Vitamin B1), Riboflavin (Vitamin B2), Niacin (Vitamin B3), Pantothenic Acid (Vitamin B5), Pyridoxine HCL (Vitamin B6), Biotin (Vitamin B7), Folic Acid (Vitamin B9), Cyanocobalamin (Vitamin B12), Panthenol, Leuconostoc/Radish Root Ferment Filtrate, Fragrance (Parfum), Polyester-11, Phenoxyethanol, Neopentyl Glycol Diheptanoate, Isododecane, Polyquaternium-7, Lactic Acid, Disodium EDTA, Ethylhexylglycerin, Sodium Benzoate, Benzyl Benzoate.\n\nPlease refer to the actual product pack for the latest instructions and ingredient list. If you need any further help, our Beauty Advisors will be happy to assist you.",
+      "offers": {
+        "price": 8500,
+        "priceText": "8500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Cantu"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/CAN51_1Primary.webp?v=1795146846",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:39.435Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/axis-y-dark-spot-correcting-glow-serum-50ml",
+      "name": "AXIS-Y Dark Spot Correcting Glow Serum 50ml",
+      "description": "AXIS-Y Dark Spot Correcting Glow Serum 50ml in Sri Lanka\n\nAXIS‑Y Dark Spot Correcting Glow Serum 50ml is a lightweight, hydrating formula designed to target hyperpigmentation and uneven skin tone. Enriched with niacinamide, squalane, and plant extracts, it visibly reduces dark spots while restoring radiance and clarity. The serum absorbs quickly, leaving skin smooth, supple, and refreshed without stickiness. Gentle yet effective, it strengthens the skin barrier and promotes a healthy glow with consistent use.\n\nPerfect for daily application, it layers seamlessly under moisturizer or makeup, making it an essential step in any brightening skincare routine for luminous, even‑toned skin.\n\nBenefits of AXIS-Y Dark Spot Correcting Glow Serum:\n\nBrightens complexion: Powered by niacinamide, the serum helps reduce hyperpigmentation and dullness, gradually revealing a more even, radiant skin tone.\nFades dark spots: Specifically formulated to target stubborn discoloration, it works on post‑acne marks, sun damage, and uneven patches for visibly clearer skin.\nHydrates deeply: Infused with squalane and botanical extracts, it replenishes moisture, leaving skin soft, supple, and plump throughout the day.\nStrengthens skin barrier: By reinforcing the natural protective layer, it improves resilience against pollution, UV rays, and environmental stressors.\nLightweight formula: Its fast‑absorbing, non‑sticky texture makes it ideal for layering under moisturizer or makeup without clogging pores.\nRestores healthy glow: With consistent use, the serum revives tired, uneven skin, promoting a luminous, youthful radiance that lasts.\n\nHow to Use AXIS-Y Dark Spot Correcting Glow Serum:\n\nCleanse skin: Wash your face with a gentle cleanser to remove dirt and prep for serum absorption.\nApply serum: Use 2-3 drops, spreading evenly across the face, focusing on dark spots and uneven areas.\nMoisturize & protect: Follow with moisturizer to lock in hydration, and apply sunscreen during the day to prevent further pigmentation.\n\nFull Ingredient List in AXIS-Y Dark Spot Correcting Glow Serum:\n\nWater, Glycerin, Niacinamide, Sodium Hyaluronate, Propanediol, Erythritol, Butylene Glycol, Squalane, Oryza Sativa (Rice) Bran Extract, Calendula Officinalis Flower Extract, Carica Papaya (Papaya) Fruit Extract, Hippophae Rhamnoides Fruit Extract, Malpighia Glabra (Acerola)Fruit Extract, Polyglyceryl-10 Laurate, Chlorphenesin, Arginine, Ethylhexylglycerin, Carbomer, Glutathione, 1,2-Hexanediol, Hydroxypropyl Cyclodextrin, Disodium EDTA, Hydroxyethylcellulose, Allantoin, Rosmarinus Officinalis (Rosemary) Leaf Oil.\n\nPlease refer to the Actual Sales Pack provided to you for the instructions and the list of ingredients. Should you require any further clarification, you are welcome to contact one of our Beauty Advisors, who will be happy to assist you.",
+      "offers": {
+        "price": 8950,
+        "priceText": "8950.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "AXIS-Y"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/AX013_1primaryimage.webp?v=1773030887",
+      "reviewCount": 14,
+      "rating": 4.9,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:41.537Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/dr-althea-345-relief-cream-50ml",
+      "name": "Dr. Althea 345 Relief Cream 50ml",
+      "description": "Dr. Althea 345 Relief Cream 50ml in Sri Lanka\n\nDr. Althea 345 Relief Cream 50ml soothes and repairs acne-prone skin with its regenerating gel-cream formula, ideal for restoring balance in Sri Lanka's tropical climate. Enriched with resveratrol, niacinamide, panthenol and centella asiatica, this lightweight moisturizer calms irritation, fades post-acne marks and strengthens the barrier without greasiness.\n\nVegan-certified and EWG Green Grade-rated, this gentle cream suits sensitive or blemish-prone skin, delivering hydration, brightness and resilience for daily use across Sri Lanka, leaving skin refreshed and even-toned.\n\nBenefits:\n\nSoothes and Calms: Quickly reduces redness and irritation for acne-prone or sensitive skin.\nFades Scars and Spots: Targets post-acne marks and hyperpigmentation for brighter, even tone.\nDeep Hydration: Locks in moisture with hyaluronic acid and plant extracts, non-comedogenic.\nGentle Formula: Vegan and suitable for all skin types.\n\nHow to Use:\n\nCleanse Face: Use a gentle cleanser suited to your skin type.\nApply Toner First: Layer lighter products like toner or serum.\nDispense Cream: Take an adequate amount of the relief cream.\nSpread Evenly: Gently pat over face and neck as final step.\nUse Daily: Morning and/or night for optimal recovery.\n\nIngredients:\n\nWater / Aqua, Propanediol, Glycerin, Cyclohexasiloxane, 1,2-Hexanediol, Niacinamide, Caprylic/Capric Triglyceride, Polyglyceryl-3, Panthenol, Polyglyceryl-10 Stearate, Hydrogenated Polydecene, Hydrogenated Poly(C6-14 Olefin), Dicaprylyl Carbonate, Ammonium Acryloyldimethyltaurate/VP Copolymer, C14-22 Alcohols, Polymethylsilsesquioxane, C12-20 Alkyl Glucoside, Butylene Glycol, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Ethylhexylglycerin, Polyquaternium-51, Tromethamine, Sodium Hyaluronate, Coptis Japonica Root Extract, Houttuynia Cordata Extract, Oenothera Biennis (Evening Primrose) Flower Extract, Beta-Glucan, Resveratrol, Gardenia Florida Fruit Extract, Lavandula Angustifolia (Lavender) Flower Extract, Opuntia Ficus-Indica Stem Extract, Hydrolyzed Hyaluronic Acid, Centella Asiatica Leaf Extract, Phenoxyethanol, Hibiscus Sabdariffa Flower Extract, Tocopherol, Corallina Officinalis Extract, Ceramide NP.\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 9950,
+        "priceText": "9950.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Dr.Althea"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/ALT02_1Primaryimage.webp?v=1777538702",
+      "reviewCount": 9,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:43.225Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/cantu-shea-butter-cleansing-cream-shampoo-709g",
+      "name": "Cantu Shea butter Cleansing Cream Shampoo 709g",
+      "description": "Cantu Shea Butter Cleansing Cream Shampoo with Vitamin B5 & Vitamin E 709g in Sri Lanka\n\nCantu Shea Butter Cleansing Cream Shampoo is a nourishing cleansing shampoo formulated to remove dirt, excess oil and heavy product buildup from the hair and scalp. Enriched with Fair Trade Shea Butter and Vitamin B Complex, it gently cleanses while helping maintain soft, manageable and healthy-looking hair.\n\nIts rich, creamy lather helps refresh the scalp and cleanse textured hair without leaving it feeling excessively dry. Suitable for natural, curly, coily and coloured hair, this shampoo is a great addition to a regular hair care routine.\n\nBenefits Cantu Shea Butter Cleansing Cream Shampoo\n\nEnriched with Shea Butter to help nourish and condition hair.\nContains Vitamin B Complex to support healthy-looking hair.\nHelps remove dirt, excess oil and heavy product buildup.\nCreates a rich, creamy lather for effective cleansing.\nHelps protect hair against breakage.\nLeaves hair feeling clean, refreshed and manageable.\nSuitable for natural, curly, coily and coloured hair.\nVegan formula.\n\nHow to Use Cantu Shea Butter Cleansing Cream Shampoo\n\nWet your hair thoroughly with water.\nApply shampoo to wet hair, starting at the roots and working towards the ends.\nGently massage the scalp and hair to create a rich lather.\nRinse thoroughly with cool water.\nRepeat the process if your hair has heavy product buildup.\n\nFor best results, follow with Cantu Shea Butter Hydrating Cream Conditioner.\n\nFull Ingredients Cantu Shea Butter Cleansing Cream Shampoo\n\nAqua (Water), Sodium C14-16 Olefin Sulfonate, Cocamidopropyl Betaine, Cocamidopropyl Betaine, Glycerin, Cocamide DIPA, Butyrospermum Parkii (Shea) Butter, Biotin (Vitamin B7), Folic Acid (Vitamin B9), Niacin (Vitamin B3), Cyanocobalamin (Vitamin B12), Pantothenic Acid (Vitamin B5), Pyridoxine HCL (Vitamin B6), Riboflavin (Vitamin B2), Thiamine (Vitamin B1), Panthenol, Phenoxyethanol, Parfum (Fragrance), Acrylates Copolymer, PEG-150 Distearate, Polyquaternium-39, Polyester-37, Guar Hydroxypropyltrimonium Chloride, Glycol Distearate, Benzyl Benzoate, Ethylhexylglycerin, Disodium EDTA, Polyquaternium-7, Sodium Hydroxide, Sodium Benzoate, Leuconostoc/Radish Root Ferment Filtrate, Polysorbate 20, Sodium Chloride, Citric Acid.\n\nPlease refer to the Actual Sales Pack provided to you for the instructions and the list of ingredients. If you require further clarification, you are welcome to contact one of our Beauty Advisors, who will be happy to assist you.",
+      "offers": {
+        "price": 8500,
+        "priceText": "8500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Cantu"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/CAN50_1Primary.webp?v=1795149262",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:43.428Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/medicube-deep-vita-c-capsule-cream-55g",
+      "name": "Medicube Deep Vita C Capsule Cream 55g",
+      "description": "Medicube Deep Vita C Capsule Cream 55g in Sri Lanka\n\nDiscover Medicube Deep Vita C Capsule Cream 55g, a powerful brightening solution designed to revitalize dull, tired skin. Infused with concentrated Vitamin C capsules, this cream helps fade dark spots, improve uneven tone, and restore youthful radiance. Its lightweight yet nourishing texture deeply hydrates while strengthening the skin barrier, leaving your complexion smooth, firm, and glowing.\n\nIdeal for daily use, it absorbs quickly without greasiness, making it perfect under makeup or as part of your nighttime routine. Suitable for all skin types, Medicube Deep Vita C Capsule Cream delivers visible results for brighter, healthier, and more luminous skin.\n\nKey Benefits of Medicube Deep Vita C Capsule Cream\n\nBrightens skin tone: Potent Vitamin C helps reduce dullness and restore radiance.\nFades dark spots: Targets pigmentation and uneven tone for clearer skin.\nBoosts elasticity: Supports firmer, youthful-looking skin.\nDeep hydration: Nourishes and locks in moisture without heaviness.\nStrengthens barrier: Reinforces skin’s natural defense against dryness and irritation.\nSmooths texture: Refines skin surface for a soft, even finish.\nSuitable for all skin types: Gentle yet effective, ideal for daily use.\n\nHow to Use of Medicube Deep Vita C Capsule Cream\n\nDaily moisturizer: Apply evenly after cleansing and serum to hydrate and brighten skin.\nSpot treatment: Dab a small amount directly on dark spots or uneven areas for targeted care.\nNight cream: Use a thicker layer before bed to repair and rejuvenate skin overnight.\n\nFull Ingredient List in Medicube Deep Vita C Capsule Cream\n\nVitamin C, Niacinamide, Glutathione, Hyaluronic Acid, Adenosine.\n\nPlease refer to the Actual Sales Pack provided to you for the instructions and the list of ingredients. Should you require any further clarification, you are welcome to contact one of our Beauty Advisors, who will be happy to assist you.",
+      "offers": {
+        "price": 10500,
+        "priceText": "10500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Medicube"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/MEDI003_1_Primary_1.webp?v=1773130144",
+      "reviewCount": 345,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:43.591Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/nizoral-anti-dandruff-treatment-shampoo-2-percent-60ml",
+      "name": "Nizoral Anti-Dandruff Treatment Shampoo 2% Ketoconazole 60ml",
+      "description": "Nizoral Anti-Dandruff Treatment Shampoo 2% Ketoconazole 60ml in Sri Lanka\n\nNizoral Anti-Dandruff Treatment Shampoo contains 2% ketoconazole, a clinically proven, powerful dandruff-fighting ingredient. Rather than only easing symptoms, it gets to the root of dandruff by killing the fungus that can cause it.\n\nUse it to treat and prevent dandruff and seborrheic dermatitis in adults and children over 12. The shampoo is pH balanced, has a clean, fresh scent and is gentle on colour-treated and grey hair.\n\nBenefits of Nizoral Anti-Dandruff Treatment Shampoo:\n\nKetoconazole 2%: A clinically proven antifungal ingredient that targets the root cause of dandruff.\nKills the fungus: Kills the fungus that can cause dandruff and seborrhea.\nQuick relief: Quickly relieves scalp itching and flaking.\nWorks on severe dandruff: Published clinical testing shows it controls even severe dandruff symptoms.\nGentle on hair: pH balanced and safe to use on colour-treated and grey hair.\n\nHow to Use Nizoral Anti-Dandruff Treatment Shampoo:\n\nApply: Apply 5 to 10 ml to a wet scalp and work into a lather.\nLeave on and rinse: Leave on for 3 to 5 minutes, then rinse with water, keeping the shampoo out of the eyes and off the eyelids.\nHow often: Use twice a week for 2 to 4 weeks to treat, then once every 1 to 2 weeks to help prevent dandruff returning. For adults and children over 12 years.\n\nFull Ingredient List Nizoral Anti-Dandruff Treatment Shampoo:\n\nMedicinal Ingredient: Ketoconazole 2%\n\nNon-Medicinal Ingredients: Cocamide DEA, Disodium Laureth Sulphosuccinate, FD&C Red No. 3, Fragrance, Hydrochloric Acid, Imidurea, Laurdimonium Hydroxypropyl Hydrolyzed Collagen, Methyl Glucose Dioleate, Sodium Chloride, Sodium Hydroxide, Sodium Laureth Sulphate, Water.\n\nPlease refer to the actual product pack for the latest instructions and ingredient list. If you need any further help, our Beauty Advisors will be happy to assist you.",
+      "offers": {
+        "price": 7500,
+        "priceText": "7500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Nizoral"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/NIZO02_1Primary.webp?v=1795147508",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:43.734Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/egyptian-magic-gold-night-cream-38ml",
+      "name": "Egyptian Magic Gold Night Cream 38ml",
+      "description": "Egyptian Magic Gold Night Cream 38ml in Sri Lanka\n\nEgyptian Magic 30+ Age Miracle Night Cream is made with a high concentration of active ingredients which is formed using ancient Egyptian formulas. This cream has anti-aging effects. Also, for more than 25 years Egyptian magic cream has been blending these ingredients using their unique, proprietary process based on a formula that was created thousands of years ago in the land of the Pharaohs.\n\nThe cream is luxurious with moisturizing and nourishing properties among celebrities, models and doctors. With that support, Egyptian Magic has grown exclusively through word-of-mouth to be one of the most popular and widely endorsed natural skincare in the beauty world.\n\nBenefits:\n\nAnti Aging Support: Helps reduce the appearance of fine lines and wrinkles for a smoother, youthful look.\nDeep Hydration: Intensely moisturizes the skin overnight, leaving it soft and supple by morning.\nSkin Repair: Supports natural skin renewal while you sleep for healthier-looking skin.\nImproves Texture: Enhances skin smoothness and elasticity for a firmer feel.\n\nHow to Use:\n\nMassage Gently: Use upward circular motions to massage the cream into your skin until fully absorbed.\nFocus on Dry Areas: Apply a slightly thicker layer on dry or problem areas if needed.\nUse at Night: Apply every night as the last step of your skincare routine for best results.\nCleanse First: Wash your face thoroughly with a gentle cleanser and pat dry.\n\nIngredients:\n\nTimron Karot Gold, Glycerin, Curcuma Longa, Rhizome, Ocimum Sanctum leaves, Aloe, Azadirachta Indica Leaves, Non-oily base.\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 6500,
+        "priceText": "6500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Egyptian Magic"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/EG01_1Primary_1.webp?v=1773158385",
+      "reviewCount": 204,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:43.737Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/cosrx-aloe-soothing-sun-cream-spf-50-pa-50ml",
+      "name": "Cosrx Aloe Soothing Sun Cream SPF 50+ PA+++ 50ml",
+      "description": "Cosrx Aloe Soothing Sun Cream SPF 50+ PA+++ 50ml in Sri Lanka\n\nCosrx Aloe Soothing Sun Cream SPF 50+ PA+++ 50ml, delivers powerful broad-spectrum UV protection while calming and hydrating skin with a massive 55,000ppm Aloe Complex. This lightweight, moisturizer-like sunscreen absorbs quickly without any white cast or greasy residue, making it a go-to choice for daily sun defense in Sri Lanka's sunny and humid climate. Enriched with soothing Aloe Arborescens Leaf Extract, it shields against harmful UVA and UVB rays while providing all-day moisture and comfort for dehydrated or sun-exposed skin.\nPerfect for outdoor enthusiasts, those with dry or dehydrated skin, and anyone seeking a non-drying, invisible-finish formula in Sri Lanka, this chemical and physical hybrid sunscreen feels feather-light in hot weather yet nourishing during drier periods. It layers seamlessly under makeup, offers no white cast for all skin tones, and promotes soothed, hydrated, and protected skin from the first application.\n\nBenefits:\n\nInvisible Lightweight Finish: Feels like a light moisturizer fast-absorbing, non-greasy, and leaves zero white cast for a natural look.\nAll-Day Comfort: Hydrates without dryness or stripping, ideal for year-round use in Sri Lanka's varying weather.\nTravel-Friendly Design: Compact 50ml size perfect for on-the-go reapplication during outdoor activities.\nGentle Formula: Soothes dehydrated skin, suitable for daily wear without heaviness or irritation.\n\nHow to Use:\n\nPrep Your Skin: Cleanse and apply your regular skincare routine, including moisturizer if needed.\nApply Generously: Take a sufficient amount (about two finger-lengths) and spread evenly over face and neck.\nTime It Right: Use 30 minutes before sun exposure for optimal protection.\n\nIngredients:\n\nWater, Ethylhexyl Methoxycinnamate, Glycerin, Propylene Glycol, Cyclopentasiloxane, Phenylbenzimidazole Sulfonic Acid, Bis-Ethylhexyloxyphenol Methoxyphenyl Triazine, Dicaprylyl Carbonate, Isoamyl P-Methoxycinnamate, Potassium Cetyl Phosphate, Alcohol,\nDimethicone, Butylene Glycol, Glyceryl Stearate, Titanium Dioxide, C14-22 Alcohols, Polymethyl Methacrylate, Cetearyl Alcohol, PEG-100 Stearate, Triethanolamine, Silica, Sodium Hydroxide, Dimethicone/Vinyl Dimethicone Crosspolymer, C12-20 Alkyl Glucoside,\nAluminum Hydroxide, Stearic Acid, Fragrance (Parfum), Caprylyl Glycol, Phenoxyethanol, Acrylates/C10-30 Alkyl Acrylate Crosspolymer, Aloe Arborescens Leaf Extract, Dipotassium Glycyrrhizate, Carbomer, Xanthan Gum, Limonene, Tocopheryl Acetate, Disodium EDTA, Hexyl Cinnamal, Linalool, Benzyl Salicylate, Geraniol, Benzyl Alcohol, Citronellol, Benzyl Benzoate, Citral.\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 7950,
+        "priceText": "7950.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "COSRX"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/COS007_1Primary.webp?v=1773125499",
+      "reviewCount": 25,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:45.648Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/palmers-skin-sucess-anti-dark-spot-fade-milk-250ml-usa",
+      "name": "Palmers Skin Success Anti Dark Spot Fade Milk 250ml - USA",
+      "description": "Palmers Skin Success Anti Dark Spot Fade Milk 250ml - USA in Sri Lanka\n\nSkin discoloration is not limited to your face. Dark spots and uneven skin tone can appear all over the body due to sun exposure, acne scars, pregnancy, or severe dryness. Palmer’s Skin Success Fade Milk, made in USA, is a tone-correcting body lotion specially formulated to target pigment-prone areas such as knees, elbows, feet, arms, legs, and décolletage to help reduce unwanted discoloration.\n\nPalmer’s Skin Success Fade Milk helps you achieve a flawlessly radiant and even-toned body by effectively improving the appearance of dark spots and uneven patches. Its nourishing formula works to hydrate and smooth the skin while gradually promoting a brighter, more balanced complexion from head to toe.\n\nBenefits:\n\nMoisturizing: Deeply hydrates and nourishes dry skin for a soft, smooth feel.\nSkin Repair: Helps reduce the appearance of scars, stretch marks, and uneven skin tone.\nElasticity: Improves skin firmness and flexibility for a youthful look.\nFast Absorbing: Lightweight formula penetrates quickly without greasy residue.\n\nHow to Use:\n\nCleanse: Start with clean, dry skin.\nApply: Pour a small amount of oil into your hands.\nMassage: Gently massage onto the face, body, or targeted areas like scars and stretch marks.\nFrequency: Use daily, morning and night, for best results.\n\nIngredients:\n\nMineral Oil, Theobroma Cacao (Cocoa) Seed Butter, Tocopheryl Acetate (Vitamin E), Retinyl Palmitate (Vitamin A), Fragrance (Parfum), Helianthus Annuus (Sunflower) Seed Oil, Butyrospermum Parkii (Shea) Butter, Glycine Soja (Soybean) Oil, Chamomilla Recutita (Matricaria) Flower Extract.\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 4900,
+        "priceText": "4900.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Palmers"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/SS100_1Primary.webp?v=1771584029",
+      "reviewCount": 24,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:45.897Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/nizoral-anti-dandruff-shampoo-2-percent-ketoconazole-120ml",
+      "name": "Nizoral Anti-Dandruff Shampoo 2% Ketoconazole for Dandruff, Flaking & Itchy Scalp 120ml",
+      "description": "Nizoral Anti-Dandruff Shampoo 2% Ketoconazole for Dandruff, Flaking & Itchy Scalp 120ml in Sri Lanka\n\nNizoral Anti-Dandruff Shampoo is a medicated shampoo with 2% ketoconazole that eliminates and helps prevent dandruff. It works on the cause by killing the fungus that can lead to dandruff, and quickly relieves itching and flaking.\n\nSuitable for adults and children over 12, it helps treat dandruff and seborrheic dermatitis. Its pH-balanced formula has a clean, fresh scent and is safe to use on colour-treated and grey hair.\n\nBenefits of Nizoral Anti-Dandruff Shampoo:\n\nKetoconazole 2%: A clinically proven antifungal ingredient that targets the root cause of dandruff.\nKills the fungus: Kills the fungus that can cause dandruff and seborrhea.\nQuick relief: Quickly relieves scalp itching and flaking.\nWorks on severe dandruff: Published clinical testing shows it controls even severe dandruff symptoms.\nGentle on hair: pH balanced and safe to use on colour-treated and grey hair.\n\nHow to Use Nizoral Anti-Dandruff Shampoo:\n\nApply: Apply 5 to 10 ml to a wet scalp and work into a lather.\nLeave on and rinse: Leave on for 3 to 5 minutes, then rinse with water, keeping the shampoo out of the eyes and off the eyelids.\nHow often: Use twice a week for 2 to 4 weeks to treat, then once every 1 to 2 weeks to help prevent dandruff returning. For adults and children over 12 years.\n\nFull Ingredient List Nizoral Anti-Dandruff Shampoo:\n\nMedicinal Ingredient: Ketoconazole 2%\n\nNon-Medicinal Ingredients: Cocamide DEA, Disodium Laureth Sulphosuccinate, FD&C Red No. 3, Fragrance, Hydrochloric Acid, Imidurea, Laurdimonium Hydroxypropyl Hydrolyzed Collagen, Methyl Glucose Dioleate, Sodium Chloride, Sodium Hydroxide, Sodium Laureth Sulphate, Water.\n\nPlease refer to the actual product pack for the latest instructions and ingredient list. If you need any further help, our Beauty Advisors will be happy to assist you.",
+      "offers": {
+        "price": 9500,
+        "priceText": "9500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Nizoral"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/NIZO01_1Primary.webp?v=1795147850",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:47.035Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/the-ordinary-niacinamide-10-zinc-1-30ml-2",
+      "name": "The Ordinary Niacinamide 10% + ZINC 1% 30ml",
+      "description": "Buy Original The Ordinary Niacinamide 10% + ZINC 1% 30ml in Sri Lanka\n\nThe Ordinary Niacinamide 10% + Zinc 1% 30ml (CANADA) is a lightweight, water-based serum that contains two key ingredients: niacinamide (vitamin B3) and zinc PCA. Niacinamide is a multi-tasking ingredient that has been shown to reduce the appearance of blemishes, improve skin texture, and brighten the complexion. Zinc PCA is a mineral that helps to regulate sebum production and reduce inflammation.\n\nThis serum is a popular choice for people with oily or acne-prone skin, as it can help to control oil production and reduce breakouts. It is also a good choice for people with sensitive skin, as it is non-irritating and fragrance-free. This is the best niacinamide serum in Sri Lanka and you can purchase the original niacinamide serum in for the lowest price in Sri Lanka from cosmetics.lk.\n\nBenefits:\n\nReduces the appearance of blemishes and breakouts\nImproves skin texture & dullness\nBrightens the complexion\nRegulates sebum production\nReduces inflammation\nReduce acne and pimples\nHelps lighten dark spots and the appearance of pores\nHelps to strengthen compromised skin barriers\nTreat hyperpigmentation, redness, eczema, breakouts, and many skin conditions\nNon-irritating and fragrance-free\n\nHow to Use:\n\nApply Ordinary Niacinamide Serum to the entire face morning and evening before heavier creams.\nIf irritation occurs, cease use and consult a physician.\nUse only as directed on unbroken skin.\nPatch testing prior to use is advised.\nKeep out of reach of children.\n\nHow to do the Patch test:\n\nPatch test is an easy way to confirm whether your skin have a negative or positive reaction to the new product. It is recommended to perform a patch test before adding a new product into your skin care routine.\n\nApply the product to a small area once a day for three days to check if you are sensitive to this product.\nIf you face irritation, hives, swelling of eyes and mouth, blistering, or difficulty breathing, immediately rinse off and cease use then consult a physician right away.\n\nIngredients:\n\nAqua (Water), Niacinamide, Pentylene Glycol, Zinc PCA, Dimethyl Isosorbide, Tamarindus Indica Seed Gum, Xanthan gum, Isoceteth-20, Ethoxydiglycol, Phenoxyethanol, Chlorphenesin.",
+      "offers": {
+        "price": 5900,
+        "priceText": "5900.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "The Ordinary"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/THE_ORDINARY_Niacinamide_10_ZINC_1_30ml_-_CANADA_-_769915190311_-_ORD04_2primary1.webp?v=1743419109&width=1946",
+      "reviewCount": 1598,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:49.531Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/the-ordinary-niacinamide-10-zinc-1-30ml-canada",
+      "name": "The Ordinary Niacinamide 10% + ZINC 1% 30ml - Canada",
+      "description": "Buy Original The Ordinary Niacinamide 10% + ZINC 1% 30ml - Canada in Sri Lanka\n\nThe Ordinary Niacinamide 10% + Zinc 1% Serum 30ml, from Canada, transforms oily and blemish-prone skin with its high-strength water-based formula. Packed with 10% Niacinamide (Vitamin B3) and 1% Zinc PCA, this lightweight serum targets excess oil, visible shine, enlarged pores, and uneven texture while boosting brightness, smoothness, and skin barrier strength for a clearer, more radiant complexion loved across Sri Lanka.\nThis vegan, cruelty-free, alcohol-free, oil-free, and silicone-free serum visibly reduces signs of congestion, supports balanced sebum production, and minimizes the appearance of pores over time. Ideal for all skin types especially oily, combination, and blemish-prone it delivers noticeable improvements in plumpness and radiance within minutes, smoother texture in a week, and reduced pore visibility with consistent use, making it a must-have for glowing, healthy-looking skin in Sri Lanka.\n\nBenefits:\n\nOil Control & Balance: Regulates excess sebum production to reduce visible shine and signs of congestion in just days.\nMinimizes Pores: Helps diminish the appearance of enlarged pores for a refined, smoother complexion.\nBrightens & Evens Tone: Boosts skin brightness and improves overall radiance while targeting dullness.\nImproves Texture: Smooths uneven texture and supports skin renewal for a softer, more even feel.\n\nHow to Use:\n\nCleanse First: Start with your favourite gentle cleanser to prepare skin.\nApply Serum: Dispense a few drops of The Ordinary Niacinamide 10% + Zinc 1% Serum onto clean fingertips.\nMassage In: Gently pat and spread across face morning and evening, avoiding the eye area.\nWait & Layer: Allow it to absorb fully before applying moisturizer, sunscreen (AM), or other treatments.\n\nIngredients:\n\nAqua (Water), Niacinamide, Pentylene Glycol, Zinc PCA, Dimethyl Isosorbide, Tamarindus Indica Seed Gum, Xanthan Gum, Isoceteth-20, Ethoxydiglycol, Phenoxyethanol, Chlorphenesin.\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 5900,
+        "priceText": "5900.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "The Ordinary"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/ORD04_1Primary.webp?v=1774597819",
+      "reviewCount": 241,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:51.856Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/the-ordinary-alpha-arbutin-2-ha-serum-30ml-canada",
+      "name": "The Ordinary Alpha Arbutin 2% + HA Serum 30ml - Canada",
+      "description": "Buy Original The Ordinary Alpha Arbutin 2% + HA Serum 30ml - Canada in Sri Lanka\n\nThe Ordinary Alpha Arbutin 2% + HA Serum 30ml targets uneven skin tone and stubborn dark spots with its high-strength, purified alpha arbutin at 2% concentration twice the typical amount delivering visible brightening and radiance that Sri Lankan skin needs to combat sun exposure and pigmentation. Paired with hydrolyzed hyaluronic acid, this lightweight, water-based formula enhances absorption while providing instant and lasting hydration, helping to plump skin and improve overall texture without greasiness.\nFormulated for all skin types, including sensitive, this vegan, cruelty-free, alcohol-free, oil-free, and silicone-free serum minimizes the appearance of hyperpigmentation and promotes a more even, glowing complexion. Dermatologist-friendly and pH-optimized (around 4.5-5.5) to ensure alpha arbutin stability, it's an essential addition to routines in Sri Lanka for achieving brighter, smoother skin over time with consistent use.\n\nBenefits:\n\nBrightens and Evens Tone: High 2% purified alpha arbutin visibly reduces dark spots and hyperpigmentation for a more uniform complexion.\nBoosts Radiance: Significantly improves skin brightness and glow, countering dullness common in humid Sri Lankan climates.\nHydrates Deeply: Hydrolyzed hyaluronic acid supports better absorption and delivers instant plus long-term moisture without heaviness.\nLightweight & Non-Irritating: Water-based, fast-absorbing texture suits all skin types, including oily and combination, with no residue.\n\nHow to Use:\n\nCleanse First: Start with your preferred cleanser to prepare clean, dry skin.\nApply a Few Drops: Dispense 2-3 drops of The Ordinary Alpha Arbutin 2% + HA Serum onto your fingertips.\nGently Massage: Pat and smooth evenly across the face, neck, and targeted areas, morning and evening.\nFollow Up: Layer with additional serums, moisturizer, and always apply broad-spectrum sunscreen during the day.\n\nIngredients:\n\nAqua (Water), Alpha-Arbutin, Polyacrylate Crosspolymer-6, Hydrolyzed Sodium Hyaluronate, Propanediol, PPG-26-Buteth-26, PEG-40 Hydrogenated Castor Oil, Lactic Acid, Trisodium Ethylenediamine Disuccinate, Ethoxydiglycol, Phenoxyethanol, Chlorphenesin.\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 7065,
+        "priceText": "7065.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "The Ordinary"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/ORD02_1Primary.webp?v=1774595504",
+      "reviewCount": 19,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:52.118Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/anua-niacinamide-10-txa-4-serum-30ml",
+      "name": "Anua Niacinamide 10% + TXA 4% Serum 30ml",
+      "description": "Anua Niacinamide 10% + TXA 4% Serum 30ml in Sri Lanka\n\nAnua Niacinamide 10% + TXA 4% Dark Spot Correcting Serum 30ml, targets stubborn dark spots, hyperpigmentation, sun spots, post-blemish marks, uneven tone, and dullness for radiant, balanced skin in Sri Lanka. This lightweight, non-sticky serum combines a powerful trio of 10% Niacinamide, 4% Tranexamic Acid (TXA), and 2% Arbutin to brighten complexion, fade discoloration, minimize enlarged pores, and deliver a clearer, more luminous glow without irritation. Infused with multiple forms of Hyaluronic Acid, Ceramides, and soothing Centella Asiatica, it hydrates deeply while strengthening the skin barrier, making it ideal for achieving that coveted Korean glass skin look.\nFragrance-free and gentle, this serum suits all skin types, including sensitive and breakout-prone, offering daily dark spot care that improves clarity and radiance over time. Perfect for morning and night routines in Sri Lanka's humid climate, it helps combat environmental stressors for even-toned, hydrated skin that feels comfortable and revitalized.\n\nBenefits:\n\nPowerful Dark Spot Fading: 4% Tranexamic Acid and 2% Arbutin work to reduce hyperpigmentation, post-acne marks, and sun-induced spots for a more even complexion.\nBrightening & Radiance Boost: 10% Niacinamide promotes clearer, brighter skin while balancing tone and refining texture.\nDeep Hydration & Barrier Support: Multi-molecular Hyaluronic Acid and Ceramide NP lock in moisture and soothe, preventing dryness in Sri Lanka's tropical weather.\nGentle for Daily Use: Fragrance-free, lightweight formula suitable for sensitive skin, non-irritating, and ideal for morning/night application.\n\nHow to Use:\n\nCleanse & Tone: Start with your regular cleanser and toner to prep skin.\nApply Serum: Dispense a few drops of Anua Niacinamide 10% + TXA 4% Serum onto fingertips and gently pat onto affected areas or full face.\nPat In: Use fingertips to softly pat for better absorption; start with once daily if new to actives, then build to twice.\nFollow Up: Layer with moisturizer or oils; in the morning, always finish with SPF 30+ sunscreen for protection.\n\nIngredients:\n\nWater, Glycerin, Niacinamide, Tranexamic Acid, Butylene Glycol, Diethoxyethyl Succinate, 1,2-Hexanediol, Arbutin, Sodium Hyaluronate, Alpha-Arbutin, Coccinia Indica Fruit Extract, Eclipta Prostrata Extract, Macadamia Integrifolia Seed Oil, Olea Europaea (Olive) Fruit Oil, Simmondsia Chinensis (Jojoba) Seed Oil, Vitis Vinifera (Grape) Seed Oil, Theobroma Cacao.\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 8500,
+        "priceText": "8500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Anua"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/ANU03_1primaryimage.webp?v=1772103773",
+      "reviewCount": 1408,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:57.133Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/vaseline-rosy-lip-therapy-20g",
+      "name": "Vaseline Rosy Lip Therapy 20g",
+      "description": "Vaseline Rosy Lip Therapy 20g in Sri Lanka\n\nVaseline Rosy Lip Therapy 20g delivers deep moisture and a natural rosy glow, making it the perfect lip care essential. Infused with Vaseline’s trusted petroleum jelly formula, it locks in hydration, heals dryness, and protects delicate lips from harsh weather. The smooth, non-sticky texture glides effortlessly, leaving lips soft, supple, and radiant.\n\nIdeal for daily use, it enhances your natural beauty with a subtle pink tint while providing long-lasting nourishment. Compact and travel-friendly, this lip balm is a must-have for healthy, beautiful lips. Experience instant comfort and shine with Vaseline Rosy Lip Therapy.\n\nBenefits of Vaseline Rosy Lip Therapy\n\nIntense Moisture Lock: Enriched with Vaseline jelly, it seals hydration deep within, keeping lips soft and supple throughout the day.\nNatural Rosy Glow: Adds a subtle pink tint that enhances your natural beauty while nourishing lips.\nSmooth Non-Sticky Texture: Glides effortlessly, leaving lips silky without heaviness or residue.\nHealing Dryness: Repairs cracked, chapped lips, restoring comfort and preventing further damage.\nProtective Barrier: Shields delicate lips from harsh sun, wind, and pollution.\nDaily Nourishment: Perfect for everyday use, morning to night, ensuring lips remain healthy and radiant.\n\nHow to use Vaseline Rosy Lip Therapy\n\nDaily hydration: Apply a thin layer on clean lips to lock in moisture, keeping them soft, smooth, and naturally rosy all day.\nPre-makeup prep: Use before lipstick to create a smooth base, enhance color payoff, and prevent dryness or cracking during wear.\nOvernight repair: Apply generously before bedtime to deeply nourish and restore lips, waking up to supple, healthy lips.\n\nIngredients of Vaseline Rosy Lip Therapy\n\nPetrolatum, Flavor (Aroma), Titanium Dioxide (CI 77891), Red 30 (CI 73360).\n\nProduct formulations and ingredients may change. Always refer to the product packaging for the most accurate information.",
+      "offers": {
+        "price": 1657.5,
+        "priceText": "1657.5",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Vaseline"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/VLB04_1Primary_1b.webp?v=1775284029",
+      "reviewCount": 27,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:57.325Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/nizoral-anti-dandruff-shampoo-2-percent-ketoconazole-120ml?variant=51114930896961",
+      "name": "Nizoral Anti-Dandruff Shampoo 2% Ketoconazole for Dandruff, Flaking & Itchy Scalp 120ml",
+      "description": "Nizoral Anti-Dandruff Shampoo 2% Ketoconazole for Dandruff, Flaking & Itchy Scalp 120ml in Sri Lanka\n\nNizoral Anti-Dandruff Shampoo is a medicated shampoo with 2% ketoconazole that eliminates and helps prevent dandruff. It works on the cause by killing the fungus that can lead to dandruff, and quickly relieves itching and flaking.\n\nSuitable for adults and children over 12, it helps treat dandruff and seborrheic dermatitis. Its pH-balanced formula has a clean, fresh scent and is safe to use on colour-treated and grey hair.\n\nBenefits of Nizoral Anti-Dandruff Shampoo:\n\nKetoconazole 2%: A clinically proven antifungal ingredient that targets the root cause of dandruff.\nKills the fungus: Kills the fungus that can cause dandruff and seborrhea.\nQuick relief: Quickly relieves scalp itching and flaking.\nWorks on severe dandruff: Published clinical testing shows it controls even severe dandruff symptoms.\nGentle on hair: pH balanced and safe to use on colour-treated and grey hair.\n\nHow to Use Nizoral Anti-Dandruff Shampoo:\n\nApply: Apply 5 to 10 ml to a wet scalp and work into a lather.\nLeave on and rinse: Leave on for 3 to 5 minutes, then rinse with water, keeping the shampoo out of the eyes and off the eyelids.\nHow often: Use twice a week for 2 to 4 weeks to treat, then once every 1 to 2 weeks to help prevent dandruff returning. For adults and children over 12 years.\n\nFull Ingredient List Nizoral Anti-Dandruff Shampoo:\n\nMedicinal Ingredient: Ketoconazole 2%\n\nNon-Medicinal Ingredients: Cocamide DEA, Disodium Laureth Sulphosuccinate, FD&C Red No. 3, Fragrance, Hydrochloric Acid, Imidurea, Laurdimonium Hydroxypropyl Hydrolyzed Collagen, Methyl Glucose Dioleate, Sodium Chloride, Sodium Hydroxide, Sodium Laureth Sulphate, Water.\n\nPlease refer to the actual product pack for the latest instructions and ingredient list. If you need any further help, our Beauty Advisors will be happy to assist you.",
+      "offers": {
+        "price": 9500,
+        "priceText": "9500.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "Nizoral"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/NIZO01_1Primary.webp?v=1795147850",
+      "reviewCount": null,
+      "rating": null,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:58.107Z"
+    },
+    {
+      "url": "https://cosmetics.lk/products/the-ordinary-alpha-arbutin-2-ha-serum-30ml-2",
+      "name": "The Ordinary Alpha Arbutin 2% + HA Serum 30ml",
+      "description": "The Ordinary Alpha Arbutin 2% + HA Serum 30ml in Sri Lanka\n\nThe Ordinary Alpha Arbutin 2% + HA Serum 30ml is a powerful brightening treatment that targets hyperpigmentation, dark spots, and uneven skin tone. Formulated with 2% Alpha Arbutin, it effectively reduces discoloration while promoting a radiant, even complexion. Enhanced with Hyaluronic Acid, the serum delivers deep hydration, keeping skin plump, smooth, and refreshed. Its lightweight, fast‑absorbing texture makes it suitable for daily use and easy layering under other skincare or makeup.\n\nGentle yet effective, this serum supports a healthy glow, helping restore clarity and luminosity with consistent use, making it an essential step in any skincare routine.\n\nBenefits of The Ordinary Alpha Arbutin 2% + HA Serum:\n\nReduces hyperpigmentation: Alpha Arbutin works to fade stubborn dark spots, acne scars, and uneven tone for visibly clearer skin.\nBrightens complexion: Promotes a radiant, luminous look with consistent use.\nDeep hydration: Hyaluronic Acid attracts and retains moisture, keeping skin plump and smooth.\nGentle daily use: Non‑irritating formula suitable for all skin types.\nLightweight texture: Absorbs quickly, layers well under other skincare or makeup.\nHealthy glow: Restores clarity and brightness, enhancing overall skin vitality.\n\nHow to Use The Ordinary Alpha Arbutin 2% + HA Serum:\n\nCleanse face: Begin with a gentle cleanser.\nApply serum: Use a few drops morning and evening, focusing on pigmented areas.\nMoisturize & protect: Follow with moisturizer and sunscreen during the day to prevent new spots.\n\nFull Ingredient List in The Ordinary Alpha Arbutin 2% + HA Serum:\n\nAqua (Water), Alpha-Arbutin, Polyacrylate Crosspolymer-6, Hydrolyzed Sodium Hyaluronate, Propanediol, PPG-26-Buteth-26, PEG-40 Hydrogenated Castor Oil, Lactic Acid, Trisodium Ethylenediamine Disuccinate, Ethoxydiglycol, Phenoxyethanol, Chlorphenesin.\n\nPlease refer to the Actual Sales Pack provided to you for the instructions and the list of ingredients. Should you require any further clarification, you are welcome to contact one of our Beauty Advisors, who will be happy to assist you.",
+      "offers": {
+        "price": 7065,
+        "priceText": "7065.0",
+        "priceCurrency": "LKR",
+        "availability": null
+      },
+      "gtin": null,
+      "brand": {
+        "name": "The Ordinary"
+      },
+      "image": "https://cosmetics.lk/cdn/shop/files/ORD02_2Primary_e2.webp?v=1774596662",
+      "reviewCount": 67,
+      "rating": 5,
+      "inputUrl": "https://cosmetics.lk/",
+      "marketplace": "cosmetics.lk",
+      "scrapedAt": "2026-11-24T11:58:58.436Z"
+    }
+  ]
+}
