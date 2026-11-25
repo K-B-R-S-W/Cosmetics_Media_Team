@@ -1,0 +1,8561 @@
+{
+ "meta": {
+  "notes": [],
+  "ua": "ProductIntel-Phase0-test/4.0 (own-company price research; polite, 1 req/s per host, obeys robots.txt)",
+  "egress": {
+   "org": "AS396982 Google LLC",
+   "country": "TW",
+   "region": "Taiwan"
+  },
+  "python": "3.13.18",
+  "config": {
+   "custom_pages": 12,
+   "js_probes": 8,
+   "own_barcode_probes": 450,
+   "image_probes": 3,
+   "second_pass": true,
+   "cdn_robots_optional": true
+  },
+  "runtime_seconds": 640,
+  "total_requests": 1006,
+  "megabytes_downloaded": 208.8,
+  "requests_by_kind": {
+   "robots": 20,
+   "feed": 99,
+   "page": 134,
+   "probe": 590,
+   "image": 113,
+   "feed2": 50
+  },
+  "status_counts": {
+   "200": 975,
+   "404": 8,
+   "304": 23
+  },
+  "requests_per_host_top": [
+   [
+    "u71ajc-11.myshopify.com",
+    476
+   ],
+   [
+    "cdn.shopify.com",
+    78
+   ],
+   [
+    "libertystore.lk",
+    50
+   ],
+   [
+    "essentials.lk",
+    40
+   ],
+   [
+    "hibeauty.lk",
+    39
+   ],
+   [
+    "realcosmetics.lk",
+    39
+   ],
+   [
+    "lk.spaceylon.com",
+    28
+   ],
+   [
+    "angelsbeauty.lk",
+    24
+   ],
+   [
+    "blushme.lk",
+    24
+   ],
+   [
+    "beautyharbour.lk",
+    24
+   ],
+   [
+    "glowskinlk.com",
+    23
+   ],
+   [
+    "watsans.lk",
+    23
+   ]
+  ],
+  "blocked_hosts": {},
+  "compression": {
+   "page": {
+    "requests_with_length_header": 53,
+    "wire_over_decoded": 0.15
+   },
+   "feed": {
+    "requests_with_length_header": 54,
+    "wire_over_decoded": 0.13
+   },
+   "probe": {
+    "requests_with_length_header": 588,
+    "wire_over_decoded": 0.17
+   }
+  }
+ },
+ "summary": [
+  {
+   "domain": "cosmetics.lk",
+   "route": "shopify_feed",
+   "items": 1239,
+   "inst_pct": 0.1,
+   "img_pct": 100.0,
+   "desc_pct": 100.0,
+   "brand_pct": 100.0,
+   "ours_pct": 100.0,
+   "gtin": 0,
+   "js_barcodes": 12,
+   "second_read": "0/5",
+   "strong": null,
+   "strong_pct": null,
+   "price_chk": null,
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "angelsbeauty.lk",
+   "route": "shopify_feed",
+   "items": 510,
+   "inst_pct": 90.8,
+   "img_pct": 100.0,
+   "desc_pct": 97.6,
+   "brand_pct": 84.9,
+   "ours_pct": 58.8,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "0/3",
+   "strong": 114,
+   "strong_pct": 22.4,
+   "price_chk": "0ok/4bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ]
+  },
+  {
+   "domain": "beautyharbour.lk",
+   "route": "custom_jsonld_partial",
+   "items": 771,
+   "inst_pct": null,
+   "img_pct": 91.7,
+   "desc_pct": null,
+   "brand_pct": 95.1,
+   "ours_pct": 76.9,
+   "gtin": null,
+   "js_barcodes": null,
+   "second_read": null,
+   "strong": 245,
+   "strong_pct": 31.8,
+   "price_chk": null,
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "blushme.lk",
+   "route": "shopify_feed",
+   "items": 623,
+   "inst_pct": 57.8,
+   "img_pct": 100.0,
+   "desc_pct": 98.7,
+   "brand_pct": 100.0,
+   "ours_pct": 26.5,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "3/3",
+   "strong": 56,
+   "strong_pct": 5.1,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "essentials.lk",
+   "route": "shopify_feed",
+   "items": 2716,
+   "inst_pct": 35.5,
+   "img_pct": 100.0,
+   "desc_pct": 99.8,
+   "brand_pct": 99.7,
+   "ours_pct": 53.1,
+   "gtin": 2435,
+   "js_barcodes": 12,
+   "second_read": "0/11",
+   "strong": 263,
+   "strong_pct": 9.3,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "glowskinlk.com",
+   "route": "woo_store_api",
+   "items": 313,
+   "inst_pct": 34.5,
+   "img_pct": 100.0,
+   "desc_pct": 100.0,
+   "brand_pct": 93.9,
+   "ours_pct": 68.4,
+   "gtin": 0,
+   "js_barcodes": null,
+   "second_read": "0/4",
+   "strong": 53,
+   "strong_pct": 16.9,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "hibeauty.lk",
+   "route": "custom_visible_price",
+   "items": 34,
+   "inst_pct": null,
+   "img_pct": 100.0,
+   "desc_pct": null,
+   "brand_pct": 67.6,
+   "ours_pct": 61.8,
+   "gtin": null,
+   "js_barcodes": null,
+   "second_read": null,
+   "strong": 7,
+   "strong_pct": 20.6,
+   "price_chk": null,
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "janet.lk",
+   "route": "shopify_feed",
+   "items": 154,
+   "inst_pct": 87.7,
+   "img_pct": 100.0,
+   "desc_pct": 100.0,
+   "brand_pct": 27.9,
+   "ours_pct": 0.0,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "1/1",
+   "strong": 2,
+   "strong_pct": 1.3,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ]
+  },
+  {
+   "domain": "kikibeauty.lk",
+   "route": "woo_store_api",
+   "items": 365,
+   "inst_pct": 73.4,
+   "img_pct": 100.0,
+   "desc_pct": 99.7,
+   "brand_pct": 84.4,
+   "ours_pct": 73.4,
+   "gtin": 0,
+   "js_barcodes": null,
+   "second_read": "0/4",
+   "strong": 110,
+   "strong_pct": 30.1,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "libertystore.lk",
+   "route": "shopify_feed",
+   "items": 3931,
+   "inst_pct": 47.3,
+   "img_pct": 100.0,
+   "desc_pct": 100.0,
+   "brand_pct": 99.7,
+   "ours_pct": 49.7,
+   "gtin": 3622,
+   "js_barcodes": 10,
+   "second_read": "16/16",
+   "strong": 448,
+   "strong_pct": 11.0,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "luxessebeauty.lk",
+   "route": "shopify_feed",
+   "items": 154,
+   "inst_pct": 56.8,
+   "img_pct": 100.0,
+   "desc_pct": 75.3,
+   "brand_pct": 83.2,
+   "ours_pct": 60.0,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "1/1",
+   "strong": 36,
+   "strong_pct": 19.5,
+   "price_chk": "1ok/3bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ]
+  },
+  {
+   "domain": "naturalcosmeticslk.com",
+   "route": "shopify_feed",
+   "items": 274,
+   "inst_pct": 91.8,
+   "img_pct": 100.0,
+   "desc_pct": 99.6,
+   "brand_pct": 95.2,
+   "ours_pct": 69.3,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "2/2",
+   "strong": 70,
+   "strong_pct": 23.9,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ]
+  },
+  {
+   "domain": "orionxoxo.lk",
+   "route": "shopify_feed",
+   "items": 396,
+   "inst_pct": 33.0,
+   "img_pct": 100.0,
+   "desc_pct": 100.0,
+   "brand_pct": 100.0,
+   "ours_pct": 20.8,
+   "gtin": 0,
+   "js_barcodes": 4,
+   "second_read": "0/2",
+   "strong": 7,
+   "strong_pct": 1.8,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "realcosmetics.lk",
+   "route": "woo_store_api",
+   "items": 1196,
+   "inst_pct": 77.8,
+   "img_pct": 100.0,
+   "desc_pct": 98.0,
+   "brand_pct": 95.1,
+   "ours_pct": 54.6,
+   "gtin": 136,
+   "js_barcodes": null,
+   "second_read": "0/12",
+   "strong": 166,
+   "strong_pct": 13.9,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "runrabbit.lk",
+   "route": "shopify_feed",
+   "items": 216,
+   "inst_pct": 80.0,
+   "img_pct": 100.0,
+   "desc_pct": 99.5,
+   "brand_pct": 100.0,
+   "ours_pct": 21.3,
+   "gtin": 0,
+   "js_barcodes": 9,
+   "second_read": "0/1",
+   "strong": 12,
+   "strong_pct": 2.6,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "lk.spaceylon.com",
+   "route": "shopify_feed",
+   "items": 1202,
+   "inst_pct": 72.6,
+   "img_pct": 100.0,
+   "desc_pct": 99.8,
+   "brand_pct": 2.7,
+   "ours_pct": 0.0,
+   "gtin": 0,
+   "js_barcodes": 0,
+   "second_read": "0/5",
+   "strong": 0,
+   "strong_pct": 0.0,
+   "price_chk": "4ok/0bad/0n.a.",
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  },
+  {
+   "domain": "watsans.lk",
+   "route": "custom_jsonld_with_stock",
+   "items": 2786,
+   "inst_pct": null,
+   "img_pct": 100.0,
+   "desc_pct": null,
+   "brand_pct": 80.5,
+   "ours_pct": 51.8,
+   "gtin": null,
+   "js_barcodes": null,
+   "second_read": null,
+   "strong": 269,
+   "strong_pct": 9.7,
+   "price_chk": null,
+   "img_loaded": "3/3",
+   "hotlink": "allowed",
+   "blocked": null,
+   "notes": []
+  }
+ ],
+ "stores": [
+  {
+   "domain": "cosmetics.lk",
+   "own": true,
+   "notes": [],
+   "homepage": "skipped: own custom domain returned 403 from datacenter IPs in v1 and v2; reading the myshopify origin",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://u71ajc-11.myshopify.com",
+    "pages": 5,
+    "capped": false,
+    "first_page": {
+     "url": "https://u71ajc-11.myshopify.com/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:285002a8d3456ec08e1d5c59089b72dfedb4a71e8f50927225a8cb7b7b8e4eec\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 1249764,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "eb66f280-b0c8-4cf3-a690-501b766dce39-1795583234",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 1239,
+    "variants": 1244,
+    "available_variants_pct": 0.1,
+    "products_with_compare_at": 189,
+    "variants_true_discount": 189,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 1,
+    "price_zero_or_missing": 1,
+    "sku_filled_pct": 100.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 5,
+    "published_at_distinct": 1225,
+    "img_pct": 100.0,
+    "multi_img_pct": 54.9,
+    "avg_images": 2.85,
+    "desc_pct": 100.0,
+    "tags_pct": 61.5,
+    "category_pct": 82.6,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 82,
+    "vendor_spelling_clashes": [
+     [
+      "Wella",
+      "wella"
+     ]
+    ],
+    "top_vendors": [
+     [
+      "Loreal",
+      197
+     ],
+     [
+      "Cerave",
+      119
+     ],
+     [
+      "Cetaphil",
+      74
+     ],
+     [
+      "La Roche-Posay",
+      71
+     ],
+     [
+      "Garnier",
+      63
+     ],
+     [
+      "Palmers",
+      58
+     ],
+     [
+      "The Ordinary",
+      55
+     ],
+     [
+      "Jovees",
+      47
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      1239
+     ]
+    ]
+   },
+   "spot_check": {
+    "note": "skipped: product pages live on the blocked custom domain",
+    "checked": 0
+   },
+   "seconds": 5.8
+  },
+  {
+   "domain": "angelsbeauty.lk",
+   "own": false,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ],
+   "homepage": "HTTP 200",
+   "final_url": "https://angelsbeauty.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs"
+   ],
+   "myshopify_in_html": "naseemakbardxb.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://angelsbeauty.lk",
+    "pages": 3,
+    "capped": false,
+    "first_page": {
+     "url": "https://angelsbeauty.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:5fe11b366c6b053b0ab6a1536a32fa15817ed71c342cfbbe5ad7feb3973b422a\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 651318,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "510570a5-0109-4d9e-8414-d7fa29e7d782-1795583241",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 510,
+    "variants": 510,
+    "available_variants_pct": 90.8,
+    "products_with_compare_at": 53,
+    "variants_true_discount": 53,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 21.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 3,
+    "published_at_distinct": 510,
+    "img_pct": 100.0,
+    "multi_img_pct": 25.7,
+    "avg_images": 1.4,
+    "desc_pct": 97.6,
+    "tags_pct": 16.3,
+    "category_pct": 15.3,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 1,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "Angels Beauty",
+      510
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      510
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "ole-henriksen-banana-bright-eye-creme-15ml",
+      "feed_price": 20500.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 20500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": null
+     },
+     {
+      "handle": "celimax-retinol-tightening-dual-cream",
+      "feed_price": 9990.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 9990.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": null
+     },
+     {
+      "handle": "the-inkey-list-omega-water-cream-50ml",
+      "feed_price": 8500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 8500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": null
+     },
+     {
+      "handle": "untitled-14oct_12-33",
+      "feed_price": 7050.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 7050.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": null
+     }
+    ],
+    "price_match": 0,
+    "price_mismatch": 4,
+    "price_unreadable": 0,
+    "avail_match": 0,
+    "avail_mismatch": 0,
+    "avail_unreadable": 4
+   },
+   "seconds": 8.6
+  },
+  {
+   "domain": "beautyharbour.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://beautyharbour.lk/en",
+   "platform_hints": [],
+   "myshopify_in_html": null,
+   "shopify_note": "HTTP 404",
+   "woo_note": "HTTP 404",
+   "custom": {
+    "robots_status": 200,
+    "sitemap_urls_total": 1307,
+    "sitemap_fetches": 2,
+    "sitemap_cap_hit": false,
+    "sitemap_notes": [
+     "https://beautyharbour.lk/sitemap_index.xml: HTTP 404"
+    ],
+    "path_prefix_histogram": [
+     [
+      "product",
+      771
+     ],
+     [
+      "shop",
+      495
+     ],
+     [
+      "search",
+      21
+     ],
+     [
+      "blog",
+      6
+     ],
+     [
+      "(root)",
+      2
+     ],
+     [
+      "terms-condition",
+      2
+     ],
+     [
+      "cart",
+      2
+     ],
+     [
+      "privacy-policy",
+      2
+     ]
+    ],
+    "product_urls": 771,
+    "product_url_examples": [
+     "https://www.beautyharbour.lk/product/tresemme-botanique-coconut-oil-aloe-vera-conditioner-400ml",
+     "https://www.beautyharbour.lk/product/cerave-acne-control-gel-30ml",
+     "https://www.beautyharbour.lk/product/the-body-shop-vitamin-c-glow-liquid-peel-100ml"
+    ],
+    "pages_mode": "random sample",
+    "verdict": "custom_jsonld_partial",
+    "page_summary": {
+     "pages_ok": 12,
+     "pages_tried": 12,
+     "price_from_jsonld": 11,
+     "price_from_visible_only": 1,
+     "no_price": 0,
+     "with_availability": 0,
+     "with_sku": 0,
+     "with_gtin": 0,
+     "with_image": 11,
+     "with_jsonld_brand": 11,
+     "brand_equals_store_name": 11,
+     "visible_price_ratio_2_to_1_values": [
+      0.35,
+      0.606
+     ],
+     "stock_text_seen": {
+      "out of stock": 10,
+      "sold out": 0,
+      "in stock": 8,
+      "add to cart": 11
+     },
+     "stock_badges": {
+      "out of stock": 3,
+      "in stock": 8,
+      "None": 1
+     },
+     "stock_sources": {
+      "badge after price": 11,
+      "None": 1
+     },
+     "availability_text_samples": [],
+     "ext_hosts": [
+      [
+       "www.googletagmanager.com",
+       12
+      ],
+      [
+       "cdnjs.cloudflare.com",
+       12
+      ],
+      [
+       "ebadge.bestweb.lk",
+       12
+      ],
+      [
+       "www.youtube.com",
+       12
+      ],
+      [
+       "www.google.lk",
+       12
+      ],
+      [
+       "web.facebook.com",
+       12
+      ]
+     ],
+     "api_hints": [
+      "https://ebadge.bestweb.lk/api/v1/clicked/beautyharbour.lk/BestWeb/2025/Rate_Us"
+     ],
+     "bytes": {
+      "n": 12,
+      "median": 179398,
+      "p10": 173318,
+      "p90": 3513485,
+      "min": 172742,
+      "max": 3514553
+     },
+     "request_secs": {
+      "n": 12,
+      "median": 0.59,
+      "p10": 0.33,
+      "p90": 1.97,
+      "min": 0.32,
+      "max": 2.16
+     },
+     "truncated_pages": 0
+    }
+   },
+   "route": "custom_jsonld_partial",
+   "seconds": 22.9
+  },
+  {
+   "domain": "blushme.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://www.blushme.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs"
+   ],
+   "myshopify_in_html": "blushme-lk.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://www.blushme.lk",
+    "pages": 3,
+    "capped": false,
+    "first_page": {
+     "url": "https://www.blushme.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:37c28ccfd045184213d7340c6b0925eab6e5f98d92ede28cafe8cda1ef46f47f\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 838069,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "71242352-c816-4dc9-bed9-5193df2f2d6d-1795583241",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 623,
+    "variants": 1096,
+    "available_variants_pct": 57.8,
+    "products_with_compare_at": 19,
+    "variants_true_discount": 49,
+    "variants_compare_at_not_discount": 16,
+    "multi_variant_products": 103,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 2.1,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 3,
+    "published_at_distinct": 623,
+    "img_pct": 100.0,
+    "multi_img_pct": 96.5,
+    "avg_images": 6.83,
+    "desc_pct": 98.7,
+    "tags_pct": 94.1,
+    "category_pct": 97.3,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 84,
+    "vendor_spelling_clashes": [
+     [
+      "EQQUALBERRY",
+      "Eqqualberry"
+     ],
+     [
+      "ROUND LAB",
+      "Round Lab"
+     ],
+     [
+      "MOEV",
+      "Moev"
+     ],
+     [
+      "NINELESS",
+      "Nineless"
+     ]
+    ],
+    "top_vendors": [
+     [
+      "Medicube",
+      105
+     ],
+     [
+      "LA Girl",
+      54
+     ],
+     [
+      "Anua",
+      45
+     ],
+     [
+      "COSRX",
+      31
+     ],
+     [
+      "Jumiso",
+      26
+     ],
+     [
+      "Celimax",
+      24
+     ],
+     [
+      "ROUND LAB",
+      22
+     ],
+     [
+      "EQQUALBERRY",
+      20
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      623
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "brightening-routine-for-sensitive-skin",
+      "feed_price": 37750.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       37750.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 37750.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "medicube-pdrn-pink-peptide-cream-50ml",
+      "feed_price": 6950.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6950.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6950.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "medicube-txa-niacinamide-capsule-cream-55g",
+      "feed_price": 8950.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       8950.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 8950.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "dalba-white-truffle-aromatic-body-mist-serum-100ml",
+      "feed_price": 7650.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       7650.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 7650.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 8.7
+  },
+  {
+   "domain": "essentials.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://www.essentials.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs"
+   ],
+   "myshopify_in_html": "essentialslk.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://www.essentials.lk",
+    "pages": 11,
+    "capped": false,
+    "first_page": {
+     "url": "https://www.essentials.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:fb9bf0f989377da6cc292da0aa49f6073f8887ca8ad1966f10cb7a6a024a6afb\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 1136994,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "22e8edbf-17d6-436c-b001-ecedded4c468-1795583241",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 2716,
+    "variants": 2840,
+    "available_variants_pct": 35.5,
+    "products_with_compare_at": 1384,
+    "variants_true_discount": 1406,
+    "variants_compare_at_not_discount": 20,
+    "multi_variant_products": 22,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 99.2,
+    "valid_gtin_in_sku": 2435,
+    "barcode_filled": 0,
+    "updated_at_distinct": 11,
+    "published_at_distinct": 2715,
+    "img_pct": 100.0,
+    "multi_img_pct": 42.1,
+    "avg_images": 1.68,
+    "desc_pct": 99.8,
+    "tags_pct": 99.1,
+    "category_pct": 97.9,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 318,
+    "vendor_spelling_clashes": [
+     [
+      "Garnier",
+      "garnier"
+     ],
+     [
+      "TRESemme",
+      "TRESemmé",
+      "Tresemme"
+     ],
+     [
+      "Dove",
+      "dove"
+     ],
+     [
+      "Basicare",
+      "basicare"
+     ],
+     [
+      "NIVEA",
+      "Nivea",
+      "nivea"
+     ],
+     [
+      "Old Spice",
+      "old spice"
+     ],
+     [
+      "CeraVe",
+      "Cerave"
+     ],
+     [
+      "OxyGlow",
+      "Oxyglow"
+     ]
+    ],
+    "top_vendors": [
+     [
+      "L'Oreal",
+      240
+     ],
+     [
+      "Garnier",
+      154
+     ],
+     [
+      "Dr. Rashel",
+      136
+     ],
+     [
+      "Dove",
+      119
+     ],
+     [
+      "Neutrogena",
+      87
+     ],
+     [
+      "CeraVe",
+      58
+     ],
+     [
+      "Cetaphil",
+      58
+     ],
+     [
+      "NIVEA",
+      53
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      2716
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "boots-tea-tree-witch-hazel-hydrating-gel-cleanser-150ml-1",
+      "feed_price": 4275.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       4275.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 4275.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "vatika-enriched-hair-oil-with-coconut-oil-200ml",
+      "feed_price": 2200.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       2200.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 2200.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "tresemme-keratin-smooth-shampoo-400ml",
+      "feed_price": 3000.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       3000.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 3000.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "tresemme-pro-collection-biotin-repair-7-shampoo-700ml",
+      "feed_price": 4500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       4500.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 4500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 17.4
+  },
+  {
+   "domain": "glowskinlk.com",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://glowskinlk.com/",
+   "platform_hints": [
+    "wordpress",
+    "woocommerce",
+    "magento"
+   ],
+   "myshopify_in_html": null,
+   "shopify_note": "HTTP 404",
+   "route": "woo_store_api",
+   "feed": {
+    "base": "https://glowskinlk.com",
+    "pages": 4,
+    "capped": false,
+    "total_header": 313,
+    "first_page": {
+     "url": "https://glowskinlk.com/wp-json/wc/store/v1/products?per_page=100&page=1",
+     "etag": null,
+     "last_modified": "Tue, 24 Nov 2026 13:04:12 GMT",
+     "cache_control": "no-cache, must-revalidate, max-age=0, no-store, private",
+     "age": null,
+     "n": 100,
+     "bytes": 1750857
+    }
+   },
+   "woo_types": {
+    "simple": 299,
+    "variable": 14
+   },
+   "capture": {
+    "products": 313,
+    "variants": 313,
+    "available_variants_pct": 34.5,
+    "products_with_compare_at": 55,
+    "variants_true_discount": 55,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 2,
+    "sku_filled_pct": 0.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 0,
+    "published_at_distinct": 0,
+    "img_pct": 100.0,
+    "multi_img_pct": 90.7,
+    "avg_images": 4.65,
+    "desc_pct": 100.0,
+    "tags_pct": 0.3,
+    "category_pct": 100.0,
+    "vendor_blank_pct": 100.0,
+    "distinct_vendors": 0,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [],
+    "image_hosts": [
+     [
+      "glowskinlk.com",
+      313
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "mediheal-tea-tree-calming-hydrogel-300-g",
+      "feed_price": 2450.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       2450.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cosrx-aloe-soothing-sun-cream-spf50-pa",
+      "feed_price": 3850.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       3850.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "apieu-honey-milk-lip-sleeping-pack",
+      "feed_price": 1650.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       1650.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "dr-althea-vitamin-c-boosting-serum-30ml-renewal",
+      "feed_price": 6850.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6850.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 17.0
+  },
+  {
+   "domain": "hibeauty.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://hibeauty.lk/",
+   "platform_hints": [
+    "nextjs"
+   ],
+   "myshopify_in_html": null,
+   "shopify_note": "HTTP 404",
+   "woo_note": "HTTP 404",
+   "custom": {
+    "robots_status": 200,
+    "sitemap_urls_total": 47,
+    "sitemap_fetches": 1,
+    "sitemap_cap_hit": false,
+    "sitemap_notes": [],
+    "path_prefix_histogram": [
+     [
+      "products",
+      34
+     ],
+     [
+      "categories",
+      10
+     ],
+     [
+      "collections",
+      2
+     ],
+     [
+      "(root)",
+      1
+     ]
+    ],
+    "product_urls": 34,
+    "product_url_examples": [
+     "https://hibeauty.lk/products/Medicube-PDRN-Pink-Peptide-Serum-With-Salmon-DNA-|-Lightweight-Watery-Serum/100",
+     "https://hibeauty.lk/products/Medicube-one-day-exosome-shot/98",
+     "https://hibeauty.lk/products/Medicube-Sunscreen-No-Cast-Just-Dew-PDRN-Hydrating-UV-Sun-Serum,-SPF-50/99"
+    ],
+    "pages_mode": "all product URLs",
+    "verdict": "custom_visible_price",
+    "page_summary": {
+     "pages_ok": 34,
+     "pages_tried": 34,
+     "price_from_jsonld": 0,
+     "price_from_visible_only": 34,
+     "no_price": 0,
+     "with_availability": 0,
+     "with_sku": 0,
+     "with_gtin": 0,
+     "with_image": 34,
+     "with_jsonld_brand": 0,
+     "brand_equals_store_name": 0,
+     "visible_price_ratio_2_to_1_values": [
+      0.333,
+      1.05,
+      1.1,
+      1.429
+     ],
+     "stock_text_seen": {
+      "out of stock": 0,
+      "sold out": 0,
+      "in stock": 34,
+      "add to cart": 34
+     },
+     "stock_badges": {
+      "in stock": 34
+     },
+     "stock_sources": {
+      "availability text": 34
+     },
+     "availability_text_samples": [
+      "In stock Brand : ANUA Code : #",
+      "In stock Brand : APRILSKIN Cod",
+      "In stock Brand : Medicube Code",
+      "In stock Brand : Pascucci Good",
+      "In stock Brand : Puriwell Code",
+      "In stock Brand : Seoul Code : "
+     ],
+     "ext_hosts": [
+      [
+       "greencoding.b-cdn.net",
+       34
+      ],
+      [
+       "api.whatsapp.com",
+       34
+      ],
+      [
+       "plausible.greencloudpos.com",
+       34
+      ],
+      [
+       "whatsapp.com",
+       34
+      ],
+      [
+       "www.facebook.com",
+       34
+      ],
+      [
+       "www.instagram.com",
+       34
+      ]
+     ],
+     "api_hints": [],
+     "bytes": {
+      "n": 34,
+      "median": 189700,
+      "p10": 183226,
+      "p90": 198353,
+      "min": 182470,
+      "max": 201509
+     },
+     "request_secs": {
+      "n": 34,
+      "median": 0.21,
+      "p10": 0.15,
+      "p90": 0.26,
+      "min": 0.14,
+      "max": 0.28
+     },
+     "truncated_pages": 0
+    }
+   },
+   "route": "custom_visible_price",
+   "seconds": 40.2
+  },
+  {
+   "domain": "janet.lk",
+   "own": false,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ],
+   "homepage": "HTTP 200",
+   "final_url": "https://janet.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs",
+    "opencart"
+   ],
+   "myshopify_in_html": "janet-8887.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://janet.lk",
+    "pages": 1,
+    "capped": false,
+    "first_page": {
+     "url": "https://janet.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:451aff3e0642e827d3c276b1add53a37bbfe6bce932eab06970b3c704337ce54\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 154,
+     "bytes": 333626,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "5e34efe3-30fc-4e41-8f04-5d1c3062d3df-1795583250",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 154,
+    "variants": 154,
+    "available_variants_pct": 87.7,
+    "products_with_compare_at": 17,
+    "variants_true_discount": 17,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 100.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 1,
+    "published_at_distinct": 110,
+    "img_pct": 100.0,
+    "multi_img_pct": 33.8,
+    "avg_images": 1.38,
+    "desc_pct": 100.0,
+    "tags_pct": 96.1,
+    "category_pct": 0.0,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 2,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "Janet",
+      152
+     ],
+     [
+      "Fast Bundle",
+      2
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      154
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "dark-henna-50-ml",
+      "feed_price": 420.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 42000,
+       "available": false
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "pan-cake-makeup-chines",
+      "feed_price": 1495.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       1495.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": 149500,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "pimples-out-spearmint-no-marks-treatment",
+      "feed_price": 500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 50000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "j-green-aloe-shampoo-250ml",
+      "feed_price": 1300.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 130000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 6.6
+  },
+  {
+   "domain": "kikibeauty.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://kikibeauty.lk/",
+   "platform_hints": [
+    "wordpress",
+    "woocommerce",
+    "magento"
+   ],
+   "myshopify_in_html": null,
+   "shopify_note": "HTTP 404",
+   "route": "woo_store_api",
+   "feed": {
+    "base": "https://kikibeauty.lk",
+    "pages": 4,
+    "capped": false,
+    "total_header": 365,
+    "first_page": {
+     "url": "https://kikibeauty.lk/wp-json/wc/store/v1/products?per_page=100&page=1",
+     "etag": null,
+     "last_modified": "Thu, 19 Nov 2026 08:49:16 GMT",
+     "cache_control": null,
+     "age": null,
+     "n": 100,
+     "bytes": 651417
+    }
+   },
+   "woo_types": {
+    "simple": 365
+   },
+   "capture": {
+    "products": 365,
+    "variants": 365,
+    "available_variants_pct": 73.4,
+    "products_with_compare_at": 0,
+    "variants_true_discount": 0,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 1,
+    "sku_filled_pct": 0.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 0,
+    "published_at_distinct": 0,
+    "img_pct": 100.0,
+    "multi_img_pct": 21.6,
+    "avg_images": 1.23,
+    "desc_pct": 99.7,
+    "tags_pct": 6.8,
+    "category_pct": 99.7,
+    "vendor_blank_pct": 100.0,
+    "distinct_vendors": 0,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [],
+    "image_hosts": [
+     [
+      "kikibeauty.lk",
+      365
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "the-ordinary-granactive-retinoid-2-in-squalane",
+      "feed_price": 6500.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6500.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cetaphil-advanced-defence-serum-am-30ml",
+      "feed_price": 8000.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       8000.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "the-ordinary-saccharomyces-ferment-30-milky-toner",
+      "feed_price": 6900.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6900.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cetaphil-pro-dermacontrol-oil-control-moisturizer-spf-30-with-zinc-complex-120ml",
+      "feed_price": 7750.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       7750.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 24.6
+  },
+  {
+   "domain": "libertystore.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://libertystore.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento"
+   ],
+   "myshopify_in_html": "libertystore-lk.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://libertystore.lk",
+    "pages": 16,
+    "capped": false,
+    "first_page": {
+     "url": "https://libertystore.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:2dbe9c17f5c2df4581f0262492208709a23ee87766b39a989790a8138f58396d\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 1171366,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "e90cf0ff-ff32-47a5-86c3-43d07de67d54-1795583258",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 3931,
+    "variants": 4070,
+    "available_variants_pct": 47.3,
+    "products_with_compare_at": 674,
+    "variants_true_discount": 636,
+    "variants_compare_at_not_discount": 41,
+    "multi_variant_products": 101,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 99.0,
+    "valid_gtin_in_sku": 3622,
+    "barcode_filled": 0,
+    "updated_at_distinct": 16,
+    "published_at_distinct": 3570,
+    "img_pct": 100.0,
+    "multi_img_pct": 79.1,
+    "avg_images": 3.33,
+    "desc_pct": 100.0,
+    "tags_pct": 100.0,
+    "category_pct": 99.9,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 262,
+    "vendor_spelling_clashes": [
+     [
+      "LibertyStore.lk",
+      "libertystore-lk"
+     ],
+     [
+      "SENSODYNE",
+      "Sensodyne"
+     ]
+    ],
+    "top_vendors": [
+     [
+      "L'Oréal Paris",
+      218
+     ],
+     [
+      "Bath & Body Works",
+      203
+     ],
+     [
+      "CeraVe",
+      154
+     ],
+     [
+      "Dove",
+      134
+     ],
+     [
+      "Nivea",
+      119
+     ],
+     [
+      "Neutrogena",
+      115
+     ],
+     [
+      "Now Foods",
+      113
+     ],
+     [
+      "GARNIER",
+      111
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      3931
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "dove-deodorant-spray-men-care-clean-comfort-250ml",
+      "feed_price": 3900.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       3900.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 3900.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "garnier-moisture-bomb-pomegranate-sheet-mask",
+      "feed_price": 1800.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       1800.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 1800.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "tia-m-vita-b3-mist-toner-200ml",
+      "feed_price": 6950.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6950.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6950.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "vaseline-pro-vita-b3-vitamin-e-serum-burst-lotion-222ml",
+      "feed_price": 5750.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       5750.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 5750.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 22.5
+  },
+  {
+   "domain": "luxessebeauty.lk",
+   "own": false,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ],
+   "homepage": "HTTP 200",
+   "final_url": "https://luxessebeauty.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento"
+   ],
+   "myshopify_in_html": "ns4y4k-p4.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://luxessebeauty.lk",
+    "pages": 1,
+    "capped": false,
+    "first_page": {
+     "url": "https://luxessebeauty.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:7857fedca6b34aaa7ca55200a9d874d272712674edc6b17f6fa128b5dce73b3e\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 154,
+     "bytes": 914410,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "576681ce-59de-447d-ad1f-42e1667b2e64-1795583259",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 154,
+    "variants": 185,
+    "available_variants_pct": 56.8,
+    "products_with_compare_at": 103,
+    "variants_true_discount": 122,
+    "variants_compare_at_not_discount": 1,
+    "multi_variant_products": 18,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 4.9,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 1,
+    "published_at_distinct": 154,
+    "img_pct": 100.0,
+    "multi_img_pct": 94.8,
+    "avg_images": 4.11,
+    "desc_pct": 75.3,
+    "tags_pct": 0.0,
+    "category_pct": 0.0,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 1,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "luxessebeauty",
+      154
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      154
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "purito-seoul-mighty-bamboo-panthenol-cream-100ml",
+      "feed_price": 6400.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6400.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": true
+     },
+     {
+      "handle": "axis-y-dark-spot-correcting-glow-serum",
+      "feed_price": 5000.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 5000.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": false
+     },
+     {
+      "handle": "medicube-txa-niacinamide-15-serum",
+      "feed_price": 6200.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6200.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": false,
+      "avail_match": false
+     },
+     {
+      "handle": "medicube-pdrn-pink-peptide-serum",
+      "feed_price": 6250.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6250.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6250.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 1,
+    "price_mismatch": 3,
+    "price_unreadable": 0,
+    "avail_match": 2,
+    "avail_mismatch": 2,
+    "avail_unreadable": 0
+   },
+   "seconds": 6.5
+  },
+  {
+   "domain": "naturalcosmeticslk.com",
+   "own": false,
+   "notes": [
+    "vendor field mostly equals the store name (brand not usable)"
+   ],
+   "homepage": "HTTP 200",
+   "final_url": "https://naturalcosmeticslk.com/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs"
+   ],
+   "myshopify_in_html": "natural-cosmetics-lk.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://naturalcosmeticslk.com",
+    "pages": 2,
+    "capped": false,
+    "first_page": {
+     "url": "https://naturalcosmeticslk.com/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:5b2b7917faafd031259920edc10fab23fa2c586534cd104fb3ec8800de7a6fbc\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 1480814,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "015d9944-2421-416e-8604-cc4b9ab20fc7-1795583264",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 274,
+    "variants": 293,
+    "available_variants_pct": 91.8,
+    "products_with_compare_at": 79,
+    "variants_true_discount": 79,
+    "variants_compare_at_not_discount": 2,
+    "multi_variant_products": 16,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 0.3,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 2,
+    "published_at_distinct": 274,
+    "img_pct": 100.0,
+    "multi_img_pct": 62.8,
+    "avg_images": 3.69,
+    "desc_pct": 99.6,
+    "tags_pct": 20.1,
+    "category_pct": 0.0,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 1,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "Natural Cosmetics LK",
+      274
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      274
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "paula-s-choice-skin-perfecting-2-bha-liquid-exfoliant",
+      "feed_price": 11500.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       11500.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 11500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cosrx-aloe-soothing-sun-cream-spf50-50ml",
+      "feed_price": 5200.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       5200.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 5200.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cosrx-bha-blackhead-power-liquid-100ml",
+      "feed_price": 6500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6500.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 6500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "some-by-mi-retinol-intense-trial-kit",
+      "feed_price": 5500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       5500.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 5500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 7.7
+  },
+  {
+   "domain": "orionxoxo.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://orionxoxo.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs"
+   ],
+   "myshopify_in_html": "orion-xoxo.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://orionxoxo.lk",
+    "pages": 2,
+    "capped": false,
+    "first_page": {
+     "url": "https://orionxoxo.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:7aca26d8a960a8c6de6df080deaa40129e3fbbf6bbf702bc674c6ec8d179fad0\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 1335150,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "4b2765f9-5c0b-4625-996d-e29eb49f9478-1795583265",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 396,
+    "variants": 400,
+    "available_variants_pct": 33.0,
+    "products_with_compare_at": 114,
+    "variants_true_discount": 111,
+    "variants_compare_at_not_discount": 3,
+    "multi_variant_products": 1,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 99.5,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 2,
+    "published_at_distinct": 347,
+    "img_pct": 100.0,
+    "multi_img_pct": 98.5,
+    "avg_images": 9.1,
+    "desc_pct": 100.0,
+    "tags_pct": 99.5,
+    "category_pct": 99.7,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 16,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "SKIN1004",
+      95
+     ],
+     [
+      "Missha",
+      62
+     ],
+     [
+      "Nacific",
+      43
+     ],
+     [
+      "APLB",
+      33
+     ],
+     [
+      "Beauty of Joseon",
+      30
+     ],
+     [
+      "KUNDAL",
+      27
+     ],
+     [
+      "ORION XO",
+      25
+     ],
+     [
+      "HaruHaru Wonder",
+      17
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      396
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "skin1004-madagascar-centella-light-cleansing-oil-madagascar-centella-ampoule-foam",
+      "feed_price": 13490.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       13490.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 13490.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "aplb-collagen-egf-peptide-facial-toner-160ml",
+      "feed_price": 5500.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       5500.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 5500.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "aplb-pore-care-brightening-routine",
+      "feed_price": 16200.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       16200.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 16200.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "missha-airy-fit-sheet-mask-pearl",
+      "feed_price": 490.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       490.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": {
+        "amount": 490.0,
+        "currencyCode": "LKR"
+       },
+       "available": null
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 7.9
+  },
+  {
+   "domain": "realcosmetics.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://realcosmetics.lk/",
+   "platform_hints": [
+    "wordpress",
+    "woocommerce",
+    "magento"
+   ],
+   "myshopify_in_html": null,
+   "shopify_note": "HTTP 404",
+   "route": "woo_store_api",
+   "feed": {
+    "base": "https://realcosmetics.lk",
+    "pages": 12,
+    "capped": false,
+    "total_header": 1196,
+    "first_page": {
+     "url": "https://realcosmetics.lk/wp-json/wc/store/v1/products?per_page=100&page=1",
+     "etag": null,
+     "last_modified": "Wed, 25 Nov 2026 05:06:21 GMT",
+     "cache_control": "no-cache, must-revalidate, max-age=0, no-store, private",
+     "age": null,
+     "n": 100,
+     "bytes": 1839257
+    }
+   },
+   "woo_types": {
+    "simple": 1169,
+    "variable": 27
+   },
+   "capture": {
+    "products": 1196,
+    "variants": 1196,
+    "available_variants_pct": 77.8,
+    "products_with_compare_at": 1114,
+    "variants_true_discount": 1114,
+    "variants_compare_at_not_discount": 0,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 12.8,
+    "valid_gtin_in_sku": 136,
+    "barcode_filled": 0,
+    "updated_at_distinct": 0,
+    "published_at_distinct": 0,
+    "img_pct": 100.0,
+    "multi_img_pct": 55.0,
+    "avg_images": 3.2,
+    "desc_pct": 98.0,
+    "tags_pct": 94.8,
+    "category_pct": 99.5,
+    "vendor_blank_pct": 100.0,
+    "distinct_vendors": 0,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [],
+    "image_hosts": [
+     [
+      "realcosmetics.lk",
+      1196
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "dr-rashel-kojic-acid-and-collagen-soap-for-whitening-and-firmness-60g",
+      "feed_price": 1850.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       1850.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "cerave-blemish-control-cleanser-236ml",
+      "feed_price": 6550.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       6550.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "la-roche-posay-cicaplast-baume-b5-baume-ultra-reparatrice-apaisante-100ml",
+      "feed_price": 8950.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       8950.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "budget-pack-skin-1004-centella-ampoule-50ml-light-cleansing-oil-200ml-ampoule-foam-125ml",
+      "feed_price": 16350.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       16350.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": null,
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 31.7
+  },
+  {
+   "domain": "runrabbit.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://runrabbit.lk/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento"
+   ],
+   "myshopify_in_html": "34d13b-2.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://runrabbit.lk",
+    "pages": 1,
+    "capped": false,
+    "first_page": {
+     "url": "https://runrabbit.lk/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:89361909be9c2cef5ab71f24e27aee72f977b788326cfbc2146a21508bc124ce\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 216,
+     "bytes": 1078187,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "9b922313-cb4e-4064-8d38-7ab310b3f082-1795583273",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 216,
+    "variants": 470,
+    "available_variants_pct": 80.0,
+    "products_with_compare_at": 49,
+    "variants_true_discount": 53,
+    "variants_compare_at_not_discount": 1,
+    "multi_variant_products": 60,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 83.0,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 1,
+    "published_at_distinct": 216,
+    "img_pct": 100.0,
+    "multi_img_pct": 98.6,
+    "avg_images": 6.28,
+    "desc_pct": 99.5,
+    "tags_pct": 85.6,
+    "category_pct": 37.0,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 28,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "Centellian24",
+      58
+     ],
+     [
+      "Unleashia",
+      42
+     ],
+     [
+      "MIGUHARA",
+      28
+     ],
+     [
+      "Face Republic",
+      22
+     ],
+     [
+      "Fillimilli",
+      18
+     ],
+     [
+      "Medicube",
+      9
+     ],
+     [
+      "LAPCOS",
+      8
+     ],
+     [
+      "Anua",
+      5
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      216
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "focallure-eyelash-curler",
+      "feed_price": 1990.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 199000,
+       "available": false
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "face-republic-hydro-barrier-ceramide-cream",
+      "feed_price": 6790.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 679000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "miguhara-e-h-p-cleansing-oil-origin",
+      "feed_price": 6990.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 699000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "miguhara-big-3-step-whitening-mask-pack-origin",
+      "feed_price": 1990.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [],
+      "page_availability": [],
+      "page_embedded": {
+       "price_raw": 199000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 6.6
+  },
+  {
+   "domain": "lk.spaceylon.com",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://lk.spaceylon.com/",
+   "platform_hints": [
+    "shopify",
+    "shopify-origin-ref",
+    "magento",
+    "nextjs",
+    "opencart"
+   ],
+   "myshopify_in_html": "cfdd29-2.myshopify.com",
+   "route": "shopify_feed",
+   "feed": {
+    "base": "https://lk.spaceylon.com",
+    "pages": 5,
+    "capped": false,
+    "first_page": {
+     "url": "https://lk.spaceylon.com/products.json?limit=250",
+     "etag": "\"sfr:computation:v2:20f6fe7dc239dab141de7b0817329591f325b71d4903b9811bd2b3af44e5dcb3\"",
+     "last_modified": null,
+     "cache_control": null,
+     "age": null,
+     "n": 250,
+     "bytes": 528230,
+     "headers": {
+      "server": "cloudflare",
+      "cf-cache-status": "DYNAMIC",
+      "x-request-id": "e2c81fcc-8bfc-4d18-9244-dd888eebf32f-1795583280",
+      "vary": "Accept, accept-encoding",
+      "content-encoding": "br"
+     }
+    }
+   },
+   "capture": {
+    "products": 1202,
+    "variants": 1202,
+    "available_variants_pct": 72.6,
+    "products_with_compare_at": 45,
+    "variants_true_discount": 35,
+    "variants_compare_at_not_discount": 10,
+    "multi_variant_products": 0,
+    "price_zero_or_missing": 0,
+    "sku_filled_pct": 99.9,
+    "valid_gtin_in_sku": 0,
+    "barcode_filled": 0,
+    "updated_at_distinct": 5,
+    "published_at_distinct": 1041,
+    "img_pct": 100.0,
+    "multi_img_pct": 78.5,
+    "avg_images": 3.21,
+    "desc_pct": 99.8,
+    "tags_pct": 79.7,
+    "category_pct": 23.6,
+    "vendor_blank_pct": 0.0,
+    "distinct_vendors": 2,
+    "vendor_spelling_clashes": [],
+    "top_vendors": [
+     [
+      "Spa Ceylon Sri Lanka",
+      1198
+     ],
+     [
+      "Fast Bundle",
+      4
+     ]
+    ],
+    "image_hosts": [
+     [
+      "cdn.shopify.com",
+      1202
+     ]
+    ]
+   },
+   "spot_check": {
+    "checked": 4,
+    "details": [
+     {
+      "handle": "gold-floral-lacquerware-square-tray-small-30cml-x30cmw-x-5-5cmh",
+      "feed_price": 22900.0,
+      "feed_available": false,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       22900.0
+      ],
+      "page_availability": [
+       "OutOfStock"
+      ],
+      "page_embedded": {
+       "price_raw": 2290000,
+       "available": false
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "ceylon-elephant-pink-a-small-velvet-wellness-bag",
+      "feed_price": 2900.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       2900.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": 290000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "peace-bath-shower-gel-250ml",
+      "feed_price": 4250.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       4250.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": 425000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     },
+     {
+      "handle": "ylang-lavender-hand-body-lotion-250ml",
+      "feed_price": 4900.0,
+      "feed_available": true,
+      "fetch": "HTTP 200",
+      "page_prices": [
+       4900.0
+      ],
+      "page_availability": [
+       "InStock"
+      ],
+      "page_embedded": {
+       "price_raw": 490000,
+       "available": true
+      },
+      "price_match": true,
+      "avail_match": true
+     }
+    ],
+    "price_match": 4,
+    "price_mismatch": 0,
+    "price_unreadable": 0,
+    "avail_match": 4,
+    "avail_mismatch": 0,
+    "avail_unreadable": 0
+   },
+   "seconds": 11.1
+  },
+  {
+   "domain": "watsans.lk",
+   "own": false,
+   "notes": [],
+   "homepage": "HTTP 200",
+   "final_url": "https://watsans.lk/",
+   "platform_hints": [
+    "magento"
+   ],
+   "myshopify_in_html": null,
+   "shopify_note": "200 but not a Shopify products JSON",
+   "woo_note": "200 but not a Woo Store API list",
+   "custom": {
+    "robots_status": 200,
+    "sitemap_urls_total": 3066,
+    "sitemap_fetches": 1,
+    "sitemap_cap_hit": false,
+    "sitemap_notes": [],
+    "path_prefix_histogram": [
+     [
+      "product-details",
+      2787
+     ],
+     [
+      "brand",
+      168
+     ],
+     [
+      "product-list",
+      102
+     ],
+     [
+      "blog-details",
+      9
+     ]
+    ],
+    "product_urls": 2786,
+    "product_url_examples": [
+     "https://watsans.lk/product-details/drrashel-baby-2-in-1-wash-shampoo-300ml",
+     "https://watsans.lk/product-details/4711-original-eau-de-cologne-200ml",
+     "https://watsans.lk/product-details/adidas-3-in-1-active-start-men-shower-gel-250ml"
+    ],
+    "pages_mode": "random sample",
+    "verdict": "custom_jsonld_with_stock",
+    "page_summary": {
+     "pages_ok": 12,
+     "pages_tried": 12,
+     "price_from_jsonld": 12,
+     "price_from_visible_only": 0,
+     "no_price": 0,
+     "with_availability": 12,
+     "with_sku": 12,
+     "with_gtin": 0,
+     "with_image": 12,
+     "with_jsonld_brand": 12,
+     "brand_equals_store_name": 0,
+     "visible_price_ratio_2_to_1_values": [
+      0.333
+     ],
+     "stock_text_seen": {
+      "out of stock": 12,
+      "sold out": 0,
+      "in stock": 4,
+      "add to cart": 12
+     },
+     "stock_badges": {
+      "None": 12
+     },
+     "stock_sources": {
+      "jsonld": 12
+     },
+     "availability_text_samples": [
+      "In stock --> In stock Cigar Fo",
+      "In stock --> In stock Keep you",
+      "In stock --> In stock L'Oréal ",
+      "In stock --> In stock Nivea Me",
+      "Out of stock --> Out of stock "
+     ],
+     "ext_hosts": [
+      [
+       "cdnjs.cloudflare.com",
+       12
+      ],
+      [
+       "fonts.googleapis.com",
+       12
+      ],
+      [
+       "www.instagram.com",
+       12
+      ],
+      [
+       "www.tiktok.com",
+       12
+      ],
+      [
+       "paykoko.com",
+       7
+      ],
+      [
+       "mintpay.lk",
+       7
+      ]
+     ],
+     "api_hints": [
+      "https://ebadge.bestweb.lk/api/v1/clicked/watsans.lk/TopWeb/2026-June/Qualified"
+     ],
+     "bytes": {
+      "n": 12,
+      "median": 493798,
+      "p10": 482409,
+      "p90": 500101,
+      "min": 481907,
+      "max": 500286
+     },
+     "request_secs": {
+      "n": 12,
+      "median": 1.76,
+      "p10": 1.21,
+      "p90": 2.15,
+      "min": 1.17,
+      "max": 2.73
+     },
+     "truncated_pages": 0
+    }
+   },
+   "route": "custom_jsonld_with_stock",
+   "seconds": 29.3
+  }
+ ],
+ "extra": {
+  "beautyharbour.lk": {
+   "images": {
+    "probes": [
+     {
+      "url": "https://beautyharbour.lk/uploads/product/1793197002_DRR08-Dr. Rashel Niacinamide Whitening Face Wash 100g.webp",
+      "host": "beautyharbour.lk",
+      "note": "HTTP 200",
+      "bytes": 28062,
+      "content_type": "image/webp",
+      "secs": 0.28,
+      "cache_control": "public, max-age=31536000, immutable",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://beautyharbour.lk/uploads/product/1789911455_CTP22-Cetaphil Baby Calming Wash Without Parabens 295ml.webp",
+      "host": "beautyharbour.lk",
+      "note": "HTTP 200",
+      "bytes": 27122,
+      "content_type": "image/webp",
+      "secs": 0.21,
+      "cache_control": "public, max-age=31536000, immutable",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://beautyharbour.lk/uploads/product/1793199414_LRL04-Loreal Elvive Colour Protect Conditioner 300ml.webp",
+      "host": "beautyharbour.lk",
+      "note": "HTTP 200",
+      "bytes": 29174,
+      "content_type": "image/webp",
+      "secs": 0.2,
+      "cache_control": "public, max-age=31536000, immutable",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 28062,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "glowskinlk.com": {
+   "woo": {
+    "variable_products_in_feed": 2,
+    "variations_listed": 2,
+    "variation_list_keys": [
+     "attributes",
+     "id"
+    ],
+    "variable_attribute_names": [
+     "SIZE"
+    ],
+    "variation_fetch": {
+     "price": "295000",
+     "is_in_stock": false,
+     "sku": "",
+     "has_images": true
+    }
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://glowskinlk.com/wp-content/uploads/2025/02/tocobo-cotton-soft-sun-stick-spf50-pa-19g-skin-care-tocobo-orion-xo-sri-lanka-301741.webp",
+      "host": "glowskinlk.com",
+      "note": "HTTP 200",
+      "bytes": 18452,
+      "content_type": "image/webp",
+      "secs": 0.42,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 1000,
+      "h": 1000,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://glowskinlk.com/wp-content/uploads/2026/02/640307972_18020703017804172_5235286540946241961_n.jpg",
+      "host": "glowskinlk.com",
+      "note": "HTTP 200",
+      "bytes": 7266,
+      "content_type": "image/webp",
+      "secs": 0.15,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 443,
+      "h": 590,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://glowskinlk.com/wp-content/uploads/2025/02/476450764_1236417128493615_4839990190798594900_n.jpg",
+      "host": "glowskinlk.com",
+      "note": "HTTP 200",
+      "bytes": 6408,
+      "content_type": "image/webp",
+      "secs": 0.39,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 600,
+      "h": 600,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 7266,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "essentials.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 12,
+    "valid_gtin_barcodes": 10,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 12,
+    "price_equal": 12,
+    "available_equal": 12,
+    "js_available": 6,
+    "feed_available": 6,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 1,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 3,
+    "entries": 1000,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 1000,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/1833/6907/files/NiveaMenStressProtectAntiPerspirantAerosolDeodorant250ml.jpg?v=1707298164",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 25634,
+      "content_type": "image/webp",
+      "secs": 0.27,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 4461
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/1833/6907/files/Victoria_sSecretLoveSpellDayDreamFragranceLotion236ml.jpg?v=1735024302",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 18754,
+      "content_type": "image/webp",
+      "secs": 0.31,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/1833/6907/files/CCUKLiquidBlushSunKissed7mlPro.jpg?v=1776481833",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 23940,
+      "content_type": "image/webp",
+      "secs": 0.25,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 23940,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "angelsbeauty.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 8,
+    "price_equal": 8,
+    "available_equal": 8,
+    "js_available": 6,
+    "feed_available": 6,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 1,
+    "entries": 510,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 510,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/Untitled_design_62.png?v=1767885546",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 28476,
+      "content_type": "image/webp",
+      "secs": 0.36,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1000,
+      "h": 1000,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 5816
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/public-_3_48410b33-0b52-43bd-ac0f-95917c0bef02.jpg?v=1708765771",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 11340,
+      "content_type": "image/webp",
+      "secs": 0.26,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 768,
+      "h": 768,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0654/6577/8406/files/rn-image_picker_lib_temp_c103424f-4c92-4822-80f6-7bb2c05acb2a.jpg?v=1774378316",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 24194,
+      "content_type": "image/webp",
+      "secs": 0.3,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1000,
+      "h": 1000,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 24194,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "blushme.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 14,
+    "price_equal": 14,
+    "available_equal": 14,
+    "js_available": 3,
+    "feed_available": 3,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 1,
+    "entries": 623,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 622,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/Medicube_Deep_Vita_A_Serum.png?v=1787752365",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 14844,
+      "content_type": "image/webp",
+      "secs": 0.31,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 900,
+      "h": 900,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 3194
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/GES317_prod_img.jpg?v=1775373525",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 380990,
+      "content_type": "image/webp",
+      "secs": 0.28,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1920,
+      "h": 1920,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0012/1221/9444/files/TOCOBO_Cotton_Soft_Sun_Stick_SPF50_PA.png?v=1724420042",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 15684,
+      "content_type": "image/webp",
+      "secs": 0.32,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 15684,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "cosmetics.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 12,
+    "valid_gtin_barcodes": 12,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 13,
+    "price_equal": 13,
+    "available_equal": 2,
+    "js_available": 11,
+    "feed_available": 0,
+    "differences": [
+     {
+      "handle": "medicube-glutathione-glow-serum-30g",
+      "js_price": 9850.0,
+      "feed_price": 9850.0,
+      "js_available": true,
+      "feed_available": false
+     },
+     {
+      "handle": "loreal-dermo-expertise-aura-perfect-rosy-night-cream-50ml",
+      "js_price": 7950.0,
+      "feed_price": 7950.0,
+      "js_available": true,
+      "feed_available": false
+     },
+     {
+      "handle": "k-secret-seoul-1988-retinal-liposome-2-black-ginseng-30ml",
+      "js_price": 9500.0,
+      "feed_price": 9500.0,
+      "js_available": true,
+      "feed_available": false
+     },
+     {
+      "handle": "garnier-moisture-bomb-pomegranate-hydrating-mask-28g",
+      "js_price": 950.0,
+      "feed_price": 950.0,
+      "js_available": true,
+      "feed_available": false
+     }
+    ]
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 1,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 2,
+    "entries": 1000,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 1000,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0630/2036/7937/files/LORE003_1Primary.webp?v=1757323113",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 18358,
+      "content_type": "image/webp",
+      "secs": 0.34,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 583,
+      "h": 439,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 6025
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0630/2036/7937/files/CER03_1Primary.webp?v=1775902717",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 61664,
+      "content_type": "image/webp",
+      "secs": 0.33,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 2000,
+      "h": 1500,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0630/2036/7937/files/LOL01_1Primary.webp?v=1790855108",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 80018,
+      "content_type": "image/webp",
+      "secs": 0.26,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 2000,
+      "h": 1500,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 61664,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "hibeauty.lk": {
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.greencloudpos.com/hibeauty.lk/product/MedicubeZeroPoreBlackheadMudMaskWithJellyBrush-0-1777216738784-71YS1Mw-F5L._SL1500_.jpg",
+      "host": "cdn.greencloudpos.com",
+      "note": "HTTP 200",
+      "bytes": 128964,
+      "content_type": "image/webp",
+      "secs": 0.04,
+      "cache_control": "public, max-age=2592000",
+      "truncated": false,
+      "w": 1500,
+      "h": 1500,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.greencloudpos.com/hibeauty.lk/product/UNOVESilkOilEssenceWarmPetals-0-1765878469433-SilkOilEssenceTenderBloom3.png",
+      "host": "cdn.greencloudpos.com",
+      "note": "HTTP 200",
+      "bytes": 66028,
+      "content_type": "image/webp",
+      "secs": 0.05,
+      "cache_control": "public, max-age=2592000",
+      "truncated": false,
+      "w": 1200,
+      "h": 1200,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.greencloudpos.com/hibeauty.lk/product/MedicubeMiniBoosterProPlusFullFacialDeviceSet-0-1783756219915-71SEMmAwBLL._AC_SL1500_.jpg",
+      "host": "cdn.greencloudpos.com",
+      "note": "HTTP 200",
+      "bytes": 73818,
+      "content_type": "image/webp",
+      "secs": 0.08,
+      "cache_control": "public, max-age=2592000",
+      "truncated": false,
+      "w": 1500,
+      "h": 1500,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 73818,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "kikibeauty.lk": {
+   "woo": {
+    "variable_products_in_feed": 0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://kikibeauty.lk/wp-content/uploads/2025/02/3fc5f0a7-80fc-4ee7-8ad5-7f5934505c3c.jpeg",
+      "host": "kikibeauty.lk",
+      "note": "HTTP 200",
+      "bytes": 38467,
+      "content_type": "image/jpeg",
+      "secs": 0.06,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 1280,
+      "h": 1280,
+      "format": "JPEG",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://kikibeauty.lk/wp-content/uploads/2025/02/pixi-vitaminC-brightening-perfector.jpg",
+      "host": "kikibeauty.lk",
+      "note": "HTTP 200",
+      "bytes": 28242,
+      "content_type": "image/jpeg",
+      "secs": 0.04,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "JPEG",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://kikibeauty.lk/wp-content/uploads/2025/02/8468E1D3-8E01-4B41-B49D-22F4E3EF683D.jpeg",
+      "host": "kikibeauty.lk",
+      "note": "HTTP 200",
+      "bytes": 41220,
+      "content_type": "image/jpeg",
+      "secs": 0.05,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 800,
+      "h": 800,
+      "format": "JPEG",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 38467,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "JPEG": 3
+    }
+   }
+  },
+  "janet.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 8,
+    "price_equal": 8,
+    "available_equal": 8,
+    "js_available": 6,
+    "feed_available": 6,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 2,
+    "entries": 154,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 154,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Pink-Petals_Pefumed-Deo_30ml.png?v=1682619950",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 74480,
+      "content_type": "image/webp",
+      "secs": 0.27,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1200,
+      "h": 1200,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 5970
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/Acne_Oil_Control_Wipes_1.png?v=1726749579",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 110152,
+      "content_type": "image/webp",
+      "secs": 0.31,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0752/0367/4417/files/NaturalGlow_NO_01_1_704eff44-1524-4855-904c-6400b5a90598.png?v=1785754780",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 224212,
+      "content_type": "image/webp",
+      "secs": 0.27,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 4000,
+      "h": 4000,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 110152,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "libertystore.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 10,
+    "valid_gtin_barcodes": 9,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 10,
+    "price_equal": 10,
+    "available_equal": 10,
+    "js_available": 4,
+    "feed_available": 4,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 1,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 4,
+    "entries": 1000,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 1000,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Centrum-Advance-Multivitamin-Mineral-Supplements-3.png?v=1782032020",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 69462,
+      "content_type": "image/webp",
+      "secs": 0.33,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 11302
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/NeutrogenaUltraSheerMineralFaceSunscreenSPF60_2.png?v=1794627369",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 26864,
+      "content_type": "image/webp",
+      "secs": 0.27,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1012,
+      "h": 1012,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0759/9354/6909/files/Bath_Body_Works_Into_The_Night_Glowtion_Body_Butter_185g.jpg?v=1791368178",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 91084,
+      "content_type": "image/webp",
+      "secs": 0.61,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1019,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 69462,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "luxessebeauty.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 11,
+    "price_equal": 11,
+    "available_equal": 11,
+    "js_available": 7,
+    "feed_available": 7,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 1,
+    "entries": 154,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 153,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/59677E73-9564-4E47-8EEE-6D70804D975B.jpg?v=1751997548",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 47084,
+      "content_type": "image/webp",
+      "secs": 0.54,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1890,
+      "h": 1890,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 4024
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_5503.webp?v=1754455915",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 44484,
+      "content_type": "image/webp",
+      "secs": 0.23,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1346,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0754/5153/1479/files/IMG_4892.jpg?v=1745339607",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 94908,
+      "content_type": "image/webp",
+      "secs": 0.43,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1500,
+      "h": 1500,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 47084,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "naturalcosmeticslk.com": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 9,
+    "price_equal": 9,
+    "available_equal": 9,
+    "js_available": 5,
+    "feed_available": 5,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 1,
+    "entries": 274,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 273,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/FullSizeRender.jpg?v=1745940812",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 50702,
+      "content_type": "image/webp",
+      "secs": 0.44,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1179,
+      "h": 1415,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 8249
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/Cerave_Eye_Repair_Cream_340b5f69-dd77-485c-a51f-1e625d830b29.png?v=1723480888",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 96660,
+      "content_type": "image/webp",
+      "secs": 0.49,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0878/8898/6388/files/garnier-banana-hair-food-400mluk.png?v=1772607450",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 112918,
+      "content_type": "image/webp",
+      "secs": 0.57,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 2048,
+      "h": 2048,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 96660,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "orionxoxo.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 4,
+    "valid_gtin_barcodes": 4,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 12,
+    "price_equal": 12,
+    "available_equal": 12,
+    "js_available": 6,
+    "feed_available": 6,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 2,
+    "entries": 396,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 396,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0450/8093/6616/files/5_a04a7226-0989-43f4-a496-4130e1fb653e.png?v=1795433936",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 35322,
+      "content_type": "image/webp",
+      "secs": 0.31,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 6671
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0450/8093/6616/files/snp-prep-salironic-cream-55ml-skin-care-snp-1245848674.png?v=1782310091",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 34578,
+      "content_type": "image/webp",
+      "secs": 0.49,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1890,
+      "h": 1890,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0450/8093/6616/files/missha-glow-cushion-light-no-21n-vanilla-14g-makeup-missha-1245848289.png?v=1782334453",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 144664,
+      "content_type": "image/webp",
+      "secs": 0.46,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1485,
+      "h": 1485,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 35322,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "realcosmetics.lk": {
+   "woo": {
+    "variable_products_in_feed": 2,
+    "variations_listed": 3,
+    "variation_list_keys": [
+     "attributes",
+     "id"
+    ],
+    "variable_attribute_names": [
+     "Flavour"
+    ],
+    "variation_fetch": {
+     "price": "385000",
+     "is_in_stock": true,
+     "sku": "",
+     "has_images": true
+    }
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://realcosmetics.lk/wp-content/uploads/2025/07/BUY-BOTH-RS-9000-8.png",
+      "host": "realcosmetics.lk",
+      "note": "HTTP 200",
+      "bytes": 16914,
+      "content_type": "image/webp",
+      "secs": 0.21,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 940,
+      "h": 788,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://realcosmetics.lk/wp-content/uploads/2026/08/Add-a-subheading-77.jpg",
+      "host": "realcosmetics.lk",
+      "note": "HTTP 200",
+      "bytes": 62776,
+      "content_type": "image/webp",
+      "secs": 0.47,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://realcosmetics.lk/wp-content/uploads/2025/04/BUY-BOTH-RS-9000-2025-04-24T211124.656.png",
+      "host": "realcosmetics.lk",
+      "note": "HTTP 200",
+      "bytes": 12382,
+      "content_type": "image/webp",
+      "secs": 0.17,
+      "cache_control": "public, max-age=604800",
+      "truncated": false,
+      "w": 940,
+      "h": 788,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 16914,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "watsans.lk": {
+   "images": {
+    "probes": [
+     {
+      "url": "https://watsans.lk//media/img/1777707169.webp",
+      "host": "watsans.lk",
+      "note": "HTTP 200",
+      "bytes": 6238,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public",
+      "truncated": false,
+      "w": 450,
+      "h": 512,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://watsans.lk//media/img/1773822417.webp",
+      "host": "watsans.lk",
+      "note": "HTTP 200",
+      "bytes": 4352,
+      "content_type": "image/webp",
+      "secs": 0.22,
+      "cache_control": "public",
+      "truncated": false,
+      "w": 450,
+      "h": 512,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://watsans.lk//media/img/1775283115.webp",
+      "host": "watsans.lk",
+      "note": "HTTP 200",
+      "bytes": 4786,
+      "content_type": "image/webp",
+      "secs": 0.2,
+      "cache_control": "public",
+      "truncated": false,
+      "w": 450,
+      "h": 512,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 4786,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "runrabbit.lk": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 9,
+    "valid_gtin_barcodes": 8,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 10,
+    "price_equal": 10,
+    "available_equal": 10,
+    "js_available": 7,
+    "feed_available": 7,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 1,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 2,
+    "entries": 215,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 213,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0633/5728/8619/files/UnleashiaPrettyEasyGlitterStick_Same_Day_Free_Delivery_Sri_Lanka_RunRabbit__1.png?v=1748677778",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 60602,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 990,
+      "h": 1320,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 8396
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0633/5728/8619/files/FillimilliMiniMakeupBrushSet_Same_Day_Free_Delivery_Sri_Lanka_RunRabbit__1.jpg?v=1748067676",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 21514,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 990,
+      "h": 1320,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0633/5728/8619/files/1_172c262c-d2c0-4fb4-ba07-c6354a5b50c3.png?v=1767353098",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 17166,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 990,
+      "h": 1320,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 21514,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 3
+    }
+   }
+  },
+  "lk.spaceylon.com": {
+   "js_probe": {
+    "probed": 8,
+    "ok": 8,
+    "barcode_filled": 0,
+    "valid_gtin_barcodes": 0,
+    "price_in_cents": true,
+    "extra_fields": [
+     "barcode",
+     "featured_image",
+     "inventory_management",
+     "public_title"
+    ],
+    "notes": [],
+    "last_json_keys": [
+     "available",
+     "compare_at_price",
+     "compare_at_price_max",
+     "compare_at_price_min",
+     "compare_at_price_varies",
+     "created_at",
+     "description",
+     "featured_image",
+     "handle",
+     "id",
+     "images",
+     "media",
+     "options",
+     "price",
+     "price_max",
+     "price_min",
+     "price_varies",
+     "published_at",
+     "requires_selling_plan",
+     "selling_plan_groups",
+     "tags",
+     "title",
+     "type",
+     "url",
+     "variants",
+     "vendor"
+    ]
+   },
+   "js_vs_feed": {
+    "variants": 8,
+    "price_equal": 8,
+    "available_equal": 8,
+    "js_available": 4,
+    "feed_available": 4,
+    "differences": []
+   },
+   "json_endpoint_barcode_key": true,
+   "json_endpoint_barcode_filled": 0,
+   "updated_at_min_filter": "IGNORED (returned products for a future date)",
+   "sitemap": {
+    "product_sitemaps": 2,
+    "entries": 907,
+    "lastmod_distinct": 1,
+    "lastmod_distinct_days": 1,
+    "joined_with_feed": 907,
+    "lastmod_equals_feed_updated_at_pct": 0.0,
+    "same_day_pct": 100.0
+   },
+   "images": {
+    "probes": [
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/Ylang_Lavender_Double_Sided_Velvet_Cushion_Cover_18_x18_-_Spa_Ceylon_Sri_Lanka-4367769.jpg?v=1728302656",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 106824,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1600,
+      "h": 1599,
+      "format": "WEBP",
+      "hotlink": "allowed",
+      "resized_256_bytes": 7854
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/NeroliJasmineWallaromizerFragranceOil25mlBox.jpg?v=1762877571",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 66972,
+      "content_type": "image/webp",
+      "secs": 0.19,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 1080,
+      "h": 1080,
+      "format": "WEBP",
+      "hotlink": "allowed"
+     },
+     {
+      "url": "https://cdn.shopify.com/s/files/1/0824/6424/4011/files/PresciousWoodAromizer50Ml-min.jpg?v=1759469948",
+      "host": "cdn.shopify.com",
+      "note": "HTTP 200",
+      "bytes": 656938,
+      "content_type": "image/jpeg",
+      "secs": 0.38,
+      "cache_control": "public, max-age=31557600",
+      "truncated": false,
+      "w": 4000,
+      "h": 4000,
+      "format": "JPEG",
+      "hotlink": "allowed"
+     }
+    ],
+    "loaded": "3/3",
+    "median_bytes": 106824,
+    "hotlink": {
+     "allowed": 3
+    },
+    "formats": {
+     "WEBP": 2,
+     "JPEG": 1
+    }
+   }
+  },
+  "_second": {
+   "cosmetics.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 591,
+    "pages_total": 5,
+    "pages_304": 0,
+    "pages_200": 5,
+    "pages_failed": 0,
+    "compared_variants": 1244,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 0.1,
+    "available_pct_second_read": 0.1,
+    "new_ids": 0,
+    "short": "0/5",
+    "result": "0 of 5 pages answered 304 (unchanged), 5 full bodies, 0 failed"
+   },
+   "angelsbeauty.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 585,
+    "pages_total": 3,
+    "pages_304": 0,
+    "pages_200": 3,
+    "pages_failed": 0,
+    "compared_variants": 510,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 90.8,
+    "available_pct_second_read": 90.8,
+    "new_ids": 0,
+    "short": "0/3",
+    "result": "0 of 3 pages answered 304 (unchanged), 3 full bodies, 0 failed"
+   },
+   "blushme.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 585,
+    "pages_total": 3,
+    "pages_304": 3,
+    "pages_200": 0,
+    "pages_failed": 0,
+    "compared_variants": 0,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": null,
+    "available_pct_second_read": null,
+    "new_ids": null,
+    "short": "3/3",
+    "result": "3 of 3 pages answered 304 (unchanged), 0 full bodies, 0 failed"
+   },
+   "janet.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 576,
+    "pages_total": 1,
+    "pages_304": 1,
+    "pages_200": 0,
+    "pages_failed": 0,
+    "compared_variants": 0,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": null,
+    "available_pct_second_read": null,
+    "new_ids": null,
+    "short": "1/1",
+    "result": "1 of 1 pages answered 304 (unchanged), 0 full bodies, 0 failed"
+   },
+   "glowskinlk.com": {
+    "route": "woo_store_api",
+    "seconds_since_first_read": 581,
+    "pages_total": 4,
+    "pages_304": 0,
+    "pages_200": 4,
+    "pages_failed": 0,
+    "compared_variants": 313,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 34.5,
+    "available_pct_second_read": 34.5,
+    "new_ids": 0,
+    "short": "0/4",
+    "result": "0 of 4 pages answered 304 (unchanged), 4 full bodies, 0 failed"
+   },
+   "essentials.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 585,
+    "pages_total": 11,
+    "pages_304": 0,
+    "pages_200": 11,
+    "pages_failed": 0,
+    "compared_variants": 2840,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 35.5,
+    "available_pct_second_read": 35.5,
+    "new_ids": 0,
+    "short": "0/11",
+    "result": "0 of 11 pages answered 304 (unchanged), 11 full bodies, 0 failed"
+   },
+   "luxessebeauty.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 569,
+    "pages_total": 1,
+    "pages_304": 1,
+    "pages_200": 0,
+    "pages_failed": 0,
+    "compared_variants": 0,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": null,
+    "available_pct_second_read": null,
+    "new_ids": null,
+    "short": "1/1",
+    "result": "1 of 1 pages answered 304 (unchanged), 0 full bodies, 0 failed"
+   },
+   "naturalcosmeticslk.com": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 564,
+    "pages_total": 2,
+    "pages_304": 2,
+    "pages_200": 0,
+    "pages_failed": 0,
+    "compared_variants": 0,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": null,
+    "available_pct_second_read": null,
+    "new_ids": null,
+    "short": "2/2",
+    "result": "2 of 2 pages answered 304 (unchanged), 0 full bodies, 0 failed"
+   },
+   "orionxoxo.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 563,
+    "pages_total": 2,
+    "pages_304": 0,
+    "pages_200": 2,
+    "pages_failed": 0,
+    "compared_variants": 400,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 33.0,
+    "available_pct_second_read": 33.0,
+    "new_ids": 0,
+    "short": "0/2",
+    "result": "0 of 2 pages answered 304 (unchanged), 2 full bodies, 0 failed"
+   },
+   "kikibeauty.lk": {
+    "route": "woo_store_api",
+    "seconds_since_first_read": 567,
+    "pages_total": 4,
+    "pages_304": 0,
+    "pages_200": 4,
+    "pages_failed": 0,
+    "compared_variants": 365,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 73.4,
+    "available_pct_second_read": 73.4,
+    "new_ids": 0,
+    "short": "0/4",
+    "result": "0 of 4 pages answered 304 (unchanged), 4 full bodies, 0 failed"
+   },
+   "runrabbit.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 557,
+    "pages_total": 1,
+    "pages_304": 0,
+    "pages_200": 1,
+    "pages_failed": 0,
+    "compared_variants": 470,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 80.0,
+    "available_pct_second_read": 80.0,
+    "new_ids": 0,
+    "short": "0/1",
+    "result": "0 of 1 pages answered 304 (unchanged), 1 full bodies, 0 failed"
+   },
+   "libertystore.lk": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 572,
+    "pages_total": 16,
+    "pages_304": 16,
+    "pages_200": 0,
+    "pages_failed": 0,
+    "compared_variants": 0,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": null,
+    "available_pct_second_read": null,
+    "new_ids": null,
+    "short": "16/16",
+    "result": "16 of 16 pages answered 304 (unchanged), 0 full bodies, 0 failed"
+   },
+   "lk.spaceylon.com": {
+    "route": "shopify_feed",
+    "seconds_since_first_read": 551,
+    "pages_total": 5,
+    "pages_304": 0,
+    "pages_200": 5,
+    "pages_failed": 0,
+    "compared_variants": 1202,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 72.6,
+    "available_pct_second_read": 72.6,
+    "new_ids": 0,
+    "short": "0/5",
+    "result": "0 of 5 pages answered 304 (unchanged), 5 full bodies, 0 failed"
+   },
+   "realcosmetics.lk": {
+    "route": "woo_store_api",
+    "seconds_since_first_read": 560,
+    "pages_total": 12,
+    "pages_304": 0,
+    "pages_200": 12,
+    "pages_failed": 0,
+    "compared_variants": 1196,
+    "changed": 0,
+    "price_changed": 0,
+    "compare_at_changed": 0,
+    "stock_changed": 0,
+    "available_pct_first_read_same_set": 77.8,
+    "available_pct_second_read": 77.8,
+    "new_ids": 0,
+    "short": "0/12",
+    "result": "0 of 12 pages answered 304 (unchanged), 12 full bodies, 0 failed"
+   }
+  }
+ },
+ "report": {
+  "own_family_grouping": {
+   "items": 1244,
+   "families": 1048,
+   "families_with_several_sizes": 69,
+   "families_with_several_origins": 8,
+   "items_with_origin_tag_pct": 5.7,
+   "items_without_size_pct": 5.9
+  },
+  "brands": {
+   "cosmetics.lk": {
+    "items": 1244,
+    "brand_known_pct": 100.0,
+    "by_source": {
+     "vendor": 1244
+    },
+    "distinct_brands": 81,
+    "brands_shared_with_ours": 81,
+    "items_in_our_brands_pct": 100.0,
+    "top_brands_we_dont_sell": [],
+    "top_shared_brands": [
+     [
+      "Loreal",
+      197
+     ],
+     [
+      "Cerave",
+      119
+     ],
+     [
+      "Cetaphil",
+      74
+     ],
+     [
+      "La Roche-Posay",
+      71
+     ],
+     [
+      "Garnier",
+      63
+     ],
+     [
+      "Palmers",
+      58
+     ],
+     [
+      "The Ordinary",
+      55
+     ],
+     [
+      "Jovees",
+      47
+     ],
+     [
+      "Neutrogena",
+      44
+     ],
+     [
+      "Tresemme",
+      44
+     ],
+     [
+      "Medicube",
+      43
+     ],
+     [
+      "Nivea",
+      43
+     ]
+    ],
+    "unknown_first_words": []
+   },
+   "angelsbeauty.lk": {
+    "items": 510,
+    "brand_known_pct": 84.9,
+    "by_source": {
+     "title": 355,
+     "unknown": 77,
+     "category": 78
+    },
+    "distinct_brands": 55,
+    "brands_shared_with_ours": 29,
+    "items_in_our_brands_pct": 58.8,
+    "top_brands_we_dont_sell": [
+     [
+      "Simple",
+      76
+     ],
+     [
+      "Maybelline",
+      10
+     ],
+     [
+      "Revlon",
+      5
+     ],
+     [
+      "Perfectil",
+      4
+     ],
+     [
+      "Lady Speed Stick",
+      4
+     ],
+     [
+      "Fogg",
+      3
+     ],
+     [
+      "BB LAB",
+      3
+     ],
+     [
+      "Neocell",
+      3
+     ],
+     [
+      "Palmolive",
+      2
+     ],
+     [
+      "Vital Proteins",
+      2
+     ],
+     [
+      "SEOUL 1988",
+      2
+     ],
+     [
+      "Pixi",
+      2
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Cerave",
+      52
+     ],
+     [
+      "The Ordinary",
+      29
+     ],
+     [
+      "OGX",
+      23
+     ],
+     [
+      "Cetaphil",
+      21
+     ],
+     [
+      "Medicube",
+      21
+     ],
+     [
+      "Neutrogena",
+      16
+     ],
+     [
+      "Loreal",
+      14
+     ],
+     [
+      "La Roche-Posay",
+      14
+     ],
+     [
+      "COSRX",
+      12
+     ],
+     [
+      "Aveeno",
+      12
+     ],
+     [
+      "Beauty of Joseon",
+      10
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "bath",
+      21
+     ],
+     [
+      "the",
+      6
+     ],
+     [
+      "mac",
+      6
+     ],
+     [
+      "glow",
+      6
+     ],
+     [
+      "mentos",
+      4
+     ],
+     [
+      "nars",
+      3
+     ],
+     [
+      "color",
+      3
+     ],
+     [
+      "charlotte",
+      3
+     ],
+     [
+      "fa",
+      2
+     ],
+     [
+      "tressemme",
+      2
+     ]
+    ]
+   },
+   "blushme.lk": {
+    "items": 1096,
+    "brand_known_pct": 100.0,
+    "by_source": {
+     "vendor": 1096
+    },
+    "distinct_brands": 80,
+    "brands_shared_with_ours": 12,
+    "items_in_our_brands_pct": 26.5,
+    "top_brands_we_dont_sell": [
+     [
+      "LA Girl",
+      227
+     ],
+     [
+      "TIRTIR",
+      98
+     ],
+     [
+      "Hince",
+      52
+     ],
+     [
+      "Maybelline",
+      46
+     ],
+     [
+      "House of Hur",
+      37
+     ],
+     [
+      "Jumiso",
+      29
+     ],
+     [
+      "fwee",
+      29
+     ],
+     [
+      "ROUND LAB",
+      24
+     ],
+     [
+      "EQQUALBERRY",
+      22
+     ],
+     [
+      "Heimish",
+      18
+     ],
+     [
+      "iUNIK",
+      18
+     ],
+     [
+      "Blush Me",
+      15
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Medicube",
+      112
+     ],
+     [
+      "Anua",
+      47
+     ],
+     [
+      "COSRX",
+      37
+     ],
+     [
+      "Celimax",
+      24
+     ]
+    ],
+    "unknown_first_words": []
+   },
+   "janet.lk": {
+    "items": 154,
+    "brand_known_pct": 27.9,
+    "by_source": {
+     "unknown": 111,
+     "title": 43
+    },
+    "distinct_brands": 4,
+    "brands_shared_with_ours": 0,
+    "items_in_our_brands_pct": 0.0,
+    "top_brands_we_dont_sell": [
+     [
+      "Janet",
+      35
+     ],
+     [
+      "the Natural",
+      5
+     ],
+     [
+      "Green",
+      2
+     ],
+     [
+      "Simple",
+      1
+     ]
+    ],
+    "top_shared_brands": [],
+    "unknown_first_words": [
+     [
+      "sheersilk",
+      9
+     ],
+     [
+      "real",
+      6
+     ],
+     [
+      "fair",
+      6
+     ],
+     [
+      "orange",
+      5
+     ],
+     [
+      "pimples",
+      5
+     ],
+     [
+      "dark",
+      4
+     ],
+     [
+      "xtreme",
+      4
+     ],
+     [
+      "white",
+      4
+     ],
+     [
+      "pink",
+      4
+     ],
+     [
+      "bb",
+      4
+     ]
+    ]
+   },
+   "glowskinlk.com": {
+    "items": 313,
+    "brand_known_pct": 93.9,
+    "by_source": {
+     "category": 279,
+     "unknown": 19,
+     "title": 15
+    },
+    "distinct_brands": 40,
+    "brands_shared_with_ours": 13,
+    "items_in_our_brands_pct": 68.4,
+    "top_brands_we_dont_sell": [
+     [
+      "Jumiso",
+      9
+     ],
+     [
+      "Haruharu Wonder",
+      8
+     ],
+     [
+      "ROUND LAB",
+      7
+     ],
+     [
+      "Tocobo",
+      6
+     ],
+     [
+      "Mary & May",
+      6
+     ],
+     [
+      "BB LAB",
+      5
+     ],
+     [
+      "abib",
+      4
+     ],
+     [
+      "Isntree",
+      3
+     ],
+     [
+      "PURITO SEOUL",
+      3
+     ],
+     [
+      "ROM&ND",
+      3
+     ],
+     [
+      "PERIPERA",
+      3
+     ],
+     [
+      "A'Pieu",
+      2
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "COSRX",
+      49
+     ],
+     [
+      "Medicube",
+      43
+     ],
+     [
+      "Anua",
+      27
+     ],
+     [
+      "Some By Mi",
+      20
+     ],
+     [
+      "Beauty of Joseon",
+      19
+     ],
+     [
+      "Numbuzin",
+      16
+     ],
+     [
+      "The Ordinary",
+      11
+     ],
+     [
+      "Arencia",
+      8
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "glow",
+      4
+     ],
+     [
+      "the",
+      2
+     ],
+     [
+      "etude",
+      2
+     ],
+     [
+      "dr.",
+      1
+     ],
+     [
+      "scalp",
+      1
+     ],
+     [
+      "dose",
+      1
+     ],
+     [
+      "1pc",
+      1
+     ],
+     [
+      "mediheal",
+      1
+     ],
+     [
+      "12pcs",
+      1
+     ],
+     [
+      "13pcs",
+      1
+     ]
+    ]
+   },
+   "essentials.lk": {
+    "items": 2840,
+    "brand_known_pct": 99.7,
+    "by_source": {
+     "vendor": 2831,
+     "unknown": 9
+    },
+    "distinct_brands": 299,
+    "brands_shared_with_ours": 49,
+    "items_in_our_brands_pct": 53.1,
+    "top_brands_we_dont_sell": [
+     [
+      "Seren Cosmetics",
+      91
+     ],
+     [
+      "Boots",
+      34
+     ],
+     [
+      "Nivea Men",
+      32
+     ],
+     [
+      "Maybelline",
+      31
+     ],
+     [
+      "Old Spice",
+      29
+     ],
+     [
+      "Prevense",
+      28
+     ],
+     [
+      "Johnson's",
+      25
+     ],
+     [
+      "Basicare",
+      22
+     ],
+     [
+      "Simple",
+      20
+     ],
+     [
+      "Palmolive",
+      19
+     ],
+     [
+      "Derma Pro",
+      18
+     ],
+     [
+      "Seren London",
+      18
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Loreal",
+      246
+     ],
+     [
+      "Garnier",
+      155
+     ],
+     [
+      "Dr. Rashel",
+      136
+     ],
+     [
+      "Dove",
+      120
+     ],
+     [
+      "Neutrogena",
+      87
+     ],
+     [
+      "Nivea",
+      79
+     ],
+     [
+      "Tresemme",
+      72
+     ],
+     [
+      "Cerave",
+      61
+     ],
+     [
+      "Cetaphil",
+      58
+     ],
+     [
+      "Vaseline",
+      52
+     ],
+     [
+      "St. Ives",
+      43
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "o3",
+      3
+     ],
+     [
+      "fa",
+      2
+     ],
+     [
+      "q+a",
+      2
+     ],
+     [
+      "p&g",
+      2
+     ]
+    ]
+   },
+   "luxessebeauty.lk": {
+    "items": 185,
+    "brand_known_pct": 83.2,
+    "by_source": {
+     "title": 154,
+     "unknown": 31
+    },
+    "distinct_brands": 33,
+    "brands_shared_with_ours": 16,
+    "items_in_our_brands_pct": 60.0,
+    "top_brands_we_dont_sell": [
+     [
+      "SKIN1004",
+      7
+     ],
+     [
+      "SKIN1004 Madagascar Centella",
+      7
+     ],
+     [
+      "ROUND LAB",
+      3
+     ],
+     [
+      "PURITO SEOUL",
+      3
+     ],
+     [
+      "Haruharu Wonder",
+      3
+     ],
+     [
+      "Shiseido",
+      3
+     ],
+     [
+      "Panoxyl",
+      2
+     ],
+     [
+      "Laneige",
+      2
+     ],
+     [
+      "Mary & May",
+      2
+     ],
+     [
+      "APLB",
+      2
+     ],
+     [
+      "TIRTIR",
+      2
+     ],
+     [
+      "SEOUL 1988",
+      2
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Medicube",
+      35
+     ],
+     [
+      "COSRX",
+      23
+     ],
+     [
+      "Anua",
+      18
+     ],
+     [
+      "Dr.Althea",
+      6
+     ],
+     [
+      "Arencia",
+      6
+     ],
+     [
+      "Beauty of Joseon",
+      6
+     ],
+     [
+      "AXIS-Y",
+      6
+     ],
+     [
+      "Numbuzin",
+      3
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "the",
+      20
+     ],
+     [
+      "haru",
+      4
+     ],
+     [
+      "tir",
+      3
+     ],
+     [
+      "vt",
+      3
+     ],
+     [
+      "bioderma",
+      1
+     ]
+    ]
+   },
+   "naturalcosmeticslk.com": {
+    "items": 293,
+    "brand_known_pct": 95.2,
+    "by_source": {
+     "title": 279,
+     "unknown": 14
+    },
+    "distinct_brands": 50,
+    "brands_shared_with_ours": 22,
+    "items_in_our_brands_pct": 69.3,
+    "top_brands_we_dont_sell": [
+     [
+      "SKIN1004 Madagascar Centella",
+      24
+     ],
+     [
+      "SKIN1004",
+      6
+     ],
+     [
+      "Biodance",
+      4
+     ],
+     [
+      "APLB",
+      4
+     ],
+     [
+      "Perfectil",
+      4
+     ],
+     [
+      "Boots",
+      4
+     ],
+     [
+      "EQQUALBERRY",
+      4
+     ],
+     [
+      "PURITO SEOUL",
+      3
+     ],
+     [
+      "abib",
+      2
+     ],
+     [
+      "Laneige",
+      2
+     ],
+     [
+      "Haruharu Wonder",
+      2
+     ],
+     [
+      "d'Alba",
+      1
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Medicube",
+      37
+     ],
+     [
+      "Cerave",
+      25
+     ],
+     [
+      "Anua",
+      21
+     ],
+     [
+      "COSRX",
+      21
+     ],
+     [
+      "The Ordinary",
+      19
+     ],
+     [
+      "Garnier",
+      12
+     ],
+     [
+      "Dr.Althea",
+      10
+     ],
+     [
+      "Beauty of Joseon",
+      9
+     ],
+     [
+      "Cetaphil",
+      9
+     ],
+     [
+      "Some By Mi",
+      7
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "e-gift",
+      5
+     ],
+     [
+      "royal",
+      1
+     ],
+     [
+      "soft",
+      1
+     ],
+     [
+      "the",
+      1
+     ],
+     [
+      "clear",
+      1
+     ],
+     [
+      "morning",
+      1
+     ],
+     [
+      "radiance",
+      1
+     ],
+     [
+      "glow",
+      1
+     ],
+     [
+      "centellian",
+      1
+     ],
+     [
+      "lineage",
+      1
+     ]
+    ]
+   },
+   "orionxoxo.lk": {
+    "items": 400,
+    "brand_known_pct": 100.0,
+    "by_source": {
+     "vendor": 400
+    },
+    "distinct_brands": 16,
+    "brands_shared_with_ours": 4,
+    "items_in_our_brands_pct": 20.8,
+    "top_brands_we_dont_sell": [
+     [
+      "SKIN1004",
+      95
+     ],
+     [
+      "Missha",
+      62
+     ],
+     [
+      "Nacific",
+      43
+     ],
+     [
+      "APLB",
+      33
+     ],
+     [
+      "ORION XO",
+      29
+     ],
+     [
+      "Haruharu Wonder",
+      17
+     ],
+     [
+      "SNP",
+      13
+     ],
+     [
+      "TIAM",
+      12
+     ],
+     [
+      "fillimilli",
+      6
+     ],
+     [
+      "3CE",
+      5
+     ],
+     [
+      "AROMATICA",
+      1
+     ],
+     [
+      "Nard",
+      1
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Beauty of Joseon",
+      30
+     ],
+     [
+      "Kundal",
+      27
+     ],
+     [
+      "Purito",
+      15
+     ],
+     [
+      "AXIS-Y",
+      11
+     ]
+    ],
+    "unknown_first_words": []
+   },
+   "kikibeauty.lk": {
+    "items": 365,
+    "brand_known_pct": 84.4,
+    "by_source": {
+     "title": 308,
+     "unknown": 57
+    },
+    "distinct_brands": 30,
+    "brands_shared_with_ours": 17,
+    "items_in_our_brands_pct": 73.4,
+    "top_brands_we_dont_sell": [
+     [
+      "Boots",
+      10
+     ],
+     [
+      "Soap & Glory",
+      5
+     ],
+     [
+      "Panoxyl",
+      4
+     ],
+     [
+      "paula’s choice",
+      4
+     ],
+     [
+      "Laneige",
+      3
+     ],
+     [
+      "Pixi",
+      3
+     ],
+     [
+      "Now",
+      2
+     ],
+     [
+      "Bondi Sands",
+      2
+     ],
+     [
+      "Maybelline",
+      2
+     ],
+     [
+      "Perfectil",
+      2
+     ],
+     [
+      "BURT’S BEES",
+      1
+     ],
+     [
+      "Green",
+      1
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Cerave",
+      62
+     ],
+     [
+      "The Ordinary",
+      56
+     ],
+     [
+      "Cetaphil",
+      39
+     ],
+     [
+      "Neutrogena",
+      32
+     ],
+     [
+      "COSRX",
+      17
+     ],
+     [
+      "Garnier",
+      16
+     ],
+     [
+      "Aveeno",
+      10
+     ],
+     [
+      "Anua",
+      8
+     ],
+     [
+      "Cantu",
+      6
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "mac",
+      8
+     ],
+     [
+      "the",
+      7
+     ],
+     [
+      "fade",
+      6
+     ],
+     [
+      "soap",
+      4
+     ],
+     [
+      "nyx",
+      4
+     ],
+     [
+      "eos",
+      3
+     ],
+     [
+      "beauty",
+      3
+     ],
+     [
+      "inkey",
+      2
+     ],
+     [
+      "pure",
+      2
+     ],
+     [
+      "glitter",
+      2
+     ]
+    ]
+   },
+   "runrabbit.lk": {
+    "items": 470,
+    "brand_known_pct": 100.0,
+    "by_source": {
+     "vendor": 470
+    },
+    "distinct_brands": 28,
+    "brands_shared_with_ours": 7,
+    "items_in_our_brands_pct": 21.3,
+    "top_brands_we_dont_sell": [
+     [
+      "Unleashia",
+      225
+     ],
+     [
+      "LAPCOS",
+      36
+     ],
+     [
+      "MIGUHARA",
+      31
+     ],
+     [
+      "Face Republic",
+      29
+     ],
+     [
+      "fillimilli",
+      19
+     ],
+     [
+      "RunRabbit",
+      7
+     ],
+     [
+      "Plush Spa Headband With Sanrio Characters",
+      5
+     ],
+     [
+      "Freeup",
+      3
+     ],
+     [
+      "Laneige",
+      2
+     ],
+     [
+      "Vitaislano",
+      2
+     ],
+     [
+      "Ha:L",
+      1
+     ],
+     [
+      "Essantè",
+      1
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Centellian24",
+      75
+     ],
+     [
+      "Medicube",
+      10
+     ],
+     [
+      "Anua",
+      5
+     ],
+     [
+      "Beauty of Joseon",
+      5
+     ]
+    ],
+    "unknown_first_words": []
+   },
+   "libertystore.lk": {
+    "items": 4070,
+    "brand_known_pct": 99.7,
+    "by_source": {
+     "vendor": 4059,
+     "unknown": 11
+    },
+    "distinct_brands": 258,
+    "brands_shared_with_ours": 43,
+    "items_in_our_brands_pct": 49.7,
+    "top_brands_we_dont_sell": [
+     [
+      "Bath & Body Works",
+      203
+     ],
+     [
+      "Now Foods",
+      119
+     ],
+     [
+      "Victoria’s Secret",
+      103
+     ],
+     [
+      "The Derma Co",
+      76
+     ],
+     [
+      "SKIN1004",
+      70
+     ],
+     [
+      "Neocell",
+      60
+     ],
+     [
+      "Swisse",
+      56
+     ],
+     [
+      "Old Spice",
+      51
+     ],
+     [
+      "libertystore-lk",
+      50
+     ],
+     [
+      "Nature's Way",
+      42
+     ],
+     [
+      "Ceylon Science",
+      42
+     ],
+     [
+      "Plum",
+      35
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Loreal",
+      221
+     ],
+     [
+      "Cerave",
+      171
+     ],
+     [
+      "Dove",
+      134
+     ],
+     [
+      "Nivea",
+      120
+     ],
+     [
+      "Neutrogena",
+      118
+     ],
+     [
+      "Cetaphil",
+      111
+     ],
+     [
+      "Garnier",
+      111
+     ],
+     [
+      "Dr. Rashel",
+      106
+     ],
+     [
+      "Medicube",
+      89
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "fa",
+      11
+     ]
+    ]
+   },
+   "lk.spaceylon.com": {
+    "items": 1202,
+    "brand_known_pct": 2.7,
+    "by_source": {
+     "unknown": 1170,
+     "title": 32
+    },
+    "distinct_brands": 5,
+    "brands_shared_with_ours": 0,
+    "items_in_our_brands_pct": 0.0,
+    "top_brands_we_dont_sell": [
+     [
+      "Green",
+      14
+     ],
+     [
+      "Lotus",
+      14
+     ],
+     [
+      "GIFT",
+      2
+     ],
+     [
+      "Tea Tree",
+      1
+     ],
+     [
+      "the Natural",
+      1
+     ]
+    ],
+    "top_shared_brands": [],
+    "unknown_first_words": [
+     [
+      "ceylon",
+      69
+     ],
+     [
+      "cardamom",
+      67
+     ],
+     [
+      "virgin",
+      53
+     ],
+     [
+      "frankincense",
+      51
+     ],
+     [
+      "white",
+      44
+     ],
+     [
+      "royal",
+      41
+     ],
+     [
+      "neroli",
+      39
+     ],
+     [
+      "sleep",
+      35
+     ],
+     [
+      "sensual",
+      34
+     ],
+     [
+      "lemongrass",
+      30
+     ]
+    ]
+   },
+   "realcosmetics.lk": {
+    "items": 1196,
+    "brand_known_pct": 95.1,
+    "by_source": {
+     "category": 1042,
+     "title": 95,
+     "unknown": 59
+    },
+    "distinct_brands": 116,
+    "brands_shared_with_ours": 37,
+    "items_in_our_brands_pct": 54.6,
+    "top_brands_we_dont_sell": [
+     [
+      "SKIN1004",
+      60
+     ],
+     [
+      "The Derma Co",
+      44
+     ],
+     [
+      "APLB",
+      41
+     ],
+     [
+      "Dot & Key",
+      29
+     ],
+     [
+      "Chemist at Play",
+      20
+     ],
+     [
+      "Plum",
+      19
+     ],
+     [
+      "vatika",
+      17
+     ],
+     [
+      "3W Clinic",
+      16
+     ],
+     [
+      "Mamaearth",
+      11
+     ],
+     [
+      "Jelly Mask",
+      11
+     ],
+     [
+      "Simple",
+      10
+     ],
+     [
+      "Haruharu Wonder",
+      10
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Cerave",
+      71
+     ],
+     [
+      "Garnier",
+      53
+     ],
+     [
+      "The Ordinary",
+      49
+     ],
+     [
+      "Dr. Rashel",
+      45
+     ],
+     [
+      "Cetaphil",
+      39
+     ],
+     [
+      "Anua",
+      35
+     ],
+     [
+      "COSRX",
+      34
+     ],
+     [
+      "Loreal",
+      32
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "dermaco",
+      12
+     ],
+     [
+      "budget",
+      6
+     ],
+     [
+      "phyto",
+      4
+     ],
+     [
+      "ar",
+      3
+     ],
+     [
+      "combo",
+      3
+     ],
+     [
+      "lady",
+      2
+     ],
+     [
+      "dr.davey",
+      2
+     ],
+     [
+      "4k",
+      2
+     ],
+     [
+      "araya",
+      2
+     ],
+     [
+      "flash",
+      2
+     ]
+    ]
+   },
+   "beautyharbour.lk": {
+    "items": 771,
+    "brand_known_pct": 95.1,
+    "by_source": {
+     "title": 733,
+     "unknown": 38
+    },
+    "distinct_brands": 49,
+    "brands_shared_with_ours": 26,
+    "items_in_our_brands_pct": 76.9,
+    "top_brands_we_dont_sell": [
+     [
+      "Victoria’s Secret",
+      24
+     ],
+     [
+      "Neocell",
+      14
+     ],
+     [
+      "Maestro",
+      12
+     ],
+     [
+      "Johnson's",
+      10
+     ],
+     [
+      "Lotus Herbals",
+      10
+     ],
+     [
+      "Now Foods",
+      8
+     ],
+     [
+      "Panoxyl",
+      8
+     ],
+     [
+      "Rivaj",
+      8
+     ],
+     [
+      "Mamaearth",
+      6
+     ],
+     [
+      "Barbology London",
+      6
+     ],
+     [
+      "Laneige",
+      6
+     ],
+     [
+      "Healthy Care",
+      4
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Loreal",
+      74
+     ],
+     [
+      "Cerave",
+      66
+     ],
+     [
+      "Neutrogena",
+      56
+     ],
+     [
+      "Garnier",
+      54
+     ],
+     [
+      "Cetaphil",
+      54
+     ],
+     [
+      "The Ordinary",
+      46
+     ],
+     [
+      "Cantu",
+      40
+     ],
+     [
+      "Nivea",
+      32
+     ],
+     [
+      "OGX",
+      24
+     ],
+     [
+      "Tresemme",
+      20
+     ],
+     [
+      "Romantic Collection",
+      16
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "cosmetic",
+      6
+     ],
+     [
+      "stives",
+      6
+     ],
+     [
+      "eyebrow",
+      6
+     ],
+     [
+      "lip",
+      4
+     ],
+     [
+      "real",
+      4
+     ],
+     [
+      "drrashel",
+      2
+     ],
+     [
+      "flormar",
+      2
+     ],
+     [
+      "tresemm",
+      2
+     ],
+     [
+      "silicone",
+      2
+     ],
+     [
+      "ice",
+      2
+     ]
+    ]
+   },
+   "hibeauty.lk": {
+    "items": 34,
+    "brand_known_pct": 67.6,
+    "by_source": {
+     "title": 23,
+     "unknown": 11
+    },
+    "distinct_brands": 5,
+    "brands_shared_with_ours": 3,
+    "items_in_our_brands_pct": 61.8,
+    "top_brands_we_dont_sell": [
+     [
+      "SEOUL 1988",
+      1
+     ],
+     [
+      "VT Cosmetics",
+      1
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Medicube",
+      17
+     ],
+     [
+      "Anua",
+      3
+     ],
+     [
+      "K-Secret",
+      1
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "aprilskin",
+      4
+     ],
+     [
+      "puriwell",
+      2
+     ],
+     [
+      "vitasub",
+      1
+     ],
+     [
+      "kojic",
+      1
+     ],
+     [
+      "unove",
+      1
+     ],
+     [
+      "pascucci",
+      1
+     ],
+     [
+      "ksecret",
+      1
+     ]
+    ]
+   },
+   "watsans.lk": {
+    "items": 2786,
+    "brand_known_pct": 80.5,
+    "by_source": {
+     "unknown": 543,
+     "title": 2243
+    },
+    "distinct_brands": 110,
+    "brands_shared_with_ours": 41,
+    "items_in_our_brands_pct": 51.8,
+    "top_brands_we_dont_sell": [
+     [
+      "Mamaearth",
+      72
+     ],
+     [
+      "Viana",
+      55
+     ],
+     [
+      "Aroma Magic",
+      50
+     ],
+     [
+      "PHILIPS",
+      48
+     ],
+     [
+      "vatika",
+      42
+     ],
+     [
+      "Nivea Men",
+      41
+     ],
+     [
+      "Prevense",
+      38
+     ],
+     [
+      "Johnson's",
+      37
+     ],
+     [
+      "Adidas",
+      28
+     ],
+     [
+      "AXE",
+      25
+     ],
+     [
+      "Old Spice",
+      22
+     ],
+     [
+      "Yardley",
+      21
+     ]
+    ],
+    "top_shared_brands": [
+     [
+      "Loreal",
+      245
+     ],
+     [
+      "Garnier",
+      90
+     ],
+     [
+      "Nivea",
+      87
+     ],
+     [
+      "Jovees",
+      87
+     ],
+     [
+      "Neutrogena",
+      81
+     ],
+     [
+      "Dr. Rashel",
+      75
+     ],
+     [
+      "Cerave",
+      67
+     ],
+     [
+      "Tresemme",
+      66
+     ],
+     [
+      "Keune",
+      55
+     ],
+     [
+      "OGX",
+      52
+     ]
+    ],
+    "unknown_first_words": [
+     [
+      "mac",
+      43
+     ],
+     [
+      "fa",
+      38
+     ],
+     [
+      "nike",
+      32
+     ],
+     [
+      "jeval",
+      31
+     ],
+     [
+      "luvesence",
+      31
+     ],
+     [
+      "stives",
+      26
+     ],
+     [
+      "emper",
+      23
+     ],
+     [
+      "kryolan",
+      22
+     ],
+     [
+      "louis",
+      21
+     ],
+     [
+      "bigen",
+      18
+     ]
+    ]
+   }
+  },
+  "matching": {
+   "angelsbeauty.lk": {
+    "their_items": 510,
+    "classes": {
+     "strong": 114,
+     "condition_conflict": 11,
+     "none": 298,
+     "family_diff_size": 28,
+     "weak": 35,
+     "weak_diff_size": 16,
+     "number_conflict": 8
+    },
+    "strong": 114,
+    "strong_pct_of_theirs": 22.4,
+    "family_diff_size": 28,
+    "ambiguous_strong": 21,
+    "strong_other_origin": 5,
+    "price_ratio": {
+     "n": 114,
+     "median": 0.9866666666666667,
+     "p10": 0.7638190954773869,
+     "p90": 1.330935251798561,
+     "min": 0.5979899497487438,
+     "max": 2.168067226890756
+    },
+    "price_ratio_within_0.6_1.6_pct": 93.9,
+    "basis": "title"
+   },
+   "blushme.lk": {
+    "their_items": 1096,
+    "classes": {
+     "none": 967,
+     "strong": 56,
+     "condition_conflict": 18,
+     "number_conflict": 20,
+     "weak_diff_size": 17,
+     "family_diff_size": 8,
+     "weak": 10
+    },
+    "strong": 56,
+    "strong_pct_of_theirs": 5.1,
+    "family_diff_size": 8,
+    "ambiguous_strong": 8,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 56,
+     "median": 0.7705882352941177,
+     "p10": 0.678391959798995,
+     "p90": 1.026536312849162,
+     "min": 0.5979899497487438,
+     "max": 1.5416666666666667
+    },
+    "price_ratio_within_0.6_1.6_pct": 96.4,
+    "basis": "title"
+   },
+   "janet.lk": {
+    "their_items": 154,
+    "classes": {
+     "condition_conflict": 12,
+     "none": 127,
+     "family_diff_size": 1,
+     "weak_diff_size": 5,
+     "weak": 5,
+     "strong": 2,
+     "number_conflict": 2
+    },
+    "strong": 2,
+    "strong_pct_of_theirs": 1.3,
+    "family_diff_size": 1,
+    "ambiguous_strong": 0,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 2,
+     "median": 0.6,
+     "p10": 0.1346938775510204,
+     "p90": 0.6,
+     "min": 0.1346938775510204,
+     "max": 0.6
+    },
+    "price_ratio_within_0.6_1.6_pct": 50.0,
+    "basis": "title"
+   },
+   "glowskinlk.com": {
+    "their_items": 313,
+    "classes": {
+     "none": 201,
+     "number_conflict": 27,
+     "weak": 9,
+     "weak_diff_size": 7,
+     "strong": 53,
+     "family_diff_size": 6,
+     "condition_conflict": 10
+    },
+    "strong": 53,
+    "strong_pct_of_theirs": 16.9,
+    "family_diff_size": 6,
+    "ambiguous_strong": 10,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 53,
+     "median": 0.6984924623115578,
+     "p10": 0.4528301886792453,
+     "p90": 0.8242424242424242,
+     "min": 0.15656565656565657,
+     "max": 1.1103351955307263
+    },
+    "price_ratio_within_0.6_1.6_pct": 77.4,
+    "basis": "title"
+   },
+   "essentials.lk": {
+    "their_items": 2840,
+    "classes": {
+     "weak": 107,
+     "none": 2164,
+     "weak_diff_size": 114,
+     "family_diff_size": 87,
+     "strong": 263,
+     "condition_conflict": 36,
+     "number_conflict": 69
+    },
+    "strong": 263,
+    "strong_pct_of_theirs": 9.3,
+    "family_diff_size": 87,
+    "ambiguous_strong": 52,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 263,
+     "median": 0.986986986986987,
+     "p10": 0.7484848484848485,
+     "p90": 1.3266331658291457,
+     "min": 0.4700854700854701,
+     "max": 2.168067226890756
+    },
+    "price_ratio_within_0.6_1.6_pct": 93.5,
+    "basis": "title"
+   },
+   "luxessebeauty.lk": {
+    "their_items": 185,
+    "classes": {
+     "family_diff_size": 5,
+     "strong": 36,
+     "none": 125,
+     "number_conflict": 10,
+     "weak": 4,
+     "weak_diff_size": 2,
+     "condition_conflict": 3
+    },
+    "strong": 36,
+    "strong_pct_of_theirs": 19.5,
+    "family_diff_size": 5,
+    "ambiguous_strong": 6,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 36,
+     "median": 0.6934673366834171,
+     "p10": 0.5586592178770949,
+     "p90": 0.7941176470588235,
+     "min": 0.5025125628140703,
+     "max": 0.8898305084745762
+    },
+    "price_ratio_within_0.6_1.6_pct": 83.3,
+    "basis": "title"
+   },
+   "naturalcosmeticslk.com": {
+    "their_items": 293,
+    "classes": {
+     "none": 142,
+     "number_conflict": 14,
+     "condition_conflict": 24,
+     "strong": 70,
+     "weak_diff_size": 14,
+     "weak": 21,
+     "family_diff_size": 8
+    },
+    "strong": 70,
+    "strong_pct_of_theirs": 23.9,
+    "family_diff_size": 8,
+    "ambiguous_strong": 18,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 70,
+     "median": 0.7096774193548387,
+     "p10": 0.592964824120603,
+     "p90": 0.8821887213847013,
+     "min": 0.44871794871794873,
+     "max": 1.139240506329114
+    },
+    "price_ratio_within_0.6_1.6_pct": 84.3,
+    "basis": "title"
+   },
+   "orionxoxo.lk": {
+    "their_items": 400,
+    "classes": {
+     "none": 369,
+     "condition_conflict": 21,
+     "strong": 7,
+     "weak": 3
+    },
+    "strong": 7,
+    "strong_pct_of_theirs": 1.8,
+    "family_diff_size": 0,
+    "ambiguous_strong": 1,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 7,
+     "median": 0.7537688442211056,
+     "p10": 0.706060606060606,
+     "p90": 0.8223529411764706,
+     "min": 0.706060606060606,
+     "max": 0.8552631578947368
+    },
+    "price_ratio_within_0.6_1.6_pct": 100.0,
+    "basis": "title"
+   },
+   "kikibeauty.lk": {
+    "their_items": 365,
+    "classes": {
+     "strong": 110,
+     "none": 174,
+     "weak": 27,
+     "weak_diff_size": 16,
+     "number_conflict": 12,
+     "family_diff_size": 18,
+     "condition_conflict": 8
+    },
+    "strong": 110,
+    "strong_pct_of_theirs": 30.1,
+    "family_diff_size": 18,
+    "ambiguous_strong": 14,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 110,
+     "median": 0.7368421052631579,
+     "p10": 0.6093189964157706,
+     "p90": 0.9294117647058824,
+     "min": 0.4307692307692308,
+     "max": 1.5082956259426847
+    },
+    "price_ratio_within_0.6_1.6_pct": 92.7,
+    "basis": "title"
+   },
+   "runrabbit.lk": {
+    "their_items": 470,
+    "classes": {
+     "none": 440,
+     "strong": 12,
+     "condition_conflict": 7,
+     "weak": 4,
+     "number_conflict": 3,
+     "family_diff_size": 1,
+     "weak_diff_size": 3
+    },
+    "strong": 12,
+    "strong_pct_of_theirs": 2.6,
+    "family_diff_size": 1,
+    "ambiguous_strong": 4,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 12,
+     "median": 0.9382608695652174,
+     "p10": 0.6782051282051282,
+     "p90": 1.0276190476190477,
+     "min": 0.6353535353535353,
+     "max": 1.0576470588235294
+    },
+    "price_ratio_within_0.6_1.6_pct": 100.0,
+    "basis": "title"
+   },
+   "libertystore.lk": {
+    "their_items": 4070,
+    "classes": {
+     "none": 3048,
+     "strong": 448,
+     "weak_diff_size": 121,
+     "family_diff_size": 175,
+     "weak": 148,
+     "number_conflict": 89,
+     "condition_conflict": 41
+    },
+    "strong": 448,
+    "strong_pct_of_theirs": 11.0,
+    "family_diff_size": 175,
+    "ambiguous_strong": 69,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 448,
+     "median": 0.9829145728643216,
+     "p10": 0.7566137566137566,
+     "p90": 1.3088235294117647,
+     "min": 0.4017094017094017,
+     "max": 2.5858823529411765
+    },
+    "price_ratio_within_0.6_1.6_pct": 95.5,
+    "basis": "title"
+   },
+   "lk.spaceylon.com": {
+    "their_items": 1202,
+    "classes": {
+     "none": 1000,
+     "condition_conflict": 95,
+     "number_conflict": 94,
+     "weak_diff_size": 9,
+     "weak": 1,
+     "family_diff_size": 3
+    },
+    "strong": 0,
+    "strong_pct_of_theirs": 0.0,
+    "family_diff_size": 3,
+    "ambiguous_strong": 0,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 0
+    },
+    "price_ratio_within_0.6_1.6_pct": null,
+    "basis": "title"
+   },
+   "realcosmetics.lk": {
+    "their_items": 1196,
+    "classes": {
+     "condition_conflict": 18,
+     "family_diff_size": 37,
+     "none": 827,
+     "number_conflict": 61,
+     "strong": 166,
+     "weak": 49,
+     "weak_diff_size": 38
+    },
+    "strong": 166,
+    "strong_pct_of_theirs": 13.9,
+    "family_diff_size": 37,
+    "ambiguous_strong": 28,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 166,
+     "median": 0.7419354838709677,
+     "p10": 0.48717948717948717,
+     "p90": 0.9982014388489209,
+     "min": 0.2631578947368421,
+     "max": 1.7740429505135387
+    },
+    "price_ratio_within_0.6_1.6_pct": 74.1,
+    "basis": "title"
+   },
+   "beautyharbour.lk": {
+    "their_items": 771,
+    "classes": {
+     "none": 332,
+     "family_diff_size": 58,
+     "strong": 245,
+     "weak_diff_size": 46,
+     "weak": 74,
+     "number_conflict": 14,
+     "condition_conflict": 2
+    },
+    "strong": 245,
+    "strong_pct_of_theirs": 31.8,
+    "family_diff_size": 58,
+    "ambiguous_strong": 42,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 4,
+     "median": 1.1,
+     "p10": 0.7913669064748201,
+     "p90": 1.2248743718592965,
+     "min": 0.7913669064748201,
+     "max": 1.2248743718592965
+    },
+    "price_ratio_within_0.6_1.6_pct": 100.0,
+    "basis": "url slug"
+   },
+   "hibeauty.lk": {
+    "their_items": 34,
+    "classes": {
+     "weak": 8,
+     "none": 14,
+     "condition_conflict": 1,
+     "strong": 7,
+     "number_conflict": 4
+    },
+    "strong": 7,
+    "strong_pct_of_theirs": 20.6,
+    "family_diff_size": 0,
+    "ambiguous_strong": 2,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 7,
+     "median": 0.8829441624365483,
+     "p10": 0.8304522613065327,
+     "p90": 0.9166315789473685,
+     "min": 0.8052173913043478,
+     "max": 0.935678391959799
+    },
+    "price_ratio_within_0.6_1.6_pct": 100.0,
+    "basis": "url slug"
+   },
+   "watsans.lk": {
+    "their_items": 2786,
+    "classes": {
+     "weak_diff_size": 156,
+     "none": 2013,
+     "family_diff_size": 110,
+     "weak": 108,
+     "strong": 269,
+     "number_conflict": 108,
+     "condition_conflict": 22
+    },
+    "strong": 269,
+    "strong_pct_of_theirs": 9.7,
+    "family_diff_size": 110,
+    "ambiguous_strong": 34,
+    "strong_other_origin": 0,
+    "price_ratio": {
+     "n": 1,
+     "median": 0.9896907216494846,
+     "p10": 0.9896907216494846,
+     "p90": 0.9896907216494846,
+     "min": 0.9896907216494846,
+     "max": 0.9896907216494846
+    },
+    "price_ratio_within_0.6_1.6_pct": 100.0,
+    "basis": "url slug"
+   }
+  },
+  "vendor_usable": {
+   "angelsbeauty.lk": false,
+   "blushme.lk": true,
+   "janet.lk": false,
+   "glowskinlk.com": false,
+   "essentials.lk": true,
+   "luxessebeauty.lk": false,
+   "naturalcosmeticslk.com": false,
+   "orionxoxo.lk": true,
+   "kikibeauty.lk": false,
+   "runrabbit.lk": true,
+   "libertystore.lk": true,
+   "lk.spaceylon.com": false,
+   "realcosmetics.lk": false
+  },
+  "brand_index": {
+   "brands_total": 570,
+   "from_own": 81
+  },
+  "barcode_stores": [
+   "libertystore.lk",
+   "essentials.lk",
+   "realcosmetics.lk"
+  ],
+  "validation": [
+   {
+    "pair": "libertystore.lk -> essentials.lk",
+    "truth_pairs": 470,
+    "top1_correct_pct": 74.9,
+    "strong_precision_pct": 93.2,
+    "strong_recall_pct": 58.3,
+    "by_class": {
+     "strong": {
+      "n": 294,
+      "correct_pct": 93.2
+     },
+     "none": {
+      "n": 35,
+      "correct_pct": 54.3
+     },
+     "weak": {
+      "n": 56,
+      "correct_pct": 78.6
+     },
+     "family_diff_size": {
+      "n": 26,
+      "correct_pct": 23.1
+     },
+     "weak_diff_size": {
+      "n": 24,
+      "correct_pct": 16.7
+     },
+     "condition_conflict": {
+      "n": 7,
+      "correct_pct": 57.1
+     },
+     "number_conflict": {
+      "n": 3,
+      "correct_pct": 33.3
+     }
+    },
+    "items_without_barcode_twin": 3152,
+    "strong_without_twin": 215,
+    "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+    "failure_examples": [
+     [
+      "HARUHARU WONDER Black Rice Hyaluronic Toner 30ml",
+      "Haruharu Wonder Black Rice Facial Oil 30ml",
+      "Haruharu Wonder Black Rice Facial Oil 30ml",
+      0.5,
+      "none"
+     ],
+     [
+      "Mamaearth Tea Tree Face Wash 100ml",
+      "Mamaearth Tea Tree Facewash for acne & pimples 100ml",
+      "Mamaearth Tea Tree Facewash for acne & pimples 100ml",
+      0.44,
+      "none"
+     ],
+     [
+      "Vaseline Gluta-Hya Dewy Radiance Lotion 330ml",
+      "Vaseline Healthy Bright Gluta-Hya Serum Burst Lotion Dewy Radiance 330ml",
+      "Vaseline Healthy Bright Gluta-Hya Serum Burst Lotion Dewy Radiance 330ml",
+      0.71,
+      "weak"
+     ],
+     [
+      "The Elf Nano White Dose Premium White Plus Serum 60ml",
+      "Fa Sensitive White Musk Scent Anti Perspirant Roll On  50ml",
+      "The Elf Nano White Dose Premium White Plus Serum 60ml",
+      0.13,
+      "none/wrong"
+     ],
+     [
+      "CeraVe Moisturizing Cream 227g",
+      "Cerave Moisturizing Cream 57g",
+      "Cerave Moistuzing Cream For Normal To Dry Skin  227g ( Made In Canada )",
+      1.0,
+      "family_diff_size/wrong"
+     ],
+     [
+      "Neutrogena T/Gel Dry Scalp Shampoo 250ml",
+      "Neutrogena T/Gel Anti-Dandruff Shampoo For Dry Hair 250ml",
+      "Neutrogena T/Gel Anti-Dandruff Shampoo For Dry Hair 250ml",
+      0.67,
+      "weak"
+     ],
+     [
+      "Simple Protect ‘N’ Glow Express Glow Clay Polish  Cleanser 150ml",
+      "Simple Glow Facial Wash 150ml",
+      "Simple Glow Facial Wash 150ml",
+      0.2,
+      "none"
+     ],
+     [
+      "Victoria's Secret Festive Fizz Fragrance Mist 250ml",
+      "-",
+      "Victoria's Secret Festive Fizz Fragrance Mist 250ml",
+      0,
+      "no_candidate"
+     ],
+     [
+      "Victoria's Secret Pure Seduction Brulee Fragrance Mist 250ml",
+      "-",
+      "Victoria's Secret Pure Seduction Fragrance Mist 250ml",
+      0,
+      "no_candidate"
+     ],
+     [
+      "Victoria's Secret Cashmere Fleur Fragrance Mist 250ml",
+      "-",
+      "Victoria's Secret Cashmere Fleur Fragrance Mist 250ml",
+      0,
+      "no_candidate"
+     ]
+    ]
+   },
+   {
+    "pair": "libertystore.lk -> realcosmetics.lk",
+    "truth_pairs": 81,
+    "top1_correct_pct": 82.7,
+    "strong_precision_pct": 96.1,
+    "strong_recall_pct": 60.5,
+    "by_class": {
+     "strong": {
+      "n": 51,
+      "correct_pct": 96.1
+     },
+     "weak": {
+      "n": 14,
+      "correct_pct": 85.7
+     },
+     "none": {
+      "n": 3,
+      "correct_pct": 66.7
+     },
+     "number_conflict": {
+      "n": 8,
+      "correct_pct": 50.0
+     },
+     "weak_diff_size": {
+      "n": 1,
+      "correct_pct": 0.0
+     },
+     "condition_conflict": {
+      "n": 1,
+      "correct_pct": 0.0
+     },
+     "family_diff_size": {
+      "n": 1,
+      "correct_pct": 0.0
+     }
+    },
+    "items_without_barcode_twin": 3541,
+    "strong_without_twin": 505,
+    "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+    "failure_examples": [
+     [
+      "Beauty of Joseon Stay Fresh Tone-Up Sunscreen Green SPF50+ PA++++ 50ml",
+      "Beauty of Joseon Stay Fresh Tone-Up Sunscreen Green-50ml",
+      "Beauty of Joseon Stay Fresh Tone-Up Sunscreen Green-50ml",
+      0.86,
+      "weak"
+     ],
+     [
+      "Beauty of Joseon Stay Fresh Tone-Up Purple Sunscreen SPF50+ PA++++ 50ml",
+      "Beauty of Joseon Stay Fresh Tone-Up Sunscreen Purple-50ml",
+      "Beauty of Joseon Stay Fresh Tone-Up Sunscreen Purple-50ml",
+      0.86,
+      "weak"
+     ],
+     [
+      "Lilyeve GROW:TURN EXOSOME Brush Ampoule 100ml",
+      "lilyeve GROWTURN Exosome Hair Growth Serum-100ml",
+      "lilyeve GROWTURN Exosome Hair Growth Serum-100ml",
+      0.2,
+      "none"
+     ],
+     [
+      "Chicnutrix Glow Glutathione + Vitamin C Tablets 500mg",
+      "Chicnutrix Glow 500 MG Glutathione + Vit.C Tablets -(20)",
+      "Chicnutrix Glow 500 MG Glutathione + Vit.C Tablets -(20)",
+      0.73,
+      "weak"
+     ],
+     [
+      "NOW Omega-3 Molecularly Distilled Fish Oil Softgels 1000mg 100",
+      "Dermaco 3% Vitamin E Face Moisturizer (100g)",
+      "NOW Foods Omega-3 Fish Oil – 100 Softgels",
+      0.14,
+      "number_conflict/wrong"
+     ],
+     [
+      "Dot & Key Watermelon Cooling Sunscreen SPF50+ PA++ 80g",
+      "Dot & Key Watermelon Cooling Sunscreen-80g",
+      "Dot & Key Watermelon Cooling Sunscreen-80g",
+      0.75,
+      "weak"
+     ],
+     [
+      "Plum 10% Vitamin C & Calendula Glow Serum (30ml)",
+      "-",
+      "Plum10% Vitamin C & Barrier Boosting Serum (30ml)",
+      0,
+      "no_candidate"
+     ],
+     [
+      "Plum Saffron & Kumkumadi Glow Moisturizer (50g)",
+      "Plum Saffron & Kumkumadi Oil SPF 35 Daily Glow Bright Moisturizing Cream (50g)",
+      "Plum Saffron & Kumkumadi Oil SPF 35 Daily Glow Bright Moisturizing Cream (50g)",
+      0.46,
+      "none"
+     ],
+     [
+      "ANUA Niacinamide 5% + TXA Brightening Pads (60 Pads / 210ml)",
+      "Anua Niacinamide 5 TXA Toner Pads-60",
+      "Anua Niacinamide 5 TXA Toner Pads-60",
+      0.73,
+      "number_conflict"
+     ],
+     [
+      "PURITO SEOUL Azelaic Acid 10 Kojic Tea Tree Serum 30ml",
+      "Dermaco 2% Kojic Acid Face Serum with 1% Alpha Arbutin & Niacinamide (30ml)",
+      "PURITO Azelaic 10% Kojic Serum-30ml",
+      0.35,
+      "number_conflict/wrong"
+     ]
+    ]
+   },
+   {
+    "pair": "essentials.lk -> realcosmetics.lk",
+    "truth_pairs": 17,
+    "top1_correct_pct": 70.6,
+    "strong_precision_pct": 90.9,
+    "strong_recall_pct": 58.8,
+    "by_class": {
+     "strong": {
+      "n": 11,
+      "correct_pct": 90.9
+     },
+     "number_conflict": {
+      "n": 1,
+      "correct_pct": 0.0
+     },
+     "none": {
+      "n": 3,
+      "correct_pct": 33.3
+     },
+     "family_diff_size": {
+      "n": 1,
+      "correct_pct": 0.0
+     },
+     "weak": {
+      "n": 1,
+      "correct_pct": 100.0
+     }
+    },
+    "items_without_barcode_twin": 2418,
+    "strong_without_twin": 210,
+    "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+    "failure_examples": [
+     [
+      "Beauty of Joseon Relief Sun Aqua-Fresh Rice + B5 SPF50+ PA++++ Facial Sunscreen  50ml",
+      "Beauty of Joseon Relief Sun Aqua-Fresh Rice+B5 Sunscreen SPF 50 PA++++ (50ml)",
+      "Beauty of Joseon Relief Sun Aqua-Fresh Rice+B5 Sunscreen SPF 50 PA++++ (50ml) Box Seal Broken",
+      0.95,
+      "strong/wrong"
+     ],
+     [
+      "Plum 10% Niacinamide & Rice Water Face Serum 30ml",
+      "Plum 3% Niacinamide Toner with Rice Water-150ml",
+      "Plum 10% Niacinamide Serum (30ml)",
+      0.55,
+      "number_conflict/wrong"
+     ],
+     [
+      "LA ROCHE-POSAY 10% Pure Niacinamide Serum, Anti-Aging – 30 ml",
+      "Derama Co Sali-Cinamide Anti-Acne Face Wash – 80ml",
+      "La Roche-Posay Niacinamide 10 Serum-30ml",
+      0.14,
+      "none/wrong"
+     ],
+     [
+      "Cetaphil Gentle Skin Cleanser 59ml",
+      "Cetaphil Gentle Skin Cleanser 500ml",
+      "Cetaphil Gentle Skin Cleanser for Sensitive Skin (60ml)",
+      1.0,
+      "family_diff_size/wrong"
+     ],
+     [
+      "Skin 1004 Madagascar Centella Air Fit Sun Cream Light Spf 30 PA++++ 50ml",
+      "SKIN1004 Centella Air-Fit Suncream SPF30+ (50ml)",
+      "SKIN1004 Centella Air-Fit Suncream SPF30+ (50ml)",
+      0.57,
+      "weak"
+     ],
+     [
+      "L'Oreal Aura Perfect Extraordinary Whip Facial Foam 100ml",
+      "L’Oréal Paris Aura Perfect Extraordinary Whip Deep Cleansing Brightening With Rich Care Face Wash – 100ml",
+      "L’Oréal Paris Aura Perfect Extraordinary Whip Deep Cleansing Brightening With Rich Care Face Wash – 100ml",
+      0.47,
+      "none"
+     ],
+     [
+      "Balance Active Formula Hyaluronic Deep Moisture Serum 30ml",
+      "Dermaco 1% Hyaluronic Sunscreen Aqua Gel SPF 50 (50g)",
+      "Balance Active Formula Hyaluronic Deep Moisture Serum-30ml",
+      0.18,
+      "none/wrong"
+     ]
+    ]
+   }
+  ],
+  "custom_full_pass": {
+   "beautyharbour.lk": {
+    "wire_ratio": 0.06,
+    "full_pass_mb_on_wire": 59,
+    "product_urls": 771,
+    "full_pass_minutes": 13.5,
+    "full_pass_mb": 990,
+    "urls_in_our_brands": 593,
+    "brand_filtered_minutes": 10.4,
+    "brand_filtered_mb": 761
+   },
+   "hibeauty.lk": {
+    "wire_ratio": null,
+    "full_pass_mb_on_wire": null,
+    "product_urls": 34,
+    "full_pass_minutes": 0.6,
+    "full_pass_mb": 6,
+    "urls_in_our_brands": 21,
+    "brand_filtered_minutes": 0.4,
+    "brand_filtered_mb": 4
+   },
+   "watsans.lk": {
+    "wire_ratio": 0.12,
+    "full_pass_mb_on_wire": 164,
+    "product_urls": 2786,
+    "full_pass_minutes": 80.6,
+    "full_pass_mb": 1369,
+    "urls_in_our_brands": 1443,
+    "brand_filtered_minutes": 41.7,
+    "brand_filtered_mb": 709
+   }
+  },
+  "validation_own": {
+   "own_items_with_barcode": 444,
+   "validation": [
+    {
+     "pair": "ours -> libertystore.lk",
+     "truth_pairs": 320,
+     "top1_correct_pct": 76.6,
+     "strong_precision_pct": 84.1,
+     "strong_recall_pct": 74.4,
+     "by_class": {
+      "strong": {
+       "n": 283,
+       "correct_pct": 84.1
+      },
+      "none": {
+       "n": 4,
+       "correct_pct": 0.0
+      },
+      "family_diff_size": {
+       "n": 13,
+       "correct_pct": 0.0
+      },
+      "weak": {
+       "n": 10,
+       "correct_pct": 60.0
+      },
+      "weak_diff_size": {
+       "n": 2,
+       "correct_pct": 0.0
+      },
+      "condition_conflict": {
+       "n": 2,
+       "correct_pct": 50.0
+      }
+     },
+     "items_without_barcode_twin": 124,
+     "strong_without_twin": 43,
+     "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+     "failure_examples": [
+      [
+       "Neutrogena Bright Boost Gel Cream 50ml",
+       "Neutrogena Bright Boost Gel Cream 50ml",
+       "Neutrogena Bright Boost Gel Cream 50ml",
+       1.0,
+       "strong/wrong"
+      ],
+      [
+       "Garnier Vitamin C Brightening Day Cream 50ml",
+       "Garnier Vitamin C Brightening Day Cream 50ml",
+       "Garnier Vitamin C Brightening Day Cream 50ml",
+       1.0,
+       "strong/wrong"
+      ],
+      [
+       "Centella Toning Toner 210ml",
+       "-",
+       "SKIN1004 Madagascar Centella Toning Toner 210ml",
+       0,
+       "no_candidate"
+      ],
+      [
+       "Nivea Firming Q10 Plus Vitamin C Body Lotion 400ml",
+       "NIVEA Q10 Plus Vitamin C Firming Body Lotion – 400ml",
+       "NIVEA Q10 Firming Body Lotion 400ml",
+       1.0,
+       "strong/wrong"
+      ],
+      [
+       "Loreal Ever Pure Sulfate Free Thickening Shampoo 250ml",
+       "L’Oréal Paris EverStrong Sulfate-Free Thickening Conditioner 250ml",
+       "L’Oréal Paris EverPure Thickening Shampoo 250ml",
+       0.55,
+       "none/wrong"
+      ],
+      [
+       "Ogx Bond Protein Repair Shampoo 385ml",
+       "OGX Bond Protein Repair Pre-Shampoo 250ml",
+       "OGX Bond Protein Repair Shampoo & Conditioner Set 385ml",
+       0.89,
+       "family_diff_size/wrong"
+      ],
+      [
+       "OGX Frizz Free Keratin Smoothing Oil Shampoo 385ml",
+       "OGX Frizz-Free + Keratin &amp; Argan Oil Shampoo 385ml",
+       "OGX Keratin Smoothing Oil Shampoo & Conditioner",
+       0.83,
+       "strong/wrong"
+      ],
+      [
+       "Medicube PDRN Pink Gel Cleanser 200ml",
+       "Medicube PDRN Pink Collagen Bubble Serum 95ml",
+       "Medicube PDRN Hydrating Gel Cleanser 200ml",
+       0.44,
+       "none/wrong"
+      ],
+      [
+       "Balance Gold Marine Collagen Rejuvenating Serum 30ml",
+       "-",
+       "BALANCE Gold + Vegan Collagen Firming Serum 30ml",
+       0,
+       "no_candidate"
+      ],
+      [
+       "La Roche-Posay Pure Vitamin C12 Serum 30ml",
+       "La Roche-Posay Pure Vitamin C12 Serum 30ml",
+       "Pure Vitamin C12 Anti-Wrinkle Serum 30ml",
+       1.0,
+       "strong/wrong"
+      ]
+     ]
+    },
+    {
+     "pair": "ours -> essentials.lk",
+     "truth_pairs": 136,
+     "top1_correct_pct": 83.1,
+     "strong_precision_pct": 90.8,
+     "strong_recall_pct": 79.4,
+     "by_class": {
+      "strong": {
+       "n": 119,
+       "correct_pct": 90.8
+      },
+      "none": {
+       "n": 2,
+       "correct_pct": 0.0
+      },
+      "family_diff_size": {
+       "n": 5,
+       "correct_pct": 20.0
+      },
+      "weak": {
+       "n": 5,
+       "correct_pct": 60.0
+      },
+      "number_conflict": {
+       "n": 1,
+       "correct_pct": 0.0
+      },
+      "weak_diff_size": {
+       "n": 1,
+       "correct_pct": 0.0
+      },
+      "condition_conflict": {
+       "n": 1,
+       "correct_pct": 100.0
+      }
+     },
+     "items_without_barcode_twin": 308,
+     "strong_without_twin": 97,
+     "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+     "failure_examples": [
+      [
+       "Cantu Curl Activator Cream 355ml",
+       "Cantu Avocado Curl Activator Cream 355ml",
+       "Cantu Shea Butter Moisturizing Curl Activator Cream 355ml",
+       0.86,
+       "strong/wrong"
+      ],
+      [
+       "Neutrogena Clear and Radiant face Scrub Vitamin C 150ml",
+       "Neutrogena Clear & Radiant Face Wash For Normal Skin 200ml",
+       "Neutrogena Refreshingly Clear Daily Exfoliator 150ml",
+       0.5,
+       "none/wrong"
+      ],
+      [
+       "XHC Argan Oil Conditioner 300ml",
+       "-",
+       "Argan Oil Conditioner 300ml",
+       0,
+       "no_candidate"
+      ],
+      [
+       "Balance Gold Marine Collagen Rejuvenating Serum 30ml",
+       "Balance Active Formula Gold + Marine Collagen Rejuvenating Serum 15ml",
+       "Balance Active Formula Skincare Gold + Marine Collagen Rejuvenating Serum 30ml",
+       1.0,
+       "family_diff_size/wrong"
+      ],
+      [
+       "The Elf Nano White Dose Premium White Plus Serum 60ml",
+       "Fa Sensitive White Musk Scent Anti Perspirant Roll On  50ml",
+       "The Elf Nano White Dose Premium White Plus Serum 60ml",
+       0.13,
+       "none/wrong"
+      ],
+      [
+       "Dr. Rashel Vitamin C Brightening and Anti-Aging Face Cleansing Milk 100ml",
+       "Dr. Rashel Vitamin C Brightening And Anti-Aging Face Cream 50g",
+       "Dr Rashel Vitamin C Brightening & Antiaging Cleansing Milk",
+       0.8,
+       "family_diff_size/wrong"
+      ],
+      [
+       "Dream Collection Addict Men Eau De Toilette 100ml",
+       "Dream Collection Addict Men Eau De Toilette 100ml",
+       "Dream Collection Shadow Men Eau De Toilette 100ml",
+       1.0,
+       "strong/wrong"
+      ],
+      [
+       "Vaseline Intensive Care Cocoa Radiant Body Oil 200ml",
+       "Vaseline Intensive Care Cocoa Radiant Body Gel Oil 200ml",
+       "Vaseline Intesnive Care Cocoa Radiant Vitalizing Body Oil 200ml",
+       0.92,
+       "strong/wrong"
+      ],
+      [
+       "Celimax Pore+Dark Spot Brightening Care Sunscreen SPF50+ 50ml",
+       "Celimax Pore + Dark Spot Brightening Care Sunscreen 50ml",
+       "Celimax Pore + Dark Spot Brightening Care Sunscreen 50ml",
+       0.92,
+       "weak"
+      ],
+      [
+       "Cantu Avocado Oil and Shea Butter Curl Activator Cream 355ml",
+       "Cantu Shea Butter Moisturizing Curl Activator Cream 355ml",
+       "Cantu Avocado Curl Activator Cream 355ml",
+       0.77,
+       "strong/wrong"
+      ]
+     ]
+    },
+    {
+     "pair": "ours -> realcosmetics.lk",
+     "truth_pairs": 27,
+     "top1_correct_pct": 85.2,
+     "strong_precision_pct": 89.5,
+     "strong_recall_pct": 63.0,
+     "by_class": {
+      "strong": {
+       "n": 19,
+       "correct_pct": 89.5
+      },
+      "weak": {
+       "n": 4,
+       "correct_pct": 100.0
+      },
+      "number_conflict": {
+       "n": 4,
+       "correct_pct": 50.0
+      }
+     },
+     "items_without_barcode_twin": 417,
+     "strong_without_twin": 111,
+     "strong_without_twin_note": "upper bound of false positives: some may be real matches whose barcode differs by pack or origin",
+     "failure_examples": [
+      [
+       "Celimax Pore+Dark Spot Brightening Care Sunscreen SPF50+ 50ml",
+       "Celimax Pore+Dark Spot Brightening Care Sunscreen-50ml",
+       "Celimax Pore+Dark Spot Brightening Care Sunscreen-50ml",
+       0.92,
+       "weak"
+      ],
+      [
+       "Medicube Deep Vita C Capsule Cream 55g",
+       "Medicube Deep Vitamin C Golden Capsule Cream (55g)",
+       "Medicube Deep Vitamin C Golden Capsule Cream (55g)",
+       0.73,
+       "weak"
+      ],
+      [
+       "Centella Air-Fit Suncream Light SPF30 PA+++ 50ml",
+       "Dermaco Pore Minimizing Priming Sunscreen with SPF 50 & PA+++ For Open Pores & UVA/UVB Protection (50g)03/2027",
+       "SKIN1004 Centella Air-Fit Suncream SPF30+ (50ml)",
+       0.11,
+       "number_conflict/wrong"
+      ],
+      [
+       "The Ordinary Glycolic Acid 7% Toning Solution 240ml",
+       "Glycolic Acid 7% Exfoliating Toner-240ml/100ml",
+       "Glycolic Acid 7% Exfoliating Toner-240ml/100ml",
+       0.6,
+       "weak"
+      ],
+      [
+       "The Ordinary Glycolic Acid 7% Exfoliating Toner 100ml - Canada",
+       "Glycolic Acid 7% Exfoliating Toner-240ml/100ml",
+       "Glycolic Acid 7% Exfoliating Toner-(100ml)",
+       1.0,
+       "strong/wrong"
+      ],
+      [
+       "The Ordinary Alpha Arbutin 2% + HA Serum 30ml - Canada",
+       "The Ordinary Alpha Arbutin 2% + HA (30ml)",
+       "The Ordinary Alpha Arbutin 2% + HA Serum (30ml)-Old Version",
+       0.89,
+       "strong/wrong"
+      ],
+      [
+       "The Ordinary Ascorbyl Glucoside Solution 12% 30ml",
+       "The Ordinary Ascorbyl Glucoside Solution 12% (30ml)(Ex 2027/02)",
+       "The Ordinary Ascorbyl Glucoside Solution 12% (30ml)(Ex 2027/02)",
+       0.73,
+       "number_conflict"
+      ],
+      [
+       "The Ordinary Retinol 1% In Squalane 30ml",
+       "The Ordinary Retinol 1% in Squalane (30ml)-Ex2027/05",
+       "The Ordinary Retinol 1% in Squalane (30ml)-Ex2027/05",
+       0.75,
+       "number_conflict"
+      ],
+      [
+       "The Ordinary Retinol 0.2% In Squalane 30ml",
+       "The Ordinary Retinol 0.5% in Squalane (30ml)",
+       "The Ordinary Retinol 0.2% in Squalane (30ml)Ex-2027/06",
+       0.75,
+       "number_conflict/wrong"
+      ],
+      [
+       "Loreal Glycolic Bright Glowing Daily Cleanser Foam 100ml",
+       "L’Oreal Paris Glycolic Bright Daily Foaming Face Cleanser-100ml",
+       "L’Oreal Paris Glycolic Bright Daily Foaming Face Cleanser-100ml",
+       0.67,
+       "weak"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "own_stock_audit": {
+  "feed_first_read_available_pct": 0.1,
+  "feed_second_read": {
+   "seconds_since_first_read": 591,
+   "compared_variants": 1244,
+   "available_pct_first_read_same_set": 0.1,
+   "available_pct_second_read": 0.1,
+   "stock_changed": 0,
+   "price_changed": 0,
+   "pages_304": 0,
+   "pages_200": 5
+  },
+  "feed_response_headers": {
+   "server": "cloudflare",
+   "cf-cache-status": "DYNAMIC",
+   "x-request-id": "eb66f280-b0c8-4cf3-a690-501b766dce39-1795583234",
+   "vary": "Accept, accept-encoding",
+   "content-encoding": "br"
+  },
+  "js_sample": {
+   "variants": 450,
+   "js_available_pct": 78.0,
+   "agrees_with_feed_pct": 22.0,
+   "js_says_available_feed_says_not": 351,
+   "feed_says_available_js_says_not": 0
+  },
+  "alt_reads": {
+   "collections_all": {
+    "note": "HTTP 200",
+    "variants": 250,
+    "available_pct": 0.4
+   },
+   "country_param_LK": {
+    "note": "HTTP 200",
+    "variants": 250,
+    "available_pct": 82.4
+   },
+   "localization_cookie_LK": {
+    "note": "HTTP 200",
+    "variants": 250,
+    "available_pct": 82.4
+   },
+   "accept_language_si_LK": {
+    "note": "HTTP 200",
+    "variants": 250,
+    "available_pct": 0.0
+   }
+  },
+  "verdict": "per-product .js says far more is in stock than the products feed: the feed's availability is unreliable for our own store; read our stock from .js (or the storefront pages) | page 1 read as 'country_param_LK' shows 82.4% in stock vs 0.1% for the plain feed: stock depends on how the request looks (country / market)"
+ },
+ "own_page_check": {
+  "domain": "cosmetics.lk",
+  "pages": [
+   {
+    "handle": "cerave-acne-control-cleanser-473ml-usa",
+    "fetch": "HTTP 200",
+    "feed_available": false,
+    "js_available": true,
+    "page_in_stock": true,
+    "stock_source": "jsonld",
+    "stock_badge": "sold out",
+    "page_embedded": {
+     "price_raw": {
+      "amount": 14500.0,
+      "currencyCode": "LKR"
+     },
+     "available": null
+    },
+    "page_prices": [
+     14500.0
+    ],
+    "feed_price": 14500.0,
+    "stock_text_flags": {
+     "out of stock": false,
+     "sold out": true,
+     "in stock": false,
+     "add to cart": true,
+     "notify me": false,
+     "pre-order": false
+    }
+   },
+   {
+    "handle": "st-ives-fresh-skin-apricot-scrub-170g",
+    "fetch": "HTTP 200",
+    "feed_available": false,
+    "js_available": true,
+    "page_in_stock": false,
+    "stock_source": "badge after price",
+    "stock_badge": "sold out",
+    "page_embedded": {
+     "price_raw": {
+      "amount": 5850.0,
+      "currencyCode": "LKR"
+     },
+     "available": null
+    },
+    "page_prices": [],
+    "feed_price": 5850.0,
+    "stock_text_flags": {
+     "out of stock": false,
+     "sold out": true,
+     "in stock": true,
+     "add to cart": true,
+     "notify me": false,
+     "pre-order": false
+    }
+   },
+   {
+    "handle": "dream-collection-captain-men-eau-de-toilette-100ml",
+    "fetch": "HTTP 200",
+    "feed_available": false,
+    "js_available": true,
+    "page_in_stock": true,
+    "stock_source": "jsonld",
+    "stock_badge": "sold out",
+    "page_embedded": {
+     "price_raw": {
+      "amount": 3450.0,
+      "currencyCode": "LKR"
+     },
+     "available": null
+    },
+    "page_prices": [
+     3450.0
+    ],
+    "feed_price": 3450.0,
+    "stock_text_flags": {
+     "out of stock": false,
+     "sold out": true,
+     "in stock": false,
+     "add to cart": true,
+     "notify me": false,
+     "pre-order": false
+    }
+   },
+   {
+    "handle": "jovees-herbal-papaya-face-wash-120ml",
+    "fetch": "HTTP 200",
+    "feed_available": false,
+    "js_available": true,
+    "page_in_stock": true,
+    "stock_source": "jsonld",
+    "stock_badge": "sold out",
+    "page_embedded": {
+     "price_raw": {
+      "amount": 1670.0,
+      "currencyCode": "LKR"
+     },
+     "available": null
+    },
+    "page_prices": [
+     1670.0
+    ],
+    "feed_price": 1670.0,
+    "stock_text_flags": {
+     "out of stock": false,
+     "sold out": true,
+     "in stock": true,
+     "add to cart": true,
+     "notify me": false,
+     "pre-order": false
+    }
+   }
+  ],
+  "note": ""
+ },
+ "price_position": {
+  "excluded_offers": {
+   "competitor out of stock": 353,
+   "different country edition": 3,
+   "ratio outside 0.4-2.5 (probably not the same pack)": 11,
+   "no price": 434
+  },
+  "own_products_with_in_stock_offer": 337,
+  "competitor_cheaper_by_over_2pct": 218,
+  "within_2pct": 31,
+  "we_cheapest_by_over_2pct": 88,
+  "median_cheapest_competitor_vs_ours": 0.852,
+  "by_store": {
+   "libertystore.lk": {
+    "offers": 195,
+    "store_cheaper_pct": 52.3,
+    "median_ratio": 0.968
+   },
+   "essentials.lk": {
+    "offers": 136,
+    "store_cheaper_pct": 41.2,
+    "median_ratio": 1.0
+   },
+   "realcosmetics.lk": {
+    "offers": 115,
+    "store_cheaper_pct": 85.2,
+    "median_ratio": 0.766
+   },
+   "kikibeauty.lk": {
+    "offers": 84,
+    "store_cheaper_pct": 89.3,
+    "median_ratio": 0.762
+   },
+   "angelsbeauty.lk": {
+    "offers": 77,
+    "store_cheaper_pct": 50.6,
+    "median_ratio": 0.976
+   },
+   "naturalcosmeticslk.com": {
+    "offers": 51,
+    "store_cheaper_pct": 94.1,
+    "median_ratio": 0.733
+   },
+   "blushme.lk": {
+    "offers": 38,
+    "store_cheaper_pct": 84.2,
+    "median_ratio": 0.793
+   },
+   "luxessebeauty.lk": {
+    "offers": 23,
+    "store_cheaper_pct": 100.0,
+    "median_ratio": 0.683
+   },
+   "glowskinlk.com": {
+    "offers": 11,
+    "store_cheaper_pct": 100.0,
+    "median_ratio": 0.688
+   },
+   "runrabbit.lk": {
+    "offers": 5,
+    "store_cheaper_pct": 60.0,
+    "median_ratio": 0.938
+   },
+   "hibeauty.lk": {
+    "offers": 5,
+    "store_cheaper_pct": 100.0,
+    "median_ratio": 0.883
+   },
+   "orionxoxo.lk": {
+    "offers": 4,
+    "store_cheaper_pct": 100.0,
+    "median_ratio": 0.788
+   },
+   "beautyharbour.lk": {
+    "offers": 2,
+    "store_cheaper_pct": 50.0,
+    "median_ratio": 1.099
+   },
+   "janet.lk": {
+    "offers": 1,
+    "store_cheaper_pct": 100.0,
+    "median_ratio": 0.6
+   },
+   "watsans.lk": {
+    "offers": 1,
+    "store_cheaper_pct": 0.0,
+    "median_ratio": 0.99
+   }
+  },
+  "by_own_brand_top": {
+   "cerave": {
+    "products": 61,
+    "competitor_cheaper_pct": 82.0,
+    "median": 0.731
+   },
+   "loreal": {
+    "products": 29,
+    "competitor_cheaper_pct": 34.5,
+    "median": 1.029
+   },
+   "cetaphil": {
+    "products": 24,
+    "competitor_cheaper_pct": 79.2,
+    "median": 0.821
+   },
+   "medicube": {
+    "products": 22,
+    "competitor_cheaper_pct": 90.9,
+    "median": 0.706
+   },
+   "neutrogena": {
+    "products": 22,
+    "competitor_cheaper_pct": 68.2,
+    "median": 0.847
+   },
+   "theordinary": {
+    "products": 20,
+    "competitor_cheaper_pct": 90.0,
+    "median": 0.678
+   },
+   "cantu": {
+    "products": 13,
+    "competitor_cheaper_pct": 61.5,
+    "median": 0.952
+   },
+   "garnier": {
+    "products": 10,
+    "competitor_cheaper_pct": 40.0,
+    "median": 1.0
+   },
+   "jovees": {
+    "products": 9,
+    "competitor_cheaper_pct": 11.1,
+    "median": 1.0
+   },
+   "cosrx": {
+    "products": 8,
+    "competitor_cheaper_pct": 87.5,
+    "median": 0.601
+   },
+   "larocheposay": {
+    "products": 8,
+    "competitor_cheaper_pct": 50.0,
+    "median": 0.978
+   },
+   "ogx": {
+    "products": 8,
+    "competitor_cheaper_pct": 75.0,
+    "median": 0.882
+   }
+  }
+ },
+ "own_barcodes": {
+  "planned": 450,
+  "from_candidates": 410,
+  "random_sample": 40,
+  "probed": 450,
+  "http_ok": 450,
+  "own_barcode_filled": 448,
+  "own_barcode_valid_gtin": 444,
+  "barcode_equals_competitor_gtin": 362,
+  "barcode_differs": 135,
+  "by_class": {
+   "strong": {
+    "equal": 404,
+    "differ": 195
+   },
+   "number_conflict": {
+    "equal": 3,
+    "differ": 98
+   },
+   "family_diff_size": {
+    "equal": 2,
+    "differ": 122
+   },
+   "weak": {
+    "equal": 18,
+    "differ": 95
+   },
+   "condition_conflict": {
+    "equal": 5,
+    "differ": 29
+   },
+   "weak_diff_size": {
+    "equal": 0,
+    "differ": 123
+   }
+  },
+  "differ_examples": [
+   {
+    "ours": "Cetaphil Gentle Exfoliating SA Lotion 236ml",
+    "theirs": "Cetaphil Gentle Exfoliating SA Lotion 236ml",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "3499320017190"
+    ],
+    "their_gtin": "5020465203988"
+   },
+   {
+    "ours": "Cetaphil Healthy Radiance Brightening Cream 50g - Korea",
+    "theirs": "Cetaphil Bright Healthy Radiance Brightening Night Cream 50g",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "772618848205"
+    ],
+    "their_gtin": "8906005274403"
+   },
+   {
+    "ours": "Cerave Brightening Vitamin C Cleanser 237ml - USA",
+    "theirs": "CeraVe Brightening  Vitamin C, Lotion 237",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "3337875952804"
+    ],
+    "their_gtin": "3606000663602"
+   },
+   {
+    "ours": "Loreal Elvive Hydra Pure 72H Purifying Shampoo 400ml",
+    "theirs": "L'Oreal Elvive Hydra Pure 72H Rehydrating Shampoo 400ml",
+    "store": "essentials.lk",
+    "our_barcodes": [
+     "3600524140076"
+    ],
+    "their_gtin": "3600524135119"
+   },
+   {
+    "ours": "Cosrx Advanced Snail 92 All in One Cream 100ml",
+    "theirs": "COSRX Advanced Snail 92 All In One Cream – 100g",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "8809416470016"
+    ],
+    "their_gtin": "8809598455283"
+   },
+   {
+    "ours": "Aveeno Baby Daily Lotion 532ml",
+    "theirs": "AVEENO Baby Daily Moisture Lotion 532ml",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "062600060143"
+    ],
+    "their_gtin": "381371019410"
+   },
+   {
+    "ours": "Cetaphil Oily Skin Cleanser 250ml",
+    "theirs": "Cetaphil Oily Skin Cleanser 250",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "772618071009"
+    ],
+    "their_gtin": "8906005275189"
+   },
+   {
+    "ours": "Nivea Firming Q10 Plus Vitamin C Body Lotion 400ml",
+    "theirs": "NIVEA Q10 Firming Rich Body Lotion + Vitamin C 400ml",
+    "store": "libertystore.lk",
+    "our_barcodes": [
+     "4005808237470"
+    ],
+    "their_gtin": "4005900512192"
+   }
+  ],
+  "notes": [],
+  "seconds": 472,
+  "strong_title_match_equals_barcode_pct": 72.8
+ },
+ "hash": {
+  "pairs": []
+ }
+}
