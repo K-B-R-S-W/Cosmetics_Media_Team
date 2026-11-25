@@ -1,0 +1,31 @@
+{
+  "products": [
+    {
+      "id": 9001,
+      "handle": "keune-tinta-color",
+      "title": "Keune Tinta Color 60ml",
+      "vendor": "Keune",
+      "product_type": "Hair Colour",
+      "image": {"src": "https://cdn.example.test/keune.jpg"},
+      "variants": [
+        {"id": 1, "title": "6.0 Dark Blonde", "sku": "CE18_1", "price": "3500.00", "compare_at_price": "4000.00", "available": true, "barcode": "8901234567890"},
+        {"id": 2, "title": "7.0 Medium Blonde", "sku": "CE18_2", "price": "3500.00", "compare_at_price": null, "available": false, "barcode": ""},
+        {"id": 3, "title": "8.0 Light Blonde", "sku": "CE18_3", "price": "3500.00", "compare_at_price": null, "available": true, "barcode": ""},
+        {"id": 4, "title": "9.0 Very Light Blonde", "sku": "CE18_4", "price": "3500.00", "compare_at_price": null, "available": true, "barcode": ""},
+        {"id": 5, "title": "10.0 Extra Light Blonde", "sku": "CE18_5", "price": "3500.00", "compare_at_price": null, "available": true, "barcode": ""},
+        {"id": 6, "title": "5.0 Light Brown", "sku": "CE18_6", "price": "3500.00", "compare_at_price": null, "available": true, "barcode": ""}
+      ]
+    },
+    {
+      "id": 9002,
+      "handle": "cerave-cleanser-473ml",
+      "title": "CeraVe SA Smoothing Cleanser 473ml",
+      "vendor": "CeraVe",
+      "product_type": "Cleanser",
+      "image": {"src": "https://cdn.example.test/cerave.jpg"},
+      "variants": [
+        {"id": 11, "title": "Default Title", "sku": "CER01", "price": "15950.00", "compare_at_price": null, "available": true, "barcode": "12345670"}
+      ]
+    }
+  ]
+}

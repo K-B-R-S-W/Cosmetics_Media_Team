@@ -1,0 +1,200 @@
+"""Change-log rules (spec section 7.4). Pure functions."""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from product_intel.models import ExtractionResult
+
+PRICE_EVENTS = ("price_increase", "price_decrease")
+STOCK_EVENTS = ("sold_out", "back_in_stock")
+
+
+def offer_key(row: dict[str, Any]) -> tuple[str, str, str]:
+    return (
+        str(row.get("store_id") or ""),
+        str(row.get("external_product_id") or ""),
+        str(row.get("variant_key") or ""),
+    )
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sale_active(row: dict[str, Any]) -> bool:
+    compare = _number(row.get("compare_at_lkr"))
+    effective = _number(row.get("effective_price_lkr"))
+    return compare is not None and effective is not None and compare > effective
+
+
+def _value(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "price": _number(row.get("effective_price_lkr")),
+        "compare_at": _number(row.get("compare_at_lkr")),
+        "stock": row.get("stock_state"),
+        "sale": _sale_active(row),
+        "currency": row.get("currency"),
+    }
+
+
+def _event(
+    *,
+    store_id: str,
+    offer_id: str,
+    event_type: str,
+    previous: dict[str, Any] | None,
+    current: dict[str, Any] | None,
+    scan_id: str,
+    observed_at: str,
+) -> dict[str, Any]:
+    previous_price = _number((previous or {}).get("price"))
+    current_price = _number((current or {}).get("price"))
+    change_lkr = None
+    change_pct = None
+    if previous_price is not None and current_price is not None:
+        change_lkr = round(current_price - previous_price, 2)
+        if previous_price:
+            change_pct = round((current_price - previous_price) * 100.0 / previous_price, 3)
+    return {
+        "store_id": store_id,
+        "entity_type": "offer",
+        "offer_id": offer_id,
+        "event_type": event_type,
+        "previous_value": previous,
+        "current_value": current,
+        "change_pct": change_pct,
+        "change_lkr": change_lkr,
+        "scan_id": scan_id,
+        "observed_at": observed_at,
+    }
+
+
+def build_change_events(
+    previous_offers: Iterable[dict[str, Any]],
+    new_db_offers: Iterable[dict[str, Any]],
+    *,
+    store_id: str,
+    scan_id: str,
+    result: ExtractionResult,
+    baseline_exists: bool,
+    observed_at: str,
+) -> dict[str, Any]:
+    """Return ``{"events": [...], "missing_updates": [...]}``.
+
+    The rules avoid removal events outside Complete Full-catalogue scans, stock
+    events across Unknown, and events caused by a read-method change.
+    """
+    previous = {offer_key(row): row for row in previous_offers if row.get("id")}
+    new_rows = {offer_key(row): row for row in new_db_offers if row.get("id")}
+    status = str(result.status or "")
+    scope = str(result.scope or "")
+    complete_full = status == "complete" and scope == "full_catalogue"
+    can_price = status in ("complete", "partial")
+    route_changed = any(
+        row.get("extraction_route")
+        and str(row.get("extraction_route")) != str(result.route)
+        for row in previous.values()
+    )
+    events: list[dict[str, Any]] = []
+    missing_updates: list[dict[str, Any]] = []
+
+    for key, row in new_rows.items():
+        previous_row = previous.get(key)
+        if previous_row is None:
+            if complete_full and baseline_exists:
+                events.append(
+                    _event(
+                        store_id=store_id,
+                        offer_id=str(row["id"]),
+                        event_type="new_product",
+                        previous=None,
+                        current=_value(row),
+                        scan_id=scan_id,
+                        observed_at=observed_at,
+                    )
+                )
+            continue
+        if route_changed or not can_price:
+            continue
+        old_value = _value(previous_row)
+        new_value = _value(row)
+        old_price = old_value["price"]
+        new_price = new_value["price"]
+        if old_price is not None and new_price is not None and old_price != new_price:
+            events.append(
+                _event(
+                    store_id=store_id,
+                    offer_id=str(row["id"]),
+                    event_type="price_increase" if new_price > old_price else "price_decrease",
+                    previous=old_value,
+                    current=new_value,
+                    scan_id=scan_id,
+                    observed_at=observed_at,
+                )
+            )
+        if old_value["sale"] != new_value["sale"]:
+            events.append(
+                _event(
+                    store_id=store_id,
+                    offer_id=str(row["id"]),
+                    event_type="discount_started" if new_value["sale"] else "discount_ended",
+                    previous=old_value,
+                    current=new_value,
+                    scan_id=scan_id,
+                    observed_at=observed_at,
+                )
+            )
+        old_stock = str(previous_row.get("stock_state") or "")
+        new_stock = str(row.get("stock_state") or "")
+        if old_stock != new_stock and "unknown" not in (old_stock, new_stock):
+            if old_stock == "in_stock" and new_stock == "out_of_stock":
+                event_type = "sold_out"
+            elif old_stock == "out_of_stock" and new_stock == "in_stock":
+                event_type = "back_in_stock"
+            else:
+                event_type = None
+            if event_type:
+                events.append(
+                    _event(
+                        store_id=store_id,
+                        offer_id=str(row["id"]),
+                        event_type=event_type,
+                        previous=old_value,
+                        current=new_value,
+                        scan_id=scan_id,
+                        observed_at=observed_at,
+                    )
+                )
+
+    if complete_full and not route_changed:
+        for key, row in previous.items():
+            if key in new_rows:
+                continue
+            missing = int(row.get("missing_full_scans") or 0) + 1
+            first_missing = row.get("first_missing_scan_id") or scan_id
+            missing_updates.append(
+                {
+                    "offer_id": str(row["id"]),
+                    "missing_full_scans": missing,
+                    "first_missing_scan_id": first_missing,
+                    "removed_at": observed_at if missing >= 2 else None,
+                }
+            )
+            if missing == 2:
+                event = _event(
+                    store_id=store_id,
+                    offer_id=str(row["id"]),
+                    event_type="removed_product",
+                    previous=_value(row),
+                    current=None,
+                    scan_id=scan_id,
+                    observed_at=observed_at,
+                )
+                event["current_value"] = {"first_missing_scan_id": first_missing}
+                events.append(event)
+
+    return {"events": events, "missing_updates": missing_updates}

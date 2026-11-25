@@ -1,0 +1,629 @@
+"""Separate Product Intel worker.
+
+Deliberately independent of backend/worker/runner.py: it claims only
+product_intel_scan_jobs through claim_next_product_intel_job, so the existing
+worker can never see or be delayed by a 40-90 minute Product Intel store scan.
+
+Run with:  python -m product_intel.worker [--once]
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import signal
+import socket
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from db.client import get_db
+from product_intel import apify_fallback, events, matching_service, queue
+from product_intel import repository as repo
+from product_intel.extract import shopify, woocommerce
+from product_intel.extract.custom import beautyharbour, hibeauty, watsans
+from product_intel.models import ExtractionResult, StoreConfig
+from product_intel.normalise import brand_key
+from product_intel.polite_http import PoliteHttp
+
+logger = logging.getLogger("product_intel.worker")
+
+HEARTBEAT_KEY = "__system_product_intel_worker_heartbeat"
+SHUTDOWN = threading.Event()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _int_env(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None or not str(value).strip():
+        return default
+    try:
+        return int(float(value))
+    except ValueError:
+        return default
+
+
+class JobControl:
+    def __init__(self, job: dict[str, Any], scan: dict[str, Any], *, db: Any, check_every: float = 10.0):
+        self.job = job
+        self.scan = scan
+        self.db = db
+        self.check_every = check_every
+        self.started = time.monotonic()
+        self.last_check = 0.0
+        self.cancelled = False
+        self.scan_stopped = False
+        self.reason: str | None = None
+        self.soft_deadline = int(job.get("soft_deadline_sec") or 3600)
+
+    def _refresh(self) -> None:
+        now = time.monotonic()
+        if now - self.last_check < self.check_every:
+            return
+        self.last_check = now
+        try:
+            current = repo.get_scan_job(str(self.job.get("id")), db=self.db)
+            if current:
+                self.cancelled = bool(current.get("cancel_requested")) or str(
+                    current.get("status")
+                ) not in ("queued", "running")
+            scan = repo.get_scan(str(self.job.get("scan_id")), db=self.db)
+            if scan:
+                self.scan_stopped = bool(scan.get("stop_requested_at"))
+        except Exception:  # noqa: BLE001 - keep the last known state
+            logger.warning("could not refresh Product Intel job control", exc_info=True)
+
+    def should_stop(self) -> bool:
+        if SHUTDOWN.is_set():
+            self.reason = "shutdown"
+            return True
+        self._refresh()
+        if self.cancelled:
+            self.reason = "cancelled"
+            return True
+        if self.scan_stopped:
+            self.reason = "scan_stopped"
+            return True
+        if time.monotonic() - self.started >= self.soft_deadline:
+            self.reason = "deadline"
+            return True
+        return False
+
+
+class ProductIntelHeartbeat:
+    def __init__(self, db: Any, worker_id: str, *, interval_sec: float = 30.0):
+        self.db = db
+        self.worker_id = worker_id
+        self.interval_sec = interval_sec
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def beat(self, job: dict[str, Any] | None = None) -> None:
+        payload = {
+            "worker_id": self.worker_id,
+            "pid": os.getpid(),
+            "at": _now(),
+        }
+        if job:
+            payload["job_id"] = job.get("id")
+            payload["scan_id"] = job.get("scan_id")
+            payload["store_id"] = job.get("store_id")
+        try:
+            self.db.table("settings").upsert(
+                {"key": HEARTBEAT_KEY, "value": payload},
+                on_conflict="key",
+            ).execute()
+        except Exception:  # noqa: BLE001 - never fail a scan on a heartbeat write
+            logger.warning("could not write Product Intel heartbeat", exc_info=True)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval_sec):
+            self.beat()
+
+    def start(self) -> None:
+        self.beat()
+        self._thread = threading.Thread(target=self._run, name="product-intel-heartbeat", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+        try:
+            rows = repo._data(  # noqa: SLF001 - conditional cleanup of our own key
+                self.db.table("settings").select("value").eq("key", HEARTBEAT_KEY).limit(1).execute()
+            )
+            if rows:
+                value = rows[0].get("value") or {}
+                if value.get("worker_id") == self.worker_id:
+                    self.db.table("settings").delete().eq("key", HEARTBEAT_KEY).execute()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _brand_allowlist(db: Any) -> set[str]:
+    keys = {
+        brand_key(row.get("brand_key") or row.get("brand_raw") or row.get("vendor"))
+        for row in repo.list_own_variants(db=db)
+    }
+    return {key for key in keys if key}
+
+
+def dispatch_extraction(
+    job: dict[str, Any],
+    scan: dict[str, Any],
+    store_row: dict[str, Any],
+    *,
+    control: JobControl,
+    db: Any,
+) -> ExtractionResult:
+    store = StoreConfig.from_row(store_row)
+    client = PoliteHttp()
+    stop = control.should_stop
+    scope = str(job.get("scope") or "full_catalogue")
+    route = store.extraction_route
+    started = time.monotonic()
+    try:
+        if route.startswith("shopify_feed"):
+            country = "LK" if store.is_own or route.endswith("country_lk") else None
+            result = shopify.read_feed(
+                client,
+                store,
+                scope=scope,
+                country=country,
+                stop_requested=stop,
+            )
+        elif route.startswith("woo"):
+            result = woocommerce.read_store(client, store, scope=scope, stop_requested=stop)
+        elif route.startswith("custom"):
+            module = {
+                "beautyharbour.lk": beautyharbour,
+                "hibeauty.lk": hibeauty,
+                "watsans.lk": watsans,
+            }.get(store.domain)
+            if module is None:
+                raise RuntimeError(f"no custom parser for {store.domain}")
+            if str(job.get("mode") or "") == "tracked":
+                urls = queue.tracked_urls_for_store(str(store.id), db=db)
+                result = module.read_tracked(client, store, urls, stop_requested=stop)
+            else:
+                allow = _brand_allowlist(db) if scope == "brand_scoped" else None
+                result = module.read(
+                    client,
+                    store,
+                    scope=scope,
+                    brand_allowlist=allow,
+                    stop_requested=stop,
+                )
+        else:
+            raise RuntimeError(f"no extractor for route {route}")
+    finally:
+        result_request_count = getattr(client, "requests_made", 0)
+        client.close()
+    result.request_count = result_request_count
+    result.duration_sec = int(time.monotonic() - started)
+    if result.status in ("blocked", "failed") and store.apify_fallback_enabled:
+        decision = apify_fallback.request_paid_call(
+            scan_id=str(job.get("scan_id") or "") or None,
+            store_id=store.id or None,
+            estimated_usd=0.05,
+            db=db,
+        )
+        if not decision["allowed"]:
+            result.add_error(
+                "apify_cap",
+                "Paid fallback refused: " + str((decision.get("ledger") or {}).get("reason")),
+            )
+    if control.should_stop() and result.status not in ("blocked", "failed", "partial"):
+        result.status = "partial"
+        result.add_error(control.reason or "stopped", "Product Intel job stopped")
+    return result
+
+
+def _offer_db_record(
+    *,
+    store_id: str,
+    scan: dict[str, Any],
+    row: dict[str, Any],
+    observed_at: str,
+    first_seen_scan_id: str | None,
+) -> dict[str, Any]:
+    return {
+        "store_id": store_id,
+        "external_product_id": str(row.get("external_product_id") or ""),
+        "external_variant_id": row.get("external_variant_id") or None,
+        "variant_key": str(row.get("variant_key") or ""),
+        "handle": row.get("handle"),
+        "title": str(row.get("title") or ""),
+        "brand_key": brand_key(row.get("brand_raw") or row.get("brand_key")) or row.get("brand_key"),
+        "brand_raw": row.get("brand_raw"),
+        "product_type": row.get("product_type"),
+        "barcode_raw": row.get("barcode_raw"),
+        "gtin": row.get("gtin"),
+        "manufacturer_code": row.get("manufacturer_code"),
+        "variant_text": row.get("variant_text"),
+        "size_text": row.get("size_text"),
+        "size_value": row.get("size_value"),
+        "size_unit": row.get("size_unit"),
+        "country_edition": row.get("country_edition"),
+        "source_url": row.get("source_url"),
+        "extraction_route": row.get("extraction_route") or scan.get("mode"),
+        "scan_id": scan.get("id"),
+        "scan_scope": scan.get("scope"),
+        "stock_state": row.get("stock_state") or "unknown",
+        "stock_source": row.get("stock_source"),
+        "regular_price_text": row.get("regular_price_text"),
+        "sale_price_text": row.get("sale_price_text"),
+        "original_price_text": row.get("original_price_text"),
+        "currency": row.get("currency") or "LKR",
+        "price_lkr": row.get("price_lkr"),
+        "compare_at_lkr": row.get("compare_at_lkr"),
+        "effective_price_lkr": row.get("effective_price_lkr"),
+        "observed_at": observed_at,
+        "first_seen_scan_id": first_seen_scan_id,
+        "last_seen_scan_id": scan.get("id"),
+        "missing_full_scans": 0,
+        "first_missing_scan_id": None,
+        "removed_at": None,
+    }
+
+
+def _own_variant_db_record(
+    *,
+    own_product_id: str,
+    scan: dict[str, Any],
+    row: dict[str, Any],
+    observed_at: str,
+) -> dict[str, Any]:
+    return {
+        "own_product_id": own_product_id,
+        "external_variant_id": str(row.get("external_variant_id") or ""),
+        "sku": row.get("sku"),
+        "barcode": row.get("barcode_raw"),
+        "gtin": row.get("gtin"),
+        "manufacturer_code": row.get("manufacturer_code"),
+        "title": row.get("title"),
+        "options": {},
+        "size_text": row.get("size_text"),
+        "size_value": row.get("size_value"),
+        "size_unit": row.get("size_unit"),
+        "country_edition": row.get("country_edition"),
+        "regular_price_text": row.get("regular_price_text"),
+        "sale_price_text": row.get("sale_price_text"),
+        "currency": row.get("currency") or "LKR",
+        "price_lkr": row.get("price_lkr"),
+        "compare_at_lkr": row.get("compare_at_lkr"),
+        "effective_price_lkr": row.get("effective_price_lkr"),
+        "stock_state": row.get("stock_state") or "unknown",
+        "stock_source": row.get("stock_source"),
+        "source_url": row.get("source_url"),
+        "extraction_route": row.get("extraction_route"),
+        "scan_id": scan.get("id"),
+        "scan_scope": scan.get("scope"),
+        "observed_at": observed_at,
+    }
+
+
+def handle_result(
+    *,
+    job: dict[str, Any],
+    scan: dict[str, Any],
+    store_row: dict[str, Any],
+    result: ExtractionResult,
+    db: Any,
+) -> dict[str, Any]:
+    store_id = str(store_row["id"])
+    scan_id = str(scan["id"])
+    observed_at = _now()
+    previous_offers = repo.list_offers_for_store(store_id, db=db)
+    summary = {
+        "offers": 0,
+        "own_products": 0,
+        "own_variants": 0,
+        "events": 0,
+        "matches": 0,
+        "missing": 0,
+    }
+
+    if bool(store_row.get("is_own")):
+        for product in result.own_products:
+            existing_product = repo.get_own_product_by_external(
+                store_id,
+                str(product.get("external_product_id") or ""),
+                db=db,
+            )
+            product_row = {
+                "store_id": store_id,
+                "external_product_id": str(product.get("external_product_id") or ""),
+                "handle": product.get("handle"),
+                "title": str(product.get("title") or ""),
+                "vendor": product.get("vendor"),
+                "brand_key": brand_key(product.get("brand_raw") or product.get("vendor")),
+                "product_type": product.get("product_type"),
+                "source_url": product.get("source_url"),
+                "image_source_url": product.get("image_source_url"),
+                "first_seen_scan_id": (
+                    existing_product.get("first_seen_scan_id") if existing_product else scan_id
+                ),
+                "last_seen_scan_id": scan_id,
+                "last_observed_at": observed_at,
+            }
+            saved_product = repo.upsert_own_product(product_row, db=db)
+            summary["own_products"] += 1
+            for variant in product.get("variants") or []:
+                repo.upsert_own_variant(
+                    _own_variant_db_record(
+                        own_product_id=str(saved_product["id"]),
+                        scan=scan,
+                        row=variant,
+                        observed_at=observed_at,
+                    ),
+                    db=db,
+                )
+                summary["own_variants"] += 1
+    else:
+        new_db_offers = []
+        for row in result.offers:
+            key = (
+                str(row.get("external_product_id") or ""),
+                str(row.get("variant_key") or ""),
+            )
+            existing = next(
+                (
+                    previous
+                    for previous in previous_offers
+                    if str(previous.get("external_product_id") or "") == key[0]
+                    and str(previous.get("variant_key") or "") == key[1]
+                ),
+                None,
+            )
+            first_seen = existing.get("first_seen_scan_id") if existing else scan_id
+            saved = repo.upsert_offer(
+                _offer_db_record(
+                    store_id=store_id,
+                    scan=scan,
+                    row=row,
+                    observed_at=observed_at,
+                    first_seen_scan_id=first_seen,
+                ),
+                db=db,
+            )
+            new_db_offers.append(saved)
+            summary["offers"] += 1
+
+        baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
+        changes = events.build_change_events(
+            previous_offers,
+            new_db_offers,
+            store_id=store_id,
+            scan_id=scan_id,
+            result=result,
+            baseline_exists=baseline_exists,
+            observed_at=observed_at,
+        )
+        for event in changes["events"]:
+            if repo.record_event(event, db=db):
+                summary["events"] += 1
+        for update in changes["missing_updates"]:
+            repo.mark_offer_missing(
+                update["offer_id"],
+                missing_full_scans=update["missing_full_scans"],
+                first_missing_scan_id=update["first_missing_scan_id"],
+                removed_at=update.get("removed_at"),
+                db=db,
+            )
+            summary["missing"] += 1
+
+        own_variants = repo.list_own_variants(db=db)
+        offers = repo.list_offers_for_store(store_id, db=db)
+        matches = matching_service.build_and_persist(
+            own_variants,
+            offers,
+            scan_id=scan_id,
+            db=db,
+        )
+        summary["matches"] = len(matches)
+
+    return summary
+
+
+def _store_scan_fields(result: ExtractionResult, client: Any = None) -> dict[str, Any]:
+    return {
+        "status": result.status or "failed",
+        "scope": result.scope,
+        "finished_at": _now(),
+        "pages_attempted": result.pages_attempted,
+        "pages_read": result.pages_read,
+        "records_read": result.records_read,
+        "expected_records": result.expected_records,
+        "price_parse_rate": result.price_parse_rate,
+        "duration_sec": result.duration_sec,
+        "request_count": result.request_count,
+        "cost_usd": result.cost_usd,
+        "http_status": result.http_status,
+        "error_class": result.error_class,
+        "errors": result.errors,
+        "note": "; ".join(result.notes)[:1000] if result.notes else None,
+    }
+
+
+def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: ProductIntelHeartbeat | None = None) -> bool:
+    db = db or get_db()
+    job = repo.get_scan_job(job_id, db=db)
+    if not job or str(job.get("status")) != "running" or str(job.get("worker_id")) != worker_id:
+        return False
+    scan = repo.get_scan(str(job.get("scan_id")), db=db)
+    store_row = repo.get_store(str(job.get("store_id")), db=db)
+    if not scan or not store_row:
+        repo.finish_job(job_id, worker_id, "failed", error_class="missing", error_message="scan or store missing", db=db)
+        return False
+
+    scan_id = str(scan["id"])
+    store_id = str(store_row["id"])
+    started = _now()
+    repo.mark_scan_running(scan_id, db=db)
+    repo.update_store_scan(scan_id, store_id, {"status": "running", "started_at": started}, db=db)
+    if heartbeat:
+        heartbeat.beat(job)
+    control = JobControl(job, scan, db=db)
+    try:
+        result = dispatch_extraction(job, scan, store_row, control=control, db=db)
+        summary = handle_result(job=job, scan=scan, store_row=store_row, result=result, db=db)
+        fields = _store_scan_fields(result)
+        repo.update_store_scan(scan_id, store_id, fields, db=db)
+        repo.finish_job(
+            job_id,
+            worker_id,
+            fields["status"],
+            error_class=result.error_class,
+            error_message=(result.errors[-1]["message"] if result.errors else None),
+            details={"summary": summary, "notes": result.notes},
+            db=db,
+        )
+        logger.info(
+            "store scan %s %s: %s records, %s events, %s matches",
+            store_row.get("domain"),
+            fields["status"],
+            result.records_read,
+            summary["events"],
+            summary["matches"],
+        )
+    except Exception as exc:  # noqa: BLE001 - one store never kills the worker
+        logger.exception("Product Intel store scan failed: %s", store_row.get("domain"))
+        repo.update_store_scan(
+            scan_id,
+            store_id,
+            {
+                "status": "failed",
+                "finished_at": _now(),
+                "error_class": "exception",
+                "errors": [{"class": "exception", "message": str(exc)[:500]}],
+            },
+            db=db,
+        )
+        repo.finish_job(
+            job_id,
+            worker_id,
+            "failed",
+            error_class="exception",
+            error_message=str(exc)[:500],
+            db=db,
+        )
+    finally:
+        repo.finalize_scan(scan_id, db=db)
+        if heartbeat:
+            heartbeat.beat(None)
+    return True
+
+
+def recover_stale_jobs(*, db: Any = None, stale_after_sec: int | None = None) -> int:
+    db = db or get_db()
+    seconds = stale_after_sec if stale_after_sec is not None else _int_env("PRODUCT_INTEL_STALE_RUNNING_SEC", 600)
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat()
+    closed = 0
+    for job in repo.list_stale_running_jobs(cutoff, db=db):
+        if not repo.close_stale_job(job, db=db):
+            continue
+        scan_id = str(job.get("scan_id") or "")
+        store_id = str(job.get("store_id") or "")
+        if scan_id and store_id:
+            repo.update_store_scan(
+                scan_id,
+                store_id,
+                {
+                    "status": "failed",
+                    "finished_at": _now(),
+                    "error_class": "stale",
+                    "errors": [{"class": "stale", "message": "Product Intel worker heartbeat expired"}],
+                },
+                db=db,
+            )
+            repo.finalize_scan(scan_id, db=db)
+        closed += 1
+    return closed
+
+
+class ProductIntelWorker:
+    def __init__(self, *, worker_id: str | None = None, db: Any = None):
+        self.db = db or get_db()
+        self.worker_id = worker_id or os.getenv("PRODUCT_INTEL_WORKER_ID") or (
+            f"{socket.gethostname()}:{os.getpid()}"
+        )
+        self.heartbeat = ProductIntelHeartbeat(self.db, self.worker_id)
+
+    def run_once(self) -> bool:
+        recover_stale_jobs(db=self.db)
+        job = repo.claim_next_job(self.worker_id, db=self.db)
+        if not job:
+            return False
+        return process_job(
+            str(job["id"]),
+            self.worker_id,
+            db=self.db,
+            heartbeat=self.heartbeat,
+        )
+
+    def run_forever(self) -> int:
+        idle_exit = _int_env("PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC", 60)
+        poll = max(0.5, float(_int_env("PRODUCT_INTEL_WORKER_POLL_SEC", 5)))
+        recover_stale_jobs(db=self.db)
+        self.heartbeat.start()
+        last_work = time.monotonic()
+        try:
+            while not SHUTDOWN.is_set():
+                job = repo.claim_next_job(self.worker_id, db=self.db)
+                if job:
+                    process_job(
+                        str(job["id"]),
+                        self.worker_id,
+                        db=self.db,
+                        heartbeat=self.heartbeat,
+                    )
+                    last_work = time.monotonic()
+                    continue
+                if idle_exit > 0 and time.monotonic() - last_work >= idle_exit:
+                    logger.info("Product Intel worker idle for %ss; exiting", idle_exit)
+                    break
+                time.sleep(poll)
+        finally:
+            self.heartbeat.stop()
+        return 0
+
+
+def _install_signals() -> None:
+    def handle(signum, _frame):
+        logger.info("Product Intel worker received signal %s; stopping", signum)
+        SHUTDOWN.set()
+
+    for name in ("SIGINT", "SIGTERM"):
+        value = getattr(signal, name, None)
+        if value is not None:
+            try:
+                signal.signal(value, handle)
+            except (ValueError, OSError):
+                pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the separate Product Intel worker")
+    parser.add_argument("--once", action="store_true", help="claim and process one job, then exit")
+    parser.add_argument("--worker-id", default=None)
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=os.getenv("PRODUCT_INTEL_LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    _install_signals()
+    worker = ProductIntelWorker(worker_id=args.worker_id)
+    if args.once:
+        return 0 if worker.run_once() else 1
+    return worker.run_forever()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

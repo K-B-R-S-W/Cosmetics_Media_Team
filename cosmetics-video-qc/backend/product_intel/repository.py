@@ -1,0 +1,756 @@
+"""Database access for Product Intel.
+
+The module is deliberately thin: it owns table names, conflict keys and the
+scan finalisation rules, but no HTTP, parsing or matching. Every function takes
+an optional ``db`` so tests can use an in-memory fake without a real database.
+
+No function here is called by the existing Analyzer or Competitor Intel paths.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Iterable
+
+from db.client import get_db
+
+STORES = "product_intel_stores"
+SCANS = "product_intel_scans"
+STORE_SCANS = "product_intel_store_scans"
+JOBS = "product_intel_scan_jobs"
+OWN_PRODUCTS = "product_intel_own_products"
+OWN_VARIANTS = "product_intel_own_variants"
+OFFERS = "product_intel_offers"
+THUMBNAILS = "product_intel_thumbnails"
+EVENTS = "product_intel_events"
+MATCHES = "product_intel_matches"
+REVIEW_DECISIONS = "product_intel_review_decisions"
+BRAND_ALIASES = "product_intel_brand_aliases"
+EXCLUSION_RULES = "product_intel_exclusion_rules"
+BRAND_LISTINGS = "product_intel_brand_listings"
+SPEND_LEDGER = "product_intel_spend_ledger"
+
+ACTIVE_SCAN_STATUSES = ("queued", "running")
+ACTIVE_JOB_STATUSES = ("queued", "running")
+STORE_TERMINAL_STATUSES = (
+    "complete",
+    "partial",
+    "blocked",
+    "failed",
+    "not_checked",
+)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _client(db: Any = None):
+    return db or get_db()
+
+
+def _data(response: Any) -> list[dict]:
+    data = getattr(response, "data", None)
+    if data is None:
+        return []
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return [data]
+    return []
+
+
+def is_duplicate_error(exc: BaseException) -> bool:
+    """True for a Postgres unique violation surfaced by the client."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if str(code) in ("23505",):
+        return True
+    text = str(exc).lower()
+    return "duplicate key" in text or "23505" in text
+
+
+# ----------------------------------------------------------------- stores -----
+
+
+def list_stores(*, enabled_only: bool = True, db: Any = None) -> list[dict]:
+    query = _client(db).table(STORES).select("*")
+    if enabled_only:
+        query = query.eq("is_enabled", True)
+    return _data(query.order("domain").execute())
+
+
+def get_store(store_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(STORES).select("*").eq("id", store_id).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+def get_store_by_domain(domain: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(STORES).select("*").eq("domain", domain).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+# ----------------------------------------------------------------- scans -----
+
+
+def create_scan(scan: dict, store_rows: Iterable[dict], *, db: Any = None) -> dict:
+    """Insert the parent scan and one store result row per selected store."""
+    client = _client(db)
+    parent = _data(client.table(SCANS).insert(dict(scan)).execute())
+    rows = [dict(row) for row in store_rows]
+    if rows:
+        client.table(STORE_SCANS).insert(rows).execute()
+    return parent[0] if parent else dict(scan)
+
+
+def get_scan(scan_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(SCANS).select("*").eq("id", scan_id).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+def list_scans(*, limit: int = 20, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db)
+        .table(SCANS)
+        .select("*")
+        .order("created_at", desc=True)
+        .limit(limit)
+        .execute()
+    )
+
+
+def list_scan_store_rows(scan_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db).table(STORE_SCANS).select("*").eq("scan_id", scan_id).execute()
+    )
+
+
+def list_store_scans_for_store(store_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db)
+        .table(STORE_SCANS)
+        .select("*")
+        .eq("store_id", store_id)
+        .order("finished_at", desc=True)
+        .execute()
+    )
+
+
+def has_previous_complete_full_scan(
+    store_id: str,
+    before_scan_id: str,
+    *,
+    db: Any = None,
+) -> bool:
+    for row in list_store_scans_for_store(store_id, db=db):
+        if str(row.get("scan_id") or "") == str(before_scan_id):
+            continue
+        if (
+            str(row.get("status") or "") == "complete"
+            and str(row.get("scope") or "") == "full_catalogue"
+        ):
+            return True
+    return False
+
+
+def mark_scan_running(scan_id: str, *, db: Any = None) -> bool:
+    """Move a queued parent scan to running. A second call is a no-op."""
+    rows = _data(
+        _client(db)
+        .table(SCANS)
+        .update({"status": "running", "started_at": _now_iso(), "updated_at": _now_iso()})
+        .eq("id", scan_id)
+        .eq("status", "queued")
+        .execute()
+    )
+    return bool(rows)
+
+
+def update_store_scan(
+    scan_id: str,
+    store_id: str,
+    fields: dict,
+    *,
+    db: Any = None,
+) -> bool:
+    payload = dict(fields)
+    payload.setdefault("updated_at", _now_iso())
+    rows = _data(
+        _client(db)
+        .table(STORE_SCANS)
+        .update(payload)
+        .eq("scan_id", scan_id)
+        .eq("store_id", store_id)
+        .execute()
+    )
+    return bool(rows)
+
+
+def update_store_scan_status(
+    scan_id: str,
+    store_id: str,
+    status: str,
+    *,
+    extra: dict | None = None,
+    db: Any = None,
+) -> bool:
+    fields = {"status": status, "finished_at": _now_iso()}
+    if extra:
+        fields.update(extra)
+    return update_store_scan(scan_id, store_id, fields, db=db)
+
+
+def finalize_scan(scan_id: str, *, db: Any = None) -> dict | None:
+    """Set the parent status once every store row is terminal.
+
+    Returns the updated parent row, or ``None`` while any store is still queued
+    or running. Safe to call from every job: the guarded update only touches a
+    parent that is still queued/running.
+    """
+    parent = get_scan(scan_id, db=db)
+    if parent is None:
+        return None
+    if str(parent.get("status") or "") not in ACTIVE_SCAN_STATUSES:
+        return parent
+
+    store_rows = list_scan_store_rows(scan_id, db=db)
+    if not store_rows:
+        return parent
+    statuses = [str(row.get("status") or "") for row in store_rows]
+    if any(status in ACTIVE_JOB_STATUSES for status in statuses):
+        return None
+    if any(status not in STORE_TERMINAL_STATUSES for status in statuses):
+        return None
+
+    if all(status == "complete" for status in statuses):
+        status = "complete"
+    elif all(status in ("failed", "blocked") for status in statuses):
+        status = "failed"
+    elif parent.get("stop_requested_at"):
+        status = "stopped"
+    else:
+        status = "partial"
+
+    rows = _data(
+        _client(db)
+        .table(SCANS)
+        .update(
+            {
+                "status": status,
+                "finished_at": _now_iso(),
+                "updated_at": _now_iso(),
+            }
+        )
+        .eq("id", scan_id)
+        .in_("status", list(ACTIVE_SCAN_STATUSES))
+        .execute()
+    )
+    return rows[0] if rows else get_scan(scan_id, db=db)
+
+
+def request_scan_stop(scan_id: str, user_id: str | None, *, db: Any = None) -> dict | None:
+    """Record a stop and mark every queued/running store job for cancellation."""
+    client = _client(db)
+    now = _now_iso()
+    rows = _data(
+        client.table(SCANS)
+        .update(
+            {
+                "stop_requested_at": now,
+                "stop_requested_by": user_id,
+                "updated_at": now,
+            }
+        )
+        .eq("id", scan_id)
+        .in_("status", list(ACTIVE_SCAN_STATUSES))
+        .execute()
+    )
+    client.table(JOBS).update(
+        {"cancel_requested": True, "updated_at": now}
+    ).eq("scan_id", scan_id).in_("status", list(ACTIVE_JOB_STATUSES)).execute()
+    return rows[0] if rows else get_scan(scan_id, db=db)
+
+
+# ------------------------------------------------------------------ jobs -----
+
+
+def create_scan_job(job: dict, *, db: Any = None) -> dict | None:
+    """Insert one store job. A duplicate active store is a normal refusal."""
+    try:
+        rows = _data(_client(db).table(JOBS).insert(dict(job)).execute())
+        return rows[0] if rows else dict(job)
+    except Exception as exc:  # noqa: BLE001 - duplicate is a business result
+        if is_duplicate_error(exc):
+            return None
+        raise
+
+
+def get_scan_job(job_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(JOBS).select("*").eq("id", job_id).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+def list_scan_jobs(scan_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db).table(JOBS).select("*").eq("scan_id", scan_id).execute()
+    )
+
+
+def active_job_for_store(store_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .select("*")
+        .eq("store_id", store_id)
+        .in_("status", list(ACTIVE_JOB_STATUSES))
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def claim_next_job(worker_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).rpc(
+            "claim_next_product_intel_job", {"p_worker_id": worker_id}
+        ).execute()
+    )
+    return rows[0] if rows else None
+
+
+def heartbeat_job(job_id: str, worker_id: str, *, db: Any = None) -> bool:
+    now = _now_iso()
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .update({"heartbeat_at": now, "updated_at": now})
+        .eq("id", job_id)
+        .eq("worker_id", worker_id)
+        .eq("status", "running")
+        .execute()
+    )
+    return bool(rows)
+
+
+def finish_job(
+    job_id: str,
+    worker_id: str,
+    status: str,
+    *,
+    error_class: str | None = None,
+    error_message: str | None = None,
+    details: dict | None = None,
+    db: Any = None,
+) -> bool:
+    payload = {
+        "status": status,
+        "finished_at": _now_iso(),
+        "updated_at": _now_iso(),
+        "error_class": error_class,
+        "error_message": error_message,
+    }
+    if details is not None:
+        payload["details"] = details
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .update(payload)
+        .eq("id", job_id)
+        .eq("worker_id", worker_id)
+        .eq("status", "running")
+        .execute()
+    )
+    return bool(rows)
+
+
+def close_scan_job(
+    job_id: str,
+    status: str,
+    *,
+    error_class: str | None = None,
+    error_message: str | None = None,
+    db: Any = None,
+) -> bool:
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .update(
+            {
+                "status": status,
+                "finished_at": _now_iso(),
+                "updated_at": _now_iso(),
+                "error_class": error_class,
+                "error_message": error_message,
+            }
+        )
+        .eq("id", job_id)
+        .execute()
+    )
+    return bool(rows)
+
+
+def mark_job_cancelled(job_id: str, *, db: Any = None) -> bool:
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .update({"cancel_requested": True, "updated_at": _now_iso()})
+        .eq("id", job_id)
+        .execute()
+    )
+    return bool(rows)
+
+
+def list_stale_running_jobs(cutoff_iso: str, *, db: Any = None) -> list[dict]:
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .select("id,scan_id,store_id,worker_id,status,started_at,heartbeat_at")
+        .eq("status", "running")
+        .execute()
+    )
+    stale = []
+    for row in rows:
+        heartbeat = row.get("heartbeat_at") or row.get("started_at")
+        if heartbeat and str(heartbeat) < cutoff_iso:
+            stale.append(row)
+    return stale
+
+
+def close_stale_job(job: dict, *, db: Any = None) -> bool:
+    rows = _data(
+        _client(db)
+        .table(JOBS)
+        .update(
+            {
+                "status": "failed",
+                "error_class": "stale",
+                "error_message": "Confirmed dead or timed-out Product Intel worker",
+                "finished_at": _now_iso(),
+                "updated_at": _now_iso(),
+            }
+        )
+        .eq("id", job["id"])
+        .eq("status", "running")
+        .execute()
+    )
+    return bool(rows)
+
+
+# ------------------------------------------------------------- catalogue -----
+
+
+def get_own_product_by_external(
+    store_id: str,
+    external_product_id: str,
+    *,
+    db: Any = None,
+) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(OWN_PRODUCTS)
+        .select("*")
+        .eq("store_id", store_id)
+        .eq("external_product_id", external_product_id)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def upsert_own_product(record: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db)
+        .table(OWN_PRODUCTS)
+        .upsert(dict(record), on_conflict="store_id,external_product_id")
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+def upsert_own_variant(record: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db)
+        .table(OWN_VARIANTS)
+        .upsert(dict(record), on_conflict="own_product_id,external_variant_id")
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+def get_offer_by_key(
+    store_id: str,
+    external_product_id: str,
+    variant_key: str,
+    *,
+    db: Any = None,
+) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(OFFERS)
+        .select("*")
+        .eq("store_id", store_id)
+        .eq("external_product_id", external_product_id)
+        .eq("variant_key", variant_key)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def upsert_offer(record: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db)
+        .table(OFFERS)
+        .upsert(dict(record), on_conflict="store_id,external_product_id,variant_key")
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+def get_own_variant(variant_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(OWN_VARIANTS)
+        .select("*")
+        .eq("id", variant_id)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def list_own_variants(*, db: Any = None) -> list[dict]:
+    return _data(_client(db).table(OWN_VARIANTS).select("*").execute())
+
+
+def get_offer(offer_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(OFFERS).select("*").eq("id", offer_id).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+def list_offers_for_store(store_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db).table(OFFERS).select("*").eq("store_id", store_id).execute()
+    )
+
+
+def mark_offer_missing(
+    offer_id: str,
+    *,
+    missing_full_scans: int,
+    first_missing_scan_id: str | None,
+    removed_at: str | None = None,
+    db: Any = None,
+) -> bool:
+    payload = {
+        "missing_full_scans": int(missing_full_scans),
+        "first_missing_scan_id": first_missing_scan_id,
+        "updated_at": _now_iso(),
+    }
+    if removed_at is not None:
+        payload["removed_at"] = removed_at
+    rows = _data(
+        _client(db)
+        .table(OFFERS)
+        .update(payload)
+        .eq("id", offer_id)
+        .execute()
+    )
+    return bool(rows)
+
+
+def list_offers(*, db: Any = None) -> list[dict]:
+    return _data(_client(db).table(OFFERS).select("*").execute())
+
+
+def upsert_thumbnail(record: dict, *, db: Any = None) -> dict:
+    conflict = "own_product_id" if record.get("own_product_id") else "offer_id"
+    rows = _data(
+        _client(db)
+        .table(THUMBNAILS)
+        .upsert(dict(record), on_conflict=conflict)
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+# ----------------------------------------------------------------- events ----
+
+
+def record_event(event: dict, *, db: Any = None) -> dict | None:
+    try:
+        rows = _data(_client(db).table(EVENTS).insert(dict(event)).execute())
+        return rows[0] if rows else dict(event)
+    except Exception as exc:  # noqa: BLE001 - duplicate event is a no-op
+        if is_duplicate_error(exc):
+            return None
+        raise
+
+
+def list_events(
+    *,
+    store_id: str | None = None,
+    limit: int = 100,
+    db: Any = None,
+) -> list[dict]:
+    query = _client(db).table(EVENTS).select("*")
+    if store_id:
+        query = query.eq("store_id", store_id)
+    return _data(query.order("observed_at", desc=True).limit(limit).execute())
+
+
+# -------------------------------------------------------------- matching -----
+
+
+def upsert_match(record: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db)
+        .table(MATCHES)
+        .upsert(dict(record), on_conflict="own_variant_id,store_id,offer_id")
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+def get_match(match_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(
+        _client(db).table(MATCHES).select("*").eq("id", match_id).limit(1).execute()
+    )
+    return rows[0] if rows else None
+
+
+def get_match_by_key(
+    own_variant_id: str,
+    store_id: str,
+    offer_id: str,
+    *,
+    db: Any = None,
+) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(MATCHES)
+        .select("*")
+        .eq("own_variant_id", own_variant_id)
+        .eq("store_id", store_id)
+        .eq("offer_id", offer_id)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def list_matches_for_own_variant(variant_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db).table(MATCHES).select("*").eq("own_variant_id", variant_id).execute()
+    )
+
+
+def list_matches_for_store(store_id: str, *, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db).table(MATCHES).select("*").eq("store_id", store_id).execute()
+    )
+
+
+def list_pending_matches(*, limit: int = 100, db: Any = None) -> list[dict]:
+    return _data(
+        _client(db)
+        .table(MATCHES)
+        .select("*")
+        .eq("state", "pending")
+        .order("created_at")
+        .limit(limit)
+        .execute()
+    )
+
+
+def set_match_decision(
+    match_id: str,
+    state: str,
+    *,
+    reviewer_id: str,
+    note: str | None = None,
+    confidence: str | None = None,
+    db: Any = None,
+) -> bool:
+    payload = {
+        "state": state,
+        "reviewed_by": reviewer_id,
+        "reviewed_at": _now_iso(),
+        "review_note": note,
+        "updated_at": _now_iso(),
+    }
+    if confidence is not None:
+        payload["confidence"] = confidence
+    rows = _data(
+        _client(db)
+        .table(MATCHES)
+        .update(payload)
+        .eq("id", match_id)
+        .execute()
+    )
+    return bool(rows)
+
+
+def record_review_decision(decision: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db).table(REVIEW_DECISIONS).insert(dict(decision)).execute()
+    )
+    return rows[0] if rows else dict(decision)
+
+
+def list_brand_aliases(*, db: Any = None) -> list[dict]:
+    return _data(_client(db).table(BRAND_ALIASES).select("*").execute())
+
+
+def list_exclusion_rules(*, active_only: bool = True, db: Any = None) -> list[dict]:
+    query = _client(db).table(EXCLUSION_RULES).select("*")
+    if active_only:
+        query = query.eq("is_active", True)
+    return _data(query.execute())
+
+
+def upsert_brand_listing(record: dict, *, db: Any = None) -> dict:
+    rows = _data(
+        _client(db)
+        .table(BRAND_LISTINGS)
+        .upsert(dict(record), on_conflict="store_id,brand_key")
+        .execute()
+    )
+    return rows[0] if rows else dict(record)
+
+
+# ------------------------------------------------------------------ spend ----
+
+
+def record_spend(entry: dict, *, db: Any = None) -> dict:
+    rows = _data(_client(db).table(SPEND_LEDGER).insert(dict(entry)).execute())
+    return rows[0] if rows else dict(entry)
+
+
+def spend_since(since_iso: str, *, db: Any = None) -> float:
+    rows = _data(
+        _client(db)
+        .table(SPEND_LEDGER)
+        .select("actual_usd,estimated_usd,status")
+        .gte("created_at", since_iso)
+        .execute()
+    )
+    total = 0.0
+    for row in rows:
+        value = row.get("actual_usd")
+        if value is None:
+            value = row.get("estimated_usd")
+        try:
+            total += float(value or 0)
+        except (TypeError, ValueError):
+            continue
+    return total
