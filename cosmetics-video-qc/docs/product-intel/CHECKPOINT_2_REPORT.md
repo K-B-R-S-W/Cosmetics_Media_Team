@@ -152,7 +152,15 @@ no frontend file changed in B-E.
 - Raw v4 CSVs/JSONL/ZIP remain untracked; only the report and small fixtures are
   committed.
 
-## 7. Next gate
+## 7. Branch hygiene note
+
+The branch contains one commit that was not created by this Phase B-E work:
+`e0d78a7 updateX02`. It touches only `.commandcode/taste/taste/taste.md` (four
+lines) and no application code. It appeared on the branch during this run; it is
+not part of the Product Intel implementation. If it should be dropped, say so
+and it can be reverted in a follow-up commit (history was not rewritten).
+
+## 8. Next gate
 
 Phase F (API and six-tab UI) requires written approval of this checkpoint and
 confirmation of the disposable dev database for migration application and the
