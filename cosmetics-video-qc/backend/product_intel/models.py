@@ -1,0 +1,84 @@
+"""Small value objects shared by Product Intel extraction and matching."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class StoreConfig:
+    id: str
+    domain: str
+    display_name: str
+    is_own: bool
+    platform: str
+    extraction_route: str
+    base_url: str
+    feed_origin: str | None = None
+    brand_source: str = "unknown"
+    barcode_source: str = "none"
+    stock_source: str = "unknown"
+    default_scope: str = "full_catalogue"
+    brand_scope_available: bool = False
+    background_job: bool = False
+    apify_fallback_enabled: bool = False
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> "StoreConfig":
+        return cls(
+            id=str(row.get("id") or ""),
+            domain=str(row.get("domain") or ""),
+            display_name=str(row.get("display_name") or row.get("domain") or ""),
+            is_own=bool(row.get("is_own")),
+            platform=str(row.get("platform") or ""),
+            extraction_route=str(row.get("extraction_route") or ""),
+            base_url=str(row.get("base_url") or ""),
+            feed_origin=row.get("feed_origin"),
+            brand_source=str(row.get("brand_source") or "unknown"),
+            barcode_source=str(row.get("barcode_source") or "none"),
+            stock_source=str(row.get("stock_source") or "unknown"),
+            default_scope=str(row.get("default_scope") or "full_catalogue"),
+            brand_scope_available=bool(row.get("brand_scope_available")),
+            background_job=bool(row.get("background_job")),
+            apify_fallback_enabled=bool(row.get("apify_fallback_enabled")),
+        )
+
+
+@dataclass
+class ExtractionResult:
+    """One store's observed result for one scan."""
+
+    store_domain: str
+    route: str
+    status: str = "failed"
+    scope: str = "full_catalogue"
+    pages_attempted: int = 0
+    pages_read: int = 0
+    records_read: int = 0
+    expected_records: int | None = None
+    price_parse_rate: float | None = None
+    duration_sec: int = 0
+    request_count: int = 0
+    cost_usd: float = 0.0
+    http_status: int | None = None
+    error_class: str | None = None
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    offers: list[dict[str, Any]] = field(default_factory=list)
+    own_products: list[dict[str, Any]] = field(default_factory=list)
+    brand_listings: list[dict[str, Any]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def complete(self) -> bool:
+        return self.status == "complete"
+
+    @property
+    def is_full_catalogue_complete(self) -> bool:
+        return self.status == "complete" and self.scope == "full_catalogue"
+
+    def add_error(self, error_class: str, message: str, *, url: str | None = None):
+        item = {"class": error_class, "message": str(message)[:300]}
+        if url:
+            item["url"] = url
+        self.errors.append(item)

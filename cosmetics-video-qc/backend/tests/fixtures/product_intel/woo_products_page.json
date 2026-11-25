@@ -1,0 +1,30 @@
+[
+  {
+    "id": 501,
+    "name": "CeraVe Moisturising Cream 454g",
+    "slug": "cerave-moisturising-cream-454g",
+    "type": "simple",
+    "permalink": "https://example.test/product/cerave-cream",
+    "sku": "CER02",
+    "global_unique_id": "8901234567890",
+    "is_in_stock": true,
+    "images": [{"src": "https://cdn.example.test/woo-cerave.jpg"}],
+    "brands": [{"name": "CeraVe"}],
+    "categories": [{"name": "Moisturiser"}],
+    "prices": {"price": "750000", "regular_price": "750000", "sale_price": "750000", "currency_minor_unit": 2, "currency_code": "LKR"}
+  },
+  {
+    "id": 502,
+    "name": "Keune Tinta Color 60ml",
+    "slug": "keune-tinta-color-60ml",
+    "type": "variable",
+    "permalink": "https://example.test/product/keune-tinta",
+    "sku": "",
+    "is_in_stock": true,
+    "images": [{"src": "https://cdn.example.test/woo-keune.jpg"}],
+    "brands": [{"name": "Keune"}],
+    "categories": [{"name": "Hair Colour"}],
+    "variations": [{"id": 601}, {"id": 602}],
+    "prices": {"price": "350000", "regular_price": "350000", "sale_price": "350000", "currency_minor_unit": 2, "currency_code": "LKR"}
+  }
+]

@@ -105,7 +105,7 @@ Price is never used to decide a match.
 | Strict (default) | Barcode-verified matches and manually confirmed matches | Primary price KPIs |
 | Expanded | Strict plus Strong name matches (brand, name tokens and size all agree) | Lead generation, with a warning banner and coverage shown |
 
-Medium and weak name matches appear only in the Review Queue. Manufacturer-code-only matches count as Expanded until confirmed. The selected mode is shown on every KPI and in the URL. In Expanded mode a banner reads: “Includes name-based matches, which are less certain. Matching coverage: n of N eligible records.” Strict coverage is expected to be limited at first, because few competitors publish barcodes; the first run measures it.
+Medium and weak name matches appear only in the Review Queue. Strong name matches are also review candidates: Expanded accepts them, while Strict counts them as Could not verify until a reviewer confirms them. Manufacturer-code-only matches count as Expanded until confirmed. The selected mode is shown on every KPI and in the URL. In Expanded mode a banner reads: “Includes name-based matches, which are less certain. Matching coverage: n of N eligible records.” Strict coverage is expected to be limited at first, because few competitors publish barcodes; the first run measures it.
 
 ### 5.5 The 72.8% barcode-agreement figure and its limits
 
@@ -238,7 +238,7 @@ A navigation menu or a mention alone never means products are available.
 
 ### 7.5 Review Queue
 
-- **Queue list:** our product; candidate; store; reason queued (Medium name match, Weak name match, Barcode conflict, Size ambiguous, Edition unverified, Re-review); confidence; age.
+- **Queue list:** our product; candidate; store; reason queued (Barcode conflict, Edition unverified, Size ambiguous, Medium name match, Weak name match, Strong name match, Re-review); confidence; age. Barcode conflicts sort first; Strong name matches sort last by default so they do not bury the other reasons. The reason filter includes Strong name.
 - **Detail:** thumbnails and titles side by side, with an evidence table: barcode (ours, theirs, valid or not), manufacturer code, brand, normalised name, size, variant or colour, country edition. Prices are behind a Show prices (reference only) toggle because they are never used to match.
 - **Actions:** Confirm Match, Reject Match, Different Variant (records a size or variant sibling). Each takes an optional note and offers a short Undo. Confirm Match is disabled on barcode conflicts.
 - **Persistence:** decisions are keyed by our record and the competitor’s store and variant, so the same pair is not reviewed again. A pair returns as Re-review only when its evidence materially changes (a barcode appears or changes, or the parsed size changes); earlier decisions stay in the trail.

@@ -1,0 +1,530 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+from product_intel import apify_fallback
+from product_intel import worker
+from product_intel.models import ExtractionResult
+from tests.product_intel_fake_db import FakeDb
+
+
+def _store(is_own=False):
+    return {
+        "id": "s1",
+        "domain": "cosmetics.lk" if is_own else "shop1.lk",
+        "display_name": "Cosmetics.lk" if is_own else "Shop 1",
+        "is_own": is_own,
+        "platform": "shopify",
+        "extraction_route": "shopify_feed_country_lk" if is_own else "shopify_feed",
+        "base_url": "https://u71ajc-11.myshopify.com" if is_own else "https://shop1.lk",
+        "feed_origin": "https://u71ajc-11.myshopify.com" if is_own else "https://shop1.lk",
+        "brand_source": "vendor",
+        "stock_source": "country_lk_feed" if is_own else "feed",
+    }
+
+
+def _scan(scan_id="scan-1", **overrides):
+    row = {
+        "id": scan_id,
+        "mode": "full_catalogue",
+        "scope": "full_catalogue",
+        "status": "queued",
+        "stop_requested_at": None,
+    }
+    row.update(overrides)
+    return row
+
+
+def _offer(offer_id="offer-1", price=15000, stock="in_stock", route="shopify_feed", **overrides):
+    row = {
+        "id": offer_id,
+        "store_domain": "shop1.lk",
+        "store_id": "s1",
+        "external_product_id": "p1",
+        "external_variant_id": "v1",
+        "variant_key": "v1",
+        "handle": "p1",
+        "title": "CeraVe SA Smoothing Cleanser 473ml",
+        "brand_raw": "CeraVe",
+        "product_type": "Cleanser",
+        "barcode_raw": None,
+        "gtin": None,
+        "manufacturer_code": None,
+        "variant_text": None,
+        "size_text": "473ml",
+        "size_value": 473,
+        "size_unit": "ml",
+        "country_edition": None,
+        "source_url": "https://shop1.lk/products/p1",
+        "extraction_route": route,
+        "stock_state": stock,
+        "stock_source": "feed",
+        "regular_price_text": str(price),
+        "sale_price_text": None,
+        "original_price_text": str(price),
+        "currency": "LKR",
+        "price_lkr": price,
+        "compare_at_lkr": None,
+        "effective_price_lkr": price,
+    }
+    row.update(overrides)
+    return row
+
+
+def _own_variant():
+    return {
+        "id": "own-1",
+        "title": "CeraVe SA Smoothing Cleanser 473ml",
+        "brand_raw": "CeraVe",
+        "brand_key": "cerave",
+        "size_value": 473,
+        "size_unit": "ml",
+        "size_text": "473ml",
+        "effective_price_lkr": 15950,
+        "currency": "LKR",
+        "stock_state": "in_stock",
+    }
+
+
+def test_handle_result_saves_our_products_and_keeps_keune_variants_separate():
+    variants = [
+        {
+            "external_variant_id": str(index),
+            "title": f"Keune Tinta Color 60ml {colour}",
+            "sku": f"CE18_{index}",
+            "barcode_raw": "8901234567890" if index == 1 else None,
+            "gtin": "8901234567890" if index == 1 else None,
+            "size_text": "60ml",
+            "size_value": 60,
+            "size_unit": "ml",
+            "stock_state": "in_stock",
+            "stock_source": "country_lk_feed",
+            "currency": "LKR",
+            "price_lkr": 3500,
+            "effective_price_lkr": 3500,
+            "source_url": f"https://cosmetics.lk/products/keune-{index}",
+            "extraction_route": "shopify_feed_country_lk",
+        }
+        for index, colour in enumerate(
+            ["6.0 Dark Blonde", "7.0 Medium Blonde", "8.0 Light Blonde", "9.0 Very Light Blonde", "10.0 Extra Light Blonde", "5.0 Light Brown"],
+            start=1,
+        )
+    ]
+    db = FakeDb(
+        {
+            "product_intel_own_products": [],
+            "product_intel_own_variants": [],
+            "product_intel_offers": [],
+            "product_intel_matches": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="cosmetics.lk",
+        route="shopify_feed_country_lk",
+        status="complete",
+        scope="full_catalogue",
+        own_products=[
+            {
+                "external_product_id": "9001",
+                "handle": "keune-tinta-color",
+                "title": "Keune Tinta Color 60ml",
+                "vendor": "Keune",
+                "brand_raw": "Keune",
+                "product_type": "Hair Colour",
+                "source_url": "https://cosmetics.lk/products/keune-tinta-color",
+                "image_source_url": None,
+                "variants": variants,
+            }
+        ],
+    )
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan(),
+        store_row=_store(is_own=True),
+        result=result,
+        db=db,
+    )
+    assert summary["own_products"] == 1
+    assert summary["own_variants"] == 6
+    assert len(db.tables["product_intel_own_variants"]) == 6
+    assert db.tables["product_intel_own_variants"][0]["barcode"] == "8901234567890"
+    assert db.tables["product_intel_own_variants"][0]["brand_key"] == "keune"
+
+
+def test_handle_result_creates_price_and_stock_events_only_after_a_baseline():
+    db = FakeDb(
+        {
+            "product_intel_offers": [],
+            "product_intel_own_variants": [_own_variant()],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    first = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer(price=15000, stock="in_stock")],
+        pages_attempted=1,
+        pages_read=1,
+    )
+    first_summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=first,
+        db=db,
+    )
+    assert first_summary["events"] == 0
+    assert first_summary["offers"] == 1
+    assert first_summary["matches"] == 1
+
+    db.tables["product_intel_store_scans"].append(
+        {"id": "ss-1", "scan_id": "scan-1", "store_id": "s1", "status": "complete", "scope": "full_catalogue"}
+    )
+    second = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer(price=14000, stock="out_of_stock")],
+        pages_attempted=1,
+        pages_read=1,
+    )
+    second_summary = worker.handle_result(
+        job={"id": "j2", "scan_id": "scan-2", "store_id": "s1"},
+        scan=_scan("scan-2"),
+        store_row=_store(),
+        result=second,
+        db=db,
+    )
+    event_types = {row["event_type"] for row in db.tables["product_intel_events"]}
+    assert second_summary["events"] == 2
+    assert event_types == {"price_decrease", "sold_out"}
+
+
+def test_removal_needs_two_complete_full_scans_and_never_partial():
+    db = FakeDb(
+        {
+            "product_intel_offers": [
+                {
+                    "id": "offer-1",
+                    "store_id": "s1",
+                    "external_product_id": "p1",
+                    "variant_key": "v1",
+                    "effective_price_lkr": 15000,
+                    "stock_state": "in_stock",
+                    "missing_full_scans": 0,
+                    "first_missing_scan_id": None,
+                    "extraction_route": "shopify_feed",
+                }
+            ],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [
+                {"id": "old", "scan_id": "scan-0", "store_id": "s1", "status": "complete", "scope": "full_catalogue"}
+            ],
+        }
+    )
+    partial = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="partial",
+        scope="full_catalogue",
+        offers=[],
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=partial,
+        db=db,
+    )
+    assert db.tables["product_intel_offers"][0]["missing_full_scans"] == 0
+    assert db.tables["product_intel_events"] == []
+
+    first_missing = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[],
+    )
+    worker.handle_result(
+        job={"id": "j2", "scan_id": "scan-2", "store_id": "s1"},
+        scan=_scan("scan-2"),
+        store_row=_store(),
+        result=first_missing,
+        db=db,
+    )
+    assert db.tables["product_intel_offers"][0]["missing_full_scans"] == 1
+
+    worker.handle_result(
+        job={"id": "j3", "scan_id": "scan-3", "store_id": "s1"},
+        scan=_scan("scan-3"),
+        store_row=_store(),
+        result=first_missing,
+        db=db,
+    )
+    assert db.tables["product_intel_offers"][0]["missing_full_scans"] == 2
+    assert db.tables["product_intel_offers"][0]["removed_at"]
+    assert db.tables["product_intel_events"][0]["event_type"] == "removed_product"
+
+
+def test_unknown_stock_and_route_change_do_not_create_price_or_stock_events():
+    db = FakeDb(
+        {
+            "product_intel_offers": [
+                {
+                    "id": "offer-1",
+                    "store_id": "s1",
+                    "external_product_id": "p1",
+                    "variant_key": "v1",
+                    "effective_price_lkr": 15000,
+                    "stock_state": "in_stock",
+                    "missing_full_scans": 0,
+                    "extraction_route": "shopify_feed",
+                }
+            ],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    unknown = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer(price=15000, stock="unknown")],
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=unknown,
+        db=db,
+    )
+    assert db.tables["product_intel_events"] == []
+
+    changed_route = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed_country_lk",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer(price=14000, stock="out_of_stock", route="shopify_feed_country_lk")],
+    )
+    worker.handle_result(
+        job={"id": "j2", "scan_id": "scan-2", "store_id": "s1"},
+        scan=_scan("scan-2"),
+        store_row=_store(),
+        result=changed_route,
+        db=db,
+    )
+    assert db.tables["product_intel_events"] == []
+
+
+def test_process_job_marks_the_store_job_and_parent_complete(monkeypatch):
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "queued", "scope": "full_catalogue"}
+            ],
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1",
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "running",
+                    "worker_id": "worker-1",
+                    "soft_deadline_sec": 3600,
+                }
+            ],
+            "product_intel_offers": [],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer()],
+        pages_attempted=1,
+        pages_read=1,
+        expected_records=1,
+        records_read=1,
+        price_parse_rate=100.0,
+    )
+    monkeypatch.setattr(worker, "dispatch_extraction", lambda *args, **kwargs: result)
+    assert worker.process_job("j1", "worker-1", db=db) is True
+    assert db.tables["product_intel_scan_jobs"][0]["status"] == "complete"
+    assert db.tables["product_intel_store_scans"][0]["status"] == "complete"
+    assert db.tables["product_intel_scans"][0]["status"] == "complete"
+    assert db.tables["product_intel_offers"][0]["effective_price_lkr"] == 15000
+
+
+def test_job_control_detects_cancel_stop_and_deadline():
+    worker.SHUTDOWN.clear()
+    db = FakeDb(
+        {
+            "product_intel_scan_jobs": [
+                {"id": "j1", "scan_id": "scan-1", "status": "running", "cancel_requested": True}
+            ],
+            "product_intel_scans": [_scan("scan-1", stop_requested_at="2026-01-01T00:00:00+00:00")],
+        }
+    )
+    control = worker.JobControl(
+        {"id": "j1", "scan_id": "scan-1", "soft_deadline_sec": 3600},
+        _scan("scan-1"),
+        db=db,
+        check_every=0,
+    )
+    assert control.should_stop() is True
+    assert control.reason == "cancelled"
+
+    worker.SHUTDOWN.set()
+    assert control.should_stop() is True
+    assert control.reason == "shutdown"
+    worker.SHUTDOWN.clear()
+
+    control.cancelled = False
+    control.scan_stopped = False
+    control.check_every = 9999
+    control.started -= 4000
+    assert control.should_stop() is True
+    assert control.reason == "deadline"
+
+
+def test_heartbeat_uses_its_own_key_and_never_touches_the_existing_badge():
+    db = FakeDb(
+        {
+            "settings": [
+                {"key": "__system_worker_heartbeat", "value": {"at": "existing"}},
+            ]
+        }
+    )
+    heartbeat = worker.ProductIntelHeartbeat(db, "worker-1")
+    heartbeat.beat({"id": "j1", "scan_id": "scan-1", "store_id": "s1"})
+    rows = {row["key"]: row for row in db.tables["settings"]}
+    assert "__system_worker_heartbeat" in rows
+    assert rows["__system_worker_heartbeat"]["value"] == {"at": "existing"}
+    assert rows[worker.HEARTBEAT_KEY]["value"]["worker_id"] == "worker-1"
+
+    heartbeat.stop()
+    rows = {row["key"]: row for row in db.tables["settings"]}
+    assert worker.HEARTBEAT_KEY not in rows
+    assert "__system_worker_heartbeat" in rows
+
+
+def test_stale_recovery_fails_the_job_store_and_parent():
+    old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    db = FakeDb(
+        {
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1",
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "running",
+                    "worker_id": "dead",
+                    "started_at": old,
+                    "heartbeat_at": old,
+                }
+            ],
+            "product_intel_scans": [_scan("scan-1", status="running")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "running", "scope": "full_catalogue"}
+            ],
+        }
+    )
+    assert worker.recover_stale_jobs(db=db, stale_after_sec=60) == 1
+    assert db.tables["product_intel_scan_jobs"][0]["status"] == "failed"
+    assert db.tables["product_intel_store_scans"][0]["status"] == "failed"
+    assert db.tables["product_intel_scans"][0]["status"] == "failed"
+
+
+def test_paid_fallback_refuses_at_the_default_zero_cap():
+    db = FakeDb(
+        {
+            "settings": [],
+            "product_intel_spend_ledger": [],
+        }
+    )
+    result = apify_fallback.request_paid_call(
+        scan_id="scan-1",
+        store_id="s1",
+        estimated_usd=1.0,
+        db=db,
+    )
+    assert result["allowed"] is False
+    assert result["ledger"]["status"] == "refused"
+    assert db.tables["product_intel_spend_ledger"][0]["status"] == "refused"
+
+
+def test_paid_fallback_uses_the_ledger_cap_when_configured():
+    db = FakeDb(
+        {
+            "settings": [
+                {"key": "product_intel_apify_cap_usd", "value": {"usd": 10}},
+            ],
+            "product_intel_spend_ledger": [],
+        }
+    )
+    first = apify_fallback.request_paid_call(
+        scan_id="scan-1",
+        store_id="s1",
+        estimated_usd=2.0,
+        db=db,
+    )
+    assert first["allowed"] is True
+    second = apify_fallback.request_paid_call(
+        scan_id="scan-1",
+        store_id="s1",
+        estimated_usd=20.0,
+        db=db,
+    )
+    assert second["allowed"] is False
+    assert second["ledger"]["status"] == "refused"
+
+
+def test_product_intel_worker_never_imports_the_existing_worker_or_scraper_queue():
+    source = Path(worker.__file__).read_text(encoding="utf-8")
+    assert "worker.runner" not in source
+    assert "scraper_runs" not in source
+    assert "claim_next_product_intel_job" in Path("product_intel/repository.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_existing_worker_deadlines_and_heartbeat_key_are_unchanged(monkeypatch):
+    from worker.runtime_config import RuntimeConfig
+
+    for name in (
+        "WORKER_SCRAPER_HARD_TIMEOUT_SEC",
+        "SCRAPER_TIMEOUT_SEC",
+        "WORKER_JOB_HARD_TIMEOUT_SEC",
+        "WORKER_RECLAIM_AFTER_SEC",
+        "WORKER_RECLAIM_SAFETY_MARGIN_SEC",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    config = RuntimeConfig.from_env()
+    assert config.scraper_hard_timeout_sec == 3600
+    assert config.job_hard_timeout_sec == 1800
+    assert config.reclaim_after_sec == 2100
+    runner = Path("worker/runner.py").read_text(encoding="utf-8")
+    health = Path("../frontend/src/lib/healthService.js").read_text(encoding="utf-8")
+    assert '"key": "__system_worker_heartbeat"' in runner
+    assert "__system_worker_heartbeat" in health
+    assert "__system_product_intel_worker_heartbeat" not in health
+    assert "product_intel" not in runner

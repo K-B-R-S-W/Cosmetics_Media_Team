@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+
+import { internalError } from "@/lib/apiError";
+import { getServerSupabase } from "@/lib/supabaseServer";
+import { buildPriceRows, matchesByOwn, offersById, priceResponse } from "@/lib/productIntel/data.js";
+import { computeKpis } from "@/lib/productIntel/kpi.js";
+import { loadKpiData, trustModeFrom } from "@/lib/productIntel/server.js";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function GET(request) {
+  try {
+    const supabase = getServerSupabase();
+    const params = new URL(request.url).searchParams;
+    const data = await loadKpiData(supabase);
+    const trustMode = trustModeFrom(params);
+    const rows = buildPriceRows({
+      ownProducts: data.ownProducts,
+      ownVariants: data.ownVariants,
+      matches: data.matches,
+      offers: data.offers,
+      stores: data.stores,
+      storeHealth: data.storeHealth,
+      trustMode,
+      exclusionReasons: data.exclusionReasons,
+    });
+    const kpis = computeKpis(
+      data.ownVariants,
+      matchesByOwn(data.matches),
+      offersById(data.offers),
+      {
+        trustMode,
+        storeHealth: data.storeHealth,
+        storeIds: data.stores.map((store) => String(store.id)),
+        exclusionReasons: data.exclusionReasons,
+      },
+    );
+    return NextResponse.json({
+      trust_mode: trustMode,
+      matching_coverage: kpis.matching_coverage,
+      ...priceResponse(rows, params, { stores: data.stores.filter((store) => !store.is_own) }),
+    });
+  } catch (error) {
+    return internalError(error, { route: "product-intel/prices" });
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "601": {
+    "id": 601,
+    "name": "Keune Tinta Color 60ml",
+    "sku": "CE18_1",
+    "is_in_stock": true,
+    "attributes": [{"name": "Colour", "option": "6.0 Dark Blonde"}],
+    "images": [{"src": "https://cdn.example.test/woo-keune-6.jpg"}],
+    "prices": {"price": "350000", "regular_price": "400000", "sale_price": "350000", "currency_minor_unit": 2, "currency_code": "LKR"}
+  },
+  "602": {
+    "id": 602,
+    "name": "Keune Tinta Color 60ml",
+    "sku": "CE18_2",
+    "is_in_stock": false,
+    "attributes": [{"name": "Colour", "option": "7.0 Medium Blonde"}],
+    "images": [{"src": "https://cdn.example.test/woo-keune-7.jpg"}],
+    "prices": {"price": "350000", "regular_price": "350000", "sale_price": "350000", "currency_minor_unit": 2, "currency_code": "LKR"}
+  }
+}

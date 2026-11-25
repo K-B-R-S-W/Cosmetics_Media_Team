@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+
+import { getChanges } from "@/lib/productIntel/api.js";
+import { EVENT_LABELS } from "@/lib/productIntel/constants.js";
+import { eventLabel, formatDateTime, formatGap, formatLkr } from "@/lib/productIntel/format.js";
+
+const inputStyle = {
+  padding: "7px 9px",
+  borderRadius: 8,
+  border: "1px solid var(--border-subtle)",
+  background: "rgba(15,18,26,0.9)",
+  color: "var(--text-primary)",
+  fontSize: 12,
+};
+
+function PriceChart({ history }) {
+  const points = history
+    .map((event, index) => ({
+      index,
+      value: Number(event.current_value?.price ?? event.previous_value?.price),
+      label: event.observed_at,
+    }))
+    .filter((point) => Number.isFinite(point.value));
+  if (points.length < 2) return <div style={{ fontSize: 11, color: "var(--text-muted)" }}>No chartable price points yet.</div>;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const width = 420;
+  const height = 140;
+  const padded = max === min ? 1 : max - min;
+  const path = points
+    .map((point, index) => {
+      const x = 20 + (index * (width - 40)) / Math.max(1, points.length - 1);
+      const y = height - 20 - ((point.value - min) * (height - 40)) / padded;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Product price history" style={{ width: "100%", maxWidth: 520, height: "auto" }}>
+      <line x1="20" y1={height - 20} x2={width - 20} y2={height - 20} stroke="rgba(148,163,184,0.22)" />
+      <line x1="20" y1="20" x2="20" y2={height - 20} stroke="rgba(148,163,184,0.22)" />
+      <path d={path} fill="none" stroke="#22d3ee" strokeWidth="2" />
+      {points.map((point, index) => {
+        const x = 20 + (index * (width - 40)) / Math.max(1, points.length - 1);
+        const y = height - 20 - ((point.value - min) * (height - 40)) / padded;
+        return <circle key={`${point.label}-${index}`} cx={x} cy={y} r="3" fill="#a5f3fc" />;
+      })}
+      <text x="22" y="15" fill="#94a3b8" fontSize="10">{formatLkr(max)}</text>
+      <text x="22" y={height - 5} fill="#94a3b8" fontSize="10">{formatLkr(min)}</text>
+    </svg>
+  );
+}
+
+export default function PriceChangesTab({ params, setParams, refreshKey }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    getChanges(params)
+      .then((payload) => {
+        if (active) setData(payload);
+      })
+      .catch((failure) => {
+        if (active) setError(failure.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [params, refreshKey, attempt]);
+
+  async function openHistory(row) {
+    setDetailLoading(true);
+    setDetail({ offer: { title: row.title, source_url: row.source_url }, history: [], snapshot_count: row.snapshot_count });
+    try {
+      const payload = await getChanges({ offer_id: row.offer_id });
+      setDetail({ ...payload, offer: payload.offer || { title: row.title } });
+    } catch (failure) {
+      setDetail({ offer: { title: row.title }, history: [], snapshot_count: 0, error: failure.message });
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function update(key, value) {
+    setParams({ [key]: value, page: "1" });
+  }
+
+  if (loading && !data) return <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price changes…</div>;
+  if (error) {
+    return (
+      <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
+        {error}{" "}
+        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+      </div>
+    );
+  }
+
+  const rows = data?.rows || [];
+  const options = data?.filter_options || { events: [], stores: [], brands: [] };
+  const hasFilters = ["event", "store", "brand", "from", "to", "matchedOnly", "q"].some((key) => params.get(key));
+
+  return (
+    <div data-testid="changes-tab">
+      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+          Event
+          <select value={params.get("event") || ""} onChange={(event) => update("event", event.target.value)} style={inputStyle}>
+            <option value="">All events</option>
+            {options.events.map((value) => <option key={value} value={value}>{EVENT_LABELS[value] || value}</option>)}
+          </select>
+        </label>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+          Store
+          <select value={params.get("store") || ""} onChange={(event) => update("store", event.target.value)} style={inputStyle}>
+            <option value="">All stores</option>
+            {(options.stores || []).map((store) => {
+              const value = typeof store === "string" ? store : store.id;
+              const label = typeof store === "string" ? store : store.domain;
+              return <option key={value} value={value}>{label}</option>;
+            })}
+          </select>
+        </label>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+          Brand
+          <select value={params.get("brand") || ""} onChange={(event) => update("brand", event.target.value)} style={inputStyle}>
+            <option value="">All brands</option>
+            {options.brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+          </select>
+        </label>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+          From
+          <input type="date" value={params.get("from") || ""} onChange={(event) => update("from", event.target.value)} style={inputStyle} />
+        </label>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+          To
+          <input type="date" value={params.get("to") || ""} onChange={(event) => update("to", event.target.value)} style={inputStyle} />
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text-secondary)" }}>
+          <input type="checkbox" checked={params.get("matchedOnly") === "1"} onChange={(event) => update("matchedOnly", event.target.checked ? "1" : "")} />
+          Matched products only
+        </label>
+        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 160, flex: 1 }}>
+          Search
+          <input value={params.get("q") || ""} onChange={(event) => update("q", event.target.value)} placeholder="Product or store" style={inputStyle} />
+        </label>
+        <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>{data?.total ?? 0} events</span>
+        {hasFilters && (
+          <button type="button" onClick={() => setParams({ event: "", store: "", brand: "", from: "", to: "", matchedOnly: "", q: "", page: "1" })} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
+            Clear all
+          </button>
+        )}
+      </div>
+
+      {rows.length === 0 ? (
+        <div style={{ marginTop: 16, padding: 24, textAlign: "center", borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-secondary)", fontSize: 12 }} data-testid="changes-empty">
+          {hasFilters ? "No results for these filters." : "A baseline is captured; changes appear after the second Complete scan of a store."}
+        </div>
+      ) : (
+        <div style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1100 }}>
+            <thead>
+              <tr style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, background: "rgba(15,18,26,0.96)" }}>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>When</th>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>Event</th>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>Competitor</th>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>Product</th>
+                <th style={{ padding: "9px 8px", textAlign: "right" }}>Previous</th>
+                <th style={{ padding: "9px 8px", textAlign: "right" }}>Current</th>
+                <th style={{ padding: "9px 8px", textAlign: "right" }}>Change</th>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>Stock</th>
+                <th style={{ padding: "9px 8px", textAlign: "left" }}>Scan</th>
+                <th style={{ padding: "9px 8px" }} />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} style={{ borderTop: "1px solid var(--border-subtle)", fontSize: 11 }}>
+                  <td style={{ padding: "8px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{formatDateTime(row.observed_at)}</td>
+                  <td style={{ padding: "8px", color: "#fff", fontWeight: 700 }}>{eventLabel(row.event_type)}</td>
+                  <td style={{ padding: "8px", color: "var(--text-secondary)" }}>{row.store_domain}</td>
+                  <td style={{ padding: "8px", color: "#fff" }}>
+                    <div>{row.title || "—"}</div>
+                    {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", fontSize: 10 }}>source</a>}
+                  </td>
+                  <td style={{ padding: "8px", textAlign: "right", color: "var(--text-secondary)" }}>{row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}</td>
+                  <td style={{ padding: "8px", textAlign: "right", color: "#fff" }}>{row.current_value?.price !== undefined ? formatLkr(row.current_value.price) : "—"}</td>
+                  <td style={{ padding: "8px", textAlign: "right", color: row.change_lkr < 0 ? "#fca5a5" : row.change_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
+                    {row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
+                  </td>
+                  <td style={{ padding: "8px", color: "var(--text-secondary)" }}>{row.stock_state || row.current_value?.stock || "—"}</td>
+                  <td style={{ padding: "8px", color: "var(--text-muted)" }}>{row.scan_id ? String(row.scan_id).slice(0, 8) : "—"}</td>
+                  <td style={{ padding: "8px" }}>
+                    <button type="button" onClick={() => openHistory(row)} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontSize: 10, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
+                      History
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {data && data.pages > 1 && (
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>
+          <button type="button" disabled={data.page <= 1} onClick={() => setParams({ page: String(data.page - 1) })} style={inputStyle}>Previous</button>
+          <span>Page {data.page} of {data.pages}</span>
+          <button type="button" disabled={data.page >= data.pages} onClick={() => setParams({ page: String(data.page + 1) })} style={inputStyle}>Next</button>
+        </div>
+      )}
+
+      {detail && (
+        <div style={{ marginTop: 16, padding: 16, borderRadius: 14, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.05)" }} data-testid="changes-history">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div>
+              <h2 style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>{detail.offer?.title || "Price history"}</h2>
+              <p style={{ fontSize: 11, color: "var(--text-secondary)" }}>{detail.offer?.source_url ? <a href={detail.offer.source_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>source</a> : "Observed history"}</p>
+            </div>
+            <button type="button" onClick={() => setDetail(null)} aria-label="Close history" style={{ width: 28, height: 28, borderRadius: 7, border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer" }}><X size={13} /></button>
+          </div>
+          {detailLoading && <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-secondary)" }}>Loading…</div>}
+          {detail.error && <div style={{ marginTop: 10, fontSize: 12, color: "#fca5a5" }}>{detail.error}</div>}
+          {!detailLoading && !detail.error && (
+            <div style={{ marginTop: 10 }}>
+              {detail.snapshot_count < 4 ? (
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Not enough history ({detail.snapshot_count || 0} of 4 snapshots).</div>
+              ) : (
+                <PriceChart history={detail.history} />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

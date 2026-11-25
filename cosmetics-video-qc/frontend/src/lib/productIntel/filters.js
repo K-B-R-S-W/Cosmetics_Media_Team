@@ -1,0 +1,199 @@
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "./constants.js";
+import { sortReviewRows } from "./review.js";
+import { normaliseText } from "./text.js";
+
+export function rawParam(params, key, fallback = "") {
+  const value = params?.get?.(key);
+  return value === null || value === undefined ? fallback : value;
+}
+
+export function parsePage(value) {
+  const number = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(number) && number > 0 ? number : 1;
+}
+
+export function parsePageSize(value) {
+  const number = Number.parseInt(String(value ?? ""), 10);
+  return PAGE_SIZES.includes(number) ? number : DEFAULT_PAGE_SIZE;
+}
+
+export function parseTableParams(params) {
+  return {
+    page: parsePage(rawParam(params, "page", "1")),
+    pageSize: parsePageSize(rawParam(params, "pageSize", String(DEFAULT_PAGE_SIZE))),
+    sort: rawParam(params, "sort", ""),
+    dir: rawParam(params, "dir", "asc") === "desc" ? "desc" : "asc",
+  };
+}
+
+export function paginate(rows, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeSize = PAGE_SIZES.includes(Number(pageSize)) ? Number(pageSize) : DEFAULT_PAGE_SIZE;
+  const start = (safePage - 1) * safeSize;
+  return {
+    rows: rows.slice(start, start + safeSize),
+    total: rows.length,
+    page: safePage,
+    pageSize: safeSize,
+    pages: Math.max(1, Math.ceil(rows.length / safeSize)),
+  };
+}
+
+function includesText(value, query) {
+  return normaliseText(value).includes(normaliseText(query));
+}
+
+function numberOrNull(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function parsePriceFilters(params) {
+  return {
+    brand: rawParam(params, "brand"),
+    store: rawParam(params, "store"),
+    status: rawParam(params, "status"),
+    position: rawParam(params, "position"),
+    stock: rawParam(params, "stock"),
+    minGap: numberOrNull(rawParam(params, "minGap", "")),
+    edition: rawParam(params, "edition"),
+    family: rawParam(params, "family"),
+    q: rawParam(params, "q"),
+    trust: rawParam(params, "trust", "strict"),
+  };
+}
+
+export function filterPriceRows(rows, filters) {
+  return rows.filter((row) => {
+    if (filters.brand && row.brand_key !== filters.brand) return false;
+    if (filters.store && !(row.store_ids || []).includes(filters.store)) return false;
+    if (filters.status && row.status !== filters.status) return false;
+    if (filters.position && !(row.positions || []).includes(filters.position)) return false;
+    if (filters.stock && !(row.stock_states || []).includes(filters.stock)) return false;
+    if (filters.edition && !(row.editions || []).includes(filters.edition)) return false;
+    if (filters.family && row.family_key !== filters.family) return false;
+    if (filters.minGap !== null && (row.max_cheaper_gap_pct === null || row.max_cheaper_gap_pct < filters.minGap)) {
+      return false;
+    }
+    if (filters.q && !includesText(row.search || `${row.brand || row.brand_key} ${row.name} ${row.sku}`, filters.q)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function compareValues(left, right, sort, dir) {
+  const direction = dir === "desc" ? -1 : 1;
+  let a = left;
+  let b = right;
+  if (sort === "brand") {
+    a = left.brand_key || "";
+    b = right.brand_key || "";
+  } else if (sort === "name") {
+    a = left.name || "";
+    b = right.name || "";
+  } else if (sort === "our_price") {
+    a = left.our_price;
+    b = right.our_price;
+  } else if (sort === "offer_count") {
+    a = left.offer_count;
+    b = right.offer_count;
+  } else if (sort === "gap_lkr") {
+    a = left.gap_lkr;
+    b = right.gap_lkr;
+  } else {
+    a = left.gap_pct;
+    b = right.gap_pct;
+  }
+  if (typeof a === "string" || typeof b === "string") {
+    return direction * String(a || "").localeCompare(String(b || ""));
+  }
+  if (a === null || a === undefined) return 1;
+  if (b === null || b === undefined) return -1;
+  return direction * (Number(a) - Number(b));
+}
+
+export function sortPriceRows(rows, sort = "gap_pct", dir = "asc") {
+  return [...rows].sort((left, right) => compareValues(left, right, sort, dir));
+}
+
+export function parseChangeFilters(params) {
+  return {
+    event: rawParam(params, "event"),
+    store: rawParam(params, "store"),
+    brand: rawParam(params, "brand"),
+    from: rawParam(params, "from"),
+    to: rawParam(params, "to"),
+    matchedOnly: rawParam(params, "matchedOnly") === "1",
+    q: rawParam(params, "q"),
+  };
+}
+
+export function filterChangeRows(rows, filters) {
+  return rows.filter((row) => {
+    if (filters.event && row.event_type !== filters.event) return false;
+    if (filters.store && row.store_id !== filters.store) return false;
+    if (filters.brand && row.brand_key !== filters.brand) return false;
+    if (filters.matchedOnly && !row.matched) return false;
+    if (filters.q && !includesText(row.search || `${row.title} ${row.store_domain}`, filters.q)) return false;
+    if (filters.from && String(row.observed_at || "") < filters.from) return false;
+    if (filters.to) {
+      const end = `${filters.to}T23:59:59.999Z`;
+      if (String(row.observed_at || "") > end) return false;
+    }
+    return true;
+  });
+}
+
+export function parseBrandFilters(params) {
+  return {
+    q: rawParam(params, "q"),
+    carried: rawParam(params, "carried", "all"),
+    store: rawParam(params, "store"),
+    state: rawParam(params, "state"),
+  };
+}
+
+export function filterBrandRows(rows, filters) {
+  return rows.filter((row) => {
+    if (filters.q && !includesText(`${row.label} ${row.brand_key}`, filters.q)) return false;
+    if (filters.carried === "yes" && !row.carried) return false;
+    if (filters.carried === "no" && row.carried) return false;
+    if (filters.store) {
+      const cell = row.cells?.[filters.store];
+      if (!cell) return false;
+    }
+    if (filters.state) {
+      const states = Object.values(row.cells || {}).map((cell) => cell.state);
+      if (!states.includes(filters.state)) return false;
+    }
+    return true;
+  });
+}
+
+export function parseReviewFilters(params) {
+  return {
+    reason: rawParam(params, "reason"),
+    q: rawParam(params, "q"),
+  };
+}
+
+export function filterReviewRows(rows, filters) {
+  const filtered = rows.filter((row) => {
+    if (filters.reason && row.reason !== filters.reason) return false;
+    if (filters.q && !includesText(`${row.our_title} ${row.offer_title} ${row.store_domain}`, filters.q)) {
+      return false;
+    }
+    return true;
+  });
+  return sortReviewRows(filtered);
+}
+
+export function toQueryString(values) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values || {})) {
+    if (value === null || value === undefined || value === "") continue;
+    params.set(key, String(value));
+  }
+  return params.toString();
+}

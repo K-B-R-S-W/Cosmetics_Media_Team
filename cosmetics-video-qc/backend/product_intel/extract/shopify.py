@@ -1,0 +1,308 @@
+"""Shopify public-feed and per-product .js readers."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Callable, Iterable
+from urllib.parse import urlsplit
+
+from product_intel.models import ExtractionResult, StoreConfig
+from product_intel.normalise import (
+    effective_price,
+    infer_brand_raw,
+    parse_sizes,
+    primary_size,
+    stock_state,
+    title_features,
+    valid_gtin,
+)
+from product_intel.polite_http import PoliteHttp
+
+FEED_LIMIT = 250
+FEED_MAX_BYTES = 40_000_000
+
+
+def _public_base(store: StoreConfig) -> str:
+    if store.is_own:
+        return f"https://{store.domain}"
+    return store.base_url.rstrip("/")
+
+
+def _feed_base(store: StoreConfig) -> str:
+    return (store.feed_origin or store.base_url).rstrip("/")
+
+
+def _next_link(headers: dict[str, str]) -> str | None:
+    value = headers.get("link") or ""
+    match = re.search(r'<([^>]+)>\s*;\s*rel="?next"?', value, re.I)
+    return match.group(1) if match else None
+
+
+def _price_parts(price: float | None, compare_at: float | None) -> tuple[float | None, float | None]:
+    if price is None:
+        return None, None
+    if compare_at is not None and compare_at > price:
+        return compare_at, price
+    return price, None
+
+
+def _money(value: Any) -> float | None:
+    try:
+        return round(float(value), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _variant_row(
+    store: StoreConfig,
+    product: dict[str, Any],
+    variant: dict[str, Any],
+) -> dict[str, Any]:
+    title = str(product.get("title") or "")
+    variant_title = str(variant.get("title") or "")
+    size_source = variant_title if variant_title.lower() != "default title" else title
+    sizes = parse_sizes(size_source) or parse_sizes(title)
+    size = primary_size(sizes)
+    features = title_features(title, product.get("vendor"))
+    price = _money(variant.get("price"))
+    compare_at = _money(variant.get("compare_at_price"))
+    regular, sale = _price_parts(price, compare_at)
+    barcode = str(variant.get("barcode") or "").strip()
+    gtin = valid_gtin(barcode)
+    brand_raw = infer_brand_raw(
+        title,
+        product.get("vendor"),
+        store_label=store.display_name,
+        brand_source=store.brand_source,
+    )
+    public_base = _public_base(store)
+    handle = str(product.get("handle") or "")
+    return {
+        "store_domain": store.domain,
+        "external_product_id": str(product.get("id") or ""),
+        "external_variant_id": str(variant.get("id") or ""),
+        "variant_key": str(variant.get("id") or ""),
+        "handle": handle,
+        "title": title,
+        "brand_raw": brand_raw or str(product.get("vendor") or "") or None,
+        "product_type": str(product.get("product_type") or "") or None,
+        "barcode_raw": barcode or None,
+        "gtin": gtin,
+        "manufacturer_code": None,
+        "variant_text": None if variant_title.lower() == "default title" else variant_title,
+        "sku": str(variant.get("sku") or "").strip() or None,
+        "size_text": size["text"] if size else None,
+        "size_value": size["value"] if size else None,
+        "size_unit": size["unit"] if size else None,
+        "country_edition": features["edition"],
+        "source_url": f"{public_base}/products/{handle}" if handle else public_base,
+        "image_url": (product.get("image") or {}).get("src") if isinstance(product.get("image"), dict) else None,
+        "regular_price_text": str(regular) if regular is not None else None,
+        "sale_price_text": str(sale) if sale is not None else None,
+        "original_price_text": str(variant.get("price")) if variant.get("price") is not None else None,
+        "currency": "LKR",
+        "price_lkr": price,
+        "compare_at_lkr": compare_at,
+        "effective_price_lkr": effective_price(regular, sale),
+        "stock_state": stock_state(variant.get("available")),
+        "stock_source": "country_lk_feed" if store.is_own else "feed",
+        "extraction_route": store.extraction_route,
+    }
+
+
+def _product_row(store: StoreConfig, product: dict[str, Any], variants: list[dict]) -> dict[str, Any]:
+    handle = str(product.get("handle") or "")
+    public_base = _public_base(store)
+    brand_raw = infer_brand_raw(
+        product.get("title"),
+        product.get("vendor"),
+        store_label=store.display_name,
+        brand_source=store.brand_source,
+    )
+    image = product.get("image") if isinstance(product.get("image"), dict) else {}
+    return {
+        "external_product_id": str(product.get("id") or ""),
+        "handle": handle,
+        "title": str(product.get("title") or ""),
+        "vendor": str(product.get("vendor") or "") or None,
+        "brand_raw": brand_raw,
+        "product_type": str(product.get("product_type") or "") or None,
+        "source_url": f"{public_base}/products/{handle}" if handle else public_base,
+        "image_source_url": image.get("src"),
+        "variants": variants,
+    }
+
+
+def read_feed(
+    client: PoliteHttp,
+    store: StoreConfig,
+    *,
+    scope: str = "full_catalogue",
+    country: str | None = None,
+    page_limit: int = 100,
+    stop_requested: Callable[[], bool] | None = None,
+) -> ExtractionResult:
+    """Read products.json until a short/empty page.
+
+    ``country="LK"`` is used only by the caller for our own store. A stopped or
+    page-limited read is Partial; an ended pagination is Complete.
+    """
+    feed_base = _feed_base(store)
+    result = ExtractionResult(
+        store_domain=store.domain,
+        route=store.extraction_route,
+        scope=scope,
+    )
+    result.status = ""
+    products: list[dict] = []
+    page = 1
+    next_url = f"{feed_base}/products.json?limit={FEED_LIMIT}"
+    if country:
+        next_url += f"&country={country.upper()}"
+    ended = False
+
+    while next_url and page <= page_limit:
+        if stop_requested and stop_requested():
+            result.status = "partial"
+            result.add_error("stopped", "scan stop requested")
+            break
+        result.pages_attempted += 1
+        response = client.fetch(next_url, cap=FEED_MAX_BYTES)
+        if response.blocked:
+            result.status = "blocked"
+            result.http_status = response.status
+            result.error_class = response.error_class
+            result.add_error(response.error_class or "blocked", response.error or "blocked", url=next_url)
+            break
+        if not response.ok:
+            result.status = "failed" if not products else "partial"
+            result.http_status = response.status
+            result.error_class = response.error_class
+            result.add_error(response.error_class or "fetch", response.error or "fetch failed", url=next_url)
+            break
+        try:
+            payload = json.loads(response.text)
+            page_products = payload.get("products") if isinstance(payload, dict) else None
+        except (ValueError, TypeError):
+            result.status = "failed" if not products else "partial"
+            result.error_class = "parse"
+            result.add_error("parse", "products.json was not valid JSON", url=next_url)
+            break
+        if not isinstance(page_products, list):
+            result.status = "failed" if not products else "partial"
+            result.error_class = "format"
+            result.add_error("format", "products.json has no products list", url=next_url)
+            break
+
+        result.pages_read += 1
+        products.extend(page_products)
+        if not page_products or len(page_products) < FEED_LIMIT:
+            ended = True
+            break
+
+        link_next = _next_link(response.headers)
+        if link_next and urlsplit(link_next).netloc.lower() == urlsplit(feed_base).netloc.lower():
+            next_url = link_next
+        else:
+            page += 1
+            next_url = f"{feed_base}/products.json?limit={FEED_LIMIT}&page={page}"
+            if country:
+                next_url += f"&country={country.upper()}"
+
+    if result.status not in ("blocked", "failed", "partial"):
+        result.status = "complete" if ended else "partial"
+    if not ended and result.status == "complete":
+        result.status = "partial"
+
+    offers: list[dict] = []
+    own_products: list[dict] = []
+    for product in products:
+        variants = [
+            _variant_row(store, product, variant)
+            for variant in (product.get("variants") or [])
+            if isinstance(variant, dict)
+        ]
+        offers.extend(variants)
+        if store.is_own:
+            own_products.append(_product_row(store, product, variants))
+    result.offers = offers
+    result.own_products = own_products
+    result.records_read = len(offers)
+    if offers:
+        priced = sum(1 for row in offers if row.get("effective_price_lkr") is not None)
+        result.price_parse_rate = round(priced * 100.0 / len(offers), 2)
+    return result
+
+
+def read_product_js(
+    client: PoliteHttp,
+    store: StoreConfig,
+    handle: str,
+) -> dict[str, Any] | None:
+    """Read one /products/<handle>.js document."""
+    feed_base = _feed_base(store)
+    url = f"{feed_base}/products/{handle}.js"
+    response = client.fetch(url, cap=8_000_000)
+    if not response.ok:
+        return None
+    try:
+        payload = json.loads(response.text)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return payload
+
+
+def read_own_barcodes(
+    client: PoliteHttp,
+    store: StoreConfig,
+    handles: Iterable[str],
+    *,
+    stop_after_consecutive_failures: int = 3,
+) -> dict[str, Any]:
+    """Read .js for our handles and return variant_id -> barcode plus stats."""
+    mapping: dict[str, dict[str, Any]] = {}
+    stats = {
+        "probed": 0,
+        "http_ok": 0,
+        "filled": 0,
+        "valid_gtin": 0,
+        "consecutive_failures": 0,
+        "stopped_early": False,
+        "errors": [],
+    }
+    failures = 0
+    for handle in handles:
+        stats["probed"] += 1
+        payload = read_product_js(client, store, handle)
+        if payload is None:
+            failures += 1
+            stats["consecutive_failures"] = failures
+            if len(stats["errors"]) < 5:
+                stats["errors"].append({"handle": handle, "error": "not readable"})
+            if failures >= stop_after_consecutive_failures:
+                stats["stopped_early"] = True
+                break
+            continue
+        failures = 0
+        stats["http_ok"] += 1
+        for variant in payload.get("variants") or []:
+            if not isinstance(variant, dict):
+                continue
+            variant_id = str(variant.get("id") or "")
+            barcode = str(variant.get("barcode") or "").strip()
+            mapping[variant_id] = {
+                "barcode": barcode or None,
+                "gtin": valid_gtin(barcode),
+                "available": bool(variant.get("available")),
+                "price": _money(variant.get("price")),
+                "title": variant.get("title"),
+            }
+            if barcode:
+                stats["filled"] += 1
+                if valid_gtin(barcode):
+                    stats["valid_gtin"] += 1
+    stats["variants"] = len(mapping)
+    return {"variants": mapping, "stats": stats}
