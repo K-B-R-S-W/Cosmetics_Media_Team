@@ -150,6 +150,7 @@ def test_handle_result_saves_our_products_and_keeps_keune_variants_separate():
     assert summary["own_variants"] == 6
     assert len(db.tables["product_intel_own_variants"]) == 6
     assert db.tables["product_intel_own_variants"][0]["barcode"] == "8901234567890"
+    assert db.tables["product_intel_own_variants"][0]["brand_key"] == "keune"
 
 
 def test_handle_result_creates_price_and_stock_events_only_after_a_baseline():

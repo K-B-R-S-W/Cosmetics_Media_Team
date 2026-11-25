@@ -1,0 +1,675 @@
+const STORE_OWN = {
+  id: "s-own",
+  domain: "cosmetics.lk",
+  display_name: "Cosmetics.lk",
+  is_own: true,
+  is_enabled: true,
+  platform: "shopify",
+  extraction_route: "shopify_feed_country_lk",
+  brand_source: "vendor",
+  barcode_source: "js",
+  stock_source: "country_lk_feed",
+  brand_scope_available: false,
+  background_job: false,
+  apify_fallback_enabled: false,
+  estimate: { duration_sec: 120, duration_source: "test", max_records: 1239, cost_usd: 0 },
+  latest: {
+    id: "ss-own",
+    store_id: "s-own",
+    status: "complete",
+    scope: "full_catalogue",
+    finished_at: "2026-11-25T08:00:00Z",
+    records_read: 1239,
+    expected_records: 1239,
+    price_parse_rate: 100,
+    duration_sec: 120,
+    cost_usd: 0,
+    request_count: 5,
+    errors: [],
+  },
+  health: { has_complete_full_scan: true, last_successful_full_at: "2026-11-25T08:00:00Z", last_scan: null },
+  last_successful_full_at: "2026-11-25T08:00:00Z",
+  last_tracked_at: null,
+  products: 1239,
+  coverage: { read: 1239, expected: 1239, pct: 100 },
+  price_parse_rate: 100,
+  duration_sec: 120,
+  cost_usd: 0,
+  request_count: 5,
+  errors: [],
+  error_class: null,
+  note: null,
+};
+
+const STORE_KIKI = {
+  id: "s-kiki",
+  domain: "kikibeauty.lk",
+  display_name: "Kiki Beauty",
+  is_own: false,
+  is_enabled: true,
+  platform: "woocommerce",
+  extraction_route: "woo_store_api",
+  brand_source: "brand_taxonomy",
+  barcode_source: "none",
+  stock_source: "feed",
+  brand_scope_available: false,
+  background_job: false,
+  apify_fallback_enabled: false,
+  estimate: { duration_sec: 120, duration_source: "test", max_records: 365, cost_usd: 0 },
+  latest: {
+    id: "ss-kiki",
+    store_id: "s-kiki",
+    status: "complete",
+    scope: "full_catalogue",
+    finished_at: "2026-11-25T08:10:00Z",
+    records_read: 365,
+    expected_records: 365,
+    price_parse_rate: 100,
+    duration_sec: 120,
+    cost_usd: 0,
+    request_count: 4,
+    errors: [],
+  },
+  health: { has_complete_full_scan: true, last_successful_full_at: "2026-11-25T08:10:00Z", last_scan: null },
+  last_successful_full_at: "2026-11-25T08:10:00Z",
+  last_tracked_at: null,
+  products: 365,
+  coverage: { read: 365, expected: 365, pct: 100 },
+  price_parse_rate: 100,
+  duration_sec: 120,
+  cost_usd: 0,
+  request_count: 4,
+  errors: [],
+  error_class: null,
+  note: null,
+};
+
+const STORE_BH = {
+  id: "s-bh",
+  domain: "beautyharbour.lk",
+  display_name: "Beauty Harbour",
+  is_own: false,
+  is_enabled: true,
+  platform: "custom",
+  extraction_route: "custom_jsonld",
+  brand_source: "jsonld_brand",
+  barcode_source: "none",
+  stock_source: "jsonld",
+  brand_scope_available: false,
+  background_job: true,
+  apify_fallback_enabled: false,
+  estimate: { duration_sec: 810, duration_source: "test", max_records: 771, cost_usd: 0 },
+  latest: {
+    id: "ss-bh",
+    store_id: "s-bh",
+    status: "blocked",
+    scope: "full_catalogue",
+    finished_at: "2026-11-25T08:20:00Z",
+    records_read: 0,
+    expected_records: 771,
+    price_parse_rate: 0,
+    duration_sec: 12,
+    cost_usd: 0,
+    request_count: 2,
+    http_status: 403,
+    error_class: "http_403",
+    errors: [{ class: "http_403", message: "blocked with HTTP 403", url: "https://beautyharbour.lk/sitemap.xml" }],
+  },
+  health: { has_complete_full_scan: false, last_successful_full_at: null, last_scan: null },
+  last_successful_full_at: null,
+  last_tracked_at: null,
+  products: 0,
+  coverage: { read: 0, expected: 771, pct: 0 },
+  price_parse_rate: 0,
+  duration_sec: 12,
+  cost_usd: 0,
+  request_count: 2,
+  errors: [{ class: "http_403", message: "blocked with HTTP 403" }],
+  error_class: "http_403",
+  note: "Robots/403; not retried.",
+};
+
+const PRICE_ROWS = [
+  {
+    id: "p1",
+    product_id: "p1",
+    name: "CeraVe SA Smoothing Cleanser 473ml",
+    brand_key: "cerave",
+    brand: "CeraVe",
+    sku: "CER01",
+    family_key: "cerave|sa smoothing cleanser",
+    our_price: 15950,
+    our_regular: 15950,
+    our_sale: null,
+    our_stock: "in_stock",
+    status: "matched",
+    offers_available: 1,
+    offers_total: 1,
+    cheapest: { store_id: "s-kiki", store_domain: "kikibeauty.lk", price_lkr: 14000, offer_id: "o1" },
+    difference_lkr: -1950,
+    gap_pct: -12.2,
+    gap_lkr: -1950,
+    unit_price: { ours: 3372.09, competitor: 2960 },
+    confidence: "barcode_verified",
+    positions: ["competitor_cheaper"],
+    store_ids: ["s-kiki"],
+    stock_states: ["in_stock"],
+    editions: ["same"],
+    max_cheaper_gap_pct: 12.2,
+    search: "cerave sa smoothing cleanser 473ml cer01",
+    variants: [
+      {
+        id: "v1",
+        sku: "CER01",
+        title: "CeraVe SA Smoothing Cleanser 473ml",
+        size: { unit: "ml", value: 473, text: "473ml" },
+        status: "matched",
+        effective_price_lkr: 15950,
+        unit_price_lkr: 3372.09,
+        stock_state: "in_stock",
+        offers_available: 1,
+        offers_total: 1,
+        offers: [
+          {
+            id: "o1",
+            store_id: "s-kiki",
+            store_domain: "kikibeauty.lk",
+            title: "CeraVe SA Smoothing Cleanser 473ml",
+            variant_text: null,
+            source_url: "https://kikibeauty.lk/product/cerave",
+            regular_price_text: "14000",
+            sale_price_text: null,
+            original_price_text: "14000",
+            currency: "LKR",
+            effective_price_lkr: 14000,
+            stock_state: "in_stock",
+            country_edition: null,
+            edition_relation: "same",
+            unit_price_lkr: 2960,
+            difference_lkr: -1950,
+            difference_pct: -12.2,
+            confidence: "barcode_verified",
+            available: true,
+            stale: false,
+            observed_at: "2026-11-25T08:10:00Z",
+            evidence: { edition: { relation: "same" } },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "p2",
+    product_id: "p2",
+    name: "Keune Tinta Color 60ml",
+    brand_key: "keune",
+    brand: "Keune",
+    sku: "CE18_1",
+    family_key: "keune|tinta color",
+    our_price: 3500,
+    our_regular: 3500,
+    our_sale: null,
+    our_stock: "in_stock",
+    status: "could_not_verify",
+    offers_available: 0,
+    offers_total: 1,
+    cheapest: null,
+    difference_lkr: null,
+    gap_pct: null,
+    gap_lkr: null,
+    unit_price: { ours: 5833.33, competitor: null },
+    confidence: "name_strong",
+    positions: [],
+    store_ids: ["s-kiki"],
+    stock_states: ["in_stock"],
+    editions: ["not_stated"],
+    max_cheaper_gap_pct: null,
+    search: "keune tinta color 60ml ce18_1",
+    variants: [
+      {
+        id: "v2",
+        sku: "CE18_1",
+        title: "Keune Tinta Color 60ml",
+        size: { unit: "ml", value: 60, text: "60ml" },
+        status: "could_not_verify",
+        effective_price_lkr: 3500,
+        unit_price_lkr: 5833.33,
+        stock_state: "in_stock",
+        offers_available: 0,
+        offers_total: 1,
+        offers: [
+          {
+            id: "o2",
+            store_id: "s-kiki",
+            store_domain: "kikibeauty.lk",
+            title: "Keune Tinta Color 60ml 6.0 Dark Blonde",
+            variant_text: "6.0 Dark Blonde",
+            source_url: "https://kikibeauty.lk/product/keune",
+            regular_price_text: "3500",
+            sale_price_text: null,
+            original_price_text: "3500",
+            currency: "LKR",
+            effective_price_lkr: 3500,
+            stock_state: "in_stock",
+            country_edition: null,
+            edition_relation: "not_stated",
+            unit_price_lkr: 5833.33,
+            difference_lkr: 0,
+            difference_pct: 0,
+            confidence: "name_strong",
+            available: false,
+            stale: false,
+            observed_at: "2026-11-25T08:10:00Z",
+            evidence: { edition: { relation: "not_stated" } },
+          },
+        ],
+      },
+    ],
+  },
+];
+
+const BRAND_ROWS = [
+  {
+    brand_key: "cerave",
+    label: "CeraVe",
+    carried: true,
+    total_products: 1,
+    total_available: 1,
+    cells: {
+      "s-kiki": { state: "products_found", count: 1, available_count: 1 },
+      "s-bh": { state: "could_not_verify", count: 0, available_count: 0 },
+    },
+  },
+  {
+    brand_key: "lagirl",
+    label: "LA Girl",
+    carried: false,
+    total_products: 1,
+    total_available: 1,
+    cells: {
+      "s-kiki": { state: "products_found", count: 1, available_count: 1 },
+      "s-bh": { state: "not_detected", count: 0, available_count: 0 },
+    },
+  },
+];
+
+const CHANGE_ROWS = [
+  {
+    id: "e1",
+    event_type: "price_decrease",
+    store_id: "s-kiki",
+    store_domain: "kikibeauty.lk",
+    brand_key: "cerave",
+    title: "CeraVe SA Smoothing Cleanser 473ml",
+    offer_id: "o1",
+    source_url: "https://kikibeauty.lk/product/cerave",
+    previous_value: { price: 16000, stock: "in_stock", sale: false },
+    current_value: { price: 14000, stock: "in_stock", sale: false },
+    change_pct: -12.5,
+    change_lkr: -2000,
+    stock_state: "in_stock",
+    scan_id: "scan-1",
+    observed_at: "2026-11-25T08:10:00Z",
+    matched: true,
+    snapshot_count: 4,
+    search: "cerave sa smoothing cleanser kikibeauty.lk",
+  },
+  {
+    id: "e2",
+    event_type: "sold_out",
+    store_id: "s-kiki",
+    store_domain: "kikibeauty.lk",
+    brand_key: "keune",
+    title: "Keune Tinta Color 60ml",
+    offer_id: "o2",
+    source_url: "https://kikibeauty.lk/product/keune",
+    previous_value: { price: 3500, stock: "in_stock", sale: false },
+    current_value: { price: 3500, stock: "out_of_stock", sale: false },
+    change_pct: 0,
+    change_lkr: 0,
+    stock_state: "out_of_stock",
+    scan_id: "scan-1",
+    observed_at: "2026-11-25T08:10:00Z",
+    matched: true,
+    snapshot_count: 4,
+    search: "keune tinta color kikibeauty.lk",
+  },
+];
+
+function reviewRows() {
+  return [
+    {
+      id: "m-conflict",
+      reason: "barcode_conflict",
+      confidence: "barcode_conflict",
+      state: "pending",
+      created_at: "2026-11-25T08:00:00Z",
+      barcode_conflict: true,
+      own_variant_id: "v1",
+      our_title: "CeraVe SA Smoothing Cleanser 473ml",
+      our_sku: "CER01",
+      our_price: 15950,
+      offer_id: "o1",
+      offer_title: "CeraVe SA Smoothing Cleanser 473ml",
+      offer_url: "https://kikibeauty.lk/product/cerave",
+      store_id: "s-kiki",
+      store_domain: "kikibeauty.lk",
+      offer_price: 14000,
+      offer_stock: "in_stock",
+      observed_at: "2026-11-25T08:10:00Z",
+      evidence: {
+        barcode: { ours: "8901234567890", theirs: "4006381333931", ours_valid: true, theirs_valid: true },
+        manufacturer_code: { ours: null, theirs: null },
+        brand: { ours: "cerave", theirs: "cerave" },
+        name: { tokens_ours: ["sa", "smoothing", "cleanser"], tokens_theirs: ["sa", "smoothing", "cleanser"], score: 1 },
+        size: { ours: [{ value: 473, unit: "ml", text: "473ml" }], theirs: [{ value: 473, unit: "ml", text: "473ml" }], match: true },
+        variant: { ours: null, theirs: null },
+        edition: { ours: null, theirs: null, relation: "not_stated" },
+      },
+    },
+    {
+      id: "m-strong",
+      reason: "strong_name",
+      confidence: "name_strong",
+      state: "pending",
+      created_at: "2026-11-25T08:05:00Z",
+      barcode_conflict: false,
+      own_variant_id: "v1",
+      our_title: "CeraVe SA Smoothing Cleanser 473ml",
+      our_sku: "CER01",
+      our_price: 15950,
+      offer_id: "o3",
+      offer_title: "CeraVe SA Smoothing Cleanser 473ml",
+      offer_url: "https://kikibeauty.lk/product/cerave-2",
+      store_id: "s-kiki",
+      store_domain: "kikibeauty.lk",
+      offer_price: 15000,
+      offer_stock: "in_stock",
+      observed_at: "2026-11-25T08:10:00Z",
+      evidence: {
+        barcode: { ours: null, theirs: null, ours_valid: false, theirs_valid: false },
+        manufacturer_code: { ours: null, theirs: null },
+        brand: { ours: "cerave", theirs: "cerave" },
+        name: { tokens_ours: ["sa", "smoothing", "cleanser"], tokens_theirs: ["sa", "smoothing", "cleanser"], score: 1 },
+        size: { ours: [{ value: 473, unit: "ml", text: "473ml" }], theirs: [{ value: 473, unit: "ml", text: "473ml" }], match: true },
+        variant: { ours: null, theirs: null },
+        edition: { ours: null, theirs: null, relation: "not_stated" },
+      },
+    },
+  ];
+}
+
+export function createProductIntelFixture() {
+  return {
+    stores: [STORE_OWN, STORE_KIKI, STORE_BH],
+    priceRows: PRICE_ROWS,
+    brandRows: BRAND_ROWS,
+    changeRows: CHANGE_ROWS,
+    reviewRows: reviewRows(),
+    scanStatus: "complete",
+  };
+}
+
+function json(route, payload, status = 200) {
+  return route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function installProductIntelMocks(page, options = {}) {
+  const fixture = options.fixture || createProductIntelFixture();
+  const user = { id: "e2e-user", email: "e2e@example.test" };
+  let review = fixture.reviewRows;
+  let scan = null;
+
+  await page.route("**/api/product-intel/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+
+    if (path.endsWith("/api/product-intel/overview")) {
+      return json(route, {
+        trust_mode: url.searchParams.get("trust") || "strict",
+        kpis: {
+          totals: { all_records: 6, eligible: 5, matched: 2, matched_with_available_offer: 2, matched_none_available: 0, no_comparable_offer: 1, could_not_verify: 2, excluded: 1 },
+          matching_coverage: { count: 2, denominator: 5, pct: 40 },
+          price_position: { competitor_cheaper: 1, tie: 1, we_cheapest: 0, denominator: 2, competitor_cheaper_pct: 50, tie_pct: 50, we_cheapest_pct: 0 },
+          competitor_price_index: 101,
+          causes: { candidate: 1, edition_unverified: 1 },
+          store_bars: [
+            { store_id: "s-kiki", available: 2, competitor_cheaper: 1, tie: 1, we_cheapest: 0, low_sample: true, no_offers: false, domain: "kikibeauty.lk" },
+            { store_id: "s-own", available: 0, competitor_cheaper: 0, tie: 0, we_cheapest: 0, low_sample: false, no_offers: true, domain: "cosmetics.lk" },
+          ],
+          stale_offers: 1,
+          oldest_data_age_days: 8,
+          statuses: {},
+        },
+        scan_health: fixture.stores.map((store) => ({
+          store_id: store.id,
+          domain: store.domain,
+          display_name: store.display_name,
+          latest: store.latest,
+          has_complete_full_scan: Boolean(store.health?.has_complete_full_scan),
+          last_successful_full_at: store.last_successful_full_at,
+        })),
+        store_bars: [
+          { store_id: "s-kiki", available: 2, competitor_cheaper: 1, tie: 1, we_cheapest: 0, low_sample: true, no_offers: false, domain: "kikibeauty.lk" },
+          { store_id: "s-own", available: 0, competitor_cheaper: 0, tie: 0, we_cheapest: 0, low_sample: false, no_offers: true, domain: "cosmetics.lk" },
+        ],
+        biggest_gaps: [fixture.priceRows[0]],
+        latest_changes: fixture.changeRows,
+        data_quality: {
+          excluded_by_reason: [{ reason: "Bundle SKU", count: 1 }],
+          could_not_verify_by_cause: [{ cause: "candidate", count: 1 }, { cause: "edition_unverified", count: 1 }],
+          edition_unverified: 1,
+          stores_not_complete: 1,
+        },
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/prices")) {
+      const brand = url.searchParams.get("brand") || "";
+      const status = url.searchParams.get("status") || "";
+      const position = url.searchParams.get("position") || "";
+      let rows = fixture.priceRows;
+      if (brand) rows = rows.filter((row) => row.brand_key === brand);
+      if (status) rows = rows.filter((row) => row.status === status);
+      if (position) rows = rows.filter((row) => (row.positions || []).includes(position));
+      return json(route, {
+        trust_mode: url.searchParams.get("trust") || "strict",
+        matching_coverage: { count: 2, denominator: 5, pct: 40 },
+        rows,
+        total: rows.length,
+        page: 1,
+        pageSize: Number(url.searchParams.get("pageSize") || 50),
+        pages: 1,
+        filter_options: {
+          brands: [...new Set(fixture.priceRows.map((row) => row.brand_key))],
+          stores: fixture.stores.filter((store) => !store.is_own).map((store) => ({ id: store.id, domain: store.domain })),
+          families: [...new Set(fixture.priceRows.map((row) => row.family_key))],
+        },
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/brands")) {
+      const brand = url.searchParams.get("brand");
+      if (brand) {
+        return json(route, {
+          brand_key: brand,
+          stores: [
+            {
+              store_id: "s-kiki",
+              store_domain: "kikibeauty.lk",
+              products: [
+                { id: "o1", title: "CeraVe SA Smoothing Cleanser 473ml", variant_text: null, effective_price_lkr: 14000, currency: "LKR", stock_state: "in_stock", source_url: "https://kikibeauty.lk/product/cerave", observed_at: "2026-11-25T08:10:00Z" },
+              ],
+            },
+          ],
+        });
+      }
+      const carried = url.searchParams.get("carried") || "all";
+      let rows = fixture.brandRows;
+      if (carried === "yes") rows = rows.filter((row) => row.carried);
+      if (carried === "no") rows = rows.filter((row) => !row.carried);
+      return json(route, {
+        rows,
+        total: rows.length,
+        page: 1,
+        pageSize: 50,
+        pages: 1,
+        filter_options: {
+          stores: fixture.stores.filter((store) => !store.is_own).map((store) => ({ id: store.id, domain: store.domain })),
+          states: ["products_found", "brand_page_only", "not_detected", "could_not_verify"],
+        },
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/changes")) {
+      const offerId = url.searchParams.get("offer_id");
+      if (offerId) {
+        return json(route, {
+          offer: { id: offerId, title: "CeraVe SA Smoothing Cleanser 473ml", source_url: "https://kikibeauty.lk/product/cerave" },
+          snapshot_count: 4,
+          history: [
+            { id: "h1", observed_at: "2026-11-01T00:00:00Z", current_value: { price: 16500 } },
+            { id: "h2", observed_at: "2026-11-08T00:00:00Z", current_value: { price: 16000 } },
+            { id: "h3", observed_at: "2026-11-15T00:00:00Z", current_value: { price: 15000 } },
+            { id: "h4", observed_at: "2026-11-22T00:00:00Z", current_value: { price: 14000 } },
+          ],
+        });
+      }
+      return json(route, {
+        rows: fixture.changeRows,
+        total: fixture.changeRows.length,
+        page: 1,
+        pageSize: 50,
+        pages: 1,
+        filter_options: { events: ["price_decrease", "sold_out"], stores: [{ id: "s-kiki", domain: "kikibeauty.lk" }], brands: ["cerave", "keune"] },
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/review") && method === "GET") {
+      return json(route, {
+        rows: review,
+        total: review.length,
+        page: 1,
+        pageSize: 50,
+        pages: 1,
+        filter_options: { reasons: [...new Set(review.map((row) => row.reason))] },
+      });
+    }
+
+    if (path.includes("/api/product-intel/review/") && method === "POST") {
+      const id = path.split("/").pop();
+      const row = review.find((item) => item.id === id);
+      if (!row) return json(route, { error: "Match not found" }, 404);
+      const body = request.postDataJSON();
+      if (body.decision === "confirm" && row.barcode_conflict) {
+        return json(route, { error: "Confirm Match is disabled on a barcode conflict" }, 400);
+      }
+      if (body.decision === "confirm") {
+        review = review.filter((item) => item.id !== id);
+        return json(route, { match: { ...row, state: "accepted", confidence: "confirmed" }, audit: { id: "a1", reviewer_id: user.id } });
+      }
+      if (body.decision === "undo") {
+        return json(route, { match: row, audit: { id: "a-undo", reviewer_id: user.id } });
+      }
+      review = review.filter((item) => item.id !== id);
+      return json(route, { match: { ...row, state: body.decision === "reject" ? "rejected" : "sibling" }, audit: { id: "a2", reviewer_id: user.id } });
+    }
+
+    if (path.endsWith("/api/product-intel/stores")) {
+      return json(route, {
+        stores: fixture.stores,
+        scans: [
+          {
+            id: "scan-1",
+            mode: "full_catalogue",
+            scope: "full_catalogue",
+            status: "complete",
+            triggered_by: user.id,
+            created_at: "2026-11-25T08:00:00Z",
+            stores: fixture.stores.map((store) => ({
+              id: `ss-${store.id}`,
+              store_id: store.id,
+              domain: store.domain,
+              status: store.latest.status,
+              scope: store.latest.scope,
+              records_read: store.latest.records_read,
+              duration_sec: store.latest.duration_sec,
+              errors: store.latest.errors,
+            })),
+            duration_sec: 240,
+            request_count: 11,
+            cost_usd: 0,
+            errors: 1,
+          },
+        ],
+        apify_cap_usd: 0,
+        wake_enabled: false,
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/scans/estimate")) {
+      return json(route, {
+        stores: fixture.stores,
+        first_scan: false,
+        apify_cap_usd: 0,
+        wake_enabled: false,
+      });
+    }
+
+    if (path.endsWith("/api/product-intel/scans") && method === "POST") {
+      const body = request.postDataJSON();
+      scan = {
+        id: "scan-1",
+        mode: body.mode,
+        scope: body.scope,
+        status: fixture.scanStatus === "failed" ? "failed" : "runqueue",
+        created_at: "2026-11-25T09:00:00Z",
+        requested_store_ids: body.storeIds,
+      };
+      return json(route, {
+        scan: { ...scan, status: "queued" },
+        stores: body.storeIds.map((id) => ({ id: `ss-${id}`, store_id: id, status: "queued", scope: body.scope })),
+        jobs_created: body.storeIds.length,
+        wake: { enabled: false, reason: "Product Intel wake is disabled in this build." },
+      }, 201);
+    }
+
+    if (path.includes("/api/product-intel/scans/") && path.endsWith("/stop") && method === "POST") {
+      return json(route, { scan: { id: "scan-1", status: "stopped" } });
+    }
+
+    if (path.includes("/api/product-intel/scans/") && method === "GET") {
+      const failed = fixture.scanStatus === "failed";
+      return json(route, {
+        scan: {
+          id: "scan-1",
+          mode: "full_catalogue",
+          scope: "full_catalogue",
+          status: failed ? "failed" : "complete",
+          created_at: "2026-11-25T09:00:00Z",
+          stop_requested_at: null,
+        },
+        stores: fixture.stores.map((store) => ({
+          id: `ss-${store.id}`,
+          store_id: store.id,
+          domain: store.domain,
+          status: failed && store.is_own ? "failed" : "complete",
+          scope: "full_catalogue",
+          records_read: store.products,
+          duration_sec: store.duration_sec,
+          errors: failed && store.is_own ? [{ class: "http_403", message: "blocked" }] : [],
+          error_class: failed && store.is_own ? "http_403" : null,
+        })),
+        jobs: [],
+      });
+    }
+
+    return json(route, { error: "Unhandled Product Intel mock" }, 500);
+  });
+}

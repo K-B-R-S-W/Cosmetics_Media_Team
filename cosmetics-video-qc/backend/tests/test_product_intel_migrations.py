@@ -118,6 +118,15 @@ def test_store_seed_has_the_seventeen_approved_domains_and_own_store():
     assert "ON CONFLICT (domain) DO NOTHING" in sql
 
 
+def test_own_variants_declares_brand_key_before_its_index():
+    sql = _read("migration_034_product_intel_catalog.sql")
+    block = sql.split(
+        "CREATE TABLE IF NOT EXISTS public.product_intel_own_variants", 1
+    )[1].split(");", 1)[0]
+    assert "brand_key TEXT" in block
+    assert "ON public.product_intel_own_variants (brand_key)" in sql
+
+
 def test_claim_function_is_separate_from_the_existing_worker():
     sql = _statements("migration_033_product_intel_scans.sql")
     assert "claim_next_product_intel_job" in sql

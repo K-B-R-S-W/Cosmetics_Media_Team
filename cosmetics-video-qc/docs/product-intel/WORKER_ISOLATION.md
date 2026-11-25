@@ -144,7 +144,46 @@ No production data was used.
 - No idle-exit logic was changed. The Product Intel worker exits after its own
   `PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC` (default 60 s) with no queued jobs.
 
-## 8. Fallback: page chunking (option b)
+## 8. Exact operator deploy steps (documentation only; not run by me)
+
+These steps are for you to run later. No Fly command, machine creation, wake call
+or hosting change was made in this run.
+
+1. **Build a separate image label from the existing worker Dockerfile.** From
+   `cosmetics-video-qc/backend/`, run the remote build with a separate image label,
+   using your own Fly app and a template that adds the new process group:
+   `product_intel = "python -m product_intel.worker"`.
+2. **Create one separate Machine** for the `product_intel` process group. Do not
+   add the process to the existing worker Machine and do not edit
+   `fly.worker.toml`. Keep `restart.policy = "no"` and no services.
+3. **Set these env values on the new Machine** (the normal backend secrets already
+   used by the worker image are enough; do not copy secrets into a report):
+   - `PRODUCT_INTEL_WORKER_ID` — a unique value, e.g. `product-intel-sin-1`
+   - `PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC=60`
+   - `PRODUCT_INTEL_WORKER_POLL_SEC=5`
+   - `PRODUCT_INTEL_STALE_RUNNING_SEC=600`
+   - `PRODUCT_INTEL_SCAN_SOFT_DEADLINE_SEC=3600`
+   - `PRODUCT_INTEL_TRACKED_SOFT_DEADLINE_SEC=2400`
+   - `PRODUCT_INTEL_SCAN_HARD_MARGIN_SEC=600`
+   - `PRODUCT_INTEL_LOG_LEVEL=INFO`
+   - `PRODUCT_INTEL_APIFY_CAP_USD=0`
+   - `PRODUCT_INTEL_THUMBNAIL_BACKEND=local`
+   Do **not** set `PRODUCT_INTEL_ON_DEMAND_WAKE` or any Product Intel machine id;
+   the Phase F API intentionally leaves wake disabled.
+4. **Confirm the existing worker is unaffected:** its Machine state, its
+   `WORKER_SCRAPER_HARD_TIMEOUT_SEC` / `WORKER_IDLE_EXIT_SEC` env, its
+   `__system_worker_heartbeat` timestamp, the sidebar health badge, and its claim
+   of `scraper_runs` / `analysis_jobs` must be unchanged. The Product Intel
+   Machine writes only `__system_product_intel_worker_heartbeat`.
+5. **Manual scan runs:** start the Product Intel Machine, or run
+   `python -m product_intel.worker --once` in its console. It claims only
+   `product_intel_scan_jobs`; it never claims `scraper_runs`.
+6. **Rollback:** stop/destroy only the Product Intel Machine. Do not run any
+   migration down file. The `product_intel_*` tables and API reads remain; scans
+   simply have no worker until you start it again. The existing worker, Analyzer,
+   Competitor Intel, Settings, schedules and global deadlines are untouched.
+
+## 9. Fallback: page chunking (option b)
 
 If a per-run deadline is rejected later, the same separate queue can carry
 `details.cursor` and re-enqueue the next page range. That keeps every job under

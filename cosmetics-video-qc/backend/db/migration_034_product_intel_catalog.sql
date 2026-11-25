@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS public.product_intel_own_variants (
     barcode TEXT,
     gtin TEXT,
     manufacturer_code TEXT,
+    brand_key TEXT,
     title TEXT,
     options JSONB NOT NULL DEFAULT '{}'::jsonb,
     size_text TEXT,

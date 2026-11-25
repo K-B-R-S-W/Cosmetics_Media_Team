@@ -279,6 +279,7 @@ def _own_variant_db_record(
     scan: dict[str, Any],
     row: dict[str, Any],
     observed_at: str,
+    brand_key_value: str | None = None,
 ) -> dict[str, Any]:
     return {
         "own_product_id": own_product_id,
@@ -287,6 +288,7 @@ def _own_variant_db_record(
         "barcode": row.get("barcode_raw"),
         "gtin": row.get("gtin"),
         "manufacturer_code": row.get("manufacturer_code"),
+        "brand_key": brand_key_value,
         "title": row.get("title"),
         "options": {},
         "size_text": row.get("size_text"),
@@ -362,6 +364,7 @@ def handle_result(
                         scan=scan,
                         row=variant,
                         observed_at=observed_at,
+                        brand_key_value=product_row["brand_key"],
                     ),
                     db=db,
                 )

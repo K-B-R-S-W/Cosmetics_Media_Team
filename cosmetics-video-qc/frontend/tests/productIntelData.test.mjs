@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  buildBrandMatrix,
+  buildChanges,
+  buildOverview,
+  buildPriceRows,
+  buildReviewQueue,
+  buildStoreHealth,
+  buildStoresView,
+} from "../src/lib/productIntel/data.js";
+
+const stores = [
+  { id: "s0", domain: "cosmetics.lk", display_name: "Cosmetics.lk", is_own: true, is_enabled: true, platform: "shopify", extraction_route: "shopify_feed_country_lk", brand_source: "vendor", barcode_source: "js", stock_source: "country_lk_feed" },
+  { id: "s1", domain: "kikibeauty.lk", display_name: "Kiki", is_own: false, is_enabled: true, platform: "woocommerce", extraction_route: "woo_store_api", brand_source: "brand_taxonomy", barcode_source: "none", stock_source: "feed" },
+];
+const storeScans = [
+  { id: "ss0", scan_id: "scan-1", store_id: "s0", status: "complete", scope: "full_catalogue", finished_at: "2026-11-25T08:00:00Z", records_read: 1, expected_records: 1 },
+  { id: "ss1", scan_id: "scan-1", store_id: "s1", status: "complete", scope: "full_catalogue", finished_at: "2026-11-25T08:10:00Z", records_read: 1, expected_records: 1 },
+];
+const ownProducts = [{ id: "p1", title: "CeraVe SA Smoothing Cleanser 473ml", brand_key: "cerave", vendor: "CeraVe" }];
+const ownVariants = [{ id: "v1", own_product_id: "p1", sku: "CER01", title: "CeraVe SA Smoothing Cleanser 473ml", brand_key: "cerave", size_value: 473, size_unit: "ml", size_text: "473ml", effective_price_lkr: 15950, stock_state: "in_stock", currency: "LKR" }];
+const offers = [{ id: "o1", store_id: "s1", external_product_id: "k1", variant_key: "", title: "CeraVe SA Smoothing Cleanser 473ml", brand_key: "cerave", brand_raw: "CeraVe", size_value: 473, size_unit: "ml", size_text: "473ml", effective_price_lkr: 14000, price_lkr: 14000, stock_state: "in_stock", currency: "LKR", source_url: "https://kikibeauty.lk/p/1", observed_at: "2026-11-25T08:10:00Z" }];
+const matches = [{ id: "m1", own_variant_id: "v1", store_id: "s1", offer_id: "o1", state: "accepted", confidence: "barcode_verified", reason: "barcode", evidence: { edition: { relation: "same" } }, created_at: "2026-11-25T08:10:00Z" }];
+const health = buildStoreHealth(stores, storeScans);
+
+test("price rows build a matched parent with a cheaper competitor", () => {
+  const rows = buildPriceRows({
+    ownProducts,
+    ownVariants,
+    matches,
+    offers,
+    stores,
+    storeHealth: health,
+    trustMode: "strict",
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, "matched");
+  assert.equal(rows[0].brand_key, "cerave");
+  assert.equal(rows[0].offers_available, 1);
+  assert.equal(rows[0].cheapest.store_domain, "kikibeauty.lk");
+  assert.equal(rows[0].gap_pct, -12.225705329153605);
+  assert.equal(rows[0].variants[0].offers[0].available, true);
+});
+
+test("overview exposes KPI identities and gaps", () => {
+  const overview = buildOverview({
+    ownProducts,
+    ownVariants,
+    matches,
+    offers,
+    stores,
+    storeHealth: health,
+    events: [],
+    exclusionReasons: {},
+    trustMode: "strict",
+  });
+  assert.equal(overview.kpis.totals.all_records, 1);
+  assert.equal(overview.kpis.totals.matched, 1);
+  assert.equal(overview.kpis.totals.matched_with_available_offer, 1);
+  assert.equal(overview.biggest_gaps.length, 1);
+  assert.equal(overview.scan_health.length, 2);
+});
+
+test("brand matrix marks a competitor cell Products Found", () => {
+  const rows = buildBrandMatrix({
+    ownProducts,
+    ownVariants,
+    offers,
+    stores: stores.filter((store) => !store.is_own),
+    storeHealth: health,
+    listings: [],
+  });
+  const cerave = rows.find((row) => row.brand_key === "cerave");
+  assert.equal(cerave.carried, true);
+  assert.equal(cerave.cells.s1.state, "products_found");
+  assert.equal(cerave.cells.s1.count, 1);
+});
+
+test("review queue only includes pending matches", () => {
+  const pending = [{ ...matches[0], state: "pending", confidence: "name_strong", reason: "strong_name" }];
+  const rows = buildReviewQueue({ matches: pending, ownVariants, ownProducts, offers, stores });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].reason, "strong_name");
+  assert.equal(rows[0].store_domain, "kikibeauty.lk");
+  assert.equal(buildReviewQueue({ matches, ownVariants, ownProducts, offers, stores }).length, 0);
+});
+
+test("changes mark events from matched offers", () => {
+  const events = [{ id: "e1", store_id: "s1", offer_id: "o1", event_type: "price_decrease", observed_at: "2026-11-25T08:10:00Z", current_value: { price: 14000 } }];
+  const rows = buildChanges({ events, offers, matches, stores, storeScans });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].matched, true);
+  assert.equal(rows[0].snapshot_count, 1);
+});
+
+test("stores view groups latest health and scan history", () => {
+  const scans = [{ id: "scan-1", mode: "full_catalogue", scope: "full_catalogue", status: "complete", created_at: "2026-11-25T08:00:00Z", triggered_by: "u1" }];
+  const view = buildStoresView({ stores, storeHealth: health, scans, storeScans });
+  assert.equal(view.stores.length, 2);
+  assert.equal(view.stores[1].latest.status, "complete");
+  assert.equal(view.scans.length, 1);
+  assert.equal(view.scans[0].stores.length, 2);
+});
