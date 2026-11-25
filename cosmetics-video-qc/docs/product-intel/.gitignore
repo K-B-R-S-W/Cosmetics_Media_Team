@@ -1,0 +1,10 @@
+# Raw v4 extracts are local evidence. Only small fixtures, samples and reports
+# are committed; the 17-store CSVs/JSONL and the ZIP stay outside git.
+*.zip
+items_*.csv
+matches_*.csv
+products_*.csv
+variants_*.csv
+urls_*.csv
+pages_*.jsonl
+own_js_probe.csv
