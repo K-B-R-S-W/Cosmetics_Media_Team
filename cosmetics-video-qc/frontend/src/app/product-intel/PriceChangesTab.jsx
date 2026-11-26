@@ -160,7 +160,8 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
           {hasFilters ? "No results for these filters." : "A baseline is captured; changes appear after the second Complete scan of a store."}
         </div>
       ) : (
-        <div style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }}>
+        <>
+        <div className="pi-changes-table" style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1100 }}>
             <thead>
               <tr style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, background: "rgba(15,18,26,0.96)" }}>
@@ -203,6 +204,33 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
             </tbody>
           </table>
         </div>
+        <div className="pi-changes-cards" data-testid="changes-cards">
+          {rows.map((row) => (
+            <div key={row.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, background: "var(--bg-card)", padding: 11 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
+                <div>
+                  <div style={{ color: "#fff", fontWeight: 800, fontSize: 12 }}>{eventLabel(row.event_type)}</div>
+                  <div style={{ color: "var(--text-muted)", fontSize: 10 }}>{formatDateTime(row.observed_at)} · {row.store_domain}</div>
+                </div>
+                <span style={{ color: row.change_lkr < 0 ? "#fca5a5" : row.change_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)", fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>
+                  {row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
+                </span>
+              </div>
+              <div style={{ marginTop: 7, color: "#fff", fontSize: 11 }}>{row.title || "—"}</div>
+              <div style={{ marginTop: 5, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5, fontSize: 10, color: "var(--text-secondary)" }}>
+                <div><span style={{ color: "var(--text-muted)" }}>Previous</span><div>{row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}</div></div>
+                <div><span style={{ color: "var(--text-muted)" }}>Current</span><div>{row.current_value?.price !== undefined ? formatLkr(row.current_value.price) : "—"}</div></div>
+                <div><span style={{ color: "var(--text-muted)" }}>Stock</span><div>{row.stock_state || row.current_value?.stock || "—"}</div></div>
+                <div><span style={{ color: "var(--text-muted)" }}>Scan</span><div>{row.scan_id ? String(row.scan_id).slice(0, 8) : "—"}</div></div>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", fontSize: 10 }}>source</a>}
+                <button type="button" onClick={() => openHistory(row)} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontSize: 10, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>History</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        </>
       )}
 
       {data && data.pages > 1 && (

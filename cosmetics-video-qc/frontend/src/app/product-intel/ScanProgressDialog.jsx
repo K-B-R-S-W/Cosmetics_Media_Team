@@ -152,7 +152,8 @@ export default function ScanProgressDialog({ open, scanId, wake, onClose, onComp
 
           {scan?.status === "queued" && wake?.enabled === false && (
             <div style={{ marginTop: 10, padding: "9px 11px", borderRadius: 9, background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.3)", color: "#fcd34d", fontSize: 12 }}>
-              Queued. Product Intel wake is disabled in this build; the separate worker must be running to process it.
+              Queued — waiting for a Product Intel worker. Automatic start-up is off, so this scan
+            will not begin until a worker is running. Nothing is lost; it stays queued until then.
             </div>
           )}
 

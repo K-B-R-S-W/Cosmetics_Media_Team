@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   getBrands,
@@ -62,28 +62,52 @@ function useUrlState() {
 }
 
 const styles = `
-  .pi-shell { max-width: 1440px; margin: 0 auto; padding: 22px 22px 48px; }
-  .pi-tabs { display: flex; gap: 5px; overflow-x: auto; margin-top: 14px; padding-bottom: 4px; }
+  .pi-shell { max-width: 1560px; margin: 0 auto; padding: 22px 22px 48px; }
+  .pi-tabs-wrap { position: relative; margin-top: 14px; }
+  .pi-tabs { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .pi-tabs::-webkit-scrollbar { display: none; }
+  /* Right-edge fade: a hint that more tabs are reachable. */
+  .pi-tabs-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 42px;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(8,10,15,0), rgba(8,10,15,0.95));
+  }
+  .pi-tabs-wrap[data-at-end="true"]::after { display: none; }
   .pi-tab { flex: 0 0 auto; padding: 8px 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 800; cursor: pointer; }
   .pi-tab[aria-selected="true"] { color: #fff; background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); }
   .pi-tab:hover { color: #fff; }
+  .pi-tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
   .pi-content { margin-top: 14px; }
   .pi-banner { margin-top: 12px; }
-  .pi-price-cards, .pi-stores-cards { display: none; }
+  .pi-price-cards, .pi-stores-cards, .pi-changes-cards, .pi-scan-cards { display: none; }
   .pi-filters-toggle { display: none; }
-  @media (max-width: 700px) {
-    .pi-store-bar { grid-template-columns: minmax(80px, 96px) 1fr minmax(70px, 104px) !important; }
-    .pi-price-table, .pi-stores-table { display: none; }
-    .pi-price-cards, .pi-stores-cards { display: grid; gap: 9px; margin-top: 14px; }
-    .pi-filters-toggle { display: inline-flex; align-items: center; }
-    .pi-filters-panel[data-open="false"] { display: none; }
-  }
+  /* Price Comparison: cards below 900 so the cheapest column is never cut. */
   @media (max-width: 900px) {
     .pi-shell { padding: 16px 12px 36px; }
     .pi-tabs { gap: 3px; }
     .pi-tab { padding: 7px 9px; font-size: 11px; }
+    .pi-price-table { display: none; }
+    .pi-price-cards { display: grid; gap: 9px; margin-top: 14px; }
+    .pi-filters-toggle { display: inline-flex; align-items: center; }
+    .pi-filters-panel[data-open="false"] { display: none; }
+  }
+  @media (max-width: 700px) {
+    .pi-store-bar { grid-template-columns: minmax(80px, 96px) 1fr minmax(70px, 104px) !important; }
+    .pi-stores-table, .pi-changes-table, .pi-scan-table { display: none; }
+    .pi-stores-cards, .pi-changes-cards, .pi-scan-cards { display: grid; gap: 9px; margin-top: 12px; }
   }
   @media (max-width: 640px) {
+    /* Evidence columns are cramped at phone width. The table scrolls inside its
+       own box; it must never widen the page, so the wrapper is clipped and the
+       cells wrap rather than forcing a minimum. */
+    .pi-evidence { max-width: 100%; overflow-x: auto; }
+    .pi-evidence table { min-width: 0; width: 100%; table-layout: fixed; }
+    .pi-evidence td, .pi-evidence th { word-break: break-word; font-size: 9px; }
     .pi-review-grid { grid-template-columns: 1fr !important; }
     .pi-shell h1 { font-size: 20px !important; }
   }
@@ -102,8 +126,32 @@ export default function ProductIntelPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [background, setBackground] = useState(null);
   const [scanError, setScanError] = useState(null);
+  // A queued scan with wake disabled waits for a manually started worker.
+  const [queuedWithoutWorker, setQueuedWithoutWorker] = useState(false);
+  const [tabsAtEnd, setTabsAtEnd] = useState(false);
+  const tabsRef = useRef(null);
+  const tabsWrapRef = useRef(null);
+  const selectedTabRef = useRef(null);
+
+  // Keep the selected tab reachable: scroll it into view on mount and on
+  // change, and hide the fade when the strip is already at its end.
+  const onTabsScroll = useCallback(() => {
+    const strip = tabsRef.current;
+    if (!strip) return;
+    setTabsAtEnd(strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4);
+  }, []);
 
   const tab = TAB_IDS.includes(params.get("tab")) ? params.get("tab") : "overview";
+
+  useEffect(() => {
+    const strip = tabsRef.current;
+    const button = selectedTabRef.current;
+    if (strip && button) {
+      const left = button.offsetLeft - strip.clientWidth / 2 + button.clientWidth / 2;
+      strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    }
+    onTabsScroll();
+  }, [tab, onTabsScroll]);
   const trustMode = params.get("trust") === "expanded" ? "expanded" : "strict";
   const showTrust = tab === "overview" || tab === "prices";
   const { version } = useDataVersion({ enabled: true });
@@ -202,6 +250,7 @@ export default function ProductIntelPage() {
       const result = await startScanRequest(request);
       setScanId(result.scan?.id || null);
       setWake(result.wake || null);
+      setQueuedWithoutWorker(result.wake?.enabled === false && result.scan?.status === "queued");
       setProgressOpen(true);
       setBackground(null);
       setRefreshKey((value) => value + 1);
@@ -219,6 +268,7 @@ export default function ProductIntelPage() {
       const result = await startScanRequest({ storeIds, mode: "full_catalogue", scope: "full_catalogue" });
       setScanId(result.scan?.id || null);
       setWake(result.wake || null);
+      setQueuedWithoutWorker(result.wake?.enabled === false && result.scan?.status === "queued");
       setProgressOpen(true);
       setBackground(null);
       setRefreshKey((value) => value + 1);
@@ -265,6 +315,17 @@ export default function ProductIntelPage() {
         </DismissibleNotice>
       )}
 
+      {queuedWithoutWorker && (
+        <div
+          role="status"
+          data-testid="queued-no-worker"
+          style={{ marginTop: 12, padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.09)", color: "#fcd34d", fontSize: 12 }}
+        >
+          A scan is queued and waiting for a Product Intel worker. Automatic start-up is off, so it
+          will not begin until a worker is running. Nothing is lost.
+        </div>
+      )}
+
       {background && (
         <DismissibleNotice
           kind="product-intel-background-scan"
@@ -280,20 +341,24 @@ export default function ProductIntelPage() {
         </DismissibleNotice>
       )}
 
-      <nav className="pi-tabs" aria-label="Product Intel tabs" role="tablist">
-        {PRODUCT_INTEL_TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className="pi-tab"
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      <div className="pi-tabs-wrap" data-at-end={tabsAtEnd ? "true" : "false"} ref={tabsWrapRef}>
+        <nav className="pi-tabs" aria-label="Product Intel tabs" role="tablist" ref={tabsRef} onScroll={onTabsScroll}>
+          {PRODUCT_INTEL_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className="pi-tab"
+              data-tab={item.id}
+              ref={tab === item.id ? selectedTabRef : null}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       <div className="pi-content" role="tabpanel">
         {tab === "overview" && <OverviewTab {...tabProps} skeleton={<Skeleton rows={5} />} />}

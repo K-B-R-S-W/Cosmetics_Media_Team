@@ -210,7 +210,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                 </div>
               )}
 
-              <div style={{ marginTop: 12, overflowX: "auto" }}>
+              <div className="pi-evidence" style={{ marginTop: 12, overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 10 }}>
                   <thead>
                     <tr style={{ color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.4, fontSize: 9 }}>
