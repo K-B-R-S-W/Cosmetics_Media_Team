@@ -122,14 +122,37 @@ const ROUTES = {
     };
   },
   review: async () => {
+    // Mirrors the route: filter the light list, build rows for the page only.
+    const { filterReviewRows, paginate } = await import(
+      "../src/lib/productIntel/filters.js"
+    );
+    const { hydrateEvidenceByIds } = await import(
+      "../src/lib/productIntel/data.js"
+    );
     const data = await loadReviewData(supabase);
+    const light = data.pending.map((match) => ({
+      id: match.id,
+      reason: match.reason,
+      created_at: match.created_at,
+      our_title: data.labels[String(match.own_variant_id)] || "",
+      offer_title: data.labels[String(match.offer_id)] || "",
+    }));
+    const pageMeta = paginate(
+      filterReviewRows(light, { reason: "", q: "" }),
+      1,
+      50,
+    );
+    const pageIds = new Set(pageMeta.rows.map((row) => String(row.id)));
+    const pageMatches = data.pending.filter((match) => pageIds.has(String(match.id)));
     const rows = buildReviewQueue({
-      matches: data.pending,
+      matches: pageMatches,
       ownVariants: data.ownVariants,
       ownProducts: data.ownProducts,
       offers: data.offers,
       stores: data.stores,
+      includeEvidence: false,
     });
+    const evidence = await hydrateEvidenceByIds(supabase, rows.map((row) => row.id));
     return {
       loaded: {
         matches: data.matches.length,
@@ -138,7 +161,10 @@ const ROUTES = {
         own_variants: data.ownVariants.length,
         offers: data.offers.length,
       },
-      payload: buildReviewResponse(rows, new URLSearchParams()),
+      payload: {
+        ...pageMeta,
+        rows: rows.map((row) => ({ ...row, evidence: evidence[String(row.id)] || {} })),
+      },
     };
   },
   changes: async () => {

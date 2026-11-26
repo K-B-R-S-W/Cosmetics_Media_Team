@@ -346,16 +346,24 @@ correctly there are none.
 `ruff` clean on everything touched. Playwright was last run at CHECKPOINT 3
 (363 passed) and no frontend code changed in Phase G.
 
-## 11. Open items needing your decision
+## 11. Open items and decisions (updated at CHECKPOINT 6)
 
-1. Delete the 149,660 stale conflict rows (SQL in 5.1). Until then the Review
-   Queue shows them.
-2. Delete the 200 debug products (SQL in 5.9), or keep them.
-3. Re-run watsans.lk (Partial, four 30 s read timeouts, 93.96%) to reach a
-   Complete full scan before any removal event can be considered.
-4. The stray commit `d2c2728 updateX02` on this branch changes one header word
-   ("16 competitor webstores" to "competitor webstores"). It was not made by me
-   and history was not rewritten. Say if you want it reverted.
-5. Strong-name barcode agreement needs a dedicated v4-style experiment if you
-   want a comparable 72.8% figure; the priority order makes it unobservable
-   in production data.
+1. **Stale conflict rows: DONE.** Approved at CHECKPOINT 5 and deleted through
+   `scripts/cleanup_product_intel_stale.py` --apply, 5,000-id batches, count
+   before and after: 150,398 removed (0.49% above the approved 149,660, inside
+   the 1% tolerance), 0 stale left, `product_intel_matches` 169,335 -> 18,937.
+2. **Debug products: DONE.** The 200 `debug-bulk-*` rows were confirmed to have
+   0 variants and 0 matches, then deleted; `product_intel_own_products`
+   1,439 -> 1,239.
+3. **watsans.lk: now Complete.** The repair pass ("fetch missing pages") read the
+   172 unread URLs; 171 are retired pages that return 200 with no product, so a
+   read-URL table (migration 039) now records them. Coverage 2,786/2,786.
+4. **`d2c2728 updateX02`: left as it is**, per decision. It changes one header
+   word and was not authored by me.
+5. **Strong-name barcode agreement** still needs a dedicated v4-style experiment;
+   the priority order makes it unobservable in production data.
+6. **Page-speed target not reached** at Step 1: payloads are under 300 KB, but
+   two routes take 2.2-3.7 s warm (Supabase latency dominates, not compute).
+   Step 2 (snapshot table) is proposed in CHECKPOINT_6_REPORT.md and awaits
+   approval; nothing was built.
+7. **Concurrency (C.4)** is a design only; `max_in_flight` was not enabled.
