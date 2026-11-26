@@ -55,6 +55,27 @@ def test_persist_keeps_a_confirmed_decision_when_evidence_is_unchanged():
     assert row["last_seen_scan_id"] == "scan-2"
 
 
+def test_every_persisted_match_has_an_id_on_insert():
+    db = FakeDb({"product_intel_matches": [], "product_intel_review_decisions": []})
+    saved = persist_candidates([_candidate()], scan_id="scan-1", db=db)
+    assert saved[0]["id"]
+    assert db.tables["product_intel_matches"][0]["id"] == saved[0]["id"]
+
+
+def test_mixed_insert_and_update_rows_all_carry_an_id():
+    db = FakeDb({"product_intel_matches": [], "product_intel_review_decisions": []})
+    first = persist_candidates([_candidate("offer-1")], scan_id="scan-1", db=db)
+    second_candidate = _candidate("offer-2")
+    saved = persist_candidates([_candidate("offer-1"), second_candidate], scan_id="scan-2", db=db)
+    ids = [row.get("id") for row in saved]
+    assert all(ids)
+    assert ids[0] == first[0]["id"]
+    assert ids[1] != ids[0]
+    stored = {row["offer_id"]: row for row in db.tables["product_intel_matches"]}
+    assert set(stored) == {"offer-1", "offer-2"}
+    assert all(row.get("id") for row in stored.values())
+
+
 def test_material_evidence_change_requeues_a_decided_pair():
     db = FakeDb({"product_intel_matches": [], "product_intel_review_decisions": []})
     candidate = _candidate()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from typing import Any, Iterable
 
 from product_intel import repository as repo
@@ -58,6 +59,7 @@ def persist_candidates(
             merged["first_seen_scan_id"] = existing.get("first_seen_scan_id") or scan_id
         else:
             merged["first_seen_scan_id"] = scan_id
+            merged.setdefault("id", str(uuid.uuid4()))
         merged_rows.append(merged)
 
     result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
