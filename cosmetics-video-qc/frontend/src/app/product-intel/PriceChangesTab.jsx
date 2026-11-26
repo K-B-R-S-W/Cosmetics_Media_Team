@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { getChanges } from "@/lib/productIntel/api.js";
 import { EVENT_LABELS } from "@/lib/productIntel/constants.js";
 import { eventLabel, formatDateTime, formatGap, formatLkr } from "@/lib/productIntel/format.js";
+import SearchInput from "./SearchInput";
 
 const inputStyle = {
   padding: "7px 9px",
@@ -54,7 +55,7 @@ function PriceChart({ history }) {
   );
 }
 
-export default function PriceChangesTab({ params, setParams, refreshKey }) {
+export default function PriceChangesTab({ params, setParams, refreshKey, skeleton }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -98,7 +99,9 @@ export default function PriceChangesTab({ params, setParams, refreshKey }) {
     setParams({ [key]: value, page: "1" });
   }
 
-  if (loading && !data) return <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price changes…</div>;
+  if (loading && !data) {
+    return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price changes…</div>;
+  }
   if (error) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
@@ -154,7 +157,7 @@ export default function PriceChangesTab({ params, setParams, refreshKey }) {
         </label>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 160, flex: 1 }}>
           Search
-          <input value={params.get("q") || ""} onChange={(event) => update("q", event.target.value)} placeholder="Product or store" style={inputStyle} />
+          <SearchInput value={params.get("q") || ""} onCommit={(next) => update("q", next)} placeholder="Product or store" />
         </label>
         <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>{data?.total ?? 0} events</span>
         {hasFilters && (

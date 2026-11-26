@@ -54,6 +54,11 @@ export default function ScanDialog({ open, onClose, onStart }) {
   const watsans = stores.find((store) => store.domain === "watsans.lk");
   const selectedCount = selected.size;
   const backgroundRows = stores.filter((store) => store.background_job && selected.has(String(store.id)));
+  const longSelected = stores.filter((store) => {
+    if (!selected.has(String(store.id))) return false;
+    const measured = Number(store?.last_scan?.duration_sec || store?.estimate?.duration_sec || 0);
+    return measured >= 600;
+  });
 
   const allSelected = useMemo(
     () => enabled.length > 0 && enabled.every((store) => selected.has(String(store.id))),
@@ -241,6 +246,11 @@ export default function ScanDialog({ open, onClose, onStart }) {
             <span>Cost US$0.00, free extraction. Hard cap US$0.00; Apify fallback is off.</span>
             <span>{mode === "tracked" ? "Tracked refresh reads known tracked URLs." : "Full catalogue discovery is the only mode that can detect removals."}</span>
           </div>
+          {longSelected.length > 0 && (
+            <div role="note" style={{ fontSize: 12, color: "#fcd34d", padding: "8px 10px", borderRadius: 8, border: "1px solid rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
+              This is a long scan: {longSelected.map((store) => `${store.domain} (${formatDuration(Number(store.last_scan?.duration_sec || store.estimate?.duration_sec || 0))})`).join(", ")}. The last full scan took over 10 minutes.
+            </div>
+          )}
           {backgroundRows.length > 0 && (
             <div style={{ fontSize: 12, color: "#fcd34d" }}>
               {backgroundRows.map((store) => store.domain).join(", ")} run in the background; you can close this window.

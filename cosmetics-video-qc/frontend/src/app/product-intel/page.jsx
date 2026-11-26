@@ -16,6 +16,7 @@ import ProductIntelHeader from "./ProductIntelHeader";
 import ReviewQueueTab from "./ReviewQueueTab";
 import ScanDialog from "./ScanDialog";
 import ScanProgressDialog from "./ScanProgressDialog";
+import Skeleton from "./Skeleton";
 import StoresScansTab from "./StoresScansTab";
 
 function readParams() {
@@ -244,11 +245,11 @@ export default function ProductIntelPage() {
       </nav>
 
       <div className="pi-content" role="tabpanel">
-        {tab === "overview" && <OverviewTab {...tabProps} />}
-        {tab === "prices" && <PriceComparisonTab {...tabProps} />}
-        {tab === "brands" && <BrandPresenceTab {...tabProps} />}
-        {tab === "changes" && <PriceChangesTab {...tabProps} />}
-        {tab === "review" && <ReviewQueueTab {...tabProps} />}
+        {tab === "overview" && <OverviewTab {...tabProps} skeleton={<Skeleton rows={5} />} />}
+        {tab === "prices" && <PriceComparisonTab {...tabProps} skeleton={<Skeleton rows={8} />} />}
+        {tab === "brands" && <BrandPresenceTab {...tabProps} skeleton={<Skeleton rows={8} />} />}
+        {tab === "changes" && <PriceChangesTab {...tabProps} skeleton={<Skeleton rows={6} />} />}
+        {tab === "review" && <ReviewQueueTab {...tabProps} skeleton={<Skeleton rows={4} />} />}
         {tab === "stores" && <StoresScansTab refreshKey={refreshKey} onScanStores={handleStoreScan} />}
       </div>
 
