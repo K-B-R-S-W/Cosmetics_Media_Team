@@ -8,3 +8,7 @@ variants_*.csv
 urls_*.csv
 pages_*.jsonl
 own_js_probe.csv
+
+# Visual-run screenshots are 6.8 MB; they live outside git. The compressed set
+# is delivered as a zip and DESIGN_REVIEW.md lists every shot.
+screenshots/

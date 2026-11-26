@@ -581,6 +581,10 @@ export async function installProductIntelMocks(page, options = {}) {
       return json(route, { match: { ...row, state: body.decision === "reject" ? "rejected" : "sibling" }, audit: { id: "a2", reviewer_id: user.id } });
     }
 
+    if (path.endsWith("/api/product-intel/version")) {
+      return json(route, { version: "e2e-version-1" });
+    }
+
     if (path.endsWith("/api/product-intel/stores")) {
       return json(route, {
         stores: fixture.stores,
