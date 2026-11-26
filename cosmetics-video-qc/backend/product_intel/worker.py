@@ -318,6 +318,7 @@ def handle_result(
     store_row: dict[str, Any],
     result: ExtractionResult,
     db: Any,
+    stop_check: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     scan_id = str(scan["id"])
@@ -332,8 +333,14 @@ def handle_result(
         "missing": 0,
     }
 
+    stopped_mid_write = False
+    summary["stopped_mid_write"] = False
+
     if bool(store_row.get("is_own")):
         for product in result.own_products:
+            if stop_check and stop_check():
+                stopped_mid_write = True
+                break
             existing_product = repo.get_own_product_by_external(
                 store_id,
                 str(product.get("external_product_id") or ""),
@@ -358,20 +365,32 @@ def handle_result(
             saved_product = repo.upsert_own_product(product_row, db=db)
             summary["own_products"] += 1
             for variant in product.get("variants") or []:
-                repo.upsert_own_variant(
-                    _own_variant_db_record(
-                        own_product_id=str(saved_product["id"]),
-                        scan=scan,
-                        row=variant,
-                        observed_at=observed_at,
-                        brand_key_value=product_row["brand_key"],
-                    ),
-                    db=db,
+                variant_record = _own_variant_db_record(
+                    own_product_id=str(saved_product["id"]),
+                    scan=scan,
+                    row=variant,
+                    observed_at=observed_at,
+                    brand_key_value=product_row["brand_key"],
                 )
+                if not variant_record.get("barcode") or not variant_record.get("gtin"):
+                    existing_variant = repo.get_own_variant_by_external(
+                        str(saved_product["id"]),
+                        variant_record["external_variant_id"],
+                        db=db,
+                    )
+                    if existing_variant:
+                        if not variant_record.get("barcode"):
+                            variant_record["barcode"] = existing_variant.get("barcode")
+                        if not variant_record.get("gtin"):
+                            variant_record["gtin"] = existing_variant.get("gtin")
+                repo.upsert_own_variant(variant_record, db=db)
                 summary["own_variants"] += 1
     else:
         new_db_offers = []
         for row in result.offers:
+            if stop_check and stop_check():
+                stopped_mid_write = True
+                break
             key = (
                 str(row.get("external_product_id") or ""),
                 str(row.get("variant_key") or ""),
@@ -398,6 +417,10 @@ def handle_result(
             )
             new_db_offers.append(saved)
             summary["offers"] += 1
+
+        if stopped_mid_write:
+            summary["stopped_mid_write"] = True
+            return summary
 
         baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
         changes = events.build_change_events(
@@ -432,7 +455,71 @@ def handle_result(
         )
         summary["matches"] = len(matches)
 
+    summary["stopped_mid_write"] = stopped_mid_write
     return summary
+
+
+def _is_transient_write_error(exc: BaseException) -> bool:
+    name = type(exc).__name__.lower()
+    text = str(exc).lower()
+    markers = (
+        "sslv3_alert_bad_record_mac",
+        "readerror",
+        "remoteprotocolerror",
+        "connection reset",
+        "server disconnected",
+        "timed out",
+        "timeout",
+        "temporarily unavailable",
+        "bad gateway",
+        "service unavailable",
+        "too many requests",
+        "connection aborted",
+    )
+    return name in (
+        "readerror",
+        "remoteprotocolerror",
+        "connecterror",
+        "readtimeout",
+        "connecttimeout",
+        "timeout",
+    ) or any(marker in text for marker in markers)
+
+
+def _persist_result_with_retry(
+    *,
+    job: dict[str, Any],
+    scan: dict[str, Any],
+    store_row: dict[str, Any],
+    result: ExtractionResult,
+    db: Any,
+    attempts: int = 3,
+    stop_check: Any = None,
+) -> dict[str, Any]:
+    last_error: BaseException | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return handle_result(
+                job=job,
+                scan=scan,
+                store_row=store_row,
+                result=result,
+                db=db,
+                stop_check=stop_check,
+            )
+        except Exception as exc:  # noqa: BLE001 - retry only transient writes
+            last_error = exc
+            if not _is_transient_write_error(exc) or attempt >= attempts:
+                raise
+            logger.warning(
+                "transient Product Intel write error for %s (attempt %s/%s); retrying",
+                store_row.get("domain"),
+                attempt,
+                attempts,
+                exc_info=True,
+            )
+            time.sleep(1.5 * attempt)
+    raise last_error or RuntimeError("result write failed")
 
 
 def _store_scan_fields(result: ExtractionResult, client: Any = None) -> dict[str, Any]:
@@ -474,10 +561,23 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
     if heartbeat:
         heartbeat.beat(job)
     control = JobControl(job, scan, db=db)
+    result = None
     try:
         result = dispatch_extraction(job, scan, store_row, control=control, db=db)
-        summary = handle_result(job=job, scan=scan, store_row=store_row, result=result, db=db)
+        summary = _persist_result_with_retry(
+            job=job,
+            scan=scan,
+            store_row=store_row,
+            result=result,
+            db=db,
+            stop_check=control.should_stop,
+        )
         fields = _store_scan_fields(result)
+        if summary.get("stopped_mid_write"):
+            if fields["status"] not in ("blocked", "failed"):
+                fields["status"] = "partial"
+            fields["error_class"] = fields["error_class"] or (control.reason or "stopped")
+            fields["note"] = "Stopped during result persistence; observed rows are kept."
         repo.update_store_scan(scan_id, store_id, fields, db=db)
         repo.finish_job(
             job_id,
@@ -498,15 +598,19 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
         )
     except Exception as exc:  # noqa: BLE001 - one store never kills the worker
         logger.exception("Product Intel store scan failed: %s", store_row.get("domain"))
-        repo.update_store_scan(
-            scan_id,
-            store_id,
+        failure_fields = _store_scan_fields(result) if result else {}
+        failure_fields.update(
             {
                 "status": "failed",
                 "finished_at": _now(),
                 "error_class": "exception",
                 "errors": [{"class": "exception", "message": str(exc)[:500]}],
-            },
+            }
+        )
+        repo.update_store_scan(
+            scan_id,
+            store_id,
+            failure_fields,
             db=db,
         )
         repo.finish_job(
