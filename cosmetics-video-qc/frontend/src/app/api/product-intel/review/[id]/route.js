@@ -4,6 +4,7 @@ import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildDecision } from "@/lib/productIntel/review.js";
+import { bumpEpoch } from "@/lib/productIntel/epoch.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -50,6 +51,9 @@ export async function POST(request, { params }) {
       .insert(decision.audit)
       .select("*");
     if (auditError) throw auditError;
+    // A decision rewrites a match without a scan, so bump the shared epoch.
+    // Failure here must not undo a decision that was already stored.
+    await bumpEpoch(supabase, "review_decision");
     return NextResponse.json({ match: updated?.[0] || null, audit: audit?.[0] || null });
   } catch (error) {
     return internalError(error, { route: "product-intel/review/[id]" });

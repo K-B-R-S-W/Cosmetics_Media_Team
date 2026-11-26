@@ -875,6 +875,15 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
         )
     finally:
         repo.finalize_scan(scan_id, db=db)
+        # Every terminal store status bumps the epoch: complete, partial,
+        # stopped and failed all leave rows a snapshot may have missed. A failed
+        # bump must not fail the scan, so it is logged and swallowed.
+        try:
+            repo.bump_data_epoch(
+                f"scan:{store_row.get('domain')}:{scan_id}", db=db
+            )
+        except Exception:  # noqa: BLE001 - the scan itself already succeeded
+            logger.warning("could not bump the Product Intel data epoch", exc_info=True)
         if heartbeat:
             heartbeat.beat(None)
     return True
