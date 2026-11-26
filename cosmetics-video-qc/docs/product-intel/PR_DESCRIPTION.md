@@ -8,9 +8,10 @@ approval.** No deploy, no Fly command, no schedule, no wake in this branch.
 One new sidebar item, **Product Intel**, between Competitor Intel and Settings
 (`/product-intel`). Six tabs (Overview, Price Comparison, Brand Presence, Price
 Changes, Review Queue, Stores & Scans), a Scan button that opens a store picker,
-and a Strict/Expanded match-trust control. Scans do not start automatically:
-pressing Scan queues work and a separate Product Intel worker processes it. If
-no worker is running, the page says the scan is queued and waiting.
+and **one matching mode** (verified data only; there is no Strict/Expanded
+control). Scans do not start automatically: pressing Scan queues work and a
+separate Product Intel worker processes it. If no worker is running, the page
+says the scan is queued and waiting.
 
 Nothing in the Analyzer, Competitor Intel, Settings page, existing worker,
 schedules or global timeouts changes.

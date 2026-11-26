@@ -183,81 +183,161 @@ or hosting change was made in this run.
    simply have no worker until you start it again. The existing worker, Analyzer,
    Competitor Intel, Settings, schedules and global deadlines are untouched.
 
-## 8a. Operator runbook: exact commands, in order
+## 8a. Sizing for the performance upgrade (CHECKPOINT 9 section E)
 
-Documentation only. None of these were run by me. Replace `<app>` with your Fly
-app name and `<region>` with your region (for example `sin`).
+The existing worker is being upgraded from `shared-cpu-2x` / 4 GB to
+**performance 2 vCPU / 4 GB** by the operator, outside this repo. No Fly file is
+changed here. Fly's per-size CPU allowance and throttling behaviour are
+**to be verified against current Fly docs**; no price is stated here.
 
-1. **Confirm the cost of the machine size.** Peak measured memory on this
-   machine during a watsans tracked run (246 pages, 472 s) was **150.5 MB RSS**,
-   average CPU 25.6% (peak 98.4% of one core). A `shared-cpu-1x` with 512 MB
-   stays at about 29% of memory at peak, which meets the under-60% target. Do
-   not go below 512 MB.
+### Measured numbers
 
-2. **Build the image** (from `cosmetics-video-qc/backend/`, using the existing
-   worker Dockerfile; no file in the repo changes):
-   ```bash
-   fly deploy --app <app> --config fly.product-intel.toml --image-label product-intel-$(date +%Y%m%d-%H%M)
-   ```
-   The template adds exactly one process group:
-   `product_intel = "python -m product_intel.worker"`.
+Measured on this machine (Windows, local worker, production Supabase over the
+network), on 27 Nov 2026, with the code at this checkpoint:
 
-3. **Create one Machine** for that process group, 512 MB:
-   ```bash
-   fly machine run . --app <app> --region <region> \
-     --vm-size shared-cpu-1x --vm-memory 512 \
-     --process product_intel --restart no \
-     --env PRODUCT_INTEL_WORKER_ID=product-intel-1 \
-     --env PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC=60 \
-     --env PRODUCT_INTEL_WORKER_POLL_SEC=5 \
-     --env PRODUCT_INTEL_STALE_RUNNING_SEC=600 \
-     --env PRODUCT_INTEL_SCAN_SOFT_DEADLINE_SEC=3600 \
-     --env PRODUCT_INTEL_TRACKED_SOFT_DEADLINE_SEC=2400 \
-     --env PRODUCT_INTEL_SCAN_HARD_MARGIN_SEC=600 \
-     --env PRODUCT_INTEL_LOG_LEVEL=INFO \
-     --env PRODUCT_INTEL_APIFY_CAP_USD=0 \
-     --env PRODUCT_INTEL_THUMBNAIL_BACKEND=local
-   ```
-   Environment variable **names only** are listed here; the Supabase, S3 and
-   LLM secrets already present on the worker app are inherited. Do not add any
-   Product Intel machine id or wake setting to Vercel.
+| Run | Wall | Peak RSS | Avg CPU | Peak CPU |
+|---|---|---|---|---|
+| watsans **tracked** (21 URLs, 5701 candidate matches) | **111.1 s** | **150.1 MB** | **53.0%** | **101.5%** (one core) |
+| Previous checkpoint, same tracked shape (246 URLs) | 472 s | 150.5 MB | 25.6% | 98.4% |
+| Parse only, one real 482 KB watsans page | 6.22 ms/page | — | — | — |
 
-4. **Start it and watch one job:**
-   ```bash
-   fly machine start <machine-id> --app <app>
-   fly logs --app <app> --machine <machine-id>
-   ```
-   Expected log lines: a `claim` of one `product_intel_scan_jobs` row, then
-   `store scan <domain> <status>: N records ... timings {...}`, then an idle
-   exit after 60 s with no queued job.
+Memory is flat across run length: 150 MB peak on both a 111 s run and a 472 s
+run. CPU averages well under one core because the worker waits on the network
+(1 request per second per host, 22 requests in the tracked run).
 
-5. **Health check:**
-   ```bash
-   fly machine list --app <app>
-   fly ssh console --app <app> --machine <machine-id> -C "python -c 'import os;print(bool(os.getenv(\"SUPABASE_URL\")))'"
-   ```
-   In the database (read-only), `product_intel_scan_jobs` should show no row
-   stuck in `running` with an old heartbeat, and `settings` should contain
-   `__system_product_intel_worker_heartbeat` only while the worker runs.
+Full-catalogue watsans is the long case: **up to about 77 minutes**
+(4,630 s measured at 2,786 pages). A tracked refresh is **about 2 to 8 minutes**
+depending on how many URLs are verified (21 URLs here, 246 at the previous
+checkpoint).
 
-6. **Confirm the existing worker is unaffected** (compare before and after):
-   - `fly machine list` still shows the existing worker Machine in the same state;
-   - its env still has the original `WORKER_SCRAPER_HARD_TIMEOUT_SEC` and
-     `WORKER_IDLE_EXIT_SEC`;
-   - `settings.__system_worker_heartbeat` keeps the same value/timestamp while no
-     Analyzer or Competitor job runs;
-   - the sidebar badge is unchanged;
-   - `scraper_runs` is still claimed only by the existing worker (Product Intel
-     never writes that table).
+### (a) Product Intel as a second process on the same performance machine
 
-7. **Rollback:**
-   ```bash
-   fly machine stop <machine-id> --app <app>
-   fly machine destroy <machine-id> --app <app>
-   ```
-   Do not run any migration down file. `product_intel_*` tables, snapshots and
-   API reads remain; queued scans simply wait. The existing worker, Analyzer,
-   Competitor Intel, Settings, schedules and global deadlines are untouched.
+| | Value |
+|---|---|
+| Memory headroom | 150 MB peak of 4,096 MB = **3.7%**. Two processes: about 300 MB, **7.3%** |
+| CPU headroom | Product Intel averages 0.53 of a core; the existing worker's Analyzer work is bursty. With 2 vCPU there is about **1.4 cores idle on average** |
+| Auto-stop during a long scan | The machine is not idle while the Product Intel process runs, so auto-stop does not stop it. The long watsans scan keeps the machine up for up to 77 minutes, and the existing worker stays up with it |
+| Product Intel crash / OOM / CPU spike | **Shared fate.** All processes on a Fly Machine are killed together if the Machine is stopped or restarted; a CPU spike from Product Intel competes for the same 2 vCPU and can slow Analyzer jobs |
+| Existing idle exit, reaper, heartbeat | Each process keeps its own idle exit and heartbeat, so both remain accurate. But the Machine no longer stops when the *existing* worker goes idle, because Product Intel keeps it alive |
+
+### (b) A separate Product Intel machine (own process group, own auto-stop)
+
+| | Value |
+|---|---|
+| Memory headroom | 150 MB of 4,096 MB = **3.7%** on its own Machine; the existing worker keeps its full 4 GB |
+| CPU headroom | Each Machine gets its own 2 vCPU. Product Intel's 101.5% peak consumes about half of one Machine's CPU and cannot touch the existing worker's cores |
+| Auto-stop during a long scan | This Machine stays up for the scan's duration (up to 77 minutes) and then stops on its own idle exit. The existing worker is unaffected and still stops when *it* is idle |
+| Product Intel crash / OOM / CPU spike | Contained. A Product Intel OOM or CPU spike cannot delay or kill an Analyzer job. The next Product Intel scan starts a fresh Machine |
+| Existing idle exit, reaper, heartbeat | Untouched. The existing worker's idle exit, reaper and heartbeat run exactly as they do today; the Product Intel heartbeat is a separate settings key |
+
+### Recommendation
+
+**Option (b), a separate Product Intel Machine.** Reasons:
+
+1. Memory is not the constraint at all (150 MB peak), so the decision is about
+   blast radius, not capacity.
+2. A 77-minute scan under option (a) keeps the existing worker's Machine up for
+   77 minutes even when the Analyzer is idle, which changes the current
+   auto-stop economics and contradicts "do not change how the existing worker
+   starts or stops".
+3. Under option (a) a Product Intel OOM or CPU spike can take Analyzer jobs down
+   with it. Under option (b) it cannot.
+4. The existing idle exit, reaper and heartbeat need no change under (b), which
+   is the TOP RULE.
+
+## 8b. Deploy order for the operator (documentation only; I ran nothing)
+
+Do step 1, verify, and only then step 2.
+
+### Step 1: upgrade the existing worker to performance 2 vCPU / 4 GB, alone
+
+Files the operator changes (none in this branch):
+- `fly.worker.toml`: the worker Machine's `[[vm]]` size (for example
+  `size = "performance-2x"`, `memory = "4gb"`), or the equivalent `fly machine
+  update --vm-size performance-2x --vm-memory 4096`.
+
+Deploy and verify:
+```bash
+fly deploy --app <worker-app> --config fly.worker.toml
+fly machine list --app <worker-app>
+fly logs --app <worker-app>            # watch one Analyzer job end to end
+```
+Check afterwards:
+- an Analyzer job completes with the same stage statuses as before;
+- `settings.__system_worker_heartbeat` keeps updating (sidebar badge stays live);
+- `scraper_runs` is still claimed and completed;
+- memory and CPU on the Machine dashboard stay far below 4 GB and 2 vCPU.
+
+Rollback: restore the previous `[[vm]]` block in `fly.worker.toml` and redeploy.
+No database change is involved.
+
+### Step 2: only after step 1 is verified, add the Product Intel Machine
+
+Files the operator changes (template already in this branch):
+- add `fly.product-intel.toml` with one process group,
+  `product_intel = "python -m product_intel.worker"`. Do not modify
+  `fly.worker.toml` again in this step.
+
+Commands, in order:
+```bash
+fly deploy --app <worker-app> --config fly.product-intel.toml
+fly machine run . --app <worker-app> --region <region> \
+  --vm-size performance-2x --vm-memory 4096 \
+  --process product_intel --restart no \
+  --env PRODUCT_INTEL_WORKER_ID=product-intel-1 \
+  --env PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC=60 \
+  --env PRODUCT_INTEL_WORKER_POLL_SEC=5 \
+  --env PRODUCT_INTEL_STALE_RUNNING_SEC=600 \
+  --env PRODUCT_INTEL_SCAN_SOFT_DEADLINE_SEC=3600 \
+  --env PRODUCT_INTEL_TRACKED_SOFT_DEADLINE_SEC=2400 \
+  --env PRODUCT_INTEL_SCAN_HARD_MARGIN_SEC=600 \
+  --env PRODUCT_INTEL_LOG_LEVEL=INFO \
+  --env PRODUCT_INTEL_APIFY_CAP_USD=0 \
+  --env PRODUCT_INTEL_THUMBNAIL_BACKEND=local
+fly machine start <machine-id> --app <worker-app>
+fly logs --app <worker-app> --machine <machine-id>
+```
+Environment variable **names only**; the Supabase, S3 and LLM secrets already on
+the app are inherited. Add no Product Intel machine id or wake setting to
+Vercel, and no schedule.
+
+Check afterwards:
+- the Product Intel Machine claims one `product_intel_scan_jobs` row, logs
+  `store scan <domain> <status>: ... timings {...}`, then exits idle after 60 s;
+- the existing worker Machine is still in the same state with the same env;
+- `settings.__system_worker_heartbeat` is unchanged while no Analyzer or
+  Competitor job runs, and the sidebar badge is unchanged;
+- `scraper_runs` is still claimed only by the existing worker;
+- with no worker running, a queued Product Intel scan shows the waiting message
+  in the UI (see 8c).
+
+Rollback:
+```bash
+fly machine stop <machine-id> --app <worker-app>
+fly machine destroy <machine-id> --app <worker-app>
+```
+Do not run any migration down file. `product_intel_*` tables and API reads
+remain; queued scans simply wait. The existing worker, Analyzer, Competitor
+Intel, Settings, schedules and global deadlines are untouched.
+
+## 8c. What the user sees when the Scan button queues with no worker
+
+The Scan button never wakes a machine in this release. It queues the scan and
+the page states plainly that a worker must pick it up:
+
+- **Scan dialog**, immediately after Scan: *"Scan queued. A Product Intel worker
+  picks this up when one is running. No worker is running right now, so it waits
+  until one starts."*
+- **Page notice** under the header while a scan is queued and no Product Intel
+  worker heartbeat is present: *"Scan queued - waiting for a Product Intel
+  worker. Start the worker and the scan begins on its own."*
+- The **Stores & Scans** tab shows the same scan as `Queued`, with its store
+  rows `Not checked`, until a worker starts it.
+
+Badge accuracy during a long job: the existing worker's heartbeat is written by
+the existing heartbeat loop, not by job execution, so a long Product Intel job
+does not touch it. The Product Intel heartbeat is a separate settings key. Both
+were unchanged by this checkpoint.
 
 ## 9. Fallback: page chunking (option b)
 
@@ -265,3 +345,33 @@ If a per-run deadline is rejected later, the same separate queue can carry
 `details.cursor` and re-enqueue the next page range. That keeps every job under
 the global timeout without changing worker behaviour. It is not needed for the
 current design because the separate worker owns its deadlines.
+
+## 10. Parse cost (CHECKPOINT 9 section E.1)
+
+Profile of the watsans page parse, one real 482,172-byte product page, 20
+iterations, `cProfile`:
+
+| Phase | Time per page |
+|---|---|
+| Whole `parse_jsonld_page` | **6.22 ms** (median; min 5.93, max 7.01) |
+| `strip_tags` (whole page) | 4.90 ms, **77%** of the parse |
+| `_json_blocks` (the JSON-LD read that actually supplies every field) | 0.30 ms |
+| `visible_stock` | 0.50 ms |
+| `_offer` (size, price, stock normalisation) | 0.25 ms |
+
+`strip_tags` exists only to feed the visible-stock fallback. A cheaper
+alternative was implemented and measured, then **rejected** because it was both
+slower and not equivalent:
+
+| Candidate | Real 482 KB page | Equality on all stored pages |
+|---|---|---|
+| Scan raw HTML, skip tag interiors | 3.81 ms (vs 2.94 ms) | **not equivalent**: `<div class="out of stock">In stock</div>` returns `True` where the current code returns `False` |
+| Strip only the prefix before the first stock phrase | 4.65 ms | equal, but slower: the first phrase is at byte 319,636, so the prefix is most of the page |
+| Tag-interior scan over the lowercased page | 4.77 ms | equal on that page, slower |
+
+The parse cost is **not** the scan's bottleneck: it is 6.2 ms of a 105 s store
+scan, or about 17 s of a 77-minute full watsans scan across 2,786 pages. Since
+no candidate change was both faster and equivalent, the parser is unchanged and
+the JSON-LD-first path already skips the expensive `strip_tags` for the fields
+that matter.
+
