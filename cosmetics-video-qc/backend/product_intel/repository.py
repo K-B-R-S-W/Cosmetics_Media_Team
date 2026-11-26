@@ -9,10 +9,19 @@ No function here is called by the existing Analyzer or Competitor Intel paths.
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from db.client import get_db
+from product_intel.errors import is_transient_error
+
+# PostgREST accepts a multi-row insert/upsert; 200 keeps the body small and far
+# below the default request limits while cutting round trips by two orders of
+# magnitude.
+BULK_CHUNK_SIZE = 200
+BULK_ATTEMPTS = 3
+REST_PAGE_SIZE = 1000
 
 STORES = "product_intel_stores"
 SCANS = "product_intel_scans"
@@ -58,6 +67,145 @@ def _data(response: Any) -> list[dict]:
     if isinstance(data, dict):
         return [data]
     return []
+
+
+def _chunks(records: list[dict], size: int) -> Iterable[list[dict]]:
+    step = max(1, int(size))
+    for index in range(0, len(records), step):
+        yield records[index:index + step]
+
+
+def _with_retry(operation: Callable[[], Any], *, attempts: int = BULK_ATTEMPTS) -> Any:
+    last_error: BaseException | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return operation()
+        except Exception as exc:  # noqa: BLE001 - only transient errors retry
+            last_error = exc
+            if not is_transient_error(exc) or attempt >= attempts:
+                raise
+            time.sleep(0.75 * attempt)
+    raise last_error or RuntimeError("bulk operation failed")
+
+
+def bulk_upsert(
+    table: str,
+    records: list[dict],
+    *,
+    on_conflict: str,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+    stop_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """Upsert in chunks. Returns rows written, chunks and whether it stopped."""
+    client = _client(db)
+    written: list[dict] = []
+    chunks = 0
+    stopped = False
+    for chunk in _chunks([dict(record) for record in records], chunk_size):
+        if stop_check and stop_check():
+            stopped = True
+            break
+        rows = _with_retry(
+            lambda chunk=chunk: _data(
+                client.table(table).upsert(chunk, on_conflict=on_conflict).execute()
+            )
+        )
+        written.extend(rows)
+        chunks += 1
+    return {"rows": written, "chunks": chunks, "stopped": stopped}
+
+
+IN_LIST_CHUNK = 100
+
+
+def _select_pages(
+    table: str,
+    *,
+    select: str,
+    filters: tuple[tuple[str, list[Any]], ...],
+    order: str | None,
+    desc: bool,
+    db: Any,
+    page_size: int,
+    max_rows: int | None,
+) -> list[dict]:
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        query = _client(db).table(table).select(select)
+        for column, values in filters:
+            query = query.in_(column, list(values))
+        if order:
+            query = query.order(order, desc=desc)
+        page = _data(query.range(offset, offset + page_size - 1).execute())
+        if not page:
+            break
+        rows.extend(page)
+        if len(page) < page_size:
+            break
+        if max_rows is not None and len(rows) >= max_rows:
+            return rows[:max_rows]
+        offset += page_size
+    return rows
+
+
+def select_all(
+    table: str,
+    *,
+    select: str = "*",
+    filters: Iterable[tuple[str, Iterable[Any]]] = (),
+    order: str | None = None,
+    desc: bool = False,
+    db: Any = None,
+    page_size: int = REST_PAGE_SIZE,
+    max_rows: int | None = None,
+) -> list[dict]:
+    """Read every row, past the row cap and past URL-length limits.
+
+    Long ``in_`` lists are split because a 1,200-UUID filter makes a URL that
+    PostgREST rejects with an unparseable ``Bad Request``.
+    """
+    prepared = tuple((column, list(values)) for column, values in filters)
+    long_filters = [item for item in prepared if len(item[1]) > IN_LIST_CHUNK]
+    if not long_filters:
+        return _select_pages(
+            table,
+            select=select,
+            filters=prepared,
+            order=order,
+            desc=desc,
+            db=db,
+            page_size=page_size,
+            max_rows=max_rows,
+        )
+
+    column, values = long_filters[0]
+    rows: list[dict] = []
+    seen: set[str] = set()
+    for index in range(0, len(values), IN_LIST_CHUNK):
+        chunk_values = values[index:index + IN_LIST_CHUNK]
+        chunk_filters = tuple(
+            (name, chunk_values if name == column else items) for name, items in prepared
+        )
+        for row in _select_pages(
+            table,
+            select=select,
+            filters=chunk_filters,
+            order=order,
+            desc=desc,
+            db=db,
+            page_size=page_size,
+            max_rows=None,
+        ):
+            identity = str(row.get("id") or f"{row.get('own_product_id')}:{row.get('external_variant_id')}")
+            if identity in seen:
+                continue
+            seen.add(identity)
+            rows.append(row)
+        if max_rows is not None and len(rows) >= max_rows:
+            return rows[:max_rows]
+    return rows
 
 
 def is_duplicate_error(exc: BaseException) -> bool:
@@ -484,6 +632,95 @@ def upsert_own_variant(record: dict, *, db: Any = None) -> dict:
     return rows[0] if rows else dict(record)
 
 
+def upsert_own_products_bulk(
+    records: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+    stop_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    return bulk_upsert(
+        OWN_PRODUCTS,
+        records,
+        on_conflict="store_id,external_product_id",
+        db=db,
+        chunk_size=chunk_size,
+        stop_check=stop_check,
+    )
+
+
+def upsert_own_variants_bulk(
+    records: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+    stop_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    return bulk_upsert(
+        OWN_VARIANTS,
+        records,
+        on_conflict="own_product_id,external_variant_id",
+        db=db,
+        chunk_size=chunk_size,
+        stop_check=stop_check,
+    )
+
+
+def upsert_offers_bulk(
+    records: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+    stop_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    return bulk_upsert(
+        OFFERS,
+        records,
+        on_conflict="store_id,external_product_id,variant_key",
+        db=db,
+        chunk_size=chunk_size,
+        stop_check=stop_check,
+    )
+
+
+def upsert_matches_bulk(
+    records: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+    stop_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    return bulk_upsert(
+        MATCHES,
+        records,
+        on_conflict="own_variant_id,store_id,offer_id",
+        db=db,
+        chunk_size=chunk_size,
+        stop_check=stop_check,
+    )
+
+
+def record_events_bulk(
+    events: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+) -> dict[str, Any]:
+    if not events:
+        return {"rows": [], "chunks": 0, "stopped": False}
+    return bulk_upsert(
+        EVENTS,
+        events,
+        on_conflict="id",
+        db=db,
+        chunk_size=chunk_size,
+    )
+
+
+def list_own_products_for_store(store_id: str, *, db: Any = None) -> list[dict]:
+    return select_all(OWN_PRODUCTS, filters=(("store_id", [store_id]),), db=db)
+
+
 def get_offer_by_key(
     store_id: str,
     external_product_id: str,
@@ -545,7 +782,7 @@ def get_own_variant(variant_id: str, *, db: Any = None) -> dict | None:
 
 
 def list_own_variants(*, db: Any = None) -> list[dict]:
-    return _data(_client(db).table(OWN_VARIANTS).select("*").execute())
+    return select_all(OWN_VARIANTS, db=db)
 
 
 def get_offer(offer_id: str, *, db: Any = None) -> dict | None:
@@ -556,9 +793,7 @@ def get_offer(offer_id: str, *, db: Any = None) -> dict | None:
 
 
 def list_offers_for_store(store_id: str, *, db: Any = None) -> list[dict]:
-    return _data(
-        _client(db).table(OFFERS).select("*").eq("store_id", store_id).execute()
-    )
+    return select_all(OFFERS, filters=(("store_id", [store_id]),), db=db)
 
 
 def mark_offer_missing(
@@ -673,9 +908,7 @@ def list_matches_for_own_variant(variant_id: str, *, db: Any = None) -> list[dic
 
 
 def list_matches_for_store(store_id: str, *, db: Any = None) -> list[dict]:
-    return _data(
-        _client(db).table(MATCHES).select("*").eq("store_id", store_id).execute()
-    )
+    return select_all(MATCHES, filters=(("store_id", [store_id]),), db=db)
 
 
 def list_pending_matches(*, limit: int = 100, db: Any = None) -> list[dict]:
