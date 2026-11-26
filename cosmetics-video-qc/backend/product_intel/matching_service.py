@@ -52,6 +52,14 @@ def persist_candidates(
             str(candidate.get("offer_id") or ""),
         )
         existing = current.get(key)
+        if (
+            existing
+            and existing.get("evidence_hash") == candidate.get("evidence_hash")
+            and str(existing.get("last_seen_scan_id") or "") == str(scan_id)
+        ):
+            # Nothing changed for this pair on this scan; a write would only cost
+            # a round trip.
+            continue
         merged = reconcile_candidate(existing, candidate)
         merged["last_seen_scan_id"] = scan_id
         if existing:

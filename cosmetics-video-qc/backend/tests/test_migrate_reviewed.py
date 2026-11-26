@@ -133,8 +133,8 @@ def test_discovery_is_numeric_and_skips_down_files():
 def test_the_next_free_number_follows_the_highest_file():
     numbers = [migration.number for migration in migrate.discover()]
     next_free = max(numbers) + 1
-    # RUN 17 added 032-037 for Product Intel, so the next file to write is 038.
-    assert next_free == 38, f"expected 038 to be next, got {next_free:03d}"
+    # RUN 17 added 032-038 for Product Intel, so the next file to write is 039.
+    assert next_free == 39, f"expected 039 to be next, got {next_free:03d}"
 
 
 def test_an_applied_migration_file_is_never_modified_by_this_work():
