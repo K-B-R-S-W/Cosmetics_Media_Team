@@ -4,6 +4,7 @@ from product_intel.normalise import (
     brand_key,
     clean_text,
     forms_conflict,
+    gtin_from_sku,
     effective_price,
     exclusion_reason,
     infer_brand_raw,
@@ -37,6 +38,14 @@ def test_gtin_check_digit_accepts_only_valid_lengths_and_checksums():
     assert valid_gtin("8901234567891") is None
     assert valid_gtin("12345") is None
     assert valid_gtin("") is None
+
+
+def test_gtin_is_taken_from_an_sku_only_when_the_checksum_is_valid():
+    assert gtin_from_sku("6971764150611") == "6971764150611"
+    assert gtin_from_sku("8859803506729") == "8859803506729"
+    assert gtin_from_sku("CE18_1") is None
+    assert gtin_from_sku("3600524524261") is None  # published SKU with a failing check digit
+    assert gtin_from_sku("") is None
 
 
 def test_sizes_include_volume_weight_and_count_units():

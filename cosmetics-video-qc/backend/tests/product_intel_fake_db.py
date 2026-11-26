@@ -78,6 +78,14 @@ class FakeQuery:
         self.filters.append(("gte", column, value))
         return self
 
+    def gt(self, column, value):
+        self.filters.append(("gt", column, value))
+        return self
+
+    def lt(self, column, value):
+        self.filters.append(("lt", column, value))
+        return self
+
     def order(self, column, desc=False):
         self.order_by = column
         self.order_desc = bool(desc)
@@ -104,6 +112,10 @@ class FakeQuery:
             if kind == "in" and actual not in value:
                 return False
             if kind == "gte" and str(actual or "") < str(value):
+                return False
+            if kind == "gt" and str(actual or "") <= str(value):
+                return False
+            if kind == "lt" and str(actual or "") >= str(value):
                 return False
         return True
 

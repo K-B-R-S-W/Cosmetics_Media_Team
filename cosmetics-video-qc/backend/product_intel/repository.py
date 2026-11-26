@@ -20,6 +20,10 @@ from product_intel.errors import is_transient_error
 # below the default request limits while cutting round trips by two orders of
 # magnitude.
 BULK_CHUNK_SIZE = 200
+# A match row carries the full evidence JSON (barcodes, token lists, sizes), so
+# 200 rows in one statement can exceed the server statement timeout on a store
+# with tens of thousands of candidates. 50 keeps each statement small.
+MATCH_CHUNK_SIZE = 50
 BULK_ATTEMPTS = 3
 REST_PAGE_SIZE = 1000
 
@@ -130,15 +134,23 @@ def _select_pages(
     page_size: int,
     max_rows: int | None,
 ) -> list[dict]:
+    """Keyset pagination on ``id``.
+
+    A deep ``offset`` makes Postgres scan every skipped row (offset 75 000 on a
+    77 000-row store timed out at 2 minutes). ``id > last`` is indexed and each
+    page stays cheap regardless of depth.
+    """
     rows: list[dict] = []
-    offset = 0
+    order_column = order or "id"
+    last_value = None
     while True:
         query = _client(db).table(table).select(select)
         for column, values in filters:
             query = query.in_(column, list(values))
-        if order:
-            query = query.order(order, desc=desc)
-        page = _data(query.range(offset, offset + page_size - 1).execute())
+        if last_value is not None:
+            query = query.gt(order_column, last_value)
+        query = query.order(order_column, desc=desc).limit(page_size)
+        page = _data(query.execute())
         if not page:
             break
         rows.extend(page)
@@ -146,7 +158,9 @@ def _select_pages(
             break
         if max_rows is not None and len(rows) >= max_rows:
             return rows[:max_rows]
-        offset += page_size
+        last_value = page[-1].get(order_column)
+        if last_value is None:
+            break
     return rows
 
 
@@ -687,7 +701,7 @@ def upsert_matches_bulk(
     records: list[dict],
     *,
     db: Any = None,
-    chunk_size: int = BULK_CHUNK_SIZE,
+    chunk_size: int = MATCH_CHUNK_SIZE,
     stop_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     return bulk_upsert(

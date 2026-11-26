@@ -9,6 +9,7 @@ from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
     clean_text,
     effective_price,
+    gtin_from_sku,
     infer_brand_raw,
     parse_sizes,
     primary_size,
@@ -116,7 +117,7 @@ def _offer_row(
         "brand_raw": brand_raw,
         "product_type": str((parent.get("categories") or [{}])[0].get("name") or "") or None,
         "barcode_raw": barcode,
-        "gtin": _gtin_of(source),
+        "gtin": gtin_from_sku(source.get("sku")) or _gtin_of(source),
         "manufacturer_code": None,
         "variant_text": variant_title or None,
         "sku": str(source.get("sku") or "").strip() or None,

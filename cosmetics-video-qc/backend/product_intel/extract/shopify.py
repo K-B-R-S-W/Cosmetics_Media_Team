@@ -11,6 +11,7 @@ from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
     clean_text,
     effective_price,
+    gtin_from_sku,
     infer_brand_raw,
     parse_sizes,
     primary_size,
@@ -70,7 +71,12 @@ def _variant_row(
     compare_at = _money(variant.get("compare_at_price"))
     regular, sale = _price_parts(price, compare_at)
     barcode = str(variant.get("barcode") or "").strip()
-    gtin = valid_gtin(barcode)
+    sku_value = str(variant.get("sku") or "").strip()
+    # v4 evidence: a checksum-valid GTIN in the SKU wins; the barcode field is the
+    # fallback. Some stores keep the barcode only in the SKU.
+    gtin = gtin_from_sku(sku_value) or valid_gtin(barcode)
+    if gtin and not barcode:
+        barcode = gtin
     brand_raw = infer_brand_raw(
         title,
         product.get("vendor"),
@@ -92,7 +98,7 @@ def _variant_row(
         "gtin": gtin,
         "manufacturer_code": None,
         "variant_text": None if variant_title.lower() == "default title" else variant_title,
-        "sku": str(variant.get("sku") or "").strip() or None,
+        "sku": sku_value or None,
         "size_text": size["text"] if size else None,
         "size_value": size["value"] if size else None,
         "size_unit": size["unit"] if size else None,
