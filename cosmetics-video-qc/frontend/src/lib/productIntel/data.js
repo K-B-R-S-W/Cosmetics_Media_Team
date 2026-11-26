@@ -2,76 +2,203 @@ import { computeKpis, availableOffersForRecord, acceptsMatch, recordStatus } fro
 import { filterBrandRows, filterChangeRows, filterPriceRows, filterReviewRows, paginate, sortPriceRows } from "./filters.js";
 import { familyKey, normaliseText, primarySize, unitPriceLkr } from "./text.js";
 
+// PostgREST serves at most db-max-rows per request (1,000 on this project), so
+// a page larger than this silently truncates. Pages are fetched in parallel.
 const PAGE = 1000;
 const MAX_ROWS = 60000;
+const COUNT_PAGE = 1000;
+
+// Only the columns the KPI and table builders read. The full `evidence` JSON is
+// an order of magnitude larger than the rest of a match row and is needed only
+// for the handful of rows shown on the current page (see hydrateEvidenceByIds).
+export const COLS = {
+  stores:
+    "id,domain,display_name,is_own,platform,extraction_route,base_url,brand_source,barcode_source,stock_source,brand_scope_available,background_job,is_enabled,apify_fallback_enabled",
+  storeScans:
+    "id,scan_id,store_id,status,scope,started_at,finished_at,records_read,expected_records,price_parse_rate,duration_sec,request_count,cost_usd,http_status,error_class,errors,note,updated_at,created_at",
+  ownProducts:
+    "id,store_id,external_product_id,handle,title,vendor,brand_key,product_type,source_url,image_source_url",
+  ownVariants:
+    "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,observed_at,manual_exclusion_reason",
+  matches:
+    "id,own_variant_id,store_id,offer_id,confidence,reason,state,created_at,evidence->edition",
+  offers:
+    "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
+  events:
+    "id,store_id,offer_id,event_type,previous_value,current_value,change_pct,change_lkr,scan_id,observed_at,created_at",
+};
+
+export async function countRows(supabase, table, { filters = [] } = {}) {
+  let query = supabase.from(table).select("id", { count: "exact", head: true });
+  for (const [method, ...args] of filters) {
+    query = query[method](...args);
+  }
+  const { count, error } = await query;
+  if (error) throw error;
+  return Number(count || 0);
+}
+
+async function fetchRange(supabase, table, select, filters, order, from, to) {
+  let query = supabase.from(table).select(select);
+  for (const [method, ...args] of filters) {
+    query = query[method](...args);
+  }
+  if (order?.column) {
+    query = query.order(order.column, { ascending: order.ascending !== false });
+  }
+  const { data, error } = await query.range(from, to);
+  if (error) throw error;
+  return data || [];
+}
 
 export async function fetchAll(
   supabase,
   table,
-  { select = "*", filters = [], order = null, maxRows = MAX_ROWS, pageSize = PAGE } = {},
+  {
+    select = "*",
+    filters = [],
+    order = null,
+    maxRows = MAX_ROWS,
+    pageSize = PAGE,
+    parallel = true,
+  } = {},
 ) {
-  const rows = [];
-  let from = 0;
-  while (rows.length < maxRows) {
-    let query = supabase.from(table).select(select);
-    for (const [method, ...args] of filters) {
-      query = query[method](...args);
+  if (!parallel) {
+    const rows = [];
+    let from = 0;
+    while (rows.length < maxRows) {
+      const page = await fetchRange(
+        supabase,
+        table,
+        select,
+        filters,
+        order,
+        from,
+        from + pageSize - 1,
+      );
+      if (!page.length) break;
+      rows.push(...page);
+      if (page.length < pageSize) break;
+      from += pageSize;
     }
-    if (order?.column) {
-      query = query.order(order.column, { ascending: order.ascending !== false });
-    }
-    const to = from + pageSize - 1;
-    const { data, error } = await query.range(from, to);
-    if (error) throw error;
-    if (!data?.length) break;
-    rows.push(...data);
-    if (data.length < pageSize) break;
-    from += pageSize;
+    return rows;
   }
-  return rows;
+
+  // A count first, then every page at once. Pages are independent, so this is
+  // one round trip of latency instead of one per page.
+  const total = Math.min(
+    await countRows(supabase, table, { filters }),
+    maxRows,
+  );
+  if (total <= 0) return [];
+  const offsets = [];
+  for (let from = 0; from < total; from += pageSize) offsets.push(from);
+  const pages = await Promise.all(
+    offsets.map((from) =>
+      fetchRange(supabase, table, select, filters, order, from, from + pageSize - 1),
+    ),
+  );
+  return pages.flat().slice(0, maxRows);
 }
 
 export async function loadStores(supabase) {
-  return fetchAll(supabase, "product_intel_stores", { order: { column: "domain" } });
+  return fetchAll(supabase, "product_intel_stores", {
+    select: COLS.stores,
+    order: { column: "domain" },
+  });
 }
 
 export async function loadStoreScans(supabase) {
   return fetchAll(supabase, "product_intel_store_scans", {
+    select: COLS.storeScans,
     order: { column: "finished_at", ascending: false },
     maxRows: 4000,
   });
 }
 
 export async function loadOwnProducts(supabase) {
-  return fetchAll(supabase, "product_intel_own_products", { order: { column: "title" } });
+  return fetchAll(supabase, "product_intel_own_products", {
+    select: COLS.ownProducts,
+    order: { column: "title" },
+  });
 }
 
 export async function loadOwnVariants(supabase) {
-  return fetchAll(supabase, "product_intel_own_variants");
+  return fetchAll(supabase, "product_intel_own_variants", { select: COLS.ownVariants });
 }
 
 export async function loadMatches(supabase) {
-  return fetchAll(supabase, "product_intel_matches");
+  const rows = await fetchAll(supabase, "product_intel_matches", {
+    select: COLS.matches,
+    order: { column: "id" },
+    pageSize: COUNT_PAGE,
+  });
+  return rows.map((row) => ({
+    ...row,
+    evidence: row.edition ? { edition: row.edition } : {},
+  }));
+}
+
+export async function hydrateEvidenceByIds(supabase, ids) {
+  const unique = [...new Set((ids || []).filter(Boolean).map(String))];
+  const chunks = [];
+  for (let index = 0; index < unique.length; index += 200) {
+    chunks.push(unique.slice(index, index + 200));
+  }
+  const pages = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase
+        .from("product_intel_matches")
+        .select("id,evidence")
+        .in("id", chunk);
+      if (error) throw error;
+      return data || [];
+    }),
+  );
+  const byId = {};
+  for (const row of pages.flat()) byId[String(row.id)] = row.evidence || {};
+  return byId;
 }
 
 export async function loadOffers(supabase) {
-  return fetchAll(supabase, "product_intel_offers");
+  return fetchAll(supabase, "product_intel_offers", { select: COLS.offers });
 }
 
-export async function loadOffersByIds(supabase, ids) {
+/**
+ * Offers for a set of ids.
+ *
+ * A 200-id chunk means ~95 requests for a full catalogue, so above a threshold
+ * it is cheaper to page the whole table in parallel (17 pages for 16.5k offers)
+ * and filter in memory. Both paths return the same rows.
+ */
+export async function loadOffersByIds(supabase, ids, { wholeTableThreshold = 3000 } = {}) {
   const unique = [...new Set((ids || []).filter(Boolean).map(String))];
-  const rows = [];
-  for (let index = 0; index < unique.length; index += 200) {
-    const chunk = unique.slice(index, index + 200);
-    const { data, error } = await supabase.from("product_intel_offers").select("*").in("id", chunk);
-    if (error) throw error;
-    rows.push(...(data || []));
+  if (!unique.length) return [];
+  if (unique.length > wholeTableThreshold) {
+    const wanted = new Set(unique);
+    const all = await loadOffers(supabase);
+    return all.filter((offer) => wanted.has(String(offer.id)));
   }
-  return rows;
+  const chunks = [];
+  for (let index = 0; index < unique.length; index += 200) {
+    chunks.push(unique.slice(index, index + 200));
+  }
+  const pages = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase
+        .from("product_intel_offers")
+        .select(COLS.offers)
+        .in("id", chunk);
+      if (error) throw error;
+      return data || [];
+    }),
+  );
+  return pages.flat();
 }
 
 export async function loadEvents(supabase, { order = "observed_at", limit = 5000 } = {}) {
   return fetchAll(supabase, "product_intel_events", {
+    select: COLS.events,
     order: { column: order, ascending: false },
     maxRows: limit,
   });
@@ -427,6 +554,40 @@ export function buildPriceRows({
   return rows;
 }
 
+/**
+ * Filter, sort and paginate over every row, but put only the current page's
+ * offers in the payload. The full nested offer list was 300+ KB for one page of
+ * 50 rows, and the UI never renders anything outside the page.
+ */
+/** Offers for one product; the shape the expanded row renders. */
+export function buildProductOffers({
+  product,
+  variants = [],
+  matches = [],
+  offers = [],
+  stores = [],
+  storeHealth = [],
+  trustMode = "strict",
+  exclusionReasons = {},
+}) {
+  const byVariant = matchesByOwn(matches);
+  const byOffer = offersById(offers);
+  const options = {
+    trustMode,
+    storeHealth,
+    exclusionReasons,
+    storeMap: storeMap(stores),
+    recordStatus,
+  };
+  return {
+    product_id: product.id,
+    name: product.title,
+    variants: variants.map((variant) =>
+      variantView(variant, product, byVariant[String(variant.id)] || [], byOffer, options),
+    ),
+  };
+}
+
 export function priceResponse(rows, params, { stores = [] } = {}) {
   const filters = {
     brand: params.get?.("brand") || "",
@@ -444,13 +605,80 @@ export function priceResponse(rows, params, { stores = [] } = {}) {
   const page = paginate(sorted, params.get?.("page") || 1, params.get?.("pageSize") || 50);
   return {
     ...page,
-    rows: page.rows,
+    // Offers are fetched per row on expansion (see /prices/[productId]); the
+    // list keeps only what the parent table renders.
+    rows: page.rows.map((row) => ({
+      ...row,
+      variants: (row.variants || []).map((variant) => ({ ...variant, offers: [] })),
+    })),
     filter_options: {
       brands: [...new Set(rows.map((row) => row.brand_key))].filter(Boolean).sort(),
       stores: stores.map((store) => ({ id: store.id, domain: store.domain })),
       families: [...new Set(rows.map((row) => row.family_key))].filter(Boolean).sort(),
     },
   };
+}
+
+/**
+ * The n records where a competitor is cheapest, by percentage gap.
+ *
+ * One offer per variant is enough to rank a product, so this reads the cheapest
+ * available offer directly instead of materialising the whole price table.
+ */
+function biggestGaps({
+  ownProducts,
+  ownVariants,
+  matches,
+  offers,
+  storeHealth,
+  trustMode,
+  exclusionReasons,
+  limit = 10,
+}) {
+  const productsById = Object.fromEntries(ownProducts.map((product) => [String(product.id), product]));
+  const byVariant = matchesByOwn(matches);
+  const byOffer = offersById(offers);
+  const options = { trustMode, storeHealth, exclusionReasons, recordStatus };
+  const candidates = [];
+  for (const variant of ownVariants) {
+    if (exclusionReasons[String(variant.id)]) continue;
+    const variantMatches = byVariant[String(variant.id)] || [];
+    if (!variantMatches.length) continue;
+    const available = availableOffersForRecord(variantMatches, byOffer, options);
+    if (!available.length) continue;
+    const cheapest = available.reduce((best, item) =>
+      item.price_lkr < best.price_lkr ? item : best,
+    );
+    const ourPrice = Number(variant.effective_price_lkr);
+    if (!Number.isFinite(ourPrice) || ourPrice <= 0) continue;
+    const gapPct = ((cheapest.price_lkr - ourPrice) * 100) / ourPrice;
+    if (!Number.isFinite(gapPct) || gapPct >= 0) continue;
+    const product = productsById[String(variant.own_product_id)] || {};
+    const size = primarySize(variant);
+    candidates.push({
+      id: variant.id,
+      product_id: variant.own_product_id,
+      name: product.title || variant.title || "",
+      brand: product.vendor || product.brand_key || "",
+      brand_key: product.brand_key || "",
+      sku: variant.sku || "",
+      size,
+      our_price: ourPrice,
+      cheapest: {
+        store_id: cheapest.offer.store_id,
+        store_domain: cheapest.offer.store_domain,
+        price_lkr: cheapest.price_lkr,
+        offer_id: cheapest.offer.id,
+      },
+      difference_lkr: cheapest.price_lkr - ourPrice,
+      gap_pct: gapPct,
+      unit_price: {
+        ours: unitPriceLkr(ourPrice, size),
+        competitor: unitPriceLkr(cheapest.price_lkr, primarySize(cheapest.offer)),
+      },
+    });
+  }
+  return candidates.sort((left, right) => left.gap_pct - right.gap_pct).slice(0, limit);
 }
 
 export function buildOverview({
@@ -470,21 +698,19 @@ export function buildOverview({
     storeIds: stores.map((store) => String(store.id)),
     exclusionReasons,
   });
-  const priceRows = buildPriceRows({
+  const storeDomains = Object.fromEntries(stores.map((store) => [String(store.id), store.domain]));
+  // Only the ten biggest gaps are shown, so the overview walks variants once
+  // instead of building every parent price row first.
+  const gaps = biggestGaps({
     ownProducts,
     ownVariants,
     matches,
     offers,
-    stores,
     storeHealth,
     trustMode,
     exclusionReasons,
+    limit: 10,
   });
-  const storeDomains = Object.fromEntries(stores.map((store) => [String(store.id), store.domain]));
-  const gaps = priceRows
-    .filter((row) => Number.isFinite(Number(row.gap_pct)) && Number(row.gap_pct) < 0)
-    .sort((left, right) => Number(left.gap_pct) - Number(right.gap_pct))
-    .slice(0, 10);
   const offerById = offersById(offers);
   const changes = [...(events || [])]
     .sort((left, right) => String(right.observed_at).localeCompare(String(left.observed_at)))
@@ -653,12 +879,17 @@ export function buildChanges({
   });
 }
 
+/**
+ * Review rows for the given matches. Callers that paginate pass only the page
+ * of matches, so the heavy per-row join runs for 50 rows, not 12,000.
+ */
 export function buildReviewQueue({
   matches = [],
   ownVariants = [],
   ownProducts = [],
   offers = [],
   stores = [],
+  includeEvidence = true,
 }) {
   const variantsById = Object.fromEntries(ownVariants.map((variant) => [String(variant.id), variant]));
   const productsById = Object.fromEntries(ownProducts.map((product) => [String(product.id), product]));
@@ -676,7 +907,7 @@ export function buildReviewQueue({
       confidence: match.confidence,
       state: match.state,
       created_at: match.created_at,
-      evidence: match.evidence || {},
+      evidence: includeEvidence ? match.evidence || {} : {},
       barcode_conflict: String(match.confidence) === "barcode_conflict",
       own_variant_id: match.own_variant_id,
       our_title: product.title || variant.title || "",
