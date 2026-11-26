@@ -3,8 +3,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 
-import { getPrices, getProductOffers } from "@/lib/productIntel/api.js";
+import { getPrices, getPricesSnapshot, getProductOffers } from "@/lib/productIntel/api.js";
 import { EDITION_LABELS, POSITION_LABELS, RECORD_STATUS, STOCK_LABELS } from "@/lib/productIntel/constants.js";
+import { filterPriceRows, paginate, sortPriceRows } from "@/lib/productIntel/filters.js";
+import { fromCompactPayload } from "@/lib/productIntel/priceRows.js";
 import { confidenceLabel, formatAge, formatGap, formatLkr, formatUnitPrice, statusTone } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
@@ -85,26 +87,78 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
   const [offerErrors, setOfferErrors] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const query = useMemo(() => {
+  // One compact payload for the whole catalogue, then filter/sort/page locally.
+  // The server paged route stays as the fallback if this read fails.
+  const loadCatalogue = useCallback(
+    (options = {}) => getPricesSnapshot(trustMode, options),
+    [trustMode],
+  );
+  const catalogue = useCachedResource(
+    `prices-catalogue?trust=${trustMode}#${refreshKey}`,
+    loadCatalogue,
+    { initial: null },
+  );
+  const fallbackQuery = useMemo(() => {
     const search = new URLSearchParams(params);
     search.set("trust", trustMode);
     return search;
   }, [params, trustMode]);
-  const loadPrices = useCallback(
-    (options = {}) => getPrices(query, options),
-    [query],
+  const loadFallback = useCallback(
+    (options = {}) => getPrices(fallbackQuery, options),
+    [fallbackQuery],
   );
-  const { data, loading, error, reload } = useCachedResource(
-    `prices?${query.toString()}#${refreshKey}`,
-    loadPrices,
-    { initial: null },
+  const fallback = useCachedResource(
+    `prices?${fallbackQuery.toString()}#${refreshKey}`,
+    loadFallback,
+    { initial: null, enabled: Boolean(catalogue.error && !catalogue.data) },
   );
 
-  const rows = useMemo(() => data?.rows || [], [data]);
+  // The snapshot is column-oriented; the fallback is already row objects.
+  const compact = useMemo(() => {
+    if (!catalogue.data) return null;
+    if (Array.isArray(catalogue.data.rows)) return catalogue.data;
+    return fromCompactPayload(catalogue.data);
+  }, [catalogue.data]);
+
+  const data = compact || fallback.data;
+  const loading = catalogue.loading && fallback.loading;
+  const error = data ? null : catalogue.error || fallback.error;
+  const reload = () => {
+    catalogue.reload();
+    fallback.reload();
+  };
+
+  const allRows = useMemo(() => data?.rows || [], [data]);
   const options = data?.filter_options || { brands: [], stores: [], families: [] };
   const groupByFamily = params.get("group") === "1";
   const filters = ["brand", "store", "status", "position", "stock", "edition", "family", "minGap", "q"];
   const hasFilters = filters.some((key) => params.get(key));
+
+  // Local pipeline mirrors the server: filter → sort → page.
+  const local = useMemo(() => {
+    if (!allRows.length) {
+      return { rows: [], total: 0, page: 1, pageSize: 50, pages: 1 };
+    }
+    const filtered = filterPriceRows(allRows, {
+      brand: params.get("brand") || "",
+      store: params.get("store") || "",
+      status: params.get("status") || "",
+      position: params.get("position") || "",
+      stock: params.get("stock") || "",
+      minGap: params.get("minGap") ? Number(params.get("minGap")) : null,
+      edition: params.get("edition") || "",
+      family: params.get("family") || "",
+      q: params.get("q") || "",
+    });
+    const sorted = sortPriceRows(
+      filtered,
+      params.get("sort") || "gap_pct",
+      params.get("dir") || "asc",
+    );
+    return paginate(sorted, params.get("page") || 1, params.get("pageSize") || 50);
+  }, [allRows, params]);
+
+  const rows = useMemo(() => local.rows || [], [local]);
   const families = useMemo(() => {
     const map = new Map();
     for (const row of rows) {
@@ -201,7 +255,7 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
             </label>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 11, color: "var(--text-secondary)" }}>
-            <span>{data?.total ?? 0} records</span>
+            <span>{local.total ?? 0} records</span>
             {hasFilters && (
               <button type="button" onClick={() => setParams({ brand: "", store: "", status: "", position: "", stock: "", edition: "", family: "", minGap: "", q: "", page: "1" })} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
                 Clear all
@@ -222,7 +276,7 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
       ) : (
         <>
         <div className="pi-price-table" style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }} data-testid="prices-table">
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1180 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1040 }}>
             <thead>
               <tr style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5, background: "rgba(15,18,26,0.96)" }}>
                 <th style={{ padding: "9px 8px", width: 34 }} />
@@ -253,11 +307,11 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
         </>
       )}
 
-      {data && data.pages > 1 && (
+      {local.pages > 1 && (
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>
-          <button type="button" disabled={data.page <= 1} onClick={() => setParams({ page: String(data.page - 1) })} style={{ ...inputStyle, cursor: data.page <= 1 ? "not-allowed" : "pointer", opacity: data.page <= 1 ? 0.5 : 1 }}>Previous</button>
-          <span>Page {data.page} of {data.pages}</span>
-          <button type="button" disabled={data.page >= data.pages} onClick={() => setParams({ page: String(data.page + 1) })} style={{ ...inputStyle, cursor: data.page >= data.pages ? "not-allowed" : "pointer", opacity: data.page >= data.pages ? 0.5 : 1 }}>Next</button>
+          <button type="button" disabled={local.page <= 1} onClick={() => setParams({ page: String(local.page - 1) })} style={{ ...inputStyle, cursor: local.page <= 1 ? "not-allowed" : "pointer", opacity: local.page <= 1 ? 0.5 : 1 }}>Previous</button>
+          <span>Page {local.page} of {local.pages}</span>
+          <button type="button" disabled={local.page >= local.pages} onClick={() => setParams({ page: String(local.page + 1) })} style={{ ...inputStyle, cursor: local.page >= local.pages ? "not-allowed" : "pointer", opacity: local.page >= local.pages ? 0.5 : 1 }}>Next</button>
         </div>
       )}
     </div>

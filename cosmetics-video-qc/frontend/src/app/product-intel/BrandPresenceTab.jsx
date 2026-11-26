@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
 import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
+import ScrollHint from "./ScrollHint";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
 
@@ -112,6 +113,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
           No brands for these filters.
         </div>
       ) : (
+        <>
         <div style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }} data-testid="brands-matrix">
           <table style={{ borderCollapse: "collapse", minWidth: 1100, width: "100%" }}>
             <thead>
@@ -148,6 +150,8 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
             </tbody>
           </table>
         </div>
+        <ScrollHint label="Scroll sideways for the other stores" />
+        </>
       )}
 
       {data && data.pages > 1 && (

@@ -52,6 +52,14 @@ export function getPrices(params = {}, options = {}) {
   return cachedGet(withQuery("/api/product-intel/prices", params), options);
 }
 
+/** The whole compact catalogue for client-side filtering. */
+export function getPricesSnapshot(trust = "strict", options = {}) {
+  return cachedGet(
+    withQuery("/api/product-intel/prices", { snapshot: "1", trust }),
+    { ttlMs: 120_000, ...options },
+  );
+}
+
 export function getProductOffers(productId, trust = "strict", options = {}) {
   return cachedGet(
     withQuery(`/api/product-intel/prices/${encodeURIComponent(productId)}`, { trust }),

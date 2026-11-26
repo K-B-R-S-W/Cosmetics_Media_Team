@@ -43,6 +43,7 @@ EXCLUSION_RULES = "product_intel_exclusion_rules"
 BRAND_LISTINGS = "product_intel_brand_listings"
 SPEND_LEDGER = "product_intel_spend_ledger"
 READ_URLS = "product_intel_read_urls"
+DATA_EPOCH = "product_intel_data_epoch"
 
 ACTIVE_SCAN_STATUSES = ("queued", "running")
 ACTIVE_JOB_STATUSES = ("queued", "running")
@@ -1017,6 +1018,41 @@ def upsert_read_urls(
 
 def list_read_urls(store_id: str, *, db: Any = None) -> list[dict]:
     return select_all(READ_URLS, filters=(("store_id", [store_id]),), db=db)
+
+
+def get_data_epoch(*, db: Any = None) -> int:
+    rows = _data(
+        _client(db).table(DATA_EPOCH).select("epoch").eq("id", 1).limit(1).execute()
+    )
+    try:
+        return int(rows[0].get("epoch") or 1) if rows else 1
+    except (TypeError, ValueError):
+        return 1
+
+
+def bump_data_epoch(reason: str, *, db: Any = None) -> int:
+    """Increment the shared epoch so a snapshot cannot stay stale after a write.
+
+    Never raises: a failed bump must not fail the scan or the cleanup that
+    already happened. It is logged by the caller where that matters.
+    """
+    current = get_data_epoch(db=db)
+    now = _now_iso()
+    rows = _data(
+        _client(db)
+        .table(DATA_EPOCH)
+        .update(
+            {
+                "epoch": current + 1,
+                "reason": str(reason)[:200],
+                "bumped_at": now,
+                "updated_at": now,
+            }
+        )
+        .eq("id", 1)
+        .execute()
+    )
+    return int(rows[0]["epoch"]) if rows else current + 1
 
 
 def record_spend(entry: dict, *, db: Any = None) -> dict:

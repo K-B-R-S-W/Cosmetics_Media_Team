@@ -183,6 +183,82 @@ or hosting change was made in this run.
    simply have no worker until you start it again. The existing worker, Analyzer,
    Competitor Intel, Settings, schedules and global deadlines are untouched.
 
+## 8a. Operator runbook: exact commands, in order
+
+Documentation only. None of these were run by me. Replace `<app>` with your Fly
+app name and `<region>` with your region (for example `sin`).
+
+1. **Confirm the cost of the machine size.** Peak measured memory on this
+   machine during a watsans tracked run (246 pages, 472 s) was **150.5 MB RSS**,
+   average CPU 25.6% (peak 98.4% of one core). A `shared-cpu-1x` with 512 MB
+   stays at about 29% of memory at peak, which meets the under-60% target. Do
+   not go below 512 MB.
+
+2. **Build the image** (from `cosmetics-video-qc/backend/`, using the existing
+   worker Dockerfile; no file in the repo changes):
+   ```bash
+   fly deploy --app <app> --config fly.product-intel.toml --image-label product-intel-$(date +%Y%m%d-%H%M)
+   ```
+   The template adds exactly one process group:
+   `product_intel = "python -m product_intel.worker"`.
+
+3. **Create one Machine** for that process group, 512 MB:
+   ```bash
+   fly machine run . --app <app> --region <region> \
+     --vm-size shared-cpu-1x --vm-memory 512 \
+     --process product_intel --restart no \
+     --env PRODUCT_INTEL_WORKER_ID=product-intel-1 \
+     --env PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC=60 \
+     --env PRODUCT_INTEL_WORKER_POLL_SEC=5 \
+     --env PRODUCT_INTEL_STALE_RUNNING_SEC=600 \
+     --env PRODUCT_INTEL_SCAN_SOFT_DEADLINE_SEC=3600 \
+     --env PRODUCT_INTEL_TRACKED_SOFT_DEADLINE_SEC=2400 \
+     --env PRODUCT_INTEL_SCAN_HARD_MARGIN_SEC=600 \
+     --env PRODUCT_INTEL_LOG_LEVEL=INFO \
+     --env PRODUCT_INTEL_APIFY_CAP_USD=0 \
+     --env PRODUCT_INTEL_THUMBNAIL_BACKEND=local
+   ```
+   Environment variable **names only** are listed here; the Supabase, S3 and
+   LLM secrets already present on the worker app are inherited. Do not add any
+   Product Intel machine id or wake setting to Vercel.
+
+4. **Start it and watch one job:**
+   ```bash
+   fly machine start <machine-id> --app <app>
+   fly logs --app <app> --machine <machine-id>
+   ```
+   Expected log lines: a `claim` of one `product_intel_scan_jobs` row, then
+   `store scan <domain> <status>: N records ... timings {...}`, then an idle
+   exit after 60 s with no queued job.
+
+5. **Health check:**
+   ```bash
+   fly machine list --app <app>
+   fly ssh console --app <app> --machine <machine-id> -C "python -c 'import os;print(bool(os.getenv(\"SUPABASE_URL\")))'"
+   ```
+   In the database (read-only), `product_intel_scan_jobs` should show no row
+   stuck in `running` with an old heartbeat, and `settings` should contain
+   `__system_product_intel_worker_heartbeat` only while the worker runs.
+
+6. **Confirm the existing worker is unaffected** (compare before and after):
+   - `fly machine list` still shows the existing worker Machine in the same state;
+   - its env still has the original `WORKER_SCRAPER_HARD_TIMEOUT_SEC` and
+     `WORKER_IDLE_EXIT_SEC`;
+   - `settings.__system_worker_heartbeat` keeps the same value/timestamp while no
+     Analyzer or Competitor job runs;
+   - the sidebar badge is unchanged;
+   - `scraper_runs` is still claimed only by the existing worker (Product Intel
+     never writes that table).
+
+7. **Rollback:**
+   ```bash
+   fly machine stop <machine-id> --app <app>
+   fly machine destroy <machine-id> --app <app>
+   ```
+   Do not run any migration down file. `product_intel_*` tables, snapshots and
+   API reads remain; queued scans simply wait. The existing worker, Analyzer,
+   Competitor Intel, Settings, schedules and global deadlines are untouched.
+
 ## 9. Fallback: page chunking (option b)
 
 If a per-run deadline is rejected later, the same separate queue can carry

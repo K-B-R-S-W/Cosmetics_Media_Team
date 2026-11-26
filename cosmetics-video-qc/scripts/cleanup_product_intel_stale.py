@@ -204,6 +204,18 @@ def main() -> int:
 
         stale_deleted = _delete_stale(cur, dry_run=dry_run)
         debug_deleted = _delete_debug_products(cur, dry_run=dry_run)
+        # A DELETE changes no timestamp, so the snapshot version must be bumped
+        # in the same transaction as the deletions.
+        if not dry_run and (stale_deleted or debug_deleted):
+            cur.execute(
+                "update public.product_intel_data_epoch "
+                "set epoch = epoch + 1, reason = %s, bumped_at = now(), updated_at = now() "
+                "where id = 1 "
+                "returning epoch",
+                (f"cleanup:{stale_deleted} conflicts,{debug_deleted} debug",),
+            )
+            bumped = cur.fetchone()
+            print(f"data epoch bumped to {bumped[0] if bumped else 'missing row'}")
 
         if dry_run:
             conn.rollback()

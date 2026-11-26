@@ -222,7 +222,7 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
 
       <section style={{ marginTop: 18, padding: 14, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)" }}>
         <h2 style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>Scan history</h2>
-        <div style={{ marginTop: 10, overflowX: "auto" }}>
+        <div className="pi-scan-table" style={{ marginTop: 10, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
             <thead>
               <tr style={{ fontSize: 9, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.4 }}>
@@ -259,6 +259,32 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
               })}
             </tbody>
           </table>
+        </div>
+        <div className="pi-scan-cards" data-testid="scan-cards">
+          {(data?.scans || []).length === 0 && (
+            <div style={{ padding: 10, color: "var(--text-muted)", fontSize: 11 }}>No scans yet.</div>
+          )}
+          {(data?.scans || []).map((scan) => {
+            const summary = summariseScan(scan, scan.stores || []);
+            return (
+              <div key={scan.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, background: "rgba(15,18,26,0.6)", padding: 11 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ color: "#fff", fontWeight: 800, fontSize: 11 }}>Scan {String(scan.id).slice(0, 8)}</span>
+                  <span style={{ color: "var(--text-muted)", fontSize: 10 }}>{formatDateTime(scan.created_at)}</span>
+                </div>
+                <div style={{ marginTop: 4, color: "var(--text-secondary)", fontSize: 10 }}>
+                  {MODE_LABELS[scan.mode] || scan.mode} · {SCOPE_LABELS[scan.scope] || scan.scope}
+                </div>
+                <div style={{ marginTop: 4, color: "var(--text-secondary)", fontSize: 10 }}>{summary.text}</div>
+                <div style={{ marginTop: 6, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontSize: 10, color: "var(--text-secondary)" }}>
+                  <div><span style={{ color: "var(--text-muted)" }}>Duration</span><div>{formatDuration(scan.duration_sec)}</div></div>
+                  <div><span style={{ color: "var(--text-muted)" }}>Requests</span><div>{formatNumber(scan.request_count || 0)}</div></div>
+                  <div><span style={{ color: "var(--text-muted)" }}>Cost</span><div>US${Number(scan.cost_usd || 0).toFixed(2)}</div></div>
+                  <div><span style={{ color: "var(--text-muted)" }}>Errors</span><div style={{ color: scan.errors ? "#fca5a5" : "var(--text-secondary)" }}>{scan.errors || 0}</div></div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

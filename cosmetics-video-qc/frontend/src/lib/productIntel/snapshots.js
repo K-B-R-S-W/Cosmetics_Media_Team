@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 
 import { buildOverview } from "./data.js";
+import { toCompactPayload } from "./priceRows.js";
 
 const VERSION_QUERIES = [
   { table: "product_intel_store_scans", column: "finished_at" },
@@ -25,23 +26,44 @@ const VERSION_QUERIES = [
  * contributes its own timestamp to the hash.
  */
 export async function computeDataVersion(supabase) {
-  const results = await Promise.all(
-    VERSION_QUERIES.map((item) =>
-      supabase
-        .from(item.table)
-        .select(item.column)
-        .order(item.column, { ascending: false })
-        .limit(1),
+  const [results, epochResult] = await Promise.all([
+    Promise.all(
+      VERSION_QUERIES.map((item) =>
+        supabase
+          .from(item.table)
+          .select(item.column)
+          .order(item.column, { ascending: false })
+          .limit(1),
+      ),
     ),
-  );
+    supabase.from("product_intel_data_epoch").select("epoch").eq("id", 1).limit(1),
+  ]);
+  if (epochResult.error) throw epochResult.error;
   const parts = results.map((result, index) => {
     if (result.error) throw result.error;
     return result.data?.[0]?.[VERSION_QUERIES[index].column] || "";
   });
+  // The epoch catches writes that change no timestamp: deletes, rewrites and
+  // terminal scan states with identical finish times.
+  parts.push(`epoch:${epochResult.data?.[0]?.epoch ?? 0}`);
   return createHash("sha1").update(parts.join("|")).digest("hex").slice(0, 16);
 }
 
+// `prices_rows` lives in its own table (migration 043) so the 040 kind CHECK
+// stays untouched.
+const PRICE_SNAPSHOT_KIND = "prices_rows";
+const PRICE_TABLE = "product_intel_price_snapshots";
+
 export async function getSnapshot(supabase, kind, trustMode) {
+  if (kind === PRICE_SNAPSHOT_KIND) {
+    const { data, error } = await supabase
+      .from(PRICE_TABLE)
+      .select("data_version,payload,computed_at")
+      .eq("trust_mode", trustMode)
+      .limit(1);
+    if (error) return null;
+    return data?.[0] || null;
+  }
   const { data, error } = await supabase
     .from("product_intel_snapshots")
     .select("data_version,payload,computed_at")
@@ -54,6 +76,20 @@ export async function getSnapshot(supabase, kind, trustMode) {
 
 export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payload) {
   const now = new Date().toISOString();
+  if (kind === PRICE_SNAPSHOT_KIND) {
+    const { error } = await supabase.from(PRICE_TABLE).upsert(
+      {
+        trust_mode: trustMode,
+        data_version: dataVersion,
+        payload,
+        computed_at: now,
+        updated_at: now,
+      },
+      { onConflict: "trust_mode" },
+    );
+    if (error) throw error;
+    return;
+  }
   const { error } = await supabase.from("product_intel_snapshots").upsert(
     {
       kind,
@@ -119,6 +155,15 @@ export function computeOverviewPayload({
     exclusionReasons,
     trustMode,
   });
+}
+
+/**
+ * The `prices_rows` payload: the Price Comparison rows in column form (one
+ * value array per row), plus filter options. Built from the same rows the
+ * server path returns, so they cannot diverge.
+ */
+export function computePricesPayload({ rows, stores }) {
+  return toCompactPayload({ rows, stores });
 }
 
 /** The brand summary payload (the matrix, not per-brand detail). */

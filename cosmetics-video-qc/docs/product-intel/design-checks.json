@@ -294,18 +294,18 @@
     "items": [
       {
         "tag": "BUTTON",
-        "text": "Price Changes",
-        "right": 462
+        "text": "Overview",
+        "right": 6
       },
       {
         "tag": "BUTTON",
         "text": "Review Queue",
-        "right": 571
+        "right": 472
       },
       {
         "tag": "BUTTON",
         "text": "Stores & Scans",
-        "right": 687
+        "right": 588
       }
     ]
   },
@@ -327,28 +327,18 @@
     "items": [
       {
         "tag": "BUTTON",
-        "text": "Price Changes",
-        "right": 462
+        "text": "Overview",
+        "right": -109
       },
       {
         "tag": "BUTTON",
-        "text": "Review Queue",
-        "right": 571
+        "text": "Price Comparison",
+        "right": 20
       },
       {
         "tag": "BUTTON",
         "text": "Stores & Scans",
-        "right": 687
-      },
-      {
-        "tag": "A",
-        "text": "source",
-        "right": 423
-      },
-      {
-        "tag": "BUTTON",
-        "text": "History",
-        "right": 1116
+        "right": 473
       }
     ]
   },
@@ -370,18 +360,18 @@
     "items": [
       {
         "tag": "BUTTON",
-        "text": "Price Changes",
-        "right": 462
+        "text": "Overview",
+        "right": -217
       },
       {
         "tag": "BUTTON",
-        "text": "Review Queue",
-        "right": 571
+        "text": "Price Comparison",
+        "right": -88
       },
       {
         "tag": "BUTTON",
-        "text": "Stores & Scans",
-        "right": 687
+        "text": "Brand Presence",
+        "right": 31
       }
     ]
   },
@@ -403,18 +393,18 @@
     "items": [
       {
         "tag": "BUTTON",
-        "text": "Price Changes",
-        "right": 462
+        "text": "Overview",
+        "right": -220
       },
       {
         "tag": "BUTTON",
-        "text": "Review Queue",
-        "right": 571
+        "text": "Price Comparison",
+        "right": -91
       },
       {
         "tag": "BUTTON",
-        "text": "Stores & Scans",
-        "right": 687
+        "text": "Brand Presence",
+        "right": 28
       }
     ]
   }

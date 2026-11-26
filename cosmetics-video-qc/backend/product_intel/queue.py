@@ -136,6 +136,10 @@ def enqueue_scan(
             inserted += 1
     if inserted == 0:
         repo.finalize_scan(scan_id, db=db)
+        # Every store was already scanning, so this enqueue marked them
+        # not_checked and finalised the parent: a visible state change with no
+        # worker involved, so the epoch must move.
+        repo.bump_data_epoch(f"enqueue_blocked:{scan_id}", db=db)
     return {
         "scan": repo.get_scan(scan_id, db=db) or saved,
         "stores": repo.list_scan_store_rows(scan_id, db=db),
@@ -201,7 +205,10 @@ def stop_scan(scan_id: str, user_id: str | None, *, db: Any = None) -> dict[str,
             },
             db=db,
         )
-    return repo.finalize_scan(scan_id, db=db) or repo.get_scan(scan_id, db=db)
+    final_scan = repo.finalize_scan(scan_id, db=db) or repo.get_scan(scan_id, db=db)
+    # A stop rewrites store rows with no worker finishing the scan.
+    repo.bump_data_epoch(f"stop:{scan_id}", db=db)
+    return final_scan
 
 
 def tracked_urls_for_store(store_id: str, *, db: Any = None) -> list[str]:

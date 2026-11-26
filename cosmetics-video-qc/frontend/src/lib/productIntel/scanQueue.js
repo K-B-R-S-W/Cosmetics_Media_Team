@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { buildStoreHealth, loadStoreScans, loadStores } from "./data.js";
+import { bumpEpoch } from "./epoch.js";
 import { estimateStore, storeDeadlines, storeScopeFor, validateScanRequest } from "./scanPlan.js";
 
 export class ScanRequestError extends Error {
@@ -194,7 +195,10 @@ export async function stopScan({ supabase, scanId, userId }) {
     .update({ cancel_requested: true, updated_at: now })
     .eq("scan_id", scanId)
     .eq("status", "running");
-  return finaliseScan(supabase, scanId);
+  const finalScan = await finaliseScan(supabase, scanId);
+  // A stop can change store rows with no worker finishing the scan, so bump.
+  await bumpEpoch(supabase, "scan_stop");
+  return finalScan;
 }
 
 export async function scanProgress({ supabase, scanId }) {

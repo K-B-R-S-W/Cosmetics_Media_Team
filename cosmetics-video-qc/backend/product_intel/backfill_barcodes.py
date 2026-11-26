@@ -248,6 +248,13 @@ def main(argv: list[str] | None = None) -> int:
         stats["duration_sec"] = round(time.monotonic() - started, 1)
         stats["blocked"] = bool(client.requests_made and False)
         client.close()
+        # The backfill rewrites own-variant barcodes without changing a scan
+        # timestamp, so it must bump the shared epoch.
+        if not args.dry_run and stats["variants_updated"]:
+            try:
+                stats["data_epoch"] = repo.bump_data_epoch("barcode_backfill", db=db)
+            except Exception as exc:  # noqa: BLE001 - rows are already written
+                stats["epoch_bump_error"] = str(exc)[:200]
         if stop_file.exists():
             stop_file.unlink()
         print(json.dumps(stats, indent=2), flush=True)

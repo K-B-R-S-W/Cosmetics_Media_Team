@@ -23,6 +23,10 @@ function fakeSupabase(values = {}) {
       column: "updated_at",
       value: values.alias || "2026-11-26T00:00:00Z",
     },
+    product_intel_data_epoch: {
+      column: "epoch",
+      value: values.epoch ?? 1,
+    },
   };
   return {
     from(table) {
@@ -32,6 +36,9 @@ function fakeSupabase(values = {}) {
           return builder;
         },
         order() {
+          return builder;
+        },
+        eq() {
           return builder;
         },
         limit() {
@@ -64,6 +71,21 @@ for (const input of inputs) {
   });
 }
 
+test("bumping the epoch alone changes the version, with no timestamp change", async () => {
+  const base = await computeDataVersion(fakeSupabase());
+  const bumped = await computeDataVersion(fakeSupabase({ epoch: 2 }));
+  assert.notEqual(base, bumped);
+});
+
+test("a delete followed by an epoch bump is visible even though timestamps are unchanged", async () => {
+  // A delete leaves every MAX(timestamp) untouched; the epoch is the only signal.
+  const before = await computeDataVersion(fakeSupabase({ epoch: 7 }));
+  const afterDelete = await computeDataVersion(fakeSupabase({ epoch: 7 }));
+  const afterBump = await computeDataVersion(fakeSupabase({ epoch: 8 }));
+  assert.equal(before, afterDelete);
+  assert.notEqual(before, afterBump);
+});
+
 test("moving a timestamp backwards also changes the version", async () => {
   const base = await computeDataVersion(fakeSupabase());
   const older = await computeDataVersion(
@@ -80,6 +102,9 @@ test("an empty table still contributes a stable token", async () => {
           return builder;
         },
         order() {
+          return builder;
+        },
+        eq() {
           return builder;
         },
         limit() {
