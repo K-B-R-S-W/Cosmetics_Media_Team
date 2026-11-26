@@ -4,13 +4,11 @@ Priority: valid GTIN, then manufacturer code, then brand + normalised name +
 size + variant/colour. Price is never used. Hard rules are enforced before any
 score: different valid barcodes, brands, sizes or variants never auto-match.
 
-The persisted ``state`` is mode-independent:
-  accepted  - barcode-verified or manually confirmed
-  pending   - candidate that may be accepted in Expanded or reviewed
-  rejected  - reviewer said no
+There is a single matching mode: only verified data counts.
+  accepted  - barcode-verified, confirmed by a rule, or manually confirmed
+  pending   - candidate awaiting a person or a rule
+  rejected  - reviewer or a rule said no
   sibling   - reviewer said different size/variant
-
-``trust_mode`` is applied by the KPI layer, never by the extractor.
 """
 
 from __future__ import annotations
@@ -31,23 +29,21 @@ from product_intel.normalise import (
 )
 
 STRICT = "strict"
-EXPANDED = "expanded"
-TRUST_MODES = (STRICT, EXPANDED)
 
 STRONG = 0.75
 MEDIUM = 0.55
 WEAK = 0.40
 
-ACCEPTED_BY_STRICT = {"barcode_verified", "confirmed"}
-ACCEPTED_BY_EXPANDED = ACCEPTED_BY_STRICT | {"name_strong", "manufacturer_code"}
-BLOCKED_EXPANDED_REASONS = {
-    "barcode_conflict",
-    "size_ambiguous",
-    "edition_unverified",
-    "medium_name",
-    "weak_name",
-    "re_review",
-}
+# Rule 3 threshold (spec section B). A name score at or above this may be
+# confirmed automatically when every other condition holds.
+RULE_SCORE = 0.86
+
+CONFIDENCE_BARCODE_VERIFIED = "barcode_verified"
+CONFIDENCE_BARCODE_CONFLICT = "barcode_conflict"
+CONFIDENCE_NAME_STRONG = "name_strong"
+
+# Only these confidence values count as a verified match.
+ACCEPTED_CONFIDENCE = {CONFIDENCE_BARCODE_VERIFIED, "confirmed"}
 
 
 def _title(row: dict[str, Any]) -> str:
@@ -142,6 +138,39 @@ def _name_score(ours: dict[str, Any], theirs: dict[str, Any]) -> float:
     return round(2 * len(left & right) / (len(left) + len(right)), 4)
 
 
+def size_agreement(ours: dict[str, Any], theirs: dict[str, Any]) -> bool | None:
+    """Exact size agreement for the automatic rules: True only on an exact match.
+
+    ``size_matches`` returns True when any parsed pair is within 1.5%. The rules
+    require a stricter, unambiguous agreement, so an ambiguous multi-size side
+    (two different sizes on one product) is not an agreement here.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if not our_sizes or not their_sizes:
+        return None
+    agreements = 0
+    for left in our_sizes:
+        for right in their_sizes:
+            if left.get("unit") != right.get("unit"):
+                continue
+            left_value = float(left.get("value") or 0)
+            right_value = float(right.get("value") or 0)
+            if left_value > 0 and right_value > 0 and abs(left_value - right_value) <= 0.015 * max(
+                left_value, right_value
+            ):
+                agreements += 1
+    if agreements == 0:
+        return False
+    if len(our_sizes) > 1 or len(their_sizes) > 1:
+        return None
+    return True
+
+
+def form_conflict_for(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    return forms_conflict(_title(ours), _title(theirs))
+
+
 def edition_relation(ours: dict[str, Any], theirs: dict[str, Any]) -> str:
     our_edition = str(ours.get("country_edition") or "").strip().lower()
     their_edition = str(theirs.get("country_edition") or "").strip().lower()
@@ -210,22 +239,16 @@ def evidence_hash(evidence: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def accepts_match(match: dict[str, Any], trust_mode: str = STRICT) -> bool:
-    """Does this persisted match count in the selected trust mode?"""
+def accepts_match(match: dict[str, Any]) -> bool:
+    """Does this persisted match count as verified?
+
+    Only an accepted row with a verified confidence counts. A pending or
+    name-based row never contributes, whatever its score; a person or an
+    automatic rule has to accept it first.
+    """
     state = str(match.get("state") or "")
     confidence = str(match.get("confidence") or "")
-    reason = str(match.get("reason") or "")
-    if state in ("rejected", "sibling"):
-        return False
-    if state == "accepted":
-        return confidence in ACCEPTED_BY_STRICT or confidence in ("name_strong", "manufacturer_code")
-    if state != "pending":
-        return False
-    if trust_mode == STRICT:
-        return False
-    if confidence not in ACCEPTED_BY_EXPANDED:
-        return False
-    return reason not in BLOCKED_EXPANDED_REASONS
+    return state == "accepted" and confidence in ACCEPTED_CONFIDENCE
 
 
 def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, Any] | None:

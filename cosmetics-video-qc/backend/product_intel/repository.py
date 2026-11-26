@@ -974,6 +974,67 @@ def record_review_decision(decision: dict, *, db: Any = None) -> dict:
     return rows[0] if rows else dict(decision)
 
 
+def update_matches_batch(rows: list[dict], *, db: Any = None, chunk_size: int = MATCH_CHUNK_SIZE) -> int:
+    """Update match rows by primary key, one chunk at a time.
+
+    Only the columns present in each record are written. Nothing is deleted and
+    no row outside the supplied ids is touched.
+    """
+    if not rows:
+        return 0
+    client = _client(db)
+    written = 0
+    for chunk in _chunks([dict(row) for row in rows], chunk_size):
+        for row in chunk:
+            match_id = row.pop("id", None)
+            if not match_id:
+                continue
+            payload = {key: value for key, value in row.items() if value is not None}
+            payload["updated_at"] = _now_iso()
+            _with_retry(
+                lambda match_id=match_id, payload=payload: _data(
+                    client.table(MATCHES).update(payload).eq("id", match_id).execute()
+                )
+            )
+            written += 1
+    return written
+
+
+def record_review_decisions_bulk(
+    rows: list[dict], *, db: Any = None, chunk_size: int = BULK_CHUNK_SIZE
+) -> dict[str, Any]:
+    """Insert audit rows. Trade-off accepted: a crash mid-batch is retried on the
+    next run because the corresponding match state is already stored.
+
+    A system decision has no person behind it, but ``reviewer_id`` is NOT NULL,
+    so the all-zero sentinel is stored and ``reviewer_kind='system'`` names what
+    actually decided the row.
+    """
+    if not rows:
+        return {"rows": [], "chunks": 0, "stopped": False}
+    payload = []
+    for row in rows:
+        record = dict(row)
+        if record.get("reviewer_id") is None:
+            from product_intel.auto_rules import SYSTEM_REVIEWER_ID
+
+            record["reviewer_id"] = SYSTEM_REVIEWER_ID
+        payload.append(record)
+    client = _client(db)
+    written: list[dict] = []
+    chunks = 0
+    for chunk in _chunks(payload, chunk_size):
+        written.extend(
+            _data(
+                _with_retry(
+                    lambda chunk=chunk: client.table(REVIEW_DECISIONS).insert(chunk).execute()
+                )
+            )
+        )
+        chunks += 1
+    return {"rows": written, "chunks": chunks, "stopped": False}
+
+
 def list_brand_aliases(*, db: Any = None) -> list[dict]:
     return _data(_client(db).table(BRAND_ALIASES).select("*").execute())
 

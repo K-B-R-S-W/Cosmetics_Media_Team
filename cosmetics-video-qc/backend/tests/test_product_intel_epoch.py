@@ -22,6 +22,7 @@ from product_intel.models import ExtractionResult
 from tests.product_intel_fake_db import FakeDb
 
 ROOT = Path(__file__).resolve().parents[2]
+_PATH_INSERT_RE = re.compile(r"sys\.path\.insert\([^)]*\)")
 
 TERMINAL_STATUSES = ["complete", "partial", "stopped", "failed", "blocked"]
 
@@ -229,6 +230,9 @@ def test_every_writer_of_product_intel_rows_bumps_the_epoch_or_is_read_only():
         if path.name in readers_only:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
+        # `sys.path.insert(...)` is not a database write; ignore it so a read-only
+        # report script is not flagged, while a real `.insert(` still is.
+        text = _PATH_INSERT_RE.sub("", text)
         writes = any(marker in text for marker in write_markers)
         if not writes:
             continue

@@ -1,4 +1,4 @@
-"""Persist match candidates and review decisions."""
+"""Persist match candidates and apply the automatic review rules."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import uuid
 from typing import Any, Iterable
 
 from product_intel import repository as repo
+from product_intel.auto_rules import apply_rules, candidate_counts
 from product_intel.matching import generate_candidates, reconcile_candidate
 from product_intel.review import persist_decision
 
@@ -23,6 +24,58 @@ def _existing_map(existing: Iterable[dict[str, Any]]) -> dict[tuple[str, str, st
     return result
 
 
+def apply_auto_rules_to_rows(
+    rows: Iterable[dict[str, Any]],
+    *,
+    own_variants_by_id: dict[str, dict[str, Any]],
+    offers_by_id: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Run the rules over a batch of match rows.
+
+    Returns ``(rows, system_decisions)``. ``rows`` are the merged rows to write;
+    ``system_decisions`` are the audit records to insert for the ones a rule
+    decided. Ambiguity counts come from the same batch, so one rule pass sees a
+    consistent view of every candidate at or above the threshold.
+    """
+    row_list = list(rows)
+    counts = candidate_counts(row_list)
+    decisions: list[dict[str, Any]] = []
+    for row in row_list:
+        own_variant = own_variants_by_id.get(str(row.get("own_variant_id") or "")) or {}
+        offer = offers_by_id.get(str(row.get("offer_id") or "")) or {}
+        outcome = apply_rules(
+            row,
+            own_variant=own_variant,
+            offer=offer,
+            store_candidates=counts,
+        )
+        if outcome.action in ("accept", "reject"):
+            row["state"] = outcome.state
+            if outcome.confidence:
+                row["confidence"] = outcome.confidence
+            if outcome.reason and outcome.action == "accept":
+                row["reason"] = "barcode" if outcome.confidence == "barcode_verified" else "strong_name"
+            if outcome.action == "reject":
+                row["reason"] = "barcode_conflict"
+            row["review_note"] = outcome.note
+            row["system_rule"] = outcome.rule
+            # reviewed_by stays NULL: it is a person's user id and this is a rule.
+            row.pop("reviewed_by", None)
+            decisions.append(
+                {
+                    "match_id": row.get("id"),
+                    "decision": "reject" if outcome.action == "reject" else "confirm",
+                    "previous_state": "pending",
+                    "evidence_snapshot": row.get("evidence") or {},
+                    "reviewer_id": None,
+                    "reviewer_kind": "system",
+                    "system_rule": outcome.rule,
+                    "note": outcome.note,
+                }
+            )
+    return row_list, decisions
+
+
 def persist_candidates(
     candidates: Iterable[dict[str, Any]],
     *,
@@ -30,6 +83,8 @@ def persist_candidates(
     db: Any = None,
     existing_matches: Iterable[dict[str, Any]] | None = None,
     stop_check: Any = None,
+    own_variants_by_id: dict[str, dict[str, Any]] | None = None,
+    offers_by_id: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Persist candidates with one prefetch and chunked upserts.
 
@@ -70,6 +125,18 @@ def persist_candidates(
             merged.setdefault("id", str(uuid.uuid4()))
         merged_rows.append(merged)
 
+    if own_variants_by_id is not None and offers_by_id is not None:
+        merged_rows, system_decisions = apply_auto_rules_to_rows(
+            merged_rows,
+            own_variants_by_id=own_variants_by_id,
+            offers_by_id=offers_by_id,
+        )
+        if system_decisions:
+            result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
+            for decision in system_decisions:
+                if decision.get("match_id"):
+                    repo.record_review_decision(decision, db=db)
+            return result["rows"]
     result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
     return result["rows"]
 
@@ -85,7 +152,9 @@ def build_and_persist(
     timings: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     started = time.perf_counter()
-    candidates = generate_candidates(own_variants, offers)
+    own_list = list(own_variants)
+    offer_list = list(offers)
+    candidates = generate_candidates(own_list, offer_list)
     if timings is not None:
         timings["matching_generate_sec"] = round(time.perf_counter() - started, 3)
     persist_started = time.perf_counter()
@@ -95,6 +164,8 @@ def build_and_persist(
         db=db,
         existing_matches=existing_matches,
         stop_check=stop_check,
+        own_variants_by_id={str(row.get("id") or ""): row for row in own_list},
+        offers_by_id={str(row.get("id") or ""): row for row in offer_list},
     )
     if timings is not None:
         timings["matches_persist_sec"] = round(time.perf_counter() - persist_started, 3)

@@ -14,7 +14,7 @@ from product_intel.kpi import (
     price_ratio,
     record_status,
 )
-from product_intel.matching import EXPANDED, STRICT
+from product_intel.matching import STRICT
 
 
 def _health(*store_ids):
@@ -29,6 +29,7 @@ def _match(
     own_id,
     offer_id,
     *,
+    store_id="s1",
     state="accepted",
     confidence="barcode_verified",
     reason="barcode",
@@ -37,6 +38,7 @@ def _match(
     return {
         "id": match_id,
         "own_variant_id": own_id,
+        "store_id": store_id,
         "offer_id": offer_id,
         "state": state,
         "confidence": confidence,
@@ -100,7 +102,10 @@ def _scenario(now=None):
             ),
             _match("m1-oos", "own-1", "o1-oos"),
         ],
-        "own-2": [_match("m2", "own-2", "o2"), _match("m2-usd", "own-2", "o2-usd")],
+        "own-2": [
+            _match("m2", "own-2", "o2", store_id="s2"),
+            _match("m2-usd", "own-2", "o2-usd", store_id="s2"),
+        ],
         "own-3": [
             _match(
                 "m3",
@@ -232,28 +237,60 @@ def test_strict_kpis_partition_and_price_position_identities():
     assert result["checks"]["price_position_ok"] is True
 
 
-def test_expanded_mode_adds_strong_names_and_changes_the_index():
+def test_expanded_is_gone_and_only_verified_rows_count():
+    """There is one mode: the old expanded-only rows must never contribute."""
     offers, matches, now = _scenario()
     result = compute_kpis(
         _records(),
         matches,
         offers,
-        trust_mode=EXPANDED,
+        trust_mode="expanded",
         store_health=_health("s1", "s2"),
         store_ids=["s1", "s2"],
         exclusion_reasons={"own-5": "Bundle SKU"},
         now=now,
     )
     totals = result["totals"]
-    assert totals["matched"] == 3
-    assert totals["matched_with_available_offer"] == 3
-    assert totals["could_not_verify"] == 1
+    assert result["trust_mode"] == "strict"
+    assert totals["matched"] == 2
+    assert totals["matched_with_available_offer"] == 2
+    assert totals["could_not_verify"] == 2
     assert totals["no_comparable_offer"] == 1
     assert totals["excluded"] == 1
-    assert result["price_position"]["we_cheapest"] == 1
-    assert result["competitor_price_index"] == 102.0
-    assert result["statuses"]["own-3"] == MATCHED
+    assert result["statuses"]["own-3"] == COULD_NOT_VERIFY
     assert result["statuses"]["own-6"] == COULD_NOT_VERIFY
+
+
+def test_verification_breakdown_counts_barcode_rule_and_reviewer_separately():
+    offers, matches, now = _scenario()
+    matches["own-2"].append(
+        _match(
+            "m2-rule",
+            "own-2",
+            "o2",
+            store_id="s2",
+            confidence="confirmed",
+            reason="barcode",
+        )
+        | {"reviewed_by": "system:rule:name_confirmed"}
+    )
+    result = compute_kpis(
+        _records(),
+        matches,
+        offers,
+        trust_mode=STRICT,
+        store_health=_health("s1", "s2"),
+        store_ids=["s1", "s2"],
+        exclusion_reasons={"own-5": "Bundle SKU"},
+        now=now,
+    )
+    verification = result["verification"]
+    assert verification["total"] == 5
+    assert verification["barcode"] == 4
+    assert verification["rule"] == 1
+    assert verification["reviewer"] == 0
+    assert verification["stores_with_verified"] == 2
+    assert verification["stores_total"] == 2
 
 
 def test_store_bars_use_each_store_denominator_and_flag_low_samples():
@@ -262,17 +299,19 @@ def test_store_bars_use_each_store_denominator_and_flag_low_samples():
         _records(),
         matches,
         offers,
-        trust_mode=EXPANDED,
+        trust_mode=STRICT,
         store_health=_health("s1", "s2"),
         store_ids=["s1", "s2"],
         exclusion_reasons={"own-5": "Bundle SKU"},
         now=now,
     )
     bars = {row["store_id"]: row for row in result["store_bars"]}
-    assert bars["s1"]["available"] == 2
+    assert bars["s1"]["available"] == 1
     assert bars["s1"]["competitor_cheaper"] == 1
-    assert bars["s1"]["we_cheapest"] == 1
+    assert bars["s1"]["we_cheapest"] == 0
     assert bars["s1"]["low_sample"] is True
     assert bars["s2"]["available"] == 1
     assert bars["s2"]["tie"] == 1
     assert bars["s2"]["low_sample"] is True
+    assert bars["s1"]["verified"] == 2
+    assert bars["s2"]["verified"] == 2

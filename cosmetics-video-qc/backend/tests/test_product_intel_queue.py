@@ -119,24 +119,27 @@ def test_stop_marks_queued_jobs_stopped_and_store_results_partial():
     assert stores["s2"]["status"] == "running"
 
 
-def test_tracked_urls_come_from_accepted_or_expanded_matches():
+def test_tracked_urls_require_a_verified_match():
+    """Tracked mode follows the one mode: barcode-verified or confirmed only."""
     db = FakeDb(
         {
             "product_intel_offers": [
                 {"id": "o1", "store_id": "s1", "source_url": "https://shop/p1"},
                 {"id": "o2", "store_id": "s1", "source_url": "https://shop/p2"},
                 {"id": "o3", "store_id": "s1", "source_url": "https://shop/p3"},
+                {"id": "o4", "store_id": "s1", "source_url": "https://shop/p4"},
             ],
             "product_intel_matches": [
                 {"id": "m1", "store_id": "s1", "offer_id": "o1", "state": "accepted", "confidence": "barcode_verified", "reason": "barcode"},
                 {"id": "m2", "store_id": "s1", "offer_id": "o2", "state": "pending", "confidence": "name_strong", "reason": "strong_name"},
-                {"id": "m3", "store_id": "s1", "offer_id": "o3", "state": "rejected", "confidence": "name_strong", "reason": "strong_name"},
+                {"id": "m3", "store_id": "s1", "offer_id": "o3", "state": "rejected", "confidence": "confirmed", "reason": "strong_name"},
+                {"id": "m4", "store_id": "s1", "offer_id": "o4", "state": "accepted", "confidence": "confirmed", "reason": "barcode"},
             ],
         }
     )
     assert queue.tracked_urls_for_store("s1", db=db) == [
         "https://shop/p1",
-        "https://shop/p2",
+        "https://shop/p4",
     ]
 
 
