@@ -52,8 +52,8 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
     setLoading(true);
     setError(null);
     getStores()
-      .then((payload) => {
-        if (active) setData(payload);
+      .then((result) => {
+        if (active) setData(result?.data ?? result);
       })
       .catch((failure) => {
         if (active) setError(failure.message);

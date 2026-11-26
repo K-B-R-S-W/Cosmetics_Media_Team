@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 
 import { getPrices, getProductOffers } from "@/lib/productIntel/api.js";
@@ -9,6 +9,7 @@ import { confidenceLabel, formatAge, formatGap, formatLkr, formatUnitPrice, stat
 import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
 import SearchInput from "./SearchInput";
+import useCachedResource from "./useCachedResource";
 
 const inputStyle = {
   padding: "7px 9px",
@@ -78,34 +79,26 @@ function OfferRow({ offer }) {
 }
 
 export default function PriceComparisonTab({ params, setParams, trustMode, refreshKey, onScan, skeleton }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
   const [offerCache, setOfferCache] = useState({});
   const [loadingOffers, setLoadingOffers] = useState({});
   const [offerErrors, setOfferErrors] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    getPrices(params)
-      .then((payload) => {
-        if (active) setData(payload);
-      })
-      .catch((failure) => {
-        if (active) setError(failure.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [params, trustMode, refreshKey, attempt]);
+  const query = useMemo(() => {
+    const search = new URLSearchParams(params);
+    search.set("trust", trustMode);
+    return search;
+  }, [params, trustMode]);
+  const loadPrices = useCallback(
+    (options = {}) => getPrices(query, options),
+    [query],
+  );
+  const { data, loading, error, reload } = useCachedResource(
+    `prices?${query.toString()}#${refreshKey}`,
+    loadPrices,
+    { initial: null },
+  );
 
   const rows = useMemo(() => data?.rows || [], [data]);
   const options = data?.filter_options || { brands: [], stores: [], families: [] };
@@ -152,11 +145,11 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
   if (loading && !data) {
     return skeleton || <div data-testid="prices-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price comparison…</div>;
   }
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error}{" "}
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+        {error.message}{" "}
+        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
       </div>
     );
   }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { X } from "lucide-react";
 
 import { getChanges } from "@/lib/productIntel/api.js";
 import { EVENT_LABELS } from "@/lib/productIntel/constants.js";
 import { eventLabel, formatDateTime, formatGap, formatLkr } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
+import useCachedResource from "./useCachedResource";
 
 const inputStyle = {
   padding: "7px 9px",
@@ -56,37 +57,24 @@ function PriceChart({ history }) {
 }
 
 export default function PriceChangesTab({ params, setParams, refreshKey, skeleton }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const loadChanges = useCallback(
+    (options = {}) => getChanges(params, options),
+    [params],
+  );
+  const { data, loading, error, reload } = useCachedResource(
+    `changes?${params.toString()}#${refreshKey}`,
+    loadChanges,
+    { initial: null },
+  );
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    getChanges(params)
-      .then((payload) => {
-        if (active) setData(payload);
-      })
-      .catch((failure) => {
-        if (active) setError(failure.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [params, refreshKey, attempt]);
 
   async function openHistory(row) {
     setDetailLoading(true);
     setDetail({ offer: { title: row.title, source_url: row.source_url }, history: [], snapshot_count: row.snapshot_count });
     try {
-      const payload = await getChanges({ offer_id: row.offer_id });
+      const result = await getChanges({ offer_id: row.offer_id });
+      const payload = result?.data ?? result;
       setDetail({ ...payload, offer: payload.offer || { title: row.title } });
     } catch (failure) {
       setDetail({ offer: { title: row.title }, history: [], snapshot_count: 0, error: failure.message });
@@ -102,11 +90,11 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
   if (loading && !data) {
     return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price changes…</div>;
   }
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error}{" "}
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+        {error.message}{" "}
+        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
       </div>
     );
   }

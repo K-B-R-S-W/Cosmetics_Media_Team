@@ -1,10 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { getScan, getStores, startScan as startScanRequest } from "@/lib/productIntel/api.js";
+import {
+  getBrands,
+  getChanges,
+  getPrices,
+  getReview,
+  getScan,
+  getStores,
+  startScan as startScanRequest,
+} from "@/lib/productIntel/api.js";
+import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, TAB_IDS } from "@/lib/productIntel/constants.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
+import useDataVersion from "@/lib/productIntel/version.js";
 import PageStatus from "@/app/components/PageStatus";
 import DismissibleNotice from "@/app/competitors/DismissibleNotice";
 import BrandPresenceTab from "./BrandPresenceTab";
@@ -13,11 +23,13 @@ import OverviewTab from "./OverviewTab";
 import PriceChangesTab from "./PriceChangesTab";
 import PriceComparisonTab from "./PriceComparisonTab";
 import ProductIntelHeader from "./ProductIntelHeader";
+import RefreshIndicator from "./RefreshIndicator";
 import ReviewQueueTab from "./ReviewQueueTab";
 import ScanDialog from "./ScanDialog";
 import ScanProgressDialog from "./ScanProgressDialog";
 import Skeleton from "./Skeleton";
 import StoresScansTab from "./StoresScansTab";
+import usePrefetchScheduler from "./usePrefetchScheduler";
 
 function readParams() {
   if (typeof window === "undefined") return new URLSearchParams();
@@ -60,6 +72,7 @@ const styles = `
   .pi-price-cards, .pi-stores-cards { display: none; }
   .pi-filters-toggle { display: none; }
   @media (max-width: 700px) {
+    .pi-store-bar { grid-template-columns: minmax(80px, 96px) 1fr minmax(70px, 104px) !important; }
     .pi-price-table, .pi-stores-table { display: none; }
     .pi-price-cards, .pi-stores-cards { display: grid; gap: 9px; margin-top: 14px; }
     .pi-filters-toggle { display: inline-flex; align-items: center; }
@@ -85,21 +98,26 @@ export default function ProductIntelPage() {
   const [howOpen, setHowOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastScan, setLastScan] = useState(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [background, setBackground] = useState(null);
   const [scanError, setScanError] = useState(null);
 
   const tab = TAB_IDS.includes(params.get("tab")) ? params.get("tab") : "overview";
   const trustMode = params.get("trust") === "expanded" ? "expanded" : "strict";
   const showTrust = tab === "overview" || tab === "prices";
+  const { version } = useDataVersion({ enabled: true });
 
   const loadLastScan = useCallback(async () => {
     try {
-      const data = await getStores();
+      const result = await getStores();
+      const data = result?.data ?? result;
       const latest = (data.stores || [])
         .map((store) => store.latest)
         .filter(Boolean)
         .sort((left, right) => String(right.finished_at || right.created_at).localeCompare(String(left.finished_at || left.created_at)))[0] || null;
       setLastScan(latest);
+      setLastLoadedAt(Date.now());
       return data;
     } catch {
       return null;
@@ -108,7 +126,15 @@ export default function ProductIntelPage() {
 
   useEffect(() => {
     loadLastScan();
-  }, [loadLastScan, refreshKey]);
+  }, [loadLastScan, refreshKey, version]);
+
+  async function refreshNow() {
+    setRefreshing(true);
+    invalidate();
+    setRefreshKey((value) => value + 1);
+    await loadLastScan();
+    setRefreshing(false);
+  }
 
   useEffect(() => {
     if (!scanId || progressOpen) return undefined;
@@ -135,6 +161,28 @@ export default function ProductIntelPage() {
       if (timer) clearTimeout(timer);
     };
   }, [scanId, progressOpen]);
+
+  // First page of each other tab, one at a time, only when idle. The current
+  // tab is skipped because it has just loaded.
+  const prefetchTasks = useMemo(() => {
+    const firstPage = new URLSearchParams({ trust: trustMode, page: "1" });
+    const tasks = [];
+    if (tab !== "prices") {
+      tasks.push({ run: () => getPrices(firstPage) });
+    }
+    if (tab !== "brands") {
+      tasks.push({ run: () => getBrands(new URLSearchParams({ page: "1" })) });
+    }
+    if (tab !== "changes") {
+      tasks.push({ run: () => getChanges(new URLSearchParams({ page: "1" })) });
+    }
+    if (tab !== "review") {
+      tasks.push({ run: () => getReview(new URLSearchParams({ page: "1" })) });
+    }
+    return tasks;
+  }, [tab, trustMode]);
+
+  usePrefetchScheduler(prefetchTasks, { enabled: Boolean(lastLoadedAt) });
 
   function setTab(nextTab) {
     setParams({ tab: nextTab, page: "1" });
@@ -206,6 +254,9 @@ export default function ProductIntelPage() {
         onTrustChange={setTrust}
         showTrust={showTrust}
         onHowMatching={() => setHowOpen(true)}
+        refreshIndicator={
+          <RefreshIndicator at={lastLoadedAt} onRefresh={refreshNow} busy={refreshing} />
+        }
       />
 
       {scanError && (

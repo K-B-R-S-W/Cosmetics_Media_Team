@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
 import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
+import useCachedResource from "./useCachedResource";
 
 const STATE_LABELS = {
   products_found: "Products Found",
@@ -31,38 +32,24 @@ const inputStyle = {
 };
 
 export default function BrandPresenceTab({ params, setParams, refreshKey, skeleton }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    getBrands(params)
-      .then((payload) => {
-        if (active) setData(payload);
-      })
-      .catch((failure) => {
-        if (active) setError(failure.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [params, refreshKey, attempt]);
+  const loadBrands = useCallback(
+    (options = {}) => getBrands(params, options),
+    [params],
+  );
+  const { data, loading, error, reload } = useCachedResource(
+    `brands?${params.toString()}#${refreshKey}`,
+    loadBrands,
+    { initial: null },
+  );
 
   async function openBrand(brandKey) {
     setDetailLoading(true);
     setDetail({ brand_key: brandKey, stores: [] });
     try {
-      const payload = await getBrands({ brand: brandKey });
-      setDetail(payload);
+      const result = await getBrands({ brand: brandKey });
+      setDetail(result?.data ?? result);
     } catch (failure) {
       setDetail({ brand_key: brandKey, stores: [], error: failure.message });
     } finally {
@@ -77,11 +64,11 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
   if (loading && !data) {
     return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading brands…</div>;
   }
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error}{" "}
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+        {error.message}{" "}
+        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
       </div>
     );
   }
