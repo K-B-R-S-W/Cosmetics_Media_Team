@@ -84,7 +84,7 @@ const styles = `
   .pi-tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
   .pi-content { margin-top: 14px; }
   .pi-banner { margin-top: 12px; }
-  .pi-price-cards, .pi-stores-cards, .pi-changes-cards, .pi-scan-cards { display: none; }
+  .pi-price-cards, .pi-stores-cards, .pi-changes-cards, .pi-scan-cards, .pi-brand-cards { display: none; }
   .pi-filters-toggle { display: none; }
   /* Price Comparison: cards below 900 so the cheapest column is never cut. */
   @media (max-width: 900px) {
@@ -98,8 +98,10 @@ const styles = `
   }
   @media (max-width: 700px) {
     .pi-store-bar { grid-template-columns: minmax(80px, 96px) 1fr minmax(70px, 104px) !important; }
-    .pi-stores-table, .pi-changes-table, .pi-scan-table { display: none; }
-    .pi-stores-cards, .pi-changes-cards, .pi-scan-cards { display: grid; gap: 9px; margin-top: 12px; }
+    .pi-stores-table, .pi-changes-table, .pi-scan-table, .pi-brands-matrix { display: none; }
+    .pi-stores-cards, .pi-changes-cards, .pi-scan-cards, .pi-brand-cards { display: grid; gap: 9px; margin-top: 12px; }
+    /* The matrix hint is meaningless once the cards replace the matrix. */
+    .pi-brands-hint { display: none; }
   }
   @media (max-width: 640px) {
     /* Evidence columns are cramped at phone width. The table scrolls inside its
@@ -152,8 +154,8 @@ export default function ProductIntelPage() {
     }
     onTabsScroll();
   }, [tab, onTabsScroll]);
-  const trustMode = params.get("trust") === "expanded" ? "expanded" : "strict";
-  const showTrust = tab === "overview" || tab === "prices";
+  // One matching mode. An old `?trust=expanded` bookmark is ignored, never an
+  // error, and is dropped from the URL on the next tab or filter change.
   const { version } = useDataVersion({ enabled: true });
 
   const loadLastScan = useCallback(async () => {
@@ -213,7 +215,7 @@ export default function ProductIntelPage() {
   // First page of each other tab, one at a time, only when idle. The current
   // tab is skipped because it has just loaded.
   const prefetchTasks = useMemo(() => {
-    const firstPage = new URLSearchParams({ trust: trustMode, page: "1" });
+    const firstPage = new URLSearchParams({ page: "1" });
     const tasks = [];
     if (tab !== "prices") {
       tasks.push({ run: () => getPrices(firstPage) });
@@ -228,20 +230,16 @@ export default function ProductIntelPage() {
       tasks.push({ run: () => getReview(new URLSearchParams({ page: "1" })) });
     }
     return tasks;
-  }, [tab, trustMode]);
+  }, [tab]);
 
   usePrefetchScheduler(prefetchTasks, { enabled: Boolean(lastLoadedAt) });
 
   function setTab(nextTab) {
-    setParams({ tab: nextTab, page: "1" });
-  }
-
-  function setTrust(nextTrust) {
-    setParams({ trust: nextTrust, page: "1" });
+    setParams({ tab: nextTab, page: "1", trust: "" });
   }
 
   function navigate(nextTab, updates = {}) {
-    setParams({ tab: nextTab, page: "1", ...updates });
+    setParams({ tab: nextTab, page: "1", trust: "", ...updates });
   }
 
   async function handleStart(request) {
@@ -286,7 +284,6 @@ export default function ProductIntelPage() {
   const tabProps = {
     params,
     setParams,
-    trustMode,
     refreshKey,
     onNavigate: navigate,
     onScan: () => setScanOpen(true),
@@ -300,9 +297,6 @@ export default function ProductIntelPage() {
       <ProductIntelHeader
         lastScan={lastScan}
         onScan={() => setScanOpen(true)}
-        trustMode={trustMode}
-        onTrustChange={setTrust}
-        showTrust={showTrust}
         onHowMatching={() => setHowOpen(true)}
         refreshIndicator={
           <RefreshIndicator at={lastLoadedAt} onRefresh={refreshNow} busy={refreshing} />

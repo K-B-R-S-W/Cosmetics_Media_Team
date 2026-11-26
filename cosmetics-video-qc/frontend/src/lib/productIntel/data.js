@@ -21,7 +21,7 @@ export const COLS = {
   ownVariants:
     "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,observed_at,manual_exclusion_reason",
   matches:
-    "id,own_variant_id,store_id,offer_id,confidence,reason,state,created_at,evidence->edition",
+    "id,own_variant_id,store_id,offer_id,confidence,reason,state,reviewed_by,reviewed_at,review_note,system_rule,created_at,evidence->edition",
   offers:
     "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
   events:
@@ -325,8 +325,8 @@ function brandLabelFor(brand, offers, products) {
     .join(" ");
 }
 
-function highestConfidence(matches, trustMode) {
-  const accepted = (matches || []).filter((match) => acceptsMatch(match, trustMode));
+function highestConfidence(matches) {
+  const accepted = (matches || []).filter((match) => acceptsMatch(match));
   const source = accepted.length ? accepted : (matches || []);
   const order = [
     "confirmed",
@@ -431,7 +431,7 @@ function variantView(variant, product, matches, offers, options) {
       : null,
     difference_lkr: difference,
     difference_pct: gapPct,
-    confidence: highestConfidence(matches, options.trustMode),
+    confidence: highestConfidence(matches),
     offers: matches
       .map((match) => {
         const offer = offers[String(match.offer_id)];
@@ -540,7 +540,6 @@ export function buildPriceRows({
       },
       confidence: highestConfidence(
         variants.flatMap((variant) => byVariant[String(variant.id)] || []),
-        trustMode,
       ),
       positions: [...positions],
       store_ids: storeIds,
@@ -737,6 +736,16 @@ export function buildOverview({
       last_successful_full_at: healthById[String(store.id)]?.last_successful_full_at || null,
     })),
     store_bars: storeBars,
+    // Which stores the numbers actually rest on, and how the matches under
+    // them were verified. Both come from the persisted match rows, so they can
+    // never claim more than the data supports.
+    verification: {
+      ...kpis.verification,
+      stores: (kpis.store_bars || [])
+        .filter((bar) => (bar.verified || 0) > 0)
+        .map((bar) => ({ store_id: bar.store_id, domain: storeDomains[bar.store_id] || "", verified: bar.verified }))
+        .sort((left, right) => right.verified - left.verified),
+    },
     biggest_gaps: gaps,
     latest_changes: changes,
     data_quality: {
@@ -854,7 +863,9 @@ export function buildChanges({
 }) {
   const offerById = offersById(offers);
   const storesById = storeMap(stores);
-  const matchedOffers = new Set(matches.filter((match) => acceptsMatch(match, "expanded")).map((match) => String(match.offer_id)));
+  const matchedOffers = new Set(
+    matches.filter((match) => acceptsMatch(match)).map((match) => String(match.offer_id)),
+  );
   const snapshotByStore = {};
   for (const scan of storeScans) {
     if (String(scan.status) === "complete" && String(scan.scope) === "full_catalogue") {
@@ -872,6 +883,10 @@ export function buildChanges({
       title: offer.title || "",
       source_url: offer.source_url || "",
       matched: matchedOffers.has(String(event.offer_id)),
+      // The stock words a reader sees, taken from the event's own snapshots so
+      // the transition is the one that actually happened.
+      previous_stock: event.previous_value?.stock || "",
+      current_stock: event.current_value?.stock || "",
       stock_state: offer.stock_state || "",
       snapshot_count: snapshotByStore[String(event.store_id)] || 0,
       search: normaliseText(`${offer.title || ""} ${storesById[String(event.store_id)]?.domain || ""}`),
@@ -890,6 +905,7 @@ export function buildReviewQueue({
   offers = [],
   stores = [],
   includeEvidence = true,
+  includeDecided = false,
 }) {
   const variantsById = Object.fromEntries(ownVariants.map((variant) => [String(variant.id), variant]));
   const productsById = Object.fromEntries(ownProducts.map((product) => [String(product.id), product]));
@@ -897,7 +913,13 @@ export function buildReviewQueue({
   const storesById = storeMap(stores);
   const rows = [];
   for (const match of matches) {
-    if (String(match.state || "") !== "pending") continue;
+    const state = String(match.state || "");
+    // The pending queue shows candidates; the "decided by rules" view shows the
+    // rows an automatic rule already decided.
+    const wanted = includeDecided
+      ? Boolean(match.system_rule) && !match.system_undone_at
+      : state === "pending";
+    if (!wanted) continue;
     const variant = variantsById[String(match.own_variant_id)] || {};
     const product = productsById[String(variant.own_product_id)] || {};
     const offer = offersMap[String(match.offer_id)] || {};
@@ -906,6 +928,9 @@ export function buildReviewQueue({
       reason: match.reason,
       confidence: match.confidence,
       state: match.state,
+      system_rule: match.system_rule || null,
+      review_note: match.review_note || null,
+      decided_at: match.reviewed_at || match.updated_at || null,
       created_at: match.created_at,
       evidence: includeEvidence ? match.evidence || {} : {},
       barcode_conflict: String(match.confidence) === "barcode_conflict",

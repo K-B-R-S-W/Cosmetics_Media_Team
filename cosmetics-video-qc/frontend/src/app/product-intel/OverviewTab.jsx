@@ -45,14 +45,13 @@ function Section({ title, action, children }) {
     </section>
   );
 }
-
-export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatching, refreshKey, skeleton }) {
+export default function OverviewTab({ onNavigate, onScan, onHowMatching, refreshKey, skeleton }) {
   const loadOverview = useCallback(
-    (options = {}) => getOverview({ trust: trustMode }, options),
-    [trustMode],
+    (options = {}) => getOverview({}, options),
+    [],
   );
   const { data, loading, error, reload } = useCachedResource(
-    `overview?trust=${trustMode}#${refreshKey}`,
+    `overview#${refreshKey}`,
     loadOverview,
     { initial: null },
   );
@@ -88,13 +87,20 @@ export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatchi
   const kpis = data.kpis;
   const totals = kpis.totals;
   const positions = kpis.price_position;
+  const verified = data.verification || {};
   return (
     <div data-testid="overview-tab">
-      {trustMode === "expanded" && (
-        <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.09)", color: "#fcd34d", fontSize: 12 }}>
-          Includes name-based matches, which are less certain. Matching coverage: {kpis.matching_coverage.count} of {kpis.matching_coverage.denominator} eligible records.
-        </div>
-      )}
+      <div
+        style={{ marginTop: 14, padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(56,189,248,0.25)", background: "rgba(56,189,248,0.07)", color: "#bae6fd", fontSize: 12, lineHeight: 1.6 }}
+        data-testid="overview-verified-basis"
+      >
+        <strong style={{ color: "#fff" }}>
+          Based on {verified.stores_with_verified ?? 0} of {verified.stores_total ?? 0} stores with verified matches.
+        </strong>{" "}
+        {verified.total ?? 0} verified matches: {verified.barcode ?? 0} barcode,{" "}
+        {verified.rule ?? 0} confirmed by rule, {verified.reviewer ?? 0} confirmed by a reviewer.
+        Only verified matches count here.
+      </div>
 
       <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
         {(data.scan_health || []).map((store) => (
@@ -118,6 +124,11 @@ export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatchi
         title="Store price position"
         action={<button type="button" onClick={onHowMatching} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontSize: 11, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>How matching works</button>}
       >
+        <div style={{ fontSize: 11, color: "var(--text-secondary)", marginBottom: 10 }}>
+          {(verified.stores || []).length === 0
+            ? "No store has a verified match yet."
+            : `Verified matches by store: ${(verified.stores || []).map((store) => `${store.domain} ${store.verified}`).join(" · ")}`}
+        </div>
         <div style={{ display: "grid", gap: 9 }}>
           {(data.store_bars || []).map((bar) => {
             const total = bar.available || 1;

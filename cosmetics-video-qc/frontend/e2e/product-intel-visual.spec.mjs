@@ -22,7 +22,23 @@ const TABS = [
 
 const findings = [];
 
+// The Next.js development badge floats over page content and would appear in
+// every screenshot. It is a dev-server overlay, not part of the app, so it is
+// hidden for the capture run only (CSS, no app code changes).
+async function hideDevBadge(page) {
+  await page.addStyleTag({
+    content: `
+      nextjs-portal,
+      [data-nextjs-toast],
+      [data-next-badge-root],
+      #__next-build-watcher,
+      #next-logo { display: none !important; }
+    `,
+  }).catch(() => {});
+}
+
 async function capture(page, name) {
+  await hideDevBadge(page);
   await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true });
 }
 
@@ -215,6 +231,15 @@ test("dialogs, expanded row and focus visibility at 1440", async ({ page }) => {
   await page.getByRole("button", { name: "How matching works" }).first().click();
   await expect(page.getByTestId("how-matching-dialog")).toBeVisible();
   await capture(page, "1440-dialog-how-matching");
+
+  // One matching mode: no Strict/Expanded control may exist anywhere.
+  await expect(page.getByRole("group", { name: "Match trust mode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Expanded", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto("/product-intel?tab=review");
+  await page.waitForTimeout(900);
+  await expect(page.getByRole("button", { name: /^Expanded$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Decided by rules/ })).toBeVisible();
 
   await page.keyboard.press("Tab");
   const focusVisible = await page.evaluate(() => {

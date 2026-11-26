@@ -80,7 +80,7 @@ function OfferRow({ offer }) {
   );
 }
 
-export default function PriceComparisonTab({ params, setParams, trustMode, refreshKey, onScan, skeleton }) {
+export default function PriceComparisonTab({ params, setParams, refreshKey, onScan, skeleton }) {
   const [expanded, setExpanded] = useState(new Set());
   const [offerCache, setOfferCache] = useState({});
   const [loadingOffers, setLoadingOffers] = useState({});
@@ -90,19 +90,19 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
   // One compact payload for the whole catalogue, then filter/sort/page locally.
   // The server paged route stays as the fallback if this read fails.
   const loadCatalogue = useCallback(
-    (options = {}) => getPricesSnapshot(trustMode, options),
-    [trustMode],
+    (options = {}) => getPricesSnapshot(options),
+    [],
   );
   const catalogue = useCachedResource(
-    `prices-catalogue?trust=${trustMode}#${refreshKey}`,
+    `prices-catalogue#${refreshKey}`,
     loadCatalogue,
     { initial: null },
   );
   const fallbackQuery = useMemo(() => {
     const search = new URLSearchParams(params);
-    search.set("trust", trustMode);
+    search.delete("trust");
     return search;
-  }, [params, trustMode]);
+  }, [params]);
   const loadFallback = useCallback(
     (options = {}) => getPrices(fallbackQuery, options),
     [fallbackQuery],
@@ -187,7 +187,7 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
     if (offerCache[productId] || loadingOffers[productId]) return;
     setLoadingOffers((current) => ({ ...current, [productId]: true }));
     try {
-      const payload = await getProductOffers(productId, trustMode);
+      const payload = await getProductOffers(productId);
       setOfferCache((current) => ({ ...current, [productId]: payload.variants || [] }));
     } catch (failure) {
       setOfferErrors((current) => ({ ...current, [productId]: failure.message }));
@@ -210,12 +210,6 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
 
   return (
     <div data-testid="prices-tab">
-      {trustMode === "expanded" && (
-        <div style={{ marginTop: 14, padding: "9px 12px", borderRadius: 9, border: "1px solid rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.09)", color: "#fcd34d", fontSize: 12 }}>
-          Includes name-based matches, which are less certain. Matching coverage: {data?.matching_coverage?.count ?? "—"} of {data?.matching_coverage?.denominator ?? "—"} eligible records.
-        </div>
-      )}
-
       <button type="button" className="pi-filters-toggle" onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen} style={{ ...inputStyle, marginTop: 12, color: "#7dd3fc" }}>
         {filtersOpen ? "Hide filters" : "Filters"}
       </button>

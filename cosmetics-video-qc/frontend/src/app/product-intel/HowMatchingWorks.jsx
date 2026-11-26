@@ -5,6 +5,29 @@ import { X } from "lucide-react";
 
 import { useDialogBehaviour } from "@/app/competitors/useDialogBehaviour";
 
+const RULES = [
+  {
+    title: "Barcode first",
+    body: "A valid barcode that is identical on both sides is the strongest evidence. It counts immediately.",
+  },
+  {
+    title: "Two different valid barcodes mean not the same product",
+    body: "If both sides publish a valid barcode and the numbers differ, the pair is never treated as a match.",
+  },
+  {
+    title: "A name match of 86% or higher, with no conflicts, is confirmed automatically",
+    body: "Same brand, an exact size agreement, no variant, shade, bundle or product-form conflict, and a consistent country edition. Every pair that passes is also checked for being the only candidate on both sides.",
+  },
+  {
+    title: "Everything else is reviewed by a person",
+    body: "Anything weaker, ambiguous or conflicting waits in the Review Queue until someone confirms or rejects it. A person's decision is never overwritten.",
+  },
+  {
+    title: "Price is never used",
+    body: "Prices are shown for context only. They never decide whether two products are the same.",
+  },
+];
+
 export default function HowMatchingWorks({ open, onClose }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onClose);
   if (!open || typeof document === "undefined") return null;
@@ -48,8 +71,9 @@ export default function HowMatchingWorks({ open, onClose }) {
               How matching works
             </h2>
             <p style={{ marginTop: 6, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-              Barcode first, then manufacturer code, then brand + normalised name + size + variant.
-              Price is never used to decide a match.
+              Product Intel shows verified data only. There is one matching mode, and every
+              pair shown was either verified from a barcode or confirmed by a person or a
+              rule. Matches are checked by the team.
             </p>
           </div>
           <button
@@ -74,25 +98,25 @@ export default function HowMatchingWorks({ open, onClose }) {
         </div>
 
         <div style={{ marginTop: 18, display: "grid", gap: 10 }}>
-          <div style={{ padding: 14, borderRadius: 12, background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.25)" }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#7dd3fc" }}>72.8%</div>
-            <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, marginTop: 4 }}>
-              Of 497 Strong, unambiguous name-matched pairs that could be checked against barcodes,
-              362 had the same barcode and 135 did not. This measures name-versus-barcode agreement,
-              not precision.
+          {RULES.map((rule, index) => (
+            <div
+              key={rule.title}
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: "rgba(148,163,184,0.08)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+                <span style={{ fontSize: 10, fontWeight: 800, color: "#7dd3fc" }}>{index + 1}</span>
+                <strong style={{ fontSize: 12, color: "#fff" }}>{rule.title}</strong>
+              </div>
+              <div style={{ marginTop: 4, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>
+                {rule.body}
+              </div>
             </div>
-          </div>
-          <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.7 }}>
-            The sample was one run, three stores that publish GTINs, and a non-random selection. A
-            disagreement can be a regional edition difference rather than a wrong match. The figure
-            must not be generalised to every store. The first real run recomputes the per-store
-            breakdown.
-          </div>
-          <div style={{ padding: 12, borderRadius: 10, background: "rgba(148,163,184,0.08)", border: "1px solid var(--border-subtle)", fontSize: 12, color: "var(--text-secondary)" }}>
-            <strong style={{ color: "#fff" }}>Strict</strong> uses barcode-verified and manually confirmed
-            matches. <strong style={{ color: "#fff" }}>Expanded</strong> adds Strong name matches and
-            shows a coverage warning.
-          </div>
+          ))}
         </div>
       </div>
     </div>,

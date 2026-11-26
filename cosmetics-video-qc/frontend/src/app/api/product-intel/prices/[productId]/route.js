@@ -11,13 +11,12 @@ export const revalidate = 0;
 /**
  * Offers for one product, fetched when a Price Comparison row is expanded.
  * Keeping them out of the list response is what brings the page payload under
- * the size target; the values themselves are unchanged.
+ * the size target; the values themselves are unchanged. One matching mode.
  */
 export async function GET(request, { params }) {
   try {
     const { productId } = await params;
     const supabase = getServerSupabase();
-    const searchParams = new URL(request.url).searchParams;
     const data = await loadProductOfferData(supabase, productId);
     if (!data.product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -30,7 +29,7 @@ export async function GET(request, { params }) {
         offers: data.offers,
         stores: data.stores,
         storeHealth: data.storeHealth,
-        trustMode: trustModeFrom(searchParams),
+        trustMode: trustModeFrom(),
         exclusionReasons: data.exclusionReasons,
       }),
     );

@@ -1,41 +1,17 @@
+// One matching mode: only verified data counts.
 export const STRICT = "strict";
-export const EXPANDED = "expanded";
 
-const ACCEPTED_BY_STRICT = new Set(["barcode_verified", "confirmed"]);
-const ACCEPTED_BY_EXPANDED = new Set([
-  "barcode_verified",
-  "confirmed",
-  "name_strong",
-  "manufacturer_code",
-]);
-const BLOCKED_EXPANDED_REASONS = new Set([
-  "barcode_conflict",
-  "size_ambiguous",
-  "edition_unverified",
-  "medium_name",
-  "weak_name",
-  "re_review",
-]);
+const ACCEPTED_CONFIDENCE = new Set(["barcode_verified", "confirmed"]);
 
-export function normaliseTrustMode(value) {
-  return String(value || "").toLowerCase() === EXPANDED ? EXPANDED : STRICT;
+/** Legacy `?trust=expanded` bookmarks silently read as the single mode. */
+export function normaliseTrustMode() {
+  return STRICT;
 }
 
-export function acceptsMatch(match, trustMode = STRICT) {
+export function acceptsMatch(match) {
   const state = String(match?.state || "");
   const confidence = String(match?.confidence || "");
-  const reason = String(match?.reason || "");
-  if (state === "rejected" || state === "sibling") return false;
-  if (state === "accepted") {
-    return (
-      ACCEPTED_BY_STRICT.has(confidence) ||
-      confidence === "name_strong" ||
-      confidence === "manufacturer_code"
-    );
-  }
-  if (state !== "pending") return false;
-  if (normaliseTrustMode(trustMode) === STRICT) return false;
-  return ACCEPTED_BY_EXPANDED.has(confidence) && !BLOCKED_EXPANDED_REASONS.has(reason);
+  return state === "accepted" && ACCEPTED_CONFIDENCE.has(confidence);
 }
 
 function parseTime(value) {
@@ -61,10 +37,10 @@ export function allStoresComplete(storeHealth = []) {
   return storeHealth.length > 0 && storeHealth.every(storeHasCompleteFull);
 }
 
-export function recordStatus(ownVariant, matches = [], { trustMode = STRICT, storeHealth = [], exclusionReason = null } = {}) {
+export function recordStatus(ownVariant, matches = [], { storeHealth = [], exclusionReason = null } = {}) {
   if (exclusionReason) return { status: "excluded", cause: exclusionReason };
   const list = matches.filter(Boolean);
-  if (list.some((match) => acceptsMatch(match, trustMode))) {
+  if (list.some((match) => acceptsMatch(match))) {
     return { status: "matched", cause: null };
   }
   const pending = list.filter((match) => String(match.state || "") === "pending");
@@ -80,8 +56,8 @@ export function recordStatus(ownVariant, matches = [], { trustMode = STRICT, sto
   return { status: "no_comparable_offer", cause: null };
 }
 
-export function availableOffer(offer, match, { trustMode = STRICT, now = new Date() } = {}) {
-  if (!offer || !match || !acceptsMatch(match, trustMode)) return null;
+export function availableOffer(offer, match, { now = new Date() } = {}) {
+  if (!offer || !match || !acceptsMatch(match)) return null;
   if (offer.removed_at) return null;
   if (String(offer.stock_state || "") !== "in_stock") return null;
   const price = Number(offer.effective_price_lkr);
@@ -164,6 +140,8 @@ export function computeKpis(
   const ratios = [];
   const storeRatios = Object.fromEntries(health.map((row) => [String(row.store_id), []]));
   const causes = {};
+  const verification = { barcode: 0, rule: 0, reviewer: 0, total: 0, byStore: {} };
+  const verifiedMatchIds = new Set();
   let matched = 0;
   let couldNotVerify = 0;
   let noComparable = 0;
@@ -174,6 +152,19 @@ export function computeKpis(
   for (const variant of ownVariants) {
     const variantId = String(variant.id);
     const matches = matchesByOwn[variantId] || [];
+    for (const match of matches) {
+      if (!acceptsMatch(match)) continue;
+      const key = String(match.id ?? `${variantId}:${match.offer_id}`);
+      if (verifiedMatchIds.has(key)) continue;
+      verifiedMatchIds.add(key);
+      verification.total += 1;
+      const reviewer = String(match.reviewed_by || "");
+      if (String(match.confidence || "") === "barcode_verified") verification.barcode += 1;
+      else if (reviewer.startsWith("system:rule:")) verification.rule += 1;
+      else verification.reviewer += 1;
+      const matchStore = String(match.store_id || "");
+      if (matchStore) verification.byStore[matchStore] = (verification.byStore[matchStore] || 0) + 1;
+    }
     const { status, cause } = recordStatus(variant, matches, {
       trustMode: mode,
       storeHealth: health,
@@ -229,9 +220,13 @@ export function computeKpis(
     competitor_cheaper: values.filter((ratio) => pricePosition(ratio, tolerance) === "competitor_cheaper").length,
     tie: values.filter((ratio) => pricePosition(ratio, tolerance) === "tie").length,
     we_cheapest: values.filter((ratio) => pricePosition(ratio, tolerance) === "we_cheapest").length,
+    verified: verification.byStore[storeId] || 0,
     low_sample: values.length > 0 && values.length < 10,
     no_offers: values.length === 0,
   }));
+  const storesVerified = Object.values(verification.byStore).filter((count) => count > 0).length;
+  verification.stores_with_verified = storesVerified;
+  verification.stores_total = health.length;
 
   const result = {
     trust_mode: mode,
@@ -262,6 +257,7 @@ export function computeKpis(
     excluded_pct: pct(excluded, total),
     causes,
     store_bars: storeBars,
+    verification,
     stale_offers: staleOffers,
     oldest_data_age_days: oldestObserved
       ? Math.floor((now.getTime() - oldestObserved.getTime()) / (24 * 60 * 60 * 1000))

@@ -422,6 +422,35 @@ export async function installProductIntelMocks(page, options = {}) {
   const fixture = options.fixture || createProductIntelFixture();
   const user = { id: "e2e-user", email: "e2e@example.test" };
   let review = fixture.reviewRows;
+  let decided = [
+    {
+      id: "m-rule-1",
+      reason: "strong_name",
+      confidence: "confirmed",
+      state: "accepted",
+      system_rule: "name_confirmed",
+      review_note: "system:rule:name_confirmed: score 0.9600, unique candidate, no conflict",
+      created_at: "2026-11-25T08:02:00Z",
+      barcode_conflict: false,
+      our_title: "CeraVe Moisturising Cream 454g",
+      our_sku: "CER02",
+      our_price: 12500,
+      offer_title: "CeraVe Moisturising Cream 454g",
+      offer_url: "https://kikibeauty.lk/product/cerave-cream",
+      store_id: "s-kiki",
+      store_domain: "kikibeauty.lk",
+      offer_price: 11900,
+      offer_stock: "in_stock",
+      observed_at: "2026-11-25T08:10:00Z",
+      evidence: {
+        barcode: { ours: "3606000570795", theirs: null, ours_valid: true, theirs_valid: false },
+        brand: { ours: "cerave", theirs: "cerave" },
+        name: { score: 0.96 },
+        size: { match: true },
+        edition: { relation: "not_stated" },
+      },
+    },
+  ];
   let scan = null;
 
   await page.route("**/api/product-intel/**", async (route) => {
@@ -461,6 +490,18 @@ export async function installProductIntelMocks(page, options = {}) {
         ],
         biggest_gaps: [fixture.priceRows[0]],
         latest_changes: fixture.changeRows,
+        verification: {
+          barcode: 620,
+          rule: 48,
+          reviewer: 0,
+          total: 668,
+          stores_with_verified: 2,
+          stores_total: 2,
+          stores: [
+            { store_id: "s-kiki", domain: "kikibeauty.lk", verified: 660 },
+            { store_id: "s-own", domain: "cosmetics.lk", verified: 8 },
+          ],
+        },
         data_quality: {
           excluded_by_reason: [{ reason: "Bundle SKU", count: 1 }],
           could_not_verify_by_cause: [{ cause: "candidate", count: 1 }, { cause: "edition_unverified", count: 1 }],
@@ -552,14 +593,34 @@ export async function installProductIntelMocks(page, options = {}) {
     }
 
     if (path.endsWith("/api/product-intel/review") && method === "GET") {
+      const params = url.searchParams;
+      const wantView = params.get("view") === "decided" ? "decided" : "pending";
+      const reason = params.get("reason") || "";
+      const source = wantView === "decided" ? decided : review;
+      const filtered = reason ? source.filter((row) => row.reason === reason) : source;
+      const reasonCounts = {};
+      for (const row of source) reasonCounts[row.reason] = (reasonCounts[row.reason] || 0) + 1;
       return json(route, {
-        rows: review,
-        total: review.length,
+        view: wantView,
+        rows: filtered,
+        total: filtered.length,
         page: 1,
         pageSize: 50,
         pages: 1,
-        filter_options: { reasons: [...new Set(review.map((row) => row.reason))] },
+        filter_options: {
+          reasons: [...new Set(source.map((row) => row.reason))],
+          reason_counts: reasonCounts,
+        },
+        counts: { pending: review.length, decided_by_rules: decided.length },
       });
+    }
+    if (path.endsWith("/undo") && path.includes("/api/product-intel/review/") && method === "POST") {
+      const id = path.split("/").slice(-2)[0];
+      const index = decided.findIndex((item) => item.id === id);
+      if (index === -1) return json(route, { error: "Match not found" }, 404);
+      const [row] = decided.splice(index, 1);
+      review = [{ ...row, system_rule: null, reason: "re_review" }, ...review];
+      return json(route, { match: { ...row, state: "pending", system_rule: null } });
     }
 
     if (path.includes("/api/product-intel/review/") && method === "POST") {

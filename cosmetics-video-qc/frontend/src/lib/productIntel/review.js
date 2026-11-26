@@ -18,6 +18,16 @@ export function canConfirm(match) {
   return String(match?.confidence || "") !== "barcode_conflict";
 }
 
+/** A decision made by an automatic rule, never by a person. */
+export function isSystemDecision(match) {
+  return Boolean(match?.system_rule) || String(match?.reviewed_by || "").startsWith("system:");
+}
+
+/** A system decision a person undid. The rules must never decide it again. */
+export function isUndone(match) {
+  return Boolean(match?.system_undone_at);
+}
+
 export function buildDecision({
   match,
   decision,
