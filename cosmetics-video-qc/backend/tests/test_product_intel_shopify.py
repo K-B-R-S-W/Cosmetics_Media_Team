@@ -74,6 +74,74 @@ def test_feed_paginates_until_a_short_page_and_keeps_every_variant():
     assert keune[1]["stock_state"] == "out_of_stock"
 
 
+def test_a_gtin_in_the_sku_is_used_when_the_feed_barcode_is_empty():
+    payload = {
+        "products": [
+            {
+                "id": 1,
+                "handle": "garnier-wash",
+                "title": "Garnier Vitamin C Clarifying Wash 200ml",
+                "vendor": "Garnier",
+                "variants": [
+                    {
+                        "id": 10,
+                        "title": "Default Title",
+                        "sku": "6971764150611",
+                        "price": "4270.00",
+                        "compare_at_price": None,
+                        "available": True,
+                        "barcode": None,
+                    }
+                ],
+            }
+        ]
+    }
+    client = PoliteHttp(
+        session=FakeSession(_feed_router(payload)),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    result = read_feed(client, _store(is_own=False, domain="shop.test", base_url="https://shop.test", feed_origin=None))
+    row = result.offers[0]
+    assert row["gtin"] == "6971764150611"
+    assert row["barcode_raw"] == "6971764150611"
+    assert row["sku"] == "6971764150611"
+
+
+def test_an_ordinary_sku_is_never_mistaken_for_a_barcode():
+    payload = {
+        "products": [
+            {
+                "id": 2,
+                "handle": "keune",
+                "title": "Keune Tinta Color 60ml",
+                "vendor": "Keune",
+                "variants": [
+                    {
+                        "id": 20,
+                        "title": "6.0 Dark Blonde",
+                        "sku": "CE18_1",
+                        "price": "3500.00",
+                        "compare_at_price": None,
+                        "available": True,
+                        "barcode": "",
+                    }
+                ],
+            }
+        ]
+    }
+    client = PoliteHttp(
+        session=FakeSession(_feed_router(payload)),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    result = read_feed(client, _store(is_own=False, domain="shop.test", base_url="https://shop.test", feed_origin=None))
+    row = result.offers[0]
+    assert row["gtin"] is None
+    assert row["barcode_raw"] is None
+    assert row["sku"] == "CE18_1"
+
+
 def test_feed_reads_a_second_page_when_the_first_is_full():
     first_page = {
         "products": [

@@ -295,6 +295,16 @@ def valid_gtin(raw: Any) -> str | None:
     return text if (10 - total % 10) % 10 == check else None
 
 
+def gtin_from_sku(sku: Any) -> str | None:
+    """Return the GTIN embedded in an SKU, or None.
+
+    Several Shopify stores (essentials.lk, libertystore.lk) keep the barcode in
+    the variant SKU rather than the ``barcode`` field. Only a checksum-valid
+    GTIN is accepted, so an ordinary SKU is never mistaken for a barcode.
+    """
+    return valid_gtin(sku)
+
+
 def effective_price(regular: float | None, sale: float | None) -> float | None:
     if sale is not None and sale > 0:
         return sale
