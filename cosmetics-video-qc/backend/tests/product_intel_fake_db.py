@@ -34,6 +34,7 @@ class FakeQuery:
         self.order_by = None
         self.order_desc = False
         self.limit_n = None
+        self.offset_n = 0
         self.single = False
         self.count_mode = None
         self.head = False
@@ -87,6 +88,7 @@ class FakeQuery:
         return self
 
     def range(self, start, end):
+        self.offset_n = int(start)
         self.limit_n = int(end) - int(start) + 1
         return self
 
@@ -181,6 +183,8 @@ class FakeQuery:
                 key=lambda row: str(row.get(self.order_by) or ""),
                 reverse=self.order_desc,
             )
+        if self.offset_n:
+            selected = selected[self.offset_n:]
         if self.limit_n is not None:
             selected = selected[: self.limit_n]
         selected = copy.deepcopy(selected)

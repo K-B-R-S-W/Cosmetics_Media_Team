@@ -470,22 +470,30 @@ def test_stop_during_result_persistence_keeps_rows_and_marks_partial(monkeypatch
             "product_intel_events": [],
         }
     )
+    offers = [
+        _offer(
+            f"offer-{index}",
+            price=15000 + index,
+            external_product_id=f"p{index}",
+        )
+        for index in range(450)
+    ]
     result = ExtractionResult(
         store_domain="shop1.lk",
         route="shopify_feed",
         status="complete",
         scope="full_catalogue",
-        offers=[_offer("offer-1"), _offer("offer-2")],
+        offers=offers,
         pages_attempted=1,
         pages_read=1,
-        expected_records=2,
-        records_read=2,
+        expected_records=450,
+        records_read=450,
         price_parse_rate=100.0,
     )
     monkeypatch.setattr(worker, "dispatch_extraction", lambda *args, **kwargs: result)
     calls = {"count": 0}
 
-    def stop_after_first_row():
+    def stop_after_first_chunk():
         calls["count"] += 1
         return calls["count"] > 1
 
@@ -495,12 +503,12 @@ def test_stop_during_result_persistence_keeps_rows_and_marks_partial(monkeypatch
         store_row=_store(),
         result=result,
         db=db,
-        stop_check=stop_after_first_row,
+        stop_check=stop_after_first_chunk,
     )
     assert summary["stopped_mid_write"] is True
-    assert summary["offers"] == 1
+    assert summary["offers"] == 200
     assert summary["matches"] == 0
-    assert len(db.tables["product_intel_offers"]) == 1
+    assert len(db.tables["product_intel_offers"]) == 200
     assert db.tables["product_intel_events"] == []
 
 

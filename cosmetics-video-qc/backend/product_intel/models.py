@@ -68,6 +68,7 @@ class ExtractionResult:
     own_products: list[dict[str, Any]] = field(default_factory=list)
     brand_listings: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    timings: dict[str, float] = field(default_factory=dict)
 
     @property
     def complete(self) -> bool:

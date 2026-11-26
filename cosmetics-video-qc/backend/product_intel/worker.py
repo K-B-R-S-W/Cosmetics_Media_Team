@@ -10,14 +10,16 @@ Run with:  python -m product_intel.worker [--once]
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import signal
 import socket
 import threading
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterable
 
 from db.client import get_db
 from product_intel import apify_fallback, events, matching_service, queue
@@ -207,6 +209,10 @@ def dispatch_extraction(
         client.close()
     result.request_count = result_request_count
     result.duration_sec = int(time.monotonic() - started)
+    timings = result.timings
+    timings["fetch_sec"] = round(time.monotonic() - started, 3)
+    timings["request_count"] = result_request_count
+    timings["records"] = result.records_read
     if result.status in ("blocked", "failed") and store.apify_fallback_enabled:
         decision = apify_fallback.request_paid_call(
             scan_id=str(job.get("scan_id") or "") or None,
@@ -311,6 +317,199 @@ def _own_variant_db_record(
     }
 
 
+def _existing_by_external(rows: Iterable[dict[str, Any]], id_field: str) -> dict[str, dict[str, Any]]:
+    return {str(row.get(id_field) or ""): row for row in rows}
+
+
+def _persist_own_catalogue(
+    *,
+    store_id: str,
+    scan_id: str,
+    observed_at: str,
+    products: list[dict[str, Any]],
+    db: Any,
+    stop_check: Any,
+    timings: dict[str, float],
+) -> dict[str, Any]:
+    """Persist our products and variants in chunks, preserving existing values."""
+    started = time.perf_counter()
+    existing_products = repo.list_own_products_for_store(store_id, db=db)
+    existing_by_external = _existing_by_external(existing_products, "external_product_id")
+    product_rows = []
+    variant_rows = []
+    for product in products:
+        external_id = str(product.get("external_product_id") or "")
+        existing_product = existing_by_external.get(external_id)
+        product_id = str(existing_product.get("id")) if existing_product else str(uuid.uuid4())
+        brand = brand_key(product.get("brand_raw") or product.get("vendor"))
+        product_rows.append(
+            {
+                "id": product_id,
+                "store_id": store_id,
+                "external_product_id": external_id,
+                "handle": product.get("handle"),
+                "title": str(product.get("title") or ""),
+                "vendor": product.get("vendor"),
+                "brand_key": brand,
+                "product_type": product.get("product_type"),
+                "source_url": product.get("source_url"),
+                "image_source_url": product.get("image_source_url"),
+                "first_seen_scan_id": (
+                    existing_product.get("first_seen_scan_id") if existing_product else scan_id
+                ),
+                "last_seen_scan_id": scan_id,
+                "last_observed_at": observed_at,
+            }
+        )
+        for variant in product.get("variants") or []:
+            variant_rows.append(
+                _own_variant_db_record(
+                    own_product_id=product_id,
+                    scan={"id": scan_id, "scope": "full_catalogue"},
+                    row=variant,
+                    observed_at=observed_at,
+                    brand_key_value=brand,
+                )
+            )
+    timings["own_prepare_sec"] = round(time.perf_counter() - started, 3)
+
+    started = time.perf_counter()
+    product_result = repo.upsert_own_products_bulk(product_rows, db=db, stop_check=stop_check)
+    timings["own_products_persist_sec"] = round(time.perf_counter() - started, 3)
+    if not product_result["stopped"]:
+        existing_variants = repo.select_all(
+            repo.OWN_VARIANTS,
+            filters=(("own_product_id", [row["id"] for row in product_rows]),),
+            db=db,
+        )
+        barcode_by_variant = {
+            (str(row.get("own_product_id")), str(row.get("external_variant_id"))): (
+                row.get("barcode"),
+                row.get("gtin"),
+            )
+            for row in existing_variants
+        }
+        for row in variant_rows:
+            if row.get("barcode") and row.get("gtin"):
+                continue
+            previous = barcode_by_variant.get(
+                (str(row.get("own_product_id")), str(row.get("external_variant_id")))
+            )
+            if not previous:
+                continue
+            if not row.get("barcode"):
+                row["barcode"] = previous[0]
+            if not row.get("gtin"):
+                row["gtin"] = previous[1]
+        started = time.perf_counter()
+        variant_result = repo.upsert_own_variants_bulk(variant_rows, db=db, stop_check=stop_check)
+        timings["own_variants_persist_sec"] = round(time.perf_counter() - started, 3)
+    else:
+        variant_result = {"rows": [], "chunks": 0, "stopped": True}
+        timings["own_variants_persist_sec"] = 0.0
+
+    return {
+        "own_products": len(product_result["rows"]),
+        "own_variants": len(variant_result["rows"]),
+        "stopped_mid_write": bool(product_result["stopped"] or variant_result["stopped"]),
+    }
+
+
+def _persist_competitor_catalogue(
+    *,
+    store_row: dict[str, Any],
+    scan: dict[str, Any],
+    result: ExtractionResult,
+    observed_at: str,
+    previous_offers: list[dict[str, Any]],
+    db: Any,
+    stop_check: Any,
+    timings: dict[str, float],
+) -> dict[str, Any]:
+    store_id = str(store_row["id"])
+    scan_id = str(scan["id"])
+    started = time.perf_counter()
+    first_seen_by_key = {
+        (
+            str(row.get("external_product_id") or ""),
+            str(row.get("variant_key") or ""),
+        ): row.get("first_seen_scan_id")
+        for row in previous_offers
+    }
+    offer_rows = [
+        _offer_db_record(
+            store_id=store_id,
+            scan=scan,
+            row=row,
+            observed_at=observed_at,
+            first_seen_scan_id=first_seen_by_key.get(
+                (
+                    str(row.get("external_product_id") or ""),
+                    str(row.get("variant_key") or ""),
+                ),
+                scan_id,
+            ),
+        )
+        for row in result.offers
+    ]
+    timings["offer_prepare_sec"] = round(time.perf_counter() - started, 3)
+
+    started = time.perf_counter()
+    offer_result = repo.upsert_offers_bulk(offer_rows, db=db, stop_check=stop_check)
+    timings["offers_persist_sec"] = round(time.perf_counter() - started, 3)
+    summary = {
+        "offers": len(offer_result["rows"]),
+        "events": 0,
+        "matches": 0,
+        "missing": 0,
+        "stopped_mid_write": bool(offer_result["stopped"]),
+    }
+    if offer_result["stopped"]:
+        return summary
+
+    started = time.perf_counter()
+    baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
+    changes = events.build_change_events(
+        previous_offers,
+        offer_result["rows"],
+        store_id=store_id,
+        scan_id=scan_id,
+        result=result,
+        baseline_exists=baseline_exists,
+        observed_at=observed_at,
+    )
+    if changes["events"]:
+        written = repo.record_events_bulk(changes["events"], db=db)
+        summary["events"] = len(written["rows"])
+    for update in changes["missing_updates"]:
+        repo.mark_offer_missing(
+            update["offer_id"],
+            missing_full_scans=update["missing_full_scans"],
+            first_missing_scan_id=update["first_missing_scan_id"],
+            removed_at=update.get("removed_at"),
+            db=db,
+        )
+        summary["missing"] += 1
+    timings["events_persist_sec"] = round(time.perf_counter() - started, 3)
+
+    started = time.perf_counter()
+    own_variants = repo.list_own_variants(db=db)
+    offers = repo.list_offers_for_store(store_id, db=db)
+    timings["match_prepare_sec"] = round(time.perf_counter() - started, 3)
+    existing_matches = repo.list_matches_for_store(store_id, db=db)
+    matches = matching_service.build_and_persist(
+        own_variants,
+        offers,
+        scan_id=scan_id,
+        db=db,
+        existing_matches=existing_matches,
+        stop_check=stop_check,
+        timings=timings,
+    )
+    summary["matches"] = len(matches)
+    return summary
+
+
 def handle_result(
     *,
     job: dict[str, Any],
@@ -321,9 +520,11 @@ def handle_result(
     stop_check: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
-    scan_id = str(scan["id"])
     observed_at = _now()
+    timings = summary_timings(result)
+    started = time.perf_counter()
     previous_offers = repo.list_offers_for_store(store_id, db=db)
+    timings["previous_read_sec"] = round(time.perf_counter() - started, 3)
     summary = {
         "offers": 0,
         "own_products": 0,
@@ -331,159 +532,46 @@ def handle_result(
         "events": 0,
         "matches": 0,
         "missing": 0,
+        "stopped_mid_write": False,
+        "timings": timings,
     }
 
-    stopped_mid_write = False
-    summary["stopped_mid_write"] = False
-
     if bool(store_row.get("is_own")):
-        for product in result.own_products:
-            if stop_check and stop_check():
-                stopped_mid_write = True
-                break
-            existing_product = repo.get_own_product_by_external(
-                store_id,
-                str(product.get("external_product_id") or ""),
-                db=db,
-            )
-            product_row = {
-                "store_id": store_id,
-                "external_product_id": str(product.get("external_product_id") or ""),
-                "handle": product.get("handle"),
-                "title": str(product.get("title") or ""),
-                "vendor": product.get("vendor"),
-                "brand_key": brand_key(product.get("brand_raw") or product.get("vendor")),
-                "product_type": product.get("product_type"),
-                "source_url": product.get("source_url"),
-                "image_source_url": product.get("image_source_url"),
-                "first_seen_scan_id": (
-                    existing_product.get("first_seen_scan_id") if existing_product else scan_id
-                ),
-                "last_seen_scan_id": scan_id,
-                "last_observed_at": observed_at,
-            }
-            saved_product = repo.upsert_own_product(product_row, db=db)
-            summary["own_products"] += 1
-            for variant in product.get("variants") or []:
-                variant_record = _own_variant_db_record(
-                    own_product_id=str(saved_product["id"]),
-                    scan=scan,
-                    row=variant,
-                    observed_at=observed_at,
-                    brand_key_value=product_row["brand_key"],
-                )
-                if not variant_record.get("barcode") or not variant_record.get("gtin"):
-                    existing_variant = repo.get_own_variant_by_external(
-                        str(saved_product["id"]),
-                        variant_record["external_variant_id"],
-                        db=db,
-                    )
-                    if existing_variant:
-                        if not variant_record.get("barcode"):
-                            variant_record["barcode"] = existing_variant.get("barcode")
-                        if not variant_record.get("gtin"):
-                            variant_record["gtin"] = existing_variant.get("gtin")
-                repo.upsert_own_variant(variant_record, db=db)
-                summary["own_variants"] += 1
-    else:
-        new_db_offers = []
-        for row in result.offers:
-            if stop_check and stop_check():
-                stopped_mid_write = True
-                break
-            key = (
-                str(row.get("external_product_id") or ""),
-                str(row.get("variant_key") or ""),
-            )
-            existing = next(
-                (
-                    previous
-                    for previous in previous_offers
-                    if str(previous.get("external_product_id") or "") == key[0]
-                    and str(previous.get("variant_key") or "") == key[1]
-                ),
-                None,
-            )
-            first_seen = existing.get("first_seen_scan_id") if existing else scan_id
-            saved = repo.upsert_offer(
-                _offer_db_record(
-                    store_id=store_id,
-                    scan=scan,
-                    row=row,
-                    observed_at=observed_at,
-                    first_seen_scan_id=first_seen,
-                ),
-                db=db,
-            )
-            new_db_offers.append(saved)
-            summary["offers"] += 1
-
-        if stopped_mid_write:
-            summary["stopped_mid_write"] = True
-            return summary
-
-        baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
-        changes = events.build_change_events(
-            previous_offers,
-            new_db_offers,
+        own = _persist_own_catalogue(
             store_id=store_id,
-            scan_id=scan_id,
-            result=result,
-            baseline_exists=baseline_exists,
+            scan_id=str(scan["id"]),
             observed_at=observed_at,
-        )
-        for event in changes["events"]:
-            if repo.record_event(event, db=db):
-                summary["events"] += 1
-        for update in changes["missing_updates"]:
-            repo.mark_offer_missing(
-                update["offer_id"],
-                missing_full_scans=update["missing_full_scans"],
-                first_missing_scan_id=update["first_missing_scan_id"],
-                removed_at=update.get("removed_at"),
-                db=db,
-            )
-            summary["missing"] += 1
-
-        own_variants = repo.list_own_variants(db=db)
-        offers = repo.list_offers_for_store(store_id, db=db)
-        matches = matching_service.build_and_persist(
-            own_variants,
-            offers,
-            scan_id=scan_id,
+            products=list(result.own_products),
             db=db,
+            stop_check=stop_check,
+            timings=timings,
         )
-        summary["matches"] = len(matches)
+        summary.update(own)
+    else:
+        competitor = _persist_competitor_catalogue(
+            store_row=store_row,
+            scan=scan,
+            result=result,
+            observed_at=observed_at,
+            previous_offers=previous_offers,
+            db=db,
+            stop_check=stop_check,
+            timings=timings,
+        )
+        summary.update(competitor)
 
-    summary["stopped_mid_write"] = stopped_mid_write
+    summary["timings"] = timings
     return summary
 
 
+def summary_timings(result: ExtractionResult) -> dict[str, float]:
+    return dict(result.timings or {})
+
+
 def _is_transient_write_error(exc: BaseException) -> bool:
-    name = type(exc).__name__.lower()
-    text = str(exc).lower()
-    markers = (
-        "sslv3_alert_bad_record_mac",
-        "readerror",
-        "remoteprotocolerror",
-        "connection reset",
-        "server disconnected",
-        "timed out",
-        "timeout",
-        "temporarily unavailable",
-        "bad gateway",
-        "service unavailable",
-        "too many requests",
-        "connection aborted",
-    )
-    return name in (
-        "readerror",
-        "remoteprotocolerror",
-        "connecterror",
-        "readtimeout",
-        "connecttimeout",
-        "timeout",
-    ) or any(marker in text for marker in markers)
+    from product_intel.errors import is_transient_error
+
+    return is_transient_error(exc)
 
 
 def _persist_result_with_retry(
@@ -579,22 +667,32 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
             fields["error_class"] = fields["error_class"] or (control.reason or "stopped")
             fields["note"] = "Stopped during result persistence; observed rows are kept."
         repo.update_store_scan(scan_id, store_id, fields, db=db)
+        summary["timings"]["total_sec"] = round(
+            summary.get("timings", {}).get("fetch_sec", 0.0)
+            + sum(
+                value
+                for key, value in summary.get("timings", {}).items()
+                if key.endswith("_sec") and key != "fetch_sec" and isinstance(value, (int, float))
+            ),
+            3,
+        )
         repo.finish_job(
             job_id,
             worker_id,
             fields["status"],
             error_class=result.error_class,
             error_message=(result.errors[-1]["message"] if result.errors else None),
-            details={"summary": summary, "notes": result.notes},
+            details={"summary": summary, "notes": result.notes, "timings": summary["timings"]},
             db=db,
         )
         logger.info(
-            "store scan %s %s: %s records, %s events, %s matches",
+            "store scan %s %s: %s records, %s events, %s matches; timings %s",
             store_row.get("domain"),
             fields["status"],
             result.records_read,
             summary["events"],
             summary["matches"],
+            json.dumps(summary.get("timings", {}), sort_keys=True),
         )
     except Exception as exc:  # noqa: BLE001 - one store never kills the worker
         logger.exception("Product Intel store scan failed: %s", store_row.get("domain"))
