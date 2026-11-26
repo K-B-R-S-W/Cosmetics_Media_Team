@@ -85,6 +85,27 @@ def _offer(
     }
 
 
+def test_candidate_contains_only_columns_that_exist_on_product_intel_matches():
+    candidate = build_candidate(_own(), _offer())
+    allowed = {
+        "own_variant_id",
+        "store_id",
+        "offer_id",
+        "confidence",
+        "state",
+        "reason",
+        "evidence",
+        "evidence_hash",
+        "first_seen_scan_id",
+        "last_seen_scan_id",
+        "reviewed_by",
+        "reviewed_at",
+        "review_note",
+    }
+    assert set(candidate) <= allowed
+    assert "match_score" not in candidate
+
+
 def test_equal_valid_barcode_is_accepted_barcode_verified():
     ours = _own(gtin="8901234567890")
     theirs = _offer(gtin="8901234567890")
@@ -206,6 +227,34 @@ def test_six_keune_variants_stay_separate_and_only_match_the_same_colour():
         assert own_index == offer_index
         assert candidate["state"] == "pending"
         assert candidate["confidence"] == "name_strong"
+
+
+def test_a_different_product_form_is_never_a_strong_name_match():
+    candidate = build_candidate(
+        _own(title="Cerave Brightening Vitamin C Cleanser 237ml"),
+        _offer(title="CeraVe Brightening Vitamin C Lotion 236ml"),
+    )
+    assert candidate is not None
+    assert candidate["confidence"] in ("name_medium", "name_weak")
+    assert candidate["reason"] in ("medium_name", "weak_name")
+    assert accepts_match(candidate, EXPANDED) is False
+
+
+def test_the_same_product_form_can_still_be_strong():
+    candidate = build_candidate(
+        _own(title="CeraVe Hydrating Cleanser 236ml"),
+        _offer(title="Cerave Hydrating Cleanser 236ml"),
+    )
+    assert candidate["confidence"] == "name_strong"
+
+
+def test_different_sizes_with_a_matching_form_never_promote_to_strong():
+    candidate = build_candidate(
+        _own(title="Cerave Hydrating Cleanser 236ml", size=236),
+        _offer(title="Cerave Hydrating Cleanser 473ml", size=473),
+    )
+    assert candidate["reason"] == "size_ambiguous"
+    assert candidate["confidence"] in ("name_medium", "name_weak")
 
 
 def test_barcode_priority_beats_a_weak_title():

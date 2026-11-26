@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from product_intel.normalise import (
     brand_key,
     condition_flags,
+    forms_conflict,
     parse_sizes,
     size_matches,
     title_features,
@@ -159,6 +160,7 @@ def _evidence(
     size_state: bool | None,
     score: float,
     number_state: str,
+    form_conflict: bool = False,
 ) -> dict[str, Any]:
     our_gtin = _gtin(ours)
     their_gtin = _gtin(theirs)
@@ -199,6 +201,7 @@ def _evidence(
             "relation": edition,
         },
         "numbers": number_state,
+        "form_conflict": form_conflict,
     }
 
 
@@ -240,6 +243,8 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
     if edition == "mismatch":
         return None
 
+    form_conflict = forms_conflict(_title(ours), _title(theirs))
+
     our_gtin = _gtin(ours)
     their_gtin = _gtin(theirs)
     size_state = size_matches(_sizes(ours), _sizes(theirs))
@@ -252,6 +257,7 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         size_state=size_state,
         score=score,
         number_state=number_state,
+        form_conflict=form_conflict,
     )
     digest = evidence_hash(evidence)
     base = {
@@ -263,7 +269,6 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         "confidence": None,
         "state": "pending",
         "reason": None,
-        "match_score": score,
     }
 
     if our_gtin and their_gtin:
@@ -309,7 +314,7 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         return None
 
     if size_state is False:
-        confidence = "name_strong" if score >= STRONG else ("name_medium" if score >= MEDIUM else "name_weak")
+        confidence = "name_medium" if score >= MEDIUM else "name_weak"
         return {
             **base,
             "confidence": confidence,
@@ -335,17 +340,18 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
             "reason": "medium_name" if confidence == "name_medium" else "weak_name",
         }
 
-    if score >= STRONG:
+    if score >= STRONG and not form_conflict:
         return {
             **base,
             "confidence": "name_strong",
             "state": "pending",
             "reason": "edition_unverified" if edition == "unverified" else "strong_name",
         }
-    if score >= MEDIUM:
+    if score >= MEDIUM or form_conflict:
+        confidence = "name_medium" if score >= MEDIUM else "name_weak"
         return {
             **base,
-            "confidence": "name_medium",
+            "confidence": confidence,
             "state": "pending",
             "reason": "edition_unverified" if edition == "unverified" else "medium_name",
         }
