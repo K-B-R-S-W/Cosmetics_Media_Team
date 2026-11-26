@@ -170,9 +170,18 @@ def build_change_events(
                     )
                 )
 
+    # A URL that was fetched and returned no product (a retired page) is not
+    # evidence that a known product disappeared: the page itself is gone. Such
+    # a URL must never move a stored offer toward a removal event.
+    read_without_product = {
+        str(url or "") for url in (getattr(result, "read_urls", None) or [])
+    }
+
     if complete_full and not route_changed:
         for key, row in previous.items():
             if key in new_rows:
+                continue
+            if str(row.get("source_url") or "") in read_without_product:
                 continue
             missing = int(row.get("missing_full_scans") or 0) + 1
             first_missing = row.get("first_missing_scan_id") or scan_id

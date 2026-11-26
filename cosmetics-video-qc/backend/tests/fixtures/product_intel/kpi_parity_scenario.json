@@ -1,0 +1,32 @@
+{
+  "own_variants": [
+    {"id": "own-1", "effective_price_lkr": 1000},
+    {"id": "own-2", "effective_price_lkr": 1000},
+    {"id": "own-3", "effective_price_lkr": 1000},
+    {"id": "own-4", "effective_price_lkr": 1000},
+    {"id": "own-5", "effective_price_lkr": 1000},
+    {"id": "own-6", "effective_price_lkr": 1000}
+  ],
+  "matches": [
+    {"id": "m1", "own_variant_id": "own-1", "offer_id": "o1", "state": "accepted", "confidence": "barcode_verified", "reason": "barcode", "evidence": {"edition": {"relation": "same"}}},
+    {"id": "m1b", "own_variant_id": "own-1", "offer_id": "o1-oos", "state": "accepted", "confidence": "barcode_verified", "reason": "barcode", "evidence": {"edition": {"relation": "same"}}},
+    {"id": "m2", "own_variant_id": "own-2", "offer_id": "o2", "state": "accepted", "confidence": "barcode_verified", "reason": "barcode", "evidence": {"edition": {"relation": "same"}}},
+    {"id": "m2b", "own_variant_id": "own-2", "offer_id": "o2-usd", "state": "accepted", "confidence": "barcode_verified", "reason": "barcode", "evidence": {"edition": {"relation": "same"}}},
+    {"id": "m3", "own_variant_id": "own-3", "offer_id": "o3", "state": "pending", "confidence": "name_strong", "reason": "strong_name", "evidence": {"edition": {"relation": "not_stated"}}},
+    {"id": "m6", "own_variant_id": "own-6", "offer_id": "o6", "state": "pending", "confidence": "barcode_verified", "reason": "edition_unverified", "evidence": {"edition": {"relation": "unverified"}}}
+  ],
+  "offers": [
+    {"id": "o1", "store_id": "s1", "effective_price_lkr": 900, "stock_state": "in_stock", "currency": "LKR", "observed_at": "2026-11-20T00:00:00+00:00"},
+    {"id": "o1-oos", "store_id": "s1", "effective_price_lkr": 800, "stock_state": "out_of_stock", "currency": "LKR", "observed_at": "2026-11-20T00:00:00+00:00"},
+    {"id": "o2", "store_id": "s2", "effective_price_lkr": 1020, "stock_state": "in_stock", "currency": "LKR", "observed_at": "2026-11-20T00:00:00+00:00"},
+    {"id": "o2-usd", "store_id": "s2", "effective_price_lkr": 900, "stock_state": "in_stock", "currency": "USD", "observed_at": "2026-11-20T00:00:00+00:00"},
+    {"id": "o3", "store_id": "s1", "effective_price_lkr": 1300, "stock_state": "in_stock", "currency": "LKR", "observed_at": "2026-11-20T00:00:00+00:00"},
+    {"id": "o6", "store_id": "s1", "effective_price_lkr": 900, "stock_state": "in_stock", "currency": "LKR", "observed_at": "2026-11-20T00:00:00+00:00"}
+  ],
+  "store_health": [
+    {"store_id": "s1", "status": "complete", "scope": "full_catalogue"},
+    {"store_id": "s2", "status": "complete", "scope": "full_catalogue"}
+  ],
+  "store_ids": ["s1", "s2"],
+  "exclusion_reasons": {"own-5": "Bundle SKU"}
+}
