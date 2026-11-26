@@ -273,6 +273,13 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
 
     if our_gtin and their_gtin:
         if our_gtin != their_gtin:
+            # Only a pair that would otherwise have been a plausible match is a
+            # barcode conflict. Two unrelated products that merely share a brand
+            # are not a review candidate, and flagging them floods the queue
+            # combinatorially (152k pairs in the first run).
+            plausible = score >= MEDIUM and size_state is not False
+            if not plausible:
+                return None
             return {
                 **base,
                 "confidence": "barcode_conflict",
