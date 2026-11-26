@@ -59,13 +59,43 @@ export function storeDeadlines(store, mode, scope) {
   return { soft, hard: soft + 600 };
 }
 
+/** First-run measurements of 26 Nov 2026, used until a local scan is recorded. */
+export const MEASURED_DURATIONS_SEC = {
+  "cosmetics.lk": 10,
+  "angelsbeauty.lk": 4,
+  "beautyharbour.lk": 552,
+  "blushme.lk": 6,
+  "essentials.lk": 21,
+  "glowskinlk.com": 44,
+  "hibeauty.lk": 37,
+  "janet.lk": 2,
+  "kikibeauty.lk": 22,
+  "libertystore.lk": 25,
+  "luxessebeauty.lk": 3,
+  "naturalcosmeticslk.com": 5,
+  "orionxoxo.lk": 4,
+  "realcosmetics.lk": 209,
+  "runrabbit.lk": 3,
+  "lk.spaceylon.com": 9,
+  "watsans.lk": 4769,
+};
+
+export const LONG_SCAN_SEC = 600;
+
 export function estimateStore(store, lastScan) {
   const measured = Number(lastScan?.duration_sec);
+  const firstRun = Number(MEASURED_DURATIONS_SEC[store.domain] || 0);
   const test = Number(TEST_DURATIONS_SEC[store.domain] || 120);
-  const duration = Number.isFinite(measured) && measured > 0 ? measured : test;
+  const source = Number.isFinite(measured) && measured > 0
+    ? "last_scan"
+    : firstRun > 0
+      ? "first_run"
+      : "test";
+  const duration = source === "last_scan" ? measured : source === "first_run" ? firstRun : test;
   return {
     duration_sec: duration,
-    duration_source: Number.isFinite(measured) && measured > 0 ? "last_scan" : "test",
+    duration_source: source,
+    long_scan: duration >= LONG_SCAN_SEC,
     max_records: MAX_RECORDS[store.domain] ?? null,
     cost_usd: 0,
   };
@@ -86,6 +116,7 @@ export function buildScanPlan(stores, estimates = {}, { mode = "full_catalogue",
         mode,
         duration_sec: estimate.duration_sec,
         duration_source: estimate.duration_source,
+        long_scan: Boolean(estimate.long_scan ?? estimate.duration_sec >= LONG_SCAN_SEC),
         max_records: estimate.max_records,
         cost_usd: 0,
         soft_deadline_sec: deadlines.soft,

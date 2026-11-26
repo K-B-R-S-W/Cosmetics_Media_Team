@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 
-import { getPrices } from "@/lib/productIntel/api.js";
+import { getPrices, getProductOffers } from "@/lib/productIntel/api.js";
 import { EDITION_LABELS, POSITION_LABELS, RECORD_STATUS, STOCK_LABELS } from "@/lib/productIntel/constants.js";
 import { confidenceLabel, formatAge, formatGap, formatLkr, formatUnitPrice, statusTone } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
+import SearchInput from "./SearchInput";
 
 const inputStyle = {
   padding: "7px 9px",
@@ -76,11 +77,14 @@ function OfferRow({ offer }) {
   );
 }
 
-export default function PriceComparisonTab({ params, setParams, trustMode, refreshKey, onScan }) {
+export default function PriceComparisonTab({ params, setParams, trustMode, refreshKey, onScan, skeleton }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
+  const [offerCache, setOfferCache] = useState({});
+  const [loadingOffers, setLoadingOffers] = useState({});
+  const [offerErrors, setOfferErrors] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -122,16 +126,31 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
   }
 
   function toggle(id) {
+    const opening = !expanded.has(id);
     setExpanded((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+    if (opening) loadOffers(id);
+  }
+
+  async function loadOffers(productId) {
+    if (offerCache[productId] || loadingOffers[productId]) return;
+    setLoadingOffers((current) => ({ ...current, [productId]: true }));
+    try {
+      const payload = await getProductOffers(productId, trustMode);
+      setOfferCache((current) => ({ ...current, [productId]: payload.variants || [] }));
+    } catch (failure) {
+      setOfferErrors((current) => ({ ...current, [productId]: failure.message }));
+    } finally {
+      setLoadingOffers((current) => ({ ...current, [productId]: false }));
+    }
   }
 
   if (loading && !data) {
-    return <div data-testid="prices-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price comparison…</div>;
+    return skeleton || <div data-testid="prices-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading price comparison…</div>;
   }
   if (error) {
     return (
@@ -168,7 +187,7 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 180, flex: 1 }}>
             Search
-            <input value={params.get("q") || ""} onChange={(event) => update("q", event.target.value)} placeholder="Name or SKU" style={inputStyle} />
+            <SearchInput value={params.get("q") || ""} onCommit={(next) => update("q", next)} placeholder="Name or SKU" />
           </label>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
@@ -228,14 +247,14 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
             </thead>
             <tbody>
               {[...(groupByFamily ? families.entries() : rows.map((row) => [row.id, [row]]))].map(([family, familyRows]) => (
-                <FamilyGroup key={family} family={family} rows={familyRows} groupByFamily={groupByFamily} expanded={expanded} toggle={toggle} />
+                <FamilyGroup key={family} family={family} rows={familyRows} groupByFamily={groupByFamily} expanded={expanded} toggle={toggle} offerCache={offerCache} loadingOffers={loadingOffers} offerErrors={offerErrors} />
               ))}
             </tbody>
           </table>
         </div>
         <div className="pi-price-cards" data-testid="prices-cards">
           {rows.map((row) => (
-            <PriceMobileCard key={row.id} row={row} open={expanded.has(row.id)} onToggle={() => toggle(row.id)} />
+            <PriceMobileCard key={row.id} row={row} open={expanded.has(row.id)} onToggle={() => toggle(row.id)} variantViews={offerCache[row.id]} loading={loadingOffers[row.id]} />
           ))}
         </div>
         </>
@@ -252,7 +271,7 @@ export default function PriceComparisonTab({ params, setParams, trustMode, refre
   );
 }
 
-function PriceMobileCard({ row, open, onToggle }) {
+function PriceMobileCard({ row, open, onToggle, variantViews, loading }) {
   const tone = statusTone(row.status);
   const primary = row.variants?.[0] || {};
   return (
@@ -278,7 +297,10 @@ function PriceMobileCard({ row, open, onToggle }) {
       </button>
       {open && (
         <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
-          {row.variants.flatMap((variant) => variant.offers).map((offer) => (
+          {loading && !variantViews && (
+            <div style={{ fontSize: 10, color: "var(--text-secondary)" }}>Loading offers…</div>
+          )}
+          {(variantViews || row.variants).flatMap((variant) => variant.offers).map((offer) => (
             <div key={offer.id} style={{ padding: "7px 8px", borderRadius: 8, background: "rgba(15,18,26,0.7)", opacity: offer.available ? 1 : 0.6, fontSize: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
                 <span style={{ color: "#fff", fontWeight: 700 }}>{offer.store_domain}</span>
@@ -295,7 +317,7 @@ function PriceMobileCard({ row, open, onToggle }) {
   );
 }
 
-function FamilyGroup({ family, rows, groupByFamily, expanded, toggle }) {
+function FamilyGroup({ family, rows, groupByFamily, expanded, toggle, offerCache, loadingOffers, offerErrors }) {
   return (
     <>
       {groupByFamily && (
@@ -315,14 +337,14 @@ function FamilyGroup({ family, rows, groupByFamily, expanded, toggle }) {
         const open = expanded.has(row.id);
         const tone = statusTone(row.status);
         return (
-          <FragmentRow key={row.id} row={row} open={open} onToggle={() => toggle(row.id)} tone={tone} />
+          <FragmentRow key={row.id} row={row} open={open} onToggle={() => toggle(row.id)} tone={tone} variantViews={offerCache[row.id]} loading={loadingOffers[row.id]} error={offerErrors[row.id]} />
         );
       })}
     </>
   );
 }
 
-function FragmentRow({ row, open, onToggle, tone }) {
+function FragmentRow({ row, open, onToggle, tone, variantViews, loading, error }) {
   const primary = row.variants?.[0] || {};
   const size = primary.size || primarySize(primary.size_text || primary.title);
   return (
@@ -371,7 +393,11 @@ function FragmentRow({ row, open, onToggle, tone }) {
         <tr>
           <td colSpan={11} style={{ padding: 0, background: "rgba(8,10,15,0.55)" }}>
             <div style={{ padding: "10px 12px 14px 36px", display: "grid", gap: 12 }}>
-              {row.variants.map((variant) => (
+              {loading && !variantViews && (
+                <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>Loading offers…</div>
+              )}
+              {error && <div role="alert" style={{ fontSize: 11, color: "#fca5a5" }}>{error}</div>}
+              {(variantViews || row.variants).map((variant) => (
                 <div key={variant.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, overflow: "hidden" }}>
                   <div style={{ padding: "8px 10px", background: "rgba(148,163,184,0.06)", display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11 }}>
                     <strong style={{ color: "#fff" }}>{variant.title}</strong>
@@ -394,7 +420,7 @@ function FragmentRow({ row, open, onToggle, tone }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {variant.offers.length === 0 && (
+                        {variant.offers.length === 0 && !loading && (
                           <tr><td colSpan={9} style={{ padding: 12, color: "var(--text-muted)", fontSize: 11 }}>No competitor offers for this variant.</td></tr>
                         )}
                         {variant.offers.map((offer) => <OfferRow key={offer.id} offer={offer} />)}

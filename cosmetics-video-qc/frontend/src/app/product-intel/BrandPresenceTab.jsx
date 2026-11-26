@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
 import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
+import SearchInput from "./SearchInput";
 
 const STATE_LABELS = {
   products_found: "Products Found",
@@ -29,7 +30,7 @@ const inputStyle = {
   fontSize: 12,
 };
 
-export default function BrandPresenceTab({ params, setParams, refreshKey }) {
+export default function BrandPresenceTab({ params, setParams, refreshKey, skeleton }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -73,7 +74,9 @@ export default function BrandPresenceTab({ params, setParams, refreshKey }) {
     setParams({ [key]: value, page: "1" });
   }
 
-  if (loading && !data) return <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading brands…</div>;
+  if (loading && !data) {
+    return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading brands…</div>;
+  }
   if (error) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
@@ -90,7 +93,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey }) {
       <div style={{ marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 220, flex: 1 }}>
           Search brands
-          <input value={params.get("q") || ""} onChange={(event) => update("q", event.target.value)} placeholder="Brand name" style={inputStyle} />
+          <SearchInput value={params.get("q") || ""} onCommit={(next) => update("q", next)} placeholder="Brand name" />
         </label>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
           Brands we carry

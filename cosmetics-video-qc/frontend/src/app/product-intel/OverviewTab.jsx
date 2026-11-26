@@ -45,7 +45,7 @@ function Section({ title, action, children }) {
   );
 }
 
-export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatching, refreshKey }) {
+export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatching, refreshKey, skeleton }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -71,7 +71,7 @@ export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatchi
   }, [trustMode, refreshKey, attempt]);
 
   if (loading && !data) {
-    return <div data-testid="overview-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading Product Intel…</div>;
+    return skeleton || <div data-testid="overview-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading Product Intel…</div>;
   }
   if (error) {
     return (

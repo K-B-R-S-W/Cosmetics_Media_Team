@@ -4,7 +4,7 @@ import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildPriceRows, matchesByOwn, offersById, priceResponse } from "@/lib/productIntel/data.js";
 import { computeKpis } from "@/lib/productIntel/kpi.js";
-import { loadKpiData, trustModeFrom } from "@/lib/productIntel/server.js";
+import { loadPriceData, trustModeFrom } from "@/lib/productIntel/server.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,7 +13,7 @@ export async function GET(request) {
   try {
     const supabase = getServerSupabase();
     const params = new URL(request.url).searchParams;
-    const data = await loadKpiData(supabase);
+    const data = await loadPriceData(supabase);
     const trustMode = trustModeFrom(params);
     const rows = buildPriceRows({
       ownProducts: data.ownProducts,

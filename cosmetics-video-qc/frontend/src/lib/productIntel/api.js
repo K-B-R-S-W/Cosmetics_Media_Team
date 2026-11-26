@@ -37,6 +37,12 @@ export function getPrices(params = {}) {
   return request(withQuery("/api/product-intel/prices", params));
 }
 
+export function getProductOffers(productId, trust = "strict") {
+  return request(
+    withQuery(`/api/product-intel/prices/${encodeURIComponent(productId)}`, { trust }),
+  );
+}
+
 export function getBrands(params = {}) {
   return request(withQuery("/api/product-intel/brands", params));
 }

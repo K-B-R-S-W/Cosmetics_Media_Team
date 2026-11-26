@@ -464,6 +464,57 @@ def _slug_brand_matches(url: str, allowlist: set[str], rules: SitemapRules) -> b
     return False
 
 
+def _fetch_urls(
+    client: PoliteHttp,
+    store: StoreConfig,
+    urls: list[str],
+    parser: Callable[[str, str, StoreConfig], tuple[list[dict[str, Any]], bool]],
+    *,
+    stop_requested: Callable[[], bool] | None,
+    result: ExtractionResult,
+) -> dict[str, Any]:
+    """Fetch one list of URLs into ``result``; return transient failures."""
+    failed_urls: list[str] = []
+    consecutive_failures = 0
+    blocked = False
+    for url in urls:
+        if stop_requested and stop_requested():
+            if result.status not in ("blocked", "failed"):
+                result.status = "partial"
+                result.add_error("stopped", "scan stop requested")
+            break
+        result.pages_attempted += 1
+        response = client.fetch(url, cap=MAX_PAGE_BYTES)
+        if response.blocked:
+            result.status = "blocked"
+            result.http_status = response.status
+            result.error_class = response.error_class
+            result.add_error(response.error_class or "blocked", response.error or "blocked", url=url)
+            blocked = True
+            break
+        if not response.ok:
+            consecutive_failures += 1
+            failed_urls.append(url)
+            result.add_error(response.error_class or "fetch", response.error or "fetch failed", url=url)
+            if consecutive_failures >= 5:
+                if result.status not in ("blocked", "failed"):
+                    result.status = "partial"
+                break
+            continue
+        consecutive_failures = 0
+        result.pages_read += 1
+        offers, priced = parser(response.text, response.final_url or url, store)
+        if priced:
+            result.price_pages += 1
+        if not offers:
+            # A 200 with no product is still a read URL. Watsans has 172 of
+            # these (retired pages). Recording it is what lets a later repair
+            # prove it was read.
+            result.read_urls.append(url)
+        result.offers.extend(offers)
+    return {"failed_urls": failed_urls, "blocked": blocked}
+
+
 def _read_product_urls(
     client: PoliteHttp,
     store: StoreConfig,
@@ -483,46 +534,45 @@ def _read_product_urls(
         result.add_error("product_urls", "no product-detail URLs to read")
         return result
 
-    priced_pages = 0
-    read_pages = 0
-    consecutive_failures = 0
-    for url in urls:
-        if stop_requested and stop_requested():
-            result.status = "partial"
-            result.add_error("stopped", "scan stop requested")
-            break
-        result.pages_attempted += 1
-        response = client.fetch(url, cap=MAX_PAGE_BYTES)
-        if response.blocked:
-            result.status = "blocked"
-            result.http_status = response.status
-            result.error_class = response.error_class
-            result.add_error(response.error_class or "blocked", response.error or "blocked", url=url)
-            break
-        if not response.ok:
-            consecutive_failures += 1
-            result.add_error(response.error_class or "fetch", response.error or "fetch failed", url=url)
-            if consecutive_failures >= 5:
-                result.status = "partial"
-                break
-            continue
-        consecutive_failures = 0
-        read_pages += 1
-        result.pages_read += 1
-        offers, priced = parser(response.text, response.final_url or url, store)
-        if priced:
-            priced_pages += 1
-        result.offers.extend(offers)
+    if stop_requested and stop_requested():
+        result.status = "partial"
+        result.add_error("stopped", "scan stop requested")
+        return result
+
+    first_pass = _fetch_urls(
+        client, store, urls, parser, stop_requested=stop_requested, result=result
+    )
+    if first_pass["blocked"]:
+        return result
+    failed_urls = first_pass["failed_urls"]
+
+    # One retry pass for network timeouts and aborted reads, at the same
+    # 1-request-per-second spacing. A block is never retried.
+    if failed_urls and not (stop_requested and stop_requested()):
+        result.retried_pages = len(failed_urls)
+        result.notes.append(f"retry pass: {len(failed_urls)} timed-out URLs")
+        _fetch_urls(
+            client,
+            store,
+            failed_urls,
+            parser,
+            stop_requested=stop_requested,
+            result=result,
+        )
 
     if result.status not in ("blocked", "failed", "partial"):
-        price_rate = (priced_pages * 100.0 / read_pages) if read_pages else 0.0
-        if read_pages == len(urls) and price_rate >= min_price_rate:
+        price_rate = (
+            result.price_pages * 100.0 / result.pages_read if result.pages_read else 0.0
+        )
+        # A retried URL counts as read, so completeness is about the URLs that
+        # ended up read, not the first-pass count.
+        if result.pages_read >= len(urls) and price_rate >= min_price_rate:
             result.status = "complete"
         else:
             result.status = "partial"
     result.records_read = len(result.offers)
     result.price_parse_rate = round(
-        (priced_pages * 100.0 / read_pages) if read_pages else 0.0, 2
+        result.price_pages * 100.0 / result.pages_read if result.pages_read else 0.0, 2
     )
     return result
 

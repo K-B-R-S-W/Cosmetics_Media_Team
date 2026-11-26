@@ -42,11 +42,21 @@ test("deadlines use the per-run watsans values and never the global worker setti
   assert.deepEqual(storeDeadlines(stores[0], "tracked", "tracked"), { soft: 2400, hard: 3000 });
 });
 
-test("estimates prefer the last measured duration and fall back to v4 evidence", () => {
+test("estimates prefer the last local scan, then the first-run measurement", () => {
   assert.equal(estimateStore(stores[1], { duration_sec: 3000 }).duration_source, "last_scan");
-  assert.equal(estimateStore(stores[1], null).duration_source, "test");
+  assert.equal(estimateStore(stores[1], null).duration_source, "first_run");
+  assert.equal(estimateStore(stores[1], null).duration_sec, 4769);
   assert.equal(estimateStore(stores[1], null).max_records, 2786);
   assert.equal(estimateStore(stores[1], null).cost_usd, 0);
+});
+
+test("a store whose last full scan took over ten minutes is a long scan", () => {
+  assert.equal(estimateStore(stores[1], null).long_scan, true);
+  assert.equal(estimateStore(stores[0], null).long_scan, false);
+  const plan = buildScanPlan(stores, {}, { mode: "full_catalogue", scope: "full_catalogue" });
+  const watsans = plan.find((row) => row.store.domain === "watsans.lk");
+  assert.equal(watsans.long_scan, true);
+  assert.equal(watsans.duration_sec >= 600, true);
 });
 
 test("buildScanPlan selects all stores by default and carries scope/deadlines", () => {
