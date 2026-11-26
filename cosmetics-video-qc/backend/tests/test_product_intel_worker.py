@@ -153,6 +153,78 @@ def test_handle_result_saves_our_products_and_keeps_keune_variants_separate():
     assert db.tables["product_intel_own_variants"][0]["brand_key"] == "keune"
 
 
+def test_own_scan_preserves_a_previously_backfilled_barcode():
+    db = FakeDb(
+        {
+            "product_intel_own_products": [
+                {
+                    "id": "prod-1",
+                    "store_id": "s1",
+                    "external_product_id": "9001",
+                    "title": "Keune Tinta Color 60ml",
+                    "first_seen_scan_id": "scan-0",
+                }
+            ],
+            "product_intel_own_variants": [
+                {
+                    "id": "v-old",
+                    "own_product_id": "prod-1",
+                    "external_variant_id": "1",
+                    "barcode": "8901234567890",
+                    "gtin": "8901234567890",
+                }
+            ],
+            "product_intel_offers": [],
+            "product_intel_matches": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="cosmetics.lk",
+        route="shopify_feed_country_lk",
+        status="complete",
+        scope="full_catalogue",
+        own_products=[
+            {
+                "external_product_id": "9001",
+                "handle": "keune-tinta-color",
+                "title": "Keune Tinta Color 60ml",
+                "vendor": "Keune",
+                "brand_raw": "Keune",
+                "source_url": "https://cosmetics.lk/products/keune-tinta-color",
+                "variants": [
+                    {
+                        "external_variant_id": "1",
+                        "title": "Keune Tinta Color 60ml",
+                        "sku": "CE18_1",
+                        "barcode_raw": None,
+                        "gtin": None,
+                        "size_text": "60ml",
+                        "size_value": 60,
+                        "size_unit": "ml",
+                        "stock_state": "in_stock",
+                        "stock_source": "country_lk_feed",
+                        "currency": "LKR",
+                        "price_lkr": 3500,
+                        "effective_price_lkr": 3500,
+                        "source_url": "https://cosmetics.lk/products/keune-tinta-color",
+                        "extraction_route": "shopify_feed_country_lk",
+                    }
+                ],
+            }
+        ],
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(is_own=True),
+        result=result,
+        db=db,
+    )
+    row = db.tables["product_intel_own_variants"][0]
+    assert row["barcode"] == "8901234567890"
+    assert row["gtin"] == "8901234567890"
+
+
 def test_handle_result_creates_price_and_stock_events_only_after_a_baseline():
     db = FakeDb(
         {
@@ -372,6 +444,118 @@ def test_process_job_marks_the_store_job_and_parent_complete(monkeypatch):
     assert db.tables["product_intel_store_scans"][0]["status"] == "complete"
     assert db.tables["product_intel_scans"][0]["status"] == "complete"
     assert db.tables["product_intel_offers"][0]["effective_price_lkr"] == 15000
+
+
+def test_stop_during_result_persistence_keeps_rows_and_marks_partial(monkeypatch):
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "queued", "scope": "full_catalogue"}
+            ],
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1",
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "running",
+                    "worker_id": "worker-1",
+                    "soft_deadline_sec": 3600,
+                }
+            ],
+            "product_intel_offers": [],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer("offer-1"), _offer("offer-2")],
+        pages_attempted=1,
+        pages_read=1,
+        expected_records=2,
+        records_read=2,
+        price_parse_rate=100.0,
+    )
+    monkeypatch.setattr(worker, "dispatch_extraction", lambda *args, **kwargs: result)
+    calls = {"count": 0}
+
+    def stop_after_first_row():
+        calls["count"] += 1
+        return calls["count"] > 1
+
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+        stop_check=stop_after_first_row,
+    )
+    assert summary["stopped_mid_write"] is True
+    assert summary["offers"] == 1
+    assert summary["matches"] == 0
+    assert len(db.tables["product_intel_offers"]) == 1
+    assert db.tables["product_intel_events"] == []
+
+
+def test_process_job_retries_a_transient_result_write(monkeypatch):
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "queued", "scope": "full_catalogue"}
+            ],
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1",
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "running",
+                    "worker_id": "worker-1",
+                    "soft_deadline_sec": 3600,
+                }
+            ],
+            "product_intel_offers": [],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer()],
+        pages_attempted=1,
+        pages_read=1,
+        expected_records=1,
+        records_read=1,
+        price_parse_rate=100.0,
+    )
+    monkeypatch.setattr(worker, "dispatch_extraction", lambda *args, **kwargs: result)
+    real_handle = worker.handle_result
+    calls = {"count": 0}
+
+    def flaky(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("SSL: SSLV3_ALERT_BAD_RECORD_MAC")
+        return real_handle(**kwargs)
+
+    monkeypatch.setattr(worker, "handle_result", flaky)
+    monkeypatch.setattr(worker.time, "sleep", lambda _seconds: None)
+    assert worker.process_job("j1", "worker-1", db=db) is True
+    assert calls["count"] == 2
+    assert db.tables["product_intel_scan_jobs"][0]["status"] == "complete"
+    assert db.tables["product_intel_store_scans"][0]["status"] == "complete"
 
 
 def test_job_control_detects_cancel_stop_and_deadline():

@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
+    clean_text,
     effective_price,
     infer_brand_raw,
     parse_sizes,
@@ -78,7 +79,7 @@ def _offer_row(
         regular = price
         effective = price
     currency = str(prices.get("currency_code") or "LKR").upper()
-    title = str(parent.get("name") or "")
+    title = clean_text(parent.get("name"))
     variant_title = ""
     if variant:
         attrs = [

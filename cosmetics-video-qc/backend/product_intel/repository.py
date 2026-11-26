@@ -514,6 +514,24 @@ def upsert_offer(record: dict, *, db: Any = None) -> dict:
     return rows[0] if rows else dict(record)
 
 
+def get_own_variant_by_external(
+    own_product_id: str,
+    external_variant_id: str,
+    *,
+    db: Any = None,
+) -> dict | None:
+    rows = _data(
+        _client(db)
+        .table(OWN_VARIANTS)
+        .select("*")
+        .eq("own_product_id", own_product_id)
+        .eq("external_variant_id", external_variant_id)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
 def get_own_variant(variant_id: str, *, db: Any = None) -> dict | None:
     rows = _data(
         _client(db)

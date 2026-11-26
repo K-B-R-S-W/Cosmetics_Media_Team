@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
+    clean_text,
     effective_price,
     infer_brand_raw,
     parse_sizes,
@@ -246,7 +247,7 @@ def parse_jsonld_page(html: str, url: str, store: StoreConfig) -> tuple[list[dic
     offers: list[dict[str, Any]] = []
     priced = False
     for node in nodes:
-        title = str(node.get("name") or "").strip()
+        title = clean_text(node.get("name"))
         if not title:
             h1 = H1_RE.search(html)
             title = strip_tags(h1.group(1)) if h1 else ""
