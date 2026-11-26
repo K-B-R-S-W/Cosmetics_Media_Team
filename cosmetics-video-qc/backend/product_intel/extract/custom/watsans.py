@@ -9,6 +9,8 @@ from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.polite_http import PoliteHttp
 from product_intel.sitemap import rules_for
 
+PARSER = parse_jsonld_page
+
 
 def read(
     client: PoliteHttp,

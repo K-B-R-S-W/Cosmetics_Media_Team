@@ -69,6 +69,11 @@ class ExtractionResult:
     brand_listings: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    price_pages: int = 0
+    retried_pages: int = 0
+    # URLs that were fetched successfully but yielded no product (retired or
+    # non-product pages). Needed so a repair can prove the URL was read.
+    read_urls: list[str] = field(default_factory=list)
 
     @property
     def complete(self) -> bool:

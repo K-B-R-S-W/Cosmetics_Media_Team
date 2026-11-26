@@ -234,6 +234,64 @@ def test_custom_reader_is_partial_below_the_95_percent_price_rate():
     assert result.price_parse_rate == 50.0
 
 
+def test_a_timed_out_url_is_retried_once_and_can_reach_complete():
+    page = (FIXTURES / "watsans_page.html").read_text(encoding="utf-8")
+    url = "https://watsans.lk/product-details/loreal-elvive"
+    attempts = {"count": 0}
+
+    def router(target):
+        if target.endswith("/sitemap.xml"):
+            locs = f"<url><loc>{url}</loc></url>"
+            return FakeResponse(
+                status_code=200,
+                body=f'<?xml version="1.0"?><urlset>{locs}</urlset>'.encode("utf-8"),
+            )
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return FakeResponse(status_code=504, body=b"gateway timeout")
+        return FakeResponse(status_code=200, body=page.encode("utf-8"))
+
+    client = PoliteHttp(session=FakeSession(router), robots_enabled=False, min_interval_sec=0)
+    result = watsans.read(client, _store("watsans.lk"), scope="full_catalogue")
+    assert result.retried_pages == 1
+    assert result.pages_read == 1
+    assert result.status == "complete"
+    assert len(result.offers) == 1
+
+
+def test_a_200_page_without_a_product_is_recorded_as_read():
+    empty = "<html><body><h1>Retired</h1><p>No longer available</p></body></html>"
+    url = "https://watsans.lk/product-details/retired-page"
+    client = PoliteHttp(
+        session=FakeSession(
+            _custom_router(sitemap_urls=[url], pages={"/retired-page": empty})
+        ),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    result = watsans.read(client, _store("watsans.lk"), scope="full_catalogue")
+    assert result.offers == []
+    assert result.read_urls == [url]
+    assert result.pages_read == 1
+
+
+def test_a_blocked_url_is_never_retried():
+    def router(target):
+        if target.endswith("/sitemap.xml"):
+            locs = "<url><loc>https://watsans.lk/product-details/x</loc></url>"
+            return FakeResponse(
+                status_code=200,
+                body=f'<?xml version="1.0"?><urlset>{locs}</urlset>'.encode("utf-8"),
+            )
+        return FakeResponse(status_code=429, body=b"too many")
+
+    client = PoliteHttp(session=FakeSession(router), robots_enabled=False, min_interval_sec=0)
+    result = watsans.read(client, _store("watsans.lk"), scope="full_catalogue")
+    assert result.status == "blocked"
+    assert result.retried_pages == 0
+    assert len(client.session.calls) == 2
+
+
 def test_watsans_brand_scope_requires_an_allowlist_and_filters_by_slug():
     page = (FIXTURES / "watsans_page.html").read_text(encoding="utf-8")
     loreal = "https://watsans.lk/product-details/loreal-elvive"

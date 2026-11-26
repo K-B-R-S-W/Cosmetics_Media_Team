@@ -156,6 +156,147 @@ def _brand_allowlist(db: Any) -> set[str]:
     return {key for key in keys if key}
 
 
+def _custom_urls_for_scope(store: StoreConfig, client: PoliteHttp) -> list[str]:
+    """Every product-detail URL the store's sitemap lists, in sitemap order."""
+    from product_intel.extract.custom.base import collect_sitemap_urls
+    from product_intel.sitemap import filter_sitemap_urls, rules_for
+
+    rules = rules_for(store.domain)
+    if rules is None:
+        return []
+    urls, _stats, _errors, _blocked = collect_sitemap_urls(client, store.base_url)
+    kept, _removed, _total = filter_sitemap_urls(urls, rules)
+    return kept
+
+
+def read_missing_pages(
+    client: PoliteHttp,
+    store: StoreConfig,
+    module: Any,
+    *,
+    db: Any,
+    scan_id: str,
+    stop_requested: Any = None,
+) -> ExtractionResult:
+    """Repair a Partial custom scan by fetching only the URLs it never read.
+
+    Known URLs come from the offers already stored for the store; a URL with a
+    stored offer was read, so a sitemap URL without one is missing. Only those
+    are fetched, then merged with the stored offers into one result.
+    """
+    from product_intel.extract.custom.base import _read_product_urls  # noqa: PLC2701
+    from product_intel.sitemap import rules_for
+
+    rules = rules_for(store.domain)
+    if rules is None:
+        raise RuntimeError(f"no sitemap rules for {store.domain}")
+    sitemap_urls = _custom_urls_for_scope(store, client)
+    stored = repo.list_offers_for_store(str(store.id), db=db)
+    read_urls = {str(offer.get("source_url") or "") for offer in stored}
+    # URLs known to be read with no product (retired pages) count as read.
+    read_urls.update(
+        str(row.get("source_url") or "")
+        for row in repo.list_read_urls(str(store.id), db=db)
+    )
+    missing = [url for url in sitemap_urls if url not in read_urls]
+
+    result = _read_product_urls(
+        client,
+        store,
+        missing,
+        module.PARSER,
+        scope="full_catalogue",
+        stop_requested=stop_requested,
+    )
+    result.notes.insert(
+        0,
+        f"repair: {len(missing)} of {len(sitemap_urls)} URLs missing, "
+        f"{result.pages_attempted} fetched",
+    )
+    # Merge the repaired pages with the offers the earlier scan already stored.
+    existing = [
+        {
+            "store_domain": store.domain,
+            "external_product_id": offer.get("external_product_id"),
+            "external_variant_id": offer.get("external_variant_id"),
+            "variant_key": offer.get("variant_key"),
+            "handle": offer.get("handle"),
+            "title": offer.get("title"),
+            "brand_raw": offer.get("brand_raw"),
+            "brand_key": offer.get("brand_key"),
+            "product_type": offer.get("product_type"),
+            "barcode_raw": offer.get("barcode_raw"),
+            "gtin": offer.get("gtin"),
+            "manufacturer_code": offer.get("manufacturer_code"),
+            "variant_text": offer.get("variant_text"),
+            "size_text": offer.get("size_text"),
+            "size_value": offer.get("size_value"),
+            "size_unit": offer.get("size_unit"),
+            "country_edition": offer.get("country_edition"),
+            "source_url": offer.get("source_url"),
+            "regular_price_text": offer.get("regular_price_text"),
+            "sale_price_text": offer.get("sale_price_text"),
+            "original_price_text": offer.get("original_price_text"),
+            "currency": offer.get("currency"),
+            "price_lkr": offer.get("price_lkr"),
+            "compare_at_lkr": offer.get("compare_at_lkr"),
+            "effective_price_lkr": offer.get("effective_price_lkr"),
+            "stock_state": offer.get("stock_state"),
+            "stock_source": offer.get("stock_source"),
+            "extraction_route": offer.get("extraction_route"),
+        }
+        for offer in stored
+    ]
+    merged = {str(row.get("source_url") or ""): row for row in existing}
+    for row in result.offers:
+        merged[str(row.get("source_url") or "")] = row
+    result.offers = list(merged.values())
+    result.records_read = len(result.offers)
+
+    total_expected = len(sitemap_urls)
+    # A URL is read if it now has an offer OR the repair fetched it and found no
+    # product. Watsans has 172 retired pages that return 200 and no product, so
+    # counting offers alone would never let the store reach Complete.
+    empty_reads = {
+        url for url in result.read_urls if url in missing and url not in merged
+    }
+    if empty_reads:
+        repo.upsert_read_urls(
+            [
+                {
+                    "store_id": str(store.id),
+                    "source_url": url,
+                    "scan_id": scan_id or None,
+                    "scan_scope": "full_catalogue",
+                    "outcome": "no_product",
+                }
+                for url in sorted(empty_reads)
+            ],
+            db=db,
+        )
+    recovered = len(merged) + len(empty_reads) - len(stored)
+    known_read = len(read_urls & set(sitemap_urls))
+    read_now = max(known_read, len(merged) + len(empty_reads))
+    result.notes.append(
+        f"covered {read_now}/{total_expected} sitemap URLs "
+        f"({recovered} recovered this pass)"
+    )
+    result.expected_records = total_expected
+    result.price_pages = read_now
+    result.pages_read = read_now
+    result.status = "complete" if read_now >= total_expected else "partial"
+    if result.status == "complete":
+        result.notes.append(
+            f"complete after repair: {read_now}/{total_expected} URLs read "
+            f"({len(merged)} with a product, {len(empty_reads)} with none)"
+        )
+    result.price_parse_rate = round(
+        (result.price_pages * 100.0 / result.pages_read) if result.pages_read else 0.0,
+        2,
+    )
+    return result
+
+
 def dispatch_extraction(
     job: dict[str, Any],
     scan: dict[str, Any],
@@ -193,6 +334,17 @@ def dispatch_extraction(
             if str(job.get("mode") or "") == "tracked":
                 urls = queue.tracked_urls_for_store(str(store.id), db=db)
                 result = module.read_tracked(client, store, urls, stop_requested=stop)
+            elif (job.get("details") or {}).get("repair"):
+                # "Fetch missing pages": read only the URLs the latest Partial
+                # scan did not read, then merge them with what it did read.
+                result = read_missing_pages(
+                    client,
+                    store,
+                    module,
+                    db=db,
+                    scan_id=str(job.get("scan_id") or ""),
+                    stop_requested=stop,
+                )
             else:
                 allow = _brand_allowlist(db) if scope == "brand_scoped" else None
                 result = module.read(

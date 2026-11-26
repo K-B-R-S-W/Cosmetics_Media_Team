@@ -42,6 +42,7 @@ BRAND_ALIASES = "product_intel_brand_aliases"
 EXCLUSION_RULES = "product_intel_exclusion_rules"
 BRAND_LISTINGS = "product_intel_brand_listings"
 SPEND_LEDGER = "product_intel_spend_ledger"
+READ_URLS = "product_intel_read_urls"
 
 ACTIVE_SCAN_STATUSES = ("queued", "running")
 ACTIVE_JOB_STATUSES = ("queued", "running")
@@ -994,6 +995,28 @@ def upsert_brand_listing(record: dict, *, db: Any = None) -> dict:
 
 
 # ------------------------------------------------------------------ spend ----
+
+
+def upsert_read_urls(
+    records: list[dict],
+    *,
+    db: Any = None,
+    chunk_size: int = BULK_CHUNK_SIZE,
+) -> dict[str, Any]:
+    """Remember URLs that were read and yielded no product."""
+    if not records:
+        return {"rows": [], "chunks": 0, "stopped": False}
+    return bulk_upsert(
+        READ_URLS,
+        records,
+        on_conflict="store_id,source_url",
+        db=db,
+        chunk_size=chunk_size,
+    )
+
+
+def list_read_urls(store_id: str, *, db: Any = None) -> list[dict]:
+    return select_all(READ_URLS, filters=(("store_id", [store_id]),), db=db)
 
 
 def record_spend(entry: dict, *, db: Any = None) -> dict:

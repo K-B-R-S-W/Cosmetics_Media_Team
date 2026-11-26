@@ -143,6 +143,39 @@ def enqueue_scan(
     }
 
 
+def enqueue_repair_scan(
+    store_id: str,
+    *,
+    triggered_by: str | None = None,
+    db: Any = None,
+) -> dict[str, Any]:
+    """Fetch-missing-pages job for one store whose latest scan is Partial.
+
+    It is a normal full-catalogue scan identity (the mode CHECK constraint is
+    untouched); ``details.repair`` tells the worker to read only the unread
+    sitemap URLs and merge them with the stored offers.
+    """
+    result = enqueue_scan(
+        [store_id],
+        mode="full_catalogue",
+        scope="full_catalogue",
+        triggered_by=triggered_by,
+        db=db,
+    )
+    scan_id = str(result["scan"]["id"])
+    for job in repo.list_scan_jobs(scan_id, db=db):
+        details = dict(job.get("details") or {})
+        details["repair"] = True
+        repo._data(  # noqa: SLF001 - one Product Intel queue row
+            repo._client(db)
+            .table(repo.JOBS)
+            .update({"details": details})
+            .eq("id", str(job["id"]))
+            .execute()
+        )
+    return result
+
+
 def stop_scan(scan_id: str, user_id: str | None, *, db: Any = None) -> dict[str, Any] | None:
     parent = repo.request_scan_stop(scan_id, user_id, db=db)
     if parent is None:
