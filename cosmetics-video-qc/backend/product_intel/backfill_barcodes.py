@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,7 @@ from product_intel.polite_http import PoliteHttp
 
 DEFAULT_STOP_FILE = Path(
     os.getenv("PRODUCT_INTEL_BACKFILL_STOP_FILE")
-    or Path(os.getenv("TEMP", "/tmp")) / "product_intel_backfill.stop"
+    or Path(tempfile.gettempdir()) / "product_intel_backfill.stop"
 )
 FLUSH_EVERY = 50
 
