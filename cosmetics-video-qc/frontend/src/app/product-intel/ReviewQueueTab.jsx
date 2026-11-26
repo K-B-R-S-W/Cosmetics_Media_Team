@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { getReview, postReview } from "@/lib/productIntel/api.js";
 import { canConfirm, evidenceRows } from "@/lib/productIntel/review.js";
 import { confidenceLabel, formatAge, formatLkr, formatDateTime, reasonLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
+import useCachedResource from "./useCachedResource";
 
 const inputStyle = {
   padding: "7px 9px",
@@ -25,9 +26,15 @@ const button = {
 };
 
 export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const loadReview = useCallback(
+    (options = {}) => getReview(params, options),
+    [params],
+  );
+  const { data, loading, error, reload } = useCachedResource(
+    `review?${params.toString()}#${refreshKey}`,
+    loadReview,
+    { initial: null },
+  );
   const [selectedId, setSelectedId] = useState(null);
   const [note, setNote] = useState("");
   const [showPrices, setShowPrices] = useState(false);
@@ -35,31 +42,14 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [lastAction, setLastAction] = useState(null);
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    getReview(params)
-      .then((payload) => {
-        if (!active) return;
-        setData(payload);
-        setSelectedId((current) => {
-          if (current && payload.rows.some((row) => row.id === current)) return current;
-          return payload.rows[0]?.id || null;
-        });
-      })
-      .catch((failure) => {
-        if (active) setError(failure.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [params, refreshKey, attempt]);
+    const rows = data?.rows || [];
+    setSelectedId((current) => {
+      if (current && rows.some((row) => row.id === current)) return current;
+      return rows[0]?.id || null;
+    });
+  }, [data]);
 
   const rows = data?.rows || [];
   const selected = rows.find((row) => row.id === selectedId) || null;
@@ -82,7 +72,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
             : "Recorded as a different size/variant sibling.",
       );
       setNote("");
-      setAttempt((value) => value + 1);
+      reload();
     } catch (failure) {
       setActionError(failure.message);
     } finally {
@@ -102,7 +92,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
       });
       setNotice("Decision undone. The candidate is back in the queue.");
       setLastAction(null);
-      setAttempt((value) => value + 1);
+      reload();
     } catch (failure) {
       setActionError(failure.message);
     } finally {
@@ -113,11 +103,11 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
   if (loading && !data) {
     return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading review queue…</div>;
   }
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error}{" "}
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+        {error.message}{" "}
+        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
       </div>
     );
   }

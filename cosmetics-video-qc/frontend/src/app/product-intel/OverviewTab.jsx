@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 
 import { getOverview } from "@/lib/productIntel/api.js";
 import { formatAge, formatGap, formatLkr, formatNumber, formatPct, eventLabel, reasonLabel } from "@/lib/productIntel/format.js";
 import ProductThumb from "./ProductThumb";
 import StoreChip from "./StoreChip";
+import useCachedResource from "./useCachedResource";
 
 function Card({ label, value, sub, onClick, testId }) {
   return (
@@ -46,38 +47,24 @@ function Section({ title, action, children }) {
 }
 
 export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatching, refreshKey, skeleton }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    getOverview({ trust: trustMode })
-      .then((payload) => {
-        if (active) setData(payload);
-      })
-      .catch((failure) => {
-        if (active) setError(failure.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [trustMode, refreshKey, attempt]);
+  const loadOverview = useCallback(
+    (options = {}) => getOverview({ trust: trustMode }, options),
+    [trustMode],
+  );
+  const { data, loading, error, reload } = useCachedResource(
+    `overview?trust=${trustMode}#${refreshKey}`,
+    loadOverview,
+    { initial: null },
+  );
 
   if (loading && !data) {
     return skeleton || <div data-testid="overview-loading" style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading Product Intel…</div>;
   }
-  if (error) {
+  if (error && !data) {
     return (
       <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error}{" "}
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>
+        {error.message}{" "}
+        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>
           Retry
         </button>
       </div>
@@ -135,7 +122,7 @@ export default function OverviewTab({ trustMode, onNavigate, onScan, onHowMatchi
           {(data.store_bars || []).map((bar) => {
             const total = bar.available || 1;
             return (
-              <div key={bar.store_id} style={{ display: "grid", gridTemplateColumns: "120px 1fr 150px", gap: 8, alignItems: "center", fontSize: 11 }}>
+              <div key={bar.store_id} className="pi-store-bar" style={{ display: "grid", gridTemplateColumns: "minmax(88px, 120px) 1fr minmax(84px, 150px)", gap: 8, alignItems: "center", fontSize: 11 }}>
                 <span style={{ color: "#fff", fontWeight: 700 }}>{bar.domain}</span>
                 {bar.no_offers ? (
                   <span style={{ color: "var(--text-muted)" }}>No comparable offers</span>

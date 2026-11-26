@@ -13,6 +13,7 @@ export default function ProductIntelHeader({
   onTrustChange,
   showTrust = true,
   onHowMatching,
+  refreshIndicator = null,
 }) {
   const status = lastScan?.status || "not_checked";
   return (
@@ -40,6 +41,7 @@ export default function ProductIntelHeader({
           <button type="button" onClick={onHowMatching} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: 0, background: "transparent", color: "#7dd3fc", fontSize: 11, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
             <ShieldQuestion size={13} /> How matching works
           </button>
+          {refreshIndicator}
         </div>
       </div>
 

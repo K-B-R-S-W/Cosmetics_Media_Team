@@ -144,8 +144,10 @@ class ProductIntelHeartbeat:
                 value = rows[0].get("value") or {}
                 if value.get("worker_id") == self.worker_id:
                     self.db.table("settings").delete().eq("key", HEARTBEAT_KEY).execute()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:  # noqa: BLE001 - a stale heartbeat row is harmless
+            logger.warning(
+                "could not remove the Product Intel heartbeat row on exit", exc_info=True
+            )
 
 
 def _brand_allowlist(db: Any) -> set[str]:

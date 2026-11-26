@@ -144,6 +144,33 @@ test("KPI identities hold in strict mode", () => {
   assert.equal(result.checks.partition_ok, true);
 });
 
+test("store bars are keyed by store id even when health arrives out of order", () => {
+  const offers = { o1: offer("o1", "s1", 900), o2: offer("o2", "s2", 1300) };
+  const matches = {
+    "own-1": [match("m1", "own-1", "o1")],
+    "own-2": [match("m2", "own-2", "o2")],
+  };
+  const reversedHealth = [
+    { store_id: "s2", status: "complete", scope: "full_catalogue" },
+    { store_id: "s1", status: "complete", scope: "full_catalogue" },
+  ];
+  const records = [
+    { id: "own-1", effective_price_lkr: 1000 },
+    { id: "own-2", effective_price_lkr: 1000 },
+  ];
+  const result = computeKpis(records, matches, offers, {
+    trustMode: "strict",
+    storeHealth: reversedHealth,
+    storeIds: ["s1", "s2"],
+  });
+  const bars = Object.fromEntries(result.store_bars.map((bar) => [bar.store_id, bar]));
+  assert.equal(bars.s1.available, 1);
+  assert.equal(bars.s1.competitor_cheaper, 1);
+  assert.equal(bars.s1.we_cheapest, 0);
+  assert.equal(bars.s2.available, 1);
+  assert.equal(bars.s2.we_cheapest, 1);
+});
+
 test("KPI identities and the index change in expanded mode", () => {
   const { offers, matches } = scenario();
   const result = computeKpis(records, matches, offers, {

@@ -348,6 +348,65 @@ def test_removal_needs_two_complete_full_scans_and_never_partial():
     assert db.tables["product_intel_events"][0]["event_type"] == "removed_product"
 
 
+def test_a_no_product_url_never_creates_a_removal_event():
+    """A page that returns 200 with no product is gone, not evidence of removal."""
+    db = FakeDb(
+        {
+            "product_intel_offers": [
+                {
+                    "id": "offer-1",
+                    "store_id": "s1",
+                    "external_product_id": "p1",
+                    "variant_key": "v1",
+                    "title": "Retired Serum 30ml",
+                    "source_url": "https://watsans.lk/product-details/retired-serum",
+                    "effective_price_lkr": 15000,
+                    "stock_state": "in_stock",
+                    "missing_full_scans": 0,
+                    "first_missing_scan_id": None,
+                    "extraction_route": "custom_jsonld",
+                }
+            ],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [
+                {
+                    "id": "old",
+                    "scan_id": "scan-0",
+                    "store_id": "s1",
+                    "status": "complete",
+                    "scope": "full_catalogue",
+                }
+            ],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="watsans.lk",
+        route="custom_jsonld",
+        status="complete",
+        scope="full_catalogue",
+        offers=[],
+        read_urls=["https://watsans.lk/product-details/retired-serum"],
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+    worker.handle_result(
+        job={"id": "j2", "scan_id": "scan-2", "store_id": "s1"},
+        scan=_scan("scan-2"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+    assert db.tables["product_intel_offers"][0]["missing_full_scans"] == 0
+    assert db.tables["product_intel_events"] == []
+
+
 def test_unknown_stock_and_route_change_do_not_create_price_or_stock_events():
     db = FakeDb(
         {

@@ -1,0 +1,138 @@
+// Product Intel data version and snapshot write-through.
+//
+// data_version is the change token every KPI input feeds into: the newest scan
+// finish, the newest match/review write, and the newest alias or exclusion rule
+// edit. It is computed with four headers-only reads, no table scan.
+//
+// The snapshot stores what this API computed. The JavaScript here owns the KPI
+// logic; nothing is recomputed in Python or SQL.
+
+import { createHash } from "node:crypto";
+
+import { buildOverview } from "./data.js";
+
+const VERSION_QUERIES = [
+  { table: "product_intel_store_scans", column: "finished_at" },
+  { table: "product_intel_matches", column: "updated_at" },
+  { table: "product_intel_review_decisions", column: "created_at" },
+  { table: "product_intel_exclusion_rules", column: "updated_at" },
+  { table: "product_intel_brand_aliases", column: "updated_at" },
+];
+
+/**
+ * Cheap change token. Four small indexed reads: newest value per input.
+ * A tie between two tables is impossible to miss because every input
+ * contributes its own timestamp to the hash.
+ */
+export async function computeDataVersion(supabase) {
+  const results = await Promise.all(
+    VERSION_QUERIES.map((item) =>
+      supabase
+        .from(item.table)
+        .select(item.column)
+        .order(item.column, { ascending: false })
+        .limit(1),
+    ),
+  );
+  const parts = results.map((result, index) => {
+    if (result.error) throw result.error;
+    return result.data?.[0]?.[VERSION_QUERIES[index].column] || "";
+  });
+  return createHash("sha1").update(parts.join("|")).digest("hex").slice(0, 16);
+}
+
+export async function getSnapshot(supabase, kind, trustMode) {
+  const { data, error } = await supabase
+    .from("product_intel_snapshots")
+    .select("data_version,payload,computed_at")
+    .eq("kind", kind)
+    .eq("trust_mode", trustMode)
+    .limit(1);
+  if (error) return null;
+  return data?.[0] || null;
+}
+
+export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payload) {
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("product_intel_snapshots").upsert(
+    {
+      kind,
+      trust_mode: trustMode,
+      data_version: dataVersion,
+      payload,
+      computed_at: now,
+      updated_at: now,
+    },
+    { onConflict: "kind,trust_mode" },
+  );
+  if (error) throw error;
+}
+
+/**
+ * Lazy write-through.
+ *
+ * Returns the stored payload when its version matches, otherwise computes
+ * with `compute()`, tries to store it, and returns it regardless of whether
+ * the write worked. A snapshot failure never breaks the response.
+ */
+export async function readThroughSnapshot(
+  supabase,
+  { kind, trustMode, dataVersion, compute },
+) {
+  const stored = await getSnapshot(supabase, kind, trustMode);
+  if (stored && stored.data_version === dataVersion) {
+    return {
+      payload: stored.payload,
+      source: "snapshot",
+      computed_at: stored.computed_at,
+    };
+  }
+  const payload = await compute();
+  try {
+    await writeSnapshot(supabase, kind, trustMode, dataVersion, payload);
+  } catch {
+    // Fall back silently: the live payload is already correct.
+  }
+  return { payload, source: "live", computed_at: new Date().toISOString() };
+}
+
+/** The overview payload, computed exactly the way the route already did. */
+export function computeOverviewPayload({
+  ownProducts,
+  ownVariants,
+  matches,
+  offers,
+  stores,
+  storeHealth,
+  events,
+  exclusionReasons,
+  trustMode,
+}) {
+  return buildOverview({
+    ownProducts,
+    ownVariants,
+    matches,
+    offers,
+    stores,
+    storeHealth,
+    events,
+    exclusionReasons,
+    trustMode,
+  });
+}
+
+/** The brand summary payload (the matrix, not per-brand detail). */
+export function computeBrandPayload({ rows, stores }) {
+  return {
+    rows,
+    total: rows.length,
+    filter_options: {
+      stores: stores.map((store) => ({ id: store.id, domain: store.domain })),
+      states: [
+        ...new Set(rows.flatMap((row) => Object.values(row.cells || {}).map((cell) => cell.state))),
+      ].sort(),
+    },
+  };
+}
+
+
