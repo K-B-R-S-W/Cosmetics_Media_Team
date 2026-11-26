@@ -30,7 +30,7 @@ export default function ProductIntelHeader({
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, color: "#fff", letterSpacing: -0.4 }}>Product Intel</h1>
         <p style={{ marginTop: 5, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, maxWidth: 720 }}>
-          Match our products and variants to 16 competitor webstores, then see brand presence,
+          Match our products and variants to competitor webstores, then see brand presence,
           price position and price/stock changes. Scans start only when you press Scan.
         </p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 9, fontSize: 11, color: "var(--text-secondary)" }}>
