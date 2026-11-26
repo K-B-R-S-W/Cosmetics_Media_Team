@@ -5,6 +5,7 @@ Pure functions only. No network and no database access.
 
 from __future__ import annotations
 
+import html as html_lib
 import re
 import unicodedata
 from typing import Any, Iterable
@@ -124,13 +125,25 @@ UNIT_MAP = {
 }
 
 
+def clean_text(value: Any) -> str:
+    """Decode HTML entities and collapse whitespace.
+
+    Shopify and WooCommerce titles sometimes contain literal entities such as
+    ``&#038;``. Decoding once here keeps the stored title, the visible UI and the
+    matcher consistent.
+    """
+    text = html_lib.unescape(str(value or ""))
+    text = text.replace("\u00a0", " ").replace("\u2019", "'")
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def ascii_fold(text: Any) -> str:
     value = unicodedata.normalize("NFKD", str(text or ""))
     return value.encode("ascii", "ignore").decode("ascii")
 
 
 def normalise_text(text: Any) -> str:
-    value = ascii_fold(text).lower().replace("&", " and ")
+    value = ascii_fold(clean_text(text)).lower().replace("&", " and ")
     value = value.replace("\u2019", "'").replace("\u2018", "'")
     value = re.sub(r"\s+", " ", value).strip()
     return value
@@ -331,6 +344,68 @@ def exclusion_reason(record: dict[str, Any], rules: Iterable[dict[str, Any]]) ->
         if rule_type == "non_lkr" and currency and not currency_is_lkr(currency):
             return reason
     return None
+
+
+PRODUCT_FORMS = {
+    "cleanser",
+    "cleansing",
+    "wash",
+    "foam",
+    "toner",
+    "serum",
+    "ampoule",
+    "essence",
+    "lotion",
+    "cream",
+    "moisturizer",
+    "moisturiser",
+    "mask",
+    "scrub",
+    "exfoliant",
+    "shampoo",
+    "conditioner",
+    "oil",
+    "balm",
+    "lipstick",
+    "foundation",
+    "powder",
+    "perfume",
+    "sunscreen",
+    "patch",
+    "patches",
+    "tablets",
+    "capsules",
+}
+PRODUCT_FORM_GROUPS = [
+    {"cleanser", "cleansing", "wash", "foam"},
+    {"toner"},
+    {"serum", "ampoule", "essence"},
+    {"lotion", "cream", "moisturizer", "moisturiser"},
+    {"mask"},
+    {"scrub", "exfoliant"},
+    {"shampoo"},
+    {"conditioner"},
+    {"oil"},
+    {"sunscreen"},
+    {"patch", "patches"},
+    {"tablets", "capsules"},
+]
+
+
+def product_forms(text: Any) -> frozenset[str]:
+    words = set(tokenise(text))
+    groups = set()
+    for index, group in enumerate(PRODUCT_FORM_GROUPS):
+        if words & group:
+            groups.add(str(index))
+    return frozenset(groups)
+
+
+def forms_conflict(left: Any, right: Any) -> bool:
+    """True when both sides name a product form and the groups differ."""
+    left_forms = product_forms(left)
+    right_forms = product_forms(right)
+    return bool(left_forms and right_forms and not (left_forms & right_forms))
 
 
 PRODUCT_WORDS = {

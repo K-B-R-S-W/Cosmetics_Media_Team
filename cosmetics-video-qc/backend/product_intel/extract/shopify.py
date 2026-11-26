@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
+    clean_text,
     effective_price,
     infer_brand_raw,
     parse_sizes,
@@ -59,8 +60,8 @@ def _variant_row(
     product: dict[str, Any],
     variant: dict[str, Any],
 ) -> dict[str, Any]:
-    title = str(product.get("title") or "")
-    variant_title = str(variant.get("title") or "")
+    title = clean_text(product.get("title"))
+    variant_title = clean_text(variant.get("title"))
     size_source = variant_title if variant_title.lower() != "default title" else title
     sizes = parse_sizes(size_source) or parse_sizes(title)
     size = primary_size(sizes)

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from product_intel.normalise import (
     brand_key,
+    clean_text,
+    forms_conflict,
     effective_price,
     exclusion_reason,
     infer_brand_raw,
@@ -14,6 +16,19 @@ from product_intel.normalise import (
     unit_price_lkr,
     valid_gtin,
 )
+
+
+def test_clean_text_decodes_entities_and_collapses_whitespace():
+    assert clean_text("Aveeno Baby Wash &#038; Shampoo 236ml") == "Aveeno Baby Wash & Shampoo 236ml"
+    assert clean_text("Burt&#8217;s Bees  Lip Balm") == "Burt's Bees Lip Balm"
+    assert clean_text(None) == ""
+    assert clean_text("EOS Body Lotion &#8211; Coconut Waters") == "EOS Body Lotion – Coconut Waters"
+
+
+def test_product_forms_distinguish_cleanser_from_lotion():
+    assert forms_conflict("CeraVe Brightening Vitamin C Cleanser 237ml", "CeraVe Brightening Vitamin C Lotion 236ml") is True
+    assert forms_conflict("CeraVe Hydrating Cleanser 236ml", "Cerave Hydrating Cleanser 236ml") is False
+    assert forms_conflict("CeraVe Cleanser 236ml", "Unknown Title 236ml") is False
 
 
 def test_gtin_check_digit_accepts_only_valid_lengths_and_checksums():
