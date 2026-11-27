@@ -75,3 +75,44 @@ The existing `__system_worker_heartbeat`, `__system_deploy_paused` and
   average CPU 25.6%; a 512 MB Machine stays near 29% at peak.
 - Build impact: Product Intel adds **92 server/static files, 0.25 MB**, plus
   13 route bundles (~13 KB). No new npm dependency.
+
+## Known migration-runner conditions: 031 and 014
+
+Two pre-existing conditions affect `python -m db.migrate --apply`. Neither is
+introduced or changed by this work, and **no change is proposed here**.
+
+### Migration 031 is not recorded in the ledger
+
+`migration_031_prediction_status_unavailable.sql` is `not recorded`, so the runner
+treats it as pending. It is an `ADD CONSTRAINT` migration from another feature,
+and every Product Intel migration from 032 onward is already applied. Product
+Intel work has therefore held 031 out of `backend/db/` while applying its own
+migrations, then restored it unchanged. Options:
+
+| Option | What it does | What it changes |
+|---|---|---|
+| Leave as is | Keep holding 031 out by hand for each future Product Intel migration | Nothing in the repo; the manual step stays and must be documented in every runbook |
+| Apply 031 for real | Run it against the database once, after reviewing what constraint it adds and whether it is already satisfied | Its constraint becomes live; the ledger records it; no Product Intel change |
+| Record 031 without running it | Insert its row into `applied_migrations` with its real checksum | The ledger claims it applied when it may not have; only safe after verifying the constraint exists |
+| Teach the runner to skip a named file | Add a documented skip list in `migrate.py` | Changes the shared migration runner (outside Product Intel), and a permanently skipped migration is a silent gap |
+
+Recommendation: apply 031 for real if its constraint is still wanted, otherwise
+delete it and its down file in a dedicated change. Doing either inside this PR
+would widen its scope beyond Product Intel, so it is left to a separate decision.
+
+### Migration 014 has a checksum mismatch
+
+`migration_014_presenter_idempotency.sql` is `applied` with a checksum mismatch,
+which means the applied file's bytes differ from the committed file. The runner
+refuses to re-run it, which is correct. It is unrelated to Product Intel.
+Options:
+
+| Option | What it does | Risk |
+|---|---|---|
+| Leave as is | No further action; the ledger keeps both checksums for audit | None today; the mismatch stays visible in `--status` |
+| Re-pin the checksum | Update the ledger to the current file | Rewrites audit history; only correct if the applied SQL really is the current file |
+| Restore the applied bytes | Recover the file as it was when applied | Needs the original bytes; otherwise impossible to verify |
+
+Recommendation: leave as is and note it, because it predates this work and no
+Product Intel migration depends on 014.
+

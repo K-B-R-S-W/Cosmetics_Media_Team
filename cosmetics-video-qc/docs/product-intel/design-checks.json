@@ -182,7 +182,7 @@
       {
         "tag": "BUTTON",
         "text": "0",
-        "right": 971
+        "right": 1010
       },
       {
         "tag": "BUTTON",
@@ -192,7 +192,7 @@
       {
         "tag": "BUTTON",
         "text": "0",
-        "right": 971
+        "right": 1010
       },
       {
         "tag": "BUTTON",
@@ -202,7 +202,7 @@
       {
         "tag": "BUTTON",
         "text": "1",
-        "right": 971
+        "right": 1010
       }
     ]
   },
