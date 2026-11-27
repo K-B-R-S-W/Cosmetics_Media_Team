@@ -313,6 +313,7 @@ def dispatch_extraction(
     scope = str(job.get("scope") or "full_catalogue")
     route = store.extraction_route
     started = time.monotonic()
+    fetch_cpu_start = time.process_time()
     try:
         if route.startswith("shopify_feed"):
             country = "LK" if store.is_own or route.endswith("country_lk") else None
@@ -365,6 +366,7 @@ def dispatch_extraction(
     result.duration_sec = int(time.monotonic() - started)
     timings = result.timings
     timings["fetch_sec"] = round(time.monotonic() - started, 3)
+    timings["fetch_cpu_sec"] = round(time.process_time() - fetch_cpu_start, 3)
     timings["request_count"] = result_request_count
     timings["records"] = result.records_read
     if result.status in ("blocked", "failed") and store.apify_fallback_enabled:
@@ -487,6 +489,7 @@ def _persist_own_catalogue(
 ) -> dict[str, Any]:
     """Persist our products and variants in chunks, preserving existing values."""
     started = time.perf_counter()
+    cpu_started = time.process_time()
     existing_products = repo.list_own_products_for_store(store_id, db=db)
     existing_by_external = _existing_by_external(existing_products, "external_product_id")
     product_rows = []
@@ -526,10 +529,13 @@ def _persist_own_catalogue(
                 )
             )
     timings["own_prepare_sec"] = round(time.perf_counter() - started, 3)
+    timings["own_prepare_cpu_sec"] = round(time.process_time() - cpu_started, 3)
 
     started = time.perf_counter()
+    cpu_started = time.process_time()
     product_result = repo.upsert_own_products_bulk(product_rows, db=db, stop_check=stop_check)
     timings["own_products_persist_sec"] = round(time.perf_counter() - started, 3)
+    timings["own_products_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     if not product_result["stopped"]:
         existing_variants = repo.select_all(
             repo.OWN_VARIANTS,
@@ -556,8 +562,10 @@ def _persist_own_catalogue(
             if not row.get("gtin"):
                 row["gtin"] = previous[1]
         started = time.perf_counter()
+        cpu_started = time.process_time()
         variant_result = repo.upsert_own_variants_bulk(variant_rows, db=db, stop_check=stop_check)
         timings["own_variants_persist_sec"] = round(time.perf_counter() - started, 3)
+        timings["own_variants_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     else:
         variant_result = {"rows": [], "chunks": 0, "stopped": True}
         timings["own_variants_persist_sec"] = 0.0
@@ -609,8 +617,10 @@ def _persist_competitor_catalogue(
     timings["offer_prepare_sec"] = round(time.perf_counter() - started, 3)
 
     started = time.perf_counter()
+    cpu_started = time.process_time()
     offer_result = repo.upsert_offers_bulk(offer_rows, db=db, stop_check=stop_check)
     timings["offers_persist_sec"] = round(time.perf_counter() - started, 3)
+    timings["offers_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     summary = {
         "offers": len(offer_result["rows"]),
         "events": 0,
@@ -622,6 +632,7 @@ def _persist_competitor_catalogue(
         return summary
 
     started = time.perf_counter()
+    cpu_started = time.process_time()
     baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
     changes = events.build_change_events(
         previous_offers,
@@ -645,11 +656,14 @@ def _persist_competitor_catalogue(
         )
         summary["missing"] += 1
     timings["events_persist_sec"] = round(time.perf_counter() - started, 3)
+    timings["events_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
 
     started = time.perf_counter()
+    cpu_started = time.process_time()
     own_variants = repo.list_own_variants(db=db)
     offers = repo.list_offers_for_store(store_id, db=db)
     timings["match_prepare_sec"] = round(time.perf_counter() - started, 3)
+    timings["match_prepare_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     existing_matches = repo.list_matches_for_store(store_id, db=db)
     matches = matching_service.build_and_persist(
         own_variants,
@@ -677,8 +691,10 @@ def handle_result(
     observed_at = _now()
     timings = summary_timings(result)
     started = time.perf_counter()
+    cpu_started = time.process_time()
     previous_offers = repo.list_offers_for_store(store_id, db=db)
     timings["previous_read_sec"] = round(time.perf_counter() - started, 3)
+    timings["previous_read_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     summary = {
         "offers": 0,
         "own_products": 0,
@@ -718,8 +734,85 @@ def handle_result(
     return summary
 
 
+def measure_phases(fn: Any, timings: dict[str, Any]) -> Any:
+    """Run ``fn`` and record its wall and CPU seconds as one phase.
+
+    Used for the coarse phases (persist offers, matching, persist matches,
+    events) so the report can say how much of each was CPU rather than waiting.
+    """
+    clock = PhaseClock()
+    clock.start(fn.__name__ if hasattr(fn, "__name__") else "phase")
+    try:
+        return fn()
+    finally:
+        clock.stop()
+        for name, wall in clock.wall.items():
+            timings[f"{name}_sec"] = wall
+        for name, cpu in clock.cpu.items():
+            timings[f"{name}_cpu_sec"] = cpu
+
+
+def _begin() -> tuple[float, float]:
+    """Wall and CPU start marks for one phase."""
+    return time.perf_counter(), time.process_time()
+
+
+def _end(timings: dict[str, Any], name: str, marks: tuple[float, float]) -> None:
+    """Record one phase's wall and CPU seconds under ``<name>_sec``.
+
+    Both are recorded together so a phase can never have a wall time without a
+    CPU time, which is what made the first CHECKPOINT 10 table show dashes.
+    """
+    wall_start, cpu_start = marks
+    timings[f"{name}_sec"] = round(time.perf_counter() - wall_start, 3)
+    timings[f"{name}_cpu_sec"] = round(time.process_time() - cpu_start, 3)
+
+
 def summary_timings(result: ExtractionResult) -> dict[str, float]:
     return dict(result.timings or {})
+
+
+class PhaseClock:
+    """Wall and CPU seconds per phase, for the scan's timing record.
+
+    Wall time says how long a phase took; CPU seconds say how much of that was
+    this process working rather than waiting on the network or the database. The
+    worker is single-threaded, so CPU seconds cannot exceed wall seconds except
+    by the small amount the interpreter spends in GC between samples.
+    """
+
+    def __init__(self) -> None:
+        self.wall: dict[str, float] = {}
+        self.cpu: dict[str, float] = {}
+        self._name: str | None = None
+        self._wall_start = 0.0
+        self._cpu_start = 0.0
+
+    def start(self, name: str) -> None:
+        self.stop()
+        self._name = name
+        self._wall_start = time.perf_counter()
+        self._cpu_start = time.process_time()
+
+    def stop(self) -> None:
+        if self._name is None:
+            return
+        self.wall[self._name] = round(time.perf_counter() - self._wall_start, 3)
+        self.cpu[self._name] = round(time.process_time() - self._cpu_start, 3)
+        self._name = None
+
+    def record(self, name: str, *, wall: float, cpu: float) -> None:
+        """Record a phase measured elsewhere (for example the fetch)."""
+        self.wall[name] = round(wall, 3)
+        self.cpu[name] = round(cpu, 3)
+
+    def as_dict(self) -> dict[str, dict[str, float]]:
+        return {"wall_sec": dict(self.wall), "cpu_sec": dict(self.cpu)}
+
+    def add_to(self, timings: dict[str, Any]) -> None:
+        timings["phase_wall_sec"] = dict(self.wall)
+        timings["phase_cpu_sec"] = dict(self.cpu)
+        timings["cpu_total_sec"] = round(sum(self.cpu.values()), 3)
 
 
 def _is_transient_write_error(exc: BaseException) -> bool:
@@ -879,8 +972,16 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
         # stopped and failed all leave rows a snapshot may have missed. A failed
         # bump must not fail the scan, so it is logged and swallowed.
         try:
+            epoch_started = time.perf_counter()
+            epoch_cpu_started = time.process_time()
             repo.bump_data_epoch(
                 f"scan:{store_row.get('domain')}:{scan_id}", db=db
+            )
+            logger.info(
+                "epoch bump %s: %.3fs wall, %.3fs cpu",
+                store_row.get("domain"),
+                time.perf_counter() - epoch_started,
+                time.process_time() - epoch_cpu_started,
             )
         except Exception:  # noqa: BLE001 - the scan itself already succeeded
             logger.warning("could not bump the Product Intel data epoch", exc_info=True)

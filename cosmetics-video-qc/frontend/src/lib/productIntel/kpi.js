@@ -3,6 +3,15 @@ export const STRICT = "strict";
 
 const ACCEPTED_CONFIDENCE = new Set(["barcode_verified", "confirmed"]);
 
+// The all-zero UUID the decision table stores for a rule, because its
+// reviewer_id is NOT NULL. It never identifies a person.
+export const SYSTEM_REVIEWER_ID = "00000000-0000-0000-0000-000000000000";
+
+/** A decision made by an automatic rule, never by a person. */
+export function isSystemDecision(match) {
+  return Boolean(match?.system_rule) || String(match?.reviewed_by || "").startsWith("system:");
+}
+
 /** Legacy `?trust=expanded` bookmarks silently read as the single mode. */
 export function normaliseTrustMode() {
   return STRICT;
@@ -158,9 +167,12 @@ export function computeKpis(
       if (verifiedMatchIds.has(key)) continue;
       verifiedMatchIds.add(key);
       verification.total += 1;
+      // A system decision is identified by its rule, never by reviewed_by: the
+      // decision table's reviewer_id is NOT NULL, so rules store an all-zero
+      // sentinel there. A sentinel must count as a rule, never as a person.
       const reviewer = String(match.reviewed_by || "");
       if (String(match.confidence || "") === "barcode_verified") verification.barcode += 1;
-      else if (reviewer.startsWith("system:rule:")) verification.rule += 1;
+      else if (isSystemDecision(match) || reviewer.startsWith("system:rule:")) verification.rule += 1;
       else verification.reviewer += 1;
       const matchStore = String(match.store_id || "");
       if (matchStore) verification.byStore[matchStore] = (verification.byStore[matchStore] || 0) + 1;
