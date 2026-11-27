@@ -7,7 +7,7 @@
  * Screenshots and traces land in frontend/test-results (gitignored).
  */
 import { defineConfig, devices } from "@playwright/test";
-import { ensureFakeSupabaseStrict, FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupabase.mjs";
+import { FAKE_SUPABASE_PORT } from "./e2e/support/fakeSupabase.mjs";
 import { assertNoLiveStorage, STORAGE_ENV_NAMES } from "./e2e/support/e2eEnv.mjs";
 
 const PORT = 3100;
@@ -31,18 +31,18 @@ const PRODUCTION_WEB_SERVER = process.env.PLAYWRIGHT_PROD === "1";
 // /auth/v1/health first, so a provider from THIS run is reused while a leftover
 // provider from a previous run fails loudly instead of silently reusing consumed
 // one-shot tokens.
-const startup = ensureFakeSupabaseStrict();
-if (startup && typeof startup.then === "function") {
-  startup.catch((error) => {
-    console.error(
-      `[playwright] the fake Supabase provider did not start: ${error?.message || error}`,
-    );
-    process.exitCode = 1;
-  });
-}
-
+//
+// CHECKPOINT 10 F.2: the provider is started by `e2e/global-setup.mjs`, not here.
+// Playwright evaluates this config in its own module instance, so a start from
+// here could never be told apart from a leftover provider by the pre-flight. The
+// global setup runs once, before any spec and before the web server, and it both
+// refuses a leftover provider and binds a fresh one.
 export default defineConfig({
   testDir: "./e2e",
+  // CHECKPOINT 10 F.2: fail fast, with the kill command, when a fake-Supabase
+  // provider from a previous run still holds port 54321. Without this a stale
+  // provider is silently reused and six auth specs fail.
+  globalSetup: "./e2e/global-setup.mjs",
   // e2e/audit/* are READ-ONLY EVIDENCE COLLECTORS from the RUN 10 audit, not
   // regression tests: they write screenshots and JSON into tracked files under
   // docs/audits/final-check-assets/ and are meant to be run explicitly with

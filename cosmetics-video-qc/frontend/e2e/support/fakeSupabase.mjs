@@ -298,6 +298,12 @@ function handler(request, response) {
 /** Set once this process has verified that something answers on the port. */
 let verifiedExisting = false;
 
+/** Set when this process reused a provider it did not start. */
+let usedExistingProvider = false;
+
+/** Set when this process bound the provider port itself. */
+let boundHere = false;
+
 /**
  * Start the fake provider once per process.
  *
@@ -317,6 +323,7 @@ export async function ensureFakeSupabaseStrict(port = FAKE_SUPABASE_PORT) {
   const probing = typeof fetch === "function" && await fakeProviderAnswers(port);
   if (probing) {
     verifiedExisting = true;
+    usedExistingProvider = true;
     return null;
   }
 
@@ -325,7 +332,22 @@ export async function ensureFakeSupabaseStrict(port = FAKE_SUPABASE_PORT) {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => resolve());
   });
+  boundHere = true;
   return server;
+}
+
+/**
+ * True when this process found a fake provider already answering instead of
+ * binding the port itself. A provider that answers before the run starts is a
+ * leftover from a previous run, with its one-shot tokens already consumed.
+ */
+export function usedAnExistingProvider() {
+  return usedExistingProvider;
+}
+
+/** True when this process bound the fake provider port itself. */
+export function boundFakeSupabaseHere() {
+  return boundHere;
 }
 
 /** Does OUR fake provider already answer on this port? */
