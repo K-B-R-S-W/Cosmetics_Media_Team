@@ -1,14 +1,25 @@
 """Matching rules from spec section 5.
 
-Priority: valid GTIN, then manufacturer code, then brand + normalised name +
-size + variant/colour. Price is never used. Hard rules are enforced before any
-score: different valid barcodes, brands, sizes or variants never auto-match.
+Priority: valid GTIN, then brand + normalised name + size + variant/colour.
+Price is never used. Hard rules are enforced before any score: different valid
+barcodes, brands, sizes, forms, shades or bundles never auto-match.
 
 There is a single matching mode: only verified data counts.
   accepted  - barcode-verified, confirmed by a rule, or manually confirmed
-  pending   - candidate awaiting a person or a rule
+  pending   - a name candidate the rules could not settle (ambiguity or size)
   rejected  - reviewer or a rule said no
   sibling   - reviewer said different size/variant
+
+Final rule model (CHECKPOINT 11 section A):
+  * Both valid GTINs equal   -> accepted, barcode_verified.
+  * Both valid GTINs differ  -> rejected, barcode_conflict (never queued).
+  * A hard conflict          -> rejected when a row already exists, and never
+                                written for a new pair (no combinatorial
+                                rejected rows for unrelated products).
+  * Score < 0.86             -> rejected below_threshold, and a new below
+                                threshold pair is not persisted at all.
+  * Score >= 0.86            -> confirmed by rule when the offer is unambiguous
+                                and the size is not unknown.
 """
 
 from __future__ import annotations
@@ -82,6 +93,11 @@ def _sizes(row: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _variant_features(row: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Non-size tokens and numbers in a variant/option value.
+
+    A variant that is only a size ("30ml", "100 ml") says nothing about shade,
+    colour or scent, so it is stripped here and never becomes a conflict.
+    """
     parts = []
     if row.get("variant_text"):
         parts.append(str(row["variant_text"]))
@@ -101,7 +117,12 @@ def _variant_features(row: dict[str, Any]) -> tuple[set[str], set[str]]:
     return set(features["tokens"]), set(features["numbers"])
 
 
-def _variant_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+def variant_conflict_for(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """A shade/scent/colour conflict, ignoring a variant that is only a size.
+
+    ``variant_text`` "30ml" on one side and nothing on the other is not a
+    conflict: the size already agrees (that was CHECKPOINT 10's second bug).
+    """
     our_tokens, our_numbers = _variant_features(ours)
     their_tokens, their_numbers = _variant_features(theirs)
     if not our_tokens or not their_tokens:
@@ -114,13 +135,29 @@ def _variant_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return len(our_tokens & their_tokens) / len(union) < 0.34
 
 
+def _variant_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    return variant_conflict_for(ours, theirs)
+
+
 def _bundle_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return ("bundle" in condition_flags(_title(ours))) != (
         "bundle" in condition_flags(_title(theirs))
     )
 
 
+def bundle_conflict_for(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """A set/bundle against a single item is a different product."""
+    return _bundle_conflict(ours, theirs)
+
+
 def _numbers_state(ours: dict[str, Any], theirs: dict[str, Any]) -> str:
+    """Do the two titles carry different significant numbers?
+
+    ``"none"`` means NEITHER title has a number, which is not evidence of a
+    difference (CHECKPOINT 10 found this blocked 466 rows). ``"equal"`` means
+    each side has a number and the sets agree; ``"differ"`` is a real conflict;
+    ``"one_sided"`` is a number on one side only and is not a conflict either.
+    """
     our_numbers = set(_features(ours).get("numbers") or [])
     their_numbers = set(_features(theirs).get("numbers") or [])
     if not our_numbers and not their_numbers:
@@ -128,6 +165,11 @@ def _numbers_state(ours: dict[str, Any], theirs: dict[str, Any]) -> str:
     if our_numbers and their_numbers:
         return "equal" if our_numbers == their_numbers else "differ"
     return "one_sided"
+
+
+def numbers_conflict(number_state: str) -> bool:
+    """Only a real disagreement between two numbered titles is a conflict."""
+    return number_state == "differ"
 
 
 def _name_score(ours: dict[str, Any], theirs: dict[str, Any]) -> float:
@@ -138,16 +180,37 @@ def _name_score(ours: dict[str, Any], theirs: dict[str, Any]) -> float:
     return round(2 * len(left & right) / (len(left) + len(right)), 4)
 
 
+def sizes_comparable(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Could these two sizes ever be compared?
+
+    ``14ml`` against ``14.2g`` is not "both sizes known and different": a
+    volume and a mass are not comparable, so the answer is unknown, not a
+    disagreement. This keeps such a pair out of the hard-conflict rejection.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if not our_sizes or not their_sizes:
+        return False
+    our_units = {size.get("unit") for size in our_sizes}
+    their_units = {size.get("unit") for size in their_sizes}
+    return bool(our_units & their_units)
+
+
 def size_agreement(ours: dict[str, Any], theirs: dict[str, Any]) -> bool | None:
     """Exact size agreement for the automatic rules: True only on an exact match.
 
     ``size_matches`` returns True when any parsed pair is within 1.5%. The rules
     require a stricter, unambiguous agreement, so an ambiguous multi-size side
     (two different sizes on one product) is not an agreement here.
+
+    Returns None when a side states no size at all, or when the two sides use
+    units that cannot be compared (ml against g).
     """
     our_sizes = _sizes(ours)
     their_sizes = _sizes(theirs)
     if not our_sizes or not their_sizes:
+        return None
+    if not sizes_comparable(ours, theirs):
         return None
     agreements = 0
     for left in our_sizes:
@@ -252,27 +315,36 @@ def accepts_match(match: dict[str, Any]) -> bool:
 
 
 def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, Any] | None:
-    """Build one match candidate (state is mode-independent)."""
+    """Build one match candidate (state is mode-independent).
+
+    The final model (CHECKPOINT 11 section A):
+      * a different brand is not the same product and is not persisted;
+      * both valid GTINs equal -> accepted; both valid and different -> rejected;
+      * otherwise a name score of at least ``RULE_SCORE`` with no hard conflict
+        is a pending row the automatic rule may confirm;
+      * a hard conflict on a plausible pair is rejected, never queued;
+      * a below-threshold pair is not persisted at all.
+
+    Country edition is deliberately not a blocker: one store may name an
+    import edition and another may not, and that says nothing about identity.
+    Price is never read.
+    """
     our_brand = _brand(ours)
     their_brand = _brand(theirs)
     if our_brand and their_brand and our_brand != their_brand:
         return None
-    if _bundle_conflict(ours, theirs):
-        return None
-    if _variant_conflict(ours, theirs):
-        return None
 
     edition = edition_relation(ours, theirs)
-    if edition == "mismatch":
-        return None
-
     form_conflict = forms_conflict(_title(ours), _title(theirs))
+    bundle_conflict = _bundle_conflict(ours, theirs)
+    variant_conflict = _variant_conflict(ours, theirs)
 
     our_gtin = _gtin(ours)
     their_gtin = _gtin(theirs)
     size_state = size_matches(_sizes(ours), _sizes(theirs))
     score = _name_score(ours, theirs)
     number_state = _numbers_state(ours, theirs)
+
     evidence = _evidence(
         ours,
         theirs,
@@ -282,6 +354,8 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         number_state=number_state,
         form_conflict=form_conflict,
     )
+    evidence["bundle_conflict"] = bundle_conflict
+    evidence["variant_conflict"] = variant_conflict
     digest = evidence_hash(evidence)
     base = {
         "own_variant_id": ours.get("id"),
@@ -292,104 +366,69 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         "confidence": None,
         "state": "pending",
         "reason": None,
+        "decision_detail": None,
     }
 
+    # The barcode decides whenever both sides have one: it outranks a title
+    # size typo, a shade label and a country edition (A.2).
     if our_gtin and their_gtin:
         if our_gtin != their_gtin:
-            # Only a pair that would otherwise have been a plausible match is a
-            # barcode conflict. Two unrelated products that merely share a brand
-            # are not a review candidate, and flagging them floods the queue
-            # combinatorially (152k pairs in the first run).
-            plausible = score >= MEDIUM and size_state is not False
+            # Two different valid barcodes are never the same product. Record
+            # the rejection when the pair is plausible enough to be worth
+            # keeping; drop the rest so the rejected set does not grow
+            # combinatorially across a whole brand.
+            plausible = score >= MEDIUM or size_state is not False
             if not plausible:
                 return None
             return {
                 **base,
                 "confidence": "barcode_conflict",
-                "state": "pending",
+                "state": "rejected",
                 "reason": "barcode_conflict",
-            }
-        if size_state is False:
-            return {
-                **base,
-                "confidence": "barcode_verified",
-                "state": "pending",
-                "reason": "size_ambiguous",
-            }
-        if edition == "unverified":
-            return {
-                **base,
-                "confidence": "barcode_verified",
-                "state": "pending",
-                "reason": "edition_unverified",
+                "decision_detail": "barcode_conflict",
             }
         return {
             **base,
             "confidence": "barcode_verified",
             "state": "accepted",
             "reason": "barcode",
+            "decision_detail": "barcode_match",
         }
 
-    our_code = str(ours.get("manufacturer_code") or "").strip()
-    their_code = str(theirs.get("manufacturer_code") or "").strip()
-    if our_code and their_code and our_code.lower() == their_code.lower():
-        return {
-            **base,
-            "confidence": "manufacturer_code",
-            "state": "pending",
-            "reason": "edition_unverified" if edition == "unverified" else "manufacturer_code",
-        }
-
-    if score < WEAK:
+    # A hard conflict means two different products. Such a pair is never
+    # created: a rejected row per shade pair would grow with the square of the
+    # variant count (50 shades is 2,500 rows for one product in one store) and
+    # the match table is read whole by the UI. A pair that ALREADY exists and now
+    # conflicts is rejected by the automatic rule pass instead.
+    if (
+        bundle_conflict
+        or variant_conflict
+        or form_conflict
+        or size_state is False
+        or numbers_conflict(number_state)
+    ):
         return None
 
-    if size_state is False:
-        confidence = "name_medium" if score >= MEDIUM else "name_weak"
-        return {
-            **base,
-            "confidence": confidence,
-            "state": "pending",
-            "reason": "size_ambiguous",
-        }
+    # At most one side has a valid GTIN, so the name has to carry the decision.
+    if score < RULE_SCORE:
+        # Stop persisting new below-threshold candidates (A.7). Existing rows
+        # are marked rejected by the rule pass, not deleted.
+        return None
 
     if size_state is None:
-        confidence = "name_medium" if score >= MEDIUM else "name_weak"
-        return {
-            **base,
-            "confidence": confidence,
-            "state": "pending",
-            "reason": "medium_name" if confidence == "name_medium" else "weak_name",
-        }
-
-    if number_state in ("differ", "one_sided"):
-        confidence = "name_medium" if score >= MEDIUM else "name_weak"
-        return {
-            **base,
-            "confidence": confidence,
-            "state": "pending",
-            "reason": "medium_name" if confidence == "name_medium" else "weak_name",
-        }
-
-    if score >= STRONG and not form_conflict:
+        # One side states no size at all: a person has to look, so it stays.
         return {
             **base,
             "confidence": "name_strong",
             "state": "pending",
-            "reason": "edition_unverified" if edition == "unverified" else "strong_name",
-        }
-    if score >= MEDIUM or form_conflict:
-        confidence = "name_medium" if score >= MEDIUM else "name_weak"
-        return {
-            **base,
-            "confidence": confidence,
-            "state": "pending",
-            "reason": "edition_unverified" if edition == "unverified" else "medium_name",
+            "reason": "strong_name",
+            "decision_detail": "size_unknown",
         }
     return {
         **base,
-        "confidence": "name_weak",
+        "confidence": "name_strong",
         "state": "pending",
-        "reason": "edition_unverified" if edition == "unverified" else "weak_name",
+        "reason": "strong_name",
     }
 
 
@@ -457,13 +496,19 @@ def reconcile_candidate(
     existing: dict[str, Any] | None,
     new: dict[str, Any],
 ) -> dict[str, Any]:
-    """Keep a review decision unless the evidence materially changed."""
+    """Keep a review decision unless the evidence materially changed.
+
+    A hard-conflict rejection (size, form, number, variant, bundle) is a
+    decision about the evidence, so when the evidence changes it goes back to
+    pending like any other decision. A barcode rejection is stable while the
+    barcode evidence is the same.
+    """
     if existing is None:
         return new
     merged = dict(new)
     merged["first_seen_scan_id"] = existing.get("first_seen_scan_id")
     if existing.get("evidence_hash") == new.get("evidence_hash"):
-        for key in ("state", "reason", "confidence", "reviewed_by", "reviewed_at", "review_note"):
+        for key in ("state", "reason", "confidence", "reviewed_by", "reviewed_at", "review_note", "system_rule"):
             if existing.get(key) is not None:
                 merged[key] = existing.get(key)
         merged["id"] = existing.get("id")

@@ -1,20 +1,27 @@
-"""Automatic review rules (CHECKPOINT 9 section B).
+"""Automatic review rules (CHECKPOINT 11 section A, final model).
 
 Applied to every candidate as it is persisted, and once to the existing rows by
 ``scripts/product_intel_apply_rules.py``.
 
-  rule 1  auto-reject   both sides have a valid GTIN and the GTINs differ
-  rule 2  no change     both valid GTINs are equal (already barcode_verified)
-  rule 3  auto-confirm  at most one side has a valid GTIN, and every condition
-                        in ``RULE3`` holds, including a unique candidate on both
-                        sides inside the store
+  1. both sides have a valid GTIN
+       equal   -> accepted, barcode_verified
+       differ  -> rejected, barcode_conflict
+  2. one or neither side has a valid GTIN
+       a hard conflict (size, form, shade/variant, bundle, number) -> rejected
+       name score < RULE_SCORE                                      -> rejected
+       size missing on one side                                     -> pending
+       offer maps to more than one own variant at >= RULE_SCORE      -> pending
+       otherwise                                                     -> confirmed
+
+Country edition is ignored: a store naming an import edition is not a
+different product. Price is never read.
 
 Hard invariants:
-  * Price is never read. The evidence contains no price and this module adds
-    none.
   * A row with a human reviewer is never touched.
   * A row whose system decision a person undid is never decided again.
-  * Deciding writes the match and an audit row; nothing is deleted.
+  * Deciding writes the audit row before the match and deletes nothing.
+  * Several competitor offers for the SAME own variant are allowed; only an
+    offer that matches more than one own variant is ambiguous.
 """
 
 from __future__ import annotations
@@ -24,13 +31,18 @@ from typing import Any, Iterable
 from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
-    edition_relation,
+    bundle_conflict_for,
     form_conflict_for,
+    numbers_conflict,
     size_agreement,
+    variant_conflict_for,
 )
 
 RULE_BARCODE_DIFFERS = "barcode_differs"
+RULE_BARCODE_MATCH = "barcode_match"
 RULE_CONFIRM_NAME = "name_confirmed"
+RULE_BELOW_THRESHOLD = "below_threshold"
+RULE_HARD_CONFLICT = "hard_conflict"
 SYSTEM_PREFIX = "system:rule:"
 
 # product_intel_review_decisions.reviewer_id is NOT NULL (migration 036) and it
@@ -39,19 +51,26 @@ SYSTEM_PREFIX = "system:rule:"
 # sentinel and is identified by reviewer_kind = 'system' plus system_rule.
 SYSTEM_REVIEWER_ID = "00000000-0000-0000-0000-000000000000"
 
-# State pairs the rules can act on. Anything a person already decided is out.
-DECIDABLE_STATES = ("pending",)
+# States the rules can act on. An accepted row is already verified and is never
+# re-decided; anything a person touched is out of scope.
+DECIDABLE_STATES = ("pending", "rejected")
 
 
 class RuleOutcome:
-    """What the rules decided for one match row."""
+    """What the rules decided for one match row.
 
-    __slots__ = ("action", "rule", "reason", "note", "state", "confidence")
+    ``reason`` is the legacy class the 036 CHECK accepts, and ``detail`` is the
+    precise cause stored in ``decision_detail`` (migration 045). Keeping both
+    means old readers keep working and a served screen never breaks.
+    """
 
-    def __init__(self, action, *, rule=None, reason=None, note=None, state=None, confidence=None):
+    __slots__ = ("action", "rule", "reason", "detail", "note", "state", "confidence")
+
+    def __init__(self, action, *, rule=None, reason=None, detail=None, note=None, state=None, confidence=None):
         self.action = action
         self.rule = rule
         self.reason = reason
+        self.detail = detail
         self.note = note
         self.state = state
         self.confidence = confidence
@@ -61,6 +80,7 @@ class RuleOutcome:
             "action": self.action,
             "rule": self.rule,
             "reason": self.reason,
+            "detail": self.detail,
             "note": self.note,
             "state": self.state,
             "confidence": self.confidence,
@@ -91,8 +111,114 @@ def _score(match: dict[str, Any]) -> float | None:
         return None
 
 
-def _has_valid_gtin(side: dict[str, Any]) -> bool:
-    return bool(side.get("valid"))
+def _barcode(match: dict[str, Any]) -> dict[str, Any]:
+    return (match.get("evidence") or {}).get("barcode") or {}
+
+
+def decide_barcode(match: dict[str, Any]) -> RuleOutcome | None:
+    """Rule 1 and rule 2: the barcode decides whenever both sides have one."""
+    barcode = _barcode(match)
+    ours_valid = bool(barcode.get("ours_valid"))
+    theirs_valid = bool(barcode.get("theirs_valid"))
+    ours_value = str(barcode.get("ours") or "")
+    theirs_value = str(barcode.get("theirs") or "")
+    if not (ours_valid and theirs_valid and ours_value and theirs_value):
+        return None
+    if ours_value == theirs_value:
+        if str(match.get("state") or "") == "accepted" and str(
+            match.get("confidence") or ""
+        ) == CONFIDENCE_BARCODE_VERIFIED:
+            return NO_CHANGE
+        return RuleOutcome(
+            "accept",
+            rule=RULE_BARCODE_MATCH,
+            reason="barcode",
+            detail="barcode_match",
+            note=f"{SYSTEM_PREFIX}{RULE_BARCODE_MATCH}: barcodes equal ({ours_value})",
+            state="accepted",
+            confidence="barcode_verified",
+        )
+    return RuleOutcome(
+        "reject",
+        rule=RULE_BARCODE_DIFFERS,
+        reason="barcode_conflict",
+        detail="barcode_conflict",
+        note=(
+            f"{SYSTEM_PREFIX}{RULE_BARCODE_DIFFERS}: valid barcodes differ "
+            f"({ours_value} vs {theirs_value})"
+        ),
+        state="rejected",
+    )
+
+
+def hard_conflict(match: dict[str, Any], *, own_variant: dict[str, Any], offer: dict[str, Any]) -> str | None:
+    """The conflict that makes two records different products, if any.
+
+    Size is checked from the product rows themselves rather than from a stored
+    boolean, so a title size that changed upstream is judged on its current
+    value. ``size_agreement`` returns False only when both sides state a size
+    and none agrees; None (a missing size) is not a conflict.
+    """
+    if variant_conflict_for(own_variant, offer):
+        return "variant_conflict"
+    if form_conflict_for(own_variant, offer):
+        return "form_conflict"
+    if numbers_conflict(str((match.get("evidence") or {}).get("numbers") or "")):
+        return "number_conflict"
+    if size_agreement(own_variant, offer) is False:
+        return "size_conflict"
+    if bundle_conflict_for(own_variant, offer):
+        return "bundle_conflict"
+    evidence = match.get("evidence") or {}
+    if evidence.get("bundle_conflict"):
+        return "bundle_conflict"
+    return None
+
+
+def _legacy_reason(detail: str) -> str:
+    """The 036 reason class that covers a precise detail.
+
+    The CHECK from 036 is untouched, so every write keeps a value it accepts.
+    """
+    if detail in (
+        "size_conflict",
+        "form_conflict",
+        "number_conflict",
+        "variant_conflict",
+        "bundle_conflict",
+        "size_unknown",
+        "ambiguous_name",
+    ):
+        return "strong_name"
+    if detail == "below_threshold":
+        return "weak_name"
+    if detail == "barcode_conflict":
+        return "barcode_conflict"
+    if detail == "barcode_match":
+        return "barcode"
+    return "strong_name"
+
+
+def _already(outcome: RuleOutcome, match: dict[str, Any]) -> bool:
+    """Would writing this outcome change nothing?
+
+    Keeps a repeated rule pass idempotent, so re-running the rules over rows the
+    rules already decided never writes a second audit row for the same result.
+    """
+    if outcome.action == "none":
+        return True
+    if str(match.get("state") or "") != str(outcome.state or ""):
+        return False
+    if str(match.get("decision_detail") or "") != str(outcome.detail or ""):
+        return False
+    if outcome.action == "reject":
+        return (
+            str(match.get("reason") or "") == str(outcome.reason or "")
+            and str(match.get("system_rule") or "") == str(outcome.rule or "")
+        )
+    if outcome.confidence and str(match.get("confidence") or "") != outcome.confidence:
+        return False
+    return str(match.get("system_rule") or "") == str(outcome.rule or "")
 
 
 def apply_rules(
@@ -107,175 +233,102 @@ def apply_rules(
     ``store_candidates`` carries the ambiguity counts for the store this offer
     belongs to::
 
-        {
-          "offer_candidates": {offer_id: count of own variants at >= 0.86},
-          "variant_candidates": {own_variant_id: count of offers at >= 0.86},
-        }
+        {"offer_candidates": {offer_id: count of own variants at >= RULE_SCORE}}
+
+    Only the offer side is counted. Several competitor offers for the same own
+    variant are duplicate listings of one product, which is normal.
     """
     if is_human_decided(match) or was_undone(match):
         return NO_CHANGE
-
-    # Rule 2 first: an equal barcode pair is already verified and never changes.
-    if str(match.get("confidence") or "") == CONFIDENCE_BARCODE_VERIFIED:
-        return NO_CHANGE
-
-    evidence = match.get("evidence") or {}
-    barcode = evidence.get("barcode") or {}
-    ours_valid = bool(barcode.get("ours_valid"))
-    theirs_valid = bool(barcode.get("theirs_valid"))
-    ours_value = str(barcode.get("ours") or "")
-    theirs_value = str(barcode.get("theirs") or "")
-
-    # Rule 1: two different valid GTINs are never the same product.
-    if ours_valid and theirs_valid and ours_value and theirs_value and ours_value != theirs_value:
-        return RuleOutcome(
-            "reject",
-            rule=RULE_BARCODE_DIFFERS,
-            reason="barcode_conflict",
-            note=f"{SYSTEM_PREFIX}{RULE_BARCODE_DIFFERS}: valid barcodes differ "
-            f"({ours_value} vs {theirs_value})",
-            state="rejected",
-        )
-
-    # Rule 3: at most one side has a valid GTIN.
-    if ours_valid and theirs_valid:
-        return NO_CHANGE
-
     if str(match.get("state") or "") not in DECIDABLE_STATES:
         return NO_CHANGE
-    if str(match.get("reason") or "") == "barcode_conflict":
-        return NO_CHANGE
+
+    barcode_outcome = decide_barcode(match)
+    if barcode_outcome is not None:
+        return NO_CHANGE if _already(barcode_outcome, match) else barcode_outcome
+
+    conflict = hard_conflict(match, own_variant=own_variant, offer=offer)
+    if conflict:
+        outcome = RuleOutcome(
+            "reject",
+            rule=RULE_HARD_CONFLICT,
+            reason=_legacy_reason(conflict),
+            detail=conflict,
+            note=f"{SYSTEM_PREFIX}{RULE_HARD_CONFLICT}: {conflict}",
+            state="rejected",
+        )
+        return NO_CHANGE if _already(outcome, match) else outcome
 
     score = _score(match)
     if score is None:
         return NO_CHANGE
-    if not (score >= RULE_SCORE):
+    if score < RULE_SCORE:
+        previous = str(match.get("system_rule") or "")
+        if str(match.get("state")) == "rejected" and previous == RULE_BELOW_THRESHOLD:
+            return NO_CHANGE
         return RuleOutcome(
-            "pending",
-            rule=RULE_CONFIRM_NAME,
-            reason="below_threshold",
-            note=f"score {score:.4f} < {RULE_SCORE}",
+            "reject",
+            rule=RULE_BELOW_THRESHOLD,
+            reason=_legacy_reason("below_threshold"),
+            detail="below_threshold",
+            note=f"{SYSTEM_PREFIX}{RULE_BELOW_THRESHOLD}: score {score:.4f} < {RULE_SCORE}",
+            state="rejected",
         )
 
-    # Everything below here can block rule 3.
-    block = _rule3_block(match, own_variant=own_variant, offer=offer)
-    if block:
-        if block == "ambiguous_name":
-            return RuleOutcome(
-                "pending",
-                rule=RULE_CONFIRM_NAME,
-                reason="ambiguous_name",
-                note=f"score {score:.4f} but more than one candidate at >= {RULE_SCORE}",
-            )
+    if size_agreement(own_variant, offer) is None:
         return RuleOutcome(
             "pending",
             rule=RULE_CONFIRM_NAME,
-            reason=block,
-            note=f"score {score:.4f} blocked by {block}",
+            reason=_legacy_reason("size_unknown"),
+            detail="size_unknown",
+            note=f"score {score:.4f}; one side states no size",
         )
 
     counts = store_candidates or {}
     offer_counts = counts.get("offer_candidates") or {}
-    variant_counts = counts.get("variant_candidates") or {}
     offer_id = str(match.get("offer_id") or "")
-    own_id = str(match.get("own_variant_id") or "")
-    store_id = str(match.get("store_id") or "")
-    variant_key = f"{store_id}:{own_id}"
-    if offer_counts.get(offer_id, 0) != 1 or variant_counts.get(variant_key, 0) != 1:
+    if offer_counts.get(offer_id, 0) > 1:
         return RuleOutcome(
             "pending",
             rule=RULE_CONFIRM_NAME,
-            reason="ambiguous_name",
+            reason=_legacy_reason("ambiguous_name"),
+            detail="ambiguous_name",
             note=(
-                f"score {score:.4f} but {offer_counts.get(offer_id, 0)} own candidates and "
-                f"{variant_counts.get(variant_key, 0)} store candidates at >= {RULE_SCORE}"
+                f"score {score:.4f} but this offer maps to "
+                f"{offer_counts.get(offer_id, 0)} own variants at >= {RULE_SCORE}"
             ),
         )
 
-    return RuleOutcome(
+    outcome = RuleOutcome(
         "accept",
         rule=RULE_CONFIRM_NAME,
-        reason="confirmed_by_rule",
-        note=f"{SYSTEM_PREFIX}{RULE_CONFIRM_NAME}: score {score:.4f}, unique candidate, no conflict",
+        reason="strong_name",
+        detail="confirmed_by_rule",
+        note=f"{SYSTEM_PREFIX}{RULE_CONFIRM_NAME}: score {score:.4f}, one own candidate, no conflict",
         state="accepted",
         confidence="confirmed",
     )
-
-
-def _rule3_block(
-    match: dict[str, Any],
-    *,
-    own_variant: dict[str, Any],
-    offer: dict[str, Any],
-) -> str | None:
-    """Why rule 3 must not confirm this row, or None when it may."""
-    evidence = match.get("evidence") or {}
-
-    # Same brand key. Two different brands never reach here (build_candidate
-    # drops them), but a missing key on one side is not an agreement.
-    our_brand = str(evidence.get("brand", {}).get("ours") or "").strip().lower()
-    their_brand = str(evidence.get("brand", {}).get("theirs") or "").strip().lower()
-    if not our_brand or not their_brand or our_brand != their_brand:
-        return "brand_mismatch"
-
-    # Size must agree exactly; a missing or ambiguous size is not an agreement.
-    size_state = size_agreement(own_variant, offer)
-    if size_state is not True:
-        return "size_not_exact"
-
-    # Variant, shade, bundle and product-form conflicts.
-    variant = evidence.get("variant") or {}
-    if variant.get("ours") or variant.get("theirs"):
-        if str(variant.get("ours") or "").strip().lower() != str(variant.get("theirs") or "").strip().lower():
-            return "variant_conflict"
-    numbers = str(evidence.get("numbers") or "")
-    if numbers not in ("", "equal"):
-        return "number_conflict"
-    if evidence.get("bundle_conflict"):
-        return "bundle_conflict"
-    if form_conflict_for(own_variant, offer):
-        return "form_conflict"
-
-    # Country edition must not be a mismatch or unverified.
-    edition = str((evidence.get("edition") or {}).get("relation") or "")
-    if edition == "mismatch":
-        return "edition_mismatch"
-    if edition == "unverified":
-        return "edition_unverified"
-    if edition == "":
-        return "edition_not_stated"
-    if edition_relation(own_variant, offer) in ("mismatch", "unverified"):
-        return "edition_unverified"
-    return None
+    return NO_CHANGE if _already(outcome, match) else outcome
 
 
 def candidate_counts(
     matches: Iterable[dict[str, Any]],
 ) -> dict[str, dict[str, int]]:
-    """Count >= RULE_SCORE candidates per offer and per own variant *in a store*.
+    """Count >= RULE_SCORE candidates per competitor offer, inside one store.
 
-    The spec's uniqueness test is "inside the store": this competitor offer has
-    exactly one own-variant candidate, and this own variant has exactly one
-    candidate in that store. Counting an own variant across every store would
-    make a product that appears in 12 stores look ambiguous everywhere, which is
-    not what the rule says. ``variant_candidates`` is therefore keyed
-    ``"<store_id>:<own_variant_id>"``.
+    Only the offer side matters: one competitor listing that maps to several own
+    variants is ambiguous, while several competitor listings for one own variant
+    are duplicate listings and are fine.
     """
     offer_candidates: dict[str, int] = {}
-    variant_candidates: dict[str, int] = {}
     for match in matches:
         score = _score(match)
         if score is None or score < RULE_SCORE:
             continue
         offer_id = str(match.get("offer_id") or "")
-        own_id = str(match.get("own_variant_id") or "")
-        store_id = str(match.get("store_id") or "")
         if offer_id:
             offer_candidates[offer_id] = offer_candidates.get(offer_id, 0) + 1
-        if own_id and store_id:
-            key = f"{store_id}:{own_id}"
-            variant_candidates[key] = variant_candidates.get(key, 0) + 1
-    return {"offer_candidates": offer_candidates, "variant_candidates": variant_candidates}
+    return {"offer_candidates": offer_candidates}
 
 
 def score_bucket(score: float | None) -> str:

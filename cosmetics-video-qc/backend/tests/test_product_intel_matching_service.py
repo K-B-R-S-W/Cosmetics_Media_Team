@@ -89,3 +89,95 @@ def test_material_evidence_change_requeues_a_decided_pair():
     row = db.tables["product_intel_matches"][0]
     assert row["state"] == "pending"
     assert row["reason"] == "re_review"
+
+
+def _match_row(offer_id, *, score, state="pending", reviewed_by=None, evidence_hash="h"):
+    return {
+        "id": f"m-{offer_id}",
+        "own_variant_id": "own-1",
+        "store_id": "store-1",
+        "offer_id": offer_id,
+        "state": state,
+        "confidence": "name_strong",
+        "reason": "strong_name",
+        "evidence": {"name": {"score": score}, "barcode": {}},
+        "evidence_hash": evidence_hash,
+        "reviewed_by": reviewed_by,
+    }
+
+
+def test_a_pending_row_the_scan_no_longer_produces_is_rejected_not_left_queued():
+    db = FakeDb(
+        {
+            "product_intel_matches": [_match_row("offer-gone", score=0.5)],
+            "product_intel_review_decisions": [],
+        }
+    )
+    # The scan produces no candidate for offer-gone: it is below the threshold.
+    persist_candidates([_candidate("offer-live")], scan_id="scan-2", db=db)
+    by_offer = {row["offer_id"]: row for row in db.tables["product_intel_matches"]}
+    assert by_offer["offer-gone"]["state"] == "rejected"
+    assert by_offer["offer-gone"]["decision_detail"] == "below_threshold"
+
+
+def test_a_person_decided_row_is_never_retired_by_a_scan():
+    db = FakeDb(
+        {
+            "product_intel_matches": [
+                _match_row("offer-gone", score=0.5, state="accepted", reviewed_by="user-1")
+            ],
+            "product_intel_review_decisions": [],
+        }
+    )
+    persist_candidates([_candidate("offer-live")], scan_id="scan-2", db=db)
+    by_offer = {row["offer_id"]: row for row in db.tables["product_intel_matches"]}
+    assert by_offer["offer-gone"]["state"] == "accepted"
+
+
+def test_ambiguity_counts_every_row_in_the_store_not_only_changed_rows():
+    """Two own variants at >= 0.86 for one offer must stay pending even when the
+    scan only re-wrote one of the two rows."""
+    existing = [
+        _match_row("offer-1", score=0.95, evidence_hash="h1"),
+        {
+            **_match_row("offer-1", score=0.95, evidence_hash="h2"),
+            "id": "m-second",
+            "own_variant_id": "own-2",
+        },
+    ]
+    db = FakeDb({"product_intel_matches": existing, "product_intel_review_decisions": []})
+    candidate = _candidate("offer-1")
+    candidate["evidence_hash"] = "h1-new"
+    own_variants = {
+        "own-1": {
+            "id": "own-1",
+            "title": "CeraVe SA Smoothing Cleanser 473ml",
+            "brand_key": "cerave",
+            "size_text": "473ml",
+        },
+        "own-2": {
+            "id": "own-2",
+            "title": "CeraVe SA Smoothing Cleanser 473ml",
+            "brand_key": "cerave",
+            "size_text": "473ml",
+        },
+    }
+    offers = {
+        "offer-1": {
+            "id": "offer-1",
+            "store_id": "store-1",
+            "title": "CeraVe SA Smoothing Cleanser 473ml",
+            "brand_key": "cerave",
+            "size_text": "473ml",
+        }
+    }
+    persist_candidates(
+        [candidate],
+        scan_id="scan-2",
+        db=db,
+        own_variants_by_id=own_variants,
+        offers_by_id=offers,
+    )
+    updated = next(row for row in db.tables["product_intel_matches"] if row["id"] == "m-offer-1")
+    assert updated["state"] == "pending", updated
+    assert updated.get("decision_detail") == "ambiguous_name"

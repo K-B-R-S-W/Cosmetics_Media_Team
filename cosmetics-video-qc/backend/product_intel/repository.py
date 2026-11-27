@@ -15,6 +15,7 @@ from typing import Any, Callable, Iterable
 
 from db.client import get_db
 from product_intel.errors import is_transient_error
+from product_intel.priority_brands import DEFAULT_PRIORITY_BRANDS
 
 # PostgREST accepts a multi-row insert/upsert; 200 keeps the body small and far
 # below the default request limits while cutting round trips by two orders of
@@ -44,6 +45,10 @@ BRAND_LISTINGS = "product_intel_brand_listings"
 SPEND_LEDGER = "product_intel_spend_ledger"
 READ_URLS = "product_intel_read_urls"
 DATA_EPOCH = "product_intel_data_epoch"
+
+# Keys in the shared public.settings table. The prefix keeps Product Intel out of
+# every other feature's namespace and lets the list be edited without a deploy.
+PRIORITY_BRANDS_KEY = "product_intel_priority_brands"
 
 ACTIVE_SCAN_STATUSES = ("queued", "running")
 ACTIVE_JOB_STATUSES = ("queued", "running")
@@ -1079,6 +1084,46 @@ def upsert_read_urls(
 
 def list_read_urls(store_id: str, *, db: Any = None) -> list[dict]:
     return select_all(READ_URLS, filters=(("store_id", [store_id]),), db=db)
+
+
+def get_priority_brands(*, db: Any = None) -> list[str]:
+    """The editable priority brand list from public.settings.
+
+    Falls back to the built-in list when the key is missing, so a fresh
+    environment still renders Brand Presence before anyone edits the setting.
+    """
+    rows = _data(
+        _client(db).table("settings").select("value").eq("key", PRIORITY_BRANDS_KEY).limit(1).execute()
+    )
+    if not rows:
+        return list(DEFAULT_PRIORITY_BRANDS)
+    value = rows[0].get("value")
+    if isinstance(value, dict):
+        value = value.get("brands")
+    if not isinstance(value, list):
+        return list(DEFAULT_PRIORITY_BRANDS)
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
+def set_priority_brands(brands: list[str], *, db: Any = None) -> list[str]:
+    """Replace the priority brand list. Only this Product Intel key is written."""
+    cleaned = [str(item).strip() for item in brands if str(item).strip()]
+    now = _now_iso()
+    _data(
+        _client(db)
+        .table("settings")
+        .upsert(
+            {
+                "key": PRIORITY_BRANDS_KEY,
+                "value": {"brands": cleaned},
+                "description": "Product Intel priority brands shown by default in Brand Presence",
+                "updated_at": now,
+            },
+            on_conflict="key",
+        )
+        .execute()
+    )
+    return cleaned
 
 
 def get_data_epoch(*, db: Any = None) -> int:

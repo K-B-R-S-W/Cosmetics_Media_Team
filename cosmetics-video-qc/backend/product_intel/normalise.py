@@ -11,16 +11,86 @@ import unicodedata
 from typing import Any, Iterable
 
 DEFAULT_BRAND_ALIASES = {
+    # The 31 priority brands (CHECKPOINT 11 C.2). Each alias maps the spellings
+    # the stores actually use onto one key, so a brand view never splits in two
+    # because one store wrote "L'Oréal" and another "Loreal Paris".
+    "anua": "anua",
+    "arencia": "arencia",
+    "aveeno": "aveeno",
+    "axisy": "axisy",
+    "axiy": "axisy",
+    "cantu": "cantu",
+    "centella": "centella",
+    "centellamadagascar": "centella",
+    # SKIN1004 is its own brand, not a spelling of "Centella": mapping it would
+    # hide 200+ offers under the wrong name in Brand Presence.
+    "skin1004": "skin1004",
+    "skin 1004": "skin1004",
+    "centellian24": "centellian24",
+    "centellian": "centellian24",
+    "drjart": "centellian24",
+    "cerave": "cerave",
+    "cerav": "cerave",
+    "cera ve": "cerave",
+    "cetaphil": "cetaphil",
+    "cosrx": "cosrx",
+    "dralthea": "dralthea",
+    "draltheaphilosophy": "dralthea",
+    "draltheashop": "dralthea",
+    "garnier": "garnier",
+    "glutawhite": "glutawhite",
+    "glutawhiteskin": "glutawhite",
+    "jovees": "jovees",
+    "joveesherbal": "jovees",
+    "keune": "keune",
+    "kunne": "keune",
+    "ksecret": "ksecret",
+    "ksecretbymuk": "ksecret",
+    "larocheposay": "larocheposay",
+    "laroche": "larocheposay",
+    "lrp": "larocheposay",
+    "loreal": "loreal",
     "lorealparis": "loreal",
     "lorealprofessionnel": "loreal",
     "lorealprofessional": "loreal",
+    "lorealelseve": "loreal",
+    "loreale": "loreal",
+    "medicube": "medicube",
+    "medicubeofficial": "medicube",
+    "mielle": "mielle",
+    "mielleorganics": "mielle",
+    "neutrogena": "neutrogena",
+    "nivea": "nivea",
+    "ogx": "ogx",
+    "ogxbeauty": "ogx",
+    "olay": "olay",
+    "olifair": "olifair",
+    "oliflair": "olifair",
+    "palmers": "palmers",
+    "palmerscocoa": "palmers",
+    "savol": "savol",
+    "savolsrilanka": "savol",
+    "spaceylon": "spaceylon",
+    "stives": "stives",
+    "st ives": "stives",
+    "stive": "stives",
+    "theordinary": "theordinary",
+    "ordinary": "theordinary",
+    "tresemme": "tresemme",
+    "tresem": "tresemme",
+    "tresemmé": "tresemme",
+    "vaseline": "vaseline",
+    "vaselin": "vaseline",
 }
 
+# Words that are a product category, a condition or a marketing word, never a
+# brand. They are mapped to Unbranded/Unknown instead of becoming a brand row.
 GENERIC_BRANDS = {
     "brand",
     "brands",
     "default",
     "unknown",
+    "unbranded",
     "other",
     "others",
     "vendor",
@@ -29,12 +99,120 @@ GENERIC_BRANDS = {
     "newarrivals",
     "beauty",
     "skincare",
+    "skin",
     "haircare",
+    "hair",
     "bodycare",
+    "body",
     "makeup",
     "uncategorized",
     "wholesale",
+    "cosmetic",
+    "cosmetics",
+    "cosmeticslk",
+    "serum",
+    "cream",
+    "lotion",
+    "shampoo",
+    "conditioner",
+    "cleanser",
+    "mask",
+    "sunscreen",
+    "sunblock",
+    "toner",
+    "oil",
+    "gel",
+    "kit",
+    "set",
+    "gift",
+    "voucher",
+    "egift",
+    "giftcard",
+    "sample",
+    "tester",
+    "refill",
+    "mini",
+    "travel",
+    "women",
+    "men",
+    "unisex",
+    "kids",
+    "baby",
+    "trending",
+    "bestseller",
+    "best",
+    "top",
+    "all",
+    "item",
+    "items",
+    "product",
+    "products",
 }
+
+# A brand field that is really the store's own name (or its domain) must never
+# become a brand. The list covers every configured competitor plus the shapes a
+# domain takes ("libertystore.lk", "LibertyStore.lk", "libertystore-lk").
+STORE_BRAND_TOKENS = {
+    "angelsbeauty",
+    "angelsbeautylk",
+    "beautyharbour",
+    "beautyharbourlk",
+    "blushme",
+    "blushmelk",
+    "cosmeticslk",
+    "essentialslk",
+    "essentials",
+    "glowskin",
+    "glowskinlk",
+    "glowskinlkcom",
+    "hibeauty",
+    "hibeautylk",
+    "janet",
+    "janetlk",
+    "kikibeauty",
+    "kikibeautylk",
+    "libertystore",
+    "libertystorelk",
+    "spaceylon",
+    "spaceyloncom",
+    "luxessebeauty",
+    "luxessebeautylk",
+    "naturalcosmetics",
+    "naturalcosmeticslk",
+    "naturalcosmeticslkcom",
+    "orionxoxo",
+    "orionxoxolk",
+    "realcosmetics",
+    "realcosmeticslk",
+    "runrabbit",
+    "runrabbitlk",
+    "watsans",
+    "watsanslk",
+    "watsons",
+    "watsonslk",
+}
+
+# A brand store sells its own label, so that label IS a brand. Spa Ceylon's feed
+# puts "Spa Ceylon Sri Lanka" in the brand field of every product; mapping it to
+# the real brand keeps the catalogue visible in Brand Presence instead of
+# deleting it as a store name.
+BRAND_STORE_ALIASES = {
+    "spaceylonsrilanka": "spaceylon",
+    "spaceylonlk": "spaceylon",
+    "spaceylonofficial": "spaceylon",
+}
+
+# A brand that is only a quantity ("12pcs", "1 pc", "100ml") is not a brand.
+QUANTITY_BRAND_RE = re.compile(
+    r"^\s*(?:(\d+)\s*[x\u00d7]\s*)?(\d+(?:[.,]\d+)?)\s*"
+    r"(fl\.?\s?oz|ml|ltrs?|litres?|liters?|l|kg|gms?|grams?|g|oz|mg|"
+    r"pcs?|pieces?|patches|sheets|tablets|capsules|caps|count|ct)"
+    r"(?:\s*(?:set|pack|combo))?\s*$",
+    re.I,
+)
+
+UNKNOWN_BRAND_LABEL = "Unbranded/Unknown"
+UNKNOWN_BRAND_KEY = "unbrandedunknown"
 
 STOPWORDS = {
     "the",
@@ -154,12 +332,37 @@ def tokenise(text: Any) -> list[str]:
 
 
 def brand_key(raw: Any, aliases: dict[str, str] | None = None) -> str:
+    """Canonical brand key, or "" when the value is not a brand.
+
+    A quantity ("12pcs", "100ml"), a store name or domain, or a single generic
+    category word is not a brand. Returning "" means "Unbranded/Unknown": the
+    caller excludes such a row from brand views instead of inventing a brand
+    called "12pcs" or "LibertyStore.lk".
+
+    A brand store's own label is the exception, and is mapped to that brand.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if QUANTITY_BRAND_RE.match(text):
+        return ""
     value = re.sub(r"[^a-z0-9]+", "", normalise_text(raw))
-    if not value or value in GENERIC_BRANDS:
+    if not value:
+        return ""
+    if value in BRAND_STORE_ALIASES:
+        return BRAND_STORE_ALIASES[value]
+    if value in GENERIC_BRANDS or value in STORE_BRAND_TOKENS:
         return ""
     table = dict(DEFAULT_BRAND_ALIASES)
     table.update(aliases or {})
     return table.get(value, value)
+
+
+def brand_display(key: str) -> str:
+    """A friendly label for a brand key, never an internal key."""
+    if not key:
+        return UNKNOWN_BRAND_LABEL
+    return " ".join(part.capitalize() for part in re.split(r"[^a-z0-9]+", key) if part)
 
 
 def parse_sizes(text: Any) -> list[dict[str, Any]]:

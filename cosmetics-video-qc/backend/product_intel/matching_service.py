@@ -24,21 +24,85 @@ def _existing_map(existing: Iterable[dict[str, Any]]) -> dict[tuple[str, str, st
     return result
 
 
+def _stale_pending_rows(
+    current: dict[tuple[str, str, str], dict[str, Any]],
+    touched: set[tuple[str, str, str]],
+    existing: Iterable[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Pending rows whose pair this scan did not produce.
+
+    The offer is still current (it was read from the store during this scan) but
+    the final model no longer generates a candidate for the pair, which means it
+    is a below-threshold or hard-conflict pair. Reject it with the reason the
+    generator would have given, so the queue never keeps a row the rules cannot
+    settle. A person's decision and an undone decision are left alone.
+    """
+    rows = []
+    for key, row in current.items():
+        if key in touched:
+            continue
+        if str(row.get("state") or "") != "pending":
+            continue
+        if row.get("reviewed_by") or row.get("system_undone_at"):
+            continue
+        evidence = row.get("evidence") or {}
+        score = (evidence.get("name") or {}).get("score")
+        try:
+            score_value = float(score)
+        except (TypeError, ValueError):
+            score_value = None
+        rows.append(
+            {
+                **row,
+                "state": "rejected",
+                "reason": "weak_name" if (score_value is not None and score_value < 0.86) else "strong_name",
+                "decision_detail": "below_threshold" if (score_value is not None and score_value < 0.86) else "no_longer_candidate",
+                "system_rule": "stale_candidate",
+                "review_note": (
+                    "system:rule:stale_candidate: the final model no longer generates this pair"
+                ),
+            }
+        )
+    return rows
+
+
+def _rule_universe(
+    current: dict[tuple[str, str, str], dict[str, Any]],
+    merged: Iterable[dict[str, Any]],
+    existing: Iterable[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Every row in the store after this scan, for ambiguity counting."""
+    universe = dict(current)
+    for row in merged:
+        key = (
+            str(row.get("own_variant_id") or ""),
+            str(row.get("store_id") or ""),
+            str(row.get("offer_id") or ""),
+        )
+        universe[key] = row
+    return list(universe.values())
+
+
 def apply_auto_rules_to_rows(
     rows: Iterable[dict[str, Any]],
     *,
     own_variants_by_id: dict[str, dict[str, Any]],
     offers_by_id: dict[str, dict[str, Any]],
+    universe: Iterable[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run the rules over a batch of match rows.
 
     Returns ``(rows, system_decisions)``. ``rows`` are the merged rows to write;
     ``system_decisions`` are the audit records to insert for the ones a rule
-    decided. Ambiguity counts come from the same batch, so one rule pass sees a
-    consistent view of every candidate at or above the threshold.
+    decided.
+
+    ``universe`` is every row in the store after this scan (unchanged rows
+    included). Ambiguity must be judged against all of them: counting only the
+    rows that changed would confirm an offer that still maps to a second own
+    variant the scan did not touch.
     """
     row_list = list(rows)
-    counts = candidate_counts(row_list)
+    counts = candidate_counts(list(universe) if universe is not None else row_list)
     decisions: list[dict[str, Any]] = []
     for row in row_list:
         own_variant = own_variants_by_id.get(str(row.get("own_variant_id") or "")) or {}
@@ -50,13 +114,14 @@ def apply_auto_rules_to_rows(
             store_candidates=counts,
         )
         if outcome.action in ("accept", "reject"):
+            previous_state = str(row.get("state") or "pending")
             row["state"] = outcome.state
             if outcome.confidence:
                 row["confidence"] = outcome.confidence
-            if outcome.reason and outcome.action == "accept":
-                row["reason"] = "barcode" if outcome.confidence == "barcode_verified" else "strong_name"
-            if outcome.action == "reject":
-                row["reason"] = "barcode_conflict"
+            if outcome.reason:
+                row["reason"] = outcome.reason
+            if outcome.detail:
+                row["decision_detail"] = outcome.detail
             row["review_note"] = outcome.note
             row["system_rule"] = outcome.rule
             # reviewed_by stays NULL: it is a person's user id and this is a rule.
@@ -65,7 +130,7 @@ def apply_auto_rules_to_rows(
                 {
                     "match_id": row.get("id"),
                     "decision": "reject" if outcome.action == "reject" else "confirm",
-                    "previous_state": "pending",
+                    "previous_state": previous_state,
                     "evidence_snapshot": row.get("evidence") or {},
                     "reviewer_id": None,
                     "reviewer_kind": "system",
@@ -73,6 +138,10 @@ def apply_auto_rules_to_rows(
                     "note": outcome.note,
                 }
             )
+        elif outcome.action == "pending" and outcome.detail:
+            # A rule can leave a row explicitly waiting for a person; the detail
+            # is what the queue shows, and nothing is decided or audited.
+            row["decision_detail"] = outcome.detail
     return row_list, decisions
 
 
@@ -100,12 +169,14 @@ def persist_candidates(
         )
     current = _existing_map(existing_matches)
     merged_rows = []
+    touched_keys = set()
     for candidate in candidate_list:
         key = (
             str(candidate.get("own_variant_id") or ""),
             str(candidate.get("store_id") or ""),
             str(candidate.get("offer_id") or ""),
         )
+        touched_keys.add(key)
         existing = current.get(key)
         if (
             existing
@@ -125,11 +196,23 @@ def persist_candidates(
             merged.setdefault("id", str(uuid.uuid4()))
         merged_rows.append(merged)
 
+    # Retire rows the final model would no longer create. A below-threshold or
+    # hard-conflict pair that already exists is rejected by the rules (A.4/A.7);
+    # a row whose pair is gone from this scan's candidate set is a product that
+    # disappeared from the store, which a re-scan must not leave pending forever.
+    stale = _stale_pending_rows(current, touched_keys, existing_matches)
+    if stale:
+        merged_rows.extend(stale)
+
     if own_variants_by_id is not None and offers_by_id is not None:
+        # Ambiguity is a property of the whole store, not of the rows that
+        # happened to change, so the rule pass sees every current candidate.
+        universe = _rule_universe(current, merged_rows, existing_matches)
         merged_rows, system_decisions = apply_auto_rules_to_rows(
             merged_rows,
             own_variants_by_id=own_variants_by_id,
             offers_by_id=offers_by_id,
+            universe=universe,
         )
         if system_decisions:
             # Audit first, then the match. A crash between the two leaves an
