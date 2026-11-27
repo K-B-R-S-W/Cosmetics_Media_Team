@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from product_intel import experiments
 from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
@@ -40,12 +41,14 @@ from product_intel.matching import (
     form_conflict_for,
     numbers_conflict,
     size_agreement,
+    size_equal_strict,
     unit_type_conflict,
     variant_conflict_for,
 )
 
 RULE_BARCODE_DIFFERS = "barcode_differs"
 RULE_BARCODE_MATCH = "barcode_match"
+RULE_EDITION_MATCH = "edition_match_different_barcode"
 RULE_CONFIRM_NAME = "name_confirmed"
 RULE_EXACT_NAME = "exact_name"
 RULE_SIZE_NOT_STATED = "size_not_stated_name_match"
@@ -125,8 +128,68 @@ def _barcode(match: dict[str, Any]) -> dict[str, Any]:
     return (match.get("evidence") or {}).get("barcode") or {}
 
 
-def decide_barcode(match: dict[str, Any]) -> RuleOutcome | None:
-    """Rule 1 and rule 2: the barcode decides whenever both sides have one."""
+def edition_match_conditions(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any],
+    offer: dict[str, Any],
+) -> dict[str, bool]:
+    """The D1 conditions, one flag each, with the failing one nameable.
+
+    D1 (owner decision, CHECKPOINT 11B-3): when both barcodes are valid and
+    differ, the pair is still the SAME product with an edition badge only if all
+    of these hold. Every one of them is a positive requirement, not a
+    best-effort score:
+
+        name_identical        identical normalised names under the v2 normaliser
+        same_brand            the same normalised brand on both sides
+        size_equal            equal after the unit-label rule, no tolerance
+        no_bundle_conflict    not a set/kit against a single item
+        no_number_conflict    SPF, percentages and other significant numbers agree
+        no_variant_conflict   no shade/scent/colour disagreement
+        no_form_conflict      no cream against oil, and so on
+
+    A side that states no size cannot satisfy ``size_equal``: without a size the
+    unguarded reading would let an unsized listing stand in for any size.
+    """
+    from product_intel.normalise import brand_key
+
+    our_brand = brand_key(own_variant.get("brand_key") or own_variant.get("brand_raw") or "")
+    their_brand = brand_key(offer.get("brand_key") or offer.get("brand_raw") or "")
+    number_state = str((match.get("evidence") or {}).get("numbers") or "")
+    return {
+        "name_identical": bool(own_variant and offer and exact_name_match(own_variant, offer)),
+        "same_brand": bool(our_brand) and our_brand == their_brand,
+        # D1 says "equal size ... no size tolerance", so this is the strict
+        # equality, not the 1.5% band the scorer uses.
+        "size_equal": size_equal_strict(own_variant, offer),
+        "no_bundle_conflict": not bundle_conflict_for(own_variant, offer),
+        "no_number_conflict": not numbers_conflict(number_state),
+        "no_variant_conflict": not variant_conflict_for(own_variant, offer),
+        "no_form_conflict": not form_conflict_for(own_variant, offer),
+    }
+
+
+def edition_match_failure(conditions: dict[str, bool]) -> str | None:
+    """The first D1 condition that failed, or None when all hold."""
+    for name, passed in conditions.items():
+        if not passed:
+            return name
+    return None
+
+
+def decide_barcode(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any] | None = None,
+    offer: dict[str, Any] | None = None,
+) -> RuleOutcome | None:
+    """Rule 1 and rule 2: the barcode decides whenever both sides have one.
+
+    When the barcodes differ, ``EDITION_MATCH_RULE`` (D1, owner decision, off by
+    default) may accept the pair as one product with an edition badge, but only
+    when every D1 condition holds. Anything else keeps the veto.
+    """
     barcode = _barcode(match)
     ours_valid = bool(barcode.get("ours_valid"))
     theirs_valid = bool(barcode.get("theirs_valid"))
@@ -148,6 +211,28 @@ def decide_barcode(match: dict[str, Any]) -> RuleOutcome | None:
             state="accepted",
             confidence="barcode_verified",
         )
+
+    if experiments.EDITION_MATCH_RULE and own_variant and offer:
+        conditions = edition_match_conditions(match, own_variant=own_variant, offer=offer)
+        if edition_match_failure(conditions) is None:
+            edition = str(
+                own_variant.get("country_edition")
+                or own_variant.get("edition")
+                or "not stated"
+            )
+            return RuleOutcome(
+                "accept",
+                rule=RULE_EDITION_MATCH,
+                reason=_legacy_reason("edition_match_different_barcode"),
+                detail="edition_match_different_barcode",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_EDITION_MATCH}: same product, edition "
+                    f"'{edition}'; barcodes differ ({ours_value} vs {theirs_value})"
+                ),
+                state="accepted",
+                confidence="confirmed",
+            )
+
     return RuleOutcome(
         "reject",
         rule=RULE_BARCODE_DIFFERS,
@@ -202,6 +287,7 @@ def _legacy_reason(detail: str) -> str:
         "exact_name",
         "size_not_stated_name_match",
         "edition_tie",
+        "edition_match_different_barcode",
     ):
         return "strong_name"
     if detail == "below_threshold":
@@ -294,7 +380,7 @@ def _decide(
     store_candidates: dict[str, Any] | None = None,
 ) -> RuleOutcome:
     """The rule decision itself, before the state-transition guard."""
-    barcode_outcome = decide_barcode(match)
+    barcode_outcome = decide_barcode(match, own_variant=own_variant, offer=offer)
     if barcode_outcome is not None:
         return barcode_outcome
 

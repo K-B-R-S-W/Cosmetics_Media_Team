@@ -310,6 +310,47 @@ def sizes_comparable(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return bool(our_units & their_units)
 
 
+def _base_value(size: dict[str, Any]) -> float:
+    """A size converted to its family's base unit (ml or g), rounded."""
+    from product_intel.normalise import UNIT_MAP
+
+    unit = re.sub(r"[\s.]", "", str(size.get("unit") or "").lower())
+    _family, factor = UNIT_MAP.get(unit, ("", 0.0))
+    value = float(size.get("value") or 0) * (factor or 1.0)
+    return round(value, 3)
+
+
+def size_equal_strict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """D1's size condition: EQUAL, with no size tolerance.
+
+    ``size_agreement`` allows 1.5% inside a unit family, which is right for
+    scoring but wrong for D1. The owner's rule says an edition pair must have an
+    equal size "equal after the unit-label rule, no size tolerance", so:
+
+      * same family (ml/l, g/kg/oz, count) — the converted values must be exactly
+        equal, so "1l" equals "1000ml" but "680ml" does NOT equal "685ml" and
+        "454g" does not equal "453g";
+      * different family (g against ml) — the unit-label rule decides;
+      * a side with no size, or with more than one size, cannot satisfy it: an
+        edition match must name exactly one size on each side.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if len(our_sizes) != 1 or len(their_sizes) != 1:
+        return False
+    left = our_sizes[0]
+    right = their_sizes[0]
+    left_value = float(left.get("value") or 0)
+    right_value = float(right.get("value") or 0)
+    if left_value <= 0 or right_value <= 0:
+        return False
+    left_family = _unit_family(left)
+    right_family = _unit_family(right)
+    if left_family and left_family == right_family:
+        return _base_value(left) == _base_value(right)
+    return unit_label_relation(left, right) == "label_noise"
+
+
 def _unit_family(size: dict[str, Any]) -> str:
     """The measurement family of one size, after unit conversion.
 
@@ -508,6 +549,31 @@ def _evidence(
 def evidence_hash(evidence: dict[str, Any]) -> str:
     payload = json.dumps(evidence, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def with_edition_evidence(
+    evidence: dict[str, Any],
+    *,
+    own_barcode: str,
+    their_barcode: str,
+    edition: str,
+) -> dict[str, Any]:
+    """Stamp a D1 edition match onto the stored evidence.
+
+    D1 (owner decision, CHECKPOINT 11B-3): a differing valid barcode is normally
+    a different product, so an accepted edition pair must say WHY it is an
+    exception. The marker names the rule, both barcodes and the edition label,
+    and the surrounding evidence is left exactly as it was so nothing else a
+    reader depends on changes.
+    """
+    stamped = dict(evidence or {})
+    stamped["edition_match"] = {
+        "reason": "edition_match_different_barcode",
+        "ours_barcode": own_barcode or None,
+        "theirs_barcode": their_barcode or None,
+        "edition": edition or "not stated",
+    }
+    return stamped
 
 
 def accepts_match(match: dict[str, Any]) -> bool:

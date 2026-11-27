@@ -251,7 +251,12 @@ COUNTRY_CANON = {
 COUNTRIES = (
     "canada|usa|uk|korea|korean|japan|france|germany|india|thailand|italy|uae|"
     "dubai|turkey|australia|china|singapore|malaysia|indonesia|spain|switzerland|"
-    "europe|poland|egypt|america|england|vietnam|philippines"
+    "europe|poland|egypt|america|england|vietnam|philippines|"
+    # CHECKPOINT 11B-3 0c.1: countries the stores actually print that the list
+    # missed. "Neutrogena ... 200ml - Greece" failed to normalise against the
+    # same title without the suffix purely because "greece" was absent.
+    "greece|netherlands|holland|belgium|sweden|norway|denmark|ireland|portugal|"
+    "austria|brazil|mexico|russia|israel|hungary|romania|czech|finland"
 )
 COUNTRY_END_RE = re.compile(rf"(?:^|[\s\-\u2013|(/])({COUNTRIES})\s*[)\]]?\s*$", re.I)
 COUNTRY_PAREN_RE = re.compile(rf"[\(\[]\s*({COUNTRIES})\s*[\)\]]", re.I)
