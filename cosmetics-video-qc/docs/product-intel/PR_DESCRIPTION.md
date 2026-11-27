@@ -6,12 +6,16 @@ approval.** No deploy, no Fly command, no schedule, no wake in this branch.
 ## What a user sees after merge
 
 One new sidebar item, **Product Intel**, between Competitor Intel and Settings
-(`/product-intel`). Six tabs (Overview, Price Comparison, Brand Presence, Price
-Changes, Review Queue, Stores & Scans), a Scan button that opens a store picker,
-and **one matching mode** (verified data only; there is no Strict/Expanded
-control). Scans do not start automatically: pressing Scan queues work and a
-separate Product Intel worker processes it. If no worker is running, the page
-says the scan is queued and waiting.
+(`/product-intel`). Four tabs (Price Comparison, Brand Presence, Price Changes,
+Review Queue), a primary Scan button that opens one Scan popup covering every
+store, and **one matching mode** (verified data only; there is no Strict/Expanded
+control). The Overview and Stores & Scans tabs were removed in CHECKPOINT 11: the
+verification line moved into the Price Comparison header, and the store list,
+per-store status and scan history moved into the Scan popup. Old `?tab=overview`
+and `?tab=stores` bookmarks open Price Comparison without an error. Scans do not
+start automatically: pressing Scan queues work and a separate Product Intel worker
+processes it. If no worker is running, the page says the scan is queued and
+waiting.
 
 Nothing in the Analyzer, Competitor Intel, Settings page, existing worker,
 schedules or global timeouts changes.

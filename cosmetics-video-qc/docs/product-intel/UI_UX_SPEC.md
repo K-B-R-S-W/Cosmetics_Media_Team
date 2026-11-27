@@ -34,8 +34,10 @@ Facts that shape the UI:
 ## 3. Shell and navigation
 
 - **Sidebar:** one new item, Product Intel, after Competitor Intel and before Settings, route /product-intel. No other sidebar items or routes.
-- **Tabs inside the page:** Overview, Price Comparison, Brand Presence, Price Changes, Review Queue, Stores & Scans. The selected tab, filters, sort, page and trust mode live in the URL query string, so views survive refresh and can be bookmarked. Price Comparison and Brand Presence are the primary business workflows; Overview cards deep-link into them.
-- **Header on every tab:** page title, the Scan button (primary), last-scan status chip. There is no match-trust control: the system has one matching mode.
+- **Tabs inside the page:** exactly four — Price Comparison, Brand Presence, Price Changes and Review Queue. The selected tab, filters, sort and page live in the URL query string, so views survive refresh and can be bookmarked. An old `?tab=overview` or `?tab=stores` bookmark opens Price Comparison without an error.
+- **Header on every tab:** the title with a small "How matching works" info icon, a one-line subtitle, the primary Scan button, and one compact status line ("Last full scan <date> · updated <n> min ago") with a small icon refresh. There is no match-trust control: the system has one matching mode.
+- **Scan popup:** replaces Stores & Scans, the scan dialog and the progress dialog. Our own catalogue is listed separately at the top. Every competitor row shows its status badge, last scan time, mode, product count and, for tracked stores, the tracked URL count with the words "tracked from verified matches only". It offers Scan all, Scan selected, a per-row scan, Stop, a rescan of only the failed or partial stores, a per-store error expander, a toast on completion or failure, and the last 10 runs. All existing safeguards are kept: domain lock, stop, the queued-with-no-worker message, the estimated duration and the long-scan note.
+- **Design scope:** Product Intel styles live under `.pi-shell` only. Buttons, inputs, selects and textareas inherit Plus Jakarta Sans there (globals.css does not set a font on form controls, so they would otherwise fall back to Arial). No control is underlined; an external link uses an open-in-new-tab icon. Numbers use tabular figures and right alignment. No label is below 11 px. Status is never colour-only.
 - **Reuse existing patterns:** PageStatus, StartingNote, ErrorPanel, DismissibleNotice, CompetitorPicker (store selection), CheckProgressDialog, StopScanDialog, ScanResultBanner, the existing dialog, table and cooldown conventions, and session-expiry handling. API routes live under /api/product-intel/\* behind the same authentication. Reviewer email and name are never rendered, following the sidebar convention; the audit trail stores the user id.
 
 ## 4. Vocabulary
@@ -67,7 +69,7 @@ Only a **Complete, Full catalogue** scan counts as a successful full catalogue s
 3. **Could not verify** – no accepted match, but a cause prevents a verdict: a candidate awaits review, an offer’s country edition is unverified, or an in-scope store has no Complete full scan yet.
 4. **No comparable offer** – every in-scope store has a Complete full scan and none holds an accepted or pending candidate.
 
-The four statuses partition our records: Matched + No comparable offer + Could not verify + Excluded = all our records. The Overview shows this identity as a check.
+The four statuses partition our records: Matched + No comparable offer + Could not verify + Excluded = all our records. Price Comparison's position chips carry the same identity check in their counts.
 
 ### 4.3 Offer fields (every competitor offer)
 
@@ -107,33 +109,41 @@ CHECKPOINT 9. The system shows verified data only:
 - matches confirmed by an automatic rule (section 5.4a);
 - matches confirmed by a reviewer.
 
-A name match below 86%, or one with any conflict, is **not** a match: it waits
-in the Review Queue. A manufacturer-code-only pair waits as well. An old
+A name match below 86%, or one with any conflict, is **not** a match and is not
+queued either: the final model in CHECKPOINT 11 decides it (section 5.4a). An old
 `?trust=expanded` bookmark is accepted and ignored; it can never select a
 different mode and never returns an error. `trust_mode = 'strict'` is the only
 value written, and the migrations 040/043 CHECK constraints are unchanged.
 
-The Overview states which stores the numbers rest on ("based on N of M stores
-with verified matches") and how the matches were verified: barcode, confirmed
-by rule, confirmed by a reviewer. No sample size or accuracy figure is shown.
+Price Comparison states which stores the numbers rest on ("N verified matches
+across X of Y stores") and how the matches were verified: barcode, confirmed by
+rule, confirmed by a reviewer. No sample size or accuracy figure is shown.
 
-### 5.4a Automatic review rules
+### 5.4a Automatic review rules (final model, CHECKPOINT 11)
 
 Applied to every new or changed candidate, and once to existing rows. Price is
-never read.
+never read. A human decision is never overwritten, and a system decision a person
+undid is never decided again.
 
 | Rule | Condition | Outcome |
 | --- | --- | --- |
-| 1 | Both sides have a valid GTIN and the GTINs differ | Rejected, reason `barcode_differs` |
-| 2 | Both valid GTINs are equal | Unchanged, stays `barcode_verified` |
-| 3 | At most one side has a valid GTIN (or neither), same brand key, exact size agreement, no variant/shade, bundle or product-form conflict, edition neither mismatch nor unverified, name score >= 0.86, and the pair is the only candidate at >= 0.86 for both sides inside that store | Accepted, confidence `confirmed`, recorded as a system decision |
+| 1 | Both sides have a valid GTIN and the GTINs differ | Rejected, `barcode_conflict`; never queued |
+| 2 | Both valid GTINs are equal | Accepted, `barcode_verified`; a title size typo or an unstated country edition does not undo a barcode |
+| 3 | At most one side has a valid GTIN (or neither), name score >= 0.86, and no hard conflict | Accepted, confidence `confirmed`, `decision_detail = confirmed_by_rule`, recorded as a system decision |
+| 4 | A hard conflict: both sizes known and different, a product-form conflict (cleanser vs lotion, shampoo vs conditioner), a shade/variant conflict, a bundle conflict, or two titles with different significant numbers | Never persisted for a new pair; an existing row is rejected. Not queued |
+| 5 | One competitor offer maps to more than one own variant at >= 0.86 | Stays pending, `ambiguous_name`. Several competitor offers for the SAME own variant are duplicate listings and are allowed |
+| 6 | One side states no size at all | Stays pending, `size_unknown` |
+| 7 | Name score < 0.86 with no barcode evidence | Rejected, `below_threshold`; a NEW below-threshold pair is not persisted |
 
-Rule 3 is blocked with reason `ambiguous_name` when either side has more than one
-candidate at >= 0.86 inside the store. A human decision is never overwritten. A
-system decision a person undid is never decided again by the rules. System
-decisions carry `reviewed_by = 'system:rule:<name>'` semantics through
-`product_intel_matches.system_rule`, a review note with the rule and the score,
-and an audit row with `reviewer_kind = 'system'`.
+Country edition is ignored: it is neither a conflict nor a blocker. A variant
+value that is only a size ("30ml") is ignored when the sizes agree. `"none"`
+(neither title carries a number) is not a number conflict.
+
+The legacy `reason` column keeps its 036 CHECK and receives a compatible class;
+the precise cause lives in `decision_detail` (migration 045, additive). System
+decisions carry `system_rule`, a review note with the rule and the score, and an
+audit row with `reviewer_kind = 'system'` and an all-zero sentinel `reviewer_id`
+(the column is NOT NULL and a UUID), which the UI always shows as "System".
 
 ### 5.5 Barcode agreement (measured, not asserted)
 
@@ -166,14 +176,14 @@ Unit price is LKR per 100 ml or per 100 g, computed only from a parsed size in m
 - Currency other than LKR.
 - Records manually excluded (a later addition).
 
-The Overview shows the Excluded count with a reason breakdown.
+Price Comparison shows a Could not verify tag on a row that has no verified match; the excluded count with its reason breakdown lives in the data-quality report rather than on screen.
 
 ## 6. KPI definitions
 
 Symbols: T = all our records; X = Excluded; E = T − X (eligible); M = Matched in the current trust mode; A = matched records with at least one available comparable offer; r = cheapest available comparable competitor price ÷ our price, per record; t = tolerance (default 2%, configurable).
 
 - **Effective price** = sale price if present, otherwise regular price, on both sides.
-- **Available comparable offer** = in stock, price present and above zero, LKR, edition Same or Not stated, accepted in the current trust mode. Offers older than 7 days stay included but carry a stale badge; the Overview shows the oldest data age.
+- **Available comparable offer** = in stock, price present and above zero, LKR, edition Same or Not stated, accepted in the current trust mode. Offers older than 7 days stay included but carry a stale badge.
 
 | KPI | Formula | Shown as |
 | --- | --- | --- |
@@ -188,59 +198,64 @@ Symbols: T = all our records; X = Excluded; E = T − X (eligible); M = Matched 
 | Excluded | X | “n of T” with a reason breakdown |
 | Last successful full catalogue scan | latest Complete Full-catalogue scan per store; overall = oldest across enabled stores | timestamp plus “n stores never scanned” |
 
-Checks: the three price-position rows add up to A, and M + No comparable offer + Could not verify + X = T. If a check fails, the Overview shows an error banner instead of numbers.
+Checks: the three price-position rows add up to A, and M + No comparable offer + Could not verify + X = T. If a check fails, the page shows an error banner instead of numbers.
 
 **Store price-position bars:** for store s, A\_s is the matched records where s has an available comparable offer. Each bar shows the cheaper, tie and we’re-cheapest shares of A\_s with the label “k of A\_s”. Below 10 records the bar is hatched and labelled Low sample; with none it reads No comparable offers. Same tolerance and denominators as above.
 
 ## 7. Tabs
 
-Common to all tabs: server-side pagination (25, 50 or 100 rows; default 50) with the total shown; stable sorting; filters kept in the URL with a Clear all action; a result count; and row expansion controlled by a button with aria-expanded.
+Exactly four tabs. Common to all: filters kept in the URL with a Clear all action, a result count, and row expansion controlled by a button with `aria-expanded`.
 
-### 7.1 Overview
-
-- **Scan health strip:** one chip per store showing status, scope and last scan time; click to open that store in Stores & Scans.
-- **KPI cards** from section 6, each linking into Price Comparison with the matching filter applied.
-- **Store price-position bars.**
-- **Biggest gaps:** top 10 matched records where competitors are cheaper, by percentage, with thumbnail, our price, cheapest competitor and gap.
-- **Latest changes:** the 10 newest events, shown once two valid snapshots exist.
-- **Data quality card:** Excluded by reason, Could not verify by cause, edition unverified count, stores not Complete.
-
-### 7.2 Price Comparison (primary)
+### 7.1 Price Comparison (primary)
 
 Parent row = one of our products; expansion shows our variants (usually one) and, under each, its competitor offers. Exact comparison happens at variant level.
 
-| Parent-row column | Content |
+The page header carries the verification line: "N verified matches across X of Y stores. A by barcode, B confirmed by rule, C confirmed by a reviewer. Price is never used to match." It replaces the old Overview banner, which read "Based on 0 of 0 stores" when the variant list it counted from was short.
+
+One toolbar:
+
+- **Search** over product name and SKU.
+- **Position chips** (All, Competitor cheaper, Within tolerance, We're cheapest, No competitor offer) with counts. The chips are also the summary, so the separate KPI cards are gone.
+- **Brand** and **Store** dropdowns.
+- **More filters** popover: Stock, Record status, Edition, Family, Min gap %.
+- No Sort/Direction/Rows controls and no Group-by-family toggle. Sorting is by clicking a column header; the page size is fixed.
+
+| Column | Content |
 | --- | --- |
-| Thumbnail | Our small stored thumbnail |
-| Product | Brand, name, size; family chip |
-| Our SKU | Internal code (for example CE18\_1) |
-| Our price | Regular and sale |
-| Our stock | In stock, Out of Stock here, or Our stock unknown |
-| Status | Matched, No comparable offer, Could not verify, Excluded |
-| Offers | available / total |
-| Cheapest available competitor | Store and effective price |
-| Difference | LKR and percentage (competitor minus ours) |
-| Unit price | Ours → cheapest competitor (LKR/100 ml or 100 g) |
-| Confidence | Barcode-verified, Confirmed, or Name match (Strong) |
+| Product | Name, then brand · size · our SKU in muted text. No internal key |
+| Our price | Shown once: the sale price with the regular price struck through, otherwise just the price |
+| Cheapest competitor | Store and price |
+| Gap | LKR and %, with a real minus sign |
+| In stock at | "3 of 20 stores" |
+| Our stock | In stock / Out of stock / Unknown |
 
-Expanded offer rows: store; competitor thumbnail, title and link; regular and sale price; original text and currency; stock; edition; unit price; difference in LKR and %; confidence with an evidence summary; observed-at and source.
+There is no separate Confidence, Unit price, Status or Our SKU column. A "Could not verify" tag appears only when it adds information.
 
-- **Filters:** brand, store, record status, trust mode, cheaper / tie / we’re cheapest, stock state, minimum gap %, edition state, family, text search over name and SKU.
-- **Sorting:** gap %, gap LKR, brand, name, our price, offer count.
-- **Out-of-stock offers** stay listed greyed with their price and an Out of Stock label, and are excluded from every cheapest-available calculation. Our own out-of-stock products are still compared, with the Out of Stock here badge.
-- **Family navigation:** a Group by family toggle shows a family header listing its sizes. Each size remains its own record; the unit-price panel sits under the header.
+Expanded row: every competitor offer (store, their title, price, stock, an open-in-new-tab icon) and the evidence summary.
+
+- **Out-of-stock offers** stay listed greyed with their price and an Out of stock label, and are excluded from every cheapest-available calculation.
 - **Edition mismatch and unverified offers** are visible, greyed, with the reason, never dropped silently.
 
-### 7.3 Brand Presence (primary)
+### 7.2 Brand Presence (primary)
 
-A searchable matrix, brands in rows and competitors in columns. Each cell holds one state:
+A one-line explanation at the top says what the page shows and how to read a cell. The default view is the editable priority brand list (`product_intel_priority_brands` in public.settings) plus every brand we carry; a "Show all brands" toggle reveals the rest.
 
-| State | Rule |
-| --- | --- |
-| Products Found | At least one product of the brand was read, with a count and an available count |
-| Brand Page/Menu Only | A brand listing exists (for example a WooCommerce brand page) but no products were read for it. Shown only where a listing can be read cheaply |
-| Not Detected After Complete Scan | The store has a Complete Full-catalogue scan and its brand source is reliable (vendor field or brand taxonomy) |
-| Could Not Verify | The store is not Complete or not full-scope, or its brand is derived from titles (angelsbeauty.lk, janet.lk, luxessebeauty.lk, naturalcosmeticslk.com) |
+The matrix has brands in rows and stores in columns, ours first and highlighted. Each cell reads **in stock / total products**, or a dash. A dash carries a tooltip saying whether the store does not list the brand or has not been scanned, so the old verbose chips ("Could Not Verify", "Not Detected After Complete Scan") are gone. A legend sits under the filters, partial or never-scanned stores carry a small marker, and sections sort by how many stores carry the brand.
+
+Expanding a brand shows its stores ranked by product count, each with the in-stock and out-of-stock split and our rank ("we are #3 of 9"). At 390 px the matrix becomes one card per brand listing each store's count.
+
+### 7.3 Price Changes
+
+- **Summary chips** with counts (Price drops, Price increases, Sold out, Back in stock) that act as filters.
+- **Date presets** (24 h, 7 days, 30 days, Custom) instead of two raw date inputs.
+- The separate Stock and Scan columns are gone; the Change column shows the transition ("In stock → Out of stock") and never a fake "LKR 0 (0.0%)" delta for a stock event.
+- External links are an icon, and price history is an icon, not underlined text. No id is shown.
+- Event rows always carry the product title from the joined offer; a truly missing title reads "Unknown product".
+- A store with fewer than 50 tracked URLs is listed in a short note: price changes are only tracked for verified matches.
+
+### 7.4 Review Queue
+
+Title "Needs your decision (N)". After the final rules the queue is small: only a barcode disagreement, an ambiguous name and a missing size remain. The empty state reads "Nothing to review" with a summary of the last automatic decisions. "Decided by rules" with Undo is the secondary view. The weak, medium and edition reasons are no longer shown, because the rules decide them.
 
 A navigation menu or a mention alone never means products are available.
 
@@ -270,31 +285,7 @@ A navigation menu or a mention alone never means products are available.
 - **Detail:** thumbnails and titles side by side, with an evidence table: barcode (ours, theirs, valid or not), manufacturer code, brand, normalised name, size, variant or colour, country edition. Prices are behind a Show prices (reference only) toggle because they are never used to match.
 - **Actions:** Confirm Match, Reject Match, Different Variant (records a size or variant sibling). Each takes an optional note and offers a short Undo. Confirm Match is disabled on barcode conflicts.
 - **Persistence:** decisions are keyed by our record and the competitor’s store and variant, so the same pair is not reviewed again. A pair returns as Re-review only when its evidence materially changes (a barcode appears or changes, or the parsed size changes); earlier decisions stay in the trail.
-- **Audit trail:** who, when, decision, previous state, and a snapshot of the evidence. Confirmed matches become Strict matches; rejected ones are never shown again.
-
-### 7.6 Stores & Scans
-
-| Column | Content |
-| --- | --- |
-| Store | Normalised website domain |
-| Platform | Detected platform |
-| Extraction method | Route and parser version (for example Shopify feed, WooCommerce Store API, custom JSON-LD) |
-| Status and scope | Per section 4.1 |
-| Last successful full scan | Timestamp |
-| Last tracked refresh | Timestamp |
-| Products | Latest count |
-| Coverage | Read versus expected |
-| Parser read rate | Custom stores: pages read of pages attempted |
-| Duration | Last scan |
-| Cost | US$0.00 for free routes; actual Apify cost only if Apify ran |
-| Errors | Count, expandable to the error list |
-| Brand source | Vendor field, brand taxonomy or title-derived |
-| Barcodes | Feed, .js or none |
-| Stock source | Feed, country=LK feed, .js or page |
-
-- **Per-store actions:** Scan this store, a per-store Apify fallback toggle (default off), and a detail drawer with the evidence.
-- **Scan history:** scan id, started, mode, scope, stores with status, duration, requests, cost, errors, triggered by.
-- **Health:** a chip per store, shown here and on the Overview.
+- **Audit trail:** who, when, decision, previous state, and a snapshot of the evidence. Confirmed matches become verified matches; rejected ones are never shown again unless the evidence materially changes.
 
 ## 8. Scan modes and the scan flow
 
@@ -304,21 +295,24 @@ A navigation menu or a mention alone never means products are available.
 
 ### 8.1 Scan popup
 
-1. **Scan type:** Full Catalogue Discovery or Tracked Product Refresh.
-2. **Stores:** all 17 on by default, in the existing store picker. A table shows, per store: extraction method, estimated duration, maximum records, and cost.
-3. **Estimates:** duration comes from that store’s last scan. On a first scan the popup says “Estimate from test runs, not yet measured here”.
-4. **Scope option for watsans.lk:** Our brands only (default, about 42 minutes) or All brands (about 81 minutes). Brand-scoped is labelled as such and does not count as a full scan.
-5. **Cost line:** “Cost US$0.00, free extraction” for free routes. Where a store has Apify fallback enabled, the row shows the estimate, the hard cap and the maximum records. If the cost cannot be estimated reliably, the popup says so, requires an acknowledgement checkbox, and enforces the cap.
-6. **Hard cap:** the configured paid-extraction cap, default US$0, meaning the fallback is disabled. A scan stops when the cap is reached.
-7. **Background note:** beautyharbour.lk and watsans.lk show “Runs in the background; you can close this window”.
-8. **Confirmation:** button reads “Start scan (n stores)”. Nothing starts before it is pressed.
+1. **Scan type:** Full catalogue or Tracked.
+2. **Our catalogue** is listed separately at the top, above the competitors, because it is not a competitor.
+3. **Stores:** a checkbox per competitor with its status badge (Never scanned / Queued / Scanning with progress / Complete / Partial / Error), last scan time, mode, product count, and for tracked stores the tracked URL count with "tracked from verified matches only".
+4. **Actions:** Scan all, Scan selected (n), a per-row Scan, Stop for a running scan, and a rescan limited to the failed or partial stores.
+5. **Estimates:** duration comes from that store's last scan. On a first scan the popup says "Estimate from test runs, not yet measured here".
+6. **Scope option for watsans.lk:** Our brands only (default, about 42 minutes) or All brands (about 81 minutes). Brand-scoped does not count as a full scan.
+7. **Cost line:** "Cost US$0.00, free extraction" for free routes. Where Apify fallback is enabled, the row shows the estimate, the hard cap and the maximum records.
+8. **Hard cap:** the configured paid-extraction cap, default US$0, meaning the fallback is disabled.
+9. **Long scans:** selecting a store measured at 10 minutes or more shows the long-scan note (a full watsans scan is about 77 minutes) before starting.
+10. **Recent scans:** the last 10 runs, each with time, mode and status.
+11. **Confirmation:** nothing starts before the button is pressed.
 
 ### 8.2 After starting
 
-- A progress dialog shows each store with its status; a Stop action opens the confirmation dialog, and stopped stores end as Partial.
-- Closing the dialog leaves background stores running. A banner reports completion with per-store results, and failures link to the Stores & Scans errors.
-- A store already scanning shows “Scan already running” and cannot be started again.
-- Blocked stores show the status code and are not retried.
+- A progress panel shows each store with its status; Stop opens the confirmation dialog, and stopped stores end as Partial. A toast reports completion or failure.
+- Closing the popup leaves background stores running; results appear as each store finishes.
+- A store already scanning shows "Scan already running" and cannot be started again.
+- Blocked stores show the status code and are not retried automatically.
 
 ## 9. States and UI rules
 
@@ -336,11 +330,11 @@ Responsive: tables scroll horizontally inside their container with a sticky firs
 
 ## 10. Interaction flows
 
-1. **First scan:** Scan → popup → confirm → progress → banner. The Overview shows baselines and no changes; coverage and the Review Queue fill in.
-2. **Price check:** Overview → Competitor cheaper card → Price Comparison filtered → expand a row → open the competitor link.
+1. **First scan:** Scan → popup → confirm → progress → toast. Price Comparison shows the baseline and Price Changes says no changes yet; coverage and the Review Queue fill in.
+2. **Price check:** the Competitor cheaper chip → the filtered table → expand a row → open the competitor link.
 3. **Brand investigation:** Brand Presence → search a brand → open its panel → see products, prices and stock per competitor.
 4. **Review:** Review Queue → open a candidate → read the evidence → Confirm, Reject or Different Variant → the next candidate loads.
-5. **Failed store:** the chip turns red → Stores & Scans → error list → Scan this store again.
+5. **Failed store:** the row badge turns red in the Scan popup → its error expander → Scan this store again.
 
 ## 11. First-run acceptance (gate G3)
 
@@ -352,8 +346,8 @@ Run locally after the build, before any Fly enablement. The result is one report
 2. **Currency and localised prices:** pass if 100% of variant prices parse as whole-LKR numbers and the shop currency is LKR. Compare each variant price with the plain feed; every difference is listed and held out of comparison until reviewed.
 3. **Record completeness:** id, handle, title, variant id, price and availability present on 100% of records; vendor and image on at least 99%; no duplicate variant ids. Known non-products go to Excluded and are not failures.
 4. **Stock agreement with .js:** on a stratified sample of at least 300 variants spread over all 5 pages (including available and unavailable ones), availability must agree on at least 95%, and the overall in-stock share must be within 5 points of the .js sample. Every disagreement is listed.
-5. **Outcome:** pass → use the country=LK read. Fail → read stock per product through .js (about 22 minutes). Both unusable → our stock is Unknown, shown as Our stock unknown, with an Overview warning.
-6. **Unknown edition:** the report counts our records that name a country and confirms that no offer with an unverified edition entered a Strict KPI.
+5. **Outcome:** pass → use the country=LK read. Fail → read stock per product through .js (about 22 minutes). Both unusable → our stock is Unknown, shown as Our stock unknown.
+6. **Unknown edition:** the report counts our records that name a country and confirms that no offer with an unverified edition entered a verified KPI.
 
 ### 11.2 Other acceptance checks
 

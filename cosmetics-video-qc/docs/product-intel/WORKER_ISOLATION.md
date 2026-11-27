@@ -421,8 +421,8 @@ the page states plainly that a worker must pick it up:
 - **Page notice** under the header while a scan is queued and no Product Intel
   worker heartbeat is present: *"Scan queued - waiting for a Product Intel
   worker. Start the worker and the scan begins on its own."*
-- The **Stores & Scans** tab shows the same scan as `Queued`, with its store
-  rows `Not checked`, until a worker starts it.
+- The **Scan popup** shows the same scan as `Queued`, with its store rows
+  `Not checked` (the Stores & Scans tab was removed in CHECKPOINT 11 E).
 
 Badge accuracy during a long job: the existing worker's heartbeat is written by
 the existing heartbeat loop, not by job execution, so a long Product Intel job
