@@ -215,6 +215,46 @@ export async function loadProductOfferData(supabase, productId) {
   };
 }
 
+/**
+ * Verified tracked URLs per store: the distinct offers in each store that have a
+ * verified match (barcode-verified or confirmed by a rule or a reviewer).
+ *
+ * Counted in the database rather than in JS because the list pages truncate the
+ * match evidence, and because this is the exact predicate tracked mode uses.
+ */
+export async function trackedUrlCounts(supabase, storeIds) {
+  const ids = (storeIds || []).map(String).filter(Boolean);
+  if (!ids.length) return {};
+  const counts = Object.fromEntries(ids.map((id) => [id, 0]));
+  const pageSize = 1000;
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from("product_intel_matches")
+      .select("store_id,offer_id")
+      .in("store_id", ids)
+      .eq("state", "accepted")
+      .in("confidence", ["barcode_verified", "confirmed"])
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    const rows = data || [];
+    const byStore = {};
+    for (const row of rows) {
+      const storeId = String(row.store_id || "");
+      if (!storeId) continue;
+      (byStore[storeId] ||= new Set()).add(String(row.offer_id || ""));
+    }
+    for (const [storeId, offers] of Object.entries(byStore)) {
+      counts[storeId] = (counts[storeId] || 0) + offers.size;
+    }
+    if (rows.length < pageSize) break;
+    from += pageSize;
+    if (from > 200000) break;
+  }
+  return counts;
+}
+
 export async function loadChangesData(supabase) {
   const [stores, storeScans, events, scans] = await Promise.all([
     loadStores(supabase),

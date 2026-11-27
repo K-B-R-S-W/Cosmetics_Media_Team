@@ -929,6 +929,9 @@ export function buildReviewQueue({
       confidence: match.confidence,
       state: match.state,
       system_rule: match.system_rule || null,
+      // Who decided this row, in words. A rule decision is always "System" and
+      // never a person, even though reviewer_id holds an all-zero sentinel.
+      decided_by: match.system_rule ? "System" : match.reviewed_by ? "A reviewer" : null,
       review_note: match.review_note || null,
       decided_at: match.reviewed_at || match.updated_at || null,
       created_at: match.created_at,

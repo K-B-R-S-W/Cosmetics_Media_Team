@@ -185,6 +185,64 @@ or hosting change was made in this run.
 
 ## 8a. Sizing for the performance upgrade (CHECKPOINT 9 section E)
 
+### Where the time goes (CHECKPOINT 10 E.1)
+
+Recorded by the worker itself, per phase, wall and CPU seconds. The worker now
+writes `<phase>_sec` and `<phase>_cpu_sec` for every phase, so this table is
+reproducible with `scripts/product_intel_phase_timings.py`.
+
+**watsans.lk tracked run (21 URLs, 21 records, 22 requests):**
+
+| Phase | Wall s | CPU s | Share of wall |
+|---|---|---|---|
+| fetch (network, 1 req/s) | 45.79 | 4.59 | 13.1% |
+| read previous state | 2.56 | 0.61 | 0.7% |
+| prepare offers | 0.01 | 0.00 | 0.0% |
+| persist offers | 0.32 | 0.03 | 0.1% |
+| events | 0.10 | 0.02 | 0.0% |
+| prepare matching | 2.47 | 0.80 | 0.7% |
+| **generate candidates** | **153.62** | **109.64** | **44.1%** |
+| persist matches | 26.34 | 1.33 | 7.6% |
+| total (worker-timed) | 348.21 | 122.3 | 100% |
+| whole process, including process start and idle exit | 242.5 | 49.8% avg CPU | — |
+
+The single heaviest phase is **candidate generation: 154 s wall, 110 s CPU**,
+because a 21-URL tracked run compares every one of 2,615 store offers against all
+1,244 of our variants: 3,253,060 pairs. See `INCREMENTAL_MATCHING.md`.
+
+**cosmetics.lk full scan (1,244 records, 6 requests):**
+
+| Phase | Wall s | CPU s | Share |
+|---|---|---|---|
+| fetch | 5.73 | 0.23 | 56.3% |
+| read previous state | 0.24 | 0.00 | 2.3% |
+| prepare our catalogue | 0.45 | 0.05 | 4.4% |
+| persist our products | 1.37 | 0.08 | 13.5% |
+| persist our variants | 1.92 | 0.11 | 18.9% |
+| total (worker-timed) | 10.17 | 0.47 | 100% |
+| whole process | 15.0 | 8.6% avg CPU (68.7% peak) | — |
+
+Our own store has no matching phase: it has no competitor offers to match, so
+the run is fetch plus persist. Peak RSS for this run was **89.8 MB**, lower than
+the watsans run because there is no candidate set in memory.
+
+### Does a tracked run re-match the whole store (E.2)?
+
+**Yes.** A tracked run filters the URLs it fetches, but matching is then called
+with every offer in the store:
+
+```
+own_variants = repo.list_own_variants()            # 1,244
+offers       = repo.list_offers_for_store(store)   # 2,615
+generate_candidates(own_variants, offers)          # 3,253,060 pairs
+```
+
+All 5,701 stored match rows were touched by the 21-URL run
+(`last_seen_scan_id` stamped on every one). This is why a 21-URL run costs 154 s
+of candidate generation. It is not a bug in the fetch; it is the matching scope.
+`INCREMENTAL_MATCHING.md` is the design note for restricting it, with the risks
+and the test plan, and it is **not implemented**.
+
 The existing worker is being upgraded from `shared-cpu-2x` / 4 GB to
 **performance 2 vCPU / 4 GB** by the operator, outside this repo. No Fly file is
 changed here. Fly's per-size CPU allowance and throttling behaviour are
@@ -232,7 +290,9 @@ checkpoint).
 
 ### Recommendation
 
-**Option (b), a separate Product Intel Machine.** Reasons:
+**Option (b), a separate Product Intel Machine. Accepted at CHECKPOINT 10.**
+
+The reasons from CHECKPOINT 9 stand:
 
 1. Memory is not the constraint at all (150 MB peak), so the decision is about
    blast radius, not capacity.
@@ -244,6 +304,36 @@ checkpoint).
    with it. Under option (b) it cannot.
 4. The existing idle exit, reaper and heartbeat need no change under (b), which
    is the TOP RULE.
+
+### Smallest performance size that fits (CHECKPOINT 10 E.4)
+
+The worker is **single-threaded**. It runs one store scan at a time in one
+process with one thread; page fetches are sequential per host (1 request per
+second) and the CPU work (candidate generation, JSON-LD parse) is a single
+Python loop. Measured peak CPU is **101.5%**, which is one core fully busy, and
+never more. **A second vCPU adds nothing to this process**: the queue drains no
+faster, because there is nothing to run in parallel.
+
+| Resource | Measured | Recommended size | Headroom |
+|---|---|---|---|
+| Peak RSS | **150.0 MB** | **512 MB** | 29% used at peak, under the 60% target |
+| Peak CPU | **101.5%** = 1 core | **1 dedicated vCPU** (`performance-1x`) | one core fully used at the peak of candidate generation, idle otherwise |
+| Avg CPU | 26–53% of one core | same | the rest is network wait |
+
+**Recommendation: `performance-1x` with 512 MB**. The peak is one core and
+150 MB, so a single performance vCPU leaves about 340 MB of memory headroom and
+uses the whole core only during candidate generation. A 2 vCPU machine would run
+the same single-threaded process with one permanently idle core. If the
+performance family's smallest shared memory option is larger than 512 MB, take
+the smallest available; memory is not the constraint.
+
+Fly's exact per-size vCPU share, throttling and minimum memory are **to be
+verified against current Fly docs** before ordering. No prices are stated.
+
+Future note: if incremental matching (see `INCREMENTAL_MATCHING.md`) ever makes
+candidate generation cheap enough that the scan is network-bound end to end,
+the correct next lever is more **concurrent hosts**, not more cores, because the
+politeness rule already allows different hosts in parallel.
 
 ## 8b. Deploy order for the operator (documentation only; I ran nothing)
 

@@ -132,10 +132,13 @@ def persist_candidates(
             offers_by_id=offers_by_id,
         )
         if system_decisions:
+            # Audit first, then the match. A crash between the two leaves an
+            # audit row for a row that is still pending: the audit over-claims
+            # and the next run re-decides and writes again, which is harmless.
+            # The reverse order leaves a decided match with no audit, which is
+            # silent and unauditable, and is exactly what happened once.
+            repo.record_review_decisions_bulk(system_decisions, db=db)
             result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
-            for decision in system_decisions:
-                if decision.get("match_id"):
-                    repo.record_review_decision(decision, db=db)
             return result["rows"]
     result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
     return result["rows"]
@@ -152,12 +155,15 @@ def build_and_persist(
     timings: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     started = time.perf_counter()
+    cpu_started = time.process_time()
     own_list = list(own_variants)
     offer_list = list(offers)
     candidates = generate_candidates(own_list, offer_list)
     if timings is not None:
         timings["matching_generate_sec"] = round(time.perf_counter() - started, 3)
+        timings["matching_generate_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     persist_started = time.perf_counter()
+    persist_cpu_started = time.process_time()
     saved = persist_candidates(
         candidates,
         scan_id=scan_id,
@@ -169,6 +175,7 @@ def build_and_persist(
     )
     if timings is not None:
         timings["matches_persist_sec"] = round(time.perf_counter() - persist_started, 3)
+        timings["matches_persist_cpu_sec"] = round(time.process_time() - persist_cpu_started, 3)
     return saved
 
 

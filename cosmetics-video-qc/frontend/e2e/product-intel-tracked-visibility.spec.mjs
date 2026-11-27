@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+
+import { installProductIntelMocks } from "./support/productIntelMock.mjs";
+
+/**
+ * CHECKPOINT 10 section C: tracked-mode visibility.
+ *
+ * Tracked URLs come from verified matches only, so a store can track a small
+ * slice of its catalogue. Both surfaces must say so, and neither changes which
+ * URLs are tracked.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await installProductIntelMocks(page);
+});
+
+test("Stores & Scans shows the verified tracked URL count and the note, per store", async ({ page }) => {
+  await page.goto("/product-intel?tab=stores");
+  await expect(page.getByTestId("stores-tab")).toBeVisible();
+
+  const kiki = page.getByTestId("store-tracked-kikibeauty.lk");
+  await expect(kiki).toBeVisible();
+  await expect(kiki).toContainText("21");
+  await expect(kiki).toContainText("tracked from verified matches only");
+
+  const beautyHarbour = page.getByTestId("store-tracked-beautyharbour.lk");
+  await expect(beautyHarbour).toContainText("5");
+  await expect(beautyHarbour).toContainText("tracked from verified matches only");
+});
+
+test("Price Changes explains a small verified tracked slice", async ({ page }) => {
+  await page.goto("/product-intel?tab=changes");
+  const note = page.getByTestId("changes-tracked-note");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("Price changes are only tracked for verified matches");
+  await expect(note).toContainText("beautyharbour.lk (5)");
+  await expect(note).toContainText("fewer than 50 URLs");
+});
+
+test("the tracked note never claims a store with a small slice tracks the whole catalogue", async ({ page }) => {
+  await page.goto("/product-intel?tab=changes");
+  const note = page.getByTestId("changes-tracked-note");
+  await expect(note).not.toContainText("full catalogue");
+  await expect(note).not.toContainText("all products");
+});

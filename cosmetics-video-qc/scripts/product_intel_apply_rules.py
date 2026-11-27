@@ -265,13 +265,16 @@ def apply_rules_to_live(*, limit: int | None = None) -> dict:
                     "note": outcome.note,
                 }
             )
+        # Audit first, then the match, for the same reason as the worker: a crash
+        # between the two leaves an audit row for a still-pending match that the
+        # next run re-decides, never a decided match with no audit.
+        if audit_rows:
+            repo.record_review_decisions_bulk(audit_rows)
+            audit_rows = []
         if update_rows:
             repo.update_matches_batch(update_rows)
             written += len(update_rows)
             print(f"  wrote batch: {len(update_rows)} (total {written})", flush=True)
-        if audit_rows:
-            repo.record_review_decisions_bulk(audit_rows)
-            audit_rows = []
 
     if written:
         repo.bump_data_epoch("auto_rules:applied")

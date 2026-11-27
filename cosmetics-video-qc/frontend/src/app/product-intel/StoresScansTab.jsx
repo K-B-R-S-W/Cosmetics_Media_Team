@@ -86,6 +86,10 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
   }
 
   const stores = data?.stores || [];
+  // Verified tracked URLs per store, supplied by the stores route. A missing
+  // entry means "not counted yet", which renders as 0 with the note, never as a
+  // blank that could be mistaken for "not tracked".
+  const trackedUrls = data?.tracked_urls || {};
   const detail = stores.find((store) => store.id === detailId);
   return (
     <div data-testid="stores-tab">
@@ -103,6 +107,7 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
               <th style={{ padding: "9px 7px", textAlign: "left" }}>Status / scope</th>
               <th style={{ padding: "9px 7px", textAlign: "left" }}>Last full</th>
               <th style={{ padding: "9px 7px", textAlign: "left" }}>Tracked</th>
+              <th style={{ padding: "9px 7px", textAlign: "right" }} title="Tracked from verified matches only">Tracked URLs</th>
               <th style={{ padding: "9px 7px", textAlign: "right" }}>Products</th>
               <th style={{ padding: "9px 7px", textAlign: "right" }}>Coverage</th>
               <th style={{ padding: "9px 7px", textAlign: "right" }}>Parse rate</th>
@@ -127,6 +132,16 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
                 <td style={{ padding: "8px 7px" }}><StatusPill status={store.latest?.status} scope={store.latest?.scope} /></td>
                 <td style={{ padding: "8px 7px", color: "var(--text-secondary)" }}>{formatDateTime(store.last_successful_full_at)}</td>
                 <td style={{ padding: "8px 7px", color: "var(--text-secondary)" }}>{formatDateTime(store.last_tracked_at)}</td>
+                <td style={{ padding: "8px 7px", textAlign: "right" }} data-testid={`store-tracked-${store.domain}`}>
+                  {store.is_own ? (
+                    <span style={{ color: "var(--text-muted)" }}>—</span>
+                  ) : (
+                    <>
+                      <div style={{ color: "#fff", fontWeight: 800 }}>{formatNumber(trackedUrls[store.id] ?? 0)}</div>
+                      <div style={{ color: "var(--text-muted)", fontSize: 9, maxWidth: 150 }}>tracked from verified matches only</div>
+                    </>
+                  )}
+                </td>
                 <td style={{ padding: "8px 7px", textAlign: "right", color: "var(--text-secondary)" }}>{store.products === null ? "—" : formatNumber(store.products)}</td>
                 <td style={{ padding: "8px 7px", textAlign: "right", color: "var(--text-secondary)" }}>{store.coverage ? `${formatNumber(store.coverage.read)} / ${formatNumber(store.coverage.expected)} (${store.coverage.pct}%)` : "—"}</td>
                 <td style={{ padding: "8px 7px", textAlign: "right", color: "var(--text-secondary)" }}>{store.price_parse_rate === null ? "—" : formatPct(store.price_parse_rate)}</td>
@@ -178,6 +193,13 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
               <div><span style={{ color: "var(--text-muted)" }}>Products</span><div>{store.products === null ? "—" : formatNumber(store.products)}</div></div>
               <div><span style={{ color: "var(--text-muted)" }}>Coverage</span><div>{store.coverage ? `${store.coverage.pct}%` : "—"}</div></div>
               <div><span style={{ color: "var(--text-muted)" }}>Errors</span><div style={{ color: store.errors?.length ? "#fca5a5" : "var(--text-secondary)" }}>{store.errors?.length || 0}</div></div>
+              <div style={{ gridColumn: "1 / -1" }} data-testid={`store-tracked-card-${store.domain}`}>
+                <span style={{ color: "var(--text-muted)" }}>Tracked URLs</span>
+                <div style={{ color: "#fff", fontWeight: 800 }}>
+                  {store.is_own ? "—" : formatNumber(trackedUrls[store.id] ?? 0)}
+                  {!store.is_own && <span style={{ color: "var(--text-muted)", fontWeight: 400 }}> tracked from verified matches only</span>}
+                </div>
+              </div>
             </div>
             <div style={{ display: "flex", gap: 6, marginTop: 9 }}>
               <button type="button" onClick={() => setDetailId(store.id)} style={{ ...inputStyle, color: "var(--text-secondary)" }}>Details</button>

@@ -226,9 +226,11 @@ def compute_kpis(
             verified_keys.add(key)
             verification["total"] += 1
             reviewer = str(match.get("reviewed_by") or "")
+            # A rule decision is identified by its rule, never by reviewed_by:
+            # reviewer_id is NOT NULL, so rules store an all-zero sentinel there.
             if str(match.get("confidence") or "") == "barcode_verified":
                 verification["barcode"] += 1
-            elif reviewer.startswith("system:rule:"):
+            elif match.get("system_rule") or reviewer.startswith("system:rule:"):
                 verification["rule"] += 1
             else:
                 verification["reviewer"] += 1

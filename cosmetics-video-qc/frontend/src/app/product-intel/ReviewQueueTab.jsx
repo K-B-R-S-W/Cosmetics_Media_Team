@@ -246,6 +246,9 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                   <strong style={{ color: "#fff" }}>Decided by a rule:</strong>{" "}
                   {RULE_LABELS[selected.system_rule] || selected.system_rule}
                   {selected.review_note ? ` · ${selected.review_note}` : ""}
+                  <div style={{ marginTop: 3, fontSize: 10, color: "var(--text-muted)" }} data-testid="review-decided-by">
+                    Decided by {selected.decided_by || "System"}
+                  </div>
                 </div>
               )}
 
