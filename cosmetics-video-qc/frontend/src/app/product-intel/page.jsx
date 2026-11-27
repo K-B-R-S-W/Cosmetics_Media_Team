@@ -1,34 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  getBrands,
   getChanges,
   getPrices,
-  getReview,
   getScan,
   getStores,
   startScan as startScanRequest,
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
-import { PRODUCT_INTEL_TABS, TAB_IDS } from "@/lib/productIntel/constants.js";
+import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
 import useDataVersion from "@/lib/productIntel/version.js";
 import PageStatus from "@/app/components/PageStatus";
 import DismissibleNotice from "@/app/competitors/DismissibleNotice";
 import BrandPresenceTab from "./BrandPresenceTab";
 import HowMatchingWorks from "./HowMatchingWorks";
-import OverviewTab from "./OverviewTab";
 import PriceChangesTab from "./PriceChangesTab";
 import PriceComparisonTab from "./PriceComparisonTab";
 import ProductIntelHeader from "./ProductIntelHeader";
 import RefreshIndicator from "./RefreshIndicator";
 import ReviewQueueTab from "./ReviewQueueTab";
-import ScanDialog from "./ScanDialog";
-import ScanProgressDialog from "./ScanProgressDialog";
+import ScanPopup from "./ScanPopup";
 import Skeleton from "./Skeleton";
-import StoresScansTab from "./StoresScansTab";
+import TabBar from "./TabBar";
+import { PI_THEME } from "./piTheme";
 import usePrefetchScheduler from "./usePrefetchScheduler";
 
 function readParams() {
@@ -61,66 +58,10 @@ function useUrlState() {
   return [params, setParams];
 }
 
-const styles = `
-  .pi-shell { max-width: 1560px; margin: 0 auto; padding: 22px 22px 48px; }
-  .pi-tabs-wrap { position: relative; margin-top: 14px; }
-  .pi-tabs { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-  .pi-tabs::-webkit-scrollbar { display: none; }
-  /* Right-edge fade: a hint that more tabs are reachable. */
-  .pi-tabs-wrap::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 42px;
-    height: 100%;
-    pointer-events: none;
-    background: linear-gradient(to right, rgba(8,10,15,0), rgba(8,10,15,0.95));
-  }
-  .pi-tabs-wrap[data-at-end="true"]::after { display: none; }
-  .pi-tab { flex: 0 0 auto; padding: 8px 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 800; cursor: pointer; }
-  .pi-tab[aria-selected="true"] { color: #fff; background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); }
-  .pi-tab:hover { color: #fff; }
-  .pi-tab:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
-  .pi-content { margin-top: 14px; }
-  .pi-banner { margin-top: 12px; }
-  .pi-price-cards, .pi-stores-cards, .pi-changes-cards, .pi-scan-cards, .pi-brand-cards { display: none; }
-  .pi-filters-toggle { display: none; }
-  /* Price Comparison: cards below 900 so the cheapest column is never cut. */
-  @media (max-width: 900px) {
-    .pi-shell { padding: 16px 12px 36px; }
-    .pi-tabs { gap: 3px; }
-    .pi-tab { padding: 7px 9px; font-size: 11px; }
-    .pi-price-table { display: none; }
-    .pi-price-cards { display: grid; gap: 9px; margin-top: 14px; }
-    .pi-filters-toggle { display: inline-flex; align-items: center; }
-    .pi-filters-panel[data-open="false"] { display: none; }
-  }
-  @media (max-width: 700px) {
-    .pi-store-bar { grid-template-columns: minmax(80px, 96px) 1fr minmax(70px, 104px) !important; }
-    .pi-stores-table, .pi-changes-table, .pi-scan-table, .pi-brands-matrix { display: none; }
-    .pi-stores-cards, .pi-changes-cards, .pi-scan-cards, .pi-brand-cards { display: grid; gap: 9px; margin-top: 12px; }
-    /* The matrix hint is meaningless once the cards replace the matrix. */
-    .pi-brands-hint { display: none; }
-  }
-  @media (max-width: 640px) {
-    /* Evidence columns are cramped at phone width. The table scrolls inside its
-       own box; it must never widen the page, so the wrapper is clipped and the
-       cells wrap rather than forcing a minimum. */
-    .pi-evidence { max-width: 100%; overflow-x: auto; }
-    .pi-evidence table { min-width: 0; width: 100%; table-layout: fixed; }
-    .pi-evidence td, .pi-evidence th { word-break: break-word; font-size: 9px; }
-    .pi-review-grid { grid-template-columns: 1fr !important; }
-    .pi-shell h1 { font-size: 20px !important; }
-  }
-`;
-
 export default function ProductIntelPage() {
   const [params, setParams] = useUrlState();
   const [scanOpen, setScanOpen] = useState(false);
-  const [progressOpen, setProgressOpen] = useState(false);
   const [scanId, setScanId] = useState(null);
-  const [wake, setWake] = useState(null);
   const [howOpen, setHowOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastScan, setLastScan] = useState(null);
@@ -130,46 +71,31 @@ export default function ProductIntelPage() {
   const [scanError, setScanError] = useState(null);
   // A queued scan with wake disabled waits for a manually started worker.
   const [queuedWithoutWorker, setQueuedWithoutWorker] = useState(false);
-  const [tabsAtEnd, setTabsAtEnd] = useState(false);
-  const tabsRef = useRef(null);
-  const tabsWrapRef = useRef(null);
-  const selectedTabRef = useRef(null);
+  const [loadError, setLoadError] = useState(null);
+  const [toast, setToast] = useState(null);
 
-  // Keep the selected tab reachable: scroll it into view on mount and on
-  // change, and hide the fade when the strip is already at its end.
-  const onTabsScroll = useCallback(() => {
-    const strip = tabsRef.current;
-    if (!strip) return;
-    setTabsAtEnd(strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4);
-  }, []);
-
-  const tab = TAB_IDS.includes(params.get("tab")) ? params.get("tab") : "overview";
-
-  useEffect(() => {
-    const strip = tabsRef.current;
-    const button = selectedTabRef.current;
-    if (strip && button) {
-      const left = button.offsetLeft - strip.clientWidth / 2 + button.clientWidth / 2;
-      strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
-    }
-    onTabsScroll();
-  }, [tab, onTabsScroll]);
-  // One matching mode. An old `?trust=expanded` bookmark is ignored, never an
-  // error, and is dropped from the URL on the next tab or filter change.
+  const tab = resolveTab(params.get("tab"));
   const { version } = useDataVersion({ enabled: true });
 
   const loadLastScan = useCallback(async () => {
     try {
       const result = await getStores();
       const data = result?.data ?? result;
-      const latest = (data.stores || [])
-        .map((store) => store.latest)
-        .filter(Boolean)
-        .sort((left, right) => String(right.finished_at || right.created_at).localeCompare(String(left.finished_at || left.created_at)))[0] || null;
+      const latest =
+        (data.stores || [])
+          .map((store) => store.latest)
+          .filter(Boolean)
+          .sort((left, right) =>
+            String(right.finished_at || right.created_at).localeCompare(
+              String(left.finished_at || left.created_at),
+            ),
+          )[0] || null;
       setLastScan(latest);
       setLastLoadedAt(Date.now());
+      setLoadError(null);
       return data;
-    } catch {
+    } catch (error) {
+      setLoadError(error?.message || "Could not load stores");
       return null;
     }
   }, []);
@@ -177,6 +103,14 @@ export default function ProductIntelPage() {
   useEffect(() => {
     loadLastScan();
   }, [loadLastScan, refreshKey, version]);
+
+  // A scan that finishes or fails raises one toast, then clears itself. The
+  // notification is an addition, never a replacement for the status line.
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 8000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   async function refreshNow() {
     setRefreshing(true);
@@ -187,7 +121,7 @@ export default function ProductIntelPage() {
   }
 
   useEffect(() => {
-    if (!scanId || progressOpen) return undefined;
+    if (!scanId) return undefined;
     let active = true;
     let timer = null;
     const tick = async () => {
@@ -198,6 +132,9 @@ export default function ProductIntelPage() {
         if (terminal) {
           setBackground(data);
           setRefreshKey((value) => value + 1);
+          const summary = summariseScan(data.scan, data.stores || []);
+          setToast({ tone: data.scan?.status === "failed" ? "error" : "ok", text: summary.text });
+          setScanId(null);
           return;
         }
         timer = setTimeout(tick, 5000);
@@ -210,25 +147,13 @@ export default function ProductIntelPage() {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [scanId, progressOpen]);
+  }, [scanId]);
 
-  // First page of each other tab, one at a time, only when idle. The current
-  // tab is skipped because it has just loaded.
   const prefetchTasks = useMemo(() => {
     const firstPage = new URLSearchParams({ page: "1" });
     const tasks = [];
-    if (tab !== "prices") {
-      tasks.push({ run: () => getPrices(firstPage) });
-    }
-    if (tab !== "brands") {
-      tasks.push({ run: () => getBrands(new URLSearchParams({ page: "1" })) });
-    }
-    if (tab !== "changes") {
-      tasks.push({ run: () => getChanges(new URLSearchParams({ page: "1" })) });
-    }
-    if (tab !== "review") {
-      tasks.push({ run: () => getReview(new URLSearchParams({ page: "1" })) });
-    }
+    if (tab !== "prices") tasks.push({ run: () => getPrices(firstPage) });
+    if (tab !== "changes") tasks.push({ run: () => getChanges(firstPage) });
     return tasks;
   }, [tab]);
 
@@ -247,32 +172,15 @@ export default function ProductIntelPage() {
     try {
       const result = await startScanRequest(request);
       setScanId(result.scan?.id || null);
-      setWake(result.wake || null);
-      setQueuedWithoutWorker(result.wake?.enabled === false && result.scan?.status === "queued");
-      setProgressOpen(true);
+      setQueuedWithoutWorker(
+        result.wake?.enabled === false && result.scan?.status === "queued",
+      );
       setBackground(null);
       setRefreshKey((value) => value + 1);
       return result;
     } catch (failure) {
       setScanError(failure.message);
       throw failure;
-    }
-  }
-
-  async function handleStoreScan(storeIds) {
-    setScanOpen(false);
-    setScanError(null);
-    try {
-      const result = await startScanRequest({ storeIds, mode: "full_catalogue", scope: "full_catalogue" });
-      setScanId(result.scan?.id || null);
-      setWake(result.wake || null);
-      setQueuedWithoutWorker(result.wake?.enabled === false && result.scan?.status === "queued");
-      setProgressOpen(true);
-      setBackground(null);
-      setRefreshKey((value) => value + 1);
-    } catch (failure) {
-      setScanError(failure.message);
-      setScanOpen(true);
     }
   }
 
@@ -290,9 +198,11 @@ export default function ProductIntelPage() {
     onHowMatching: () => setHowOpen(true),
   };
 
+  const TABS = PRODUCT_INTEL_TABS;
+
   return (
     <main className="pi-shell">
-      <style>{styles}</style>
+      <style>{PI_THEME}</style>
       <PageStatus message="Product Intel ready" />
       <ProductIntelHeader
         lastScan={lastScan}
@@ -303,8 +213,19 @@ export default function ProductIntelPage() {
         }
       />
 
+      {loadError && (
+        <div className="pi-notice pi-notice-error" style={{ marginTop: 12 }} role="alert">
+          Product Intel could not load its store list. {loadError}
+        </div>
+      )}
+
       {scanError && (
-        <DismissibleNotice kind="product-intel-scan-error" dismissKey={scanError} error style={{ marginTop: 12 }}>
+        <DismissibleNotice
+          kind="product-intel-scan-error"
+          dismissKey={scanError}
+          error
+          style={{ marginTop: 12 }}
+        >
           {scanError}
         </DismissibleNotice>
       )}
@@ -313,7 +234,8 @@ export default function ProductIntelPage() {
         <div
           role="status"
           data-testid="queued-no-worker"
-          style={{ marginTop: 12, padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.09)", color: "#fcd34d", fontSize: 12 }}
+          className="pi-notice pi-notice-warn"
+          style={{ marginTop: 12 }}
         >
           A scan is queued and waiting for a Product Intel worker. Automatic start-up is off, so it
           will not begin until a worker is running. Nothing is lost.
@@ -324,54 +246,44 @@ export default function ProductIntelPage() {
         <DismissibleNotice
           kind="product-intel-background-scan"
           dismissKey={`${background.scan?.id}-${background.scan?.finished_at}`}
-          style={{ marginTop: 12, ...(background.scan?.status === "failed" ? { background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.3)", color: "#fca5a5" } : {}) }}
+          style={{ marginTop: 12 }}
+          aria-live="polite"
         >
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-            <span>{summariseScan(background.scan, background.stores || []).text}</span>
-            <button type="button" onClick={() => setProgressOpen(true)} style={{ border: 0, background: "transparent", color: "inherit", fontWeight: 800, textDecoration: "underline", cursor: "pointer" }}>
-              View progress
-            </button>
-          </div>
+          <span>{summariseScan(background.scan, background.stores || []).text}</span>
         </DismissibleNotice>
       )}
 
-      <div className="pi-tabs-wrap" data-at-end={tabsAtEnd ? "true" : "false"} ref={tabsWrapRef}>
-        <nav className="pi-tabs" aria-label="Product Intel tabs" role="tablist" ref={tabsRef} onScroll={onTabsScroll}>
-          {PRODUCT_INTEL_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className="pi-tab"
-              data-tab={item.id}
-              ref={tab === item.id ? selectedTabRef : null}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </div>
+      <TabBar tabs={TABS} active={tab} onChange={setTab} />
 
-      <div className="pi-content" role="tabpanel">
-        {tab === "overview" && <OverviewTab {...tabProps} skeleton={<Skeleton rows={5} />} />}
-        {tab === "prices" && <PriceComparisonTab {...tabProps} skeleton={<Skeleton rows={8} />} />}
+      <div className="pi-content" role="tabpanel" aria-label={TABS.find((item) => item.id === tab)?.label}>
+        {tab === "prices" && (
+          <PriceComparisonTab
+            {...tabProps}
+            skeleton={<Skeleton rows={8} />}
+          />
+        )}
         {tab === "brands" && <BrandPresenceTab {...tabProps} skeleton={<Skeleton rows={8} />} />}
         {tab === "changes" && <PriceChangesTab {...tabProps} skeleton={<Skeleton rows={6} />} />}
         {tab === "review" && <ReviewQueueTab {...tabProps} skeleton={<Skeleton rows={4} />} />}
-        {tab === "stores" && <StoresScansTab refreshKey={refreshKey} onScanStores={handleStoreScan} />}
       </div>
 
-      <ScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onStart={handleStart} />
-      <ScanProgressDialog
-        open={progressOpen && Boolean(scanId)}
-        scanId={scanId}
-        wake={wake}
-        onClose={() => setProgressOpen(false)}
+      <ScanPopup
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onStart={handleStart}
         onComplete={handleComplete}
+        lastScan={lastScan}
       />
       <HowMatchingWorks open={howOpen} onClose={() => setHowOpen(false)} />
+
+      {toast && (
+        <div className={`pi-toast pi-toast-${toast.tone}`} role="status" data-testid="scan-toast">
+          <span>{toast.text}</span>
+          <button type="button" className="pi-link-button" onClick={() => setToast(null)} aria-label="Dismiss notification">
+            Dismiss
+          </button>
+        </div>
+      )}
     </main>
   );
 }

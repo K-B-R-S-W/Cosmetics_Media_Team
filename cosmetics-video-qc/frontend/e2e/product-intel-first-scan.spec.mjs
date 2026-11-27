@@ -2,20 +2,29 @@ import { test, expect } from "@playwright/test";
 
 import { installProductIntelMocks } from "./support/productIntelMock.mjs";
 
-test("Product Intel first scan opens, runs and closes", async ({ page }) => {
+test("the Scan popup opens, queues the selected stores and reports progress", async ({ page }) => {
   await installProductIntelMocks(page);
-  await page.goto("/product-intel");
+  await page.goto("/product-intel?tab=prices");
   await expect(page.getByRole("heading", { name: "Product Intel" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Product Intel" })).toBeVisible();
-  await expect(page.getByTestId("overview-tab")).toBeVisible();
+  await expect(page.getByTestId("prices-tab")).toBeVisible();
 
   await page.getByTestId("product-scan-open").click();
-  await expect(page.getByTestId("product-scan-dialog")).toBeVisible();
-  await expect(page.getByText(/Start scan \(3 stores\)/)).toBeVisible();
-  await page.getByTestId("product-scan-start").click();
+  const dialog = page.getByTestId("product-scan-dialog");
+  await expect(dialog).toBeVisible();
+  // Our own catalogue is separate, not one of the competitors.
+  await expect(page.getByTestId("scan-own-row")).toBeVisible();
 
-  await expect(page.getByTestId("product-scan-progress")).toBeVisible();
-  await expect(page.getByText(/All 3 stores completed/)).toBeVisible();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await expect(page.getByTestId("product-scan-start")).toContainText("2");
+
+  await page.getByTestId("product-scan-start").click();
+  // A scan can finish inside one poll, so either the live progress panel or the
+  // completion summary is correct. Both close the popup the same way.
+  await expect(
+    page.getByTestId("scan-progress").or(page.getByTestId("scan-toast")),
+  ).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("scan-toast")).toContainText(/All \d stores|completed/i);
+
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByTestId("product-scan-progress")).toBeHidden();
+  await expect(dialog).toBeHidden();
 });

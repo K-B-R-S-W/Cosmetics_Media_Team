@@ -56,6 +56,7 @@ export async function GET(request) {
               storeHealth: data.storeHealth,
               storeIds: data.stores.map((store) => String(store.id)),
               exclusionReasons: data.exclusionReasons,
+              allMatches: data.matches,
             },
           );
           return {
@@ -63,6 +64,7 @@ export async function GET(request) {
               rows,
               stores: data.stores.filter((store) => !store.is_own),
             }),
+            verification: kpis.verification,
             matching_coverage: kpis.matching_coverage,
             trust_mode: trustMode,
           };
@@ -94,10 +96,12 @@ export async function GET(request) {
         storeHealth: data.storeHealth,
         storeIds: data.stores.map((store) => String(store.id)),
         exclusionReasons: data.exclusionReasons,
+        allMatches: data.matches,
       },
     );
     return NextResponse.json({
       trust_mode: trustMode,
+      verification: kpis.verification,
       matching_coverage: kpis.matching_coverage,
       ...priceResponse(rows, params, { stores: data.stores.filter((store) => !store.is_own) }),
     });

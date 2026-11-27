@@ -123,6 +123,35 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+export function computeVerification(matches = [], { storeHealth = [] } = {}) {
+  const verification = { barcode: 0, rule: 0, reviewer: 0, total: 0, byStore: {} };
+  const seen = new Set();
+  for (const match of matches) {
+    if (!acceptsMatch(match)) continue;
+    const key = String(match.id ?? `${match.own_variant_id}:${match.offer_id}`);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    verification.total += 1;
+    // A system decision is identified by its rule, never by reviewed_by: the
+    // decision table's reviewer_id is NOT NULL, so rules store an all-zero
+    // sentinel there. A sentinel must count as a rule, never as a person.
+    if (String(match.confidence || "") === "barcode_verified") verification.barcode += 1;
+    else if (isSystemDecision(match)) verification.rule += 1;
+    else verification.reviewer += 1;
+    const matchStore = String(match.store_id || "");
+    if (matchStore) verification.byStore[matchStore] = (verification.byStore[matchStore] || 0) + 1;
+  }
+  // Count only stores that actually exist, so a stray match cannot inflate the
+  // denominator, and use the store list as the denominator when it is known.
+  const knownStores = storeHealth.map((row) => String(row.store_id));
+  const contributing = Object.keys(verification.byStore).filter(
+    (storeId) => verification.byStore[storeId] > 0 && (!knownStores.length || knownStores.includes(storeId)),
+  );
+  verification.stores_with_verified = contributing.length;
+  verification.stores_total = knownStores.length || contributing.length;
+  return verification;
+}
+
 export function computeKpis(
   ownVariants = [],
   matchesByOwn = {},
@@ -134,6 +163,7 @@ export function computeKpis(
     exclusionReasons = {},
     tolerance = 0.02,
     now = new Date(),
+    allMatches = null,
   } = {},
 ) {
   const mode = normaliseTrustMode(trustMode);
@@ -149,8 +179,6 @@ export function computeKpis(
   const ratios = [];
   const storeRatios = Object.fromEntries(health.map((row) => [String(row.store_id), []]));
   const causes = {};
-  const verification = { barcode: 0, rule: 0, reviewer: 0, total: 0, byStore: {} };
-  const verifiedMatchIds = new Set();
   let matched = 0;
   let couldNotVerify = 0;
   let noComparable = 0;
@@ -161,22 +189,6 @@ export function computeKpis(
   for (const variant of ownVariants) {
     const variantId = String(variant.id);
     const matches = matchesByOwn[variantId] || [];
-    for (const match of matches) {
-      if (!acceptsMatch(match)) continue;
-      const key = String(match.id ?? `${variantId}:${match.offer_id}`);
-      if (verifiedMatchIds.has(key)) continue;
-      verifiedMatchIds.add(key);
-      verification.total += 1;
-      // A system decision is identified by its rule, never by reviewed_by: the
-      // decision table's reviewer_id is NOT NULL, so rules store an all-zero
-      // sentinel there. A sentinel must count as a rule, never as a person.
-      const reviewer = String(match.reviewed_by || "");
-      if (String(match.confidence || "") === "barcode_verified") verification.barcode += 1;
-      else if (isSystemDecision(match) || reviewer.startsWith("system:rule:")) verification.rule += 1;
-      else verification.reviewer += 1;
-      const matchStore = String(match.store_id || "");
-      if (matchStore) verification.byStore[matchStore] = (verification.byStore[matchStore] || 0) + 1;
-    }
     const { status, cause } = recordStatus(variant, matches, {
       trustMode: mode,
       storeHealth: health,
@@ -226,6 +238,18 @@ export function computeKpis(
   const weCheapest = ratios.filter((ratio) => pricePosition(ratio, tolerance) === "we_cheapest").length;
   const availableCount = ratios.length;
 
+  // Verification is a property of the match table, not of whatever page of own
+  // variants this call happened to receive. Counting it from `matchesByOwn`
+  // made the header read "0 of 0 stores" whenever the variant list was short or
+  // filtered, which is the banner bug. `allMatches` is the full verified list
+  // when the caller has it; otherwise the per-variant map is still used.
+  const verification = allMatches
+    ? computeVerification(allMatches, { storeHealth })
+    : computeVerification(
+        Object.values(matchesByOwn).flatMap((list) => list || []),
+        { storeHealth },
+      );
+
   const storeBars = Object.entries(storeRatios).map(([storeId, values]) => ({
     store_id: storeId,
     available: values.length,
@@ -236,9 +260,6 @@ export function computeKpis(
     low_sample: values.length > 0 && values.length < 10,
     no_offers: values.length === 0,
   }));
-  const storesVerified = Object.values(verification.byStore).filter((count) => count > 0).length;
-  verification.stores_with_verified = storesVerified;
-  verification.stores_total = health.length;
 
   const result = {
     trust_mode: mode,

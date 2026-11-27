@@ -54,6 +54,17 @@ export async function computeDataVersion(supabase) {
 const PRICE_SNAPSHOT_KIND = "prices_rows";
 const PRICE_TABLE = "product_intel_price_snapshots";
 
+/**
+ * Bumped whenever the SHAPE of a snapshot payload changes.
+ *
+ * A snapshot is only reused when its data_version matches; that catches data
+ * changes but not code changes. Without this a payload written by older code
+ * would be served to newer code, which is how the Overview banner once read
+ * "Based on 0 of 0 stores" while the live data was fine. A stored payload whose
+ * version is not exactly this number is recomputed, never shown.
+ */
+export const SNAPSHOT_SCHEMA_VERSION = 2;
+
 export async function getSnapshot(supabase, kind, trustMode) {
   if (kind === PRICE_SNAPSHOT_KIND) {
     const { data, error } = await supabase
@@ -74,14 +85,29 @@ export async function getSnapshot(supabase, kind, trustMode) {
   return data?.[0] || null;
 }
 
+/**
+ * Is this stored payload from the same schema version as the running code?
+ * The version lives inside the payload, so both snapshot tables and every kind
+ * get the guard without a migration.
+ */
+export function isCurrentSchema(payload) {
+  return Boolean(payload) && payload.schema_version === SNAPSHOT_SCHEMA_VERSION;
+}
+
+/** Stamp the schema version into a payload before it is stored. */
+export function withSchemaVersion(payload) {
+  return { ...payload, schema_version: SNAPSHOT_SCHEMA_VERSION };
+}
+
 export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payload) {
   const now = new Date().toISOString();
+  const stamped = withSchemaVersion(payload);
   if (kind === PRICE_SNAPSHOT_KIND) {
     const { error } = await supabase.from(PRICE_TABLE).upsert(
       {
         trust_mode: trustMode,
         data_version: dataVersion,
-        payload,
+        payload: stamped,
         computed_at: now,
         updated_at: now,
       },
@@ -95,7 +121,7 @@ export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payl
       kind,
       trust_mode: trustMode,
       data_version: dataVersion,
-      payload,
+      payload: stamped,
       computed_at: now,
       updated_at: now,
     },
@@ -107,16 +133,21 @@ export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payl
 /**
  * Lazy write-through.
  *
- * Returns the stored payload when its version matches, otherwise computes
- * with `compute()`, tries to store it, and returns it regardless of whether
- * the write worked. A snapshot failure never breaks the response.
+ * Returns the stored payload when its version matches AND it was written by the
+ * current schema, otherwise computes with `compute()`, tries to store it, and
+ * returns it regardless of whether the write worked. A snapshot failure never
+ * breaks the response.
  */
 export async function readThroughSnapshot(
   supabase,
   { kind, trustMode, dataVersion, compute },
 ) {
   const stored = await getSnapshot(supabase, kind, trustMode);
-  if (stored && stored.data_version === dataVersion) {
+  if (
+    stored &&
+    stored.data_version === dataVersion &&
+    isCurrentSchema(stored.payload)
+  ) {
     return {
       payload: stored.payload,
       source: "snapshot",
@@ -167,12 +198,18 @@ export function computePricesPayload({ rows, stores }) {
 }
 
 /** The brand summary payload (the matrix, not per-brand detail). */
-export function computeBrandPayload({ rows, stores }) {
+export function computeBrandPayload({ rows, stores, priorityBrands = [], ownStoreId = null }) {
   return {
     rows,
     total: rows.length,
+    priority_brands: priorityBrands,
+    own_store_id: ownStoreId,
     filter_options: {
-      stores: stores.map((store) => ({ id: store.id, domain: store.domain })),
+      stores: stores.map((store) => ({
+        id: store.id,
+        domain: store.domain,
+        is_own: Boolean(store.is_own),
+      })),
       states: [
         ...new Set(rows.flatMap((row) => Object.values(row.cells || {}).map((cell) => cell.state))),
       ].sort(),

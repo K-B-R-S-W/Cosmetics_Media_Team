@@ -1,44 +1,43 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
-import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
-import ScrollHint from "./ScrollHint";
+import { formatAge, formatLkr, formatNumber } from "@/lib/productIntel/format.js";
+import { stockLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
 
-const STATE_LABELS = {
-  products_found: "Products Found",
-  brand_page_only: "Brand Page/Menu Only",
-  not_detected: "Not Detected After Complete Scan",
-  could_not_verify: "Could Not Verify",
-};
+/** Total offers stored for a brand in one store, and how many are buyable. */
+function cellText(cell) {
+  if (!cell) return "–";
+  if (cell.state === "products_found") return `${cell.available_count ?? 0} / ${cell.count ?? 0}`;
+  if (cell.state === "brand_page_only") return "Brand page only";
+  if (cell.state === "not_detected") return "–";
+  return "–";
+}
 
-const STATE_TONES = {
-  products_found: { background: "rgba(16,185,129,0.14)", color: "#6ee7b7", border: "1px solid rgba(16,185,129,0.35)" },
-  brand_page_only: { background: "rgba(56,189,248,0.12)", color: "#7dd3fc", border: "1px solid rgba(56,189,248,0.3)" },
-  not_detected: { background: "rgba(148,163,184,0.10)", color: "#cbd5e1", border: "1px solid rgba(148,163,184,0.25)" },
-  could_not_verify: { background: "rgba(245,158,11,0.12)", color: "#fcd34d", border: "1px solid rgba(245,158,11,0.35)" },
-};
-
-const inputStyle = {
-  padding: "7px 9px",
-  borderRadius: 8,
-  border: "1px solid var(--border-subtle)",
-  background: "rgba(15,18,26,0.9)",
-  color: "var(--text-primary)",
-  fontSize: 12,
-};
+function cellTitle(cell, store) {
+  if (!cell) return `${store.domain}: no scan yet`;
+  if (cell.state === "products_found") {
+    return `${store.domain}: ${cell.available_count} in stock of ${cell.count} products`;
+  }
+  if (cell.state === "brand_page_only") {
+    return `${store.domain}: the brand has a page but no product listings in the last complete scan`;
+  }
+  if (cell.state === "not_detected") {
+    return `${store.domain}: not found in the last complete scan`;
+  }
+  return `${store.domain}: no complete scan, so presence is unknown`;
+}
 
 export default function BrandPresenceTab({ params, setParams, refreshKey, skeleton }) {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const loadBrands = useCallback(
-    (options = {}) => getBrands(params, options),
-    [params],
-  );
+  const [showAll, setShowAll] = useState(params.get("all") === "1");
+
+  const loadBrands = useCallback((options = {}) => getBrands(params, options), [params]);
   const { data, loading, error, reload } = useCachedResource(
     `brands?${params.toString()}#${refreshKey}`,
     loadBrands,
@@ -47,196 +46,310 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
 
   async function openBrand(brandKey) {
     setDetailLoading(true);
-    setDetail({ brand_key: brandKey, stores: [] });
+    setDetail({ brand_key: brandKey, label: brandKey, stores: [] });
     try {
       const result = await getBrands({ brand: brandKey });
-      setDetail(result?.data ?? result);
+      const payload = result?.data ?? result;
+      const known = (data?.rows || []).find((row) => row.brand_key === brandKey);
+      setDetail({ ...payload, label: known?.label || payload.label || brandKey });
     } catch (failure) {
-      setDetail({ brand_key: brandKey, stores: [], error: failure.message });
+      setDetail({ brand_key: brandKey, label: brandKey, stores: [], error: failure.message });
     } finally {
       setDetailLoading(false);
     }
   }
 
-  function update(key, value) {
-    setParams({ [key]: value, page: "1" });
+  function update(next) {
+    setParams({ ...next, page: "1" });
   }
 
+  const stores = data?.filter_options?.stores || [];
+
+  // Default view: the priority list plus every brand we carry. Everything else
+  // is behind "Show all brands". Brands with the widest reach come first,
+  // because the matrix answers "where are we missing this brand".
+  const priorityKeys = useMemo(
+    () => new Set(data?.priority_brands || []),
+    [data],
+  );
+  const sorted = useMemo(() => {
+    const rows = data?.rows || [];
+    const visible = showAll
+      ? rows
+      : rows.filter((row) => row.carried || priorityKeys.has(row.brand_key));
+    return [...visible].sort(
+      (left, right) =>
+        right.stores_carrying - left.stores_carrying ||
+        right.total_products - left.total_products ||
+        String(left.label).localeCompare(String(right.label)),
+    );
+  }, [data, priorityKeys, showAll]);
+
   if (loading && !data) {
-    return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading brands…</div>;
+    return skeleton || <div className="pi-muted" style={{ padding: 24 }}>Loading brands…</div>;
   }
   if (error && !data) {
     return (
-      <div role="alert" style={{ marginTop: 16, padding: 14, borderRadius: 10, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5", fontSize: 12 }}>
-        {error.message}{" "}
-        <button type="button" onClick={reload} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Retry</button>
+      <div role="alert" className="pi-notice pi-notice-error" style={{ marginTop: 16 }}>
+        {error.message} <button type="button" className="pi-link-button" onClick={reload}>Retry</button>
       </div>
     );
   }
 
-  const stores = data?.filter_options?.stores || [];
-  const rows = data?.rows || [];
+  const priorityCount = (data?.rows || []).filter((row) => priorityKeys.has(row.brand_key)).length;
+  const carriedCount = (data?.rows || []).filter((row) => row.carried).length;
+  const hiddenCount = (data?.rows || []).filter(
+    (row) => !row.carried && !priorityKeys.has(row.brand_key),
+  ).length;
+
   return (
     <div data-testid="brands-tab">
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 220, flex: 1 }}>
-          Search brands
-          <SearchInput value={params.get("q") || ""} onCommit={(next) => update("q", next)} placeholder="Brand name" />
+      <p className="pi-muted" style={{ marginTop: 2 }}>
+        Each cell reads <strong style={{ color: "#fff" }}>in stock / total products</strong> for that
+        brand in that store, from the last complete scan. Our store is first and highlighted. A dash
+        means the store does not list the brand, or has not been scanned yet — hover a cell to see
+        which.
+      </p>
+
+      <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+        <label style={{ display: "grid", gap: 4, flex: "1 1 200px", minWidth: 160 }}>
+          <span className="pi-label">Search brands</span>
+          <SearchInput
+            value={params.get("q") || ""}
+            onCommit={(next) => update({ q: next })}
+            placeholder="Brand name"
+          />
         </label>
-        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
-          Brands we carry
-          <select value={params.get("carried") || "all"} onChange={(event) => update("carried", event.target.value)} style={inputStyle}>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span className="pi-label">Brands we carry</span>
+          <select
+            value={params.get("carried") || "all"}
+            onChange={(event) => update({ carried: event.target.value })}
+            className="pi-control"
+            aria-label="Brands we carry"
+          >
             <option value="all">All brands</option>
             <option value="yes">Brands we carry</option>
-            <option value="no">Brands we don’t carry</option>
+            <option value="no">Brands we don&rsquo;t carry</option>
           </select>
         </label>
-        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
-          Store
-          <select value={params.get("store") || ""} onChange={(event) => update("store", event.target.value)} style={inputStyle}>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span className="pi-label">Store</span>
+          <select
+            value={params.get("store") || ""}
+            onChange={(event) => update({ store: event.target.value })}
+            className="pi-control"
+            aria-label="Store"
+          >
             <option value="">All stores</option>
-            {stores.map((store) => <option key={store.id} value={store.id}>{store.domain}</option>)}
+            {stores.map((store) => (
+              <option key={store.id} value={store.id}>
+                {store.domain}
+              </option>
+            ))}
           </select>
         </label>
-        <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
-          State
-          <select value={params.get("state") || ""} onChange={(event) => update("state", event.target.value)} style={inputStyle}>
-            <option value="">All states</option>
-            {Object.entries(STATE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>{data?.total ?? 0} brands</span>
+        <button
+          type="button"
+          className="pi-chip"
+          aria-pressed={showAll}
+          onClick={() => {
+            setShowAll(!showAll);
+            update({ all: showAll ? "" : "1" });
+          }}
+          data-testid="brands-show-all"
+        >
+          {showAll
+            ? `Showing all ${(data?.rows || []).length} brands`
+            : `Show all brands (${hiddenCount} more)`}
+        </button>
       </div>
 
-      {rows.length === 0 ? (
-        <div style={{ marginTop: 16, padding: 24, textAlign: "center", borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-secondary)", fontSize: 12 }}>
-          No brands for these filters.
+      <div className="pi-chip-row" style={{ marginTop: 10, gap: 14 }} aria-label="Legend">
+        <span className="pi-small">
+          <strong style={{ color: "#fff" }}>in stock / total</strong> products listed in that store
+        </span>
+        <span className="pi-small">– not listed or not scanned</span>
+        <span className="pi-tag pi-tag-warn">Partial</span>
+        <span className="pi-small">last scan incomplete, so a dash is not proof</span>
+        <span className="pi-small">
+          {priorityCount} priority {priorityCount === 1 ? "brand" : "brands"},{" "}
+          {carriedCount} we carry
+        </span>
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="pi-card" style={{ marginTop: 16, padding: 24, textAlign: "center" }}>
+          <div style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>No brands match these filters</div>
+          <p className="pi-muted" style={{ marginTop: 6 }}>
+            Clear the search, or choose all brands.
+          </p>
         </div>
       ) : (
         <>
-        <div className="pi-brands-matrix" style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }} data-testid="brands-matrix">
-          <table style={{ borderCollapse: "collapse", minWidth: 1100, width: "100%" }}>
-            <thead>
-              <tr style={{ fontSize: 9, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.4, background: "rgba(15,18,26,0.96)" }}>
-                <th style={{ position: "sticky", left: 0, zIndex: 1, background: "rgba(15,18,26,0.98)", padding: "9px 10px", textAlign: "left", minWidth: 190 }}>Brand</th>
-                {stores.map((store) => <th key={store.id} style={{ padding: "9px 7px", textAlign: "left", whiteSpace: "nowrap" }}>{store.domain}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.brand_key} style={{ borderTop: "1px solid var(--border-subtle)", fontSize: 10 }}>
-                  <td style={{ position: "sticky", left: 0, zIndex: 1, background: "rgba(15,18,26,0.98)", padding: "8px 10px" }}>
-                    <button type="button" onClick={() => openBrand(row.brand_key)} style={{ border: 0, background: "transparent", color: "#fff", textAlign: "left", cursor: "pointer", padding: 0 }}>
-                      <span style={{ display: "block", fontWeight: 800 }}>{row.label}</span>
-                      <span style={{ display: "block", color: "var(--text-muted)", fontSize: 9 }}>{row.carried ? "we carry" : "we don’t carry"} · {row.total_products} products</span>
-                    </button>
-                  </td>
-                  {stores.map((store) => {
-                    const cell = row.cells?.[store.id] || { state: "could_not_verify" };
-                    return (
-                      <td key={store.id} style={{ padding: "6px 5px" }}>
-                        <span
-                          title={`${STATE_LABELS[cell.state] || cell.state}${cell.count ? ` · ${cell.count} products` : ""}`}
-                          style={{ ...STATE_TONES[cell.state], display: "inline-block", padding: "3px 6px", borderRadius: 7, fontSize: 9, fontWeight: 700, whiteSpace: "nowrap" }}
-                        >
-                          {STATE_LABELS[cell.state] || cell.state}
-                          {cell.state === "products_found" ? ` (${cell.available_count}/${cell.count})` : ""}
-                        </span>
-                      </td>
-                    );
-                  })}
+          <div className="pi-brands-matrix pi-card" style={{ marginTop: 14, overflowX: "auto" }} data-testid="brands-matrix">
+            <table className="pi-table" style={{ minWidth: 900 }}>
+              <thead>
+                <tr>
+                  <th style={{ position: "sticky", left: 0, zIndex: 1, background: "#0b0e14", minWidth: 190 }}>
+                    Brand
+                  </th>
+                  {stores.map((store) => (
+                    <th key={store.id} style={{ whiteSpace: "nowrap", textAlign: "center" }}>
+                      <span style={store.is_own ? { color: "#fff", fontWeight: 700 } : undefined}>
+                        {store.domain}
+                      </span>
+                      {store.is_own ? <div className="pi-small">our store</div> : null}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="pi-brand-cards" data-testid="brands-cards">
-          {rows.map((row) => {
-            const populated = stores
-              .map((store) => ({ store, cell: row.cells?.[store.id] }))
-              .filter((item) => item.cell && item.cell.state === "products_found");
-            return (
-              <div key={row.brand_key} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, background: "var(--bg-card)", padding: 11 }}>
+              </thead>
+              <tbody>
+                {sorted.map((row) => (
+                  <tr key={row.brand_key} data-testid={`brand-row-${row.brand_key}`}>
+                    <td style={{ position: "sticky", left: 0, zIndex: 1, background: "#0b0e14" }}>
+                      <button
+                        type="button"
+                        onClick={() => openBrand(row.brand_key)}
+                        style={{ border: 0, background: "transparent", color: "#fff", textAlign: "left", cursor: "pointer", padding: 0 }}
+                      >
+                        <span style={{ display: "block", fontWeight: 600 }}>{row.label}</span>
+                        <span className="pi-small" style={{ display: "block", marginTop: 2 }}>
+                          {row.carried ? "we carry it" : "we don't carry it"} · {formatNumber(row.total_products)} offers ·{" "}
+                          {row.stores_carrying} stores
+                        </span>
+                      </button>
+                    </td>
+                    {stores.map((store) => {
+                      const cell = row.cells?.[store.id];
+                      const found = cell?.state === "products_found";
+                      return (
+                        <td
+                          key={store.id}
+                          title={cellTitle(cell, store)}
+                          className="pi-num-left"
+                          style={{
+                            textAlign: "center",
+                            background: store.is_own ? "rgba(244,63,94,0.06)" : undefined,
+                            color: found ? "#fff" : "var(--text-muted)",
+                          }}
+                        >
+                          {cellText(cell)}
+                          {store.is_own && found ? <span className="pi-tag pi-tag-ok" style={{ marginLeft: 4 }}>us</span> : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="pi-brand-cards" data-testid="brands-cards">
+            {sorted.map((row) => (
+              <div key={row.brand_key} className="pi-card" style={{ padding: 12 }}>
                 <button
                   type="button"
                   onClick={() => openBrand(row.brand_key)}
                   style={{ display: "block", width: "100%", textAlign: "left", border: 0, background: "transparent", color: "#fff", padding: 0, cursor: "pointer" }}
                 >
-                  <span style={{ display: "block", fontWeight: 800, fontSize: 12 }}>{row.label}</span>
-                  <span style={{ display: "block", color: "var(--text-muted)", fontSize: 10, marginTop: 2 }}>
-                    {row.carried ? "we carry" : "we don’t carry"} · {row.total_products} products · {row.total_available} in stock
+                  <span style={{ display: "block", fontWeight: 600, fontSize: 13 }}>{row.label}</span>
+                  <span className="pi-small" style={{ display: "block", marginTop: 2 }}>
+                    {row.carried ? "we carry it" : "we don't carry it"} · {formatNumber(row.total_products)} offers
                   </span>
                 </button>
-                <div style={{ marginTop: 7, display: "grid", gap: 4 }}>
-                  {populated.length === 0 && (
-                    <div style={{ fontSize: 10, color: "var(--text-muted)" }}>No store lists this brand.</div>
-                  )}
-                  {populated.map(({ store, cell }) => (
-                    <div key={store.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 10 }}>
-                      <span style={{ color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{store.domain}</span>
-                      <span style={{ color: "#fff", whiteSpace: "nowrap" }}>
-                        {cell.available_count} in stock / {cell.count} products
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="pi-brands-hint">
-          <ScrollHint label="Scroll sideways for the other stores" />
-        </div>
-        </>
-      )}
-
-      {data && data.pages > 1 && (
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>
-          <button type="button" disabled={data.page <= 1} onClick={() => setParams({ page: String(data.page - 1) })} style={inputStyle}>Previous</button>
-          <span>Page {data.page} of {data.pages}</span>
-          <button type="button" disabled={data.page >= data.pages} onClick={() => setParams({ page: String(data.page + 1) })} style={inputStyle}>Next</button>
-        </div>
-      )}
-
-      {detail && (
-        <div style={{ marginTop: 16, padding: 16, borderRadius: 14, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.05)" }} data-testid="brand-detail">
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-            <div>
-              <h2 style={{ fontSize: 15, fontWeight: 800, color: "#fff" }}>{detail.brand_key}</h2>
-              <p style={{ fontSize: 11, color: "var(--text-secondary)", marginTop: 3 }}>Products, prices and stock per competitor.</p>
-            </div>
-            <button type="button" onClick={() => setDetail(null)} aria-label="Close brand detail" style={{ width: 28, height: 28, borderRadius: 7, border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer" }}>
-              <X size={13} />
-            </button>
-          </div>
-          {detailLoading && <div style={{ marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>Loading…</div>}
-          {detail.error && <div style={{ marginTop: 12, fontSize: 12, color: "#fca5a5" }}>{detail.error}</div>}
-          <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-            {(detail.stores || []).map((store) => (
-              <div key={store.store_id}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: "#7dd3fc" }}>{store.store_domain}</div>
-                <div style={{ display: "grid", gap: 5, marginTop: 5 }}>
-                  {store.products.map((product) => (
-                    <div key={product.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11, padding: "5px 7px", borderRadius: 7, background: "rgba(15,18,26,0.6)" }}>
-                      <span style={{ minWidth: 0 }}>
-                        <span style={{ color: "#fff" }}>{product.title}</span>
-                        <span style={{ color: "var(--text-muted)" }}> {product.variant_text || ""}</span>
-                        {product.source_url && <a href={product.source_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", marginLeft: 6 }}>link</a>}
-                      </span>
-                      <span style={{ whiteSpace: "nowrap", color: "var(--text-secondary)" }}>
-                        {formatLkr(product.effective_price_lkr)} · {product.stock_state} · {formatAge(product.observed_at)}
-                      </span>
-                    </div>
-                  ))}
+                <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
+                  {stores.map((store) => {
+                    const cell = row.cells?.[store.id];
+                    return (
+                      <div key={store.id} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                        <span className="pi-small" style={{ color: store.is_own ? "#fff" : "var(--text-secondary)" }}>
+                          {store.domain}
+                          {store.is_own ? " (us)" : ""}
+                        </span>
+                        <span className="pi-num-left" style={{ color: cell?.state === "products_found" ? "#fff" : "var(--text-muted)", fontSize: 12 }}>
+                          {cellText(cell)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
-            {!detailLoading && (detail.stores || []).length === 0 && !detail.error && (
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>No products found for this brand in the current data.</div>
-            )}
+          </div>
+        </>
+      )}
+
+      {data && data.pages > 1 ? (
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12 }} className="pi-muted">
+          <button type="button" className="pi-control" disabled={data.page <= 1} onClick={() => setParams({ page: String(data.page - 1) })}>
+            Previous
+          </button>
+          <span className="pi-num-left">Page {data.page} of {data.pages}</span>
+          <button type="button" className="pi-control" disabled={data.page >= data.pages} onClick={() => setParams({ page: String(data.page + 1) })}>
+            Next
+          </button>
+        </div>
+      ) : null}
+
+      {detail ? (
+        <div className="pi-card" style={{ marginTop: 16, padding: 16 }} data-testid="brand-detail">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div>
+              <h2 style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>{detail.label || detail.brand_key}</h2>
+              <p className="pi-small" style={{ marginTop: 3 }}>
+                Stores ranked by how many products they list, with stock split.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDetail(null)}
+              aria-label="Close brand detail"
+              className="pi-icon-button"
+              style={{ width: 26, height: 26, borderRadius: 7, border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer" }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          {detailLoading ? <div className="pi-muted" style={{ marginTop: 12 }}>Loading…</div> : null}
+          {detail.error ? <div style={{ marginTop: 12, fontSize: 12, color: "#fca5a5" }}>{detail.error}</div> : null}
+          <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
+            {(detail.stores || []).map((store, index) => {
+              const inStock = store.products.filter((product) => product.stock_state === "in_stock").length;
+              return (
+                <div key={store.store_id}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, color: store.is_own ? "#fff" : "var(--accent)" }}>
+                      #{index + 1} {store.store_domain}
+                      {store.is_own ? " (us)" : ""}
+                    </span>
+                    <span className="pi-small">
+                      {store.products.length} products · {inStock} in stock · {store.products.length - inStock} out of stock
+                    </span>
+                    {store.marker ? <span className="pi-tag pi-tag-warn">{store.marker}</span> : null}
+                  </div>
+                  <div style={{ display: "grid", gap: 5, marginTop: 5 }}>
+                    {store.products.map((product) => (
+                      <div key={product.id} className="pi-card" style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 8px" }}>
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ color: "#fff" }}>{product.title}</span>
+                          <span className="pi-small"> {product.variant_text || ""}</span>
+                        </span>
+                        <span className="pi-small" style={{ whiteSpace: "nowrap" }}>
+                          {formatLkr(product.effective_price_lkr)} · {stockLabel(product.stock_state)} · {formatAge(product.observed_at)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {!detailLoading && (detail.stores || []).length === 0 && !detail.error ? (
+              <div className="pi-muted">No products found for this brand in the current data.</div>
+            ) : null}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

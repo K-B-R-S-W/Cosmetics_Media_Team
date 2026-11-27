@@ -4,7 +4,8 @@ import path from "node:path";
 import { installProductIntelMocks } from "./support/productIntelMock.mjs";
 
 /**
- * CHECKPOINT 10 C: screenshots of the tracked-mode notes.
+ * CHECKPOINT 11 section C and E.2: screenshots of the tracked-mode notes and the
+ * Scan popup that now carries them.
  */
 
 const OUT = path.resolve("..", "docs", "product-intel", "screenshots");
@@ -21,13 +22,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
-  test(`tracked notes at ${width}px`, async ({ page }) => {
+  test(`tracked notes and Scan popup at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
 
-    await page.goto("/product-intel?tab=stores");
-    await expect(page.getByTestId("stores-tab")).toBeVisible();
+    await page.goto("/product-intel?tab=prices");
+    await page.getByTestId("product-scan-open").click();
+    await expect(page.getByTestId("product-scan-dialog")).toBeVisible();
     await page.waitForTimeout(700);
-    await capture(page, `${width}-stores-tracked`);
+    await capture(page, `${width}-scan-popup`);
 
     await page.goto("/product-intel?tab=changes");
     await expect(page.getByTestId("changes-tracked-note")).toBeVisible();

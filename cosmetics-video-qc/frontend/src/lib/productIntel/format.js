@@ -43,8 +43,14 @@ export function formatPct(value, { signed = false, digits = 1 } = {}) {
 export function formatGap(value, pct) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "—";
-  const sign = number > 0 ? "+" : "";
-  return `${sign}${formatLkr(number)}${Number.isFinite(Number(pct)) ? ` (${formatPct(Number(pct), { signed: true })})` : ""}`;
+  // A real minus sign reads better than a hyphen next to "LKR", which is
+  // otherwise ambiguous in a table column.
+  const amount = formatLkr(Math.abs(number));
+  const sign = number > 0 ? "+" : number < 0 ? "−" : "";
+  const suffix = Number.isFinite(Number(pct))
+    ? ` (${formatPct(Number(pct), { signed: true }).replace("-", "−")})`
+    : "";
+  return `${sign}${amount}${suffix}`;
 }
 
 export function formatUnitPrice(value) {

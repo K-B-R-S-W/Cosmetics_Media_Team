@@ -38,6 +38,8 @@ export const PRICE_COLUMNS = [
   "editions",
   "max_cheaper_gap_pct",
   "size",
+  "in_stock_count",
+  "store_count",
 ];
 
 /** Compact codes for the small enum sets. */
@@ -105,6 +107,8 @@ export function toCompactPayload({ rows, stores }) {
     encodeList(row.editions, EDITION_CODES),
     row.max_cheaper_gap_pct,
     row.size ?? null,
+    (row.stores_in_stock || []).length,
+    (row.store_ids || []).length,
   ]);
   return {
     columns: PRICE_COLUMNS,
@@ -159,6 +163,8 @@ export function fromCompactPayload(payload) {
       editions: decodeList(values[index.editions], EDITION_CODES),
       max_cheaper_gap_pct: values[index.max_cheaper_gap_pct],
       size: values[index.size],
+      in_stock_count: values[index.in_stock_count] ?? null,
+      store_count: values[index.store_count] ?? null,
     };
     row.family_key = familyKey({ brand: row.brand_key, title: row.name });
     row.search = `${row.brand_key} ${row.name} ${row.sku || ""} ${row.brand || ""}`.toLowerCase();

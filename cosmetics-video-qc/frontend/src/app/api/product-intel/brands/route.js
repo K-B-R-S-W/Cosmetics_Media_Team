@@ -7,38 +7,49 @@ import {
   buildBrandMatrix,
   buildBrandResponse,
 } from "@/lib/productIntel/data.js";
-import { loadBrandData } from "@/lib/productIntel/server.js";
+import { loadBrandData, loadPriorityBrands } from "@/lib/productIntel/server.js";
 import {
   computeBrandPayload,
   computeDataVersion,
   getSnapshot,
+  isCurrentSchema,
   writeSnapshot,
 } from "@/lib/productIntel/snapshots.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+/**
+ * Brand Presence.
+ *
+ * The matrix carries every store, ours first and marked `is_own`, because "do we
+ * carry this brand and how does our breadth compare" is the question the page
+ * answers. The priority list comes from the `product_intel_priority_brands`
+ * setting so it can be edited without a deploy.
+ */
 export async function GET(request) {
   try {
     const supabase = getServerSupabase();
     const params = new URL(request.url).searchParams;
     const brand = params.get("brand");
+    const priorityBrands = await loadPriorityBrands(supabase);
 
     if (brand) {
       // Per-brand detail is a small read and is never snapshotted.
       const data = await loadBrandData(supabase);
       return NextResponse.json({
         brand_key: brand,
+        label: brand,
         stores: brandDetail({
           brandKeyFilter: brand,
           offers: data.offers,
-          stores: data.stores.filter((store) => !store.is_own),
+          stores: data.stores,
+          storeHealth: data.storeHealth,
         }),
       });
     }
 
-    // Filters and pagination apply to the snapshot; only the first page with no
-    // filters is stored, because that is what Overview and prefetch request.
+    // The matrix lists our store first, then the competitors.
     const isPlainFirstPage =
       !params.get("q") &&
       (params.get("carried") || "all") === "all" &&
@@ -48,21 +59,27 @@ export async function GET(request) {
 
     if (!isPlainFirstPage) {
       const data = await loadBrandData(supabase);
-      const competitorStores = data.stores.filter((store) => !store.is_own);
+      const stores = orderedStores(data.stores);
       const rows = buildBrandMatrix({
         ownProducts: data.ownProducts,
         ownVariants: data.ownVariants,
         offers: data.offers,
-        stores: competitorStores,
+        stores,
         storeHealth: data.storeHealth,
         listings: data.listings,
       });
-      return NextResponse.json(buildBrandResponse(rows, params, { stores: competitorStores }));
+      return NextResponse.json(
+        buildBrandResponse(rows, params, { stores, priorityBrands }),
+      );
     }
 
     const dataVersion = await computeDataVersion(supabase);
     const existing = await getSnapshot(supabase, "brand_presence", "strict");
-    if (existing && existing.data_version === dataVersion) {
+    if (
+      existing &&
+      existing.data_version === dataVersion &&
+      isCurrentSchema(existing.payload)
+    ) {
       return NextResponse.json({
         ...existing.payload,
         page: 1,
@@ -74,16 +91,21 @@ export async function GET(request) {
     }
 
     const data = await loadBrandData(supabase);
-    const competitorStores = data.stores.filter((store) => !store.is_own);
+    const stores = orderedStores(data.stores);
     const rows = buildBrandMatrix({
       ownProducts: data.ownProducts,
       ownVariants: data.ownVariants,
       offers: data.offers,
-      stores: competitorStores,
+      stores,
       storeHealth: data.storeHealth,
       listings: data.listings,
     });
-    const payload = computeBrandPayload({ rows, stores: competitorStores });
+    const payload = computeBrandPayload({
+      rows,
+      stores,
+      priorityBrands,
+      ownStoreId: stores.find((store) => store.is_own)?.id || null,
+    });
     try {
       await writeSnapshot(supabase, "brand_presence", "strict", dataVersion, payload);
     } catch {
@@ -100,4 +122,13 @@ export async function GET(request) {
   } catch (error) {
     return internalError(error, { route: "product-intel/brands" });
   }
+}
+
+/** Our store first, then the competitors by domain, so the matrix is stable. */
+function orderedStores(stores) {
+  const own = stores.filter((store) => store.is_own);
+  const competitors = stores
+    .filter((store) => !store.is_own)
+    .sort((left, right) => String(left.domain).localeCompare(String(right.domain)));
+  return [...own, ...competitors];
 }

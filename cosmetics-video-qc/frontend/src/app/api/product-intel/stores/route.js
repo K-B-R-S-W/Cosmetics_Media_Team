@@ -35,8 +35,16 @@ export async function GET() {
       supabase,
       stores.map((store) => String(store.id)),
     );
+    const view = buildStoresView({ stores, storeHealth, scans, storeScans });
+    // The count is attached to each row so a single response answers both the
+    // Scan popup (per-store tracked URLs) and any other surface that needs it.
+    const rows = view.stores.map((row) => ({
+      ...row,
+      tracked_urls: tracked[String(row.id)] || 0,
+    }));
     return NextResponse.json({
-      ...buildStoresView({ stores, storeHealth, scans, storeScans }),
+      ...view,
+      stores: rows,
       tracked_urls: tracked,
       tracked_note: "tracked from verified matches only",
     });
