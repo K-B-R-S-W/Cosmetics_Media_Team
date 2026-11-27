@@ -534,7 +534,10 @@ function OurPrice({ row }) {
 
 function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
   const primary = row.variants?.[0] || {};
-  const size = row.size || primary.size || primarySize(primary.size_text || primary.title);
+  // `row.size` is the server-computed size: structured, or parsed from the title
+  // and marked. The fallback covers a payload that predates the field.
+  const size =
+    row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
   const matched = row.status === "matched";
   return (
     <>
@@ -640,7 +643,8 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
 
 function PriceCard({ row, open, onToggle, variantViews, loading }) {
   const primary = row.variants?.[0] || {};
-  const size = row.size || primary.size || primarySize(primary.size_text || primary.title);
+  const size =
+    row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
   return (
     <div className="pi-card" style={{ padding: 12 }}>
       <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>

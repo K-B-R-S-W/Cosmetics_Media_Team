@@ -128,8 +128,33 @@ export function parseSizes(value) {
   return result;
 }
 
+/**
+ * The most useful size for a product.
+ *
+ * Accepts a parsed size list, a raw database row (which carries `size_value`
+ * and `size_unit`), or a piece of text. The row form matters: the Price
+ * Comparison passed a record, `parseSizes` cannot read an object, and every
+ * product with a structured size printed an em dash.
+ */
 export function primarySize(value) {
-  const sizes = Array.isArray(value) ? value : parseSizes(value);
+  let sizes;
+  if (Array.isArray(value)) {
+    sizes = value;
+  } else if (value && typeof value === "object") {
+    if (value.size_value != null && value.size_unit) {
+      sizes = [
+        {
+          unit: value.size_unit,
+          value: Number(value.size_value),
+          text: value.size_text || `${value.size_value}${value.size_unit}`,
+        },
+      ];
+    } else {
+      sizes = parseSizes(value.size_text || value.title || "");
+    }
+  } else {
+    sizes = parseSizes(value);
+  }
   return sizes.find((size) => size.unit === "ml" || size.unit === "g") || sizes[0] || null;
 }
 

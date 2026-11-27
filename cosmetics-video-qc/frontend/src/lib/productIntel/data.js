@@ -2,6 +2,22 @@ import { computeKpis, availableOffersForRecord, acceptsMatch, recordStatus } fro
 import { filterBrandRows, filterChangeRows, filterPriceRows, filterReviewRows, paginate, sortPriceRows } from "./filters.js";
 import { familyKey, normaliseText, primarySize, unitPriceLkr } from "./text.js";
 
+/**
+ * The size to show for one of our products.
+ *
+ * The structured size is authoritative. When it is missing, the size parsed
+ * from the title is used and marked, so the UI can say "from the title" rather
+ * than presenting a guess as stored data. 80 of 1,244 own records have no
+ * structured size.
+ */
+function primarySizeValue(variant, product) {
+  const structured = primarySize(variant);
+  if (structured) return { ...structured, parsed: false };
+  const fromTitle = primarySize(variant?.title || product?.title || "");
+  if (fromTitle) return { ...fromTitle, parsed: true };
+  return null;
+}
+
 // PostgREST serves at most db-max-rows per request (1,000 on this project), so
 // a page larger than this silently truncates. Pages are fetched in parallel.
 const PAGE = 1000;
@@ -593,6 +609,11 @@ export function buildPriceRows({
       stock_states: [...stockStates],
       editions: [...editions],
       max_cheaper_gap_pct: cheaperGaps.length ? Math.max(...cheaperGaps) : null,
+      // The compact payload carries the size, and the row never set one: the
+      // table read `row.size`, got undefined, and printed an em dash for every
+      // product whose title states a size. The structured value wins; a title
+      // parse is the fallback and is marked so the UI can say it was parsed.
+      size: primarySizeValue(primary, product),
       search: normaliseText(`${brand} ${product.title} ${primary.sku || ""} ${product.vendor || ""}`),
       variants: variantViews,
     });
