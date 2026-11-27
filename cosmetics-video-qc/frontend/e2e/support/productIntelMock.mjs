@@ -589,6 +589,13 @@ export async function installProductIntelMocks(page, options = {}) {
         pageSize: 50,
         pages: 1,
         filter_options: { events: ["price_decrease", "sold_out"], stores: [{ id: "s-kiki", domain: "kikibeauty.lk" }], brands: ["cerave", "keune"] },
+        // CHECKPOINT 10 C.2: a store with a small verified tracked slice, so the
+        // page must explain why few price changes exist.
+        tracked_small_slices: [
+          { store_id: "s-bh", domain: "beautyharbour.lk", tracked_urls: 5 },
+        ],
+        tracked_note: "tracked from verified matches only",
+        small_slice_threshold: 50,
       });
     }
 
@@ -649,6 +656,9 @@ export async function installProductIntelMocks(page, options = {}) {
     if (path.endsWith("/api/product-intel/stores")) {
       return json(route, {
         stores: fixture.stores,
+        // CHECKPOINT 10 C.1: verified tracked URL counts per store.
+        tracked_urls: { "s-kiki": 21, "s-bh": 5, "s-own": 0 },
+        tracked_note: "tracked from verified matches only",
         scans: [
           {
             id: "scan-1",

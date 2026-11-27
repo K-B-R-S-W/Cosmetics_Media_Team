@@ -101,9 +101,28 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
   const rows = data?.rows || [];
   const options = data?.filter_options || { events: [], stores: [], brands: [] };
   const hasFilters = ["event", "store", "brand", "from", "to", "matchedOnly", "q"].some((key) => params.get(key));
+  // Stores whose tracked slice is small enough that few price changes are
+  // expected. The list is read-only; it never changes what is tracked.
+  const smallSlices = data?.tracked_small_slices || [];
+  const smallSliceNote = smallSlices.length
+    ? `Price changes are only tracked for verified matches. ${smallSlices
+        .slice(0, 4)
+        .map((store) => `${store.domain} (${store.tracked_urls})`)
+        .join(", ")}${smallSlices.length > 4 ? ` and ${smallSlices.length - 4} more` : ""} ${
+        smallSlices.length === 1 ? "tracks" : "track"
+      } fewer than ${data?.small_slice_threshold ?? 50} URLs.`
+    : null;
 
   return (
     <div data-testid="changes-tab">
+      {smallSliceNote && (
+        <div
+          data-testid="changes-tracked-note"
+          style={{ marginTop: 12, padding: "9px 11px", borderRadius: 9, border: "1px solid rgba(56,189,248,0.25)", background: "rgba(56,189,248,0.07)", color: "#bae6fd", fontSize: 11, lineHeight: 1.6 }}
+        >
+          {smallSliceNote}
+        </div>
+      )}
       <div style={{ marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
           Event
