@@ -81,6 +81,14 @@ DEFAULT_BRAND_ALIASES = {
     "tresemmé": "tresemme",
     "vaseline": "vaseline",
     "vaselin": "vaseline",
+    # CHECKPOINT 11B 0.3: short forms the stores actually publish. Only these
+    # five are merged; every other prefix pair waits for the owner's decision.
+    "beautyjoseon": "beautyofjoseon",
+    "purito": "puritoseoul",
+    "axis": "axisy",
+    "haruharu": "haruharuwonder",
+    "victorias": "victoriassecret",
+    "victoriasecret": "victoriassecret",
 }
 
 # Words that are a product category, a condition or a marketing word, never a
@@ -247,6 +255,83 @@ COUNTRIES = (
 )
 COUNTRY_END_RE = re.compile(rf"(?:^|[\s\-\u2013|(/])({COUNTRIES})\s*[)\]]?\s*$", re.I)
 COUNTRY_PAREN_RE = re.compile(rf"[\(\[]\s*({COUNTRIES})\s*[\)\]]", re.I)
+
+# --- Country/edition stripping (CHECKPOINT 11B 0.5a) -------------------------
+#
+# An edition word is metadata, never part of the product name. A competitor in
+# one country and our catalogue in another are still the same product, so the
+# words are removed from BOTH titles before scoring. A blanket removal would
+# break real names ("Korean Red Ginseng", "Japanese Rice"), so only a set of
+# EDITION SHAPES is stripped: a trailing hyphenated country, a parenthesised
+# country, "made in X", "X version", and a trailing country that is not glued to
+# a product word. The plain country list is only applied at the END of a title or
+# inside brackets, which is where an edition actually lives.
+EDITION_SUFFIX_PATTERNS = (
+    # "- France", "– USA", "| Korea", "/ Japan", ", Germany"
+    re.compile(rf"[\-\u2013\u2014|,/(]\s*({COUNTRIES})\s*$", re.I),
+    # "(Korea)", "[USA]", "(Made in Korea)"
+    re.compile(rf"[\(\[]\s*(?:made\s+in\s+)?({COUNTRIES})\s*[\)\]]", re.I),
+    # "Made in Korea", "made in the USA"
+    re.compile(rf"\bmade\s+in\s+(?:the\s+)?({COUNTRIES})\b", re.I),
+    # "UK version", "US Version", "EU version", "Asia version"
+    re.compile(r"\b(?:uk|us|usa|eu|asia|global|international|export)\s+version\b", re.I),
+    # "France import", "Korea imported"
+    re.compile(rf"\b({COUNTRIES})\s+import(?:ed)?\b", re.I),
+    # A trailing bare country ("... 50ml Korea")
+    re.compile(rf"\s({COUNTRIES})\s*$", re.I),
+)
+
+# Words that look like a country but are part of a product name.
+EDITION_PROTECTED = re.compile(
+    r"\b(korean\s+red\s+ginseng|japanese\s+rice|japanese\s+camellia|"
+    r"french\s+clay|french\s+rose|indian\s+gooseberry|australian\s+macadamia|"
+    r"moroccan\s+argan|hawaiian\s+tropic|swiss\s+botanical)\b",
+    re.I,
+)
+
+
+def strip_edition(text: Any) -> str:
+    """Remove country/edition words from a title, keeping real product names.
+
+    Protected phrases are masked first, so "Korean Red Ginseng" survives, then
+    the edition shapes are removed and the text is collapsed.
+    """
+    value = clean_text(text)
+    if not value:
+        return ""
+    protected: list[str] = []
+
+    def _mask(match: re.Match[str]) -> str:
+        protected.append(match.group(0))
+        return f" \u0001{len(protected) - 1}\u0001 "
+
+    masked = EDITION_PROTECTED.sub(_mask, value)
+    for pattern in EDITION_SUFFIX_PATTERNS:
+        masked = pattern.sub(" ", masked)
+    # A dash left dangling by a removed suffix ("... 88ml -") is noise.
+    masked = re.sub(r"[\s\-\u2013\u2014|,/]+$", "", masked)
+    masked = re.sub(r"^[\s\-\u2013\u2014|,/]+", "", masked)
+    for index, phrase in enumerate(protected):
+        masked = masked.replace(f"\u0001{index}\u0001", phrase)
+    return re.sub(r"\s+", " ", masked).strip()
+
+
+def canonical_name(text: Any) -> str:
+    """The name used for an exact comparison (0.5, 0.5a, 0.6).
+
+    Edition words out, "and"/"&" unified, punctuation and accents folded, the
+    size removed, word order sorted and duplicates dropped. Two titles that
+    describe the same product normalise to the same string, which is what the
+    exact-name rule needs; the fuzzy score stays for everything else.
+    """
+    value = normalise_text(strip_edition(text))
+    # The size is compared on its own, so it must not make two otherwise
+    # identical names differ ("... 200ml" against "... 200 ML").
+    value = SIZE_RE.sub(" ", value)
+    value = re.sub(r"\b(?:x|\u00d7)\s*\d+\b", " ", value)
+    value = re.sub(r"\b(the|a|an)\b", " ", value)
+    tokens = sorted(set(tokenise(value)))
+    return " ".join(tokens)
 
 CONDITION_PATTERNS = {
     "bundle": re.compile(r"\b(set|kit|duo|trio|combo|bundle|gift)\b", re.I),
@@ -467,6 +552,286 @@ def stem(word: str) -> str:
     if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
         return word[:-1]
     return word
+
+
+# --- 0b.0b: opt-in title normalisation v2 -----------------------------------
+#
+# The problems the owner listed are all "two spellings of one token" or "two
+# spellings of one word". They are fixed at NORMALISATION time, not by lowering
+# the 0.86 threshold, so the threshold keeps its meaning.
+#
+#   Dr. / Dr / Dr.Althea   -> dralthaea? No: the prefix is dropped as an honorific
+#   St. / St               -> st
+#   "&" / "and" / "+"      -> and
+#   L'Oréal / Loreal       -> accents already fold; the apostrophe is removed
+#   hyphen / en dash       -> space
+#   "(1.69 fl oz)" suffix  -> kept as a size, removed from the name
+#   "Skinactive"/"Skin Active" -> skinactive
+#   Moisturiser/Moisturizer    -> moisturizer
+#
+# Everything here is applied ONLY when the v2 switch is on.
+PUNCT_FOLD = str.maketrans(
+    {
+        "\u2013": " ",
+        "\u2014": " ",
+        "\u2010": " ",
+        "\u2011": " ",
+        "-": " ",
+        "+": " and ",
+        "/": " ",
+        "\\": " ",
+        ".": " ",
+        ",": " ",
+        ":": " ",
+        ";": " ",
+        "(": " ",
+        ")": " ",
+        "[": " ",
+        "]": " ",
+        "{": " ",
+        "}": " ",
+        "_": " ",
+        "|": " ",
+        "*": " ",
+        "\u00ae": " ",
+        "\u2122": " ",
+    }
+)
+
+# Word pairs that one store writes fused and another writes apart. Folding them
+# to ONE token (the fused form) makes the two spellings identical without
+# changing any other word.
+FUSED_WORDS = (
+    ("skin active", "skinactive"),
+    ("skin care", "skincare"),
+    ("hair care", "haircare"),
+    ("sun screen", "sunscreen"),
+    ("lip balm", "lipbalm"),
+    ("eye cream", "eyecream"),
+    ("face wash", "facewash"),
+    ("body wash", "bodywash"),
+    ("body lotion", "bodylotion"),
+)
+
+# British and American spellings used by cosmetic stores.
+SPELLING_FOLDS = (
+    ("moisturisers", "moisturizer"),
+    ("moisturiser", "moisturizer"),
+    ("moisturizers", "moisturizer"),
+    ("moisturizing", "moisturizing"),
+    ("moisturising", "moisturizing"),
+    ("colour", "color"),
+    ("colours", "color"),
+    ("fragrance free", "fragrancefree"),
+    ("water proof", "waterproof"),
+    ("long lasting", "longlasting"),
+    ("paraben free", "parabenfree"),
+    ("sulphate", "sulfate"),
+    ("sulfate free", "sulfatefree"),
+    ("aluminium", "aluminum"),
+    ("serums", "serum"),
+    ("creams", "cream"),
+    ("lotions", "lotion"),
+    ("cleansers", "cleanser"),
+    ("shampoos", "shampoo"),
+    ("conditioners", "conditioner"),
+    ("toners", "toner"),
+    ("masks", "mask"),
+)
+
+# Honorific prefixes that are noise in a product name. "Dr.Althea" is the one
+# the owner named: dropping the "dr" leaves "althea", which is how the other
+# store writes it.
+HONORIFIC_PREFIX_RE = re.compile(r"\b(?:dr|st|mr|mrs|ms)\.?\s*(?=[a-z])", re.I)
+
+# A parenthesised size suffix anywhere in the title, e.g. "(1.69 fl oz)".
+PAREN_SIZE_RE = re.compile(
+    r"[\(\[]\s*(\d+(?:[.,]\d+)?)\s*"
+    r"(fl\.?\s?oz|ml|ltrs?|l|kg|gms?|g|oz|pcs?|pieces?|patches|sheets|tablets|capsules|count|ct)"
+    r"\s*[\)\]]",
+    re.I,
+)
+
+
+def normalise_v2(text: Any) -> str:
+    """0b.0b normalisation: the same text, spelled one way.
+
+    Applied before ``canonical_name`` and before scoring, and only when the v2
+    switch is on. It never removes a word that carries meaning; it only folds
+    punctuation, honorifics, fused compounds and British spellings.
+    """
+    value = ascii_fold(clean_text(text)).lower()
+    # A decimal point is part of a number ("1.69 fl oz"), not punctuation.
+    # Mask the decimals so the punctuation fold cannot split them.
+    decimals: list[str] = []
+
+    def _mask_decimal(match: re.Match[str]) -> str:
+        decimals.append(match.group(0))
+        return f"\u0002{len(decimals) - 1}\u0002"
+
+    value = re.sub(r"\d+[.,]\d+", _mask_decimal, value)
+    # "&" is a word. A SPACED "+" is the same word ("Shampoo + Conditioner"),
+    # but a glued one is not: "Anua Peach 70+" is a percentage and
+    # "ProGrowth + Peptide" must fold to one token, not add a conjunction.
+    value = value.replace("&", " and ").replace(" + ", " and ")
+    value = value.replace("+", " ")
+    value = value.translate(PUNCT_FOLD)
+    value = re.sub(r"\s+", " ", value)
+    value = HONORIFIC_PREFIX_RE.sub(" ", value)
+    for british, american in SPELLING_FOLDS:
+        value = re.sub(rf"\b{re.escape(british)}\b", american, value)
+    for apart, fused in FUSED_WORDS:
+        value = re.sub(rf"\b{re.escape(apart)}\b", fused, value)
+    for index, decimal in enumerate(decimals):
+        value = value.replace(f"\u0002{index}\u0002", decimal)
+    # One remove works for normalised output, so the order is deterministic.
+    value = re.sub(r"\s+", " ", value)
+    return value.strip()
+
+
+def canonical_name_v2(text: Any) -> str:
+    """``canonical_name`` on top of the v2 normalisation.
+
+    The conjunction is dropped entirely, so "Shampoo & Conditioner",
+    "Shampoo and Conditioner" and "Shampoo + Conditioner" all normalise to the
+    same name, AND "ProGrowth + Peptide" normalises to "ProGrowth Peptide"
+    instead of gaining a word the other store never wrote. Dropping the
+    conjunction cannot merge two different products: the product-type words
+    carry the meaning, not the "and".
+    """
+    name = canonical_name(normalise_v2(text))
+    return " ".join(part for part in name.split() if part != "and")
+
+
+def unit_label_relation(
+    left: dict[str, Any],
+    right: dict[str, Any],
+    *,
+    same_tolerance: float = 0.015,
+    cross_tolerance: float = 0.10,
+) -> str:
+    """0b.0: how two sizes relate, converting oz/fl oz first.
+
+    Returns one of::
+
+        "exact"          comparable units, within ``same_tolerance``
+        "different"      comparable units, outside ``same_tolerance``
+        "label_noise"    g vs ml (or vice versa) with numbers within
+                         ``cross_tolerance`` — one bottle labelled two ways
+        "unknown"        a side states no size, or a count is compared to an
+                         amount, or the unit is unrecognised
+    """
+    left_value = float(left.get("value") or 0)
+    right_value = float(right.get("value") or 0)
+    if left_value <= 0 or right_value <= 0:
+        return "unknown"
+    left_unit = re.sub(r"[\s.]", "", str(left.get("unit") or "").lower())
+    right_unit = re.sub(r"[\s.]", "", str(right.get("unit") or "").lower())
+    left_family, left_factor = UNIT_MAP.get(left_unit, ("", 0.0))
+    right_family, right_factor = UNIT_MAP.get(right_unit, ("", 0.0))
+    if not left_family or not right_family:
+        return "unknown"
+    left_base = left_value * left_factor
+    right_base = right_value * right_factor
+    if left_family == right_family:
+        if abs(left_base - right_base) <= same_tolerance * max(left_base, right_base):
+            return "exact"
+        return "different"
+    if "count" in (left_family, right_family):
+        return "unknown"
+    if abs(left_base - right_base) <= cross_tolerance * max(left_base, right_base):
+        return "label_noise"
+    return "different"
+
+
+# 0b.5: product-type sets and bundle markers.
+#
+# "OGX Biotin Shampoo 385ml" against "OGX Biotin & Collagen Shampoo &
+# Conditioner 385ml" has two products, not one, so the SETS of item types are
+# compared. A texture word is not a second item: "Body Oil" and "Body Oil Gel"
+# are one bottle described two ways, so only COUNTABLE ITEMS take part in the
+# comparison. That is what keeps the Vaseline oil/gel pair out of the rule.
+ITEM_TYPE_WORDS = {
+    "shampoo",
+    "conditioner",
+    "cleanser",
+    "toner",
+    "serum",
+    "moisturizer",
+    "moisturiser",
+    "mask",
+    "scrub",
+    "sunscreen",
+    "essence",
+    "ampoule",
+    "exfoliant",
+    "body wash",
+    "body lotion",
+    "lipstick",
+    "foundation",
+    "powder",
+    "perfume",
+}
+
+# Texture / carrier words: one product, several possible descriptions.
+TEXTURE_WORDS = {"gel", "foam", "oil", "cream", "lotion", "mist", "balm", "wash"}
+
+BUNDLE_MARKER_RE = re.compile(
+    r"\b(?:set|kit|bundle|duo|trio|combo|pack\s+of\s+\d+|\d+\s*(?:pcs?|pieces?|pack)|"
+    r"x\s*\d+|\d+\s*x|free\s+gift|with\s+free)\b",
+    re.I,
+)
+
+# "2 in 1" is NOT a bundle on its own (owner decision).
+TWO_IN_ONE_RE = re.compile(r"\b2\s*in\s*1\b", re.I)
+
+
+def product_type_set(text: Any) -> frozenset[str]:
+    """The singular ITEM types named in a title ("shampoo", "conditioner").
+
+    Texture words (gel, oil, cream) are deliberately excluded: they describe
+    one product and must never make two otherwise identical titles differ.
+    """
+    value = normalise_v2(text) if text else ""
+    words = set(tokenise(value))
+    found = set()
+    for product_type in ITEM_TYPE_WORDS:
+        tokens = product_type.split()
+        if len(tokens) == 1:
+            if tokens[0] in words or f"{tokens[0]}s" in words:
+                found.add(tokens[0])
+        elif all(token in words for token in tokens):
+            found.add(product_type)
+    return frozenset(found)
+
+
+def texture_set(text: Any) -> frozenset[str]:
+    """The texture/carrier words in a title, used only for reporting."""
+    words = set(tokenise(normalise_v2(text))) if text else set()
+    return frozenset(word for word in TEXTURE_WORDS if word in words)
+
+
+def bundle_marker(text: Any) -> bool:
+    """Does the title carry a bundle marker ("set", "pack of 2", "x2")?"""
+    value = clean_text(text)
+    if not value:
+        return False
+    value = TWO_IN_ONE_RE.sub(" ", value)
+    return bool(BUNDLE_MARKER_RE.search(value))
+
+
+def product_type_sets_conflict(left: Any, right: Any) -> bool:
+    """0b.5: do the two titles name DIFFERENT sets of countable item types?
+
+    A side that names no item type at all is not evidence, so it never
+    conflicts. A texture difference ("oil" against "oil gel") is not a
+    conflict either, because texture words are not item types.
+    """
+    left_types = product_type_set(left)
+    right_types = product_type_set(right)
+    if not left_types or not right_types:
+        return False
+    return left_types != right_types
 
 
 def size_matches(left: Iterable[dict[str, Any]], right: Iterable[dict[str, Any]]) -> bool | None:

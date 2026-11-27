@@ -15,13 +15,35 @@ from product_intel.matching import RULE_SCORE
 
 
 def _own(title="CeraVe Moisturising Cream 454g", **extra):
-    row = {"id": "own-1", "title": title, "brand_key": "cerave", "gtin": None, "manufacturer_code": None}
+    """A fuzzy-path row: the offer title differs, so only the score decides."""
+    row = {
+        "id": "own-1",
+        "title": title,
+        "brand_key": "cerave",
+        "brand_raw": "CeraVe",
+        "size_value": 454,
+        "size_unit": "g",
+        "size_text": "454g",
+        "gtin": None,
+        "manufacturer_code": None,
+    }
     row.update(extra)
     return row
 
 
-def _offer(title="CeraVe Moisturising Cream 454g", **extra):
-    row = {"id": "offer-1", "title": title, "brand_key": "cerave", "gtin": None, "manufacturer_code": None}
+def _offer(title="CeraVe Moisturising Body Cream 454g", **extra):
+    row = {
+        "id": "offer-1",
+        "store_id": "s1",
+        "title": title,
+        "brand_key": "cerave",
+        "brand_raw": "CeraVe",
+        "size_value": 454,
+        "size_unit": "g",
+        "size_text": "454g",
+        "gtin": None,
+        "manufacturer_code": None,
+    }
     row.update(extra)
     return row
 
@@ -236,8 +258,12 @@ def test_uniqueness_never_counts_across_stores():
 def test_hard_conflicts_are_rejected_not_queued():
     size_case = apply_rules(
         _match(),
-        own_variant=_own("CeraVe Moisturising Cream 454g"),
-        offer=_offer("CeraVe Moisturising Cream 236g"),
+        own_variant=_own(
+            "CeraVe Moisturising Cream 454g", size_value=454, size_unit="g", size_text="454g"
+        ),
+        offer=_offer(
+            "CeraVe Moisturising Cream 236g", size_value=236, size_unit="g", size_text="236g"
+        ),
         store_candidates=_unique(),
     )
     assert (size_case.action, size_case.detail) == ("reject", "size_conflict")
@@ -245,16 +271,32 @@ def test_hard_conflicts_are_rejected_not_queued():
 
     form_case = apply_rules(
         _match(),
-        own_variant=_own("CeraVe Hydrating Cleanser 473ml"),
-        offer=_offer("CeraVe Hydrating Lotion 473ml"),
+        own_variant=_own(
+            "CeraVe Hydrating Cleanser 473ml", size_value=473, size_unit="ml", size_text="473ml"
+        ),
+        offer=_offer(
+            "CeraVe Hydrating Lotion 473ml", size_value=473, size_unit="ml", size_text="473ml"
+        ),
         store_candidates=_unique(),
     )
     assert (form_case.action, form_case.detail) == ("reject", "form_conflict")
 
     variant_case = apply_rules(
         _match(),
-        own_variant=_own("Keune Tinta Color 60ml", variant_text="shade 10"),
-        offer=_offer("Keune Tinta Color 60ml", variant_text="shade 20"),
+        own_variant=_own(
+            "Keune Tinta Color 60ml",
+            size_value=60,
+            size_unit="ml",
+            size_text="60ml",
+            variant_text="shade 10",
+        ),
+        offer=_offer(
+            "Keune Tinta Color 60ml",
+            size_value=60,
+            size_unit="ml",
+            size_text="60ml",
+            variant_text="shade 20",
+        ),
         store_candidates=_unique(),
     )
     assert (variant_case.action, variant_case.detail) == ("reject", "variant_conflict")

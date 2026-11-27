@@ -27,6 +27,7 @@ from product_intel import repository as repo
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import beautyharbour, hibeauty, watsans
 from product_intel.models import ExtractionResult, StoreConfig
+from product_intel.known_brands import brand_from_title, build_known_brands
 from product_intel.normalise import brand_key
 from product_intel.polite_http import PoliteHttp
 
@@ -387,6 +388,29 @@ def dispatch_extraction(
     return result
 
 
+def _resolve_brand(
+    row: dict[str, Any],
+    known_brands: list[tuple[str, str, str]] | None = None,
+) -> str | None:
+    """The brand key for an offer or own row, deriving it from the title when the
+    feed's brand field is empty or is the store's own name (CHECKPOINT 11B 0.2).
+
+    The raw field is tried first. When it resolves to nothing (an empty field, a
+    store name, a quantity), the title is matched against the known-brand list,
+    longest form first, so a blind store still produces matchable brands.
+    """
+    direct = brand_key(row.get("brand_raw") or row.get("brand_key"))
+    if direct:
+        return direct
+    if known_brands:
+        found = brand_from_title(row.get("title"), known_brands)
+        if found:
+            return found[0]
+    # Fall back to whatever was stored so nothing is lost when the title does not
+    # contain a known brand.
+    return row.get("brand_key") or None
+
+
 def _offer_db_record(
     *,
     store_id: str,
@@ -394,6 +418,7 @@ def _offer_db_record(
     row: dict[str, Any],
     observed_at: str,
     first_seen_scan_id: str | None,
+    known_brands: list[tuple[str, str, str]] | None = None,
 ) -> dict[str, Any]:
     return {
         "store_id": store_id,
@@ -402,7 +427,7 @@ def _offer_db_record(
         "variant_key": str(row.get("variant_key") or ""),
         "handle": row.get("handle"),
         "title": str(row.get("title") or ""),
-        "brand_key": brand_key(row.get("brand_raw") or row.get("brand_key")) or row.get("brand_key"),
+        "brand_key": _resolve_brand(row, known_brands),
         "brand_raw": row.get("brand_raw"),
         "product_type": row.get("product_type"),
         "barcode_raw": row.get("barcode_raw"),
@@ -486,6 +511,7 @@ def _persist_own_catalogue(
     db: Any,
     stop_check: Any,
     timings: dict[str, float],
+    known_brands: list[tuple[str, str, str]] | None = None,
 ) -> dict[str, Any]:
     """Persist our products and variants in chunks, preserving existing values."""
     started = time.perf_counter()
@@ -498,7 +524,12 @@ def _persist_own_catalogue(
         external_id = str(product.get("external_product_id") or "")
         existing_product = existing_by_external.get(external_id)
         product_id = str(existing_product.get("id")) if existing_product else str(uuid.uuid4())
-        brand = brand_key(product.get("brand_raw") or product.get("vendor"))
+        # Our own feed leaves the vendor empty, so derive the brand from the
+        # title with the same known-brand list the offers use (0.4).
+        brand = _resolve_brand(
+            {"brand_raw": product.get("vendor"), "brand_key": None, "title": product.get("title")},
+            known_brands,
+        )
         product_rows.append(
             {
                 "id": product_id,
@@ -587,6 +618,7 @@ def _persist_competitor_catalogue(
     db: Any,
     stop_check: Any,
     timings: dict[str, float],
+    known_brands: list[tuple[str, str, str]] | None = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     scan_id = str(scan["id"])
@@ -611,6 +643,7 @@ def _persist_competitor_catalogue(
                 ),
                 scan_id,
             ),
+            known_brands=known_brands,
         )
         for row in result.offers
     ]
@@ -695,6 +728,12 @@ def handle_result(
     previous_offers = repo.list_offers_for_store(store_id, db=db)
     timings["previous_read_sec"] = round(time.perf_counter() - started, 3)
     timings["previous_read_cpu_sec"] = round(time.process_time() - cpu_started, 3)
+    # The known-brand vocabulary, used to derive a brand from the title when a
+    # feed's brand field is empty or is the store's own name (CHECKPOINT 11B 0.2
+    # and 0.4). Built once per result, from what the catalogue already holds.
+    known_brands = build_known_brands(
+        list(previous_offers) + list(repo.list_own_variants(db=db))
+    )
     summary = {
         "offers": 0,
         "own_products": 0,
@@ -715,6 +754,7 @@ def handle_result(
             db=db,
             stop_check=stop_check,
             timings=timings,
+            known_brands=known_brands,
         )
         summary.update(own)
     else:
@@ -727,6 +767,7 @@ def handle_result(
             db=db,
             stop_check=stop_check,
             timings=timings,
+            known_brands=known_brands,
         )
         summary.update(competitor)
 

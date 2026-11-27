@@ -1,4 +1,4 @@
-"""Automatic review rules (CHECKPOINT 11 section A, final model).
+"""Automatic review rules (CHECKPOINT 11 A, extended by CHECKPOINT 11B Step 0).
 
 Applied to every candidate as it is persisted, and once to the existing rows by
 ``scripts/product_intel_apply_rules.py``.
@@ -6,22 +6,26 @@ Applied to every candidate as it is persisted, and once to the existing rows by
   1. both sides have a valid GTIN
        equal   -> accepted, barcode_verified
        differ  -> rejected, barcode_conflict
-  2. one or neither side has a valid GTIN
-       a hard conflict (size, form, shade/variant, bundle, number) -> rejected
-       name score < RULE_SCORE                                      -> rejected
-       size missing on one side                                     -> pending
-       offer maps to more than one own variant at >= RULE_SCORE      -> pending
-       otherwise                                                     -> confirmed
+  2. identical normalised name after country/edition stripping (0.5/0.5a)
+       identical name + different unit TYPE (ml vs g, pcs vs ml) -> rejected,
+           unit_type_conflict (0.6a rule 1)
+       identical name + our size stated, their size not stated anywhere, and
+           exactly one own variant carries that name -> accepted,
+           size_not_stated_name_match (0.6a rule 2, guarded)
+       identical name + identical size -> accepted, exact_name (0.6)
+  3. otherwise the fuzzy name score decides
+       >= RULE_SCORE with no hard conflict and one own candidate -> accepted
+       < RULE_SCORE -> rejected below_threshold
 
-Country edition is ignored: a store naming an import edition is not a
-different product. Price is never read.
+Country edition is ignored: a store naming an import edition is not a different
+product. Price is never read.
 
 Hard invariants:
   * A row with a human reviewer is never touched.
   * A row whose system decision a person undid is never decided again.
   * Deciding writes the audit row before the match and deletes nothing.
   * Several competitor offers for the SAME own variant are allowed; only an
-    offer that matches more than one own variant is ambiguous.
+    offer that maps to more than one own variant is ambiguous.
 """
 
 from __future__ import annotations
@@ -32,15 +36,21 @@ from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
     bundle_conflict_for,
+    exact_name_match,
     form_conflict_for,
     numbers_conflict,
     size_agreement,
+    unit_type_conflict,
     variant_conflict_for,
 )
 
 RULE_BARCODE_DIFFERS = "barcode_differs"
 RULE_BARCODE_MATCH = "barcode_match"
 RULE_CONFIRM_NAME = "name_confirmed"
+RULE_EXACT_NAME = "exact_name"
+RULE_SIZE_NOT_STATED = "size_not_stated_name_match"
+RULE_UNIT_TYPE = "unit_type_conflict"
+RULE_EDITION_TIE = "edition_tie"
 RULE_BELOW_THRESHOLD = "below_threshold"
 RULE_HARD_CONFLICT = "hard_conflict"
 SYSTEM_PREFIX = "system:rule:"
@@ -188,6 +198,10 @@ def _legacy_reason(detail: str) -> str:
         "bundle_conflict",
         "size_unknown",
         "ambiguous_name",
+        "unit_type_conflict",
+        "exact_name",
+        "size_not_stated_name_match",
+        "edition_tie",
     ):
         return "strong_name"
     if detail == "below_threshold":
@@ -221,6 +235,18 @@ def _already(outcome: RuleOutcome, match: dict[str, Any]) -> bool:
     return str(match.get("system_rule") or "") == str(outcome.rule or "")
 
 
+def _accepted(rule: str, detail: str, note: str) -> RuleOutcome:
+    return RuleOutcome(
+        "accept",
+        rule=rule,
+        reason=_legacy_reason(detail),
+        detail=detail,
+        note=note,
+        state="accepted",
+        confidence="confirmed",
+    )
+
+
 def apply_rules(
     match: dict[str, Any],
     *,
@@ -240,12 +266,37 @@ def apply_rules(
     """
     if is_human_decided(match) or was_undone(match):
         return NO_CHANGE
-    if str(match.get("state") or "") not in DECIDABLE_STATES:
+    current_state = str(match.get("state") or "")
+    if current_state not in DECIDABLE_STATES:
         return NO_CHANGE
 
+    outcome = _decide(
+        match,
+        own_variant=own_variant,
+        offer=offer,
+        store_candidates=store_candidates,
+    )
+
+    # A rejected row may be ACCEPTED when a corrected rule now recognises the
+    # pair, but it must never be moved back to pending: that would reopen
+    # thousands of settled rejections into the review queue. The queue only ever
+    # grows from new candidates and from evidence-driven re-review.
+    if current_state == "rejected" and outcome.action == "pending":
+        return NO_CHANGE
+    return NO_CHANGE if _already(outcome, match) else outcome
+
+
+def _decide(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any],
+    offer: dict[str, Any],
+    store_candidates: dict[str, Any] | None = None,
+) -> RuleOutcome:
+    """The rule decision itself, before the state-transition guard."""
     barcode_outcome = decide_barcode(match)
     if barcode_outcome is not None:
-        return NO_CHANGE if _already(barcode_outcome, match) else barcode_outcome
+        return barcode_outcome
 
     conflict = hard_conflict(match, own_variant=own_variant, offer=offer)
     if conflict:
@@ -257,11 +308,118 @@ def apply_rules(
             note=f"{SYSTEM_PREFIX}{RULE_HARD_CONFLICT}: {conflict}",
             state="rejected",
         )
-        return NO_CHANGE if _already(outcome, match) else outcome
+        return outcome
 
     score = _score(match)
     if score is None:
         return NO_CHANGE
+
+    counts = store_candidates or {}
+    offer_counts = counts.get("offer_candidates") or {}
+    family_counts = counts.get("family_candidates") or {}
+    offer_id = str(match.get("offer_id") or "")
+    identical_name = bool(own_variant and offer and exact_name_match(own_variant, offer))
+    family_key = _family_key(own_variant) if own_variant else ""
+    # A second candidate is only a real ambiguity when it is a DIFFERENT product.
+    # Two own variants of one edition family (same name, same size, edition only)
+    # are duplicates of one product, so the fan-out is not ambiguous.
+    family_size = family_counts.get(family_key) or 0
+    offer_ambiguous = offer_counts.get(offer_id, 0) > max(1, family_size)
+
+    if identical_name:
+        # 0.6a rule 1: the same name with a different unit TYPE is a different
+        # product. Rejected, never queued.
+        if unit_type_conflict(own_variant, offer):
+            outcome = RuleOutcome(
+                "reject",
+                rule=RULE_UNIT_TYPE,
+                reason=_legacy_reason("unit_type_conflict"),
+                detail="unit_type_conflict",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_UNIT_TYPE}: same name, "
+                    f"{_size_text(own_variant)} against {_size_text(offer)}"
+                ),
+                state="rejected",
+            )
+            return outcome
+
+        size_state = size_agreement(own_variant, offer)
+
+        # 0.6: identical name and identical size is the same product, whatever
+        # the fuzzy score says. The 0.86 threshold is untouched for every other
+        # pair. When several own variants are identical after country stripping,
+        # this is an edition family (0.5b) and the cause says so.
+        #
+        # An identical name is NOT enough when the offer also maps to a second
+        # own variant at the threshold: that is a real choice between two of our
+        # products, so it stays a question.
+        if size_state is True and not offer_ambiguous:
+            family = counts.get("family_candidates") or {}
+            family_key = _family_key(own_variant)
+            tie = bool(family_key) and (family.get(family_key) or 0) > 1
+            outcome = _accepted(
+                RULE_EDITION_TIE if tie else RULE_EXACT_NAME,
+                "edition_tie" if tie else "exact_name",
+                (
+                    f"{SYSTEM_PREFIX}{RULE_EDITION_TIE}: identical name and size, "
+                    f"one of {family.get(family_key, 0)} own variants that differ only by country edition"
+                    if tie
+                    else f"{SYSTEM_PREFIX}{RULE_EXACT_NAME}: identical normalised name and size"
+                ),
+            )
+            return outcome
+
+        # 0.6a rule 2: we state a size, they state none anywhere. The owner
+        # checked these and they were the same product, guarded so an unsized
+        # offer that could be any of several sizes stays a question.
+        if size_state is None and _our_size_only_missing(own_variant, offer):
+            name_counts = counts.get("name_candidates") or {}
+            occurrences = name_counts.get(_canonical_key(own_variant)) or 0
+            if occurrences == 1:
+                outcome = _accepted(
+                    RULE_SIZE_NOT_STATED,
+                    "size_not_stated_name_match",
+                    f"{SYSTEM_PREFIX}{RULE_SIZE_NOT_STATED}: identical name, our size {_size_text(own_variant)}, theirs not stated",
+                )
+                return outcome
+            if str(match.get("decision_detail") or "") != "size_unknown":
+                return RuleOutcome(
+                    "pending",
+                    rule=RULE_SIZE_NOT_STATED,
+                    reason=_legacy_reason("size_unknown"),
+                    detail="size_unknown",
+                    note=(
+                        f"identical name but {occurrences} own variants share it; "
+                        "an unsized offer could be any of them"
+                    ),
+                )
+            return NO_CHANGE
+
+    counts = store_candidates or {}
+    offer_counts = counts.get("offer_candidates") or {}
+    offer_id = str(match.get("offer_id") or "")
+    if offer_counts.get(offer_id, 0) > 1:
+        outcome = RuleOutcome(
+            "pending",
+            rule=RULE_CONFIRM_NAME,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="ambiguous_name",
+            note=(
+                f"score {score:.4f} but this offer maps to "
+                f"{offer_counts.get(offer_id, 0)} own variants at >= {RULE_SCORE}"
+            ),
+        )
+        return outcome
+
+    if size_agreement(own_variant, offer) is None:
+        return RuleOutcome(
+            "pending",
+            rule=RULE_CONFIRM_NAME,
+            reason=_legacy_reason("size_unknown"),
+            detail="size_unknown",
+            note=f"score {score:.4f}; one side states no size",
+        )
+
     if score < RULE_SCORE:
         previous = str(match.get("system_rule") or "")
         if str(match.get("state")) == "rejected" and previous == RULE_BELOW_THRESHOLD:
@@ -275,30 +433,6 @@ def apply_rules(
             state="rejected",
         )
 
-    if size_agreement(own_variant, offer) is None:
-        return RuleOutcome(
-            "pending",
-            rule=RULE_CONFIRM_NAME,
-            reason=_legacy_reason("size_unknown"),
-            detail="size_unknown",
-            note=f"score {score:.4f}; one side states no size",
-        )
-
-    counts = store_candidates or {}
-    offer_counts = counts.get("offer_candidates") or {}
-    offer_id = str(match.get("offer_id") or "")
-    if offer_counts.get(offer_id, 0) > 1:
-        return RuleOutcome(
-            "pending",
-            rule=RULE_CONFIRM_NAME,
-            reason=_legacy_reason("ambiguous_name"),
-            detail="ambiguous_name",
-            note=(
-                f"score {score:.4f} but this offer maps to "
-                f"{offer_counts.get(offer_id, 0)} own variants at >= {RULE_SCORE}"
-            ),
-        )
-
     outcome = RuleOutcome(
         "accept",
         rule=RULE_CONFIRM_NAME,
@@ -308,18 +442,56 @@ def apply_rules(
         state="accepted",
         confidence="confirmed",
     )
-    return NO_CHANGE if _already(outcome, match) else outcome
+    return outcome
+
+
+def _canonical_key(row: dict[str, Any]) -> str:
+    """A key that groups own variants by brand + normalised name without size."""
+    from product_intel.matching import exact_name_key
+
+    return exact_name_key(row)
+
+
+def _family_key(row: dict[str, Any]) -> str:
+    """Brand + name + size, so two variants that differ only by edition share it."""
+    from product_intel.matching import edition_family_key
+
+    return edition_family_key(row)
+
+
+def _size_text(row: dict[str, Any]) -> str:
+    from product_intel.matching import size_text
+
+    return size_text(row)
+
+
+def _our_size_only_missing(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """We state a size and the competitor states none anywhere (0.6a rule 2)."""
+    from product_intel.matching import size_state_pair
+
+    return size_state_pair(ours, theirs) == "ours_only"
 
 
 def candidate_counts(
     matches: Iterable[dict[str, Any]],
-) -> dict[str, dict[str, int]]:
-    """Count >= RULE_SCORE candidates per competitor offer, inside one store.
+    own_variants_by_id: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Count candidates per competitor offer, inside one store.
 
-    Only the offer side matters: one competitor listing that maps to several own
-    variants is ambiguous, while several competitor listings for one own variant
-    are duplicate listings and are fine.
+    Two counts, because they answer two different questions:
+
+    ``offer_candidates``  how many own variants this competitor listing maps to.
+                          More than one means the listing is ambiguous.
+    ``name_candidates``   how many of OUR variants share one canonical name
+                          (brand + normalised name, size removed). Used by the
+                          0.6a rule-2 guard: a single-match name may take an
+                          unsized offer, a name shared by several sizes may not.
+
+    Only the offer side matters for ambiguity: several competitor listings for
+    one own variant are duplicate listings and are fine.
     """
+    from product_intel.matching import exact_name_key
+
     offer_candidates: dict[str, int] = {}
     for match in matches:
         score = _score(match)
@@ -328,7 +500,22 @@ def candidate_counts(
         offer_id = str(match.get("offer_id") or "")
         if offer_id:
             offer_candidates[offer_id] = offer_candidates.get(offer_id, 0) + 1
-    return {"offer_candidates": offer_candidates}
+
+    name_candidates: dict[str, int] = {}
+    family_candidates: dict[str, int] = {}
+    for row in (own_variants_by_id or {}).values():
+        key = exact_name_key(row)
+        if key:
+            name_candidates[key] = name_candidates.get(key, 0) + 1
+        family = _family_key(row)
+        if family:
+            family_candidates[family] = family_candidates.get(family, 0) + 1
+
+    return {
+        "offer_candidates": offer_candidates,
+        "name_candidates": name_candidates,
+        "family_candidates": family_candidates,
+    }
 
 
 def score_bucket(score: float | None) -> str:

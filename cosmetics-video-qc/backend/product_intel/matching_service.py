@@ -102,7 +102,10 @@ def apply_auto_rules_to_rows(
     variant the scan did not touch.
     """
     row_list = list(rows)
-    counts = candidate_counts(list(universe) if universe is not None else row_list)
+    counts = candidate_counts(
+        list(universe) if universe is not None else row_list,
+        own_variants_by_id,
+    )
     decisions: list[dict[str, Any]] = []
     for row in row_list:
         own_variant = own_variants_by_id.get(str(row.get("own_variant_id") or "")) or {}

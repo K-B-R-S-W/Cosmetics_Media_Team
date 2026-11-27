@@ -113,7 +113,7 @@ def _spread(items: list[dict], want: int) -> list[dict]:
 
 
 def plan(matches: list[dict], own: dict, offers: dict, undone: set[str], examples: int = 40) -> dict:
-    counts = candidate_counts(matches)
+    counts = candidate_counts(matches, own)
     by_store: dict[str, Counter] = defaultdict(Counter)
     confirm_examples: list[dict] = []
     below_examples: list[dict] = []
@@ -242,7 +242,7 @@ def apply_rules_to_live(*, limit: int | None = None) -> dict:
     own, offers = _labels()
     undone = _undone_match_ids()
     already_audited = _audited_match_ids()
-    counts = candidate_counts(matches)
+    counts = candidate_counts(matches, own)
     decidable = [
         match
         for match in matches

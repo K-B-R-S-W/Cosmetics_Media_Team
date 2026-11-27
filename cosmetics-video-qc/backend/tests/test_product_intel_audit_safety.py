@@ -115,7 +115,8 @@ def test_the_audit_row_is_written_before_the_match_update():
     assert len(audits) == 1, "the audit row must survive a crash before the match update"
     audit = audits[0]
     assert audit["reviewer_kind"] == "system"
-    assert audit["system_rule"] == "name_confirmed"
+    # The fixture pair has identical names, so the exact-name rule decides it.
+    assert audit["system_rule"] == "exact_name"
     assert audit["match_id"]
 
     # And the match is still pending, so the next run decides it again.
