@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
-import { formatAge, formatLkr, formatNumber } from "@/lib/productIntel/format.js";
+import { formatAge, formatLkr, formatNumber, plural } from "@/lib/productIntel/format.js";
 import { stockLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
@@ -215,8 +215,8 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
                       >
                         <span style={{ display: "block", fontWeight: 600 }}>{row.label}</span>
                         <span className="pi-small" style={{ display: "block", marginTop: 2 }}>
-                          {row.carried ? "we carry it" : "we don't carry it"} · {formatNumber(row.total_products)} offers ·{" "}
-                          {row.stores_carrying} stores
+                          {row.carried ? "we carry it" : "we don't carry it"} · {plural(row.total_products, "offer")} ·{" "}
+                          {plural(row.stores_carrying, "store")}
                         </span>
                       </button>
                     </td>
@@ -255,7 +255,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
                 >
                   <span style={{ display: "block", fontWeight: 600, fontSize: 13 }}>{row.label}</span>
                   <span className="pi-small" style={{ display: "block", marginTop: 2 }}>
-                    {row.carried ? "we carry it" : "we don't carry it"} · {formatNumber(row.total_products)} offers
+                    {row.carried ? "we carry it" : "we don't carry it"} · {plural(row.total_products, "offer")}
                   </span>
                 </button>
                 <div style={{ marginTop: 8, display: "grid", gap: 4 }}>

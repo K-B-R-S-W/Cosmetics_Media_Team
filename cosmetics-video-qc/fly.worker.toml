@@ -45,10 +45,14 @@ kill_timeout = "60s"
   FRAMES_DIR = "/data/frames"
 
 [[vm]]
-  # First-run recommendation: 2 shared CPUs and 4 GB. TensorFlow + librosa +
-  # OpenCV + ffmpeg peak well above 1 GB; measure the first real run and
-  # downsize only after reading the cgroup peak (docs/fly-worker-image.md).
-  size = "shared-cpu-2x"
+  # Owner decision: 2 performance CPUs and 4 GB (was shared-cpu-2x / 4 GB).
+  # Decided, pending: applied by the owner after all tests pass; this file does
+  # not deploy anything by itself. TensorFlow + librosa + OpenCV + ffmpeg peak
+  # well above 1 GB; measure the first real run and downsize only after reading
+  # the cgroup peak (docs/fly-worker-image.md).
+  # Cost: performance CPUs cost more per hour than shared; billing still follows
+  # the on-demand start and idle exit, so a stopped Machine still costs nothing.
+  size = "performance-2x"
   memory = "4gb"
 
 # No [http_service].

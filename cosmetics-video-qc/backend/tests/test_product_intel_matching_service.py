@@ -148,6 +148,9 @@ def test_ambiguity_counts_every_row_in_the_store_not_only_changed_rows():
     db = FakeDb({"product_intel_matches": existing, "product_intel_review_decisions": []})
     candidate = _candidate("offer-1")
     candidate["evidence_hash"] = "h1-new"
+    # Two DIFFERENT products (different names) that both score highly for one
+    # offer: a genuine ambiguity. Two identical names would now be one edition
+    # family and confirm by the exact-name rule instead.
     own_variants = {
         "own-1": {
             "id": "own-1",
@@ -157,7 +160,7 @@ def test_ambiguity_counts_every_row_in_the_store_not_only_changed_rows():
         },
         "own-2": {
             "id": "own-2",
-            "title": "CeraVe SA Smoothing Cleanser 473ml",
+            "title": "CeraVe SA Smoothing Cleanser Hydrating 473ml",
             "brand_key": "cerave",
             "size_text": "473ml",
         },

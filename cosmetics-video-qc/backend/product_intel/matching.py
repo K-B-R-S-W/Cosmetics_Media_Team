@@ -29,13 +29,20 @@ import json
 import re
 from typing import Any, Iterable
 
+from product_intel import experiments
 from product_intel.normalise import (
     brand_key,
+    canonical_name,
+    canonical_name_v2,
     condition_flags,
     forms_conflict,
+    normalise_v2,
     parse_sizes,
+    product_type_sets_conflict,
     size_matches,
     title_features,
+    tokenise,
+    unit_label_relation,
     valid_gtin,
 )
 
@@ -61,6 +68,20 @@ def _title(row: dict[str, Any]) -> str:
     return str(row.get("title") or row.get("product_title") or "")
 
 
+def _rule_title(row: dict[str, Any]) -> str:
+    """The title fed to feature extraction under the current normalisation."""
+    title = _title(row)
+    if experiments.TITLE_NORMALISATION == "v2":
+        return normalise_v2(title)
+    return title
+
+
+def _canonical(text: str) -> str:
+    if experiments.TITLE_NORMALISATION == "v2":
+        return canonical_name_v2(text)
+    return canonical_name(text)
+
+
 def _brand(row: dict[str, Any]) -> str:
     return brand_key(row.get("brand_key") or row.get("brand_raw") or row.get("vendor"))
 
@@ -70,7 +91,7 @@ def _gtin(row: dict[str, Any]) -> str | None:
 
 
 def _features(row: dict[str, Any]) -> dict[str, Any]:
-    return title_features(_title(row), row.get("brand_raw") or row.get("brand_key") or "")
+    return title_features(_rule_title(row), row.get("brand_raw") or row.get("brand_key") or "")
 
 
 def _tokens(row: dict[str, Any]) -> set[str]:
@@ -89,7 +110,7 @@ def _sizes(row: dict[str, Any]) -> list[dict[str, Any]]:
                 "text": row.get("size_text") or "",
             }
         ]
-    return parse_sizes(_title(row))
+    return parse_sizes(_rule_title(row))
 
 
 def _variant_features(row: dict[str, Any]) -> tuple[set[str], set[str]]:
@@ -140,9 +161,17 @@ def _variant_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
 
 
 def _bundle_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
-    return ("bundle" in condition_flags(_title(ours))) != (
+    if ("bundle" in condition_flags(_title(ours))) != (
         "bundle" in condition_flags(_title(theirs))
-    )
+    ):
+        return True
+    if not experiments.BUNDLE_SET_RULE:
+        return False
+    # 0b.5: the SETS of product types must match. "Shampoo" against "Shampoo &
+    # Conditioner" is two products, not one. This runs for NAME-ONLY decisions;
+    # the barcode already decided before the bundle check is reached, so an
+    # equal valid barcode is never overridden here.
+    return product_type_sets_conflict(_rule_title(ours), _rule_title(theirs))
 
 
 def bundle_conflict_for(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
@@ -180,6 +209,91 @@ def _name_score(ours: dict[str, Any], theirs: dict[str, Any]) -> float:
     return round(2 * len(left & right) / (len(left) + len(right)), 4)
 
 
+def exact_name_match(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Are the two names identical after 0.5/0.5a normalisation?
+
+    ``canonical_name`` strips the edition words, unifies "and"/"&", folds
+    accents and punctuation, removes a leading article and sorts the tokens.
+    The brand and the size are removed here because they are compared
+    separately, which is what makes "CeraVe SA Cleanser 473ml" and
+    "Cerave SA Cleanser 473ml - France" the same name.
+    """
+    our_name = _canonical(_title(ours))
+    their_name = _canonical(_title(theirs))
+    for token in set(tokenise(_brand(ours))):
+        our_name = _drop_token(our_name, token)
+    for token in set(tokenise(_brand(theirs))):
+        their_name = _drop_token(their_name, token)
+    our_name = _drop_tokens(our_name, _size_words(_sizes(ours)))
+    their_name = _drop_tokens(their_name, _size_words(_sizes(theirs)))
+    return bool(our_name) and our_name == their_name
+
+
+def _drop_token(name: str, token: str) -> str:
+    return " ".join(part for part in name.split() if part != token)
+
+
+def _drop_tokens(name: str, tokens: set[str]) -> str:
+    return " ".join(part for part in name.split() if part not in tokens)
+
+
+def _size_words(sizes: list[dict[str, Any]]) -> set[str]:
+    """The raw size words ("473ml", "16", "oz") so they leave the name behind."""
+    words: set[str] = set()
+    for size in sizes:
+        for token in tokenise(size.get("text") or ""):
+            words.add(token)
+        words.add(str(size.get("value") or ""))
+        words.add(str(size.get("unit") or ""))
+    return {word for word in words if word}
+
+
+def name_exact_without_size(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Identical normalised name once the size is removed (0.6a rules 1 and 2)."""
+    return exact_name_match(ours, theirs)
+
+
+def exact_name_key(row: dict[str, Any]) -> str:
+    """Brand + normalised name, size removed, for grouping own variants.
+
+    Two own variants share this key when they differ only by size, country
+    edition, SKU or barcode. The 0.6a rule-2 guard uses it to refuse an unsized
+    offer that could be either size.
+    """
+    name = _canonical(_title(row))
+    brand = _brand(row)
+    for token in set(tokenise(brand)):
+        name = _drop_token(name, token)
+    name = _drop_tokens(name, _size_words(_sizes(row)))
+    return f"{brand}|{name}" if name else ""
+
+
+def size_text(row: dict[str, Any]) -> str:
+    """A short human form of a row's size, for a rule note."""
+    sizes = _sizes(row)
+    if not sizes:
+        return "no size stated"
+    return ", ".join(
+        str(size.get("text") or f"{size.get('value')}{size.get('unit')}") for size in sizes
+    )
+
+
+def size_state_pair(ours: dict[str, Any], theirs: dict[str, Any]) -> str:
+    """Which side states a size, for the 0.6a rules.
+
+    ``both``, ``ours_only``, ``theirs_only`` or ``neither``.
+    """
+    our_sizes = bool(_sizes(ours))
+    their_sizes = bool(_sizes(theirs))
+    if our_sizes and their_sizes:
+        return "both"
+    if our_sizes:
+        return "ours_only"
+    if their_sizes:
+        return "theirs_only"
+    return "neither"
+
+
 def sizes_comparable(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     """Could these two sizes ever be compared?
 
@@ -196,6 +310,78 @@ def sizes_comparable(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return bool(our_units & their_units)
 
 
+def _unit_family(size: dict[str, Any]) -> str:
+    """The measurement family of one size, after unit conversion.
+
+    A row may store its raw unit ("l", "kg", "oz"), so the family is derived with
+    the same conversion table the parser uses. Two sizes can only be compared
+    when their families overlap: ml/l go together, g/kg/oz go together, and
+    count stands alone.
+    """
+    from product_intel.normalise import UNIT_MAP
+
+    unit = re.sub(r"[\s.]", "", str(size.get("unit") or "").lower())
+    family, _factor = UNIT_MAP.get(unit, ("", 0.0))
+    if family:
+        return family
+    # An unknown raw unit falls back to the value on the row, which the extractor
+    # already normalised in most cases.
+    return unit
+
+
+def unit_type_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """0.6a rule 1: same name, but the sizes are different TYPES of unit.
+
+    Legacy mode keeps the strict reading: "150ml" against "150g" is a different
+    product. ``UNIT_LABEL_RULE = "label_noise"`` (0b.0, not enabled) treats the
+    same number within 10% as one bottle labelled two ways — creams in
+    particular are labelled ml by one store and g by another — and only a
+    numeric difference beyond 10% stays a conflict. Units are compared AFTER
+    conversion, so "1l" against "1000ml" is the same family either way.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if not our_sizes or not their_sizes:
+        return False
+    if experiments.UNIT_LABEL_RULE == "label_noise":
+        relations = {
+            unit_label_relation(left, right)
+            for left in our_sizes
+            for right in their_sizes
+        }
+        if "exact" in relations or "label_noise" in relations:
+            return False
+        return "different" in relations
+    our_families = {_unit_family(size) for size in our_sizes if size.get("unit")}
+    their_families = {_unit_family(size) for size in their_sizes if size.get("unit")}
+    our_families.discard("")
+    their_families.discard("")
+    if not our_families or not their_families:
+        return False
+    return not (our_families & their_families)
+
+
+def size_label_noise(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Is this pair compatible only because a g/ml label differs (0b.0)?"""
+    relations = {unit_label_relation(left, right) for left in _sizes(ours) for right in _sizes(theirs)}
+    return "label_noise" in relations and "exact" not in relations
+
+
+def edition_only_difference(ours_a: dict[str, Any], ours_b: dict[str, Any]) -> bool:
+    """Do two of OUR variants differ only by country edition, SKU or barcode?
+
+    Same brand, same normalised name and the same size, with only the country
+    edition or the identifiers apart. Such a pair is one product family for a
+    competitor listing, not a human question (0.5b).
+    """
+    if _brand(ours_a) != _brand(ours_b):
+        return False
+    if not exact_name_match(ours_a, ours_b):
+        return False
+    size_a = size_agreement(ours_a, ours_b)
+    return size_a is True
+
+
 def size_agreement(ours: dict[str, Any], theirs: dict[str, Any]) -> bool | None:
     """Exact size agreement for the automatic rules: True only on an exact match.
 
@@ -205,12 +391,34 @@ def size_agreement(ours: dict[str, Any], theirs: dict[str, Any]) -> bool | None:
 
     Returns None when a side states no size at all, or when the two sides use
     units that cannot be compared (ml against g).
+
+    Under ``UNIT_LABEL_RULE = "label_noise"`` only (0b.0, not enabled), a g/ml
+    pair whose numbers are within 10% also counts as agreeing: one bottle
+    labelled two ways is not a size disagreement. The strict threshold for that
+    switch is 10%, wider than the 1.5% used inside one unit family.
     """
     our_sizes = _sizes(ours)
     their_sizes = _sizes(theirs)
     if not our_sizes or not their_sizes:
         return None
     if not sizes_comparable(ours, theirs):
+        if experiments.UNIT_LABEL_RULE != "label_noise":
+            return None
+        relations = {
+            unit_label_relation(left, right)
+            for left in our_sizes
+            for right in their_sizes
+        }
+        if "different" in relations:
+            return False
+        if "label_noise" in relations:
+            # 0b.0: a g/ml label difference is not a conflict, but it is only an
+            # AGREEMENT when the two names are identical. Two different products
+            # labelled 55g and 50ml must not be confirmed just because the
+            # numbers are close, so a name difference leaves the size unknown.
+            if exact_name_match(ours, theirs):
+                return True if len(our_sizes) == 1 and len(their_sizes) == 1 else None
+            return None
         return None
     agreements = 0
     for left in our_sizes:
@@ -395,6 +603,12 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
             "decision_detail": "barcode_match",
         }
 
+    # 0.6a rule 1: the name is identical, but the sizes use different types of
+    # unit (a volume against a mass, or a count against an amount). That is a
+    # different product, so the pair is never a candidate.
+    if exact_name_match(ours, theirs) and unit_type_conflict(ours, theirs):
+        return None
+
     # A hard conflict means two different products. Such a pair is never
     # created: a rejected row per shade pair would grow with the square of the
     # variant count (50 shades is 2,500 rows for one product in one store) and
@@ -408,6 +622,18 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         or numbers_conflict(number_state)
     ):
         return None
+
+    # 0.6: an identical normalised name with an agreeing size is the same
+    # product, whatever the fuzzy score says. The fuzzy score only decides the
+    # pairs whose names are not identical.
+    if exact_name_match(ours, theirs) and size_state is True:
+        return {
+            **base,
+            "confidence": "name_strong",
+            "state": "pending",
+            "reason": "strong_name",
+            "decision_detail": "exact_name",
+        }
 
     # At most one side has a valid GTIN, so the name has to carry the decision.
     if score < RULE_SCORE:
@@ -466,6 +692,16 @@ def generate_candidates(
 
     results: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
+
+    # 0.5b: an offer whose best own variants differ only by country edition, SKU
+    # or barcode is one product family. Group our variants by (brand, name, size)
+    # so a tie can be recognised without a second pass over every pair.
+    by_family: dict[tuple[str, str, tuple[tuple[str, float], ...]], list[dict]] = {}
+    for ours in own_list:
+        family = edition_family_key(ours)
+        if family:
+            by_family.setdefault(family, []).append(ours)
+
     for ours in own_list:
         candidates: list[dict] = []
         gtin = _gtin(ours)
@@ -489,7 +725,50 @@ def generate_candidates(
                 continue
             seen.add(key)
             results.append(candidate)
+
+            # An offer can belong to every own variant of the same family when
+            # those variants differ only by edition. The barcode, when present,
+            # already picked one above, so a tie is only fanned out when the
+            # offer has no barcode of its own to choose with.
+            if _gtin(theirs) or _gtin(ours):
+                continue
+            family = edition_family_key(ours)
+            if not family:
+                continue
+            for sibling in by_family.get(family, []):
+                if sibling.get("id") == ours.get("id"):
+                    continue
+                sibling_candidate = build_candidate(sibling, theirs)
+                if sibling_candidate is None:
+                    continue
+                sibling_candidate["edition_tie"] = True
+                sibling_key = candidate_key(sibling_candidate)
+                if sibling_key in seen:
+                    continue
+                seen.add(sibling_key)
+                results.append(sibling_candidate)
     return results
+
+
+def edition_family_key(row: dict[str, Any]) -> str:
+    """Brand + normalised name + size, with the country edition excluded.
+
+    Two own variants with the same key are one product family: only the edition,
+    the SKU or the barcode tells them apart (0.5b).
+    """
+    sizes = _sizes(row)
+    if not sizes:
+        return ""
+    name = _canonical(_title(row))
+    for token in set(tokenise(_brand(row))):
+        name = _drop_token(name, token)
+    name = _drop_tokens(name, _size_words(sizes))
+    if not name:
+        return ""
+    size_key = ",".join(
+        f"{size.get('unit')}:{float(size.get('value') or 0):g}" for size in sizes
+    )
+    return f"{_brand(row)}|{name}|{size_key}"
 
 
 def reconcile_candidate(

@@ -33,6 +33,18 @@ export function formatNumber(value) {
   return Number.isFinite(number) ? int.format(number) : "—";
 }
 
+/**
+ * "1 offer", "2 offers", "1 store", "0 stores".
+ *
+ * 0b.11: the dashboard line read "1 offers / 1 stores". A count label is now
+ * built here once so every place that shows a count agrees.
+ */
+export function plural(value, singular, pluralForm = `${singular}s`) {
+  const number = Number(value);
+  const word = number === 1 ? singular : pluralForm;
+  return `${formatNumber(value)} ${word}`;
+}
+
 export function formatPct(value, { signed = false, digits = 1 } = {}) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "—";
