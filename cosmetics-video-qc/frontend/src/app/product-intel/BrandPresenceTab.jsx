@@ -114,7 +114,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
         </div>
       ) : (
         <>
-        <div style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }} data-testid="brands-matrix">
+        <div className="pi-brands-matrix" style={{ marginTop: 14, overflowX: "auto", border: "1px solid var(--border-subtle)", borderRadius: 12 }} data-testid="brands-matrix">
           <table style={{ borderCollapse: "collapse", minWidth: 1100, width: "100%" }}>
             <thead>
               <tr style={{ fontSize: 9, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.4, background: "rgba(15,18,26,0.96)" }}>
@@ -150,7 +150,43 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
             </tbody>
           </table>
         </div>
-        <ScrollHint label="Scroll sideways for the other stores" />
+        <div className="pi-brand-cards" data-testid="brands-cards">
+          {rows.map((row) => {
+            const populated = stores
+              .map((store) => ({ store, cell: row.cells?.[store.id] }))
+              .filter((item) => item.cell && item.cell.state === "products_found");
+            return (
+              <div key={row.brand_key} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, background: "var(--bg-card)", padding: 11 }}>
+                <button
+                  type="button"
+                  onClick={() => openBrand(row.brand_key)}
+                  style={{ display: "block", width: "100%", textAlign: "left", border: 0, background: "transparent", color: "#fff", padding: 0, cursor: "pointer" }}
+                >
+                  <span style={{ display: "block", fontWeight: 800, fontSize: 12 }}>{row.label}</span>
+                  <span style={{ display: "block", color: "var(--text-muted)", fontSize: 10, marginTop: 2 }}>
+                    {row.carried ? "we carry" : "we don’t carry"} · {row.total_products} products · {row.total_available} in stock
+                  </span>
+                </button>
+                <div style={{ marginTop: 7, display: "grid", gap: 4 }}>
+                  {populated.length === 0 && (
+                    <div style={{ fontSize: 10, color: "var(--text-muted)" }}>No store lists this brand.</div>
+                  )}
+                  {populated.map(({ store, cell }) => (
+                    <div key={store.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 10 }}>
+                      <span style={{ color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{store.domain}</span>
+                      <span style={{ color: "#fff", whiteSpace: "nowrap" }}>
+                        {cell.available_count} in stock / {cell.count} products
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="pi-brands-hint">
+          <ScrollHint label="Scroll sideways for the other stores" />
+        </div>
         </>
       )}
 

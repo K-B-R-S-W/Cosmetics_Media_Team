@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from statistics import median
 from typing import Any, Iterable
 
-from product_intel.matching import EXPANDED, STRICT, accepts_match
+from product_intel.matching import STRICT, accepts_match
 
 EXCLUDED = "excluded"
 MATCHED = "matched"
@@ -23,7 +23,8 @@ class KpiInvariantError(RuntimeError):
 
 
 def normalise_trust_mode(value: str | None) -> str:
-    return EXPANDED if str(value or "").strip().lower() == EXPANDED else STRICT
+    """One mode only. Any legacy value (for example 'expanded') reads as strict."""
+    return STRICT
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -68,7 +69,7 @@ def record_status(
     if exclusion_reason:
         return EXCLUDED, exclusion_reason
     match_list = [match for match in matches if match]
-    if any(accepts_match(match, trust_mode) for match in match_list):
+    if any(accepts_match(match) for match in match_list):
         return MATCHED, None
 
     pending = [match for match in match_list if str(match.get("state") or "") == "pending"]
@@ -89,7 +90,7 @@ def available_offer(
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
     """An available comparable offer, or None."""
-    if not accepts_match(match, trust_mode):
+    if not accepts_match(match):
         return None
     if offer.get("removed_at"):
         return None
@@ -204,10 +205,38 @@ def compute_kpis(
     store_ratios: dict[str, list[float]] = {
         str(row.get("store_id") or ""): [] for row in all_store_rows
     }
+    verification: dict[str, Any] = {
+        "barcode": 0,
+        "rule": 0,
+        "reviewer": 0,
+        "total": 0,
+        "byStore": {},
+    }
+    verified_keys: set[str] = set()
 
     for record in records:
         variant_id = str(record.get("id") or "")
         matches = matches_by_own.get(variant_id, [])
+        for match in matches:
+            if not match or not accepts_match(match):
+                continue
+            key = str(match.get("id") or f"{variant_id}:{match.get('offer_id')}")
+            if key in verified_keys:
+                continue
+            verified_keys.add(key)
+            verification["total"] += 1
+            reviewer = str(match.get("reviewed_by") or "")
+            if str(match.get("confidence") or "") == "barcode_verified":
+                verification["barcode"] += 1
+            elif reviewer.startswith("system:rule:"):
+                verification["rule"] += 1
+            else:
+                verification["reviewer"] += 1
+            match_store = str(match.get("store_id") or "")
+            if match_store:
+                verification["byStore"][match_store] = (
+                    verification["byStore"].get(match_store, 0) + 1
+                )
         status, cause = record_status(
             record,
             matches,
@@ -268,10 +297,15 @@ def compute_kpis(
                 "we_cheapest": sum(
                     1 for ratio in values if price_position(ratio, tolerance) == "we_cheapest"
                 ),
+                "verified": verification["byStore"].get(store_id, 0),
                 "low_sample": 0 < len(values) < LOW_SAMPLE,
                 "no_offers": len(values) == 0,
             }
         )
+    verification["stores_with_verified"] = sum(
+        1 for count in verification["byStore"].values() if count > 0
+    )
+    verification["stores_total"] = len(all_store_rows)
 
     result = {
         "trust_mode": mode,
@@ -306,6 +340,7 @@ def compute_kpis(
         "excluded_pct": _pct(excluded, total),
         "causes": causes,
         "store_bars": bars,
+        "verification": verification,
         "stale_offers": stale_offers,
         "oldest_data_age_days": (
             (now or datetime.now(timezone.utc)) - oldest_observed

@@ -24,7 +24,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(BACKEND / ".env")
 
 from product_intel import repository as repo  # noqa: E402
-from product_intel.matching import EXPANDED, accepts_match  # noqa: E402
+from product_intel.matching import accepts_match  # noqa: E402
 from product_intel.queue import enqueue_scan  # noqa: E402
 
 # Seconds per page on the full runs of 26 Nov 2026 (watsans 4,630/2,782,
@@ -38,10 +38,11 @@ POLITENESS_FLOOR = 1.0
 
 
 def tracked_urls(store_id: str) -> list[str]:
+    """Tracked URLs come from verified matches only (barcode or confirmed)."""
     offers = {str(row.get("id")): row for row in repo.list_offers_for_store(store_id)}
     urls = []
     for match in repo.list_matches_for_store(store_id):
-        if not accepts_match(match, EXPANDED):
+        if not accepts_match(match):
             continue
         offer = offers.get(str(match.get("offer_id") or ""))
         if offer and offer.get("source_url"):

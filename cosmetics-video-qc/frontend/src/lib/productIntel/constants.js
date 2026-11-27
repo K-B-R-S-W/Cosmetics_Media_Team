@@ -9,10 +9,9 @@ export const PRODUCT_INTEL_TABS = [
 
 export const TAB_IDS = PRODUCT_INTEL_TABS.map((tab) => tab.id);
 
-export const TRUST_MODES = {
-  strict: "Strict",
-  expanded: "Expanded",
-};
+// One matching mode: only verified data counts. Kept as a label so any surface
+// that names the mode reads from one place, never from a URL parameter.
+export const MATCH_MODE = { id: "strict", label: "Verified only" };
 
 export const RECORD_STATUS = {
   matched: "Matched",
@@ -52,6 +51,21 @@ export const EVENT_LABELS = {
   back_in_stock: "Back in stock",
   removed_product: "Removed product",
 };
+
+// Stock events carry no price change, so the UI shows the stock transition
+// instead of a meaningless "LKR 0 (0.0%)".
+export const STOCK_EVENT_TYPES = new Set(["sold_out", "back_in_stock"]);
+
+const STOCK_WORD = { in_stock: "In stock", out_of_stock: "Out of stock", unknown: "Unknown" };
+
+export function stockTransition(eventType, previousStock, currentStock) {
+  const before = STOCK_WORD[previousStock] || null;
+  const after = STOCK_WORD[currentStock] || null;
+  if (eventType === "sold_out") return `${before || "In stock"} → ${after || "Out of stock"}`;
+  if (eventType === "back_in_stock") return `${before || "Out of stock"} → ${after || "In stock"}`;
+  if (before && after) return `${before} → ${after}`;
+  return after || before || "—";
+}
 
 export const CONFIDENCE_LABELS = {
   barcode_verified: "Barcode-verified",

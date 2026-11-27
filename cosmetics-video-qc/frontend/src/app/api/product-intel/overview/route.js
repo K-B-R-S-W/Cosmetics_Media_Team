@@ -12,11 +12,11 @@ import {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export async function GET(request) {
+export async function GET() {
   try {
     const supabase = getServerSupabase();
-    const params = new URL(request.url).searchParams;
-    const trustMode = trustModeFrom(params);
+    // `?trust=` is deliberately not read: there is one mode.
+    const trustMode = trustModeFrom();
     const dataVersion = await computeDataVersion(supabase);
     const stored = await readThroughSnapshot(supabase, {
       kind: "overview",

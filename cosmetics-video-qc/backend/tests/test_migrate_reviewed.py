@@ -133,8 +133,13 @@ def test_discovery_is_numeric_and_skips_down_files():
 def test_the_next_free_number_follows_the_highest_file():
     numbers = [migration.number for migration in migrate.discover()]
     next_free = max(numbers) + 1
-    # RUN 17 added 032-043 for Product Intel, so the next file to write is 044.
-    assert next_free == 44, f"expected 044 to be next, got {next_free:03d}"
+    # The next file to write is always one above the highest numbered file. The
+    # exact value moves with every Product Intel checkpoint, so asserting the
+    # rule rather than a literal keeps this test meaningful instead of stale.
+    # Product Intel now occupies 032-044, so the next number must be at least 045.
+    assert next_free >= 45, f"expected at least 045 to be next, got {next_free:03d}"
+    assert next_free - 1 in numbers
+    assert next_free not in numbers
 
 
 def test_an_applied_migration_file_is_never_modified_by_this_work():

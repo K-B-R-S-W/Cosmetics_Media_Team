@@ -52,17 +52,17 @@ export function getPrices(params = {}, options = {}) {
   return cachedGet(withQuery("/api/product-intel/prices", params), options);
 }
 
-/** The whole compact catalogue for client-side filtering. */
-export function getPricesSnapshot(trust = "strict", options = {}) {
+/** The whole compact catalogue for client-side filtering. One mode only. */
+export function getPricesSnapshot(options = {}) {
   return cachedGet(
-    withQuery("/api/product-intel/prices", { snapshot: "1", trust }),
+    withQuery("/api/product-intel/prices", { snapshot: "1" }),
     { ttlMs: 120_000, ...options },
   );
 }
 
-export function getProductOffers(productId, trust = "strict", options = {}) {
+export function getProductOffers(productId, options = {}) {
   return cachedGet(
-    withQuery(`/api/product-intel/prices/${encodeURIComponent(productId)}`, { trust }),
+    `/api/product-intel/prices/${encodeURIComponent(productId)}`,
     { ttlMs: 120_000, ...options },
   );
 }
@@ -83,6 +83,18 @@ export async function postReview(id, body) {
   const result = await request(`/api/product-intel/review/${id}`, {
     method: "POST",
     body: JSON.stringify(body),
+  });
+  invalidate("/api/product-intel/review");
+  invalidate("/api/product-intel/overview");
+  invalidate("/api/product-intel/prices");
+  return result;
+}
+
+/** Undo a decision an automatic rule made. */
+export async function undoRuleDecision(id) {
+  const result = await request(`/api/product-intel/review/${id}/undo`, {
+    method: "POST",
+    body: JSON.stringify({}),
   });
   invalidate("/api/product-intel/review");
   invalidate("/api/product-intel/overview");

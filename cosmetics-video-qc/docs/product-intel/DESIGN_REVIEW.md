@@ -1,4 +1,4 @@
-# Product Intel — design review (updated at CHECKPOINT 8)
+# Product Intel, design review (updated at CHECKPOINT 9)
 
 Source: 31 screenshots under `docs/product-intel/screenshots/` (1440, 820 and
 390 px; six tabs loaded, plus loading, empty, error, three dialogs and an
@@ -9,46 +9,42 @@ unlabelled controls, and possible low contrast. Results are in
 `design-checks.json`.
 
 Status: the six-tab visual test passes at all three widths. **Zero body
-horizontal overflow at 390, 820 and 1440.**
+horizontal overflow at 390, 820 and 1440.** The Next.js development badge is
+hidden for the capture run only, so it never covers content in a screenshot, and
+no Strict/Expanded control exists anywhere.
 
-## Fixed at CHECKPOINT 8
+## Before / after at CHECKPOINT 9
 
-| # | Page | Width | Screenshot | Severity | Was | Now |
-| --- | --- | --- | --- | --- | --- | --- |
-| 2 | Tab strip | 390 / 820 | `390-changes-loaded.png`, `820-prices-loaded.png` | Medium | Six tabs did not fit; there was no cue that later tabs existed, and the selected tab could be off-screen. | Right-edge fade that disappears at the end of the strip, and the selected tab scrolls itself into view on load and on change (`page.jsx`). |
-| 3 | Brand Presence | 390 | `390-brands-loaded.png` | Medium | The 1,100 px matrix scrolled with no explanation; competitor columns looked absent. | Kept the matrix (it is a genuine row-by-column comparison) and added a visible "Scroll sideways for the other stores" hint under it. A one-card-per-brand alternative was rejected because the product is a matrix comparison and a card view loses the column-to-column scan. |
-| 4 | Price Changes | 390 | `390-changes-loaded.png` | Medium | A 1,100 px table cut the timestamp and hid Stock/Scan. | One card per event below 700 px: event + time + store, product, previous/current/stock/scan, source and History. The table returns at 701 px and up. |
-| 5 | Price Comparison | 820 | `820-prices-loaded.png` | Low | The table stayed in table mode and cut "Cheapest available". | Card view below 900 px, so no column can be cut at tablet width. |
-| 6 | Price Comparison | 1440 | `1440-prices-loaded.png` | Low | Unit price and Confidence were half cut at the right edge. | Shell widened to 1560 px and the table minimum reduced to 1,040 px: Unit price and Confidence are fully visible. |
-| 7 | Review evidence | 390 | `390-review-loaded.png` | Low | Four evidence columns were cramped and "Manufacturer code" wrapped mid-word. | The evidence table is clipped to its card, uses fixed layout and wraps cells at 9 px on phones, so it can never widen the page. |
-| 8 | Stores & Scans | 390 | `390-stores-loaded.png` | Low | The scan-history table overflowed its card and truncated the mode and scan id. | One card per scan below 700 px: id, time, mode/scope, summary, duration, requests, cost, errors. |
+The before screenshots are the CHECKPOINT 8 set; the after screenshots are the
+current set, captured by the same spec at the same widths.
+
+| # | Item | Before | After |
+| --- | --- | --- | --- |
+| 1 | Price Changes, stock event | A "Sold out" row showed a price delta of **LKR 0 (0.0%)** and a raw `in_stock` / `out_of_stock` value | Shows the stock transition, **In stock → Out of stock**, in the table and in the mobile card. No price delta is rendered for a stock event. |
+| 2 | Friendly labels and scan dates | Raw `in_stock` / `out_of_stock`, and a truncated raw id such as `scan-1` as the scan label | `In stock` / `Out of stock`, and the scan **date** with the id moved to a tooltip and kept in Scan history |
+| 3 | Brand Presence at 390 px | A tiny "scroll sideways" hint over a 1,100 px matrix, with the competitor columns effectively invisible on first paint | **One card per brand** listing each store's `in stock / products` count; the matrix is kept at 701 px and up |
+| 4 | Next.js dev badge | Covered content in the bottom-left of every screenshot | Hidden for the screenshot run only, and asserted that no Strict/Expanded toggle appears |
+
+Item 3 chose the card view over the hint. The matrix was a genuine
+column-to-column comparison at tablet and desktop, but at 390 px it showed only
+the sticky brand column, so the cards carry the actual data (per-store product
+and in-stock counts) instead of a hint that data exists off-screen.
+
+## Fixed earlier (CHECKPOINT 8)
+
+| # | Page | Width | Severity | Was | Now |
+| --- | --- | --- | --- | --- | --- |
+| 2 | Tab strip | 390 / 820 | Medium | Six tabs did not fit, no cue later tabs existed, selected tab could be off-screen | Right-edge fade that disappears at the end of the strip, and the selected tab scrolls itself into view |
+| 3 | Brand Presence | 390 | Medium | 1,100 px matrix scrolled with no explanation | Superseded by the CHECKPOINT 9 card view |
+| 4 | Price Changes | 390 | Medium | 1,100 px table cut the timestamp and hid Stock/Scan | One card per event below 700 px; the table returns at 701 px |
+| 5 | Price Comparison | 820 | Low | Table mode cut "Cheapest available" | Card view below 900 px, so no column can be cut |
+| 6 | Price Comparison | 1440 | Low | Unit price and Confidence half cut at the right edge | Shell widened to 1560 px and the table minimum reduced to 1,040 px: both fully visible |
+| 7 | Review evidence | 390 | Low | Four evidence columns cramped, "Manufacturer code" wrapped mid-word | The evidence table is clipped to its card, fixed layout, wraps at 9 px on phones |
+| 8 | Stores & Scans | 390 | Low | Scan-history table overflowed its card | One card per scan below 700 px |
 
 ## Open issues
 
 | # | Page | Width | Severity | Issue | Proposed fix |
 | --- | --- | --- | --- | --- | --- |
-| 9 | Brand Presence | 390 | Low | The matrix still needs sideways scrolling; the hint is visible but the competitor columns are still off-screen on first paint. | If mobile brand work becomes a priority, add a per-brand drill-down that lists stores vertically (the brand detail panel already does this when a brand is tapped). |
-| 10 | All tabs | all | Info | The sidebar shows "SYSTEM OFFLINE / database_unavailable" in every screenshot. That is the pre-existing production worker state, unrelated to Product Intel. | No action in Product Intel. |
-
-## What looked right
-
-- Header, Scan button, Strict/Expanded and "updated Ns ago" + Refresh are
-  consistent on all six tabs at all three widths.
-- KPI cards stack to one column at 390 px with labels and denominators intact.
-- The scan dialog fits 1440 px, and the "This is a long scan: watsans.lk (1h
-  19m)" note is readable next to the cost line.
-- The progress and How-matching-works dialogs both render with a visible close
-  control.
-- Barcode-conflict review shows the evidence table with Confirm Match disabled
-  and the explanation below the actions.
-- Focus is visible after Tab on tabs and dialogs; no control lacks a label.
-
-## Method notes
-
-- Clipped-text detection flags only `overflow: hidden` elements whose content is
-  wider than the box, so table scrollers are not miscounted as clipping.
-- Body overflow is asserted, not advisory: the six-tab test fails if it appears.
-  It caught two real regressions during this pass (a 5 px store-bar overflow, and
-  a 478 px review evidence-table overflow) and both were fixed.
-- Possible-low-contrast is heuristic (computed colour, alpha >= 0.55, relative
-  luminance < 0.28) and reported nothing above the threshold.
+| 9 | Brand Presence | 701-1100 | Low | Between 701 px and about 1,100 px the matrix still scrolls sideways, now with the hint visible | Lower the card breakpoint to 900 px if this width matters; not done now because the matrix is usable with a visible hint and one scroller |
+| 10 | Price Comparison | 701-899 | Low | Card view is used until 899 px, so a wide tablet does not get the table | Intentional per item 5; revisit after real tablet use |

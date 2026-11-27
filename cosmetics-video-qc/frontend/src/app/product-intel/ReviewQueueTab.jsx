@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { getReview, postReview } from "@/lib/productIntel/api.js";
+import { getReview, postReview, undoRuleDecision } from "@/lib/productIntel/api.js";
 import { canConfirm, evidenceRows } from "@/lib/productIntel/review.js";
 import { confidenceLabel, formatAge, formatLkr, formatDateTime, reasonLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
@@ -25,7 +25,13 @@ const button = {
   cursor: "pointer",
 };
 
+const RULE_LABELS = {
+  barcode_differs: "Barcode differs",
+  name_confirmed: "Name confirmed",
+};
+
 export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton }) {
+  const view = params.get("view") === "decided" ? "decided" : "pending";
   const loadReview = useCallback(
     (options = {}) => getReview(params, options),
     [params],
@@ -66,7 +72,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
       setLastAction({ row: selected, previousState, previousConfidence });
       setNotice(
         decision === "confirm"
-          ? "Match confirmed. It now counts as a Strict match."
+          ? "Match confirmed. It now counts as a verified match."
           : decision === "reject"
             ? "Candidate rejected. This pair will not return unless the evidence materially changes."
             : "Recorded as a different size/variant sibling.",
@@ -100,6 +106,22 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
     }
   }
 
+  async function undoRule() {
+    if (!selected) return;
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await undoRuleDecision(selected.id);
+      setNotice("Rule decision undone. The candidate is back in the pending queue and will not be decided by a rule again.");
+      reload();
+    } catch (failure) {
+      setActionError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading && !data) {
     return skeleton || <div style={{ padding: 24, color: "var(--text-secondary)", fontSize: 13 }}>Loading review queue…</div>;
   }
@@ -113,21 +135,52 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
   }
 
   const reasons = data?.filter_options?.reasons || [];
+  const reasonCounts = data?.filter_options?.reason_counts || {};
+  const counts = data?.counts || {};
+
   return (
     <div data-testid="review-tab">
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+      <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div role="group" aria-label="Review queue view" style={{ display: "inline-flex", padding: 3, gap: 3, borderRadius: 10, background: "rgba(148,163,184,0.10)", border: "1px solid var(--border-subtle)" }}>
+          <button
+            type="button"
+            aria-pressed={view === "pending"}
+            onClick={() => setParams({ view: "", reason: "", page: "1" })}
+            style={{ ...button, border: view === "pending" ? "1px solid rgba(56,189,248,0.45)" : "1px solid transparent", background: view === "pending" ? "rgba(56,189,248,0.16)" : "transparent", color: view === "pending" ? "#7dd3fc" : "var(--text-secondary)" }}
+          >
+            Pending {counts.pending !== null && counts.pending !== undefined ? `(${counts.pending})` : ""}
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "decided"}
+            onClick={() => setParams({ view: "decided", reason: "", page: "1" })}
+            style={{ ...button, border: view === "decided" ? "1px solid rgba(56,189,248,0.45)" : "1px solid transparent", background: view === "decided" ? "rgba(56,189,248,0.16)" : "transparent", color: view === "decided" ? "#7dd3fc" : "var(--text-secondary)" }}
+            data-testid="review-decided-toggle"
+          >
+            Decided by rules {counts.decided_by_rules ? `(${counts.decided_by_rules})` : ""}
+          </button>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 10, padding: 12, borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
           Reason
-          <select value={params.get("reason") || ""} onChange={(event) => setParams({ reason: event.target.value, page: "1" })} style={inputStyle}>
+          <select value={params.get("reason") || ""} onChange={(event) => setParams({ reason: event.target.value, page: "1" })} style={inputStyle} aria-label="Reason">
             <option value="">All reasons (barcode conflicts first)</option>
-            {reasons.map((reason) => <option key={reason} value={reason}>{reasonLabel(reason)}</option>)}
+            {reasons.map((reason) => (
+              <option key={reason} value={reason}>
+                {reasonLabel(reason)}{reasonCounts[reason] !== undefined ? ` (${reasonCounts[reason]})` : ""}
+              </option>
+            ))}
           </select>
         </label>
         <label style={{ display: "grid", gap: 4, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase", minWidth: 180, flex: 1 }}>
           Search
           <SearchInput value={params.get("q") || ""} onCommit={(next) => setParams({ q: next, page: "1" })} placeholder="Our product or candidate" />
         </label>
-        <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>{data?.total ?? 0} candidates</span>
+        <span style={{ fontSize: 11, color: "var(--text-secondary)" }} data-testid="review-count">
+          {data?.total ?? 0} {view === "decided" ? "decided by rules" : "candidates waiting"}
+        </span>
       </div>
 
       {notice && <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, background: "rgba(16,185,129,0.10)", border: "1px solid rgba(16,185,129,0.3)", color: "#6ee7b7", fontSize: 12 }}>{notice} {lastAction && <button type="button" onClick={undo} disabled={busy} style={{ border: 0, background: "transparent", color: "#fff", textDecoration: "underline", cursor: "pointer", fontWeight: 800 }}>Undo</button>}</div>}
@@ -135,7 +188,9 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
 
       {rows.length === 0 ? (
         <div style={{ marginTop: 16, padding: 26, textAlign: "center", borderRadius: 12, border: "1px solid var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-secondary)", fontSize: 12 }} data-testid="review-empty">
-          No candidates waiting. The queue fills after a scan and after matches need a human decision.
+          {view === "decided"
+            ? "No decisions made by a rule yet."
+            : "No candidates waiting. The queue fills after a scan and after matches need a human decision."}
         </div>
       ) : (
         <div className="pi-review-grid" style={{ marginTop: 14, display: "grid", gap: 12, gridTemplateColumns: "minmax(280px, 0.9fr) minmax(320px, 1.1fr)" }} data-testid="review-queue">
@@ -167,7 +222,10 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                   </div>
                   <div style={{ marginTop: 4, fontSize: 11, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.our_title}</div>
                   <div style={{ marginTop: 2, fontSize: 10, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.offer_title}</div>
-                  <div style={{ marginTop: 3, fontSize: 10, color: "var(--text-muted)" }}>{row.store_domain} · {confidenceLabel(row.confidence)}</div>
+                  <div style={{ marginTop: 3, fontSize: 10, color: "var(--text-muted)" }}>
+                    {row.store_domain} · {confidenceLabel(row.confidence)}
+                    {row.system_rule ? ` · ${RULE_LABELS[row.system_rule] || row.system_rule}` : ""}
+                  </div>
                 </button>
               );
             })}
@@ -182,6 +240,14 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                 </div>
                 <span style={{ fontSize: 10, color: "var(--text-secondary)" }}>{confidenceLabel(selected.confidence)}</span>
               </div>
+
+              {selected.system_rule && (
+                <div style={{ marginTop: 10, padding: 10, borderRadius: 9, background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.25)", fontSize: 11, color: "#bae6fd" }} data-testid="review-system-decision">
+                  <strong style={{ color: "#fff" }}>Decided by a rule:</strong>{" "}
+                  {RULE_LABELS[selected.system_rule] || selected.system_rule}
+                  {selected.review_note ? ` · ${selected.review_note}` : ""}
+                </div>
+              )}
 
               <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
                 <div style={{ padding: 10, borderRadius: 9, background: "rgba(15,18,26,0.6)" }}>
@@ -233,23 +299,39 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                 </table>
               </div>
 
-              <label style={{ display: "grid", gap: 4, marginTop: 12, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
-                Optional note
-                <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why this decision?" style={inputStyle} />
-              </label>
+              {view === "decided" ? (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={undoRule}
+                    style={{ ...button, border: "1px solid rgba(245,158,11,0.4)", background: "rgba(245,158,11,0.10)", color: "#fcd34d" }}
+                    data-testid="review-undo-rule"
+                  >
+                    Undo this rule decision
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label style={{ display: "grid", gap: 4, marginTop: 12, fontSize: 10, color: "var(--text-muted)", fontWeight: 800, textTransform: "uppercase" }}>
+                    Optional note
+                    <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why this decision?" style={inputStyle} />
+                  </label>
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                <button type="button" disabled={busy || !canConfirm(selected)} onClick={() => decide("confirm")} style={{ ...button, border: 0, background: canConfirm(selected) ? "linear-gradient(135deg,#059669,#047857)" : "rgba(255,255,255,0.06)", color: canConfirm(selected) ? "#fff" : "var(--text-muted)", cursor: canConfirm(selected) ? "pointer" : "not-allowed" }} title={canConfirm(selected) ? "Confirm match" : "Confirm is disabled on a barcode conflict"}>
-                  Confirm Match
-                </button>
-                <button type="button" disabled={busy} onClick={() => decide("reject")} style={{ ...button, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5" }}>
-                  Reject Match
-                </button>
-                <button type="button" disabled={busy} onClick={() => decide("different_variant")} style={{ ...button, border: "1px solid rgba(245,158,11,0.4)", background: "rgba(245,158,11,0.10)", color: "#fcd34d" }}>
-                  Different Variant
-                </button>
-              </div>
-              {selected.barcode_conflict && <div style={{ marginTop: 8, fontSize: 10, color: "#fca5a5" }}>Two different valid barcodes: Confirm Match is disabled. Reject or mark a different variant.</div>}
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                    <button type="button" disabled={busy || !canConfirm(selected)} onClick={() => decide("confirm")} style={{ ...button, border: 0, background: canConfirm(selected) ? "linear-gradient(135deg,#059669,#047857)" : "rgba(255,255,255,0.06)", color: canConfirm(selected) ? "#fff" : "var(--text-muted)", cursor: canConfirm(selected) ? "pointer" : "not-allowed" }} title={canConfirm(selected) ? "Confirm match" : "Confirm is disabled on a barcode conflict"}>
+                      Confirm Match
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => decide("reject")} style={{ ...button, border: "1px solid rgba(239,68,68,0.4)", background: "rgba(239,68,68,0.10)", color: "#fca5a5" }}>
+                      Reject Match
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => decide("different_variant")} style={{ ...button, border: "1px solid rgba(245,158,11,0.4)", background: "rgba(245,158,11,0.10)", color: "#fcd34d" }}>
+                      Different Variant
+                    </button>
+                  </div>
+                  {selected.barcode_conflict && <div style={{ marginTop: 8, fontSize: 10, color: "#fca5a5" }}>Two different valid barcodes: Confirm Match is disabled. Reject or mark a different variant.</div>}
+                </>
+              )}
             </div>
           )}
         </div>

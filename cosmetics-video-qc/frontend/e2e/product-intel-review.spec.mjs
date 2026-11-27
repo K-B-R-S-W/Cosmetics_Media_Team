@@ -10,7 +10,9 @@ test("review queue puts barcode conflicts first, disables confirm, and records a
   await expect(page.getByRole("button", { name: "Confirm Match" })).toBeDisabled();
 
   const reasonOptions = await page.getByLabel("Reason").locator("option").allTextContents();
-  expect(reasonOptions).toContain("Strong name match");
+  // Each reason now carries its count, and barcode conflicts stay first.
+  expect(reasonOptions.some((label) => /^Strong name match \(\d+\)$/.test(label))).toBe(true);
+  expect(reasonOptions[1]).toMatch(/^Barcode conflict \(\d+\)$/);
 
   await page.getByRole("button", { name: /Strong name match/ }).first().click();
   await expect(page.getByRole("button", { name: "Confirm Match" })).toBeEnabled();

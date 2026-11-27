@@ -245,7 +245,7 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
                 const summary = summariseScan(scan, scan.stores || []);
                 return (
                   <tr key={scan.id} style={{ borderTop: "1px solid var(--border-subtle)", fontSize: 11 }}>
-                    <td style={{ padding: "7px 6px", color: "#fff", fontWeight: 700 }}>{String(scan.id).slice(0, 8)}</td>
+                    <td style={{ padding: "7px 6px", color: "#fff", fontWeight: 700 }} title={String(scan.id)}>{formatDateTime(scan.created_at)}</td>
                     <td style={{ padding: "7px 6px", color: "var(--text-secondary)" }}>{formatDateTime(scan.created_at)}</td>
                     <td style={{ padding: "7px 6px", color: "var(--text-secondary)" }}>{MODE_LABELS[scan.mode] || scan.mode} · {SCOPE_LABELS[scan.scope] || scan.scope}</td>
                     <td style={{ padding: "7px 6px", color: "var(--text-secondary)" }}>{summary.text}</td>
@@ -269,8 +269,8 @@ export default function StoresScansTab({ refreshKey, onScanStores }) {
             return (
               <div key={scan.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, background: "rgba(15,18,26,0.6)", padding: 11 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ color: "#fff", fontWeight: 800, fontSize: 11 }}>Scan {String(scan.id).slice(0, 8)}</span>
-                  <span style={{ color: "var(--text-muted)", fontSize: 10 }}>{formatDateTime(scan.created_at)}</span>
+                  <span style={{ color: "#fff", fontWeight: 800, fontSize: 11 }} title={String(scan.id)}>{formatDateTime(scan.created_at)}</span>
+                  <span style={{ color: "var(--text-muted)", fontSize: 10 }}>{formatDuration(scan.duration_sec)}</span>
                 </div>
                 <div style={{ marginTop: 4, color: "var(--text-secondary)", fontSize: 10 }}>
                   {MODE_LABELS[scan.mode] || scan.mode} · {SCOPE_LABELS[scan.scope] || scan.scope}

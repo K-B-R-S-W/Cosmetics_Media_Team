@@ -4,14 +4,10 @@ import { PlayCircle, ShieldQuestion } from "lucide-react";
 
 import { formatDateTime } from "@/lib/productIntel/format.js";
 import { STORE_STATUS } from "@/lib/productIntel/constants.js";
-import MatchTrustControl from "./MatchTrustControl";
 
 export default function ProductIntelHeader({
   lastScan,
   onScan,
-  trustMode,
-  onTrustChange,
-  showTrust = true,
   onHowMatching,
   refreshIndicator = null,
 }) {
@@ -46,7 +42,6 @@ export default function ProductIntelHeader({
       </div>
 
       <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap" }}>
-        {showTrust && <MatchTrustControl value={trustMode} onChange={onTrustChange} />}
         <button
           type="button"
           onClick={onScan}

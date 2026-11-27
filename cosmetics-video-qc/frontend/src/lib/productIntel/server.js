@@ -16,8 +16,12 @@ import {
 } from "./data.js";
 import { normaliseTrustMode } from "./kpi.js";
 
-export function trustModeFrom(params) {
-  return normaliseTrustMode(params.get("trust") || "strict");
+/**
+ * One matching mode. Any `?trust=` value, including an old `expanded` bookmark,
+ * is accepted and ignored so no request can select a different mode or fail.
+ */
+export function trustModeFrom() {
+  return normaliseTrustMode();
 }
 
 function exclusionMap(ownProducts, ownVariants, rules) {
@@ -105,18 +109,40 @@ export async function loadBrandData(supabase) {
 }
 
 /**
- * Review reads only pending matches plus a title label per variant and offer.
- * The route pages first and builds rows for the page only; evidence is hydrated
- * for those 50 ids.
+ * Review reads only the rows the caller needs plus a title label per variant
+ * and offer. The route pages first and builds rows for the page only; evidence
+ * is hydrated for those 50 ids.
+ *
+ * `view` selects the row set:
+ *   pending - candidates awaiting a person (the default)
+ *   decided - decisions an automatic rule made, so a reviewer can undo one
  */
-export async function loadReviewData(supabase) {
+export async function loadReviewData(supabase, { view = "pending" } = {}) {
   const [stores, ownProducts, ownVariants, matches] = await Promise.all([
     loadStores(supabase),
     loadOwnProducts(supabase),
     loadOwnVariants(supabase),
     loadMatches(supabase),
   ]);
-  const pending = matches.filter((match) => String(match.state || "") === "pending");
+  // A pair whose rule decision a person undid must never resurface as decided,
+  // and must never be decided again by the rules. The stamp lives on the audit
+  // rows, so it is read here rather than trusted from the match row.
+  const { data: undoneRows, error: undoneError } = await supabase
+    .from("product_intel_review_decisions")
+    .select("match_id")
+    .not("undone_at", "is", null)
+    .limit(10000);
+  if (undoneError) throw undoneError;
+  const undone = new Set((undoneRows || []).map((row) => String(row.match_id)));
+  const annotated = matches.map((match) =>
+    undone.has(String(match.id)) ? { ...match, system_undone_at: true } : match,
+  );
+  const pending =
+    view === "decided"
+      ? annotated.filter(
+          (match) => String(match.system_rule || "") && !match.system_undone_at,
+        )
+      : annotated.filter((match) => String(match.state || "") === "pending");
   const offers = await loadOffersByIds(
     supabase,
     pending.map((match) => match.offer_id).filter(Boolean),
@@ -130,7 +156,7 @@ export async function loadReviewData(supabase) {
       productTitles[String(variant.own_product_id)] || variant.title || "";
   }
   for (const offer of offers) labels[String(offer.id)] = offer.title || "";
-  return { stores, ownProducts, ownVariants, matches, offers, pending, labels };
+  return { stores, ownProducts, ownVariants, matches: annotated, offers, pending, labels };
 }
 
 /** One product plus the offers for its variants, on row expansion. */

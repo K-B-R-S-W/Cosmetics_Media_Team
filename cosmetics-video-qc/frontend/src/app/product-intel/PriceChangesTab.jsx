@@ -4,8 +4,8 @@ import { useCallback, useState } from "react";
 import { X } from "lucide-react";
 
 import { getChanges } from "@/lib/productIntel/api.js";
-import { EVENT_LABELS } from "@/lib/productIntel/constants.js";
-import { eventLabel, formatDateTime, formatGap, formatLkr } from "@/lib/productIntel/format.js";
+import { EVENT_LABELS, STOCK_EVENT_TYPES, stockTransition } from "@/lib/productIntel/constants.js";
+import { eventLabel, formatDateTime, formatGap, formatLkr, stockLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
 
@@ -18,8 +18,7 @@ const inputStyle = {
   fontSize: 12,
 };
 
-function PriceChart({ history }) {
-  const points = history
+function PriceChart({ history }) {  const points = history
     .map((event, index) => ({
       index,
       value: Number(event.current_value?.price ?? event.previous_value?.price),
@@ -190,10 +189,16 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                   <td style={{ padding: "8px", textAlign: "right", color: "var(--text-secondary)" }}>{row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}</td>
                   <td style={{ padding: "8px", textAlign: "right", color: "#fff" }}>{row.current_value?.price !== undefined ? formatLkr(row.current_value.price) : "—"}</td>
                   <td style={{ padding: "8px", textAlign: "right", color: row.change_lkr < 0 ? "#fca5a5" : row.change_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
-                    {row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
+                    {STOCK_EVENT_TYPES.has(row.event_type)
+                      ? <span style={{ color: "var(--text-secondary)" }} data-testid="stock-transition">{stockTransition(row.event_type, row.previous_stock, row.current_stock)}</span>
+                      : row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
                   </td>
-                  <td style={{ padding: "8px", color: "var(--text-secondary)" }}>{row.stock_state || row.current_value?.stock || "—"}</td>
-                  <td style={{ padding: "8px", color: "var(--text-muted)" }}>{row.scan_id ? String(row.scan_id).slice(0, 8) : "—"}</td>
+                  <td style={{ padding: "8px", color: "var(--text-secondary)" }}>
+                    {STOCK_EVENT_TYPES.has(row.event_type) ? "—" : stockLabel(row.stock_state || row.current_value?.stock)}
+                  </td>
+                  <td style={{ padding: "8px", color: "var(--text-muted)" }} title={row.scan_id ? String(row.scan_id) : undefined}>
+                    {formatDateTime(row.observed_at)}
+                  </td>
                   <td style={{ padding: "8px" }}>
                     <button type="button" onClick={() => openHistory(row)} style={{ border: 0, background: "transparent", color: "#7dd3fc", fontSize: 10, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
                       History
@@ -213,15 +218,17 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                   <div style={{ color: "var(--text-muted)", fontSize: 10 }}>{formatDateTime(row.observed_at)} · {row.store_domain}</div>
                 </div>
                 <span style={{ color: row.change_lkr < 0 ? "#fca5a5" : row.change_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)", fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>
-                  {row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
+                  {STOCK_EVENT_TYPES.has(row.event_type)
+                    ? <span data-testid="stock-transition-card">{stockTransition(row.event_type, row.previous_stock, row.current_stock)}</span>
+                    : row.change_lkr !== null && row.change_lkr !== undefined ? formatGap(row.change_lkr, row.change_pct) : "—"}
                 </span>
               </div>
               <div style={{ marginTop: 7, color: "#fff", fontSize: 11 }}>{row.title || "—"}</div>
               <div style={{ marginTop: 5, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5, fontSize: 10, color: "var(--text-secondary)" }}>
                 <div><span style={{ color: "var(--text-muted)" }}>Previous</span><div>{row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}</div></div>
                 <div><span style={{ color: "var(--text-muted)" }}>Current</span><div>{row.current_value?.price !== undefined ? formatLkr(row.current_value.price) : "—"}</div></div>
-                <div><span style={{ color: "var(--text-muted)" }}>Stock</span><div>{row.stock_state || row.current_value?.stock || "—"}</div></div>
-                <div><span style={{ color: "var(--text-muted)" }}>Scan</span><div>{row.scan_id ? String(row.scan_id).slice(0, 8) : "—"}</div></div>
+                <div><span style={{ color: "var(--text-muted)" }}>Stock</span><div>{STOCK_EVENT_TYPES.has(row.event_type) ? stockTransition(row.event_type, row.previous_stock, row.current_stock) : stockLabel(row.stock_state || row.current_value?.stock)}</div></div>
+                <div><span style={{ color: "var(--text-muted)" }}>Scan</span><div title={row.scan_id ? String(row.scan_id) : undefined}>{formatDateTime(row.observed_at)}</div></div>
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                 {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", fontSize: 10 }}>source</a>}

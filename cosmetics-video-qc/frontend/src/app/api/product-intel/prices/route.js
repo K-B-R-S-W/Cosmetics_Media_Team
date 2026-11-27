@@ -15,18 +15,18 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * Price Comparison.
+ * Price Comparison. One matching mode; `?trust=` is accepted and ignored.
  *
- * `?snapshot=1` (or no paging filters) returns the compact `prices_rows`
- * snapshot in one payload; the browser then filters, sorts and pages locally.
- * Any other request keeps the server-side paged path exactly as before, which
- * is also the fallback when the snapshot cannot be produced.
+ * `?snapshot=1` returns the compact `prices_rows` snapshot in one payload; the
+ * browser then filters, sorts and pages locally. Any other request keeps the
+ * server-side paged path, which is also the fallback when the snapshot cannot
+ * be produced.
  */
 export async function GET(request) {
   try {
     const supabase = getServerSupabase();
     const params = new URL(request.url).searchParams;
-    const trustMode = trustModeFrom(params);
+    const trustMode = trustModeFrom();
     const wantsSnapshot = params.get("snapshot") === "1";
 
     if (wantsSnapshot) {

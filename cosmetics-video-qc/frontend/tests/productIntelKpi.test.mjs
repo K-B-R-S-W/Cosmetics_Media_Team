@@ -92,10 +92,10 @@ test("record status partitions excluded, matched, candidate and no-comparable", 
   assert.equal(recordStatus({ id: "x" }, [], { trustMode: "strict", storeHealth: health }).status, "no_comparable_offer");
 });
 
-test("strict and expanded acceptance differ only for strong/manufacturer matches", () => {
+test("one mode: a strong name alone is never accepted, and a legacy expanded value changes nothing", () => {
   const strong = match("m", "x", "o", { state: "pending", confidence: "name_strong", reason: "strong_name" });
-  assert.equal(acceptsMatch(strong, "strict"), false);
-  assert.equal(acceptsMatch(strong, "expanded"), true);
+  assert.equal(acceptsMatch(strong), false);
+  assert.equal(acceptsMatch(strong, "expanded"), false);
   const conflict = match("m", "x", "o", { state: "pending", confidence: "barcode_conflict", reason: "barcode_conflict" });
   assert.equal(acceptsMatch(conflict, "expanded"), false);
 });
@@ -171,20 +171,22 @@ test("store bars are keyed by store id even when health arrives out of order", (
   assert.equal(bars.s2.we_cheapest, 1);
 });
 
-test("KPI identities and the index change in expanded mode", () => {
+test("a legacy expanded trust value behaves exactly as the single mode", () => {
   const { offers, matches } = scenario();
-  const result = computeKpis(records, matches, offers, {
+  const strict = computeKpis(records, matches, offers, {
+    storeHealth: health,
+    storeIds: ["s1", "s2"],
+    exclusionReasons: { "own-5": "Bundle SKU" },
+    now: new Date("2026-11-25T00:00:00Z"),
+  });
+  const expanded = computeKpis(records, matches, offers, {
     trustMode: "expanded",
     storeHealth: health,
     storeIds: ["s1", "s2"],
     exclusionReasons: { "own-5": "Bundle SKU" },
     now: new Date("2026-11-25T00:00:00Z"),
   });
-  assert.equal(result.totals.matched, 3);
-  assert.equal(result.totals.matched_with_available_offer, 3);
-  assert.equal(result.totals.could_not_verify, 1);
-  assert.equal(result.price_position.we_cheapest, 1);
-  assert.equal(result.competitor_price_index, 102);
-  assert.equal(result.statuses["own-3"], "matched");
-  assert.equal(result.statuses["own-6"], "could_not_verify");
+  assert.deepEqual(expanded, strict);
+  assert.equal(expanded.totals.matched, 2);
+  assert.equal(expanded.statuses["own-3"], "could_not_verify");
 });

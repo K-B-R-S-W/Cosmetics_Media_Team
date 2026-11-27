@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from product_intel import repository as repo
-from product_intel.matching import EXPANDED, accepts_match
+from product_intel.matching import accepts_match
 from product_intel.scans import SCOPE_BRAND, SCOPE_FULL, SCOPE_TRACKED, normalise_scope
 
 MODES = ("full_catalogue", "tracked")
@@ -212,12 +212,18 @@ def stop_scan(scan_id: str, user_id: str | None, *, db: Any = None) -> dict[str,
 
 
 def tracked_urls_for_store(store_id: str, *, db: Any = None) -> list[str]:
+    """URLs for tracked mode: every own record with a verified match.
+
+    Verified means barcode-verified or confirmed (by a rule or a person). A
+    name-only pending row never adds a URL, so tracked mode follows exactly the
+    data the rest of Product Intel shows.
+    """
     offers = {
         str(row.get("id")): row for row in repo.list_offers_for_store(store_id, db=db)
     }
     urls = []
     for match in repo.list_matches_for_store(store_id, db=db):
-        if not accepts_match(match, EXPANDED):
+        if not accepts_match(match):
             continue
         offer = offers.get(str(match.get("offer_id") or ""))
         if offer and offer.get("source_url"):

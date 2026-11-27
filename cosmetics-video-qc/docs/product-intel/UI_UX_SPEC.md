@@ -35,7 +35,7 @@ Facts that shape the UI:
 
 - **Sidebar:** one new item, Product Intel, after Competitor Intel and before Settings, route /product-intel. No other sidebar items or routes.
 - **Tabs inside the page:** Overview, Price Comparison, Brand Presence, Price Changes, Review Queue, Stores & Scans. The selected tab, filters, sort, page and trust mode live in the URL query string, so views survive refresh and can be bookmarked. Price Comparison and Brand Presence are the primary business workflows; Overview cards deep-link into them.
-- **Header on every tab:** page title, the Scan button (primary), last-scan status chip, and the Match trust control (Strict / Expanded) on the tabs that use it (Overview, Price Comparison).
+- **Header on every tab:** page title, the Scan button (primary), last-scan status chip. There is no match-trust control: the system has one matching mode.
 - **Reuse existing patterns:** PageStatus, StartingNote, ErrorPanel, DismissibleNotice, CompetitorPicker (store selection), CheckProgressDialog, StopScanDialog, ScanResultBanner, the existing dialog, table and cooldown conventions, and session-expiry handling. API routes live under /api/product-intel/\* behind the same authentication. Reviewer email and name are never rendered, following the sidebar convention; the audit trail stores the user id.
 
 ## 4. Vocabulary
@@ -98,20 +98,48 @@ Price is never used to decide a match.
 - Different brands are never a match.
 - Bundles never match single products.
 
-### 5.4 Match trust modes
+### 5.4 One matching mode (verified only)
 
-| Mode | Includes | Use |
+There is **one matching mode**. The Strict/Expanded toggle was removed in
+CHECKPOINT 9. The system shows verified data only:
+
+- barcode-verified matches;
+- matches confirmed by an automatic rule (section 5.4a);
+- matches confirmed by a reviewer.
+
+A name match below 86%, or one with any conflict, is **not** a match: it waits
+in the Review Queue. A manufacturer-code-only pair waits as well. An old
+`?trust=expanded` bookmark is accepted and ignored; it can never select a
+different mode and never returns an error. `trust_mode = 'strict'` is the only
+value written, and the migrations 040/043 CHECK constraints are unchanged.
+
+The Overview states which stores the numbers rest on ("based on N of M stores
+with verified matches") and how the matches were verified: barcode, confirmed
+by rule, confirmed by a reviewer. No sample size or accuracy figure is shown.
+
+### 5.4a Automatic review rules
+
+Applied to every new or changed candidate, and once to existing rows. Price is
+never read.
+
+| Rule | Condition | Outcome |
 | --- | --- | --- |
-| Strict (default) | Barcode-verified matches and manually confirmed matches | Primary price KPIs |
-| Expanded | Strict plus Strong name matches (brand, name tokens and size all agree) | Lead generation, with a warning banner and coverage shown |
+| 1 | Both sides have a valid GTIN and the GTINs differ | Rejected, reason `barcode_differs` |
+| 2 | Both valid GTINs are equal | Unchanged, stays `barcode_verified` |
+| 3 | At most one side has a valid GTIN (or neither), same brand key, exact size agreement, no variant/shade, bundle or product-form conflict, edition neither mismatch nor unverified, name score >= 0.86, and the pair is the only candidate at >= 0.86 for both sides inside that store | Accepted, confidence `confirmed`, recorded as a system decision |
 
-Medium and weak name matches appear only in the Review Queue. Strong name matches are also review candidates: Expanded accepts them, while Strict counts them as Could not verify until a reviewer confirms them. Manufacturer-code-only matches count as Expanded until confirmed. The selected mode is shown on every KPI and in the URL. In Expanded mode a banner reads: “Includes name-based matches, which are less certain. Matching coverage: n of N eligible records.” Strict coverage is expected to be limited at first, because few competitors publish barcodes; the first run measures it.
+Rule 3 is blocked with reason `ambiguous_name` when either side has more than one
+candidate at >= 0.86 inside the store. A human decision is never overwritten. A
+system decision a person undid is never decided again by the rules. System
+decisions carry `reviewed_by = 'system:rule:<name>'` semantics through
+`product_intel_matches.system_rule`, a review note with the rule and the score,
+and an audit row with `reviewer_kind = 'system'`.
 
-### 5.5 The 72.8% barcode-agreement figure and its limits
+### 5.5 Barcode agreement (measured, not asserted)
 
-- **What it is:** of 497 Strong, unambiguous name-matched pairs that could be checked against barcodes, 362 had our barcode equal to the competitor’s GTIN and 135 did not (72.8%).
-- **Sample:** our products read through their .js endpoint on 25 Nov 2026 (450 probed, 444 with a valid GTIN). Products with a barcoded competitor candidate were probed first, plus a 40-product random sample used for stock only. Competitors came only from stores whose feeds publish GTINs at the time: essentials.lk, libertystore.lk and realcosmetics.lk.
-- **Limits:** one run, a non-random selection, three stores. A disagreement can be a genuine regional barcode difference between editions rather than a wrong match, so the figure measures name-versus-barcode agreement, not precision. It must not be generalised to other stores or to the whole catalogue. It appears in a How matching works drawer, together with a per-store breakdown recomputed on the first real run.
+The 72.8% figure is removed from the product. It was a one-run, non-random,
+three-store measurement of name-versus-barcode agreement, not precision, and the
+product no longer quotes any sample size or accuracy number.
 
 ### 5.6 Barcode sources
 
@@ -342,7 +370,7 @@ Run locally after the build, before any Fly enablement. The result is one report
 4. Complete thresholds: 95% price parse rate for custom stores; WooCommerce read count equal to X-WP-Total.
 5. Edition rule in section 5.7 (Unverified when only one side names a country).
 6. Confirm Match disabled for barcode conflicts.
-7. Manufacturer-code-only matches count as Expanded until confirmed.
+7. Manufacturer-code-only matches are never a verified match; they wait in the Review Queue.
 8. .js agreement test: at least 300 variants and at least 95% agreement.
 9. Brand-scoped scans never count as full scans.
 10. Apify fallback is a per-store opt-in, default off, cap US$0.

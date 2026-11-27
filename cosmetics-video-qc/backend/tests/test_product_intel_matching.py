@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 from product_intel.matching import (
-    EXPANDED,
-    STRICT,
     accepts_match,
     build_candidate,
     generate_candidates,
@@ -112,8 +110,7 @@ def test_equal_valid_barcode_is_accepted_barcode_verified():
     candidate = build_candidate(ours, theirs)
     assert candidate["state"] == "accepted"
     assert candidate["confidence"] == "barcode_verified"
-    assert accepts_match(candidate, STRICT) is True
-    assert accepts_match(candidate, EXPANDED) is True
+    assert accepts_match(candidate) is True
 
 
 def test_two_different_valid_barcodes_never_auto_match():
@@ -123,8 +120,7 @@ def test_two_different_valid_barcodes_never_auto_match():
     assert candidate["state"] == "pending"
     assert candidate["confidence"] == "barcode_conflict"
     assert candidate["reason"] == "barcode_conflict"
-    assert accepts_match(candidate, STRICT) is False
-    assert accepts_match(candidate, EXPANDED) is False
+    assert accepts_match(candidate) is False
 
 
 def test_different_sizes_are_siblings_never_exact_matches():
@@ -133,8 +129,7 @@ def test_different_sizes_are_siblings_never_exact_matches():
     candidate = build_candidate(ours, theirs)
     assert candidate["state"] == "pending"
     assert candidate["reason"] == "size_ambiguous"
-    assert accepts_match(candidate, STRICT) is False
-    assert accepts_match(candidate, EXPANDED) is False
+    assert accepts_match(candidate) is False
 
 
 def test_different_brands_and_bundle_vs_single_never_match():
@@ -148,51 +143,48 @@ def test_different_brands_and_bundle_vs_single_never_match():
     )
 
 
-def test_manufacturer_code_is_expanded_only_until_confirmed():
+def test_manufacturer_code_alone_is_never_a_verified_match():
     candidate = build_candidate(_own(code="MAN-1"), _offer(code="man-1"))
     assert candidate["confidence"] == "manufacturer_code"
     assert candidate["state"] == "pending"
-    assert accepts_match(candidate, STRICT) is False
-    assert accepts_match(candidate, EXPANDED) is True
+    assert accepts_match(candidate) is False
 
 
-def test_strong_name_is_expanded_only_until_confirmed():
+def test_strong_name_alone_is_never_a_verified_match():
     candidate = build_candidate(_own(), _offer())
     assert candidate["confidence"] == "name_strong"
     assert candidate["state"] == "pending"
     assert candidate["reason"] == "strong_name"
-    assert accepts_match(candidate, STRICT) is False
-    assert accepts_match(candidate, EXPANDED) is True
+    assert accepts_match(candidate) is False
 
 
-def test_medium_and_weak_names_stay_in_the_queue_even_in_expanded():
+def test_medium_and_weak_names_stay_in_the_queue():
     medium = build_candidate(
         _own(title="CeraVe SA Smoothing Cleanser 473ml"),
         _offer(title="CeraVe SA Smoothing Wash 473ml"),
     )
     assert medium["confidence"] in ("name_medium", "name_weak")
-    assert accepts_match(medium, EXPANDED) is False
+    assert accepts_match(medium) is False
 
     weak = build_candidate(
         _own(title="CeraVe SA Smoothing Cleanser 473ml"),
         _offer(title="CeraVe Night Repair Serum 473ml"),
     )
-    assert weak is None or accepts_match(weak, EXPANDED) is False
+    assert weak is None or accepts_match(weak) is False
 
 
 def test_edition_same_and_not_stated_are_comparable_unverified_is_not():
     same = build_candidate(_own(edition="korea"), _offer(edition="korea"))
     assert same["evidence"]["edition"]["relation"] == "same"
     assert same["reason"] == "strong_name"
-    assert accepts_match(same, EXPANDED) is True
+    assert accepts_match(same) is False
 
     not_stated = build_candidate(_own(), _offer())
     assert not_stated["evidence"]["edition"]["relation"] == "not_stated"
 
     unverified = build_candidate(_own(edition="korea"), _offer())
     assert unverified["reason"] == "edition_unverified"
-    assert accepts_match(unverified, STRICT) is False
-    assert accepts_match(unverified, EXPANDED) is False
+    assert accepts_match(unverified) is False
 
     mismatch = build_candidate(_own(edition="korea"), _offer(edition="japan"))
     assert mismatch is None
@@ -237,7 +229,7 @@ def test_a_different_product_form_is_never_a_strong_name_match():
     assert candidate is not None
     assert candidate["confidence"] in ("name_medium", "name_weak")
     assert candidate["reason"] in ("medium_name", "weak_name")
-    assert accepts_match(candidate, EXPANDED) is False
+    assert accepts_match(candidate) is False
 
 
 def test_the_same_product_form_can_still_be_strong():
