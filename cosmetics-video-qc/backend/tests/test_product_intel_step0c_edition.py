@@ -190,7 +190,8 @@ def test_an_unsized_offer_cannot_satisfy_size_equal():
     }
     match = _match(ours_barcode=CEREVE_453, theirs_barcode="3614229604758")
     conditions = edition_match_conditions(match, own_variant=ours, offer=theirs)
-    assert conditions["size_equal"] is False
+    # D7 renamed the condition: an unsized side cannot satisfy ``size_ok``.
+    assert conditions["size_ok"] is False
     assert decide_barcode(match, own_variant=ours, offer=theirs).action == "reject"
 
 

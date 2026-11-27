@@ -18,6 +18,11 @@ Step 0b tests set them explicitly.
                           True          D1: a differing pair is the same product
                                         with an edition badge when every D1
                                         condition holds
+    DESCRIPTOR_MATCH_RULE False         only identical names may be accepted by
+                                        the exact-name rule
+                          True          D8: a descriptor-only difference at
+                                        score >= 0.86 may be accepted when every
+                                        hard check holds
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ UNIT_LABEL_RULE = "legacy"
 TITLE_NORMALISATION = "v1"
 BUNDLE_SET_RULE = False
 EDITION_MATCH_RULE = False
+DESCRIPTOR_MATCH_RULE = False
 
 
 def set_flags(
@@ -34,9 +40,11 @@ def set_flags(
     title_normalisation: str | None = None,
     bundle_set_rule: bool | None = None,
     edition_match_rule: bool | None = None,
+    descriptor_match_rule: bool | None = None,
 ) -> None:
     """Set the opt-in switches (used by dry runs, the apply script and tests)."""
     global UNIT_LABEL_RULE, TITLE_NORMALISATION, BUNDLE_SET_RULE, EDITION_MATCH_RULE
+    global DESCRIPTOR_MATCH_RULE
     if unit_label_rule is not None:
         UNIT_LABEL_RULE = unit_label_rule
     if title_normalisation is not None:
@@ -45,3 +53,5 @@ def set_flags(
         BUNDLE_SET_RULE = bundle_set_rule
     if edition_match_rule is not None:
         EDITION_MATCH_RULE = edition_match_rule
+    if descriptor_match_rule is not None:
+        DESCRIPTOR_MATCH_RULE = descriptor_match_rule

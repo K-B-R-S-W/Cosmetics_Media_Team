@@ -351,6 +351,490 @@ def size_equal_strict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
     return unit_label_relation(left, right) == "label_noise"
 
 
+SIZE_TOLERANCE_PCT = 0.02
+
+
+def size_equal_within_family(
+    ours: dict[str, Any],
+    theirs: dict[str, Any],
+    *,
+    tolerance: float = SIZE_TOLERANCE_PCT,
+) -> bool:
+    """D7: sizes within 2% inside ONE unit family count as equal.
+
+    The owner's decision (CHECKPOINT 11B-3, D7): stores print one bottle as
+    236ml and another as 237ml, or 680 against 685ml, and those are the same
+    pack. So within a single unit family a 2% band is equal.
+
+      * volume (ml, l, fl oz) and mass (g, kg, oz) are converted first, so
+        "1l" equals "1000ml" and "500g" equals "17.6oz";
+      * beyond 2% they are different sizes — different variants, not editions;
+      * a pair whose unit families DIFFER (ml against g) is NOT decided here:
+        it returns False and the unit-label rule owns that case (D7 last
+        sentence). A caller must not read False as "different product";
+      * a side with no size, or with more than one size, cannot satisfy it.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if len(our_sizes) != 1 or len(their_sizes) != 1:
+        return False
+    left = our_sizes[0]
+    right = their_sizes[0]
+    left_value = float(left.get("value") or 0)
+    right_value = float(right.get("value") or 0)
+    if left_value <= 0 or right_value <= 0:
+        return False
+    left_family = _unit_family(left)
+    right_family = _unit_family(right)
+    if "count" in (left_family, right_family) or left_family != right_family:
+        return False
+    left_base = _base_value(left)
+    right_base = _base_value(right)
+    if left_base <= 0 or right_base <= 0:
+        return False
+    return abs(left_base - right_base) <= tolerance * max(left_base, right_base)
+
+
+def size_tolerance_used(
+    ours: dict[str, Any],
+    theirs: dict[str, Any],
+    *,
+    tolerance: float = SIZE_TOLERANCE_PCT,
+) -> float | None:
+    """The relative difference D7 used, when it was used to make a pair equal.
+
+    ``None`` means the tolerance was not what decided the pair (an exact match,
+    no size, or a unit-family change). The audit file needs the number.
+    """
+    our_sizes = _sizes(ours)
+    their_sizes = _sizes(theirs)
+    if len(our_sizes) != 1 or len(their_sizes) != 1:
+        return None
+    left_base = _base_value(our_sizes[0])
+    right_base = _base_value(their_sizes[0])
+    if left_base <= 0 or right_base <= 0:
+        return None
+    if _unit_family(our_sizes[0]) != _unit_family(their_sizes[0]):
+        return None
+    difference = abs(left_base - right_base) / max(left_base, right_base)
+    if 0 < difference <= tolerance:
+        return round(difference, 6)
+    return None
+
+
+# --- D8: descriptor-only differences ---------------------------------------
+#
+# A store writes "Anti-Dandruff Shampoo" and another writes "1% Anti-Dandruff
+# Shampoo"; one says "Total Repair 5 Restoring Conditioner", the other "Total
+# Repair 5 Conditioner". Those are the same product with a descriptor added or
+# dropped, and D8 lets them match when every hard check still holds.
+#
+# The checks that make this safe are the ones that would otherwise be lost by
+# ignoring words: the numbers, the variant words and the product form are
+# compared on their own, so "SPF 15" against "SPF 30", "men" against "women",
+# or "Body Oil" against "Body Oil Gel" still fail.
+UNITS_AND_DESCRIPTOR_WORDS = frozenset(
+    {
+        # size words are already removed by the size parser, these are remnants
+        "ml",
+        "l",
+        "g",
+        "kg",
+        "oz",
+        "fl",
+        "pcs",
+        "pc",
+        # pure descriptors: they describe the same product differently
+        "the",
+        "for",
+        "with",
+        "and",
+        "of",
+        "to",
+        "in",
+        "on",
+        "new",
+        "original",
+        "authentic",
+        "genuine",
+        "imported",
+        "free",
+        "offer",
+        "limited",
+        "edition",
+        "pack",
+        "size",
+        "value",
+        "daily",
+        # "day" and "night" are NOT descriptors: a day cream and a night cream
+        # are two products. They live in VARIANT_FAMILIES instead.
+        "one",
+        "restoring",
+        "rehydrating",
+        "healthy",
+        "invisible",
+        "fresh",
+        "sleek",
+        "smooth",
+        "smoothing",
+        "advanced",
+        "intense",
+        "moisture",
+        "moisturising",
+        "moisturizing",
+        "hydrating",
+        "gentle",
+        "extra",
+        "plus",
+        "ultra",
+        "care",
+        "protection",
+        "protect",
+        "repair",
+        "renewing",
+        "revitalift",
+        "radiance",
+        "glow",
+        "glowing",
+        "brightening",
+        "clarifying",
+        "treat",
+        "treatment",
+        # Descriptor qualifiers that are commonly added or dropped.
+        "all",
+        "type",
+        "types",
+        "skin",
+        "hair",
+        "normal",
+        "pure",
+        "natural",
+        "classic",
+        "premium",
+        "basic",
+        "light",
+        "rich",
+        "strong",
+        "mild",
+        "extra",
+        "plus",
+        "up",
+        "no",
+        "not",
+        "tested",
+        "dermatologist",
+    }
+)
+
+# Ingredient and formulation words. Two titles that name DIFFERENT ingredients
+# are different products, whatever else they share: "Niacinamide" against
+# "Hyaluronic Acid", "Retinol" against "Vitamin C". D8 allows descriptors, not
+# a different active.
+INGREDIENT_WORDS = frozenset(
+    {
+        "niacinamide",
+        "hyaluronic",
+        "retinol",
+        "retinal",
+        "glycolic",
+        "salicylic",
+        "lactic",
+        "mandelic",
+        "azelaic",
+        "ascorbic",
+        "vitamin",
+        "collagen",
+        "ceramide",
+        "peptide",
+        "snail",
+        "mucin",
+        "centella",
+        "cica",
+        "madecassoside",
+        "arbutin",
+        "tranexamic",
+        "kojic",
+        "bakuchiol",
+        "squalane",
+        "panthenol",
+        "biotin",
+        "keratin",
+        "caffeine",
+        "zinc",
+        "charcoal",
+        "aloe",
+        "tea",
+        "tree",
+        "rosehip",
+        "argan",
+        "coconut",
+        "shea",
+        "cocoa",
+        "oat",
+        "honey",
+        "turmeric",
+        "saffron",
+        "rice",
+        "ginseng",
+        "probiotic",
+        "enzyme",
+        "aha",
+        "bha",
+        "pha",
+        "urea",
+        "petrolatum",
+    }
+)
+
+# Variant families D8 compares on their own. Words inside one family disagree
+# with each other: "men" against "women" is two products.
+VARIANT_FAMILIES: dict[str, frozenset[str]] = {
+    "routine": frozenset({"day", "night", "am", "pm", "morning", "evening"}),
+    "gender": frozenset({"men", "man", "mens", "women", "woman", "womens", "unisex"}),
+    "age_group": frozenset({"baby", "babies", "kids", "kid", "children", "child", "junior", "infant"}),
+    "skin_type": frozenset(
+        {
+            "sensitive",
+            "oily",
+            "dry",
+            "normal",
+            "combination",
+            "acne",
+            "acneprone",
+            "mature",
+            "all",
+        }
+    ),
+    "shade": frozenset(
+        {
+            "light",
+            "medium",
+            "dark",
+            "fair",
+            "deep",
+            "tan",
+            "beige",
+            "ivory",
+            "nude",
+            "sand",
+            "sandal",
+            "honey",
+            "caramel",
+            "rose",
+            "pink",
+            "red",
+            "coral",
+            "berry",
+            "plum",
+            "brown",
+            "black",
+            "white",
+            "clear",
+            "transparent",
+            "tinted",
+        }
+    ),
+    "scent": frozenset(
+        {
+            "lavender",
+            "vanilla",
+            "jasmine",
+            "citrus",
+            "lemon",
+            "orange",
+            "mint",
+            "peppermint",
+            "floral",
+            "fresh",
+            "original",
+            "unscented",
+            "fragrance",
+            "perfume",
+            "cologne",
+            "apricot",
+            "peach",
+            "strawberry",
+            "mango",
+            "avocado",
+            "coconut",
+            "almond",
+            "cherry",
+        }
+    ),
+}
+
+
+def _variant_tokens(row: dict[str, Any]) -> set[str]:
+    """The words that place a row inside a variant family."""
+    tokens = set(_tokens(row))
+    variant_tokens, _numbers = _variant_features(row)
+    tokens |= variant_tokens
+    return tokens
+
+
+def variant_family_values(row: dict[str, Any]) -> dict[str, set[str]]:
+    """Which value of each variant family this row names, by family."""
+    tokens = _variant_tokens(row)
+    found: dict[str, set[str]] = {}
+    for family, members in VARIANT_FAMILIES.items():
+        values = {token for token in tokens if token in members}
+        if values:
+            found[family] = values
+    return found
+
+
+def variant_conflict_d8(ours: dict[str, Any], theirs: dict[str, Any]) -> set[str]:
+    """D8: variant families named on BOTH sides with no value in common.
+
+    A family named on one side only is not a conflict (D8 allows it), but it is
+    returned in ``one_sided`` by the caller so the audit file lists the pair.
+    """
+    our_values = variant_family_values(ours)
+    their_values = variant_family_values(theirs)
+    conflicts = set()
+    for family in set(our_values) & set(their_values):
+        if not (our_values[family] & their_values[family]):
+            conflicts.add(family)
+    return conflicts
+
+
+def one_sided_terms(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, list[str]]:
+    """Numbers and variant families named on exactly one side (D8 audit).
+
+    D8 allows a one-sided number or variant word, but every such pair must be
+    listed for the owner, so this is evidence rather than a decision.
+    """
+    our_numbers = set(_features(ours).get("numbers") or [])
+    their_numbers = set(_features(theirs).get("numbers") or [])
+    our_variants = variant_family_values(ours)
+    their_variants = variant_family_values(theirs)
+    variant_differences = {}
+    for family in set(our_variants) | set(their_variants):
+        if family in our_variants and family in their_variants:
+            continue
+        values = sorted(our_variants.get(family) or their_variants.get(family) or [])
+        side = "ours" if family in our_variants else "theirs"
+        variant_differences[family] = {"side": side, "values": values}
+    return {
+        "numbers_only_ours": sorted(our_numbers - their_numbers),
+        "numbers_only_theirs": sorted(their_numbers - our_numbers),
+        "variant_words": variant_differences,
+    }
+
+
+def ingredient_mismatch(ours: dict[str, Any], theirs: dict[str, Any]) -> set[str]:
+    """Ingredients named on BOTH sides, where each side names a different one.
+
+    "Niacinamide Serum" against "Hyaluronic Acid Serum" is two products even
+    though every descriptor matches. Only names present on both sides count:
+    one side naming an extra ingredient is a descriptor difference.
+    """
+    our_tokens = _variant_tokens(ours) & INGREDIENT_WORDS
+    their_tokens = _variant_tokens(theirs) & INGREDIENT_WORDS
+    if not our_tokens or not their_tokens:
+        return set()
+    if our_tokens & their_tokens:
+        return set()
+    return {f"ours:{'+'.join(sorted(our_tokens))}", f"theirs:{'+'.join(sorted(their_tokens))}"}
+
+
+def one_sided_ingredient(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Exactly one side names an active ingredient, the other names none.
+
+    D8 allows a one-sided number or variant word, but a dropped or added ACTIVE
+    is a different claim about the product ("Zero Pore One Day Peptide Serum"
+    against "Zero Pore One-Day Serum"). It is not a pure descriptor, so the pair
+    is not confirmed: it stays a question instead of being accepted.
+    """
+    our_tokens = _variant_tokens(ours) & INGREDIENT_WORDS
+    their_tokens = _variant_tokens(theirs) & INGREDIENT_WORDS
+    return bool(our_tokens) != bool(their_tokens)
+
+
+# A stricter form comparison for D8. "Body Oil" against "Body Oil Gel" is two
+# products, but the shared PRODUCT_FORM_GROUPS does not list "gel" at all, so
+# the generic check would miss it. D8 gets its own table with gel and jelly as a
+# distinct form; the live rule keeps the original table untouched.
+D8_FORM_GROUPS = (
+    {"cleanser", "cleansing", "wash", "foam"},
+    {"toner"},
+    {"serum", "ampoule", "essence"},
+    {"lotion", "cream", "moisturizer", "moisturiser"},
+    {"mask"},
+    {"scrub", "exfoliant"},
+    {"shampoo"},
+    {"conditioner"},
+    {"oil"},
+    {"gel", "jelly"},
+    {"sunscreen"},
+    {"patch", "patches"},
+    {"tablets", "capsules"},
+    {"spray", "mist"},
+)
+
+
+def form_conflict_d8(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Both sides name a form, and the forms are not the SAME SET.
+
+    Set equality, not disjointness. "Body Oil" against "Body Oil Gel" shares the
+    oil group but ADDS gel, and adding a form to a product is a different
+    product — the owner named that pair explicitly. "Cleanser" against
+    "Cleansing Cream" also fails, which is deliberate: when a form is in doubt
+    the pair must not be confirmed automatically.
+    """
+    our_words = set(tokenise(_rule_title(ours)))
+    their_words = set(tokenise(_rule_title(theirs)))
+    our_groups = {index for index, group in enumerate(D8_FORM_GROUPS) if our_words & group}
+    their_groups = {index for index, group in enumerate(D8_FORM_GROUPS) if their_words & group}
+    if not our_groups or not their_groups:
+        return False
+    return our_groups != their_groups
+
+
+def content_tokens(row: dict[str, Any]) -> frozenset[str]:
+    """The words that carry product identity: everything that is not noise.
+
+    D8 allows a descriptor to be ADDED or DROPPED, never SUBSTITUTED. Without
+    that distinction "Hydro Boost" and "Bright Boost" look like a descriptor
+    difference and get confirmed, which is a different product. So the
+    descriptor/noise words (plus size words and the brand) are removed here, and
+    what remains must be IDENTICAL on both sides for a descriptor match.
+
+        "Anti-Dandruff Shampoo" vs "1% Anti-Dandruff Shampoo"
+            -> {anti, dandruff} both sides, the "1" is a one-sided number: pass
+        "Hydro Boost Gel Cream" vs "Bright Boost Gel Cream"
+            -> {hydro} vs {bright}: fail
+        "Amla Shampoo" vs "Jojoba Shampoo" -> {amla} vs {jojoba}: fail
+        "Skin Renewing Retinol Serum" vs "Resurfacing Retinol Serum"
+            -> {skin, renewing} vs {resurfacing}: fail
+    """
+    tokens = set(_tokens(row))
+    tokens |= set(_variant_features(row)[0])
+    return frozenset(
+        token
+        for token in tokens
+        # A token carrying a digit ("72h", "spf15", "1") is a NUMBER, not an
+        # identity word. D8 allows a one-sided number (and the audit lists it),
+        # so it must not count as a substituted identity word here.
+        if token not in UNITS_AND_DESCRIPTOR_WORDS and not any(char.isdigit() for char in token)
+    )
+
+
+def descriptor_content_matches(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """D8's central test: identical identity words after descriptors are removed."""
+    return content_tokens(ours) == content_tokens(theirs)
+
+
+def substituted_terms(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, list[str]]:
+    """Identity words present on one side only, for the audit and the failure name."""
+    our_tokens = set(content_tokens(ours))
+    their_tokens = set(content_tokens(theirs))
+    return {
+        "only_ours": sorted(our_tokens - their_tokens),
+        "only_theirs": sorted(their_tokens - our_tokens),
+    }
+
+
 def _unit_family(size: dict[str, Any]) -> str:
     """The measurement family of one size, after unit conversion.
 

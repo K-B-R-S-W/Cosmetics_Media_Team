@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from product_intel import experiments
+from product_intel import experiments, matching
 from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
@@ -41,7 +41,8 @@ from product_intel.matching import (
     form_conflict_for,
     numbers_conflict,
     size_agreement,
-    size_equal_strict,
+    size_equal_within_family,
+    size_tolerance_used,
     unit_type_conflict,
     variant_conflict_for,
 )
@@ -49,6 +50,7 @@ from product_intel.matching import (
 RULE_BARCODE_DIFFERS = "barcode_differs"
 RULE_BARCODE_MATCH = "barcode_match"
 RULE_EDITION_MATCH = "edition_match_different_barcode"
+RULE_DESCRIPTOR_MATCH = "descriptor_match"
 RULE_CONFIRM_NAME = "name_confirmed"
 RULE_EXACT_NAME = "exact_name"
 RULE_SIZE_NOT_STATED = "size_not_stated_name_match"
@@ -134,23 +136,28 @@ def edition_match_conditions(
     own_variant: dict[str, Any],
     offer: dict[str, Any],
 ) -> dict[str, bool]:
-    """The D1 conditions, one flag each, with the failing one nameable.
+    """The edition/descriptor conditions, one flag each, so a failure is nameable.
 
-    D1 (owner decision, CHECKPOINT 11B-3): when both barcodes are valid and
-    differ, the pair is still the SAME product with an edition badge only if all
-    of these hold. Every one of them is a positive requirement, not a
-    best-effort score:
+    D1 as amended by D7 and D8 (owner decisions, CHECKPOINT 11B-3):
 
-        name_identical        identical normalised names under the v2 normaliser
         same_brand            the same normalised brand on both sides
-        size_equal            equal after the unit-label rule, no tolerance
-        no_bundle_conflict    not a set/kit against a single item
-        no_number_conflict    SPF, percentages and other significant numbers agree
-        no_variant_conflict   no shade/scent/colour disagreement
-        no_form_conflict      no cream against oil, and so on
+        size_ok              equal under D7: within 2% inside one unit family,
+                             or the unit-label rule when the families differ
+        no_bundle_conflict   not a set/kit against a single item
+        no_number_conflict   SPF, percentages and other numbers agree when both
+                             sides state them
+        no_variant_conflict  shade/scent/gender/age agree when both sides state
+                             them
+        no_form_conflict     no cream against oil, and so on
+        no_ingredient_conflict  two different named actives are two products
+        has_evidence         the pair is closer than "nothing in common": the
+                             names share a real word, or the pair is an
+                             exact-name match
 
-    A side that states no size cannot satisfy ``size_equal``: without a size the
-    unguarded reading would let an unsized listing stand in for any size.
+    D7/D8 replaced D1's "identical names" and "exactly equal size". A descriptor
+    word added or dropped is no longer disqualifying, but every hard check above
+    still has to hold, and a one-sided number or variant word must reach the
+    audit file (``descriptor_evidence`` records them).
     """
     from product_intel.normalise import brand_key
 
@@ -158,15 +165,88 @@ def edition_match_conditions(
     their_brand = brand_key(offer.get("brand_key") or offer.get("brand_raw") or "")
     number_state = str((match.get("evidence") or {}).get("numbers") or "")
     return {
-        "name_identical": bool(own_variant and offer and exact_name_match(own_variant, offer)),
         "same_brand": bool(our_brand) and our_brand == their_brand,
-        # D1 says "equal size ... no size tolerance", so this is the strict
-        # equality, not the 1.5% band the scorer uses.
-        "size_equal": size_equal_strict(own_variant, offer),
+        "size_ok": size_condition_d7(own_variant, offer),
         "no_bundle_conflict": not bundle_conflict_for(own_variant, offer),
         "no_number_conflict": not numbers_conflict(number_state),
-        "no_variant_conflict": not variant_conflict_for(own_variant, offer),
-        "no_form_conflict": not form_conflict_for(own_variant, offer),
+        "no_variant_conflict": not matching.variant_conflict_d8(own_variant, offer),
+        "no_form_conflict": not form_conflict_for(own_variant, offer)
+        and not matching.form_conflict_d8(own_variant, offer),
+        "no_ingredient_conflict": not matching.ingredient_mismatch(own_variant, offer)
+        and not matching.one_sided_ingredient(own_variant, offer),
+        # D8 allows a descriptor to be ADDED or DROPPED, never SUBSTITUTED. With
+        # the noise words removed, the remaining identity words must be identical
+        # or the pair is a different product line (Hydro Boost vs Bright Boost).
+        "no_substituted_words": matching.descriptor_content_matches(own_variant, offer),
+        "has_evidence": bool(exact_name_match(own_variant, offer)) or matching.descriptor_content_matches(
+            own_variant, offer
+        ),
+    }
+
+
+def size_condition_d7(own_variant: dict[str, Any], offer: dict[str, Any]) -> bool:
+    """D7 in one place: the size condition an edition/descriptor pair needs.
+
+    * same unit family: within 2% is equal (236/237ml, 680/685ml, 454/453g);
+    * different unit family (ml against g): the unit-label rule decides, and it
+      already requires identical normalised names and numbers within 10%;
+    * one side states no size: not equal here — that is the guarded
+      ``size_not_stated_name_match`` rule (D2), which has its own guard.
+    """
+    our_sizes = matching._sizes(own_variant)
+    their_sizes = matching._sizes(offer)
+    if not our_sizes or not their_sizes:
+        return False
+    if size_equal_within_family(own_variant, offer):
+        return True
+    return unit_label_relation_safe(own_variant, offer)
+
+
+def unit_label_relation_safe(own_variant: dict[str, Any], offer: dict[str, Any]) -> bool:
+    """True when the only size difference is a g/ml label on the same bottle."""
+    from product_intel.matching import _sizes as sizes_of
+    from product_intel.normalise import unit_label_relation
+
+    our_families = {matching._unit_family(size) for size in sizes_of(own_variant) if size.get("unit")}
+    their_families = {matching._unit_family(size) for size in sizes_of(offer) if size.get("unit")}
+    our_families.discard("")
+    their_families.discard("")
+    if not our_families or not their_families or (our_families & their_families):
+        return False
+    relations = {
+        unit_label_relation(left, right)
+        for left in sizes_of(own_variant)
+        for right in sizes_of(offer)
+    }
+    # The unit-label rule itself requires identical names and numbers within 10%.
+    return "label_noise" in relations
+
+
+def descriptor_evidence(own_variant: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
+    """What D7/D8 relaxed for this pair, recorded on the accepted row.
+
+    The owner asked for the tolerance used and any one-sided number or variant
+    word to be stored with the evidence, so a reviewer can see why a pair that
+    is not word-for-word identical was accepted.
+    """
+    tolerance = None
+    try:
+        tolerance = size_tolerance_used(own_variant, offer)
+    except Exception:  # pragma: no cover - defensive, never expected
+        tolerance = None
+    one_sided = {}
+    try:
+        one_sided = matching.one_sided_terms(own_variant, offer)
+    except Exception:  # pragma: no cover - defensive, never expected
+        one_sided = {}
+    return {
+        "size_tolerance_pct": tolerance,
+        "names_identical": bool(exact_name_match(own_variant, offer)),
+        "one_sided_numbers": {
+            "ours": one_sided.get("numbers_only_ours") or [],
+            "theirs": one_sided.get("numbers_only_theirs") or [],
+        },
+        "one_sided_variants": one_sided.get("variant_words") or {},
     }
 
 
@@ -288,6 +368,7 @@ def _legacy_reason(detail: str) -> str:
         "size_not_stated_name_match",
         "edition_tie",
         "edition_match_different_barcode",
+        "descriptor_match",
     ):
         return "strong_name"
     if detail == "below_threshold":
@@ -497,6 +578,23 @@ def _decide(
         )
         return outcome
 
+    # D8 (owner decision, CHECKPOINT 11B-3): a descriptor-only difference at or
+    # above the threshold is the same product when every hard check holds. The
+    # threshold is not lowered, and an equality of ONE side's missing number or
+    # variant word is allowed but recorded on the evidence and in the audit file.
+    if experiments.DESCRIPTOR_MATCH_RULE and score >= RULE_SCORE and not identical_name:
+        conditions = edition_match_conditions(match, own_variant=own_variant, offer=offer)
+        failure = edition_match_failure(conditions)
+        if failure is None:
+            return _accepted(
+                RULE_DESCRIPTOR_MATCH,
+                "descriptor_match",
+                (
+                    f"{SYSTEM_PREFIX}{RULE_DESCRIPTOR_MATCH}: score {score:.4f}, "
+                    f"descriptor-only difference, all hard checks pass"
+                ),
+            )
+
     if size_agreement(own_variant, offer) is None:
         return RuleOutcome(
             "pending",
@@ -518,6 +616,26 @@ def _decide(
             note=f"{SYSTEM_PREFIX}{RULE_BELOW_THRESHOLD}: score {score:.4f} < {RULE_SCORE}",
             state="rejected",
         )
+
+    # D8's hard checks also guard the ordinary >= 0.86 path when the descriptor
+    # rule is on. A high score is not evidence that a dropped or added ACTIVE is
+    # the same product: "Zero Pore One Day Peptide Serum" against "Zero Pore
+    # One-Day Serum" scores well above the threshold but claims a different
+    # formulation. The owner named that pair as doubtful and it stays pending.
+    if experiments.DESCRIPTOR_MATCH_RULE and not identical_name:
+        if matching.one_sided_ingredient(own_variant, offer) or matching.ingredient_mismatch(
+            own_variant, offer
+        ):
+            return RuleOutcome(
+                "pending",
+                rule=RULE_CONFIRM_NAME,
+                reason=_legacy_reason("ambiguous_name"),
+                detail="ambiguous_name",
+                note=(
+                    f"score {score:.4f} but one side names an active the other "
+                    "does not; a dropped or different active is not a descriptor"
+                ),
+            )
 
     outcome = RuleOutcome(
         "accept",
