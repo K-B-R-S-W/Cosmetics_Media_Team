@@ -3,29 +3,39 @@ import { expect, test } from "@playwright/test";
 import { installProductIntelMocks } from "./support/productIntelMock.mjs";
 
 /**
- * CHECKPOINT 10 section C: tracked-mode visibility.
+ * CHECKPOINT 10 section C, carried into CHECKPOINT 11 E.2.
  *
  * Tracked URLs come from verified matches only, so a store can track a small
- * slice of its catalogue. Both surfaces must say so, and neither changes which
- * URLs are tracked.
+ * slice of its catalogue. The Scan popup says so per store, and Price Changes
+ * explains the small slice. Neither changes which URLs are tracked.
  */
 
 test.beforeEach(async ({ page }) => {
   await installProductIntelMocks(page);
 });
 
-test("Stores & Scans shows the verified tracked URL count and the note, per store", async ({ page }) => {
-  await page.goto("/product-intel?tab=stores");
-  await expect(page.getByTestId("stores-tab")).toBeVisible();
+test("the Scan popup shows the verified tracked URL count and the note, per store", async ({ page }) => {
+  await page.goto("/product-intel?tab=prices");
+  await page.getByTestId("product-scan-open").click();
+  await expect(page.getByTestId("product-scan-dialog")).toBeVisible();
 
-  const kiki = page.getByTestId("store-tracked-kikibeauty.lk");
+  const kiki = page.getByTestId("scan-row-kikibeauty.lk");
   await expect(kiki).toBeVisible();
   await expect(kiki).toContainText("21");
   await expect(kiki).toContainText("tracked from verified matches only");
 
-  const beautyHarbour = page.getByTestId("store-tracked-beautyharbour.lk");
+  const beautyHarbour = page.getByTestId("scan-row-beautyharbour.lk");
   await expect(beautyHarbour).toContainText("5");
   await expect(beautyHarbour).toContainText("tracked from verified matches only");
+});
+
+test("our own catalogue is listed separately from the competitors", async ({ page }) => {
+  await page.goto("/product-intel?tab=prices");
+  await page.getByTestId("product-scan-open").click();
+  const own = page.getByTestId("scan-own-row");
+  await expect(own).toBeVisible();
+  await expect(own).toContainText("our store");
+  await expect(page.getByTestId("scan-row-cosmetics.lk")).toHaveCount(0);
 });
 
 test("Price Changes explains a small verified tracked slice", async ({ page }) => {

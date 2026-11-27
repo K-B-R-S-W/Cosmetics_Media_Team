@@ -116,11 +116,18 @@ export function evidenceRows(match) {
   const variant = evidence.variant || {};
   rows.push({ label: "Variant / colour", ours: variant.ours || "—", theirs: variant.theirs || "—", note: "" });
   const edition = evidence.edition || {};
+  const editionNote =
+    {
+      same: "same edition",
+      not_stated: "neither states one",
+      unverified: "one side unstated",
+      mismatch: "different editions",
+    }[edition.relation] || "—";
   rows.push({
     label: "Country edition",
     ours: edition.ours || "—",
     theirs: edition.theirs || "—",
-    note: edition.relation || "—",
+    note: editionNote,
   });
   return rows;
 }

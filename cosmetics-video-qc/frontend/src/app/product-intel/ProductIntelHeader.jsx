@@ -1,42 +1,93 @@
 "use client";
 
-import { PlayCircle, ShieldQuestion } from "lucide-react";
+import { Info, PlayCircle } from "lucide-react";
 
 import { formatDateTime } from "@/lib/productIntel/format.js";
-import { STORE_STATUS } from "@/lib/productIntel/constants.js";
+
+// The primary button matches the Dashboard's "Analyze Video" treatment exactly:
+// the same red-pink gradient, radius and weight, so Product Intel reads as part
+// of the same application. No underline, no second primary action.
+export const PRIMARY_BUTTON_STYLE = {
+  background: "linear-gradient(135deg,#f43f5e,#e11d48)",
+  color: "#fff",
+  padding: "10px 18px",
+  borderRadius: 10,
+  border: 0,
+  fontWeight: 700,
+  fontSize: 13,
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 8,
+  boxShadow: "0 4px 14px rgba(244,63,94,0.35)",
+  cursor: "pointer",
+};
 
 export default function ProductIntelHeader({
   lastScan,
   onScan,
   onHowMatching,
   refreshIndicator = null,
+  subtitle = "Competitor prices, brand presence and price changes, verified product by product.",
 }) {
-  const status = lastScan?.status || "not_checked";
   return (
     <header
       style={{
         display: "flex",
         justifyContent: "space-between",
         alignItems: "flex-start",
-        gap: 14,
+        gap: 16,
         flexWrap: "wrap",
         paddingBottom: 14,
         borderBottom: "1px solid var(--border-subtle)",
       }}
     >
       <div style={{ minWidth: 0 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: "#fff", letterSpacing: -0.4 }}>Product Intel</h1>
-        <p style={{ marginTop: 5, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, maxWidth: 720 }}>
-          Match our products and variants to competitor webstores, then see brand presence,
-          price position and price/stock changes. Scans start only when you press Scan.
-        </p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 9, fontSize: 11, color: "var(--text-secondary)" }}>
-          <span style={{ padding: "3px 8px", borderRadius: 999, border: "1px solid var(--border-subtle)", background: "rgba(148,163,184,0.08)" }}>
-            Last scan: {lastScan ? `${STORE_STATUS[status] || status} · ${formatDateTime(lastScan.finished_at || lastScan.created_at)}` : "No scan yet"}
-          </span>
-          <button type="button" onClick={onHowMatching} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: 0, background: "transparent", color: "#7dd3fc", fontSize: 11, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>
-            <ShieldQuestion size={13} /> How matching works
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <h1 style={{ fontSize: 24, fontWeight: 700, color: "#fff", letterSpacing: -0.3 }}>
+            Product Intel
+          </h1>
+          <button
+            type="button"
+            onClick={onHowMatching}
+            aria-label="How matching works"
+            title="How matching works"
+            className="pi-icon-button"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 24,
+              height: 24,
+              borderRadius: 999,
+              border: "1px solid var(--border-subtle)",
+              background: "transparent",
+              color: "var(--text-secondary)",
+              cursor: "pointer",
+            }}
+          >
+            <Info size={13} />
           </button>
+        </div>
+        <p style={{ marginTop: 5, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55, maxWidth: 680 }}>
+          {subtitle}
+        </p>
+        <div
+          style={{
+            display: "flex",
+            gap: 10,
+            alignItems: "center",
+            flexWrap: "wrap",
+            marginTop: 9,
+            fontSize: 12,
+            color: "var(--text-secondary)",
+          }}
+          data-testid="product-intel-status-line"
+        >
+          <span>
+            {lastScan
+              ? `Last full scan ${formatDateTime(lastScan.finished_at || lastScan.created_at)}`
+              : "No full scan yet"}
+          </span>
           {refreshIndicator}
         </div>
       </div>
@@ -46,21 +97,9 @@ export default function ProductIntelHeader({
           type="button"
           onClick={onScan}
           data-testid="product-scan-open"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "9px 14px",
-            borderRadius: 9,
-            border: "none",
-            background: "linear-gradient(135deg,#06b6d4,#a855f7)",
-            color: "#fff",
-            fontSize: 12,
-            fontWeight: 800,
-            cursor: "pointer",
-          }}
+          style={PRIMARY_BUTTON_STYLE}
         >
-          <PlayCircle size={15} /> Scan
+          <PlayCircle size={16} /> Scan
         </button>
       </div>
     </header>

@@ -275,7 +275,9 @@ const BRAND_ROWS = [
     carried: true,
     total_products: 1,
     total_available: 1,
+    stores_carrying: 1,
     cells: {
+      "s-own": { state: "products_found", count: 1, available_count: 1 },
       "s-kiki": { state: "products_found", count: 1, available_count: 1 },
       "s-bh": { state: "could_not_verify", count: 0, available_count: 0 },
     },
@@ -286,12 +288,16 @@ const BRAND_ROWS = [
     carried: false,
     total_products: 1,
     total_available: 1,
+    stores_carrying: 1,
     cells: {
+      "s-own": { state: "not_detected", count: 0, available_count: 0 },
       "s-kiki": { state: "products_found", count: 1, available_count: 1 },
       "s-bh": { state: "not_detected", count: 0, available_count: 0 },
     },
   },
 ];
+
+const PRIORITY_BRANDS = ["cerave", "keune", "anua", "cosrx", "theordinary"];
 
 const CHANGE_ROWS = [
   {
@@ -336,6 +342,7 @@ const CHANGE_ROWS = [
   },
 ];
 
+/** The pending queue after the final rules: only real questions remain. */
 function reviewRows() {
   return [
     {
@@ -368,8 +375,8 @@ function reviewRows() {
       },
     },
     {
-      id: "m-strong",
-      reason: "strong_name",
+      id: "m-size",
+      reason: "size_unknown",
       confidence: "name_strong",
       state: "pending",
       created_at: "2026-11-25T08:05:00Z",
@@ -379,7 +386,7 @@ function reviewRows() {
       our_sku: "CER01",
       our_price: 15950,
       offer_id: "o3",
-      offer_title: "CeraVe SA Smoothing Cleanser 473ml",
+      offer_title: "CeraVe SA Smoothing Cleanser",
       offer_url: "https://kikibeauty.lk/product/cerave-2",
       store_id: "s-kiki",
       store_domain: "kikibeauty.lk",
@@ -390,8 +397,8 @@ function reviewRows() {
         barcode: { ours: null, theirs: null, ours_valid: false, theirs_valid: false },
         manufacturer_code: { ours: null, theirs: null },
         brand: { ours: "cerave", theirs: "cerave" },
-        name: { tokens_ours: ["sa", "smoothing", "cleanser"], tokens_theirs: ["sa", "smoothing", "cleanser"], score: 1 },
-        size: { ours: [{ value: 473, unit: "ml", text: "473ml" }], theirs: [{ value: 473, unit: "ml", text: "473ml" }], match: true },
+        name: { tokens_ours: ["sa", "smoothing", "cleanser"], tokens_theirs: ["sa", "smoothing", "cleanser"], score: 0.94 },
+        size: { ours: [{ value: 473, unit: "ml", text: "473ml" }], theirs: [], match: null },
         variant: { ours: null, theirs: null },
         edition: { ours: null, theirs: null, relation: "not_stated" },
       },
@@ -519,20 +526,40 @@ export async function installProductIntelMocks(page, options = {}) {
       if (brand) rows = rows.filter((row) => row.brand_key === brand);
       if (status) rows = rows.filter((row) => row.status === status);
       if (position) rows = rows.filter((row) => (row.positions || []).includes(position));
+      const verification = {
+        barcode: 620,
+        rule: 48,
+        reviewer: 0,
+        total: 668,
+        stores_with_verified: 2,
+        stores_total: 3,
+      };
+      // ?snapshot=1 returns the whole catalogue in one payload, which is what
+      // the browser filters locally.
+      const snapshot = url.searchParams.get("snapshot") === "1";
       return json(route, {
-        trust_mode: url.searchParams.get("trust") || "strict",
+        trust_mode: "strict",
         matching_coverage: { count: 2, denominator: 5, pct: 40 },
+        verification,
         rows,
+        values: [],
+        columns: [],
         total: rows.length,
         page: 1,
-        pageSize: Number(url.searchParams.get("pageSize") || 50),
+        pageSize: snapshot ? rows.length : Number(url.searchParams.get("pageSize") || 50),
         pages: 1,
         filter_options: {
           brands: [...new Set(fixture.priceRows.map((row) => row.brand_key))],
-          stores: fixture.stores.filter((store) => !store.is_own).map((store) => ({ id: store.id, domain: store.domain })),
+          stores: fixture.stores.map((store) => ({ id: store.id, domain: store.domain, is_own: Boolean(store.is_own) })),
           families: [...new Set(fixture.priceRows.map((row) => row.family_key))],
         },
       });
+    }
+
+    if (path.includes("/api/product-intel/prices/")) {
+      const productId = path.split("/").pop();
+      const row = fixture.priceRows.find((item) => String(item.id) === String(productId));
+      return json(route, { product_id: productId, name: row?.name || "", variants: row?.variants || [] });
     }
 
     if (path.endsWith("/api/product-intel/brands")) {
@@ -540,10 +567,22 @@ export async function installProductIntelMocks(page, options = {}) {
       if (brand) {
         return json(route, {
           brand_key: brand,
+          label: fixture.brandRows.find((row) => row.brand_key === brand)?.label || brand,
           stores: [
+            {
+              store_id: "s-own",
+              store_domain: "cosmetics.lk",
+              is_own: true,
+              marker: null,
+              products: [
+                { id: "v1", title: "CeraVe SA Smoothing Cleanser 473ml", variant_text: null, effective_price_lkr: 15950, currency: "LKR", stock_state: "in_stock", source_url: null, observed_at: "2026-11-25T08:10:00Z" },
+              ],
+            },
             {
               store_id: "s-kiki",
               store_domain: "kikibeauty.lk",
+              is_own: false,
+              marker: null,
               products: [
                 { id: "o1", title: "CeraVe SA Smoothing Cleanser 473ml", variant_text: null, effective_price_lkr: 14000, currency: "LKR", stock_state: "in_stock", source_url: "https://kikibeauty.lk/product/cerave", observed_at: "2026-11-25T08:10:00Z" },
               ],
@@ -561,8 +600,9 @@ export async function installProductIntelMocks(page, options = {}) {
         page: 1,
         pageSize: 50,
         pages: 1,
+        priority_brands: PRIORITY_BRANDS,
         filter_options: {
-          stores: fixture.stores.filter((store) => !store.is_own).map((store) => ({ id: store.id, domain: store.domain })),
+          stores: fixture.stores.map((store) => ({ id: store.id, domain: store.domain, is_own: Boolean(store.is_own) })),
           states: ["products_found", "brand_page_only", "not_detected", "could_not_verify"],
         },
       });
@@ -588,6 +628,10 @@ export async function installProductIntelMocks(page, options = {}) {
         page: 1,
         pageSize: 50,
         pages: 1,
+        event_counts: fixture.changeRows.reduce((counts, row) => {
+          counts[row.event_type] = (counts[row.event_type] || 0) + 1;
+          return counts;
+        }, {}),
         filter_options: { events: ["price_decrease", "sold_out"], stores: [{ id: "s-kiki", domain: "kikibeauty.lk" }], brands: ["cerave", "keune"] },
         // CHECKPOINT 10 C.2: a store with a small verified tracked slice, so the
         // page must explain why few price changes exist.
@@ -619,6 +663,7 @@ export async function installProductIntelMocks(page, options = {}) {
           reason_counts: reasonCounts,
         },
         counts: { pending: review.length, decided_by_rules: decided.length },
+        recent_decisions: { confirmed_by_rule: 48, barcode_match: 620, below_threshold: 431 },
       });
     }
     if (path.endsWith("/undo") && path.includes("/api/product-intel/review/") && method === "POST") {
@@ -654,10 +699,14 @@ export async function installProductIntelMocks(page, options = {}) {
     }
 
     if (path.endsWith("/api/product-intel/stores")) {
+      const tracked = { "s-kiki": 21, "s-bh": 5, "s-own": 0 };
       return json(route, {
-        stores: fixture.stores,
-        // CHECKPOINT 10 C.1: verified tracked URL counts per store.
-        tracked_urls: { "s-kiki": 21, "s-bh": 5, "s-own": 0 },
+        // The count is attached per row, which is what the Scan popup reads.
+        stores: fixture.stores.map((store) => ({
+          ...store,
+          tracked_urls: tracked[store.id] || 0,
+        })),
+        tracked_urls: tracked,
         tracked_note: "tracked from verified matches only",
         scans: [
           {

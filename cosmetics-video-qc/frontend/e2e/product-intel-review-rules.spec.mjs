@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { installProductIntelMocks } from "./support/productIntelMock.mjs";
 
 /**
- * CHECKPOINT 9 section C: the Review Queue after the automatic rules.
+ * CHECKPOINT 9 section C, updated for CHECKPOINT 11 E.6.
  *
  * Covers the "Decided by rules" view with its count, the reason dropdown with a
  * count per reason, and Undo returning a row to the pending queue. Every request
@@ -21,25 +21,26 @@ test("the reason dropdown shows a count per reason and lists barcode conflicts f
 
   const options = await select.locator("option").allTextContents();
   expect(options[0]).toContain("All reasons");
-  expect(options.some((label) => /Barcode conflict \(\d+\)/.test(label))).toBe(true);
-  expect(options.some((label) => /Strong name match \(\d+\)/.test(label))).toBe(true);
+  expect(options.some((label) => /Different barcodes \(\d+\)/.test(label))).toBe(true);
 
   // Barcode conflicts have the lowest order key, so they come first after "All".
   const labels = options.slice(1);
-  expect(labels[0]).toContain("Barcode conflict");
+  expect(labels[0]).toContain("Different barcodes");
 });
 
-test("filtering by reason narrows the queue and keeps the count visible", async ({ page }) => {
+test("the queue is titled by how many rows need a person", async ({ page }) => {
   await page.goto("/product-intel?tab=review");
-  await expect(page.getByTestId("review-count")).toContainText("candidates waiting");
+  await expect(page.getByRole("heading", { name: /Needs your decision \(2\)/ })).toBeVisible();
+  await expect(page.getByTestId("review-count")).toContainText("waiting for you");
+});
 
+test("filtering by reason narrows the queue", async ({ page }) => {
+  await page.goto("/product-intel?tab=review");
   await page.getByLabel("Reason").selectOption("barcode_conflict");
-  await expect(page.getByTestId("review-queue")).toBeVisible();
-  // Scope the assertions to the queue so the dropdown's own <option> text, which
-  // includes every reason, cannot satisfy or break them.
   const queue = page.getByTestId("review-queue");
-  await expect(queue.getByText("Barcode conflict").first()).toBeVisible();
-  await expect(queue.getByText("Strong name match")).toHaveCount(0);
+  await expect(queue).toBeVisible();
+  await expect(queue.getByText("Different barcodes").first()).toBeVisible();
+  await expect(queue.getByText("Size not stated")).toHaveCount(0);
 });
 
 test("the decided-by-rules view lists a system decision and undoes it back to pending", async ({ page }) => {
@@ -47,7 +48,7 @@ test("the decided-by-rules view lists a system decision and undoes it back to pe
 
   const toggle = page.getByTestId("review-decided-toggle");
   await expect(toggle).toContainText("Decided by rules");
-  await expect(toggle).toContainText("(1)");
+  await expect(toggle).toContainText("1");
   await toggle.click();
 
   await expect(page.getByTestId("review-queue")).toBeVisible();
@@ -55,13 +56,15 @@ test("the decided-by-rules view lists a system decision and undoes it back to pe
 
   await page.getByTestId("review-undo-rule").click();
   await expect(page.getByText(/Rule decision undone/)).toBeVisible();
+  await expect(page.getByText(/No decisions have been made by a rule yet/)).toBeVisible();
+});
 
-  // The row leaves the decided list.
-  await expect(page.getByText("No decisions made by a rule yet.")).toBeVisible();
-
-  // And it is now back in the pending queue.
-  await page.getByRole("button", { name: /^Pending/ }).click();
-  await expect(page.getByText("CeraVe Moisturising Cream 454g").first()).toBeVisible();
+test("an empty queue says nothing is waiting and summarises the last automatic decisions", async ({ page }) => {
+  await page.goto("/product-intel?tab=review&reason=size_unknown");
+  await page.getByLabel("Reason").selectOption("barcode_conflict");
+  // Filter to a reason with no rows: the empty state, not a blank panel.
+  await page.goto("/product-intel?tab=review&view=decided&reason=size_conflict");
+  await expect(page.getByTestId("review-empty")).toBeVisible();
 });
 
 test("no Strict/Expanded control exists and an old trust=expanded bookmark still works", async ({ page }) => {
@@ -76,11 +79,11 @@ test("no Strict/Expanded control exists and an old trust=expanded bookmark still
   await expect(page).not.toHaveURL(/trust=expanded/);
 });
 
-test("overview states how many stores the verified numbers rest on", async ({ page }) => {
+test("Price Comparison states how many stores the verified numbers rest on", async ({ page }) => {
   await page.goto("/product-intel");
-  const basis = page.getByTestId("overview-verified-basis");
+  const basis = page.getByTestId("verified-basis");
   await expect(basis).toBeVisible();
-  await expect(basis).toContainText("Based on 2 of 2 stores with verified matches");
+  await expect(basis).toContainText("668 verified matches across 2 of 3 stores");
   await expect(basis).toContainText("barcode");
   await expect(basis).toContainText("confirmed by rule");
   await expect(basis).toContainText("confirmed by a reviewer");

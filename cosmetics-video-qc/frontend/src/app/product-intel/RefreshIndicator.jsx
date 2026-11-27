@@ -2,14 +2,29 @@
 
 import { useEffect, useState } from "react";
 
-/** "updated 12s ago" plus a manual refresh. It never hides visible data. */
+import { RefreshCw } from "lucide-react";
+
+/**
+ * "updated 12m ago" plus a small icon refresh.
+ *
+ * This is a supporting control beside the status line, so it is an icon with an
+ * accessible label rather than a second text button competing with Scan. It
+ * never hides visible data and never uses an underline.
+ */
 export default function RefreshIndicator({ at, onRefresh, busy = false }) {
   const [now, setNow] = useState(() => Date.now());
+  const [spinning, setSpinning] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!spinning) return undefined;
+    const timer = setTimeout(() => setSpinning(false), 700);
+    return () => clearTimeout(timer);
+  }, [spinning]);
 
   const seconds = at ? Math.max(0, Math.round((now - at) / 1000)) : null;
   const label =
@@ -21,28 +36,45 @@ export default function RefreshIndicator({ at, onRefresh, busy = false }) {
           ? `updated ${seconds}s ago`
           : `updated ${Math.round(seconds / 60)}m ago`;
 
+  function handleClick() {
+    if (busy) return;
+    setSpinning(true);
+    onRefresh?.();
+  }
+
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 10, color: "var(--text-muted)" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+      <span aria-hidden="true">·</span>
       <span data-testid="refresh-age">{label}</span>
       <button
         type="button"
-        onClick={onRefresh}
+        onClick={handleClick}
         disabled={busy}
         aria-label="Refresh Product Intel data"
+        title="Refresh"
         data-testid="refresh-now"
+        className="pi-icon-button"
         style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 22,
+          height: 22,
           border: "1px solid var(--border-subtle)",
           background: "transparent",
-          color: busy ? "var(--text-muted)" : "#7dd3fc",
-          borderRadius: 7,
-          padding: "3px 7px",
-          fontSize: 10,
-          fontWeight: 800,
+          color: busy ? "var(--text-muted)" : "var(--accent)",
+          borderRadius: 999,
           cursor: busy ? "not-allowed" : "pointer",
+          padding: 0,
         }}
       >
-        {busy ? "Refreshing…" : "Refresh"}
+        <RefreshCw
+          size={12}
+          style={{
+            animation: busy || spinning ? "pi-spin 0.7s linear infinite" : undefined,
+          }}
+        />
       </button>
-    </div>
+    </span>
   );
 }

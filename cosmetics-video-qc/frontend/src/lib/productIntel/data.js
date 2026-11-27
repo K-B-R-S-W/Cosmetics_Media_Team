@@ -21,7 +21,7 @@ export const COLS = {
   ownVariants:
     "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,observed_at,manual_exclusion_reason",
   matches:
-    "id,own_variant_id,store_id,offer_id,confidence,reason,state,reviewed_by,reviewed_at,review_note,system_rule,created_at,evidence->edition",
+    "id,own_variant_id,store_id,offer_id,confidence,reason,decision_detail,state,reviewed_by,reviewed_at,review_note,system_rule,created_at,evidence->edition",
   offers:
     "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
   events:
@@ -303,7 +303,51 @@ export function exclusionReasonFor(variant, product, rules = []) {
   return null;
 }
 
+/** Friendly names for the priority brands, so a matrix never shows a raw key. */
+export const PRIORITY_BRAND_LABELS = {
+  anua: "Anua",
+  arencia: "Arencia",
+  aveeno: "Aveeno",
+  axisy: "AXIS-Y",
+  cantu: "Cantu",
+  centella: "Centella",
+  centellian24: "Centellian24",
+  cerave: "CeraVe",
+  cetaphil: "Cetaphil",
+  cosrx: "COSRX",
+  dralthea: "Dr.Althea",
+  garnier: "Garnier",
+  glutawhite: "Gluta White",
+  jovees: "Jovees",
+  keune: "Keune",
+  ksecret: "K-Secret",
+  larocheposay: "La Roche-Posay",
+  loreal: "Loreal",
+  medicube: "Medicube",
+  mielle: "Mielle",
+  neutrogena: "Neutrogena",
+  nivea: "Nivea",
+  ogx: "OGX",
+  olay: "Olay",
+  olifair: "Olifair",
+  palmers: "Palmers",
+  savol: "Savol",
+  stives: "St. Ives",
+  theordinary: "The Ordinary",
+  tresemme: "Tresemme",
+  vaseline: "Vaseline",
+};
+
+function prettifyKey(brand) {
+  return String(brand || "")
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 function brandLabelFor(brand, offers, products) {
+  if (PRIORITY_BRAND_LABELS[brand]) return PRIORITY_BRAND_LABELS[brand];
   const counts = new Map();
   for (const offer of offers || []) {
     if (String(offer.brand_key || "") !== brand) continue;
@@ -316,13 +360,11 @@ function brandLabelFor(brand, offers, products) {
     if (label) counts.set(label, (counts.get(label) || 0) + 1);
   }
   if (counts.size) {
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    // A lowercase single token is a raw key, not a name a reader should see.
+    if (/[A-Z]/.test(best) || best.trim().includes(" ")) return best;
   }
-  return brand
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+  return prettifyKey(brand);
 }
 
 function highestConfidence(matches) {
@@ -501,6 +543,9 @@ export function buildPriceRows({
       else positions.add("tie");
     }
     const storeIds = [...new Set(allOffers.map((offer) => String(offer.store_id)))];
+    const storesInStock = new Set(
+      availableOffers.map((offer) => String(offer.store_id)),
+    );
     const stockStates = new Set(variantViews.map((variant) => variant.stock_state).filter(Boolean));
     for (const offer of allOffers) if (offer.stock_state) stockStates.add(offer.stock_state);
     const editions = new Set(allOffers.map((offer) => offer.edition_relation).filter(Boolean));
@@ -543,6 +588,8 @@ export function buildPriceRows({
       ),
       positions: [...positions],
       store_ids: storeIds,
+      stores_in_stock: [...storesInStock],
+      stores_considered: storeHealth.filter((row) => row.has_complete_full_scan).length,
       stock_states: [...stockStates],
       editions: [...editions],
       max_cheaper_gap_pct: cheaperGaps.length ? Math.max(...cheaperGaps) : null,
@@ -696,6 +743,7 @@ export function buildOverview({
     storeHealth,
     storeIds: stores.map((store) => String(store.id)),
     exclusionReasons,
+    allMatches: matches,
   });
   const storeDomains = Object.fromEntries(stores.map((store) => [String(store.id), store.domain]));
   // Only the ten biggest gaps are shown, so the overview walks variants once
@@ -817,6 +865,9 @@ export function buildBrandMatrix({
       label: brandLabelFor(brand, brandOffers, ownProducts),
       carried,
       cells,
+      stores_carrying: new Set(
+        brandOffers.map((offer) => String(offer.store_id || "")).filter(Boolean),
+      ).size,
       total_products: brandOffers.length,
       total_available: brandOffers.filter(
         (offer) => offer.stock_state === "in_stock" && Number(offer.effective_price_lkr) > 0,
@@ -826,8 +877,9 @@ export function buildBrandMatrix({
   return rows;
 }
 
-export function brandDetail({ brandKeyFilter, offers = [], stores = [] }) {
+export function brandDetail({ brandKeyFilter, offers = [], stores = [], storeHealth = [] }) {
   const storesById = storeMap(stores);
+  const healthById = Object.fromEntries(storeHealth.map((row) => [String(row.store_id), row]));
   const byStore = new Map();
   for (const offer of offers) {
     if (String(offer.brand_key || "") !== brandKeyFilter) continue;
@@ -846,11 +898,22 @@ export function brandDetail({ brandKeyFilter, offers = [], stores = [] }) {
       observed_at: offer.observed_at,
     });
   }
-  return [...byStore.entries()].map(([storeId, products]) => ({
-    store_id: storeId,
-    store_domain: storesById[storeId]?.domain || "",
-    products: products.sort((left, right) => String(left.title).localeCompare(String(right.title))),
-  }));
+  const rows = [...byStore.entries()].map(([storeId, products]) => {
+    const health = healthById[storeId];
+    let marker = null;
+    if (!health?.has_complete_full_scan) marker = "Not scanned";
+    else if (health?.is_partial) marker = "Partial scan";
+    return {
+      store_id: storeId,
+      store_domain: storesById[storeId]?.domain || "",
+      is_own: Boolean(storesById[storeId]?.is_own),
+      marker,
+      products: products.sort((left, right) => String(left.title).localeCompare(String(right.title))),
+    };
+  });
+  // Ranked by product count, most first: the question is "who carries this
+  // brand widest", so the order is the answer and the index + 1 is our rank.
+  return rows.sort((left, right) => right.products.length - left.products.length);
 }
 
 export function buildChanges({
@@ -875,12 +938,16 @@ export function buildChanges({
   const selected = offerId ? events.filter((event) => String(event.offer_id) === String(offerId)) : events;
   return selected.map((event) => {
     const offer = offerById[String(event.offer_id)] || {};
+    // The join is the product name. A stored event can outlive its offer row,
+    // and an empty cell reads as a rendering bug, so a truly missing name says
+    // so instead of going blank.
+    const title = offer.title || event.offer_title || "";
     return {
       ...event,
       event_type: event.event_type,
       store_domain: storesById[String(event.store_id)]?.domain || "",
       brand_key: offer.brand_key || "",
-      title: offer.title || "",
+      title: title || "Unknown product",
       source_url: offer.source_url || "",
       matched: matchedOffers.has(String(event.offer_id)),
       // The stock words a reader sees, taken from the event's own snapshots so
@@ -889,7 +956,7 @@ export function buildChanges({
       current_stock: event.current_value?.stock || "",
       stock_state: offer.stock_state || "",
       snapshot_count: snapshotByStore[String(event.store_id)] || 0,
-      search: normaliseText(`${offer.title || ""} ${storesById[String(event.store_id)]?.domain || ""}`),
+      search: normaliseText(`${title} ${storesById[String(event.store_id)]?.domain || ""}`),
     };
   });
 }
@@ -925,7 +992,10 @@ export function buildReviewQueue({
     const offer = offersMap[String(match.offer_id)] || {};
     rows.push({
       id: match.id,
-      reason: match.reason,
+      // The queue groups by the precise cause, which is what a person acts on.
+      // A pre-045 row has none and keeps its legacy reason.
+      reason: match.decision_detail || match.reason,
+      legacy_reason: match.reason,
       confidence: match.confidence,
       state: match.state,
       system_rule: match.system_rule || null,
@@ -1042,9 +1112,19 @@ export function buildChangesResponse(rows, params) {
   };
   const filtered = filterChangeRows(rows, filters);
   const page = paginate(filtered, params.get?.("page") || 1, params.get?.pageSize || 50);
+  // Counts for the summary chips. They cover the rows in the requested window
+  // BEFORE the event filter, so a chip states how many events it would show
+  // rather than always showing its own filtered total.
+  const windowed = filterChangeRows(rows, { ...filters, event: "" });
+  const eventCounts = {};
+  for (const row of windowed) {
+    eventCounts[row.event_type] = (eventCounts[row.event_type] || 0) + 1;
+  }
   return {
     ...page,
     rows: page.rows,
+    total: filtered.length,
+    event_counts: eventCounts,
     filter_options: {
       events: [...new Set(rows.map((row) => row.event_type))].filter(Boolean),
       stores: Object.values(
@@ -1060,7 +1140,7 @@ export function buildChangesResponse(rows, params) {
   };
 }
 
-export function buildBrandResponse(rows, params, { stores = [] } = {}) {
+export function buildBrandResponse(rows, params, { stores = [], priorityBrands = [] } = {}) {
   const filters = {
     q: params.get?.("q") || "",
     carried: params.get?.("carried") || "all",
@@ -1072,8 +1152,14 @@ export function buildBrandResponse(rows, params, { stores = [] } = {}) {
   return {
     ...page,
     rows: page.rows,
+    total: filtered.length,
+    priority_brands: priorityBrands,
     filter_options: {
-      stores: stores.map((store) => ({ id: store.id, domain: store.domain })),
+      stores: stores.map((store) => ({
+        id: store.id,
+        domain: store.domain,
+        is_own: Boolean(store.is_own),
+      })),
       states: [...new Set(rows.flatMap((row) => Object.values(row.cells || {}).map((cell) => cell.state)))].sort(),
     },
   };

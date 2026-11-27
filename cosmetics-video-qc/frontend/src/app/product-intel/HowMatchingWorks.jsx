@@ -8,23 +8,23 @@ import { useDialogBehaviour } from "@/app/competitors/useDialogBehaviour";
 const RULES = [
   {
     title: "Barcode first",
-    body: "A valid barcode that is identical on both sides is the strongest evidence. It counts immediately.",
+    body: "A valid barcode that is identical on both sides is the strongest evidence, so the pair is matched straight away.",
   },
   {
     title: "Two different valid barcodes mean not the same product",
-    body: "If both sides publish a valid barcode and the numbers differ, the pair is never treated as a match.",
+    body: "If both sides publish a valid barcode and the numbers differ, the pair is never treated as a match, however similar the names look.",
   },
   {
     title: "A name match of 86% or higher, with no conflicts, is confirmed automatically",
-    body: "Same brand, an exact size agreement, no variant, shade, bundle or product-form conflict, and a consistent country edition. Every pair that passes is also checked for being the only candidate on both sides.",
+    body: "The brand has to agree, the size has to agree exactly, and there must be no shade, bundle or product-type conflict. The listing also has to point at only one of our products in that store. A country edition makes no difference.",
   },
   {
     title: "Everything else is reviewed by a person",
-    body: "Anything weaker, ambiguous or conflicting waits in the Review Queue until someone confirms or rejects it. A person's decision is never overwritten.",
+    body: "A pair that cannot be settled automatically waits in the Review Queue for someone to confirm or reject it. A person's decision always wins and is never overwritten.",
   },
   {
     title: "Price is never used",
-    body: "Prices are shown for context only. They never decide whether two products are the same.",
+    body: "Prices are shown for context only. They never decide whether two products are the same. Every match is checked by the team.",
   },
 ];
 

@@ -24,6 +24,75 @@ export function trustModeFrom() {
   return normaliseTrustMode();
 }
 
+/** A Product Intel display default, editable without a deploy. */
+export const DEFAULT_PRIORITY_BRANDS = [
+  "anua",
+  "arencia",
+  "aveeno",
+  "axisy",
+  "cantu",
+  "centella",
+  "centellian24",
+  "cerave",
+  "cetaphil",
+  "cosrx",
+  "dralthea",
+  "garnier",
+  "glutawhite",
+  "jovees",
+  "keune",
+  "ksecret",
+  "larocheposay",
+  "loreal",
+  "medicube",
+  "mielle",
+  "neutrogena",
+  "nivea",
+  "ogx",
+  "olay",
+  "olifair",
+  "palmers",
+  "savol",
+  "stives",
+  "theordinary",
+  "tresemme",
+  "vaseline",
+];
+
+/**
+ * The editable priority brand list.
+ *
+ * Stored under the Product Intel key in public.settings; the built-in list is
+ * the fallback so a fresh environment still renders Brand Presence. A read
+ * failure is not fatal: the default list is a valid answer.
+ */
+export async function loadPriorityBrands(supabase) {
+  try {
+    const { data, error } = await supabase
+      .from("settings")
+      .select("value")
+      .eq("key", "product_intel_priority_brands")
+      .limit(1);
+    if (error || !data?.length) return DEFAULT_PRIORITY_BRANDS;
+    let value = data[0].value;
+    if (typeof value === "string") {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return DEFAULT_PRIORITY_BRANDS;
+      }
+    }
+    if (value && !Array.isArray(value) && Array.isArray(value.brands)) {
+      value = value.brands;
+    }
+    if (!Array.isArray(value)) return DEFAULT_PRIORITY_BRANDS;
+    const brands = value.map((item) => String(item).trim()).filter(Boolean);
+    return brands.length ? brands : DEFAULT_PRIORITY_BRANDS;
+  } catch {
+    return DEFAULT_PRIORITY_BRANDS;
+  }
+}
+
 function exclusionMap(ownProducts, ownVariants, rules) {
   const productsById = Object.fromEntries(
     ownProducts.map((product) => [String(product.id), product]),
