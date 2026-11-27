@@ -273,11 +273,15 @@ fly machine run registry.fly.io/<fly-app>:worker \
   --region <region> \
   --name media-worker \
   --restart no \
-  --vm-size shared-cpu-2x \
+  --vm-size performance-2x \
   --vm-memory 4096 \
   --entrypoint "python -m worker.runner" \
   --env WORKER_IDLE_EXIT_SEC=60
 ```
+
+`--vm-size performance-2x --vm-memory 4096` is the owner's decision (2
+performance CPUs, 4 GB), **decided, pending: applied by the owner after all
+tests pass**. Nothing in this repository runs a Fly command.
 
 `--restart no` is required because `fly machine run` otherwise defaults to
 `always` ([machine run reference](https://fly.io/docs/flyctl/machine-run/)).
@@ -388,15 +392,26 @@ it with `fly tokens create deploy -a <fly-app> --name vercel-worker-wake
 `/api/cron/competitor-scan`. Redeploy the Vercel project after changing env
 values so the running deployment picks them up.
 
-## Recommended first VM size
+## VM size
 
-Start at `shared-cpu-2x` with **4 GB** (`[[vm]]` in `backend/fly.toml`).
+The worker runs **2 performance CPUs with 4 GB** (`[[vm]]` in `backend/fly.toml`
+and `fly.worker.toml`): `size = "performance-2x"`, `memory = "4gb"`, up from
+`shared-cpu-2x` / 4 GB. **Decided, pending: applied by the owner after all
+tests pass.** Neither this document nor any script deploys it; CD updates only
+the Machine image and never the VM size.
 
-Reason: TensorFlow CPU import alone is typically several hundred MB; YAMNet,
-librosa/scipy audio arrays, OpenCV frame extraction and the ffmpeg child process
-can peak together. The exact peak is **unknown on Fly** and was not measured
-here. 1 GB is too tight, and 2 GB leaves little headroom for a 1080p frame burst
-plus a second concurrent decode.
+Reason for the CPU change: TensorFlow CPU import alone is typically several
+hundred MB; YAMNet, librosa/scipy audio arrays, OpenCV frame extraction and the
+ffmpeg child process can peak together, and shared CPU credits throttle that
+burst. The exact peak is **unknown on Fly** and was not measured here. 1 GB is
+too tight, and 2 GB leaves little headroom for a 1080p frame burst plus a second
+concurrent decode.
+
+Cost note: performance CPUs cost more per hour than shared CPUs. Billing still
+follows the on-demand start and idle exit — the Machine stops on its own after
+`WORKER_IDLE_EXIT_SEC`, and a stopped Machine is not billed for CPU or memory.
+No price figures are stated here; take the current per-hour rate from the Fly
+dashboard for the chosen region.
 
 Measure the first real run, then decide:
 

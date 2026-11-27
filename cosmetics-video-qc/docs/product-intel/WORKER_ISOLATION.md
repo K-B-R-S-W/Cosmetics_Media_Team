@@ -243,10 +243,16 @@ of candidate generation. It is not a bug in the fetch; it is the matching scope.
 `INCREMENTAL_MATCHING.md` is the design note for restricting it, with the risks
 and the test plan, and it is **not implemented**.
 
-The existing worker is being upgraded from `shared-cpu-2x` / 4 GB to
-**performance 2 vCPU / 4 GB** by the operator, outside this repo. No Fly file is
-changed here. Fly's per-size CPU allowance and throttling behaviour are
-**to be verified against current Fly docs**; no price is stated here.
+The existing worker is decided to move from `shared-cpu-2x` / 4 GB to
+**performance 2 vCPU / 4 GB**. **Decided, pending: applied by the owner after
+all tests pass.** The size is recorded in `backend/fly.toml` and
+`fly.worker.toml` (`[[vm]] size = "performance-2x"`, `memory = "4gb"`) and in
+`docs/fly-worker-image.md`; CD updates only the Machine image and never the VM
+size, so those files alone do not change the live Machine. No Fly command was
+run and none is written into a script or CI step. Performance CPUs cost more per
+hour than shared; billing still follows the on-demand start and idle exit. Fly's
+per-size CPU allowance and throttling behaviour are **to be verified against
+current Fly docs**; no price is stated here.
 
 ### Measured numbers
 
@@ -341,10 +347,12 @@ Do step 1, verify, and only then step 2.
 
 ### Step 1: upgrade the existing worker to performance 2 vCPU / 4 GB, alone
 
-Files the operator changes (none in this branch):
-- `fly.worker.toml`: the worker Machine's `[[vm]]` size (for example
-  `size = "performance-2x"`, `memory = "4gb"`), or the equivalent `fly machine
-  update --vm-size performance-2x --vm-memory 4096`.
+Files the operator changes (the size is already edited in this branch, decided,
+pending):
+- `fly.worker.toml`: the worker Machine's `[[vm]]` size is now
+  `size = "performance-2x"`, `memory = "4gb"`; the equivalent manual update is
+  `fly machine update --vm-size performance-2x --vm-memory 4096`. Applying it is
+  the owner's step after all tests pass.
 
 Deploy and verify:
 ```bash
