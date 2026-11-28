@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from product_intel import experiments, matching
 from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
@@ -40,12 +41,16 @@ from product_intel.matching import (
     form_conflict_for,
     numbers_conflict,
     size_agreement,
+    size_equal_within_family,
+    size_tolerance_used,
     unit_type_conflict,
     variant_conflict_for,
 )
 
 RULE_BARCODE_DIFFERS = "barcode_differs"
 RULE_BARCODE_MATCH = "barcode_match"
+RULE_EDITION_MATCH = "edition_match_different_barcode"
+RULE_DESCRIPTOR_MATCH = "descriptor_match"
 RULE_CONFIRM_NAME = "name_confirmed"
 RULE_EXACT_NAME = "exact_name"
 RULE_SIZE_NOT_STATED = "size_not_stated_name_match"
@@ -53,6 +58,12 @@ RULE_UNIT_TYPE = "unit_type_conflict"
 RULE_EDITION_TIE = "edition_tie"
 RULE_BELOW_THRESHOLD = "below_threshold"
 RULE_HARD_CONFLICT = "hard_conflict"
+# CHECKPOINT 11C 0e.2: a guard held an otherwise accepted pair for a human.
+RULE_REVIEW = "review_hold"
+# A name-only or unsized match this far from our price is a question, not a
+# confirmed comparison (0e.2c/0e.2d).
+LARGE_GAP_PCT = 40.0
+NAME_ONLY_GAP_PCT = 60.0
 SYSTEM_PREFIX = "system:rule:"
 
 # product_intel_review_decisions.reviewer_id is NOT NULL (migration 036) and it
@@ -125,8 +136,146 @@ def _barcode(match: dict[str, Any]) -> dict[str, Any]:
     return (match.get("evidence") or {}).get("barcode") or {}
 
 
-def decide_barcode(match: dict[str, Any]) -> RuleOutcome | None:
-    """Rule 1 and rule 2: the barcode decides whenever both sides have one."""
+def edition_match_conditions(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any],
+    offer: dict[str, Any],
+) -> dict[str, bool]:
+    """The edition/descriptor conditions, one flag each, so a failure is nameable.
+
+    D1 as amended by D7 and D8 (owner decisions, CHECKPOINT 11B-3):
+
+        same_brand            the same normalised brand on both sides
+        size_ok              equal under D7: within 2% inside one unit family,
+                             or the unit-label rule when the families differ
+        no_bundle_conflict   not a set/kit against a single item
+        no_number_conflict   SPF, percentages and other numbers agree when both
+                             sides state them
+        no_variant_conflict  shade/scent/gender/age agree when both sides state
+                             them
+        no_form_conflict     no cream against oil, and so on
+        no_ingredient_conflict  two different named actives are two products
+        has_evidence         the pair is closer than "nothing in common": the
+                             names share a real word, or the pair is an
+                             exact-name match
+
+    D7/D8 replaced D1's "identical names" and "exactly equal size". A descriptor
+    word added or dropped is no longer disqualifying, but every hard check above
+    still has to hold, and a one-sided number or variant word must reach the
+    audit file (``descriptor_evidence`` records them).
+    """
+    from product_intel.normalise import brand_key
+
+    our_brand = brand_key(own_variant.get("brand_key") or own_variant.get("brand_raw") or "")
+    their_brand = brand_key(offer.get("brand_key") or offer.get("brand_raw") or "")
+    number_state = str((match.get("evidence") or {}).get("numbers") or "")
+    return {
+        "same_brand": bool(our_brand) and our_brand == their_brand,
+        "size_ok": size_condition_d7(own_variant, offer),
+        "no_bundle_conflict": not bundle_conflict_for(own_variant, offer),
+        "no_number_conflict": not numbers_conflict(number_state),
+        "no_variant_conflict": not matching.variant_conflict_d8(own_variant, offer),
+        "no_form_conflict": not form_conflict_for(own_variant, offer)
+        and not matching.form_conflict_d8(own_variant, offer),
+        "no_ingredient_conflict": not matching.ingredient_mismatch(own_variant, offer)
+        and not matching.one_sided_ingredient(own_variant, offer),
+        # D8 allows a descriptor to be ADDED or DROPPED, never SUBSTITUTED. With
+        # the noise words removed, the remaining identity words must be identical
+        # or the pair is a different product line (Hydro Boost vs Bright Boost).
+        "no_substituted_words": matching.descriptor_content_matches(own_variant, offer),
+        "has_evidence": bool(exact_name_match(own_variant, offer)) or matching.descriptor_content_matches(
+            own_variant, offer
+        ),
+    }
+
+
+def size_condition_d7(own_variant: dict[str, Any], offer: dict[str, Any]) -> bool:
+    """D7 in one place: the size condition an edition/descriptor pair needs.
+
+    * same unit family: within 2% is equal (236/237ml, 680/685ml, 454/453g);
+    * different unit family (ml against g): the unit-label rule decides, and it
+      already requires identical normalised names and numbers within 10%;
+    * one side states no size: not equal here — that is the guarded
+      ``size_not_stated_name_match`` rule (D2), which has its own guard.
+    """
+    our_sizes = matching._sizes(own_variant)
+    their_sizes = matching._sizes(offer)
+    if not our_sizes or not their_sizes:
+        return False
+    if size_equal_within_family(own_variant, offer):
+        return True
+    return unit_label_relation_safe(own_variant, offer)
+
+
+def unit_label_relation_safe(own_variant: dict[str, Any], offer: dict[str, Any]) -> bool:
+    """True when the only size difference is a g/ml label on the same bottle."""
+    from product_intel.matching import _sizes as sizes_of
+    from product_intel.normalise import unit_label_relation
+
+    our_families = {matching._unit_family(size) for size in sizes_of(own_variant) if size.get("unit")}
+    their_families = {matching._unit_family(size) for size in sizes_of(offer) if size.get("unit")}
+    our_families.discard("")
+    their_families.discard("")
+    if not our_families or not their_families or (our_families & their_families):
+        return False
+    relations = {
+        unit_label_relation(left, right)
+        for left in sizes_of(own_variant)
+        for right in sizes_of(offer)
+    }
+    # The unit-label rule itself requires identical names and numbers within 10%.
+    return "label_noise" in relations
+
+
+def descriptor_evidence(own_variant: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
+    """What D7/D8 relaxed for this pair, recorded on the accepted row.
+
+    The owner asked for the tolerance used and any one-sided number or variant
+    word to be stored with the evidence, so a reviewer can see why a pair that
+    is not word-for-word identical was accepted.
+    """
+    tolerance = None
+    try:
+        tolerance = size_tolerance_used(own_variant, offer)
+    except Exception:  # pragma: no cover - defensive, never expected
+        tolerance = None
+    one_sided = {}
+    try:
+        one_sided = matching.one_sided_terms(own_variant, offer)
+    except Exception:  # pragma: no cover - defensive, never expected
+        one_sided = {}
+    return {
+        "size_tolerance_pct": tolerance,
+        "names_identical": bool(exact_name_match(own_variant, offer)),
+        "one_sided_numbers": {
+            "ours": one_sided.get("numbers_only_ours") or [],
+            "theirs": one_sided.get("numbers_only_theirs") or [],
+        },
+        "one_sided_variants": one_sided.get("variant_words") or {},
+    }
+
+
+def edition_match_failure(conditions: dict[str, bool]) -> str | None:
+    """The first D1 condition that failed, or None when all hold."""
+    for name, passed in conditions.items():
+        if not passed:
+            return name
+    return None
+
+
+def decide_barcode(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any] | None = None,
+    offer: dict[str, Any] | None = None,
+) -> RuleOutcome | None:
+    """Rule 1 and rule 2: the barcode decides whenever both sides have one.
+
+    When the barcodes differ, ``EDITION_MATCH_RULE`` (D1, owner decision, off by
+    default) may accept the pair as one product with an edition badge, but only
+    when every D1 condition holds. Anything else keeps the veto.
+    """
     barcode = _barcode(match)
     ours_valid = bool(barcode.get("ours_valid"))
     theirs_valid = bool(barcode.get("theirs_valid"))
@@ -148,6 +297,28 @@ def decide_barcode(match: dict[str, Any]) -> RuleOutcome | None:
             state="accepted",
             confidence="barcode_verified",
         )
+
+    if experiments.EDITION_MATCH_RULE and own_variant and offer:
+        conditions = edition_match_conditions(match, own_variant=own_variant, offer=offer)
+        if edition_match_failure(conditions) is None:
+            edition = str(
+                own_variant.get("country_edition")
+                or own_variant.get("edition")
+                or "not stated"
+            )
+            return RuleOutcome(
+                "accept",
+                rule=RULE_EDITION_MATCH,
+                reason=_legacy_reason("edition_match_different_barcode"),
+                detail="edition_match_different_barcode",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_EDITION_MATCH}: same product, edition "
+                    f"'{edition}'; barcodes differ ({ours_value} vs {theirs_value})"
+                ),
+                state="accepted",
+                confidence="confirmed",
+            )
+
     return RuleOutcome(
         "reject",
         rule=RULE_BARCODE_DIFFERS,
@@ -202,6 +373,8 @@ def _legacy_reason(detail: str) -> str:
         "exact_name",
         "size_not_stated_name_match",
         "edition_tie",
+        "edition_match_different_barcode",
+        "descriptor_match",
     ):
         return "strong_name"
     if detail == "below_threshold":
@@ -277,6 +450,15 @@ def apply_rules(
         store_candidates=store_candidates,
     )
 
+    # CHECKPOINT 11C 0e.2: guards that apply to every accept, whatever path
+    # produced it. A duration disagreement on both sides, or a variant-line word
+    # on one side only, sends the pair to the Review Queue instead of accepting
+    # it. Neither guard can ever move an accept to rejected, so nothing is lost.
+    if outcome.action == "accept":
+        guarded = _guard_accept(match, own_variant=own_variant, offer=offer, outcome=outcome)
+        if guarded is not None:
+            outcome = guarded
+
     # A rejected row may be ACCEPTED when a corrected rule now recognises the
     # pair, but it must never be moved back to pending: that would reopen
     # thousands of settled rejections into the review queue. The queue only ever
@@ -284,6 +466,113 @@ def apply_rules(
     if current_state == "rejected" and outcome.action == "pending":
         return NO_CHANGE
     return NO_CHANGE if _already(outcome, match) else outcome
+
+
+def _barcode_equal(match: dict[str, Any]) -> bool:
+    barcode = _barcode(match)
+    ours = str(barcode.get("ours") or "")
+    theirs = str(barcode.get("theirs") or "")
+    return bool(
+        barcode.get("ours_valid") and barcode.get("theirs_valid") and ours and ours == theirs
+    )
+
+
+def _guard_accept(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any],
+    offer: dict[str, Any],
+    outcome: RuleOutcome,
+) -> RuleOutcome | None:
+    """0e.2: hold an accept when a guard says the pair needs a human.
+
+    Order matters. A duration disagreement is the strongest signal, then a
+    one-sided variant-line word, then a large price gap. The price gap is only
+    read for the hold decision; it never affects a match choice.
+    """
+    if not own_variant or not offer:
+        return None
+    equal_barcode = _barcode_equal(match)
+
+    if matching.duration_conflict(own_variant, offer):
+        return RuleOutcome(
+            "pending",
+            rule=RULE_REVIEW,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="review_duration_conflict",
+            note=(
+                f"{SYSTEM_PREFIX}{RULE_REVIEW}: both sides state a different "
+                f"duration ({_duration_text(own_variant)} vs {_duration_text(offer)})"
+            ),
+        )
+
+    if not equal_barcode:
+        words = matching.variant_line_conflict(own_variant, offer)
+        if words:
+            return RuleOutcome(
+                "pending",
+                rule=RULE_REVIEW,
+                reason=_legacy_reason("ambiguous_name"),
+                detail="review_variant_line_word",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_REVIEW}: variant-line word on one side "
+                    f"only ({', '.join(sorted(words))})"
+                ),
+            )
+
+    gap = _gap_pct(own_variant, offer)
+    if gap is not None and abs(gap) > LARGE_GAP_PCT:
+        if not equal_barcode:
+            # 0e.2c is checked BEFORE 0e.2d. An unsized match at 62% exceeds both
+            # thresholds, and "the competitor lists no size" is the more specific,
+            # more actionable reason, so it must win. A gap of this size on an
+            # unsized pair is exactly the Cosrx case the owner routed.
+            if outcome.detail == "size_not_stated_name_match":
+                return RuleOutcome(
+                    "pending",
+                    rule=RULE_REVIEW,
+                    reason=_legacy_reason("ambiguous_name"),
+                    detail="review_unsized_large_gap",
+                    note=(
+                        f"{SYSTEM_PREFIX}{RULE_REVIEW}: competitor lists no size "
+                        f"and the price gap is {gap:.1f}%"
+                    ),
+                )
+            if abs(gap) > NAME_ONLY_GAP_PCT:
+                return RuleOutcome(
+                    "pending",
+                    rule=RULE_REVIEW,
+                    reason=_legacy_reason("ambiguous_name"),
+                    detail="review_large_gap_name_only",
+                    note=(
+                        f"{SYSTEM_PREFIX}{RULE_REVIEW}: name-only match with a "
+                        f"{gap:.1f}% price gap"
+                    ),
+                )
+    return None
+
+
+def _duration_text(row: dict[str, Any]) -> str:
+    claims = sorted(matching.duration_claims(row))
+    return ", ".join(f"{claim:g}h" for claim in claims) or "none"
+
+
+def _gap_pct(ours: dict[str, Any], theirs: dict[str, Any]) -> float | None:
+    """The competitor price against ours, as a percentage. Read only.
+
+    Returns None when either price is missing or non-positive, so the guard
+    cannot act on absent data.
+    """
+    our_price = ours.get("effective_price_lkr")
+    their_price = theirs.get("effective_price_lkr")
+    try:
+        our_value = float(our_price)
+        their_value = float(their_price)
+    except (TypeError, ValueError):
+        return None
+    if our_value <= 0 or their_value <= 0:
+        return None
+    return (their_value - our_value) / our_value * 100
 
 
 def _decide(
@@ -294,7 +583,7 @@ def _decide(
     store_candidates: dict[str, Any] | None = None,
 ) -> RuleOutcome:
     """The rule decision itself, before the state-transition guard."""
-    barcode_outcome = decide_barcode(match)
+    barcode_outcome = decide_barcode(match, own_variant=own_variant, offer=offer)
     if barcode_outcome is not None:
         return barcode_outcome
 
@@ -411,6 +700,23 @@ def _decide(
         )
         return outcome
 
+    # D8 (owner decision, CHECKPOINT 11B-3): a descriptor-only difference at or
+    # above the threshold is the same product when every hard check holds. The
+    # threshold is not lowered, and an equality of ONE side's missing number or
+    # variant word is allowed but recorded on the evidence and in the audit file.
+    if experiments.DESCRIPTOR_MATCH_RULE and score >= RULE_SCORE and not identical_name:
+        conditions = edition_match_conditions(match, own_variant=own_variant, offer=offer)
+        failure = edition_match_failure(conditions)
+        if failure is None:
+            return _accepted(
+                RULE_DESCRIPTOR_MATCH,
+                "descriptor_match",
+                (
+                    f"{SYSTEM_PREFIX}{RULE_DESCRIPTOR_MATCH}: score {score:.4f}, "
+                    f"descriptor-only difference, all hard checks pass"
+                ),
+            )
+
     if size_agreement(own_variant, offer) is None:
         return RuleOutcome(
             "pending",
@@ -432,6 +738,26 @@ def _decide(
             note=f"{SYSTEM_PREFIX}{RULE_BELOW_THRESHOLD}: score {score:.4f} < {RULE_SCORE}",
             state="rejected",
         )
+
+    # D8's hard checks also guard the ordinary >= 0.86 path when the descriptor
+    # rule is on. A high score is not evidence that a dropped or added ACTIVE is
+    # the same product: "Zero Pore One Day Peptide Serum" against "Zero Pore
+    # One-Day Serum" scores well above the threshold but claims a different
+    # formulation. The owner named that pair as doubtful and it stays pending.
+    if experiments.DESCRIPTOR_MATCH_RULE and not identical_name:
+        if matching.one_sided_ingredient(own_variant, offer) or matching.ingredient_mismatch(
+            own_variant, offer
+        ):
+            return RuleOutcome(
+                "pending",
+                rule=RULE_CONFIRM_NAME,
+                reason=_legacy_reason("ambiguous_name"),
+                detail="ambiguous_name",
+                note=(
+                    f"score {score:.4f} but one side names an active the other "
+                    "does not; a dropped or different active is not a descriptor"
+                ),
+            )
 
     outcome = RuleOutcome(
         "accept",

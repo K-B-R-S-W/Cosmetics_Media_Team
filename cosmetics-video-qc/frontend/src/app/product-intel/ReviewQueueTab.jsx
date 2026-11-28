@@ -7,15 +7,35 @@ import { getReview, postReview, undoRuleDecision } from "@/lib/productIntel/api.
 import {
   detailLabel,
 } from "@/lib/productIntel/constants.js";
-import { canConfirm, evidenceRows } from "@/lib/productIntel/review.js";
+import { canConfirm, evidenceRows, reviewReasonLabel } from "@/lib/productIntel/review.js";
 import {
   confidenceLabel,
   formatAge,
   formatDateTime,
+  formatGap,
   formatLkr,
 } from "@/lib/productIntel/format.js";
+import { sizeLabel } from "@/lib/productIntel/text.js";
+import ProductThumb from "./ProductThumb";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
+
+/**
+ * The price gap in plain words plus the figure. The gap never decides a match;
+ * it is context for the person, which is what the owner asked to see.
+ */
+function gapText(row) {
+  const ours = Number(row?.our_price);
+  const theirs = Number(row?.offer_price);
+  if (!Number.isFinite(ours) || !Number.isFinite(theirs) || ours <= 0) {
+    return "Gap: not comparable (a price is missing)";
+  }
+  const difference = theirs - ours;
+  const pct = (difference * 100) / ours;
+  if (Math.abs(pct) < 0.05) return "Gap: the same price";
+  const direction = pct < 0 ? "cheaper" : "dearer";
+  return `Gap: ${Math.abs(pct).toFixed(1)}% ${direction} than us (${formatGap(difference, pct)})`;
+}
 
 const RULE_LABELS = {
   barcode_differs: "Different barcodes",
@@ -43,7 +63,6 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
   );
   const [selectedId, setSelectedId] = useState(null);
   const [note, setNote] = useState("");
-  const [showPrices, setShowPrices] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -94,6 +113,19 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * Skip: move to the next row WITHOUT recording a decision.
+   *
+   * Nothing is written, because the owner asked for "Skip" as a way to defer,
+   * not to answer. The row stays pending, which is the whole point.
+   */
+  function skip() {
+    const index = rows.findIndex((row) => row.id === selectedId);
+    const next = rows[(index + 1) % Math.max(1, rows.length)];
+    if (next) setSelectedId(next.id);
+    setNotice("Skipped. Nothing was recorded; the pair stays in the queue.");
   }
 
   async function undo() {
@@ -281,7 +313,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <span style={{ fontSize: 11, fontWeight: 600, color: row.reason === "barcode_conflict" ? "#fca5a5" : "var(--accent)" }}>
-                      {detailLabel(row.reason)}
+                      {reviewReasonLabel(row)}
                     </span>
                     <span className="pi-small">{formatAge(row.created_at)}</span>
                   </div>
@@ -304,7 +336,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                 <div>
                   <h3 style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>
-                    {detailLabel(selected.reason)}
+                    {reviewReasonLabel(selected)}
                   </h3>
                   <div className="pi-small" style={{ marginTop: 3 }}>
                     {selected.store_domain} · queued {formatDateTime(selected.created_at)}
@@ -329,50 +361,53 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
               ) : null}
 
               <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-                <div className="pi-card" style={{ padding: 10 }}>
-                  <div className="pi-label">Our product</div>
-                  <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.our_title}</div>
-                  <div className="pi-small">{selected.our_sku || "no SKU"}</div>
-                </div>
-                <div className="pi-card" style={{ padding: 10 }}>
-                  <div className="pi-label">Their listing</div>
-                  <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.offer_title}</div>
-                  <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 8, alignItems: "center" }}>
-                    {selected.offer_url ? (
-                      <a
-                        href={selected.offer_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Open their listing in a new tab"
-                        style={{ color: "var(--accent)", display: "inline-flex", alignItems: "center", gap: 3 }}
-                      >
-                        Open listing <ExternalLink size={10} />
-                      </a>
-                    ) : (
-                      "no link"
-                    )}
-                    <span>observed {formatAge(selected.observed_at)}</span>
+                <div className="pi-card" style={{ padding: 10, display: "flex", gap: 9 }}>
+                  <ProductThumb name={selected.our_title} url={selected.our_image_url} size={38} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="pi-label">Our product</div>
+                    <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.our_title}</div>
+                    <div className="pi-small">
+                      {sizeLabel(selected.our_size) || "no size stated"} · {formatLkr(selected.our_price)}
+                      {selected.our_sku ? ` · ${selected.our_sku}` : ""}
+                    </div>
                   </div>
+                </div>
+                <div className="pi-card" style={{ padding: 10, display: "flex", gap: 9 }}>
+                  <ProductThumb name={selected.offer_title} url={selected.offer_image_url} size={38} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="pi-label">Their listing</div>
+                    <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.offer_title}</div>
+                    <div className="pi-small">
+                      {sizeLabel(selected.offer_size) || "no size stated"} · {formatLkr(selected.offer_price)}
+                      {" · "}
+                      {selected.offer_stock === "in_stock" ? "in stock" : selected.offer_stock === "out_of_stock" ? "out of stock" : "stock not stated"}
+                    </div>
+                    <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 8, alignItems: "center" }}>
+                      {selected.offer_url ? (
+                        <a
+                          href={selected.offer_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="Open their listing in a new tab"
+                          style={{ color: "var(--accent)", display: "inline-flex", alignItems: "center", gap: 3 }}
+                        >
+                          Open listing <ExternalLink size={10} />
+                        </a>
+                      ) : (
+                        "no link"
+                      )}
+                      <span>observed {formatAge(selected.observed_at)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="pi-small" data-testid="review-gap">
+                  {gapText(selected)}
                 </div>
               </div>
 
-              <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, fontSize: 11, color: "var(--text-secondary)" }}>
-                <input type="checkbox" checked={showPrices} onChange={(event) => setShowPrices(event.target.checked)} />
-                Show prices (reference only)
-              </label>
-              {showPrices ? (
-                <div className="pi-card" style={{ marginTop: 8, display: "grid", gap: 4, fontSize: 11, padding: 9 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Our price</span>
-                    <strong className="pi-num-left">{formatLkr(selected.our_price)}</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Their price</span>
-                    <strong className="pi-num-left">{formatLkr(selected.offer_price)}</strong>
-                  </div>
-                  <div className="pi-small">Price is never used to decide a match.</div>
-                </div>
-              ) : null}
+              <div className="pi-small" style={{ marginTop: 8 }}>
+                Price is never used to decide a match.
+              </div>
 
               <div className="pi-evidence" style={{ marginTop: 12, overflowX: "auto" }}>
                 <table className="pi-table">
@@ -451,7 +486,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                       className="pi-control"
                       style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#fca5a5", borderColor: "rgba(239,68,68,0.4)", cursor: "pointer" }}
                     >
-                      <X size={13} /> Not the same product
+                      <X size={13} /> Different product
                     </button>
                     <button
                       type="button"
@@ -461,6 +496,16 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                       style={{ cursor: "pointer" }}
                     >
                       Different size or variant
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={skip}
+                      className="pi-control"
+                      style={{ cursor: "pointer" }}
+                      data-testid="review-skip"
+                    >
+                      Skip
                     </button>
                   </div>
                   {selected.barcode_conflict ? (

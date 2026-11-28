@@ -23,7 +23,7 @@ test("an old ?trust=expanded bookmark renders Price Comparison without an error"
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/product-intel?trust=expanded");
   await expect(page.getByTestId("prices-tab")).toBeVisible();
-  await expect(page.getByTestId("product-intel-status-line")).toBeVisible();
+  await expect(page.getByTestId("product-intel-status-card")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

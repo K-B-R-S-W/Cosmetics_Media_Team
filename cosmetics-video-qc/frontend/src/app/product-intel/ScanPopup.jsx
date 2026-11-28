@@ -16,6 +16,7 @@ import {
   STORE_STATUS,
 } from "@/lib/productIntel/constants.js";
 import {
+  formatAge,
   formatDateTime,
   formatDuration,
   formatNumber,
@@ -93,6 +94,9 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
   const [stopOpen, setStopOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState(null);
+  // 1.4: the filter row, with its own search, so a long store list stays usable.
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,6 +161,42 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
 
   const ownStore = useMemo(() => stores.find((store) => store.is_own), [stores]);
   const competitors = useMemo(() => stores.filter((store) => !store.is_own), [stores]);
+  // 1.4: All / Needs attention / Never scanned / Running, then the search box.
+  // The filtered list is what the rows render, so a filter can never claim a
+  // store the list does not show.
+  const visibleCompetitors = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return competitors.filter((store) => {
+      if (needle && !String(store.domain || "").toLowerCase().includes(needle)) return false;
+      const status = String(store.latest?.status || "");
+      if (filter === "attention") return ["failed", "partial"].includes(status);
+      if (filter === "never") return !store.latest;
+      if (filter === "running") return ["running", "queued"].includes(status);
+      return true;
+    });
+  }, [competitors, filter, query]);
+  // 1.4 summary strip and filter, computed from the same rows the list renders.
+  const completeCount = useMemo(
+    () =>
+      competitors.filter((store) => String(store.latest?.status || "") === "complete").length,
+    [competitors],
+  );
+  const attentionCount = useMemo(
+    () =>
+      competitors.filter(
+        (store) =>
+          !store.latest || ["failed", "partial"].includes(String(store.latest?.status || "")),
+      ).length,
+    [competitors],
+  );
+  const oldestScanLabel = useMemo(() => {
+    const finished = competitors
+      .map((store) => store.latest?.finished_at || store.latest?.created_at)
+      .filter(Boolean)
+      .sort();
+    if (!finished.length) return "never";
+    return formatAge(finished[0]) ? `${formatAge(finished[0])} ago` : "never";
+  }, [competitors]);
   const enabled = useMemo(
     () => stores.filter((store) => store.is_enabled !== false),
     [stores],
@@ -369,7 +409,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <div>
               <h2 id="product-scan-title" style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>
-                Scan
+                Scan stores
               </h2>
               <p style={{ marginTop: 4, fontSize: 12, color: "var(--text-secondary)" }}>
                 Free extraction only. Nothing starts until you press Scan.
@@ -378,6 +418,23 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
             <button type="button" onClick={onClose} aria-label="Close" style={{ ...secondaryButton, padding: 7 }}>
               <X size={14} />
             </button>
+          </div>
+
+          {/* 1.4: the summary strip the spec asks for, counted from the same
+              store rows the list renders so the two can never disagree. */}
+          <div
+            className="pi-chip-row"
+            style={{ marginTop: 12, gap: 6 }}
+            data-testid="scan-summary"
+          >
+            <span className="pi-tag">{competitors.length} competitors</span>
+            <span className="pi-tag pi-tag-ok">{completeCount} complete</span>
+            {attentionCount > 0 ? (
+              <span className="pi-tag pi-tag-warn">{attentionCount} need attention</span>
+            ) : null}
+            <span className="pi-tag">
+              oldest scan {oldestScanLabel}
+            </span>
           </div>
 
           {running ? (
@@ -463,11 +520,48 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </div>
             </div>
 
+            {/* 1.4 filter row: a segmented control plus a small search box. */}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+              <div className="pi-chip-row" role="group" aria-label="Show stores">
+                {[
+                  ["all", "All"],
+                  ["attention", "Needs attention"],
+                  ["never", "Never scanned"],
+                  ["running", "Running"],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="pi-chip"
+                    aria-pressed={filter === value}
+                    onClick={() => setFilter(value)}
+                    data-testid={`scan-filter-${value}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Find a store"
+                aria-label="Find a store"
+                className="pi-control"
+                style={{ padding: "6px 9px", fontSize: 12, maxWidth: 190 }}
+              />
+            </div>
+
             <div className="pi-scan-list" style={{ marginTop: 8 }}>
               {loading && stores.length === 0 ? (
                 <div className="pi-small" style={{ padding: 16 }}>Loading stores…</div>
               ) : null}
-              {competitors.map(storeRow)}
+              {!loading && visibleCompetitors.length === 0 ? (
+                <div className="pi-small" style={{ padding: 16 }} data-testid="scan-list-empty">
+                  No store matches this filter.
+                </div>
+              ) : null}
+              {visibleCompetitors.map(storeRow)}
             </div>
           </section>
 
@@ -540,7 +634,24 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
             </div>
           ) : null}
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+          {/* 1.4: the footer sticks to the bottom of the scrolling panel, so the
+              primary action is always reachable while the store list scrolls. */}
+          <div
+            data-testid="scan-footer"
+            style={{
+              position: "sticky",
+              bottom: 0,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 16,
+              paddingTop: 12,
+              paddingBottom: 4,
+              flexWrap: "wrap",
+              background: "linear-gradient(to top, rgba(11,14,20,0.99) 70%, rgba(11,14,20,0))",
+            }}
+          >
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" onClick={() => start([...selected])} disabled={busy || selected.size === 0} style={{ ...PRIMARY_BUTTON_STYLE, opacity: busy || selected.size === 0 ? 0.55 : 1 }} data-testid="product-scan-start">
                 <PlayCircle size={15} /> {busy ? "Starting…" : `Scan selected (${selected.size})`}

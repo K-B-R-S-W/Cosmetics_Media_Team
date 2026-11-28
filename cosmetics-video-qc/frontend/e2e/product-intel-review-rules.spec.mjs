@@ -21,11 +21,11 @@ test("the reason dropdown shows a count per reason and lists barcode conflicts f
 
   const options = await select.locator("option").allTextContents();
   expect(options[0]).toContain("All reasons");
-  expect(options.some((label) => /Different barcodes \(\d+\)/.test(label))).toBe(true);
+  expect(options.some((label) => /Both barcodes are valid but different \(\d+\)/.test(label))).toBe(true);
 
   // Barcode conflicts have the lowest order key, so they come first after "All".
   const labels = options.slice(1);
-  expect(labels[0]).toContain("Different barcodes");
+  expect(labels[0]).toContain("Both barcodes are valid but different");
 });
 
 test("the queue is titled by how many rows need a person", async ({ page }) => {
@@ -39,7 +39,7 @@ test("filtering by reason narrows the queue", async ({ page }) => {
   await page.getByLabel("Reason").selectOption("barcode_conflict");
   const queue = page.getByTestId("review-queue");
   await expect(queue).toBeVisible();
-  await expect(queue.getByText("Different barcodes").first()).toBeVisible();
+  await expect(queue.getByText("Both barcodes are valid but different").first()).toBeVisible();
   await expect(queue.getByText("Size not stated")).toHaveCount(0);
 });
 

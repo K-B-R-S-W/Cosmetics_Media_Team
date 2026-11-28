@@ -41,8 +41,35 @@ from product_intel.auto_rules import (  # noqa: E402
     score_bucket,
 )
 from product_intel.matching import RULE_SCORE  # noqa: E402
+from product_intel.matching import evidence_hash, with_edition_evidence  # noqa: E402
 
 BATCH = 5_000
+
+
+def _evidence_for(match: dict, outcome, own_variant: dict) -> dict:
+    """The evidence to store for this outcome.
+
+    A D1 edition match stamps both barcodes and the edition label onto the
+    evidence, so an accepted pair with differing barcodes always explains why.
+    Every other outcome stores the evidence unchanged.
+    """
+    evidence = match.get("evidence") or {}
+    if outcome.rule != "edition_match_different_barcode":
+        return evidence
+    barcode = evidence.get("barcode") or {}
+    return with_edition_evidence(
+        evidence,
+        own_barcode=str(barcode.get("ours") or ""),
+        their_barcode=str(barcode.get("theirs") or ""),
+        edition=str((own_variant or {}).get("country_edition") or ""),
+    )
+
+
+def _evidence_hash_for(match: dict, outcome, own_variant: dict) -> str:
+    evidence = _evidence_for(match, outcome, own_variant)
+    if evidence is match.get("evidence"):
+        return match.get("evidence_hash")
+    return evidence_hash(evidence)
 
 
 def _matches() -> list[dict]:
@@ -262,9 +289,10 @@ def apply_rules_to_live(*, limit: int | None = None) -> dict:
             match_id = str(match.get("id"))
             if match_id in undone:
                 continue
+            own_variant = own.get(str(match.get("own_variant_id") or "")) or {}
             outcome = apply_rules(
                 match,
-                own_variant=own.get(str(match.get("own_variant_id") or "")) or {},
+                own_variant=own_variant,
                 offer=offers.get(str(match.get("offer_id") or "")) or {},
                 store_candidates=counts,
             )
@@ -294,8 +322,8 @@ def apply_rules_to_live(*, limit: int | None = None) -> dict:
                     "own_variant_id": match.get("own_variant_id"),
                     "store_id": match.get("store_id"),
                     "offer_id": match.get("offer_id"),
-                    "evidence": match.get("evidence") or {},
-                    "evidence_hash": match.get("evidence_hash"),
+                    "evidence": _evidence_for(match, outcome, own_variant),
+                    "evidence_hash": _evidence_hash_for(match, outcome, own_variant),
                     "first_seen_scan_id": match.get("first_seen_scan_id"),
                     "state": outcome.state,
                     "confidence": outcome.confidence or match.get("confidence"),

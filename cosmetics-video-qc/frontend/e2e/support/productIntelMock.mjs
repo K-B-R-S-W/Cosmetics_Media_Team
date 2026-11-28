@@ -153,6 +153,11 @@ const PRICE_ROWS = [
     confidence: "barcode_verified",
     positions: ["competitor_cheaper"],
     store_ids: ["s-kiki"],
+    // The real payload carries these; without them the "in stock at" cell has
+    // nothing to render and the count/offers agreement cannot be tested.
+    store_count: 1,
+    in_stock_count: 1,
+    stores_in_stock: ["s-kiki"],
     stock_states: ["in_stock"],
     editions: ["same"],
     max_cheaper_gap_pct: 12.2,
@@ -177,6 +182,10 @@ const PRICE_ROWS = [
             title: "CeraVe SA Smoothing Cleanser 473ml",
             variant_text: null,
             source_url: "https://kikibeauty.lk/product/cerave",
+            // A deliberately unresolvable URL so the fallback test has something
+            // to prove: the thumbnail must fall back to initials, not show a
+            // broken-image icon.
+            image_url: "https://127.0.0.1:1/missing.jpg",
             regular_price_text: "14000",
             sale_price_text: null,
             original_price_text: "14000",
@@ -195,6 +204,55 @@ const PRICE_ROWS = [
             evidence: { edition: { relation: "same" } },
           },
         ],
+      },
+    ],
+  },
+  {
+    // 1.5 fixture: a row with NO offers at all. Expanding it used to render a
+    // blank area after "Loading offers…"; it must render the explicit empty
+    // message instead.
+    id: "p3",
+    product_id: "p3",
+    name: "CeraVe Hydrating Cleanser 236ml",
+    brand_key: "cerave",
+    brand: "CeraVe",
+    sku: "CER02",
+    family_key: "cerave|hydrating cleanser",
+    our_price: 4200,
+    our_regular: 4200,
+    our_sale: null,
+    our_stock: "out_of_stock",
+    status: "no_comparable_offer",
+    offers_available: 0,
+    offers_total: 0,
+    cheapest: null,
+    difference_lkr: null,
+    gap_pct: null,
+    gap_lkr: null,
+    unit_price: { ours: null, competitor: null },
+    confidence: "none",
+    positions: ["no_offer"],
+    store_ids: [],
+    store_count: 0,
+    in_stock_count: 0,
+    stores_in_stock: [],
+    stock_states: ["out_of_stock"],
+    editions: [],
+    max_cheaper_gap_pct: null,
+    search: "cerave hydrating cleanser 236ml cer02",
+    variants: [
+      {
+        id: "v3",
+        sku: "CER02",
+        title: "CeraVe Hydrating Cleanser 236ml",
+        size: { unit: "ml", value: 236, text: "236ml" },
+        status: "no_comparable_offer",
+        effective_price_lkr: 4200,
+        unit_price_lkr: null,
+        stock_state: "out_of_stock",
+        offers_available: 0,
+        offers_total: 0,
+        offers: [],
       },
     ],
   },
@@ -221,6 +279,9 @@ const PRICE_ROWS = [
     confidence: "name_strong",
     positions: [],
     store_ids: ["s-kiki"],
+    store_count: 1,
+    in_stock_count: 0,
+    stores_in_stock: [],
     stock_states: ["in_stock"],
     editions: ["not_stated"],
     max_cheaper_gap_pct: null,
@@ -558,6 +619,13 @@ export async function installProductIntelMocks(page, options = {}) {
 
     if (path.includes("/api/product-intel/prices/")) {
       const productId = path.split("/").pop();
+      // 1.5 fixtures: simulate the two failure shapes the offers bug produced.
+      if ((options.failOffersFor || []).includes(String(productId))) {
+        return json(route, { error: "offers unavailable" }, 500);
+      }
+      if ((options.emptyOffersFor || []).includes(String(productId))) {
+        return json(route, { product_id: productId, name: "", variants: [] });
+      }
       const row = fixture.priceRows.find((item) => String(item.id) === String(productId));
       return json(route, { product_id: productId, name: row?.name || "", variants: row?.variants || [] });
     }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from product_intel.auto_rules import (
     RULE_EDITION_TIE,
     RULE_EXACT_NAME,
@@ -368,6 +370,55 @@ def test_known_brands_match_longest_first():
     resolved = brand_from_title("Beauty of Joseon Relief Sun 50ml", known)
     assert resolved is not None
     assert resolved[0] == "beautyofjoseon"
+
+
+# CHECKPOINT 11C 0e.3: the tie-break bug. These six are the owner's list; the
+# first two failed before the fix (they resolved to "centella" and "flawless").
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("SKIN1004 Madagascar Centella Niacinamide Ampoule", "skin1004"),
+        ("Vaseline Gluta-Hya Flawless Glow Lotion 330ml", "vaseline"),
+        ("St. Ives Fresh Skin Apricot Scrub 170g", "stives"),
+        ("La Roche-Posay Effaclar Duo 40ml", "larocheposay"),
+        ("K-Secret Seoul 1988 Serum 30ml", "ksecret"),
+        ("Beauty of Joseon Relief Sun 50ml", "beautyofjoseon"),
+    ],
+)
+def test_the_brand_a_title_leads_with_wins(title, expected):
+    from product_intel.known_brands import brand_from_title, build_known_brands
+
+    # A realistic dictionary: the brands the titles actually name, plus the short
+    # keys that used to win by accident.
+    pairs = [
+        ("skin1004", "SKIN1004"),
+        ("vaseline", "Vaseline"),
+        ("stives", "St. Ives"),
+        ("larocheposay", "La Roche-Posay"),
+        ("ksecret", "K-Secret"),
+        ("beautyofjoseon", "Beauty of Joseon"),
+        ("centella", "Centella"),
+        ("flawless", "Flawless"),
+        ("la", "La"),
+    ]
+    known = build_known_brands(
+        [{"brand_key": key, "brand_raw": label} for key, label in pairs] * 5
+    )
+    resolved = brand_from_title(title, known)
+    assert resolved is not None
+    assert resolved[0] == expected
+
+
+def test_a_prefixing_brand_beats_one_buried_in_the_title():
+    from product_intel.known_brands import brand_from_title, build_known_brands
+
+    known = build_known_brands(
+        [{"brand_key": "vaseline", "brand_raw": "Vaseline"}] * 5
+        + [{"brand_key": "flawless", "brand_raw": "Flawless"}] * 5
+    )
+    resolved = brand_from_title("Vaseline Gluta-Hya Flawless Glow Lotion 330ml", known)
+    assert resolved is not None
+    assert resolved[0] == "vaseline"
 
 def test_a_rejected_row_is_never_reopened_as_pending():
     """A corrected rule may accept a rejected pair, but must never move it back

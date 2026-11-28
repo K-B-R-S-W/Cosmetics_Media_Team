@@ -1,4 +1,23 @@
-import { REVIEW_REASON_ORDER } from "./constants.js";
+import { REVIEW_REASON_LABELS, REVIEW_REASON_ORDER } from "./constants.js";
+
+/**
+ * The reason a row is in the queue.
+ *
+ * The five `review_*` reasons live in `decision_detail` (migration 045), while
+ * the older ones live in `reason`; the queue shows whichever is set so a row is
+ * never labelled with a stale generic value.
+ */
+export function reviewReason(row) {
+  const detail = String(row?.decision_detail || "");
+  if (detail.startsWith("review_")) return detail;
+  return String(row?.reason || detail || "");
+}
+
+/** Plain-language text for a reason. Never returns an internal key. */
+export function reviewReasonLabel(row) {
+  const key = reviewReason(row);
+  return REVIEW_REASON_LABELS[key] || "Needs your decision";
+}
 
 export function reasonRank(reason) {
   return REVIEW_REASON_ORDER[reason] ?? 99;
@@ -133,7 +152,7 @@ export function evidenceRows(match) {
 }
 
 export function reviewReasonOptions(rows = []) {
-  return [...new Set(rows.map((row) => row.reason).filter(Boolean))].sort(
+  return [...new Set(rows.map((row) => reviewReason(row)).filter(Boolean))].sort(
     (left, right) => reasonRank(left) - reasonRank(right),
   );
 }

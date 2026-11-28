@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getChanges,
   getPrices,
+  getReview,
   getScan,
   getStores,
   startScan as startScanRequest,
@@ -65,6 +66,13 @@ export default function ProductIntelPage() {
   const [howOpen, setHowOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastScan, setLastScan] = useState(null);
+  // 1.2: the status card shows the OLDEST competitor scan (that is the useful
+  // figure: it is how stale the comparison could be), with our own catalogue
+  // scan beside it. Showing the newest of all scans would let a fresh own-store
+  // scan hide a competitor that has not run in a week.
+  const [oldestCompetitorScan, setOldestCompetitorScan] = useState(null);
+  const [ownScan, setOwnScan] = useState(null);
+  const [storeSummary, setStoreSummary] = useState({ competitors: 0, attention: 0 });
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [background, setBackground] = useState(null);
@@ -91,6 +99,32 @@ export default function ProductIntelPage() {
             ),
           )[0] || null;
       setLastScan(latest);
+      // 1.2: split the scans into competitors and our own catalogue. The header
+      // shows the OLDEST competitor scan, never the newest overall, so a fresh
+      // own-catalogue scan cannot disguise a stale competitor.
+      const stores = data.stores || [];
+      const competitorScans = stores
+        .filter((store) => !store.is_own && store.latest)
+        .map((store) => store.latest);
+      const own = stores.find((store) => store.is_own);
+      const oldest =
+        competitorScans
+          .slice()
+          .sort((left, right) =>
+            String(left.finished_at || left.created_at).localeCompare(
+              String(right.finished_at || right.created_at),
+            ),
+          )[0] || null;
+      setOldestCompetitorScan(oldest);
+      setOwnScan(own?.latest || null);
+      setStoreSummary({
+        competitors: stores.filter((store) => !store.is_own && store.is_enabled).length,
+        attention: stores.filter(
+          (store) =>
+            !store.is_own &&
+            (!store.latest || String(store.latest.status || "") === "failed"),
+        ).length,
+      });
       setLastLoadedAt(Date.now());
       setLoadError(null);
       return data;
@@ -198,16 +232,52 @@ export default function ProductIntelPage() {
     onHowMatching: () => setHowOpen(true),
   };
 
-  const TABS = PRODUCT_INTEL_TABS;
+  // 1.3: the Review Queue tab carries its own count, the way Competitor Intel's
+  // tabs carry theirs. The count comes from the review endpoint, so it is the
+  // real queue size and not a guess.
+  const [reviewCount, setReviewCount] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    getReview(new URLSearchParams({ view: "pending", page: "1" }))
+      .then((payload) => {
+        if (cancelled) return;
+        const total = payload?.pages ? payload.total : (payload?.rows || []).length;
+        setReviewCount(Number.isFinite(Number(total)) ? Number(total) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setReviewCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey, version]);
+
+  const TABS = useMemo(
+    () =>
+      PRODUCT_INTEL_TABS.map((item) =>
+        item.id === "review" && reviewCount !== null ? { ...item, count: reviewCount } : item,
+      ),
+    [reviewCount],
+  );
 
   return (
     <main className="pi-shell">
       <style>{PI_THEME}</style>
       <PageStatus message="Product Intel ready" />
       <ProductIntelHeader
-        lastScan={lastScan}
+        state={
+          background || scanId
+            ? "scanning"
+            : storeSummary.attention > 0
+              ? "attention"
+              : "idle"
+        }
+        lastCompetitorScan={oldestCompetitorScan}
+        ownScan={ownScan}
+        competitorCount={storeSummary.competitors}
         onScan={() => setScanOpen(true)}
         onHowMatching={() => setHowOpen(true)}
+        refreshLabel="Refresh"
         refreshIndicator={
           <RefreshIndicator at={lastLoadedAt} onRefresh={refreshNow} busy={refreshing} />
         }

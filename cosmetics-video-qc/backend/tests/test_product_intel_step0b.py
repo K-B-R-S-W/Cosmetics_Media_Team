@@ -375,6 +375,81 @@ def test_labelled_regression_set_has_thirty_of_each():
     assert len({pair[0] for pair in TRUE_PAIRS}) == 30
 
 
+# CHECKPOINT 11B-3 0c.8: the two new rule families get permanent labelled
+# cases, so a later change cannot quietly undo them.
+D1_EDITION_PAIRS = [
+    ("Neutrogena Hydro Boost Water Gel 50ml", "Neutrogena Hydro Boost Water Gel 50ml", 50, 50),
+    ("CeraVe Moisturizing Cream 453g", "CeraVe Moisturizing Cream 453g", 453, 453),
+    ("The Ordinary Niacinamide 10% Serum 30ml", "The Ordinary Niacinamide 10% Serum 30ml", 30, 30),
+    ("Cetaphil Gentle Skin Cleanser 236ml", "Cetaphil Gentle Skin Cleanser 236ml", 236, 236),
+    ("Nivea Soft Moisturising Cream 200ml", "Nivea Soft Moisturizing Cream 200ml", 200, 200),
+]
+
+UNIT_LABEL_PAIRS = [
+    ("Cosrx Advanced Snail 92 All in One Cream 100ml", "COSRX Advanced Snail 92 All in One Cream 100g", 100, 100),
+    ("Cerave Moisturizing Cream 227ml", "CeraVe Moisturizing Cream 227g", 227, 227),
+    ("Medicube TXA Niacinamide Capsule Cream 55g", "Medicube TXA Niacinamide Capsule Cream 55ml", 55, 55),
+    ("Neutrogena Hydro Boost Gel Cream 50ml", "Neutrogena Hydro Boost Gel Cream 50g", 50, 50),
+    ("CeraVe Eye Repair Cream 14ml", "CeraVe Eye Repair Cream 14.2g", 14, 14.2),
+]
+
+
+def test_d1_edition_fixture_is_present():
+    assert len(D1_EDITION_PAIRS) == 5
+    assert len(UNIT_LABEL_PAIRS) == 5
+
+
+@pytest.mark.parametrize("our_title,their_title,our_size,their_size", D1_EDITION_PAIRS)
+def test_d1_pairs_match_with_differing_barcodes(our_title, their_title, our_size, their_size):
+    from product_intel.auto_rules import RULE_EDITION_MATCH, decide_barcode
+
+    experiments.set_flags(
+        unit_label_rule="label_noise",
+        title_normalisation="v2",
+        bundle_set_rule=True,
+        edition_match_rule=True,
+    )
+    try:
+        ours = _own(our_title, size=our_size, unit="ml" if our_size not in (453,) else "g")
+        theirs = _offer(their_title, size=their_size, unit="ml" if their_size not in (453,) else "g")
+        match = {
+            "id": "m-1",
+            "state": "pending",
+            "offer_id": "offer-1",
+            "evidence": {
+                "name": {"score": 1.0},
+                "barcode": {
+                    "ours": "012345678905",
+                    "theirs": "1234567890123",
+                    "ours_valid": True,
+                    "theirs_valid": True,
+                },
+                "numbers": "equal",
+            },
+        }
+        outcome = decide_barcode(match, own_variant=ours, offer=theirs)
+        assert outcome.action == "accept"
+        assert outcome.rule == RULE_EDITION_MATCH
+    finally:
+        experiments.set_flags(
+            unit_label_rule="legacy",
+            title_normalisation="v1",
+            bundle_set_rule=False,
+            edition_match_rule=False,
+        )
+
+
+@pytest.mark.parametrize("our_title,their_title,our_size,their_size", UNIT_LABEL_PAIRS)
+def test_unit_label_pairs_agree_on_size(our_title, their_title, our_size, their_size):
+    experiments.set_flags(unit_label_rule="label_noise")
+    try:
+        ours = _own(our_title, size=our_size, unit="ml" if "ml" in our_title else "g")
+        theirs = _offer(their_title, size=their_size, unit="ml" if "ml" in their_title else "g")
+        assert size_agreement(ours, theirs) is True
+    finally:
+        experiments.set_flags(unit_label_rule="legacy")
+
+
 def _pair_agrees_by_name(our_title, their_title, our_size, their_size):
     """Does the CURRENT rule model call this pair the same product?
 

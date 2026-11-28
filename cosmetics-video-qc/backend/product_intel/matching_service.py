@@ -8,7 +8,12 @@ from typing import Any, Iterable
 
 from product_intel import repository as repo
 from product_intel.auto_rules import apply_rules, candidate_counts
-from product_intel.matching import generate_candidates, reconcile_candidate
+from product_intel.matching import (
+    evidence_hash,
+    generate_candidates,
+    reconcile_candidate,
+    with_edition_evidence,
+)
 from product_intel.review import persist_decision
 
 
@@ -127,6 +132,15 @@ def apply_auto_rules_to_rows(
                 row["decision_detail"] = outcome.detail
             row["review_note"] = outcome.note
             row["system_rule"] = outcome.rule
+            if outcome.rule == "edition_match_different_barcode":
+                barcode = (row.get("evidence") or {}).get("barcode") or {}
+                row["evidence"] = with_edition_evidence(
+                    row.get("evidence") or {},
+                    own_barcode=str(barcode.get("ours") or ""),
+                    their_barcode=str(barcode.get("theirs") or ""),
+                    edition=str(own_variant.get("country_edition") or ""),
+                )
+                row["evidence_hash"] = evidence_hash(row["evidence"])
             # reviewed_by stays NULL: it is a person's user id and this is a rule.
             row.pop("reviewed_by", None)
             decisions.append(
