@@ -58,6 +58,12 @@ RULE_UNIT_TYPE = "unit_type_conflict"
 RULE_EDITION_TIE = "edition_tie"
 RULE_BELOW_THRESHOLD = "below_threshold"
 RULE_HARD_CONFLICT = "hard_conflict"
+# CHECKPOINT 11C 0e.2: a guard held an otherwise accepted pair for a human.
+RULE_REVIEW = "review_hold"
+# A name-only or unsized match this far from our price is a question, not a
+# confirmed comparison (0e.2c/0e.2d).
+LARGE_GAP_PCT = 40.0
+NAME_ONLY_GAP_PCT = 60.0
 SYSTEM_PREFIX = "system:rule:"
 
 # product_intel_review_decisions.reviewer_id is NOT NULL (migration 036) and it
@@ -444,6 +450,15 @@ def apply_rules(
         store_candidates=store_candidates,
     )
 
+    # CHECKPOINT 11C 0e.2: guards that apply to every accept, whatever path
+    # produced it. A duration disagreement on both sides, or a variant-line word
+    # on one side only, sends the pair to the Review Queue instead of accepting
+    # it. Neither guard can ever move an accept to rejected, so nothing is lost.
+    if outcome.action == "accept":
+        guarded = _guard_accept(match, own_variant=own_variant, offer=offer, outcome=outcome)
+        if guarded is not None:
+            outcome = guarded
+
     # A rejected row may be ACCEPTED when a corrected rule now recognises the
     # pair, but it must never be moved back to pending: that would reopen
     # thousands of settled rejections into the review queue. The queue only ever
@@ -451,6 +466,113 @@ def apply_rules(
     if current_state == "rejected" and outcome.action == "pending":
         return NO_CHANGE
     return NO_CHANGE if _already(outcome, match) else outcome
+
+
+def _barcode_equal(match: dict[str, Any]) -> bool:
+    barcode = _barcode(match)
+    ours = str(barcode.get("ours") or "")
+    theirs = str(barcode.get("theirs") or "")
+    return bool(
+        barcode.get("ours_valid") and barcode.get("theirs_valid") and ours and ours == theirs
+    )
+
+
+def _guard_accept(
+    match: dict[str, Any],
+    *,
+    own_variant: dict[str, Any],
+    offer: dict[str, Any],
+    outcome: RuleOutcome,
+) -> RuleOutcome | None:
+    """0e.2: hold an accept when a guard says the pair needs a human.
+
+    Order matters. A duration disagreement is the strongest signal, then a
+    one-sided variant-line word, then a large price gap. The price gap is only
+    read for the hold decision; it never affects a match choice.
+    """
+    if not own_variant or not offer:
+        return None
+    equal_barcode = _barcode_equal(match)
+
+    if matching.duration_conflict(own_variant, offer):
+        return RuleOutcome(
+            "pending",
+            rule=RULE_REVIEW,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="review_duration_conflict",
+            note=(
+                f"{SYSTEM_PREFIX}{RULE_REVIEW}: both sides state a different "
+                f"duration ({_duration_text(own_variant)} vs {_duration_text(offer)})"
+            ),
+        )
+
+    if not equal_barcode:
+        words = matching.variant_line_conflict(own_variant, offer)
+        if words:
+            return RuleOutcome(
+                "pending",
+                rule=RULE_REVIEW,
+                reason=_legacy_reason("ambiguous_name"),
+                detail="review_variant_line_word",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_REVIEW}: variant-line word on one side "
+                    f"only ({', '.join(sorted(words))})"
+                ),
+            )
+
+    gap = _gap_pct(own_variant, offer)
+    if gap is not None and abs(gap) > LARGE_GAP_PCT:
+        if not equal_barcode:
+            # 0e.2c is checked BEFORE 0e.2d. An unsized match at 62% exceeds both
+            # thresholds, and "the competitor lists no size" is the more specific,
+            # more actionable reason, so it must win. A gap of this size on an
+            # unsized pair is exactly the Cosrx case the owner routed.
+            if outcome.detail == "size_not_stated_name_match":
+                return RuleOutcome(
+                    "pending",
+                    rule=RULE_REVIEW,
+                    reason=_legacy_reason("ambiguous_name"),
+                    detail="review_unsized_large_gap",
+                    note=(
+                        f"{SYSTEM_PREFIX}{RULE_REVIEW}: competitor lists no size "
+                        f"and the price gap is {gap:.1f}%"
+                    ),
+                )
+            if abs(gap) > NAME_ONLY_GAP_PCT:
+                return RuleOutcome(
+                    "pending",
+                    rule=RULE_REVIEW,
+                    reason=_legacy_reason("ambiguous_name"),
+                    detail="review_large_gap_name_only",
+                    note=(
+                        f"{SYSTEM_PREFIX}{RULE_REVIEW}: name-only match with a "
+                        f"{gap:.1f}% price gap"
+                    ),
+                )
+    return None
+
+
+def _duration_text(row: dict[str, Any]) -> str:
+    claims = sorted(matching.duration_claims(row))
+    return ", ".join(f"{claim:g}h" for claim in claims) or "none"
+
+
+def _gap_pct(ours: dict[str, Any], theirs: dict[str, Any]) -> float | None:
+    """The competitor price against ours, as a percentage. Read only.
+
+    Returns None when either price is missing or non-positive, so the guard
+    cannot act on absent data.
+    """
+    our_price = ours.get("effective_price_lkr")
+    their_price = theirs.get("effective_price_lkr")
+    try:
+        our_value = float(our_price)
+        their_value = float(their_price)
+    except (TypeError, ValueError):
+        return None
+    if our_value <= 0 or their_value <= 0:
+        return None
+    return (their_value - our_value) / our_value * 100
 
 
 def _decide(

@@ -18,7 +18,11 @@ test("a position chip filters the table and a row expands to its offers", async 
 
   await page.getByRole("button", { name: /Expand CeraVe/ }).click();
   await expect(page.getByRole("link", { name: /Open kikibeauty.lk in a new tab/ }).first()).toBeVisible();
-  await expect(page.getByText("Barcode-verified").first()).toBeVisible();
+  // CHECKPOINT 11C 1.8: the "Verified by" column was removed as a duplicate of
+  // the verification line, so the expansion now shows the offer's edition instead.
+  await expect(
+    page.getByTestId("prices-table").getByText("Barcode-verified"),
+  ).toHaveCount(0);
 });
 
 test("mobile price comparison uses expandable cards", async ({ page }) => {

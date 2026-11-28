@@ -439,6 +439,10 @@ def _offer_db_record(
         "size_unit": row.get("size_unit"),
         "country_edition": row.get("country_edition"),
         "source_url": row.get("source_url"),
+        # The extractors already read the image URL; until CHECKPOINT 11C it was
+        # dropped here, which is why no offer carried an image. The URL is stored
+        # as a string and never fetched by the server.
+        "image_url": row.get("image_url") or row.get("image_source_url"),
         "extraction_route": row.get("extraction_route") or scan.get("mode"),
         "scan_id": scan.get("id"),
         "scan_scope": scan.get("scope"),
@@ -491,6 +495,8 @@ def _own_variant_db_record(
         "stock_state": row.get("stock_state") or "unknown",
         "stock_source": row.get("stock_source"),
         "source_url": row.get("source_url"),
+        # Own-catalogue image URL; stored as a string, never fetched server-side.
+        "image_url": row.get("image_url") or row.get("image_source_url"),
         "extraction_route": row.get("extraction_route"),
         "scan_id": scan.get("id"),
         "scan_scope": scan.get("scope"),

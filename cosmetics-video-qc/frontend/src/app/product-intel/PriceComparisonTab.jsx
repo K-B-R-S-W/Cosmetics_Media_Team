@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ExternalLink,
   Filter as FilterIcon,
+  RefreshCw,
 } from "lucide-react";
 
 import {
@@ -21,7 +22,6 @@ import {
 import { filterPriceRows, paginate, sortPriceRows } from "@/lib/productIntel/filters.js";
 import { fromCompactPayload } from "@/lib/productIntel/priceRows.js";
 import {
-  confidenceLabel,
   formatAge,
   formatGap,
   formatLkr,
@@ -29,6 +29,7 @@ import {
 } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
+import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
 
@@ -95,10 +96,15 @@ function OfferRow({ offer }) {
     <tr style={{ borderTop: "1px solid rgba(255,255,255,0.05)", opacity: offer.available ? 1 : 0.62 }}>
       <td style={{ color: "#fff", fontWeight: 600 }}>{offer.store_domain}</td>
       <td style={{ minWidth: 220 }}>
-        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 320 }} title={offer.title}>
-          {offer.title}
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <ProductThumb name={offer.title} url={offer.image_url} size={26} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 300 }} title={offer.title}>
+              {offer.title}
+            </div>
+            <div className="pi-small" style={{ marginTop: 2 }}>{offer.variant_text || sizeLabel(offer.size) || "—"}</div>
+          </div>
         </div>
-        <div className="pi-small" style={{ marginTop: 2 }}>{offer.variant_text || sizeLabel(offer.size) || "—"}</div>
       </td>
       <td className="pi-num">
         <div style={{ color: value }}>{formatLkr(offer.effective_price_lkr)}</div>
@@ -115,11 +121,9 @@ function OfferRow({ offer }) {
         {offer.stale ? <span className="pi-tag pi-tag-warn" style={{ marginLeft: 5 }}>Stale</span> : null}
       </td>
       <td className="pi-small">{EDITION_LABELS[offer.edition_relation] || "—"}</td>
-      <td className="pi-num pi-small">{formatUnitPrice(offer.unit_price_lkr)}</td>
       <td className="pi-num" style={{ color: offer.difference_lkr < 0 ? "#fca5a5" : offer.difference_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
         {offer.difference_lkr === null ? "—" : formatGap(offer.difference_lkr, offer.difference_pct)}
       </td>
-      <td className="pi-small">{confidenceLabel(offer.confidence)}</td>
       <td className="pi-small" style={{ whiteSpace: "nowrap" }}>{formatAge(offer.observed_at)}</td>
       <td>
         {offer.source_url ? (
@@ -257,9 +261,15 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
     if (opening) loadOffers(id);
   }
 
-  async function loadOffers(productId) {
-    if (offerCache[productId] || loadingOffers[productId]) return;
+  async function loadOffers(productId, { force = false } = {}) {
+    if (!force && (offerCache[productId] || loadingOffers[productId])) return;
     setLoadingOffers((current) => ({ ...current, [productId]: true }));
+    setOfferErrors((current) => {
+      if (!current[productId]) return current;
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
     try {
       const payload = await getProductOffers(productId);
       const variants = payload?.variants || [];
@@ -433,8 +443,13 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               : "Run the first scan to build the baseline."}
           </p>
           {!hasFilters && onScan ? (
-            <button type="button" className="pi-scan-primary" onClick={onScan} style={{ marginTop: 14 }}>
-              Scan
+            <button
+              type="button"
+              onClick={onScan}
+              style={{ ...PRIMARY_BUTTON_STYLE, marginTop: 14 }}
+            >
+              <RefreshCw size={14} />
+              <span>Scan stores</span>
             </button>
           ) : null}
         </div>
@@ -467,6 +482,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                     variantViews={offerCache[row.id]}
                     loading={loadingOffers[row.id]}
                     error={offerErrors[row.id]}
+                    onRetry={() => loadOffers(row.id, { force: true })}
                   />
                 ))}
               </tbody>
@@ -532,13 +548,20 @@ function OurPrice({ row }) {
   );
 }
 
-function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
+function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }) {
   const primary = row.variants?.[0] || {};
   // `row.size` is the server-computed size: structured, or parsed from the title
   // and marked. The fallback covers a payload that predates the field.
   const size =
     row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
   const matched = row.status === "matched";
+  // 1.5: the expansion must ALWAYS end in one of three states — data, an explicit
+  // empty message, or an error with a retry. Before this, an expansion whose
+  // detail call returned nothing and whose row carried no variants rendered an
+  // empty area that never resolved.
+  const views = (variantViews && variantViews.length ? variantViews : row.variants) || [];
+  const hasAnyOffer = views.some((variant) => (variant.offers || []).length > 0);
+  const showLoading = loading && !variantViews && !hasAnyOffer;
   return (
     <>
       <tr data-testid={`price-row-${row.id}`}>
@@ -555,7 +578,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
         </td>
         <td style={{ minWidth: 250 }}>
           <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-            <ProductThumb name={row.name} size={30} />
+            <ProductThumb name={row.name} url={primary.image_url} size={30} />
             <div style={{ minWidth: 0 }}>
               <div style={{ color: "#fff", fontWeight: 600, maxWidth: 320 }}>{row.name}</div>
               <div className="pi-small" style={{ marginTop: 2 }}>
@@ -593,9 +616,23 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
         <tr>
           <td colSpan={7} style={{ padding: 0, background: "rgba(8,10,15,0.55)" }}>
             <div style={{ padding: "12px 14px 16px 34px", display: "grid", gap: 12 }} className="pi-evidence">
-              {loading && !variantViews ? <div className="pi-muted">Loading offers…</div> : null}
-              {error ? <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>{error}</div> : null}
-              {((variantViews && variantViews.length ? variantViews : row.variants) || []).map((variant) => (
+              {showLoading ? <div className="pi-muted" data-testid={`offers-loading-${row.id}`}>Loading offers…</div> : null}
+              {error ? (
+                <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
+                  Could not load offers for this product.{" "}
+                  {onRetry ? (
+                    <button type="button" className="pi-link-button" onClick={onRetry}>
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {!showLoading && !error && !hasAnyOffer ? (
+                <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
+                  No competitor offers for this product.
+                </div>
+              ) : null}
+              {views.map((variant) => (
                 <div key={variant.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, overflow: "hidden" }}>
                   <div style={{ padding: "8px 10px", background: "rgba(148,163,184,0.06)", display: "flex", gap: 10, flexWrap: "wrap" }} className="pi-small">
                     <strong style={{ color: "#fff" }}>{variant.title}</strong>
@@ -612,17 +649,15 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error }) {
                           <th className="pi-num">Price</th>
                           <th>Stock</th>
                           <th>Edition</th>
-                          <th className="pi-num">Unit price</th>
                           <th className="pi-num">Difference</th>
-                          <th>Verified by</th>
                           <th>Seen</th>
                           <th aria-label="Link" />
                         </tr>
                       </thead>
                       <tbody>
-                        {variant.offers.length === 0 && !loading ? (
+                        {variant.offers.length === 0 && !showLoading ? (
                           <tr>
-                            <td colSpan={10} className="pi-small">No competitor offers for this variant.</td>
+                            <td colSpan={8} className="pi-small">No competitor offers for this variant.</td>
                           </tr>
                         ) : null}
                         {variant.offers.map((offer) => (
@@ -645,10 +680,14 @@ function PriceCard({ row, open, onToggle, variantViews, loading }) {
   const primary = row.variants?.[0] || {};
   const size =
     row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
+  // 1.5 on mobile: the same three-state guarantee as the table expansion.
+  const cardViews = (variantViews && variantViews.length ? variantViews : row.variants) || [];
+  const cardHasOffers = cardViews.some((variant) => (variant.offers || []).length > 0);
+  const cardLoading = loading && !variantViews && !cardHasOffers;
   return (
     <div className="pi-card" style={{ padding: 12 }}>
       <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-        <ProductThumb name={row.name} size={32} />
+        <ProductThumb name={row.name} url={primary.image_url} size={32} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>{row.name}</div>
           <div className="pi-small" style={{ marginTop: 2 }}>
@@ -689,8 +728,13 @@ function PriceCard({ row, open, onToggle, variantViews, loading }) {
       </button>
       {open ? (
         <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
-          {loading && !variantViews ? <div className="pi-small">Loading offers…</div> : null}
-          {(variantViews || row.variants || [])
+          {cardLoading ? <div className="pi-small" data-testid={`offers-loading-${row.id}`}>Loading offers…</div> : null}
+          {!cardLoading && !cardHasOffers ? (
+            <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
+              No competitor offers for this product.
+            </div>
+          ) : null}
+          {cardViews
             .flatMap((variant) => variant.offers)
             .map((offer) => (
               <div key={offer.id} className="pi-card" style={{ padding: "8px 9px", opacity: offer.available ? 1 : 0.6 }}>
@@ -700,10 +744,12 @@ function PriceCard({ row, open, onToggle, variantViews, loading }) {
                     {formatLkr(offer.effective_price_lkr)}
                   </span>
                 </div>
-                <div className="pi-small" style={{ marginTop: 3 }}>{offer.title}</div>
+                <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 6, alignItems: "flex-start" }}>
+                  <ProductThumb name={offer.title} url={offer.image_url} size={22} />
+                  <span>{offer.title}</span>
+                </div>
                 <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 8, alignItems: "center" }}>
                   <StockWords value={offer.stock_state} />
-                  <span>{confidenceLabel(offer.confidence)}</span>
                   {offer.source_url ? (
                     <a
                       href={offer.source_url}
@@ -717,7 +763,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading }) {
                   ) : null}
                 </div>
               </div>
-            ))}
+          ))}
         </div>
       ) : null}
     </div>

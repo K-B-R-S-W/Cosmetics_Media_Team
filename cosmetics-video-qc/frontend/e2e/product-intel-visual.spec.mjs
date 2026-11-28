@@ -275,7 +275,7 @@ test("scan states, expanded row and focus visibility at 1440", async ({ page }) 
   await page.getByRole("button", { name: "Done" }).click();
 
   await page.goto("/product-intel?tab=prices");
-  await page.getByRole("button", { name: /Expand CeraVe/ }).click();
+  await page.getByRole("button", { name: /Expand CeraVe SA/ }).first().click();
   await page.waitForTimeout(500);
   await capture(page, "1440-prices-expanded");
 

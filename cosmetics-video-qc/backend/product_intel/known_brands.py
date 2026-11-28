@@ -153,18 +153,51 @@ def brand_from_title(
     *,
     text: str | None = None,
 ) -> tuple[str, str] | None:
-    """The first known brand that appears in the title, longest form first."""
+    """The best known brand in the title.
+
+    Two defects were fixed here (CHECKPOINT 11C 0e.3):
+
+      1. The previous version returned the first form that merely APPEARED
+         anywhere in the title. "SKIN1004 Madagascar Centella ..." therefore
+         resolved to the brand "centella" and "Vaseline Gluta-Hya Flawless ..."
+         to "flawless", because those forms are shorter and were found first
+         among equal-length candidates.
+      2. It broke ties alphabetically, so the result depended on sort order
+         rather than on which brand the title actually leads with.
+
+    The rule now: a form that PREFIXES the title always beats a form found
+    later, and among prefixing forms the LONGEST wins ("La Roche-Posay" beats
+    "La"). Only when nothing prefixes the title does a contained match count.
+    """
     haystack = normalise_text(text if text is not None else title)
     if not haystack:
         return None
     compact = re.sub(r"[^a-z0-9]+", "", haystack)
-    for form, key, label in known:
+
+    def _matches(form: str) -> int:
+        """0 = no match, 1 = contained, 2 = prefixes the title."""
         if " " in form:
+            if haystack.startswith(form):
+                return 2
             if re.search(rf"\b{re.escape(form)}\b", haystack):
-                return key, label
-        elif form in compact:
-            # A compact form must start at a word boundary in the original text,
-            # so "anua" does not match inside "manuals".
-            if re.search(rf"(?:^|[^a-z0-9]){re.escape(form)}", haystack) or haystack.startswith(form):
-                return key, label
-    return None
+                return 1
+            return 0
+        if compact.startswith(form):
+            return 2
+        # A compact form must start at a word boundary in the original text, so
+        # "anua" does not match inside "manuals".
+        if re.search(rf"(?:^|[^a-z0-9]){re.escape(form)}", haystack):
+            return 1
+        return 0
+
+    best: tuple[int, int, str, str] | None = None
+    for form, key, label in known:
+        strength = _matches(form)
+        if not strength:
+            continue
+        candidate = (strength, len(form), key, label)
+        if best is None or candidate[:2] > best[:2]:
+            best = candidate
+    if best is None:
+        return None
+    return best[2], best[3]

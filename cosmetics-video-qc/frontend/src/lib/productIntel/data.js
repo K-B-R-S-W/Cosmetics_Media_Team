@@ -24,6 +24,31 @@ const PAGE = 1000;
 const MAX_ROWS = 60000;
 const COUNT_PAGE = 1000;
 
+// CHECKPOINT 11C: brand keys that are not brands. Kept in step with the backend
+// normaliser (C.1): a quantity token such as "12pcs" or "1pc", a store name, or a
+// bare generic word.
+const NON_BRAND_KEY_RE = /^\d+(?:pcs?|pieces?|pack|packs|ml|g|kg|l|oz)$/i;
+const GENERIC_BRAND_WORDS = new Set([
+  "combo",
+  "gift",
+  "set",
+  "pack",
+  "bundle",
+  "new",
+  "sale",
+  "offer",
+  "free",
+  "cosmetics",
+  "cosmeticslk",
+  "beauty",
+  "natural",
+  "care",
+  "skin",
+  "hair",
+  "unbranded",
+  "unknown",
+]);
+
 // Only the columns the KPI and table builders read. The full `evidence` JSON is
 // an order of magnitude larger than the rest of a match row and is needed only
 // for the handful of rows shown on the current page (see hydrateEvidenceByIds).
@@ -35,11 +60,11 @@ export const COLS = {
   ownProducts:
     "id,store_id,external_product_id,handle,title,vendor,brand_key,product_type,source_url,image_source_url",
   ownVariants:
-    "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,observed_at,manual_exclusion_reason",
+    "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,image_url,observed_at,manual_exclusion_reason",
   matches:
     "id,own_variant_id,store_id,offer_id,confidence,reason,decision_detail,state,reviewed_by,reviewed_at,review_note,system_rule,created_at,evidence->edition",
   offers:
-    "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
+    "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
   events:
     "id,store_id,offer_id,event_type,previous_value,current_value,change_pct,change_lkr,scan_id,observed_at,created_at",
 };
@@ -420,7 +445,9 @@ function offerView(offer, match, ownVariant, options) {
     sku: offer.sku,
     variant_text: offer.variant_text,
     source_url: offer.source_url,
-    image_url: null,
+    // The extractor's image URL, passed through untouched. The browser loads it
+    // directly; the server never fetches or stores the image itself.
+    image_url: offer.image_url || null,
     regular_price_text: offer.regular_price_text,
     sale_price_text: offer.sale_price_text,
     original_price_text: offer.original_price_text,
@@ -853,6 +880,21 @@ export function buildBrandMatrix({
   }
   const brandKeys = new Set([...ownBrands, ...offersByBrand.keys()]);
   if (brandKeyFilter) brandKeys.add(brandKeyFilter);
+  // CHECKPOINT 11C: a quantity token ("12pcs", "1pc"), a store name or a generic
+  // word is not a brand. New ingests already drop them (C.1), but five pre-C.1
+  // rows still carry the raw key, and they sorted to the TOP of the matrix purely
+  // because "12pcs" sorts before "Anua". They are excluded here at read time, so
+  // no row is rewritten and the fix also covers any row written by older code.
+  const isBrandKey = (key) => {
+    const value = String(key || "").trim();
+    if (!value) return false;
+    if (NON_BRAND_KEY_RE.test(value)) return false;
+    if (GENERIC_BRAND_WORDS.has(value)) return false;
+    return true;
+  };
+  for (const key of [...brandKeys]) {
+    if (!isBrandKey(key)) brandKeys.delete(key);
+  }
   const listingSet = new Set(listings.map((row) => `${row.store_id}:${row.brand_key}`));
   const rows = [];
   for (const brand of [...brandKeys].sort()) {
@@ -1016,6 +1058,8 @@ export function buildReviewQueue({
       // The queue groups by the precise cause, which is what a person acts on.
       // A pre-045 row has none and keeps its legacy reason.
       reason: match.decision_detail || match.reason,
+      // Kept separately so the UI can tell a guard/routing row from a legacy one.
+      decision_detail: match.decision_detail || null,
       legacy_reason: match.reason,
       confidence: match.confidence,
       state: match.state,
@@ -1031,6 +1075,9 @@ export function buildReviewQueue({
       own_variant_id: match.own_variant_id,
       our_title: product.title || variant.title || "",
       our_sku: variant.sku || "",
+      our_size: primarySize(variant),
+      // Image URLs only; the browser loads them, never the server.
+      our_image_url: variant.image_url || null,
       our_price: variant.effective_price_lkr,
       our_regular: variant.compare_at_lkr,
       our_sale: variant.sale_price_text ? variant.price_lkr : null,
@@ -1038,6 +1085,8 @@ export function buildReviewQueue({
       offer_id: match.offer_id,
       offer_title: offer.title || "",
       offer_url: offer.source_url || "",
+      offer_size: primarySize(offer),
+      offer_image_url: offer.image_url || null,
       store_id: match.store_id,
       store_domain: storesById[String(match.store_id)]?.domain || "",
       offer_price: offer.effective_price_lkr,

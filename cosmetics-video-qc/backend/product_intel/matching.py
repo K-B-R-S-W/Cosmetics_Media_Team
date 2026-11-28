@@ -201,6 +201,145 @@ def numbers_conflict(number_state: str) -> bool:
     return number_state == "differ"
 
 
+# --- 0e.2a: hour and duration claims ---------------------------------------
+#
+# "Nivea ... 72h" against "Nivea ... 48h" is two products even though every
+# other word matches. ``significant_numbers`` cannot see this because the unit
+# letter is glued to the digits ("72h"), so the duration is extracted on its
+# own and normalised to HOURS, so "72h", "72 hours" and "3 days" compare.
+DURATION_RE = re.compile(
+    r"(?<![\d.])(\d+(?:[.,]\d+)?)\s*"
+    r"(h|hr|hrs|hour|hours|d|day|days|wk|wks|week|weeks)\b",
+    re.I,
+)
+_DURATION_TO_HOURS = {
+    "h": 1,
+    "hr": 1,
+    "hrs": 1,
+    "hour": 1,
+    "hours": 1,
+    "d": 24,
+    "day": 24,
+    "days": 24,
+    "wk": 168,
+    "wks": 168,
+    "week": 168,
+    "weeks": 168,
+}
+# SPF is not a duration even though it is followed by a number.
+SPF_RE = re.compile(r"\bspf\s*\d+", re.I)
+
+
+def duration_claims(row: dict[str, Any]) -> frozenset[float]:
+    """The duration claims in a title, normalised to hours."""
+    text = SPF_RE.sub(" ", str(row.get("title") or ""))
+    claims = set()
+    for match in DURATION_RE.finditer(text):
+        value = float(match.group(1).replace(",", "."))
+        factor = _DURATION_TO_HOURS.get(match.group(2).lower(), 0)
+        if factor and value > 0:
+            claims.add(round(value * factor, 2))
+    return frozenset(claims)
+
+
+def duration_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """0e.2a: a duration stated on BOTH sides that disagrees.
+
+    A duration on one side only is NOT a conflict by itself: "72h" added by one
+    store while the other states none is the descriptor case that already
+    matched. It conflicts only when the other side states a DIFFERENT duration,
+    which is the owner's Nivea 72h against 48h example.
+    """
+    our_claims = duration_claims(ours)
+    their_claims = duration_claims(theirs)
+    if not our_claims or not their_claims:
+        return False
+    return our_claims.isdisjoint(their_claims)
+
+
+def one_sided_duration(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
+    """Exactly one side states a duration (allowed, but recorded for audit)."""
+    return bool(duration_claims(ours)) != bool(duration_claims(theirs))
+
+
+# --- 0e.2b: variant-line words ---------------------------------------------
+#
+# These words distinguish two product LINES sold side by side ("Mielle Light"
+# against "Mielle", "Biotin Repair Restoring" against "Biotin + Repair 7"), so a
+# word present on one side only is a variant difference, not a descriptor,
+# unless the barcodes are equal.
+VARIANT_LINE_WORDS = frozenset(
+    {
+        "light",
+        "restoring",
+        "intense",
+        "intensive",
+        "ultra",
+        "max",
+        "maximum",
+        "extra",
+        "plus",
+        "pro",
+        "advanced",
+        "sensitive",
+        "repair",
+        "original",
+        "classic",
+        "rich",
+        "gentle",
+        "daily",
+        "night",
+        "day",
+        "men",
+        "women",
+        "kids",
+        "baby",
+        "overnight",
+        "allinone",
+        "invisible",
+        "fresh",
+        "pure",
+        "clear",
+        "complete",
+        "total",
+        "perfect",
+        "zero",
+        "deep",
+        "strong",
+        "mild",
+    }
+)
+
+
+def _line_word_tokens(row: dict[str, Any]) -> frozenset[str]:
+    """The variant-line words a row's title actually contains."""
+    tokens = set(tokenise(_rule_title(row)))
+    found = set()
+    for token in tokens:
+        compact = re.sub(r"[^a-z0-9]+", "", token)
+        if token in VARIANT_LINE_WORDS:
+            found.add(token)
+        elif compact in VARIANT_LINE_WORDS:
+            found.add(compact)
+    # "all in one" is one phrase, not three separate words.
+    lowered = " ".join(str(_rule_title(row)).lower().split())
+    if "all in one" in lowered or "all-in-one" in lowered:
+        found.add("allinone")
+        found.discard("all")
+        found.discard("one")
+    return frozenset(found)
+
+
+def variant_line_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> set[str]:
+    """0e.2b: variant-line words present on one side only.
+
+    Returns the offending words; empty means no line-word difference. The caller
+    decides what to do with it, so the same function serves the live rules and
+    the impact report.
+    """
+    return set(_line_word_tokens(ours)) ^ set(_line_word_tokens(theirs))
+
+
 def _name_score(ours: dict[str, Any], theirs: dict[str, Any]) -> float:
     left = _tokens(ours)
     right = _tokens(theirs)

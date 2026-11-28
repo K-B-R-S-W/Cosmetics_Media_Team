@@ -3,10 +3,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * The four Product Intel tabs, using the same pill treatment as the rest of the
- * app. The strip scrolls rather than wrapping, and the selected tab is kept in
- * view; a right-edge fade shows there is more when the strip overflows.
+ * The four Product Intel tabs.
+ *
+ * CHECKPOINT 11C 1.3: this copies the Competitor Intel tab treatment — icon,
+ * label and a count badge in a bordered pill — rather than the plain pill used
+ * before. The values come from `app/competitors/page.jsx` (padding 10px 20px,
+ * radius 10, 13px / 700, active background rgba(255,255,255,0.08) with a
+ * var(--border-subtle) border) and are reproduced here so the reference page
+ * and globals.css stay untouched.
+ *
+ * The strip scrolls rather than wrapping, and the selected tab is kept in view.
  */
+const TAB_STYLE = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "10px 20px",
+  borderRadius: 10,
+  fontSize: 13,
+  fontWeight: 700,
+  cursor: "pointer",
+  transition: "all 0.2s ease",
+  whiteSpace: "nowrap",
+};
+
+const BADGE_STYLE = {
+  fontSize: 11,
+  padding: "2px 6px",
+  borderRadius: 4,
+  background: "rgba(255,255,255,0.06)",
+  color: "var(--text-muted)",
+};
+
 export default function TabBar({ tabs, active, onChange }) {
   const [atEnd, setAtEnd] = useState(false);
   const stripRef = useRef(null);
@@ -22,17 +50,12 @@ export default function TabBar({ tabs, active, onChange }) {
     const strip = stripRef.current;
     const button = selectedRef.current;
     if (strip && button) {
-      // On a narrow screen centring would push the first tab partly off-screen,
-      // so scroll only when the selected tab is not already fully visible.
       const left = button.offsetLeft;
       const right = left + button.offsetWidth;
       if (left < strip.scrollLeft) {
         strip.scrollTo({ left: Math.max(0, left - 8), behavior: "smooth" });
       } else if (right > strip.scrollLeft + strip.clientWidth) {
-        strip.scrollTo({
-          left: right - strip.clientWidth + 8,
-          behavior: "smooth",
-        });
+        strip.scrollTo({ left: right - strip.clientWidth + 8, behavior: "smooth" });
       }
     }
     onScroll();
@@ -59,23 +82,48 @@ export default function TabBar({ tabs, active, onChange }) {
         ref={stripRef}
         onScroll={onScroll}
         onKeyDown={handleKeyDown}
+        style={{
+          display: "flex",
+          flexWrap: "nowrap",
+          gap: 8,
+          marginBottom: 24,
+          borderBottom: "1px solid var(--border-subtle)",
+          paddingBottom: 12,
+          overflowX: "auto",
+        }}
       >
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={active === tab.id}
-            tabIndex={active === tab.id ? 0 : -1}
-            className="pi-tab"
-            data-tab={tab.id}
-            ref={active === tab.id ? selectedRef : null}
-            onClick={() => onChange(tab.id)}
-          >
-            {tab.label}
-            {typeof tab.count === "number" ? <span className="pi-tab-count">{tab.count}</span> : null}
-          </button>
-        ))}
+        {tabs.map((tab) => {
+          const selected = active === tab.id;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              data-tab={tab.id}
+              ref={selected ? selectedRef : null}
+              onClick={() => onChange(tab.id)}
+              style={{
+                ...TAB_STYLE,
+                background: selected ? "rgba(255,255,255,0.08)" : "transparent",
+                border: selected ? "1px solid var(--border-subtle)" : "1px solid transparent",
+                color: selected ? "#fff" : "var(--text-secondary)",
+              }}
+            >
+              {Icon ? (
+                <Icon size={16} color={selected ? "var(--accent-pink)" : "var(--text-muted)"} />
+              ) : null}
+              <span>{tab.label}</span>
+              {typeof tab.count === "number" ? (
+                <span style={BADGE_STYLE} data-testid={`tab-count-${tab.id}`}>
+                  {tab.count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </nav>
     </div>
   );
