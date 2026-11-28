@@ -2,29 +2,40 @@
 
 import { useCallback, useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   ExternalLink,
   Filter as FilterIcon,
   RefreshCw,
+  Search as SearchIcon,
+  X,
 } from "lucide-react";
 
 import {
   getPrices,
   getPricesSnapshot,
   getProductOffers,
+  unwrapCached,
 } from "@/lib/productIntel/api.js";
 import {
   EDITION_LABELS,
   RECORD_STATUS,
   STOCK_LABELS,
 } from "@/lib/productIntel/constants.js";
-import { filterPriceRows, paginate, sortPriceRows } from "@/lib/productIntel/filters.js";
+import {
+  filterPriceRows,
+  paginate,
+  pricePositionCounts,
+  sortPriceRows,
+} from "@/lib/productIntel/filters.js";
 import { fromCompactPayload } from "@/lib/productIntel/priceRows.js";
 import {
   formatAge,
   formatGap,
   formatLkr,
+  formatNumber,
   formatUnitPrice,
 } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
@@ -35,19 +46,51 @@ import useCachedResource from "./useCachedResource";
 
 const PAGE_SIZE = 50;
 
-/** The four position chips, which double as the page summary. */
+/**
+ * The five position chips.
+ *
+ * CHECKPOINT 13 D15.5. These are EXCLUSIVE and they add up to "All":
+ *
+ *   All                 every row the snapshot returned (the table's base)
+ *   Competitor cheaper  the cheapest available offer is >2% below our price
+ *   Within tolerance    the cheapest available offer is within ±2%
+ *   We're cheapest      the cheapest available offer is >2% above our price
+ *   No offer in stock   accepted matches exist, but none is in stock and current
+ *   No competitor offer no accepted match at all
+ *
+ * The definitions live in `pricePositionClass` (lib/productIntel/filters.js) and
+ * the table filters with the SAME function, so a chip's count is exactly the
+ * number of rows it shows. `pricePositionCounts` is the only counter.
+ */
 const POSITION_CHIPS = [
-  { value: "", label: "All" },
+  { value: "", label: "All", className: "all" },
   { value: "competitor_cheaper", label: "Competitor cheaper" },
   { value: "tie", label: "Within tolerance" },
   { value: "we_cheapest", label: "We're cheapest" },
-  { value: "none", label: "No competitor offer" },
+  { value: "no_stock", label: "No offer in stock" },
+  { value: "no_offer", label: "No competitor offer" },
 ];
+
+/** A human label for a family key, never the internal "brand|tokens" form. */
+function familyLabel(key) {
+  const text = String(key || "");
+  const [brand, ...rest] = text.split("|");
+  const title = rest.join(" ").trim();
+  if (!title) return String(brand || "").replace(/\b\w/g, (char) => char.toUpperCase());
+  const pretty = title.replace(/\b\w/g, (char) => char.toUpperCase());
+  return brand ? `${String(brand).replace(/\b\w/g, (c) => c.toUpperCase())} · ${pretty}` : pretty;
+}
+
+/** An internal "_1"-style SKU is a key, not a product code, so it is not shown. */
+function showSku(sku) {
+  const text = String(sku || "");
+  return /^_+\d+$/.test(text) ? "" : text;
+}
 
 function FilterSelect({ label, value, onChange, options }) {
   return (
-    <label style={{ display: "grid", gap: 4 }}>
-      <span className="pi-label">{label}</span>
+    <label className="pi-filter-field">
+      <span className="pi-field-label">{label}</span>
       <select
         aria-label={label}
         value={value}
@@ -67,16 +110,24 @@ function FilterSelect({ label, value, onChange, options }) {
 function SortHeader({ label, column, sort, dir, onSort, numeric = false }) {
   const active = sort === column;
   return (
-    <th className={numeric ? "pi-num" : undefined} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th
+      className={numeric ? "pi-num" : undefined}
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+    >
       <button
         type="button"
         className="pi-table-sort"
         data-active={active ? "true" : "false"}
         onClick={() => onSort(column)}
         title={`Sort by ${label}`}
+        aria-label={`Sort by ${label}${active ? `, ${dir === "asc" ? "ascending" : "descending"}` : ""}`}
       >
         {label}
-        {active ? <span aria-hidden="true">{dir === "asc" ? "↑" : "↓"}</span> : null}
+        {active ? (
+          <span className="pi-sort-arrow" aria-hidden="true">
+            {dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+          </span>
+        ) : null}
       </button>
     </th>
   );
@@ -86,53 +137,79 @@ function StockWords({ value }) {
   return <>{STOCK_LABELS[value] || "Unknown"}</>;
 }
 
-function OfferRow({ offer }) {
-  const value = offer.available
-    ? "#6ee7b7"
-    : offer.stock_state === "out_of_stock"
-      ? "var(--text-muted)"
-      : "#fcd34d";
+/** The gap pill: an arrow, the amount, the percentage, one tint. */
+function GapPill({ row }) {
+  if (row.difference_lkr === null || row.difference_lkr === undefined) {
+    return (
+      <span className="pi-gap-pill" data-tone="none">
+        —
+      </span>
+    );
+  }
+  const pct = Number(row.gap_pct);
+  const tone = !Number.isFinite(pct)
+    ? "none"
+    : pct < -2
+      ? "cheaper"
+      : pct > 2
+        ? "cheapest"
+        : "tie";
   return (
-    <tr style={{ borderTop: "1px solid rgba(255,255,255,0.05)", opacity: offer.available ? 1 : 0.62 }}>
-      <td style={{ color: "#fff", fontWeight: 600 }}>{offer.store_domain}</td>
-      <td style={{ minWidth: 220 }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+    <span className="pi-gap-pill" data-tone={tone}>
+      {Number(row.difference_lkr) < 0 ? <ArrowDown size={11} /> : Number(row.difference_lkr) > 0 ? <ArrowUp size={11} /> : null}
+      {formatGap(row.difference_lkr, row.gap_pct)}
+    </span>
+  );
+}
+
+/** One offer row inside an expanded variant card. No ids. */
+function OfferRow({ offer }) {
+  const tone = offer.available ? "pi-tag-ok" : "";
+  return (
+    <tr style={{ opacity: offer.available ? 1 : 0.68 }}>
+      <td>
+        <div style={{ display: "flex", gap: 9, alignItems: "center" }}>
           <ProductThumb name={offer.title} url={offer.image_url} size={26} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 300 }} title={offer.title}>
-              {offer.title}
-            </div>
-            <div className="pi-small" style={{ marginTop: 2 }}>{offer.variant_text || sizeLabel(offer.size) || "—"}</div>
-          </div>
+          <span style={{ color: "#fff", fontWeight: 600 }}>{offer.store_domain}</span>
+        </div>
+      </td>
+      <td style={{ minWidth: 200 }}>
+        <div
+          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 320 }}
+          title={offer.title}
+        >
+          {offer.title}
+        </div>
+        <div className="pi-small" style={{ marginTop: 2 }}>
+          {offer.variant_text || sizeLabel(offer.size) || "—"}
         </div>
       </td>
       <td className="pi-num">
-        <div style={{ color: value }}>{formatLkr(offer.effective_price_lkr)}</div>
+        <div style={{ color: "#fff" }}>{formatLkr(offer.effective_price_lkr)}</div>
         {offer.sale_price_text && offer.regular_price_text ? (
           <div className="pi-small" style={{ textDecoration: "line-through", color: "var(--text-muted)" }}>
             {formatLkr(offer.regular_price_text)}
           </div>
         ) : null}
       </td>
-      <td>
-        <span className={`pi-tag ${offer.available ? "pi-tag-ok" : ""}`}>
-          <StockWords value={offer.stock_state} />
-        </span>
-        {offer.stale ? <span className="pi-tag pi-tag-warn" style={{ marginLeft: 5 }}>Stale</span> : null}
-      </td>
-      <td className="pi-small">{EDITION_LABELS[offer.edition_relation] || "—"}</td>
-      <td className="pi-num" style={{ color: offer.difference_lkr < 0 ? "#fca5a5" : offer.difference_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
+      <td className="pi-num">
         {offer.difference_lkr === null ? "—" : formatGap(offer.difference_lkr, offer.difference_pct)}
       </td>
-      <td className="pi-small" style={{ whiteSpace: "nowrap" }}>{formatAge(offer.observed_at)}</td>
       <td>
+        <span className={`pi-tag ${tone}`}>
+          <StockWords value={offer.stock_state} />
+        </span>
+      </td>
+      <td className="pi-small">{EDITION_LABELS[offer.edition_relation] || "—"}</td>
+      <td className="pi-small" style={{ whiteSpace: "nowrap" }}>{formatAge(offer.observed_at)}</td>
+      <td style={{ textAlign: "right" }}>
         {offer.source_url ? (
           <a
             href={offer.source_url}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${offer.store_domain} in a new tab`}
-            title={offer.store_domain}
+            title="Open listing"
             style={{ color: "var(--accent)", display: "inline-flex" }}
           >
             <ExternalLink size={13} />
@@ -149,9 +226,9 @@ function VerificationLine({ verified }) {
   const total = verified.stores_total ?? 0;
   return (
     <div className="pi-notice pi-notice-info" style={{ marginTop: 10 }} data-testid="verified-basis">
-      <strong style={{ color: "#fff" }}>{verified.total ?? 0} verified matches across {stores} of {total} stores.</strong>{" "}
-      {verified.barcode ?? 0} by barcode, {verified.rule ?? 0} confirmed by rule,{" "}
-      {verified.reviewer ?? 0} confirmed by a reviewer. Price is never used to match.
+      <strong style={{ color: "#fff" }}>{formatNumber(verified.total ?? 0)} verified matches across {stores} of {total} stores.</strong>{" "}
+      {formatNumber(verified.barcode ?? 0)} by barcode, {formatNumber(verified.rule ?? 0)} confirmed by rule,{" "}
+      {formatNumber(verified.reviewer ?? 0)} confirmed by a reviewer. Price is never used to match.
     </div>
   );
 }
@@ -201,21 +278,8 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
   const dir = params.get("dir") || "asc";
   const position = params.get("position") || "";
 
-  // Chip counts come from the unfiltered catalogue so a chip always states how
-  // many records it would show, even while another filter is active.
-  const chipCounts = useMemo(() => {
-    const counts = { "": allRows.length, competitor_cheaper: 0, tie: 0, we_cheapest: 0, none: 0 };
-    for (const row of allRows) {
-      if (!row.offers_available) {
-        counts.none += 1;
-        continue;
-      }
-      if (row.positions?.includes("competitor_cheaper")) counts.competitor_cheaper += 1;
-      if (row.positions?.includes("tie")) counts.tie += 1;
-      if (row.positions?.includes("we_cheapest")) counts.we_cheapest += 1;
-    }
-    return counts;
-  }, [allRows]);
+  // ONE counter, one base, one rule. The chips are exclusive and sum to All.
+  const chipCounts = useMemo(() => pricePositionCounts(allRows), [allRows]);
 
   const local = useMemo(() => {
     if (!allRows.length) return { rows: [], total: 0, page: 1, pageSize: PAGE_SIZE, pages: 1 };
@@ -236,13 +300,58 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
 
   const rows = local.rows || [];
   const moreFilters = ["stock", "status", "edition", "family", "minGap"];
-  const hasFilters =
-    moreFilters.some((key) => params.get(key)) ||
-    ["q", "brand", "store", "position"].some((key) => params.get(key));
+
+  // Active filters as removable chips under the controls.
+  const activeFilters = useMemo(() => {
+    const list = [];
+    const brand = params.get("brand");
+    if (brand) list.push({ key: "brand", label: `Brand: ${brand}`, value: brand });
+    const store = params.get("store");
+    if (store) {
+      const match = (options.stores || []).find((item) => String(item.id) === String(store));
+      list.push({ key: "store", label: `Store: ${match?.domain || store}`, value: store });
+    }
+    const q = params.get("q");
+    if (q) list.push({ key: "q", label: `Search: "${q}"`, value: q });
+    const chip = POSITION_CHIPS.find((item) => item.value && item.value === position);
+    if (chip) list.push({ key: "position", label: `Position: ${chip.label}`, value: position });
+    const stock = params.get("stock");
+    if (stock) list.push({ key: "stock", label: `Stock: ${STOCK_LABELS[stock] || stock}`, value: stock });
+    const status = params.get("status");
+    if (status) list.push({ key: "status", label: `Status: ${RECORD_STATUS[status] || status}`, value: status });
+    const edition = params.get("edition");
+    if (edition) list.push({ key: "edition", label: `Edition: ${EDITION_LABELS[edition] || edition}`, value: edition });
+    const family = params.get("family");
+    if (family) list.push({ key: "family", label: `Family: ${familyLabel(family)}`, value: family });
+    const minGap = params.get("minGap");
+    if (minGap) list.push({ key: "minGap", label: `Min gap: ${minGap}%`, value: minGap });
+    return list;
+  }, [params, options.stores, position]);
+
+  const hasFilters = activeFilters.length > 0;
   const moreActive = moreFilters.filter((key) => params.get(key)).length;
 
   function update(next) {
     setParams({ ...next, page: "1" });
+  }
+
+  function removeFilter(key) {
+    setParams({ [key]: "", page: "1" });
+  }
+
+  function clearAll() {
+    setParams({
+      brand: "",
+      store: "",
+      status: "",
+      position: "",
+      stock: "",
+      edition: "",
+      family: "",
+      minGap: "",
+      q: "",
+      page: "1",
+    });
   }
 
   function onSort(column) {
@@ -271,13 +380,15 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       return next;
     });
     try {
-      const payload = await getProductOffers(productId);
+      // CHECKPOINT 13 D15.3: `getProductOffers` returns the cache envelope
+      // `{ data, status, at }`. Reading `.variants` off the envelope was always
+      // `undefined`, so the detail call could never fill an expansion — the
+      // exposed symptom was "Loading offers…" followed by a blank area.
+      const payload = unwrapCached(await getProductOffers(productId));
       const variants = payload?.variants || [];
-      // The row already carries its variants, which is the normal path. Only
-      // replace them when the detail call actually returned something.
-      if (variants.length) {
-        setOfferCache((current) => ({ ...current, [productId]: variants }));
-      }
+      // Cache the response even when it carries no variants: an empty answer is a
+      // real answer, and re-requesting it on every expand would hammer the route.
+      setOfferCache((current) => ({ ...current, [productId]: variants }));
     } catch (failure) {
       setOfferErrors((current) => ({ ...current, [productId]: failure.message }));
     } finally {
@@ -301,7 +412,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
     <div data-testid="prices-tab">
       <VerificationLine verified={verified} />
 
-      <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
+      <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
         <div className="pi-chip-row" role="group" aria-label="Price position filter">
           {POSITION_CHIPS.map((chip) => (
             <button
@@ -311,20 +422,34 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               aria-pressed={position === chip.value}
               onClick={() => update({ position: chip.value })}
               data-testid={`position-chip-${chip.value || "all"}`}
+              title={
+                chip.value === "no_stock"
+                  ? "Accepted matches exist, but none is in stock and current"
+                  : chip.value === "no_offer"
+                    ? "No accepted competitor offer at all"
+                    : undefined
+              }
             >
               {chip.label}
-              <span className="pi-chip-count">{chipCounts[chip.value] ?? 0}</span>
+              {/* The "All" chip carries an empty value, so its count comes from the
+                  `all` key. Reading `chipCounts[""]` was undefined and printed 0
+                  beside a table of rows — the exact "numbers must be honest" defect
+                  this checkpoint fixes. */}
+              <span className="pi-chip-count">
+                {formatNumber(chipCounts[chip.value || "all"] ?? 0)}
+              </span>
             </button>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 4, flex: "1 1 220px", minWidth: 180 }}>
-            <span className="pi-label">Search</span>
+        <div className="pi-filter-row">
+          <label className="pi-filter-field pi-filter-field-grow">
+            <span className="pi-field-label">Search</span>
             <SearchInput
               value={params.get("q") || ""}
               onCommit={(next) => update({ q: next })}
               placeholder="Product name or SKU"
+              icon={<SearchIcon size={14} />}
             />
           </label>
           <FilterSelect
@@ -347,40 +472,42 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
           />
           <button
             type="button"
-            className="pi-control"
+            className="pi-ghost-button"
             onClick={() => setMoreOpen((value) => !value)}
             aria-expanded={moreOpen}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}
+            aria-controls="pi-more-filters"
           >
             <FilterIcon size={13} /> More filters
-            {moreActive ? <span className="pi-tag">{moreActive}</span> : null}
+            {moreActive ? <span className="pi-chip-count">{moreActive}</span> : null}
           </button>
           {hasFilters ? (
-            <button
-              type="button"
-              className="pi-link-button"
-              onClick={() =>
-                setParams({
-                  brand: "",
-                  store: "",
-                  status: "",
-                  position: "",
-                  stock: "",
-                  edition: "",
-                  family: "",
-                  minGap: "",
-                  q: "",
-                  page: "1",
-                })
-              }
-            >
+            <button type="button" className="pi-ghost-button" onClick={clearAll} data-testid="clear-all-filters">
               Clear all
+              <span className="pi-chip-count">{activeFilters.length}</span>
             </button>
           ) : null}
         </div>
 
+        {hasFilters ? (
+          <div className="pi-active-filters" data-testid="active-filters">
+            {activeFilters.map((item) => (
+              <span className="pi-active-chip" key={item.key}>
+                {item.label}
+                <button
+                  type="button"
+                  onClick={() => removeFilter(item.key)}
+                  aria-label={`Remove filter ${item.label}`}
+                  title="Remove"
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
         {moreOpen ? (
-          <div className="pi-card" style={{ padding: 12, display: "flex", gap: 10, flexWrap: "wrap" }} data-testid="more-filters">
+          <div className="pi-more-filters" id="pi-more-filters" data-testid="more-filters">
             <FilterSelect
               label="Stock"
               value={params.get("stock") || ""}
@@ -414,19 +541,41 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               onChange={(value) => update({ family: value })}
               options={[
                 { value: "", label: "All families" },
-                ...options.families.slice(0, 200).map((family) => ({ value: family, label: family })),
+                // A human label, never the internal "brand|tokens" key.
+                ...options.families.slice(0, 200).map((family) => ({
+                  value: family,
+                  label: familyLabel(family),
+                })),
               ]}
             />
-            <label style={{ display: "grid", gap: 4, width: 110 }}>
-              <span className="pi-label">Min gap %</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={params.get("minGap") || ""}
-                onChange={(event) => update({ minGap: event.target.value })}
-                className="pi-control pi-num-left"
-              />
+            <label className="pi-filter-field">
+              <span className="pi-field-label">Min gap %</span>
+              <span style={{ position: "relative", display: "inline-flex" }}>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={params.get("minGap") || ""}
+                  onChange={(event) => update({ minGap: event.target.value })}
+                  className="pi-control pi-num-left"
+                  placeholder="e.g. 10"
+                  style={{ paddingRight: 26 }}
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    right: 10,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "var(--text-muted)",
+                    fontSize: 12,
+                  }}
+                >
+                  %
+                </span>
+              </span>
             </label>
           </div>
         ) : null}
@@ -442,7 +591,11 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               ? "Clear the filters or widen the gap."
               : "Run the first scan to build the baseline."}
           </p>
-          {!hasFilters && onScan ? (
+          {hasFilters ? (
+            <button type="button" className="pi-ghost-button" onClick={clearAll} style={{ marginTop: 12 }}>
+              Clear all filters
+            </button>
+          ) : onScan ? (
             <button
               type="button"
               onClick={onScan}
@@ -455,38 +608,36 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
         </div>
       ) : (
         <>
-          <div
-            className="pi-price-table pi-card"
-            style={{ marginTop: 14, overflowX: "auto" }}
-            data-testid="prices-table"
-          >
-            <table className="pi-table" style={{ minWidth: 900 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 30 }} aria-label="Expand" />
-                  <SortHeader label="Product" column="name" sort={sort} dir={dir} onSort={onSort} />
-                  <SortHeader label="Our price" column="our_price" sort={sort} dir={dir} onSort={onSort} numeric />
-                  <th>Cheapest competitor</th>
-                  <SortHeader label="Gap" column="gap_lkr" sort={sort} dir={dir} onSort={onSort} numeric />
-                  <th>In stock at</th>
-                  <th>Our stock</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <PriceRow
-                    key={row.id}
-                    row={row}
-                    open={expanded.has(row.id)}
-                    onToggle={() => toggle(row.id)}
-                    variantViews={offerCache[row.id]}
-                    loading={loadingOffers[row.id]}
-                    error={offerErrors[row.id]}
-                    onRetry={() => loadOffers(row.id, { force: true })}
-                  />
-                ))}
-              </tbody>
-            </table>
+          <div className="pi-price-table pi-table-wrap" style={{ marginTop: 14 }} data-testid="prices-table">
+            <div className="pi-table-scroll">
+              <table className="pi-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 44 }} aria-label="Expand" />
+                    <SortHeader label="Product" column="name" sort={sort} dir={dir} onSort={onSort} />
+                    <SortHeader label="Our price" column="our_price" sort={sort} dir={dir} onSort={onSort} numeric />
+                    <th>Cheapest</th>
+                    <SortHeader label="Gap" column="gap_lkr" sort={sort} dir={dir} onSort={onSort} numeric />
+                    <SortHeader label="In stock" column="offer_count" sort={sort} dir={dir} onSort={onSort} />
+                    <th>Ours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <PriceRow
+                      key={row.id}
+                      row={row}
+                      open={expanded.has(row.id)}
+                      onToggle={() => toggle(row.id)}
+                      variantViews={offerCache[row.id]}
+                      loading={loadingOffers[row.id]}
+                      error={offerErrors[row.id]}
+                      onRetry={() => loadOffers(row.id, { force: true })}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="pi-price-cards" data-testid="prices-cards">
@@ -498,37 +649,45 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                 onToggle={() => toggle(row.id)}
                 variantViews={offerCache[row.id]}
                 loading={loadingOffers[row.id]}
+                error={offerErrors[row.id]}
+                onRetry={() => loadOffers(row.id, { force: true })}
               />
             ))}
           </div>
         </>
       )}
 
-      {local.total > PAGE_SIZE ? (
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center", marginTop: 12 }} className="pi-muted">
-          <button
-            type="button"
-            className="pi-control"
-            disabled={local.page <= 1}
-            onClick={() => setParams({ page: String(local.page - 1) })}
-            style={{ cursor: local.page <= 1 ? "not-allowed" : "pointer", opacity: local.page <= 1 ? 0.5 : 1 }}
-          >
-            Previous
-          </button>
-          <span className="pi-num-left">
-            Page {local.page} of {local.pages}
-          </span>
-          <button
-            type="button"
-            className="pi-control"
-            disabled={local.page >= local.pages}
-            onClick={() => setParams({ page: String(local.page + 1) })}
-            style={{ cursor: local.page >= local.pages ? "not-allowed" : "pointer", opacity: local.page >= local.pages ? 0.5 : 1 }}
-          >
-            Next
-          </button>
-        </div>
-      ) : null}
+      <div className="pi-table-footer">
+        <span className="pi-muted" data-testid="prices-range">
+          Showing {local.total === 0 ? 0 : (local.page - 1) * PAGE_SIZE + 1}–
+          {Math.min(local.page * PAGE_SIZE, local.total)} of {formatNumber(local.total)}
+        </span>
+        {local.pages > 1 ? (
+          <div className="pi-pagination">
+            <button
+              type="button"
+              className="pi-page-button"
+              disabled={local.page <= 1}
+              onClick={() => setParams({ page: String(local.page - 1) })}
+              aria-label="Previous page"
+            >
+              Previous
+            </button>
+            <span className="pi-num-left pi-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
+              Page {local.page} of {local.pages}
+            </span>
+            <button
+              type="button"
+              className="pi-page-button"
+              disabled={local.page >= local.pages}
+              onClick={() => setParams({ page: String(local.page + 1) })}
+              aria-label="Next page"
+            >
+              Next
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -538,7 +697,7 @@ function OurPrice({ row }) {
   const sale = row.our_sale;
   return (
     <>
-      <div style={{ color: "#fff" }}>{formatLkr(sale ?? row.our_price)}</div>
+      <div style={{ color: "#fff", fontVariantNumeric: "tabular-nums" }}>{formatLkr(sale ?? row.our_price)}</div>
       {sale && row.our_regular ? (
         <div className="pi-small" style={{ textDecoration: "line-through", color: "var(--text-muted)" }}>
           {formatLkr(row.our_regular)}
@@ -548,126 +707,191 @@ function OurPrice({ row }) {
   );
 }
 
-function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+/** The product cell, shared by the table row and the mobile card. */
+function ProductCell({ row }) {
   const primary = row.variants?.[0] || {};
-  // `row.size` is the server-computed size: structured, or parsed from the title
-  // and marked. The fallback covers a payload that predates the field.
-  const size =
-    row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
-  const matched = row.status === "matched";
-  // 1.5: the expansion must ALWAYS end in one of three states — data, an explicit
-  // empty message, or an error with a retry. Before this, an expansion whose
-  // detail call returned nothing and whose row carried no variants rendered an
-  // empty area that never resolved.
-  const views = (variantViews && variantViews.length ? variantViews : row.variants) || [];
-  const hasAnyOffer = views.some((variant) => (variant.offers || []).length > 0);
-  const showLoading = loading && !variantViews && !hasAnyOffer;
+  const size = row.size || primarySize(primary.title || row.name);
+  const sku = showSku(row.sku);
+  return (
+    <div className="pi-product-cell">
+      <ProductThumb name={row.name} url={primary.image_url} size={40} />
+      <div style={{ minWidth: 0 }}>
+        <div className="pi-product-name" title={row.name}>
+          {row.name}
+        </div>
+        <div className="pi-product-sub">
+          {[row.brand, sizeLabel(size), sku].filter(Boolean).join(" · ")}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InStockCell({ row }) {
+  if (!row.store_count) return <span className="pi-small">—</span>;
+  return (
+    <span className="pi-num-left" style={{ fontVariantNumeric: "tabular-nums" }}>
+      {row.in_stock_count ?? 0} / {row.store_count} stores
+    </span>
+  );
+}
+
+/**
+ * The expanded area. It must ALWAYS end in exactly one of three states:
+ *   * the verified offers (data),
+ *   * an explicit "no competitor offers" message,
+ *   * an error with a retry.
+ * A blank area is not a state. Rule 4g.
+ */
+function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
+  if (error) {
+    return (
+      <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
+        Could not load offers for this product.{" "}
+        {onRetry ? (
+          <button type="button" className="pi-link-button" onClick={onRetry}>
+            Retry
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (loading && !variantViews) {
+    return (
+      <div className="pi-small" data-testid={`offers-loading-${row.id}`} style={{ color: "var(--text-secondary)" }}>
+        Loading offers…
+      </div>
+    );
+  }
+
+  const views = variantViews || [];
+  const offerCount = views.reduce((total, variant) => total + (variant.offers || []).length, 0);
+  const rejected = views.reduce((total, variant) => total + Number(variant.candidates_rejected || 0), 0);
+
+  if (offerCount === 0) {
+    return (
+      <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
+        <div style={{ color: "#fff", fontWeight: 600 }}>No competitor offers for this product.</div>
+        <div style={{ marginTop: 3 }}>
+          {rejected > 0
+            ? `${formatNumber(rejected)} candidate ${rejected === 1 ? "listing was" : "listings were"} checked and not verified, so the row shows no verified offer.`
+            : "No competitor listing has been matched to it yet."}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
-      <tr data-testid={`price-row-${row.id}`}>
-        <td style={{ textAlign: "center" }}>
+      {views.map((variant) => {
+        const offers = variant.offers || [];
+        if (offers.length === 0) {
+          return (
+            <div className="pi-variant-card" key={variant.id}>
+              <div className="pi-variant-head">
+                <strong style={{ color: "#fff" }}>{variant.title}</strong>
+                <span>{sizeLabel(variant.size)}</span>
+                {showSku(variant.sku) ? <span>{showSku(variant.sku)}</span> : null}
+                <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
+              </div>
+              <div className="pi-small" style={{ padding: "10px 12px" }}>
+                No verified competitor offer for this variant.
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div className="pi-variant-card" key={variant.id}>
+            <div className="pi-variant-head">
+              <strong style={{ color: "#fff" }}>{variant.title}</strong>
+              <span>{sizeLabel(variant.size)}</span>
+              {showSku(variant.sku) ? <span>{showSku(variant.sku)}</span> : null}
+              <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
+              <span>Unit {formatUnitPrice(variant.unit_price_lkr)}</span>
+              {variant.candidates_rejected ? (
+                <span>{formatNumber(variant.candidates_rejected)} unverified candidates</span>
+              ) : null}
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="pi-offers-table">
+                <thead>
+                  <tr>
+                    <th>Store</th>
+                    <th>Their title</th>
+                    <th className="pi-num" style={{ textAlign: "right" }}>Price</th>
+                    <th style={{ textAlign: "right" }}>Gap vs ours</th>
+                    <th>Stock</th>
+                    <th>Edition</th>
+                    <th>Last seen</th>
+                    <th aria-label="Open listing" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {offers.map((offer) => (
+                    <OfferRow key={offer.id} offer={offer} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+  return (
+    <>
+      <tr className="pi-row" data-testid={`price-row-${row.id}`}>
+        <td style={{ textAlign: "center", paddingRight: 0 }}>
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${row.name}`}
-            style={{ border: 0, background: "transparent", color: "var(--text-secondary)", cursor: "pointer", padding: 2 }}
+            className="pi-icon-action"
+            style={{ borderColor: "transparent", background: "transparent" }}
           >
-            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
           </button>
         </td>
-        <td style={{ minWidth: 250 }}>
-          <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-            <ProductThumb name={row.name} url={primary.image_url} size={30} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ color: "#fff", fontWeight: 600, maxWidth: 320 }}>{row.name}</div>
-              <div className="pi-small" style={{ marginTop: 2 }}>
-                {row.brand} · {sizeLabel(size)}
-                {row.sku ? ` · ${row.sku}` : ""}
-              </div>
-              {!matched ? (
-                <span className="pi-tag" style={{ marginTop: 4 }} title={RECORD_STATUS[row.status] || row.status}>
-                  Could not verify
-                </span>
-              ) : null}
-            </div>
-          </div>
+        <td>
+          <ProductCell row={row} />
         </td>
         <td className="pi-num"><OurPrice row={row} /></td>
         <td>
           {row.cheapest ? (
-            <div>
-              <div style={{ color: "#fff" }}>{row.cheapest.store_domain}</div>
-              <div className="pi-num-left pi-small">{formatLkr(row.cheapest.price_lkr)}</div>
+            <div style={{ display: "grid", gap: 1 }}>
+              <span style={{ color: "#fff", fontWeight: 600 }}>{row.cheapest.store_domain}</span>
+              <span className="pi-small" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {formatLkr(row.cheapest.price_lkr)}
+              </span>
             </div>
           ) : (
-            <span className="pi-small">No offer</span>
+            <span className="pi-small">No verified offer</span>
           )}
         </td>
-        <td className="pi-num" style={{ color: row.difference_lkr < 0 ? "#fca5a5" : row.difference_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
-          {row.difference_lkr === null ? "—" : formatGap(row.difference_lkr, row.gap_pct)}
+        <td className="pi-num"><GapPill row={row} /></td>
+        <td><InStockCell row={row} /></td>
+        <td>
+          <span className={`pi-tag ${row.our_stock === "in_stock" ? "pi-tag-ok" : ""}`}>
+            <StockWords value={row.our_stock} />
+          </span>
         </td>
-        <td className="pi-small">
-          {row.store_count ? `${row.in_stock_count ?? 0} of ${row.store_count} stores` : "—"}
-        </td>
-        <td><StockWords value={row.our_stock} /></td>
       </tr>
       {open ? (
         <tr>
-          <td colSpan={7} style={{ padding: 0, background: "rgba(8,10,15,0.55)" }}>
-            <div style={{ padding: "12px 14px 16px 34px", display: "grid", gap: 12 }} className="pi-evidence">
-              {showLoading ? <div className="pi-muted" data-testid={`offers-loading-${row.id}`}>Loading offers…</div> : null}
-              {error ? (
-                <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
-                  Could not load offers for this product.{" "}
-                  {onRetry ? (
-                    <button type="button" className="pi-link-button" onClick={onRetry}>
-                      Retry
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-              {!showLoading && !error && !hasAnyOffer ? (
-                <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
-                  No competitor offers for this product.
-                </div>
-              ) : null}
-              {views.map((variant) => (
-                <div key={variant.id} style={{ border: "1px solid var(--border-subtle)", borderRadius: 10, overflow: "hidden" }}>
-                  <div style={{ padding: "8px 10px", background: "rgba(148,163,184,0.06)", display: "flex", gap: 10, flexWrap: "wrap" }} className="pi-small">
-                    <strong style={{ color: "#fff" }}>{variant.title}</strong>
-                    <span>{sizeLabel(variant.size)}</span>
-                    <span>{variant.sku || "no SKU"}</span>
-                    <span>Ours {formatLkr(variant.effective_price_lkr)} · unit {formatUnitPrice(variant.unit_price_lkr)}</span>
-                  </div>
-                  <div style={{ overflowX: "auto" }}>
-                    <table className="pi-table">
-                      <thead>
-                        <tr>
-                          <th>Store</th>
-                          <th>Their title</th>
-                          <th className="pi-num">Price</th>
-                          <th>Stock</th>
-                          <th>Edition</th>
-                          <th className="pi-num">Difference</th>
-                          <th>Seen</th>
-                          <th aria-label="Link" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {variant.offers.length === 0 && !showLoading ? (
-                          <tr>
-                            <td colSpan={8} className="pi-small">No competitor offers for this variant.</td>
-                          </tr>
-                        ) : null}
-                        {variant.offers.map((offer) => (
-                          <OfferRow key={offer.id} offer={offer} />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))}
+          <td colSpan={7} style={{ padding: 0 }}>
+            <div className="pi-expanded pi-evidence" data-testid={`offers-panel-${row.id}`}>
+              <ExpandedVariants
+                row={row}
+                variantViews={variantViews}
+                loading={loading}
+                error={error}
+                onRetry={onRetry}
+              />
             </div>
           </td>
         </tr>
@@ -676,94 +900,60 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }
   );
 }
 
-function PriceCard({ row, open, onToggle, variantViews, loading }) {
-  const primary = row.variants?.[0] || {};
-  const size =
-    row.size || primarySize(primary.size_value != null ? primary : primary.title || row.name);
-  // 1.5 on mobile: the same three-state guarantee as the table expansion.
-  const cardViews = (variantViews && variantViews.length ? variantViews : row.variants) || [];
-  const cardHasOffers = cardViews.some((variant) => (variant.offers || []).length > 0);
-  const cardLoading = loading && !variantViews && !cardHasOffers;
+/** The mobile card: the same facts, stacked, and no horizontal scroll. */
+function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry }) {
   return (
-    <div className="pi-card" style={{ padding: 12 }}>
-      <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-        <ProductThumb name={row.name} url={primary.image_url} size={32} />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>{row.name}</div>
-          <div className="pi-small" style={{ marginTop: 2 }}>
-            {row.brand} · {sizeLabel(size)}
-            {row.sku ? ` · ${row.sku}` : ""}
-          </div>
-        </div>
-        {row.status !== "matched" ? <span className="pi-tag">Could not verify</span> : null}
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+    <div className="pi-card" style={{ padding: 14 }}>
+      <ProductCell row={row} />
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
         <div>
-          <div className="pi-label">Our price</div>
+          <div className="pi-field-label">Our price</div>
           <OurPrice row={row} />
         </div>
         <div>
-          <div className="pi-label">Cheapest</div>
-          <div style={{ color: "#fff" }}>
-            {row.cheapest ? `${row.cheapest.store_domain} · ${formatLkr(row.cheapest.price_lkr)}` : "No offer"}
+          <div className="pi-field-label">Cheapest competitor</div>
+          <div style={{ color: "#fff", fontWeight: 600 }}>
+            {row.cheapest ? row.cheapest.store_domain : "No verified offer"}
           </div>
+          {row.cheapest ? (
+            <div className="pi-small" style={{ fontVariantNumeric: "tabular-nums" }}>
+              {formatLkr(row.cheapest.price_lkr)}
+            </div>
+          ) : null}
         </div>
         <div>
-          <div className="pi-label">Gap</div>
-          <div style={{ color: row.difference_lkr < 0 ? "#fca5a5" : row.difference_lkr > 0 ? "#6ee7b7" : "var(--text-secondary)" }}>
-            {row.difference_lkr === null ? "—" : formatGap(row.difference_lkr, row.gap_pct)}
-          </div>
+          <div className="pi-field-label">Gap</div>
+          <GapPill row={row} />
         </div>
         <div>
-          <div className="pi-label">In stock at</div>
-          <div>{row.store_count ? `${row.in_stock_count ?? 0} of ${row.store_count} stores` : "—"}</div>
+          <div className="pi-field-label">In stock at</div>
+          <InStockCell row={row} />
         </div>
         <div>
-          <div className="pi-label">Our stock</div>
-          <div><StockWords value={row.our_stock} /></div>
+          <div className="pi-field-label">Our stock</div>
+          <span className={`pi-tag ${row.our_stock === "in_stock" ? "pi-tag-ok" : ""}`}>
+            <StockWords value={row.our_stock} />
+          </span>
         </div>
       </div>
-      <button type="button" className="pi-link-button" onClick={onToggle} aria-expanded={open} style={{ marginTop: 10 }}>
+      <button
+        type="button"
+        className="pi-ghost-button"
+        onClick={onToggle}
+        aria-expanded={open}
+        style={{ marginTop: 12, width: "100%", justifyContent: "center" }}
+      >
         {open ? "Hide offers" : "Show offers"}
       </button>
       {open ? (
-        <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
-          {cardLoading ? <div className="pi-small" data-testid={`offers-loading-${row.id}`}>Loading offers…</div> : null}
-          {!cardLoading && !cardHasOffers ? (
-            <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
-              No competitor offers for this product.
-            </div>
-          ) : null}
-          {cardViews
-            .flatMap((variant) => variant.offers)
-            .map((offer) => (
-              <div key={offer.id} className="pi-card" style={{ padding: "8px 9px", opacity: offer.available ? 1 : 0.6 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ color: "#fff", fontWeight: 600 }}>{offer.store_domain}</span>
-                  <span className="pi-num" style={{ color: offer.available ? "#fff" : "var(--text-muted)" }}>
-                    {formatLkr(offer.effective_price_lkr)}
-                  </span>
-                </div>
-                <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 6, alignItems: "flex-start" }}>
-                  <ProductThumb name={offer.title} url={offer.image_url} size={22} />
-                  <span>{offer.title}</span>
-                </div>
-                <div className="pi-small" style={{ marginTop: 3, display: "flex", gap: 8, alignItems: "center" }}>
-                  <StockWords value={offer.stock_state} />
-                  {offer.source_url ? (
-                    <a
-                      href={offer.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Open ${offer.store_domain} in a new tab`}
-                      style={{ color: "var(--accent)", display: "inline-flex" }}
-                    >
-                      <ExternalLink size={12} />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-          ))}
+        <div style={{ marginTop: 12 }} data-testid={`offers-panel-${row.id}`}>
+          <ExpandedVariants
+            row={row}
+            variantViews={variantViews}
+            loading={loading}
+            error={error}
+            onRetry={onRetry}
+          />
         </div>
       ) : null}
     </div>

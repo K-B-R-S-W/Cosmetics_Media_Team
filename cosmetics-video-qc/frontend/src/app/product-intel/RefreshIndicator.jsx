@@ -43,7 +43,9 @@ export default function RefreshIndicator({ at, onRefresh, busy = false }) {
   }
 
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, whiteSpace: "nowrap" }}>
+      {/* A literal U+00B7 middle dot, replacing a double-encoded sequence that a
+          bad encoding pass had left here. */}
       <span aria-hidden="true">·</span>
       <span data-testid="refresh-age">{label}</span>
       <button

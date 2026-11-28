@@ -119,6 +119,18 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
         reason="DROP, ADD CONSTRAINT",
         why_safe="widens the reports.prediction_status CHECK to the three values the worker writes; it drops the constraint by name then re-adds the same name, so a rerun recreates an identical constraint. No row is rewritten and no other column changes",
     ),
+    ReviewedMigration(
+        name="migration_049_product_intel_snapshot_kind.sql",
+        checksum="e91e5050c8c7e485490109ed9b5d52c7804ad55cb888dd882291bef4ddcc95fe",
+        reason="DROP, ADD CONSTRAINT",
+        why_safe=(
+            "widens product_intel_snapshots.kind to add 'dashboard_section'; it drops the migration 040 "
+            "constraint by name then re-adds the same name with a strictly wider value list, so a rerun "
+            "recreates an identical constraint and no previously valid row can be rejected. Additive only: "
+            "no column, index, policy or row changes. WRITTEN BUT NOT APPLIED as of CHECKPOINT 13; the "
+            "owner applies it, and the paired _down.sql is never executed by the runner"
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take

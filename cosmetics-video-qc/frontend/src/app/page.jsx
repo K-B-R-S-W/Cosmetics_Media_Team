@@ -15,6 +15,7 @@ import { fetchJson } from "@/lib/sessionFetch";
 import GrowthTracker from "./components/GrowthTracker";
 import PageStatus from "./components/PageStatus";
 import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
+import { displayReportFilename } from "@/lib/reportFilename";
 
 function median(values) {
   const clean = (values || []).filter((value) => Number.isFinite(Number(value))).map(Number).sort((a, b) => a - b);
@@ -384,7 +385,10 @@ export default function DashboardPage() {
                       : <Info size={18} color={verdictColors.color} />}
                   </div>
                   <div>
-                    <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>{report.filename}</p>
+                    {/* CHECKPOINT 13 D15.2: the stored name carries the upload's
+                        UUID prefix ("<uuid>_New Meta.mp4"). Show the name only; the
+                        stored value is untouched. */}
+                    <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>{displayReportFilename(report.filename)}</p>
                     <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                       ID: {report.videoId ? String(report.videoId).slice(0, 8) : "Unknown"} • {report.date ? new Date(report.date).toLocaleDateString() : "Recent"}
                     </p>

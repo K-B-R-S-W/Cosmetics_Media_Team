@@ -25,6 +25,8 @@ test("the Scan popup opens, queues the selected stores and reports progress", as
   ).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("scan-toast")).toContainText(/All \d stores|completed/i);
 
-  await page.getByRole("button", { name: "Done" }).click();
+  // CHECKPOINT 13 D15.8: the duplicate "Done" control was removed on the owner's
+  // instruction; the header X is the ONE close control.
+  await page.getByTestId("scan-close").click();
   await expect(dialog).toBeHidden();
 });

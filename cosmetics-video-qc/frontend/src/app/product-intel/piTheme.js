@@ -14,6 +14,12 @@
  * tabular numbers, 11 px minimum labels and the status colours with text.
  */
 export const PI_THEME = `
+  /* Scoped aliases, so nothing shared has to change. globals.css has no --accent;
+   * Product Intel needs one, and defining it HERE keeps the change inside the
+   * Product Intel scope the owner permits. */
+  .pi-shell {
+    --accent: var(--accent-pink, #f43f5e);
+  }
   .pi-shell {
     max-width: 1560px;
     margin: 0 auto;
@@ -43,15 +49,163 @@ export const PI_THEME = `
     text-decoration: none;
   }
 
+  /* ---- CHECKPOINT 13 D15.5/D15.6: the control scale ------------------------
+   *
+   * Sub-level controls (chips, dropdowns, search) must be SMALLER than the tabs,
+   * which are 13px/700 with 10px 20px padding. Before this they were 12px/600 at
+   * three different heights (34, 34 and 35px), which is why the filter row looked
+   * unrelated to the tab strip above it.
+   *
+   * One height (40px), one radius (10px), one font (13px/600, line-height 1.2),
+   * one count pill with tabular numerals. The chips, the dropdowns, the search
+   * box and the "More filters" toggle all take these classes, so they line up by
+   * construction rather than by four separate inline guesses.
+   */
+  /* A FORM control also matches the browser's own UA rule for input elements,
+   * which is more specific than a bare class selector. Naming the element keeps
+   * the shared 13px/600/40px geometry on inputs and selects as well as buttons. */
+  .pi-shell input.pi-control,
+  .pi-shell select.pi-control,
+  .pi-shell textarea.pi-control,
+  .pi-control,
+  .pi-control-sm {
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: rgba(8, 10, 15, 0.6);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    height: 40px;
+    padding: 0 12px;
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+  .pi-shell select.pi-control {
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+      linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 17px, calc(100% - 11px) 17px;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 30px;
+  }
+  .pi-control:hover { border-color: rgba(148, 163, 184, 0.42); }
+
+  /* The label above a control: one style everywhere. */
+  .pi-field-label {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    white-space: nowrap;
+  }
+
+  /* The filter row: one aligned line on desktop, wrapping only between fields. */
+  .pi-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+  }
+  .pi-filter-field { display: grid; min-width: 0; }
+  .pi-filter-field-grow { flex: 1 1 240px; min-width: 200px; }
+
+  /* Active-filter chips: removable, and they wrap under the controls. */
+  .pi-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .pi-active-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 6px 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(148, 163, 184, 0.10);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pi-active-chip button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0;
+  }
+  .pi-active-chip button:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
+
+  /* A ghost button: bordered, quiet, never an underlined link. */
+  .pi-ghost-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pi-ghost-button:hover { color: #fff; border-color: rgba(148, 163, 184, 0.42); }
+
+  /* The "More filters" panel: 4 columns desktop, 2 tablet, 1 mobile. */
+  .pi-more-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.04);
+  }
+  @media (max-width: 1100px) {
+    .pi-more-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .pi-more-filters { grid-template-columns: minmax(0, 1fr); }
+  }
+
   .pi-link-button {
     border: 0;
     background: transparent;
-    color: var(--accent);
+    /* CHECKPOINT 13 D15.6/D15.8: these are quiet CONTROLS, not links. The pink
+     * accent made "Select all", "Clear" and "Rescan" read as links competing with
+     * the primary action, which is what the owner rejected. They are now the
+     * secondary text colour and brighten on hover, with no underline ever. */
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 600;
     padding: 2px 4px;
     border-radius: 6px;
     cursor: pointer;
+    text-decoration: none;
   }
   .pi-link-button:hover { color: #fff; }
   .pi-link-button:focus-visible,
@@ -176,26 +330,52 @@ export const PI_THEME = `
     background: rgba(148, 163, 184, 0.05);
   }
 
-  .pi-chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pi-chip-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  /* Element-qualified on purpose: the ".pi-shell button" rule above has
+   * specificity 0,1,1, which would otherwise beat a bare ".pi-chip" and make every
+   * chip inherit 16px instead of the 12px sub-level size. */
+  .pi-shell button.pi-chip,
   .pi-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: 999px;
+    gap: 8px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
     border: 1px solid var(--border-subtle);
     background: transparent;
     color: var(--text-secondary);
+    /* Smaller than the 13px/700 tabs above them, per the sub-level rule. */
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
   }
+  .pi-chip:hover { color: #fff; border-color: rgba(148, 163, 184, 0.42); }
   .pi-chip[aria-pressed="true"] {
     color: #fff;
     border-color: rgba(244, 63, 94, 0.35);
     background: rgba(244, 63, 94, 0.12);
   }
-  .pi-chip .pi-chip-count { font-variant-numeric: tabular-nums; color: inherit; opacity: 0.75; }
+  /* The count pill: tabular numerals so two chips never shift when a count loads. */
+  .pi-chip .pi-chip-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    color: inherit;
+  }
 
   .pi-control {
     border: 1px solid var(--border-subtle);
@@ -206,38 +386,186 @@ export const PI_THEME = `
     font-size: 12px;
     min-height: 34px;
   }
-  .pi-table { width: 100%; border-collapse: collapse; }
-  .pi-table th {
+  /* ---- CHECKPOINT 13 D15.9: the professional price table -------------------
+   *
+   * Sticky header, uppercase 12px muted labels with letter spacing, 60px rows,
+   * a hover highlight and subtle dividers. No zebra striping and no red/amber/
+   * green bars: the tint on a gap is a small pill, not a row-wide signal.
+   */
+  .pi-table-wrap {
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(148, 163, 184, 0.03);
+  }
+  .pi-table-scroll { overflow-x: auto; max-height: 72vh; overflow-y: auto; }
+  .pi-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  .pi-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     text-align: left;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--text-muted);
-    padding: 9px 10px;
+    padding: 12px 10px;
+    background: rgba(11, 14, 20, 0.98);
     border-bottom: 1px solid var(--border-subtle);
     white-space: nowrap;
   }
-  .pi-table th.pi-num { text-align: right; }
-  .pi-table td {
+  .pi-table thead th.pi-num { text-align: right; }
+  .pi-table tbody td {
     padding: 10px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.10);
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-primary);
-    vertical-align: top;
+    vertical-align: middle;
+    height: 60px;
+    box-sizing: border-box;
   }
-  .pi-table tbody tr:hover { background: rgba(148, 163, 184, 0.05); }
+  .pi-table tbody tr:last-child td { border-bottom: 0; }
+  .pi-table tbody tr.pi-row:hover td { background: rgba(148, 163, 184, 0.05); }
+  .pi-table tbody tr.pi-row { cursor: pointer; }
   .pi-table-sort {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
     cursor: pointer;
     padding: 0;
   }
   .pi-table-sort[data-active="true"] { color: #fff; }
+  .pi-table-sort .pi-sort-arrow { font-size: 10px; opacity: 0.9; }
+
+  /* The product cell: a 40px thumb, a one-line name, a muted brand · size line. */
+  .pi-product-cell { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .pi-product-name {
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 340px;
+  }
+  .pi-product-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
+
+  /* The gap pill: arrow + amount, subtle tint, never a full-row bar. */
+  .pi-gap-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .pi-gap-pill[data-tone="cheaper"] {
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.10);
+    border-color: rgba(239, 68, 68, 0.28);
+  }
+  .pi-gap-pill[data-tone="tie"] {
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.30);
+  }
+  .pi-gap-pill[data-tone="cheapest"] {
+    color: #86efac;
+    background: rgba(34, 197, 94, 0.10);
+    border-color: rgba(34, 197, 94, 0.28);
+  }
+  .pi-gap-pill[data-tone="none"] {
+    color: var(--text-muted);
+    background: rgba(148, 163, 184, 0.08);
+    border-color: rgba(148, 163, 184, 0.22);
+  }
+
+  /* The expanded row: one card per variant with its own small offers table. */
+  .pi-expanded {
+    background: rgba(8, 10, 15, 0.55);
+    padding: 14px 16px 18px 52px;
+    display: grid;
+    gap: 12px;
+  }
+  .pi-variant-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .pi-variant-head {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding: 10px 12px;
+    background: rgba(148, 163, 184, 0.06);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .pi-offers-table { width: 100%; border-collapse: collapse; }
+  .pi-offers-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    white-space: nowrap;
+  }
+  .pi-offers-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    font-size: 12px;
+    vertical-align: middle;
+  }
+  .pi-offers-table tr:last-child td { border-bottom: 0; }
+
+  .pi-table-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .pi-pagination { display: flex; align-items: center; gap: 8px; }
+  .pi-page-button {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .pi-page-button:hover:not(:disabled) { color: #fff; border-color: rgba(148, 163, 184, 0.42); }
+  .pi-page-button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .pi-page-button[aria-current="page"] {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-subtle);
+  }
 
   .pi-tag {
     display: inline-flex;
@@ -260,23 +588,98 @@ export const PI_THEME = `
   .pi-brand-cards { display: none; }
   .pi-filters-toggle { display: none; }
 
-  /* Scan popup: one row per store, checkbox, status and actions. */
-  .pi-scan-list { display: grid; gap: 4px; }
+  /* Scan popup: one 56px row per store with a custom checkbox and ONE icon
+   * action. CHECKPOINT 13 D15.8. */
+  .pi-scan-list { display: grid; gap: 2px; }
   .pi-scan-row {
     display: grid;
-    grid-template-columns: 18px 1fr auto;
-    gap: 10px;
-    align-items: start;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 56px;
+    padding: 8px 10px;
     border-radius: 9px;
+    border: 1px solid transparent;
+    cursor: pointer;
   }
-  .pi-scan-list .pi-scan-row { padding: 8px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
-  .pi-scan-list .pi-scan-row:hover { background: rgba(148, 163, 184, 0.05); }
+  .pi-scan-row:hover { background: rgba(148, 163, 184, 0.06); }
+  .pi-scan-row[data-selected="true"] {
+    background: rgba(168, 85, 247, 0.10);
+    border-color: rgba(168, 85, 247, 0.35);
+  }
+  .pi-scan-row:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* The custom checkbox: a real button with aria-checked, so it carries the app
+   * style instead of the browser's native white box. */
+  .pi-checkbox {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.55);
+    background: rgba(8, 10, 15, 0.7);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .pi-checkbox[aria-checked="true"] {
+    background: linear-gradient(135deg, #a855f7, #9333ea);
+    border-color: transparent;
+  }
+  .pi-scan-row-actions { display: flex; align-items: center; gap: 4px; }
+  .pi-icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0;
+  }
+  .pi-icon-action:hover:not(:disabled) { color: #fff; border-color: rgba(148, 163, 184, 0.45); }
+  .pi-icon-action:disabled { opacity: 0.35; cursor: not-allowed; }
+  .pi-icon-action[data-tone="stop"] { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+
+  /* The dialog: header and footer fixed, the middle scrolls, and the footer is
+   * OPAQUE so rows can never show through it. */
+  .pi-scan-dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(880px, 100%);
+    max-height: calc(100vh - 40px);
+    background: rgba(11, 14, 20, 0.99);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+    overflow: hidden;
+  }
+  .pi-scan-dialog-header { padding: 20px 20px 12px; flex: 0 0 auto; }
+  .pi-scan-dialog-body { padding: 0 20px 16px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .pi-scan-dialog-footer {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-subtle);
+    /* Opaque, not a gradient: the previous footer let row text show through. */
+    background: rgba(11, 14, 20, 0.995);
+    backdrop-filter: blur(8px);
+  }
   /* Our own catalogue sits above the competitors and has no checkbox. */
   .pi-own-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
   }
 
   @keyframes pi-spin { to { transform: rotate(360deg); } }
@@ -285,16 +688,24 @@ export const PI_THEME = `
     .pi-shell { padding: 18px 14px 40px; }
     .pi-tab { padding: 7px 10px; font-size: 12px; }
     .pi-price-table { display: none; }
-    .pi-price-cards { display: grid; gap: 10px; margin-top: 14px; }
+    .pi-price-cards { display: grid; gap: 12px; margin-top: 14px; }
     .pi-filters-toggle { display: inline-flex; align-items: center; }
     .pi-filters-panel[data-open="false"] { display: none; }
+    /* The status card stacks: stat blocks wrap under the status pill, and the
+     * actions go full width beneath them. */
+    .pi-status-card { flex-direction: column; align-items: stretch; gap: 16px !important; }
+    .pi-status-main { flex-direction: column; align-items: stretch; gap: 16px !important; }
+    .pi-status-stats { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px !important; }
+    .pi-status-stats > div { padding-left: 0 !important; border-left: 0 !important; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+    .pi-status-actions { justify-content: flex-start; }
+    .pi-expanded { padding: 12px; }
   }
   @media (max-width: 700px) {
     .pi-changes-table, .pi-brands-matrix { display: none; }
     .pi-changes-cards, .pi-brand-cards { display: grid; gap: 10px; margin-top: 12px; }
     .pi-brands-hint { display: none; }
-    .pi-scan-row { grid-template-columns: 18px 1fr; }
-    .pi-scan-row > div:last-child { grid-column: 2; justify-content: flex-start; }
+    /* The scan row keeps its action on the same line; the columns shrink. */
+    .pi-scan-row { grid-template-columns: 20px minmax(0, 1fr) auto; }
   }
   @media (max-width: 640px) {
     .pi-evidence { max-width: 100%; overflow-x: auto; }
@@ -302,5 +713,42 @@ export const PI_THEME = `
     .pi-evidence td, .pi-evidence th { word-break: break-word; font-size: 11px; }
     .pi-review-grid { grid-template-columns: 1fr !important; }
     .pi-shell h1 { font-size: 20px !important; }
+    .pi-product-name { max-width: 100%; }
+    .pi-status-stats { grid-template-columns: minmax(0, 1fr); }
+    /* The tab strip scrolls horizontally at 390px, which clipped the third tab
+     * with no sign that more existed. Give it a visible scrollbar and a fade so the
+     * strip reads as scrollable rather than truncated. */
+    .pi-tabs {
+      scrollbar-width: thin;
+      -webkit-overflow-scrolling: touch;
+    }
+    .pi-tabs::-webkit-scrollbar { height: 3px; }
+    .pi-tabs::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+    /* Tabs shrink so all four fit where they can, and stay readable where they
+     * cannot. */
+    .pi-shell [role="tab"] {
+      padding: 7px 9px !important;
+      font-size: 11.5px !important;
+      flex: 0 0 auto;
+    }
+    .pi-shell [role="tab"] span:not([class]) { white-space: nowrap; }
+    .pi-filter-row { flex-direction: column; align-items: stretch; }
+    .pi-filter-row .pi-filter-field,
+    .pi-filter-row .pi-ghost-button { width: 100%; }
+    .pi-filter-row .pi-control,
+    .pi-filter-row select.pi-control { width: 100%; }
+    /* Scan popup becomes a full-height sheet on a phone. */
+    .pi-scan-dialog {
+      width: 100%;
+      max-height: 100vh;
+      height: 100vh;
+      border-radius: 0;
+    }
+    .pi-scan-dialog-footer { flex-direction: column; align-items: stretch; }
+    .pi-scan-dialog-footer > div { width: 100%; }
+    .pi-scan-dialog-footer button { width: 100%; justify-content: center; }
   }
 `;

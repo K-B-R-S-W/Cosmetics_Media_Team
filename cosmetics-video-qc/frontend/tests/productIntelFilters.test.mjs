@@ -20,6 +20,11 @@ const row = (overrides = {}) => ({
   name: "CeraVe Cleanser",
   sku: "CER01",
   status: "matched",
+  // CHECKPOINT 13 D15.5: pricePositionClass reads this to decide whether a row
+  // has any available offer at all. A fixture without it is indistinguishable
+  // from "no offer", so it is part of the row shape here.
+  offers_available: 1,
+  offers_total: 1,
   store_ids: ["s1"],
   positions: ["competitor_cheaper"],
   stock_states: ["in_stock"],
@@ -45,14 +50,20 @@ test("table params clamp page and page size", () => {
 });
 
 test("price filters apply brand, store, status, position, stock, edition and gap", () => {
+  // CHECKPOINT 13 D15.5: `position` now selects an EXCLUSIVE class derived from
+  // `gap_pct` (the cheapest available offer), so the fixture must be internally
+  // consistent. The old fixture carried `positions: ["competitor_cheaper"]` with a
+  // POSITIVE gap of 10, which is "we're cheapest"; that mismatch between the chip
+  // label and the rendered gap is exactly the defect D15.5 fixes.
   const rows = [
-    row(),
-    row({ id: "p2", brand_key: "nivea", store_ids: ["s2"], max_cheaper_gap_pct: 4 }),
+    row({ gap_pct: -12 }),
+    row({ id: "p2", brand_key: "nivea", store_ids: ["s2"], max_cheaper_gap_pct: 4, gap_pct: 4 }),
   ];
   assert.equal(filterPriceRows(rows, { brand: "cerave" }).length, 1);
   assert.equal(filterPriceRows(rows, { store: "s2" }).length, 1);
   assert.equal(filterPriceRows(rows, { status: "matched" }).length, 2);
-  assert.equal(filterPriceRows(rows, { position: "competitor_cheaper" }).length, 2);
+  assert.equal(filterPriceRows(rows, { position: "competitor_cheaper" }).length, 1);
+  assert.equal(filterPriceRows(rows, { position: "we_cheapest" }).length, 1);
   assert.equal(filterPriceRows(rows, { stock: "in_stock" }).length, 2);
   assert.equal(filterPriceRows(rows, { edition: "same" }).length, 2);
   assert.equal(filterPriceRows(rows, { minGap: 10 }).length, 1);

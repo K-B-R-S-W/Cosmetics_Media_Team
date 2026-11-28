@@ -1,1 +1,326 @@
-[]
+[
+  {
+    "label": "prices-loaded",
+    "width": "1440",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "brands-loaded",
+    "width": "1440",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "changes-loaded",
+    "width": "1440",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "review-loaded",
+    "width": "1440",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "prices-loaded",
+    "width": "820",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "brands-loaded",
+    "width": "820",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "changes-loaded",
+    "width": "820",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "review-loaded",
+    "width": "820",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "prices-loaded",
+    "width": "390",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "brands-loaded",
+    "width": "390",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "changes-loaded",
+    "width": "390",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  },
+  {
+    "label": "review-loaded",
+    "width": "390",
+    "kind": "label_below_11px",
+    "items": [
+      {
+        "size": 10,
+        "text": "Status"
+      },
+      {
+        "size": 10,
+        "text": "Last competitor scan"
+      },
+      {
+        "size": 10,
+        "text": "Our catalogue"
+      },
+      {
+        "size": 10,
+        "text": "Verified matches"
+      },
+      {
+        "size": 10,
+        "text": "Competitors"
+      }
+    ]
+  }
+]

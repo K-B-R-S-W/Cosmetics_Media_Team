@@ -91,6 +91,9 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
         "migration_021_post_metric_snapshots.sql",
         # RUN 15 / F2-01: drops and re-adds the prediction_status CHECK.
         "migration_031_prediction_status_unavailable.sql",
+        # CHECKPOINT 13 D15.1b: drops and re-adds the product_intel_snapshots
+        # kind CHECK to add 'dashboard_section'. WRITTEN, NOT APPLIED.
+        "migration_049_product_intel_snapshot_kind.sql",
     }
     assert reviewed_names() == expected
     assert len(REVIEWED) == len(expected)

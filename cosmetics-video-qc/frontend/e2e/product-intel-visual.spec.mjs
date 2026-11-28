@@ -272,7 +272,9 @@ test("scan states, expanded row and focus visibility at 1440", async ({ page }) 
   ).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(400);
   await capture(page, "1440-scan-result");
-  await page.getByRole("button", { name: "Done" }).click();
+  // CHECKPOINT 13 D15.8: the footer's duplicate "Done" control was removed; the
+  // header X is the single close control.
+  await page.getByTestId("scan-close").click();
 
   await page.goto("/product-intel?tab=prices");
   await page.getByRole("button", { name: /Expand CeraVe SA/ }).first().click();
@@ -322,3 +324,137 @@ test("an error state shows a message, not a blank page", async ({ page }) => {
   await page.waitForTimeout(900);
   await capture(page, "1440-prices-error");
 });
+
+/**
+ * CHECKPOINT 13 D15.5/D15.6/D15.7: the measured design rules the owner set out.
+ * These are computed-style facts, not screenshots, so a regression fails a test.
+ */
+test("the filter controls share one height, radius and font, and are smaller than the tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installProductIntelMocks(page);
+  await page.goto("/product-intel?tab=prices");
+  await expect(page.getByTestId("prices-tab")).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const read = (element) => {
+      if (!element) return null;
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        height: Math.round(rect.height),
+        radius: style.borderRadius,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+      };
+    };
+    const chips = Array.from(document.querySelectorAll('[data-testid^="position-chip-"]'));
+    const controls = Array.from(document.querySelectorAll(".pi-filter-row .pi-control"));
+    // The tabs carry their style inline (TAB_STYLE in TabBar.jsx), so they are
+    // found by role rather than by a class that does not exist.
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    return {
+      chipHeights: chips.map((chip) => Math.round(chip.getBoundingClientRect().height)),
+      chipFonts: chips.map((chip) => window.getComputedStyle(chip).fontSize),
+      controlHeights: controls.map((control) => Math.round(control.getBoundingClientRect().height)),
+      controlFonts: controls.map((control) => window.getComputedStyle(control).fontSize),
+      tabFont: tabs[0] ? window.getComputedStyle(tabs[0]).fontSize : null,
+      tabWeight: tabs[0] ? window.getComputedStyle(tabs[0]).fontWeight : null,
+      chipWeight: chips[0] ? window.getComputedStyle(chips[0]).fontWeight : null,
+      sampleChip: read(chips[0]),
+      sampleControl: read(controls[0]),
+    };
+  });
+
+  // One height for every dropdown/search in the filter row.
+  expect(new Set(metrics.controlHeights).size, `heights: ${metrics.controlHeights.join(",")}`).toBe(1);
+  expect(metrics.controlHeights[0]).toBe(40);
+  // One font size for the controls.
+  expect(new Set(metrics.controlFonts).size).toBe(1);
+  expect(metrics.controlFonts[0]).toBe("13px");
+  // Sub-level controls are SMALLER than the tab strip above them.
+  const chipPx = Number.parseFloat(metrics.chipFonts[0]);
+  const tabPx = Number.parseFloat(metrics.tabFont);
+  expect(chipPx, "chips must be smaller than the tabs").toBeLessThan(tabPx);
+  // The chips are one consistent height, whichever state they are in.
+  expect(new Set(metrics.chipHeights).size).toBe(1);
+});
+
+test("the status card shows real numbers and a dash, never a fabricated zero", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installProductIntelMocks(page);
+  await page.goto("/product-intel?tab=prices");
+
+  const card = page.getByTestId("product-intel-status-card");
+  await expect(card).toBeVisible();
+  // The four stat blocks the owner specified.
+  await expect(page.getByTestId("last-competitor-scan")).toBeVisible();
+  await expect(page.getByTestId("our-catalogue")).toBeVisible();
+  await expect(page.getByTestId("verified-matches")).toBeVisible();
+  await expect(page.getByTestId("competitor-count")).toBeVisible();
+  // "needs attention: unknown" must never be printed as "no verified matches yet".
+  await expect(card).not.toContainText("no verified matches yet");
+});
+
+test("a failing counts endpoint renders a dash, not zero", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Everything except the version answers 500, so the counts cannot load.
+  await page.route("**/api/product-intel/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/version")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: '{"version":"v1"}' });
+    }
+    return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' });
+  });
+  await page.goto("/product-intel?tab=prices");
+  await page.waitForTimeout(900);
+
+  const verified = page.getByTestId("verified-matches");
+  const competitors = page.getByTestId("competitor-count");
+  // "—" is the ONLY acceptable unknown. A literal 0 would be a lie.
+  await expect(verified).toContainText("—");
+  await expect(competitors).toContainText("—");
+  await expect(verified).not.toHaveText(/^0$/);
+  await expect(competitors).not.toHaveText(/^0$/);
+});
+
+for (const viewport of [
+  { name: "1440", width: 1440, height: 900 },
+  { name: "820", width: 820, height: 1000 },
+  { name: "390", width: 390, height: 844 },
+]) {
+  test(`the status card does not overflow or clip at ${viewport.name}px`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await installProductIntelMocks(page);
+    await page.goto("/product-intel?tab=prices");
+    await expect(page.getByTestId("product-intel-status-card")).toBeVisible();
+    await capture(page, `${viewport.name}-header-status`);
+
+    const problems = await page.evaluate(() => {
+      const issues = [];
+      const card = document.querySelector('[data-testid="product-intel-status-card"]');
+      if (!card) return ["status card missing"];
+      const cardRect = card.getBoundingClientRect();
+      // Every visible descendant must sit inside the card, so nothing is clipped.
+      for (const node of card.querySelectorAll("span, button, div")) {
+        const rect = node.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        if (rect.right > cardRect.right + 2 || rect.left < cardRect.left - 2) {
+          const text = (node.textContent || "").trim().slice(0, 40);
+          if (text) issues.push(`outside card: ${text}`);
+        }
+      }
+      // No clipped text inside the stat blocks.
+      for (const node of card.querySelectorAll("span")) {
+        const style = window.getComputedStyle(node);
+        if (style.overflow === "hidden" && node.scrollWidth > node.clientWidth + 2) {
+          issues.push(`clipped: ${(node.textContent || "").trim().slice(0, 40)}`);
+        }
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth + 2) {
+        issues.push("body horizontal overflow");
+      }
+      return issues;
+    });
+    expect(problems, problems.join(" | ")).toEqual([]);
+  });
+}
