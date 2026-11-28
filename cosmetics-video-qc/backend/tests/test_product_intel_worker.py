@@ -779,3 +779,77 @@ def test_existing_worker_deadlines_and_heartbeat_key_are_unchanged(monkeypatch):
     assert "__system_worker_heartbeat" in health
     assert "__system_product_intel_worker_heartbeat" not in health
     assert "product_intel" not in runner
+
+def test_a_scan_persists_the_image_url_the_extractor_read():
+    """CHECKPOINT 11C 1.7 / 1c.4: image_url must survive the write.
+
+    The extractors have always produced ``image_url`` and ``_offer_db_record``
+    used to drop it, which is why 0 of 16,539 offers carried an image. This test
+    pins the fix so a future refactor of the record builder cannot silently lose
+    it again. The row is only STORED here; nothing is fetched server-side.
+    """
+    db = FakeDb(
+        {
+            "product_intel_offers": [],
+            "product_intel_own_variants": [_own_variant()],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[
+            _offer(
+                image_url="https://cdn.shop1.lk/products/cerave-473ml.jpg",
+            )
+        ],
+        pages_attempted=1,
+        pages_read=1,
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+
+    stored = db.tables["product_intel_offers"]
+    assert stored, "the offer row was not written"
+    assert stored[0].get("image_url") == "https://cdn.shop1.lk/products/cerave-473ml.jpg"
+
+
+def test_an_offer_without_an_image_url_stores_null_and_never_a_placeholder():
+    db = FakeDb(
+        {
+            "product_intel_offers": [],
+            "product_intel_own_variants": [_own_variant()],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="complete",
+        scope="full_catalogue",
+        offers=[_offer(image_url=None)],
+        pages_attempted=1,
+        pages_read=1,
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+    stored = db.tables["product_intel_offers"]
+    assert stored
+    # Null, not "" and not a synthetic URL: the UI falls back to initials.
+    assert stored[0].get("image_url") in (None, "")

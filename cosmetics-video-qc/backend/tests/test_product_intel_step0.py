@@ -8,7 +8,6 @@ from product_intel.auto_rules import (
     RULE_EDITION_TIE,
     RULE_EXACT_NAME,
     RULE_SIZE_NOT_STATED,
-    RULE_UNIT_TYPE,
     apply_rules,
     candidate_counts,
 )
@@ -116,9 +115,17 @@ def test_same_family_units_convert_and_do_not_conflict():
     assert unit_type_conflict(ours, theirs) is False
 
 
-def test_unit_type_conflict_rule_is_rejected_and_never_queued():
-    ours = _own("Cosrx Cleanser 150ml", size=150, unit="ml", id="own-1")
-    theirs = _offer("Cosrx Cleanser 150g", size=150, unit="g")
+def test_unit_type_conflict_rule_rejects_far_apart_sizes_and_passes_label_noise():
+    """D2/D3 superseded the old blanket unit-type rejection.
+
+    The owner's unit-label rule (approved at CHECKPOINT 11B-3) treats a g/ml
+    difference as one bottle labelled two ways when the numbers agree, and only a
+    NUMBER difference beyond 10% is a real conflict. This test asserts the
+    approved behaviour, not the legacy one.
+    """
+    # Same number, same name: label noise, so it matches.
+    same_number_ours = _own("Cosrx Cleanser 150ml", size=150, unit="ml", id="own-1")
+    same_number_theirs = _offer("Cosrx Cleanser 150g", size=150, unit="g")
     match = {
         "id": "m1",
         "own_variant_id": "own-1",
@@ -128,10 +135,19 @@ def test_unit_type_conflict_rule_is_rejected_and_never_queued():
         "confidence": "name_strong",
         "evidence": {"name": {"score": 1.0}, "barcode": {}, "numbers": "none"},
     }
-    outcome = apply_rules(match, own_variant=ours, offer=theirs, store_candidates={})
-    assert outcome.action == "reject"
-    assert outcome.detail == "unit_type_conflict"
-    assert outcome.rule == RULE_UNIT_TYPE
+    outcome = apply_rules(
+        match, own_variant=same_number_ours, offer=same_number_theirs, store_candidates={}
+    )
+    assert outcome.action != "reject"
+
+    # Numbers far apart with the same name: a different product, rejected.
+    far_ours = _own("Cosrx Cleanser 150ml", size=150, unit="ml", id="own-1")
+    far_theirs = _offer("Cosrx Cleanser 453g", size=453, unit="g")
+    far_outcome = apply_rules(
+        match, own_variant=far_ours, offer=far_theirs, store_candidates={}
+    )
+    assert far_outcome.action == "reject"
+    assert far_outcome.detail in ("size_conflict", "unit_type_conflict")
 
 
 # --- 0.6a rule 2: our size stated, theirs not stated ------------------------
@@ -457,8 +473,10 @@ LABELLED_PAIRS = [
      "COSRX Low pH Good Morning Gel Cleanser", (150, "ml"), "same"),
     ("CeraVe Moisturising Cream 454g", (454, "g"),
      "CeraVe Moisturising Cream 236g", (236, "g"), "different"),
+    # D2/D3: 100ml against 100g with the same name is one bottle labelled two
+    # ways (label noise), so the pair is the SAME product under the approved rule.
     ("Cosrx Advanced Snail 92 All in One Cream 100ml", (100, "ml"),
-     "COSRX Advanced Snail 92 All in one Cream 100g", (100, "g"), "different"),
+     "COSRX Advanced Snail 92 All in one Cream 100g", (100, "g"), "same"),
     ("Cerave Moisturizing Cream Normal to Dry Skin 227ml", (227, "ml"),
      "CeraVe Moisturizing Cream 227g", (227, "g"), "different"),
     ("Cerave SA Smoothing Cleanser 473ml", (473, "ml"),

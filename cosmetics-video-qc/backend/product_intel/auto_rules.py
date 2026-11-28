@@ -507,7 +507,10 @@ def _guard_accept(
         )
 
     if not equal_barcode:
-        words = matching.variant_line_conflict(own_variant, offer)
+        # D14: only a genuine line discriminator holds the pair. Marketing words
+        # ("plus", "restoring", "daily") do not, and an axis word blocks only when
+        # the rest of the name is identical once that word is removed.
+        words = matching.narrow_variant_line_conflict(own_variant, offer)
         if words:
             return RuleOutcome(
                 "pending",
@@ -605,6 +608,10 @@ def _decide(
 
     counts = store_candidates or {}
     offer_counts = counts.get("offer_candidates") or {}
+    # 1c.2: ambiguity is counted over own-variant GROUPS, not rows. Two of our
+    # rows for the same product (regional editions, same name and size) are one
+    # product, so an offer reaching both is not ambiguous.
+    offer_group_counts = counts.get("offer_group_counts") or {}
     family_counts = counts.get("family_candidates") or {}
     offer_id = str(match.get("offer_id") or "")
     identical_name = bool(own_variant and offer and exact_name_match(own_variant, offer))
@@ -613,7 +620,8 @@ def _decide(
     # Two own variants of one edition family (same name, same size, edition only)
     # are duplicates of one product, so the fan-out is not ambiguous.
     family_size = family_counts.get(family_key) or 0
-    offer_ambiguous = offer_counts.get(offer_id, 0) > max(1, family_size)
+    distinct_groups = offer_group_counts.get(offer_id, offer_counts.get(offer_id, 0))
+    offer_ambiguous = distinct_groups > max(1, family_size)
 
     if identical_name:
         # 0.6a rule 1: the same name with a different unit TYPE is a different
@@ -686,8 +694,12 @@ def _decide(
 
     counts = store_candidates or {}
     offer_counts = counts.get("offer_candidates") or {}
+    # 1c.2: the same group-aware count as above, so a duplicate own row no longer
+    # turns a clear match into a question.
+    offer_group_counts = counts.get("offer_group_counts") or {}
     offer_id = str(match.get("offer_id") or "")
-    if offer_counts.get(offer_id, 0) > 1:
+    distinct_groups = offer_group_counts.get(offer_id, offer_counts.get(offer_id, 0))
+    if distinct_groups > 1:
         outcome = RuleOutcome(
             "pending",
             rule=RULE_CONFIRM_NAME,
@@ -695,7 +707,7 @@ def _decide(
             detail="ambiguous_name",
             note=(
                 f"score {score:.4f} but this offer maps to "
-                f"{offer_counts.get(offer_id, 0)} own variants at >= {RULE_SCORE}"
+                f"{distinct_groups} distinct own products at >= {RULE_SCORE}"
             ),
         )
         return outcome
@@ -816,9 +828,10 @@ def candidate_counts(
     Only the offer side matters for ambiguity: several competitor listings for
     one own variant are duplicate listings and are fine.
     """
-    from product_intel.matching import exact_name_key
+    from product_intel.matching import exact_name_key, own_variant_group_key
 
     offer_candidates: dict[str, int] = {}
+    offer_groups: dict[str, set[str]] = {}
     for match in matches:
         score = _score(match)
         if score is None or score < RULE_SCORE:
@@ -826,6 +839,20 @@ def candidate_counts(
         offer_id = str(match.get("offer_id") or "")
         if offer_id:
             offer_candidates[offer_id] = offer_candidates.get(offer_id, 0) + 1
+            # 1c.2: an own-variant GROUP, computed at read time from the variant
+            # row. Our catalogue legitimately holds several rows for one product
+            # (regional editions with different barcodes, same name and size), and
+            # a competitor listing that reaches two of them is not ambiguous: it
+            # is one product we hold twice. Counting distinct groups instead of
+            # rows is what makes those 16 ambiguous rows resolvable without
+            # rewriting or deleting a single own row.
+            variant = (own_variants_by_id or {}).get(str(match.get("own_variant_id")))
+            if variant is not None:
+                offer_groups.setdefault(offer_id, set()).add(own_variant_group_key(variant))
+
+    offer_group_counts: dict[str, int] = {
+        offer_id: len(groups) for offer_id, groups in offer_groups.items()
+    }
 
     name_candidates: dict[str, int] = {}
     family_candidates: dict[str, int] = {}
@@ -839,6 +866,7 @@ def candidate_counts(
 
     return {
         "offer_candidates": offer_candidates,
+        "offer_group_counts": offer_group_counts,
         "name_candidates": name_candidates,
         "family_candidates": family_candidates,
     }

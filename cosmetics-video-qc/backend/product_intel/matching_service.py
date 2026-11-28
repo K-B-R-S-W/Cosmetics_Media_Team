@@ -244,6 +244,58 @@ def persist_candidates(
     return result["rows"]
 
 
+def changed_offers(
+    scanned_offers: Iterable[dict[str, Any]],
+    *,
+    previous_input_hash: dict[tuple[str, str, str], str] | None = None,
+    stored_offers: Iterable[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """The offers whose MATCHING INPUTS differ from the previous scan.
+
+    An offer is "changed" when it is new (no previous hash) or its
+    ``offer_input_hash`` differs from the previous one. An unchanged offer cannot
+    generate a different candidate against any own variant, so skipping it is what
+    makes a tracked run proportional to what changed instead of to the store's
+    whole catalogue.
+
+    ``previous_input_hash`` must be captured BEFORE the scan upserts its new
+    values, which is why the worker builds it from the previously stored rows.
+    ``stored_offers`` is the fallback for a caller that only has rows.
+    """
+    from product_intel.matching import offer_input_hash
+
+    baseline = previous_input_hash
+    if baseline is None:
+        baseline = {}
+        for row in stored_offers or []:
+            key = _offer_identity(row)
+            if key:
+                baseline[key] = offer_input_hash(row)
+
+    changed = []
+    for offer in scanned_offers:
+        key = _offer_identity(offer)
+        previous = baseline.get(key)
+        if previous is None or previous != offer_input_hash(offer):
+            changed.append(offer)
+    return changed
+
+
+def _offer_identity(row: dict[str, Any]) -> tuple[str, str, str]:
+    """The natural key of an offer row, matching the upsert's conflict target.
+
+    Returned as a TUPLE so it compares equal to the key the worker builds for
+    ``previous_input_hash``. Returning a joined string here silently made every
+    offer look new (string vs tuple never match), which turned the incremental
+    path into a full re-match.
+    """
+    return (
+        str(row.get("store_id") or ""),
+        str(row.get("external_product_id") or ""),
+        str(row.get("variant_key") or ""),
+    )
+
+
 def build_and_persist(
     own_variants: Iterable[dict[str, Any]],
     offers: Iterable[dict[str, Any]],
@@ -253,12 +305,38 @@ def build_and_persist(
     existing_matches: Iterable[dict[str, Any]] | None = None,
     stop_check: Any = None,
     timings: dict[str, float] | None = None,
+    incremental: bool = False,
+    previous_input_hash: dict[tuple[str, str, str], str] | None = None,
+    stored_offers_for_hash: Iterable[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
+    """Generate and persist candidates for a store.
+
+    ``incremental=True`` implements INCREMENTAL_MATCHING.md: only offers whose
+    MATCHING INPUTS changed (or that are new this scan) generate candidates. An
+    unchanged offer cannot produce a different candidate against any own variant,
+    so skipping it is sound.
+
+    The one real risk the design note names is rule-3 uniqueness: if only changed
+    offers are generated, the per-offer count would miss unchanged candidates and
+    a genuinely ambiguous pair could be confirmed. That is handled INSIDE
+    ``persist_candidates``, which builds its counts from the stored match set
+    (``_rule_universe``) rather than from the batch being written, so the rule
+    sees every candidate whether or not it was regenerated.
+    """
     started = time.perf_counter()
     cpu_started = time.process_time()
     own_list = list(own_variants)
     offer_list = list(offers)
-    candidates = generate_candidates(own_list, offer_list)
+    to_match = offer_list
+    if incremental:
+        to_match = changed_offers(
+            offer_list,
+            previous_input_hash=previous_input_hash,
+            stored_offers=stored_offers_for_hash,
+        )
+        if timings is not None:
+            timings["matching_incremental_skipped"] = len(offer_list) - len(to_match)
+    candidates = generate_candidates(own_list, to_match)
     if timings is not None:
         timings["matching_generate_sec"] = round(time.perf_counter() - started, 3)
         timings["matching_generate_cpu_sec"] = round(time.process_time() - cpu_started, 3)

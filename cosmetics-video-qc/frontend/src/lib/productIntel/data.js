@@ -1234,3 +1234,189 @@ export function buildBrandResponse(rows, params, { stores = [], priorityBrands =
     },
   };
 }
+
+// --- CHECKPOINT 12 G: the Dashboard section payload -------------------------
+
+/**
+ * The Sri Lanka "as of" label. The Dashboard shows times in Asia/Colombo, so this
+ * section matches it rather than using the viewer timezone.
+ */
+export function sriLankaAsOf(iso) {
+  if (!iso) return null;
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Colombo",
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(iso));
+  } catch {
+    return null;
+  }
+}
+
+function median(values) {
+  const clean = (values || []).filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (!clean.length) return null;
+  const mid = Math.floor(clean.length / 2);
+  return clean.length % 2 ? clean[mid] : (clean[mid - 1] + clean[mid]) / 2;
+}
+
+/**
+ * Build the Dashboard section.
+ *
+ * Every block is derived from ACCEPTED matches only, so an unverified pair can
+ * never reach the Dashboard, and none of the four blocks can render an id.
+ */
+export function buildDashboardSection({
+  stores = [],
+  storeHealth = [],
+  ownVariants = [],
+  priorityBrands = [],
+  matches = [],
+  offers = [],
+  events = [],
+  eventOffers = [],
+} = {}) {
+  const storeById = Object.fromEntries(stores.map((store) => [String(store.id), store]));
+  const healthById = Object.fromEntries(storeHealth.map((row) => [String(row.store_id), row]));
+  const offerById = Object.fromEntries(offers.map((offer) => [String(offer.id), offer]));
+  const variantById = Object.fromEntries(ownVariants.map((variant) => [String(variant.id), variant]));
+  const eventOfferById = Object.fromEntries(eventOffers.map((offer) => [String(offer.id), offer]));
+
+  const rows = [];
+  for (const match of matches) {
+    const variant = variantById[String(match.own_variant_id)];
+    const offer = offerById[String(match.offer_id)];
+    if (!variant || !offer) continue;
+    const ourPrice = Number(variant.effective_price_lkr);
+    const theirPrice = Number(offer.effective_price_lkr);
+    if (!Number.isFinite(ourPrice) || !Number.isFinite(theirPrice) || ourPrice <= 0 || theirPrice <= 0) {
+      continue;
+    }
+    rows.push({
+      our_title: variant.title,
+      their_title: offer.title,
+      store_domain: storeById[String(match.store_id)]?.domain || "",
+      store_id: String(match.store_id),
+      our_price: ourPrice,
+      their_price: theirPrice,
+      gap_pct: ((theirPrice - ourPrice) * 100) / ourPrice,
+      gap_lkr: theirPrice - ourPrice,
+      in_stock: String(offer.stock_state) === "in_stock",
+      brand_key: variant.brand_key || offer.brand_key || "",
+    });
+  }
+
+  // (a) Biggest gaps, top 5. Only in-stock, already-accepted pairs reach here,
+  // so Review Queue rows and unverified gaps can never appear.
+  const gaps = rows
+    .filter((row) => row.in_stock)
+    .slice()
+    .sort((left, right) => Math.abs(right.gap_pct) - Math.abs(left.gap_pct))
+    .slice(0, 5)
+    .map((row) => ({
+      product: row.our_title,
+      store: row.store_domain,
+      our_price: row.our_price,
+      their_price: row.their_price,
+      gap_pct: Math.round(row.gap_pct * 10) / 10,
+      gap_lkr: Math.round(row.gap_lkr),
+    }));
+
+  // (b) Latest changes, top 6, product names only.
+  const changes = events
+    .slice()
+    .sort((left, right) => String(right.observed_at).localeCompare(String(left.observed_at)))
+    .slice(0, 6)
+    .map((event) => {
+      const offer = eventOfferById[String(event.offer_id)] || {};
+      return {
+        product: offer.title || event.title || "Unknown product",
+        store: storeById[String(event.store_id)]?.domain || "",
+        change: String(event.event_type || "").replaceAll("_", " "),
+        at: sriLankaAsOf(event.observed_at),
+      };
+    });
+
+  // (c) Brand ranking, PRIORITY brands only, with our rank and product count.
+  const priorityKeys = new Set(
+    (priorityBrands || [])
+      .map((brand) => String(brand.key || brand.brand_key || brand))
+      .filter(Boolean),
+  );
+  const brandStores = new Map();
+  for (const row of rows) {
+    if (!priorityKeys.has(row.brand_key)) continue;
+    if (!brandStores.has(row.brand_key)) brandStores.set(row.brand_key, new Map());
+    const perStore = brandStores.get(row.brand_key);
+    const current = perStore.get(row.store_id) || { total: 0, in_stock: 0, domain: row.store_domain };
+    current.total += 1;
+    if (row.in_stock) current.in_stock += 1;
+    perStore.set(row.store_id, current);
+  }
+  const brands = [...brandStores.entries()].map(([brand, perStore]) => {
+    const ranked = [...perStore.entries()]
+      .map(([storeId, value]) => ({
+        store: value.domain,
+        in_stock: value.in_stock,
+        out_of_stock: value.total - value.in_stock,
+        total: value.total,
+        partial_scan: !healthById[storeId]?.has_complete_full_scan,
+        is_ours: Boolean(storeById[storeId]?.is_own),
+      }))
+      .sort((left, right) => right.total - left.total);
+    const ours = ranked.findIndex((row) => row.is_ours);
+    const ourProducts = ranked.find((row) => row.is_ours)?.total ?? 0;
+    return {
+      brand,
+      our_rank: ours >= 0 ? ours + 1 : null,
+      stores_carrying: ranked.length,
+      our_products: ourProducts,
+      stores: ranked,
+    };
+  });
+  brands.sort(
+    (left, right) =>
+      (left.our_rank ?? 999) - (right.our_rank ?? 999) || right.our_products - left.our_products,
+  );
+
+  // (d) Median gap by store, with its sample size. Stores below the minimum are
+  // hidden rather than drawn as a noisy bar.
+  const perStoreGaps = new Map();
+  for (const row of rows) {
+    if (!perStoreGaps.has(row.store_id)) perStoreGaps.set(row.store_id, []);
+    perStoreGaps.get(row.store_id).push(row.gap_pct);
+  }
+  const storesWithGaps = [...perStoreGaps.entries()]
+    .map(([storeId, values]) => ({
+      store: storeById[storeId]?.domain || "",
+      median_gap_pct: Math.round((median(values) ?? 0) * 10) / 10,
+      samples: values.length,
+      partial_scan: !healthById[storeId]?.has_complete_full_scan,
+    }))
+    .sort((left, right) => left.median_gap_pct - right.median_gap_pct);
+
+  return {
+    available: rows.length > 0,
+    reason: rows.length ? null : "No verified competitor matches yet.",
+    as_of: sriLankaAsOf(
+      [...storeHealth]
+        .map((row) => row.latest_finished_at || row.last_complete_at)
+        .filter(Boolean)
+        .sort()
+        .pop() || null,
+    ),
+    biggest_gaps: gaps,
+    latest_changes: changes,
+    brands: brands.slice(0, 12),
+    store_gaps: storesWithGaps.filter((row) => row.samples >= 5),
+    store_gaps_hidden: storesWithGaps.filter((row) => row.samples < 5).length,
+    counts: {
+      accepted_matches: rows.length,
+      stores: new Set(rows.map((row) => row.store_id)).size,
+    },
+  };
+}
