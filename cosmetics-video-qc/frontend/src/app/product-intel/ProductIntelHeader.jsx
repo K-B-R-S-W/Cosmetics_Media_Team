@@ -3,11 +3,23 @@
 import { AlertTriangle, Info, RefreshCw } from "lucide-react";
 
 import { formatDateTime } from "@/lib/productIntel/format.js";
+import RefreshIndicator from "./RefreshIndicator";
 
 /**
  * CHECKPOINT 11C 1.1/1.2: Product Intel's header now uses the Competitor Intel
  * page as its reference, copied into this file — the reference page is never
  * edited, and nothing shared (globals.css, NavLinks) is touched.
+ *
+ * CHECKPOINT 13 D15.7: the status card is the Competitor Intel shell with a
+ * measured layout instead of a crammed two-line block:
+ *
+ *   * 24px padding on the card, one row on desktop;
+ *   * left: the state pill (dot + Idle / Scanning / Needs attention);
+ *   * middle: four stat blocks with 1px dividers — last competitor scan, our
+ *     catalogue, verified matches, competitors;
+ *   * right: "updated 3m ago" with the icon refresh, then the primary Scan
+ *     button, bottom-aligned on desktop and stacked on mobile;
+ *   * the spacing scale is 8 / 12 / 16 / 24, and nothing wraps mid-phrase.
  *
  * The values are taken from `app/competitors/page.jsx`:
  *   title      28px / 800 / -0.5px letter-spacing
@@ -86,6 +98,57 @@ const STATE_COLOURS = {
   attention: "#fcd34d",
 };
 
+/**
+ * A count the header may not know yet.
+ *
+ * D15.4: "unknown is never zero". A number renders with thousands separators; a
+ * null/undefined renders an em dash, so a failed load can never masquerade as a
+ * real 0 and "no verified matches yet" is never printed as a fact.
+ */
+export function countText(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number.toLocaleString();
+}
+
+/** One stat block: a small label above a readable value. */
+function Stat({ label, value, hint, testId }) {
+  return (
+    <div
+      style={{
+        minWidth: 0,
+        paddingLeft: 16,
+        borderLeft: "1px solid var(--border-subtle)",
+        display: "grid",
+        gap: 3,
+      }}
+      data-testid={testId}
+    >
+      <span
+        style={{
+          fontSize: 10,
+          fontWeight: 600,
+          letterSpacing: "0.04em",
+          textTransform: "uppercase",
+          color: "var(--text-muted)",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {label}
+      </span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: "#fff", whiteSpace: "nowrap" }}>
+        {value}
+      </span>
+      {hint ? (
+        <span style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ProductIntelHeader({
   state = "idle",
   lastCompetitorScan = null,
@@ -95,13 +158,23 @@ export default function ProductIntelHeader({
   onScan,
   onHowMatching,
   onRefresh = null,
-  refreshLabel = "Refresh",
   refreshIndicator = null,
+  updatedAt = null,
+  refreshing = false,
   subtitle = "Competitor prices, brand presence and price changes, verified product by product.",
 }) {
   const stateLabel =
     state === "scanning" ? "Scanning" : state === "attention" ? "Needs attention" : "Idle";
   const dot = STATE_COLOURS[state] || STATE_COLOURS.idle;
+
+  const lastCompetitorValue = lastCompetitorScan
+    ? formatDateTime(lastCompetitorScan.finished_at || lastCompetitorScan.created_at)
+    : "never";
+  const ownValue = ownScan
+    ? formatDateTime(ownScan.finished_at || ownScan.created_at)
+    : "never";
+  const ownHint = ownScan?.records_read != null ? `${Number(ownScan.records_read).toLocaleString()} products` : null;
+
   return (
     <div style={{ marginBottom: 24 }}>
       <div
@@ -116,7 +189,7 @@ export default function ProductIntelHeader({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.5px" }}>Product Intel</h1>
+            <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.5px", margin: 0 }}>Product Intel</h1>
             <button
               type="button"
               onClick={onHowMatching}
@@ -143,44 +216,77 @@ export default function ProductIntelHeader({
       </div>
 
       <div
-        style={{ ...CARD_STYLE, display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}
+        className="pi-status-card"
+        style={{
+          ...CARD_STYLE,
+          padding: 24,
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 24,
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
         data-testid="product-intel-status-card"
       >
-        <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+        <div className="pi-status-main" style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center", minWidth: 0 }}>
+          <div style={{ display: "grid", gap: 4, minWidth: 104 }}>
             <span
-              aria-hidden="true"
-              style={{ width: 7, height: 7, borderRadius: 999, background: dot, display: "inline-block" }}
-            />
-            <span style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>{stateLabel}</span>
-            {state === "attention" ? <AlertTriangle size={12} color={STATE_COLOURS.attention} /> : null}
-          </div>
-          <div style={{ fontSize: 12, color: "var(--text-secondary)" }} data-testid="last-competitor-scan">
-            <strong style={{ color: "#fff", fontWeight: 600 }}>Last competitor scan</strong>{" "}
-            {lastCompetitorScan
-              ? formatDateTime(lastCompetitorScan.finished_at || lastCompetitorScan.created_at)
-              : "never"}
-            {ownScan ? (
-              <span style={{ color: "var(--text-muted)" }}>
-                {" "}
-                · our catalogue {formatDateTime(ownScan.finished_at || ownScan.created_at)}
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                letterSpacing: "0.04em",
+                textTransform: "uppercase",
+                color: "var(--text-muted)",
+              }}
+            >
+              Status
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 999,
+                  background: dot,
+                  display: "inline-block",
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ fontSize: 13, fontWeight: 700, color: "#fff", whiteSpace: "nowrap" }}>
+                {stateLabel}
               </span>
-            ) : null}
+              {state === "attention" ? <AlertTriangle size={12} color={STATE_COLOURS.attention} /> : null}
+            </span>
           </div>
-          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            {verifiedMatches !== null ? `${verifiedMatches.toLocaleString()} verified matches` : "no verified matches yet"}
-            {competitorCount !== null ? ` · ${competitorCount} competitors` : ""}
+
+          <div className="pi-status-stats" style={{ display: "flex", flexWrap: "wrap", gap: 16, minWidth: 0 }}>
+            <Stat
+              label="Last competitor scan"
+              value={lastCompetitorValue}
+              testId="last-competitor-scan"
+            />
+            <Stat label="Our catalogue" value={ownValue} hint={ownHint} testId="our-catalogue" />
+            <Stat
+              label="Verified matches"
+              value={countText(verifiedMatches)}
+              testId="verified-matches"
+            />
+            <Stat
+              label="Competitors"
+              value={countText(competitorCount)}
+              testId="competitor-count"
+            />
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap" }}>
-          {onRefresh ? (
-            <button type="button" onClick={onRefresh} style={TEAL_BUTTON_STYLE} data-testid="product-refresh">
-              <RefreshCw size={14} />
-              <span>{refreshLabel}</span>
-            </button>
-          ) : null}
-          {refreshIndicator}
+        <div
+          className="pi-status-actions"
+          style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
+        >
+          {refreshIndicator || (
+            <RefreshIndicator at={updatedAt} onRefresh={onRefresh} busy={refreshing} />
+          )}
           <button
             type="button"
             onClick={onScan}

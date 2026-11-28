@@ -43,12 +43,13 @@ test("the store count agrees with the offers shown", async ({ page }) => {
   await installProductIntelMocks(page);
   await page.goto("/product-intel?tab=prices");
 
-  // p1 declares "0 of 1 stores" (offers_available 0 of 1 total). Expanding it
-  // must list exactly the offers behind that count: one offer, one store.
+  // p1 declares offers_available 0 of offers_total 1: one store lists it but
+  // nothing is in stock. D15.9 specifies the "N / M stores" form, and the numbers
+  // must be exactly the offers the expansion renders.
   const row = page.getByTestId("price-row-p1");
   await expect(row).toBeVisible();
   const countText = await row.innerText();
-  const match = countText.match(/(\d+)\s+of\s+(\d+)\s+stores/);
+  const match = countText.match(/(\d+)\s*\/\s*(\d+)\s+stores/);
   expect(match, `store count text was "${countText}"`).not.toBeNull();
   const inStock = Number(match[1]);
   const total = Number(match[2]);

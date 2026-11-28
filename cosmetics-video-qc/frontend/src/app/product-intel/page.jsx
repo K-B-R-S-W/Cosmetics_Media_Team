@@ -9,6 +9,7 @@ import {
   getScan,
   getStores,
   startScan as startScanRequest,
+  unwrapCached,
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
@@ -21,7 +22,6 @@ import HowMatchingWorks from "./HowMatchingWorks";
 import PriceChangesTab from "./PriceChangesTab";
 import PriceComparisonTab from "./PriceComparisonTab";
 import ProductIntelHeader from "./ProductIntelHeader";
-import RefreshIndicator from "./RefreshIndicator";
 import ReviewQueueTab from "./ReviewQueueTab";
 import ScanPopup from "./ScanPopup";
 import Skeleton from "./Skeleton";
@@ -72,7 +72,12 @@ export default function ProductIntelPage() {
   // scan hide a competitor that has not run in a week.
   const [oldestCompetitorScan, setOldestCompetitorScan] = useState(null);
   const [ownScan, setOwnScan] = useState(null);
-  const [storeSummary, setStoreSummary] = useState({ competitors: 0, attention: 0 });
+  // CHECKPOINT 13 D15.4: these start as NULL, not 0. An unknown count renders "—";
+  // a real zero renders "0". Starting at 0 made a not-yet-loaded value look like a
+  // true zero, which is exactly how the header said "no verified matches yet"
+  // while 1,439 verified matches existed.
+  const [storeSummary, setStoreSummary] = useState({ competitors: null, attention: null });
+  const [verifiedMatches, setVerifiedMatches] = useState(null);
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [background, setBackground] = useState(null);
@@ -88,7 +93,9 @@ export default function ProductIntelPage() {
   const loadLastScan = useCallback(async () => {
     try {
       const result = await getStores();
-      const data = result?.data ?? result;
+      // `getStores` is cached, so it returns the cache envelope; `.data` is the
+      // payload. Reading the envelope directly made every field below undefined.
+      const data = unwrapCached(result) || {};
       const latest =
         (data.stores || [])
           .map((store) => store.latest)
@@ -117,19 +124,34 @@ export default function ProductIntelPage() {
           )[0] || null;
       setOldestCompetitorScan(oldest);
       setOwnScan(own?.latest || null);
+      // The counts come from the route, measured on the server. A missing value is
+      // null ("—"), never a fabricated 0.
+      const counts = data.counts || {};
+      const competitors =
+        Number.isFinite(Number(counts.competitors))
+          ? Number(counts.competitors)
+          : stores.filter((store) => !store.is_own).length;
       setStoreSummary({
-        competitors: stores.filter((store) => !store.is_own && store.is_enabled).length,
+        competitors,
         attention: stores.filter(
           (store) =>
             !store.is_own &&
             (!store.latest || String(store.latest.status || "") === "failed"),
         ).length,
       });
+      setVerifiedMatches(
+        Number.isFinite(Number(counts.verified_matches))
+          ? Number(counts.verified_matches)
+          : null,
+      );
       setLastLoadedAt(Date.now());
       setLoadError(null);
       return data;
     } catch (error) {
       setLoadError(error?.message || "Could not load stores");
+      // A failed load leaves the counts UNKNOWN rather than zero.
+      setVerifiedMatches(null);
+      setStoreSummary({ competitors: null, attention: null });
       return null;
     }
   }, []);
@@ -235,14 +257,26 @@ export default function ProductIntelPage() {
   // 1.3: the Review Queue tab carries its own count, the way Competitor Intel's
   // tabs carry theirs. The count comes from the review endpoint, so it is the
   // real queue size and not a guess.
+  //
+  // CHECKPOINT 13 D15.4: this read `payload.pages` / `payload.total` off the
+  // CACHE ENVELOPE, so `total` was undefined and `rows` came back empty; the badge
+  // showed 0 while the queue held 200. `unwrapCached` returns the endpoint payload,
+  // whose `counts.pending` is the pending queue size shown in the tab.
   const [reviewCount, setReviewCount] = useState(null);
   useEffect(() => {
     let cancelled = false;
     getReview(new URLSearchParams({ view: "pending", page: "1" }))
-      .then((payload) => {
+      .then((result) => {
         if (cancelled) return;
-        const total = payload?.pages ? payload.total : (payload?.rows || []).length;
-        setReviewCount(Number.isFinite(Number(total)) ? Number(total) : null);
+        const payload = unwrapCached(result) || {};
+        const pending = payload?.counts?.pending;
+        const fallback = payload?.total;
+        const value = Number.isFinite(Number(pending))
+          ? Number(pending)
+          : Number.isFinite(Number(fallback))
+            ? Number(fallback)
+            : null;
+        setReviewCount(value);
       })
       .catch(() => {
         if (!cancelled) setReviewCount(null);
@@ -268,19 +302,20 @@ export default function ProductIntelPage() {
         state={
           background || scanId
             ? "scanning"
-            : storeSummary.attention > 0
+            : (storeSummary.attention || 0) > 0
               ? "attention"
               : "idle"
         }
         lastCompetitorScan={oldestCompetitorScan}
         ownScan={ownScan}
+        verifiedMatches={verifiedMatches}
         competitorCount={storeSummary.competitors}
         onScan={() => setScanOpen(true)}
         onHowMatching={() => setHowOpen(true)}
-        refreshLabel="Refresh"
-        refreshIndicator={
-          <RefreshIndicator at={lastLoadedAt} onRefresh={refreshNow} busy={refreshing} />
-        }
+        updatedAt={lastLoadedAt}
+        onRefresh={refreshNow}
+        refreshing={refreshing}
+        onRefreshClick={refreshNow}
       />
 
       {loadError && (

@@ -253,7 +253,9 @@ export default function ProductIntelDashboardSection() {
   const gaps = data?.biggest_gaps || [];
   const changes = data?.latest_changes || [];
   const brands = data?.brands || [];
-  const storeGaps = data?.store_gaps || [];
+  // Memoised so the dependency array below is stable; a fresh [] on every render
+  // made the memo recompute every time.
+  const storeGaps = useMemo(() => data?.store_gaps || [], [data]);
   const maxGap = useMemo(
     () => Math.max(0, ...storeGaps.map((row) => Math.abs(row.median_gap_pct || 0))),
     [storeGaps],

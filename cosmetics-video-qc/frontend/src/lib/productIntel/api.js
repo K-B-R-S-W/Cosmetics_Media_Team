@@ -32,6 +32,27 @@ function withQuery(path, params) {
 }
 
 /**
+ * The payload inside a cache envelope.
+ *
+ * CHECKPOINT 13 D15.3: every GET above returns the CACHE entry
+ * `{ data, status, at }`, not the endpoint payload. Callers that go through
+ * `useCachedResource` hand the envelope over (the hook unwraps it), but a caller
+ * that does `const payload = await getThing()` receives the ENVELOPE and must
+ * unwrap it. Two call sites did not, and both read `undefined`:
+ *
+ *   * `PriceComparisonTab.loadOffers` read `payload.variants`, so the detail call
+ *     never populated the expanded row — the blank-offers bug;
+ *   * the Review Queue badge read `payload.pages` / `payload.total`, so it showed 0
+ *     while the queue had 200.
+ *
+ * This helper makes the unwrap explicit and one line, so the next direct caller
+ * cannot make the same assumption twice.
+ */
+export function unwrapCached(result) {
+  return result?.data ?? result;
+}
+
+/**
  * Cache a GET by endpoint + params. `mode: "background"` returns the stale
  * entry immediately while refreshing; `force` bypasses freshness for a manual
  * refresh. POSTs are never cached and invalidate what they change.

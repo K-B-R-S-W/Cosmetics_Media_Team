@@ -2,13 +2,14 @@
 // the page never has to guess: a missing value says "unknown", never an invented one.
 
 import { deriveVerdict } from "./reportMapping.js";
+// The UUID-prefix rule now lives in ONE place (reportFilename.js), so the History
+// row, the Dashboard card, the running-now list and the PDF name cannot drift.
+import { stripUuidPrefix } from "./reportFilename.js";
 
-const UUID_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_/i;
 const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
 
-export function stripUuidPrefix(value) {
-  return String(value || "").replace(UUID_PREFIX, "");
-}
+// Re-exported so existing importers (activeJobs.js, tests) keep working unchanged.
+export { stripUuidPrefix };
 
 export function formatHistoryPlatforms(platforms) {
   const unique = [...new Set(

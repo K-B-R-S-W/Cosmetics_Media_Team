@@ -68,7 +68,10 @@ export function filterPriceRows(rows, filters) {
     if (filters.brand && row.brand_key !== filters.brand) return false;
     if (filters.store && !(row.store_ids || []).includes(filters.store)) return false;
     if (filters.status && row.status !== filters.status) return false;
-    if (filters.position && !(row.positions || []).includes(filters.position)) return false;
+    // CHECKPOINT 13 D15.5: `position` selects an EXCLUSIVE class, so a chip shows
+    // exactly the rows it counted. The old test was membership in any position,
+    // which made overlapping chips whose counts could not add up.
+    if (filters.position && pricePositionClass(row) !== filters.position) return false;
     if (filters.stock && !(row.stock_states || []).includes(filters.stock)) return false;
     if (filters.edition && !(row.editions || []).includes(filters.edition)) return false;
     if (filters.family && row.family_key !== filters.family) return false;
@@ -80,6 +83,60 @@ export function filterPriceRows(rows, filters) {
     }
     return true;
   });
+}
+
+/**
+ * The ONE price-position class of a row: exactly one of the five chips.
+ *
+ * CHECKPOINT 13 D15.5. Two things were wrong with the chips:
+ *
+ *   1. THEY DID NOT ADD UP. Each chip counted "does this row have this position
+ *      anywhere", and a row can hold several positions at once (89 of 1,239 rows
+ *      did), so the four chips summed to 1,335 on a base of 1,239.
+ *   2. "NO COMPETITOR OFFER" HID TWO DIFFERENT CAUSES. A row with no offer at all
+ *      and a row whose only offers are out of stock were both counted as 799, and
+ *      "no competitor offer" is wrong for the second: the store DOES list it.
+ *
+ * The chips are now EXCLUSIVE and taken from the cheapest AVAILABLE offer, which
+ * is the same offer the Gap column prints:
+ *
+ *   no_offer       no accepted match at all
+ *   no_stock       accepted matches exist, but none is in stock and current
+ *   competitor_cheaper  the cheapest available offer is below our price by >2%
+ *   tie                 within 2% of our price
+ *   we_cheapest         the cheapest available offer is above our price by >2%
+ *
+ * `row.gap_pct` and `row.offers_available` are computed by buildPriceRows from
+ * that same cheapest available offer, so the class cannot disagree with the
+ * rendered gap. `filterPriceRows` then applies the class, so a chip's count and
+ * the rows it shows are the same predicate.
+ */
+export const PRICE_POSITION_CLASSES = [
+  "competitor_cheaper",
+  "tie",
+  "we_cheapest",
+  "no_stock",
+  "no_offer",
+];
+
+export function pricePositionClass(row) {
+  if (!row) return "no_offer";
+  if ((row.offers_available || 0) <= 0) {
+    return (row.offers_total || 0) > 0 ? "no_stock" : "no_offer";
+  }
+  const pct = Number(row.gap_pct);
+  if (!Number.isFinite(pct)) return "tie";
+  if (pct < -2) return "competitor_cheaper";
+  if (pct > 2) return "we_cheapest";
+  return "tie";
+}
+
+/** Exclusive counts, over the SAME base the table pages. They sum to `all`. */
+export function pricePositionCounts(rows = []) {
+  const counts = { all: rows.length };
+  for (const key of PRICE_POSITION_CLASSES) counts[key] = 0;
+  for (const row of rows) counts[pricePositionClass(row)] += 1;
+  return counts;
 }
 
 function compareValues(left, right, sort, dir) {

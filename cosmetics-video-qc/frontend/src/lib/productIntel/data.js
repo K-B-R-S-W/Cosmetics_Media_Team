@@ -482,6 +482,26 @@ function variantView(variant, product, matches, offers, options) {
   const difference = cheapest ? cheapest.price_lkr - ourPrice : null;
   const gapPct = difference !== null && ourPrice > 0 ? (difference * 100) / ourPrice : null;
   const size = primarySize(variant);
+
+  // CHECKPOINT 13 D15.3: the expansion and the row's store counts must come from
+  // ONE set of matches. Before this, `offers` carried every match — pending and
+  // rejected included — so a row could say "1 of 3 stores" (three stores had SOME
+  // listing) while the only *verified* offer was one, and the table the expansion
+  // built looked unrelated to the number above it.
+  //
+  // This page is "Verified only", so a store counts when it has a VERIFIED
+  // (accepted) match, and a store is "in stock" when that verified offer is
+  // available. Rejected and pending candidates are counted separately and shown
+  // as an explicit note, never as an offer row.
+  const verified = matches.filter((match) => acceptsMatch(match));
+  const verifiedOffers = verified
+    .map((match) => {
+      const offer = offers[String(match.offer_id)];
+      return offer ? offerView(offer, match, variant, options) : null;
+    })
+    .filter(Boolean);
+  const otherCandidates = matches.length - verified.length;
+
   return {
     id: variant.id,
     sku: variant.sku,
@@ -506,6 +526,9 @@ function variantView(variant, product, matches, offers, options) {
     unit_price_lkr: unitPriceLkr(variant.effective_price_lkr, size),
     offers_available: available.length,
     offers_total: matches.length,
+    // How many candidates were checked and not accepted. The UI states this
+    // instead of silently dropping them from the count.
+    candidates_rejected: otherCandidates,
     cheapest: cheapest
       ? {
           store_id: cheapest.offer.store_id,
@@ -517,12 +540,7 @@ function variantView(variant, product, matches, offers, options) {
     difference_lkr: difference,
     difference_pct: gapPct,
     confidence: highestConfidence(matches),
-    offers: matches
-      .map((match) => {
-        const offer = offers[String(match.offer_id)];
-        return offer ? offerView(offer, match, variant, options) : null;
-      })
-      .filter(Boolean),
+    offers: verifiedOffers,
   };
 }
 
@@ -1111,6 +1129,10 @@ export function buildStoresView({ stores = [], storeHealth = [], scans = [], sto
       domain: store.domain,
       display_name: store.display_name,
       is_own: store.is_own,
+      // CHECKPOINT 13 D15.4: the header's competitor count is "enabled, not our
+      // own". Without this field the count could not tell a disabled store from an
+      // enabled one, and would silently count every row.
+      is_enabled: store.is_enabled !== false,
       platform: store.platform,
       extraction_route: store.extraction_route,
       brand_source: store.brand_source,
@@ -1347,6 +1369,8 @@ export function buildDashboardSection({
       .map((brand) => String(brand.key || brand.brand_key || brand))
       .filter(Boolean),
   );
+  const ownStoreId = Object.keys(storeById).find((id) => storeById[id]?.is_own) || null;
+  const ownStoreDomain = ownStoreId ? storeById[ownStoreId]?.domain || "" : "";
   const brandStores = new Map();
   for (const row of rows) {
     if (!priorityKeys.has(row.brand_key)) continue;
@@ -1357,6 +1381,20 @@ export function buildDashboardSection({
     if (row.in_stock) current.in_stock += 1;
     perStore.set(row.store_id, current);
   }
+  // CHECKPOINT 13: our own store never appears in `rows`, because a match joins a
+  // competitor offer to one of OUR variants — we do not match against ourselves.
+  // So our product count and our rank have to come from our OWN catalogue, or
+  // every brand would report "our rank: null, 0 products", which is exactly what
+  // the real data showed.
+  const ownByBrand = new Map();
+  for (const variant of ownVariants) {
+    const key = String(variant.brand_key || "");
+    if (!key || !priorityKeys.has(key)) continue;
+    const current = ownByBrand.get(key) || { total: 0, in_stock: 0 };
+    current.total += 1;
+    if (String(variant.stock_state || "") === "in_stock") current.in_stock += 1;
+    ownByBrand.set(key, current);
+  }
   const brands = [...brandStores.entries()].map(([brand, perStore]) => {
     const ranked = [...perStore.entries()]
       .map(([storeId, value]) => ({
@@ -1365,17 +1403,34 @@ export function buildDashboardSection({
         out_of_stock: value.total - value.in_stock,
         total: value.total,
         partial_scan: !healthById[storeId]?.has_complete_full_scan,
-        is_ours: Boolean(storeById[storeId]?.is_own),
+        is_ours: false,
       }))
       .sort((left, right) => right.total - left.total);
-    const ours = ranked.findIndex((row) => row.is_ours);
-    const ourProducts = ranked.find((row) => row.is_ours)?.total ?? 0;
+    // Our own row, measured from our catalogue, marked so the UI can highlight it.
+    const ours = ownByBrand.get(brand);
+    const oursRow = ours
+      ? {
+          store: ownStoreDomain || "ours",
+          in_stock: ours.in_stock,
+          out_of_stock: ours.total - ours.in_stock,
+          total: ours.total,
+          partial_scan: false,
+          is_ours: true,
+        }
+      : null;
+    // Rank by product count across every store that carries the brand, us
+    // included. Ties keep our row directly after the equal-count competitor, so
+    // the number is stable.
+    const ordered = oursRow
+      ? [...ranked.filter((row) => row.total > oursRow.total), oursRow, ...ranked.filter((row) => row.total <= oursRow.total)]
+      : ranked;
+    const ourRank = oursRow ? ordered.findIndex((row) => row.is_ours) + 1 : null;
     return {
       brand,
-      our_rank: ours >= 0 ? ours + 1 : null,
-      stores_carrying: ranked.length,
-      our_products: ourProducts,
-      stores: ranked,
+      our_rank: ourRank,
+      stores_carrying: ordered.length,
+      our_products: ours?.total ?? 0,
+      stores: ordered,
     };
   });
   brands.sort(
@@ -1402,9 +1457,13 @@ export function buildDashboardSection({
   return {
     available: rows.length > 0,
     reason: rows.length ? null : "No verified competitor matches yet.",
+    // CHECKPOINT 13 D15.1: this read `latest_finished_at || last_complete_at`,
+    // and neither field exists on buildStoreHealth's rows, so the real answer was
+    // always null and the Dashboard printed "as of --". The newest scan any store
+    // actually finished is what the section is as-of.
     as_of: sriLankaAsOf(
       [...storeHealth]
-        .map((row) => row.latest_finished_at || row.last_complete_at)
+        .map((row) => row.last_successful_full_at || row.last_scan?.finished_at || null)
         .filter(Boolean)
         .sort()
         .pop() || null,

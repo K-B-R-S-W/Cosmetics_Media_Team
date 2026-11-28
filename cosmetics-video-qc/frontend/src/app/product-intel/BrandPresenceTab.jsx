@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { getBrands } from "@/lib/productIntel/api.js";
-import { formatAge, formatLkr, formatNumber, plural } from "@/lib/productIntel/format.js";
+import { formatAge, formatLkr, plural } from "@/lib/productIntel/format.js";
 import { stockLabel } from "@/lib/productIntel/format.js";
 import SearchInput from "./SearchInput";
 import useCachedResource from "./useCachedResource";
