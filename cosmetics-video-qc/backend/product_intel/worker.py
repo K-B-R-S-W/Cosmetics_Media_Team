@@ -656,6 +656,23 @@ def _persist_competitor_catalogue(
     timings["offer_prepare_sec"] = round(time.perf_counter() - started, 3)
 
     started = time.perf_counter()
+    # INCREMENTAL_MATCHING.md: the hash must be taken from the state BEFORE this
+    # scan overwrites it, so capture it here rather than after the upsert. An
+    # offer whose matching inputs did not change cannot produce a new candidate,
+    # so a tracked run can skip it.
+    from product_intel.matching import offer_input_hash
+
+    previous_input_hash = {
+        (
+            str(row.get("store_id") or ""),
+            str(row.get("external_product_id") or ""),
+            str(row.get("variant_key") or ""),
+        ): offer_input_hash(row)
+        for row in previous_offers
+    }
+    timings["offer_hash_prepare_sec"] = round(time.perf_counter() - started, 3)
+
+    started = time.perf_counter()
     cpu_started = time.process_time()
     offer_result = repo.upsert_offers_bulk(offer_rows, db=db, stop_check=stop_check)
     timings["offers_persist_sec"] = round(time.perf_counter() - started, 3)
@@ -712,6 +729,13 @@ def _persist_competitor_catalogue(
         existing_matches=existing_matches,
         stop_check=stop_check,
         timings=timings,
+        # A tracked scan re-reads a handful of pages, so the store's whole
+        # catalogue does not need re-matching; only offers whose matching inputs
+        # changed. A full scan always re-matches everything, which is also the
+        # safety net the design note asks for.
+        incremental=str(scan.get("scope") or "") != "full_catalogue"
+        or str(scan.get("mode") or "") == "tracked",
+        previous_input_hash=previous_input_hash,
     )
     summary["matches"] = len(matches)
     return summary

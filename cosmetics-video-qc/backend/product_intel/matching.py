@@ -974,6 +974,118 @@ def substituted_terms(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str,
     }
 
 
+# --- D14: the narrow line-word rule ----------------------------------------
+#
+# The owner's finding (CHECKPOINT 11C, D14): "plus", "restoring", "daily",
+# "baby", "pure", "brightening" and "light" next to an otherwise unchanged
+# product name are usually MARKETING words, and treating all of them as line
+# discriminators blocked 102 accepted matches.
+#
+# The narrow rule blocks only when the word sits on one of the four axes the
+# owner named OK the rest of the name is identical once the axis word is removed.
+LINE_WORD_AXES: dict[str, frozenset[str]] = {
+    "routine": frozenset({"day", "night", "overnight", "am", "pm"}),
+    "audience": frozenset(
+        {"men", "man", "mens", "women", "woman", "womens", "kids", "kid", "baby", "infant", "children"}
+    ),
+    "skin": frozenset({"sensitive", "oily", "dry", "combination"}),
+    "strength": frozenset(
+        {"light", "rich", "intense", "intensive", "max", "maximum", "ultra", "original", "classic"}
+    ),
+}
+NARROW_LINE_WORDS = frozenset().union(*LINE_WORD_AXES.values())
+
+# Words that are marketing UNLESS the other title carries a numeric line marker
+# it does not share. This is what keeps the Tresemme "Biotin Repair Restoring"
+# against "Biotin + Repair 7" pair blocking while releasing "Total Repair 5
+# Restoring" against "Total Repair 5" (the 5 is on both sides).
+MARKETING_LINE_WORDS = frozenset(
+    {
+        "restoring",
+        "repair",
+        "pure",
+        "plus",
+        "daily",
+        "gentle",
+        "brightening",
+        "clarity",
+        "purifying",
+        "strengthening",
+        "moisture",
+        "hydration",
+        "fresh",
+        "complete",
+        "total",
+        "perfect",
+    }
+)
+
+
+def _one_sided_numbers(ours: dict[str, Any], theirs: dict[str, Any]) -> set[str]:
+    """Significant numbers named on exactly one side ("Repair 7" against nothing)."""
+    our_numbers = {str(value) for value in (_features(ours).get("numbers") or [])}
+    their_numbers = {str(value) for value in (_features(theirs).get("numbers") or [])}
+    return our_numbers ^ their_numbers
+
+
+def one_sided_numbers_of(
+    ours: dict[str, Any], theirs: dict[str, Any]
+) -> tuple[set[str], set[str]]:
+    """The numbers only our side names, and only theirs (for audit and reports)."""
+    our_numbers = {str(value) for value in (_features(ours).get("numbers") or [])}
+    their_numbers = {str(value) for value in (_features(theirs).get("numbers") or [])}
+    return our_numbers - their_numbers, their_numbers - our_numbers
+
+
+def narrow_variant_line_conflict(ours: dict[str, Any], theirs: dict[str, Any]) -> set[str]:
+    """D14: the line words that still justify holding this pair.
+
+    Two ways to block, and only two:
+
+      1. an AXIS word on one side only while the rest of the name is identical
+         once axis words are removed ("Day Cream" against "Cream",
+         "… for Sensitive Skin" against plain);
+      2. a MARKETING word on one side only together with a one-sided number, which
+         is the signature of a different named line ("Biotin Repair Restoring"
+         against "Biotin + Repair 7").
+
+    Everything else is a descriptor difference and does not block.
+    """
+    our_tokens = _variant_tokens(ours)
+    their_tokens = _variant_tokens(theirs)
+    one_sided = our_tokens ^ their_tokens
+
+    axis = one_sided & NARROW_LINE_WORDS
+    if axis:
+        our_rest = content_tokens(ours) - NARROW_LINE_WORDS
+        their_rest = content_tokens(theirs) - NARROW_LINE_WORDS
+        if our_rest == their_rest:
+            return axis
+
+    marketing = one_sided & MARKETING_LINE_WORDS
+    if marketing and _one_sided_numbers(ours, theirs):
+        return marketing
+    return set()
+
+
+def own_variant_group_key(row: dict[str, Any]) -> str:
+    """1c.2: the group an own variant belongs to, computed at READ time.
+
+    Our catalogue holds several rows for one product: regional editions with
+    DIFFERENT barcodes but the same normalised name and the same size (all 91
+    duplicate groups in this data have different barcodes). A competitor listing
+    that reaches two of them is not ambiguous — it is one product we hold twice —
+    so ambiguity is counted over groups, not rows.
+
+    The key is the canonical name plus the size. The barcode is deliberately NOT
+    part of it: including it would make every edition its own group, which is the
+    behaviour that produced the false ambiguity in the first place.
+
+    Nothing is rewritten or deleted; this only changes how rows are COUNTED.
+    """
+    return f"{exact_name_key(row)}|{size_text(row)}"
+
+
 def _unit_family(size: dict[str, Any]) -> str:
     """The measurement family of one size, after unit conversion.
 
@@ -1167,6 +1279,38 @@ def _evidence(
         "numbers": number_state,
         "form_conflict": form_conflict,
     }
+
+
+def offer_input_hash(row: dict[str, Any]) -> str:
+    """The hash of every MATCHING input on one offer row (INCREMENTAL_MATCHING.md).
+
+    The design note's condition for "changed" is that a matching input changed.
+    This is that condition as a value, and it is derived from the SAME fields
+    ``_evidence`` reads, so the two cannot drift apart:
+
+        title, brand key, size text/value/unit, variant text, manufacturer code,
+        GTIN, country edition
+
+    Price, stock, image URLs and timestamps are deliberately EXCLUDED: they never
+    affect a match decision, so a price-only change must not cause a re-match.
+
+    One hash per offer lets a tracked scan skip every unchanged offer, which is
+    what removes the whole-store re-match described in the design note.
+    """
+    sizes = _sizes(row)
+    payload = {
+        "title": _title(row),
+        "brand": _brand(row),
+        "sizes": [
+            {"value": size.get("value"), "unit": size.get("unit")} for size in sizes
+        ],
+        "variant": row.get("variant_text") or None,
+        "manufacturer_code": row.get("manufacturer_code") or None,
+        "gtin": _gtin(row),
+        "edition": row.get("country_edition") or None,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def evidence_hash(evidence: dict[str, Any]) -> str:

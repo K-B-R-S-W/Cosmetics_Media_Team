@@ -9,6 +9,7 @@ import {
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
 import LeaderboardCard from "./components/LeaderboardCard";
+import ProductIntelDashboardSection from "./components/ProductIntelDashboardSection";
 import { formatCompact } from "@/lib/leaderboard";
 import { fetchJson } from "@/lib/sessionFetch";
 import GrowthTracker from "./components/GrowthTracker";
@@ -324,6 +325,10 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+      {/* CHECKPOINT 12 G: ONE new section, below Presenter & Talent Leaderboard
+          and Forecast Calibration. It loads itself only when scrolled near, keeps
+          its own skeleton and error state, and cannot affect any other card. */}
+      <ProductIntelDashboardSection />
       {/* Recent Video Reports Strip */}
       <div className="glass-panel" style={{ padding: "24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
