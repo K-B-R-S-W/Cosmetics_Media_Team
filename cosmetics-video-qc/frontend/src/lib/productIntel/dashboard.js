@@ -8,7 +8,6 @@
  * the Review Queue.
  */
 import {
-  acceptsMatch,
   buildStoreHealth,
   loadEvents,
   loadMatches,
@@ -18,6 +17,12 @@ import {
   loadStores,
 } from "./data.js";
 import { loadPriorityBrands } from "./server.js";
+// acceptsMatch is defined in kpi.js (the module that owns the decision test) and
+// is only RE-EXPORTED through data.js's import, never exported from it. Importing
+// it from data.js looked fine to lint and unit tests but failed the real build,
+// so it is imported from its own module. No re-export is added to data.js: that
+// would hide the mistake instead of fixing it.
+import { acceptsMatch } from "./kpi.js";
 
 /**
  * Stores with at least this many comparable pairs appear in the store chart.

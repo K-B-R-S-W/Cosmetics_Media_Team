@@ -62,3 +62,32 @@ reference page**.
 - Do not apply or record **migration 031**; do not touch **migration_014**.
 - **No merge, no deploy, no Fly command, no wake, no schedule, no Apify spend**
   without written approval.
+
+## 4. Build gate (MUST pass before every checkpoint report)
+
+`npm run build` in `cosmetics-video-qc/frontend` must pass with **0 errors**, and
+the checkpoint report must state the result. This is not optional and not a
+"nice to have".
+
+It is the only gate that catches a named import a module does not export. At
+CHECKPOINT 12 `src/lib/productIntel/dashboard.js` imported `acceptsMatch` from
+`./data.js`, where it is only imported for internal use and never re-exported
+(it lives in `./kpi.js`). Unit tests did not import that module, ESLint has no
+`import/named` rule, and all five Dashboard Playwright tests `route()` the
+endpoint — so lint, unit tests and Playwright were all green while the hosting
+build failed.
+
+Rules:
+
+- Run the build with **dummy** values, never live ones:
+  `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` = `https://build-dummy.supabase.co`;
+  the three Supabase keys = `build-dummy-*`; `S3_*` all empty;
+  `ON_DEMAND_WAKE=local`.
+- Report any **new** warning that comes from Product Intel code. Warnings from
+  other areas are named as pre-existing.
+- `scripts/checkpoint_preflight.ps1` runs unit tests, lint, the build and the
+  Product Intel + Dashboard Playwright specs in that order. `-SkipBuild` exists
+  for iteration only and is **not** acceptable for a checkpoint.
+- `tests/productIntelImports.test.mjs` is the fast static guard: it fails when a
+  named import from a relative module in the Product Intel trees, the API routes
+  or the Dashboard section is not exported by that module.
