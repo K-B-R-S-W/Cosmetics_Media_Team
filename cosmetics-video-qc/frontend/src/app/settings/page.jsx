@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
-import PasswordCard from "./PasswordCard";
+// CHECKPOINT 14 D14.6: the Password panel is no longer mounted. The component file
+// and its API route are left in place and untouched, per the owner's instruction to
+// remove only the tab entry and its panel from this page.
 import PageStatus from "../components/PageStatus";
 import {
   createHttpCompetitorStore,
@@ -183,6 +185,11 @@ export function mergeSettingsWithRouting(serverValue) {
 }
 
 export default function SettingsPage() {
+  // CHECKPOINT 14 D14.6: the section is always one that still exists. The page has
+  // no ?tab= reader, so a stale deep link could only ever have selected a tab by a
+  // future addition; this guard means any unknown id (including the removed
+  // "password") falls back to the first tab instead of rendering an empty panel.
+  const KNOWN_SECTIONS = ["brand", "platforms", "integrations", "cost"];
   const [activeSection, setActiveSection] = useState("brand");
   const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
@@ -427,7 +434,7 @@ export default function SettingsPage() {
     if (typeof window !== "undefined") {
       window.__qc_admin_unlocked = false;
     }
-    setActiveSection(targetSection);
+    setActiveSection(KNOWN_SECTIONS.includes(targetSection) ? targetSection : "brand");
   };
 
   const handleExportCompetitors = () => {
@@ -638,7 +645,8 @@ export default function SettingsPage() {
   };
 
   const handleTabClick = (tabId) => {
-    setActiveSection(tabId);
+    // A removed or unknown section can never leave the page on an empty panel.
+    setActiveSection(KNOWN_SECTIONS.includes(tabId) ? tabId : "brand");
   };
 
   const toggleReveal = (field) => {
@@ -734,7 +742,11 @@ export default function SettingsPage() {
       ? [{ id: "integrations", label: "API Keys & Secrets", icon: Key, badge: isKeysUnlocked ? "Admin (Unlocked)" : "Protected" }]
       : []),
     { id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign },
-    { id: "password", label: "Password", icon: Lock },
+    // CHECKPOINT 14 D14.6: the "Password" tab is removed. Nothing in the app links
+    // to it, redirects into it, or forces a password change — see the report's
+    // reference search. The panel component and its API route are untouched; only
+    // the entry and its render are gone, so the password can now only be changed
+    // from the Supabase dashboard.
   ];
 
   // P19: real, read-only routing values (never a stored preference).
@@ -2475,8 +2487,6 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
-
-          {activeSection === "password" && <PasswordCard />}
 
           {activeSection !== "password" && (
           <div

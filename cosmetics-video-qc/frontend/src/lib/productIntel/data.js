@@ -1,6 +1,15 @@
 import { computeKpis, availableOffersForRecord, acceptsMatch, recordStatus } from "./kpi.js";
 import { filterBrandRows, filterChangeRows, filterPriceRows, filterReviewRows, paginate, sortPriceRows } from "./filters.js";
-import { familyKey, normaliseText, primarySize, unitPriceLkr } from "./text.js";
+import {
+  familyKey,
+  isStoreName,
+  normaliseText,
+  primarySize,
+  storeNameKeys,
+  storeVendorKey,
+  unitPriceLkr,
+} from "./text.js";
+import { gapEligibility } from "./gapRules.js";
 
 /**
  * The size to show for one of our products.
@@ -903,21 +912,61 @@ export function buildBrandMatrix({
   // rows still carry the raw key, and they sorted to the TOP of the matrix purely
   // because "12pcs" sorts before "Anua". They are excluded here at read time, so
   // no row is rewritten and the fix also covers any row written by older code.
+  //
+  // CHECKPOINT 14 D14.3: the STORE-name check is now data-driven from the
+  // registered stores. A vendor field that fell back to our own store ("Cosmetics.lk")
+  // is a vendor, not a brand, and it showed here with 0 offers and 0 stores.
+  const storeKeys = storeNameKeys(stores);
+  const excludedStoreKeys = [];
   const isBrandKey = (key) => {
     const value = String(key || "").trim();
     if (!value) return false;
     if (NON_BRAND_KEY_RE.test(value)) return false;
     if (GENERIC_BRAND_WORDS.has(value)) return false;
+    if (storeVendorKey(value, storeKeys)) {
+      excludedStoreKeys.push(value);
+      return false;
+    }
     return true;
-  };
-  for (const key of [...brandKeys]) {
+  };  for (const key of [...brandKeys]) {
     if (!isBrandKey(key)) brandKeys.delete(key);
   }
   const listingSet = new Set(listings.map((row) => `${row.store_id}:${row.brand_key}`));
   const rows = [];
+  // CHECKPOINT 14 D14.3: a row whose KEY is not a brand is covered above, but the
+  // real defect the owner saw was different. Four own products carry a TOPIC word
+  // as their brand_key ("dryness", "hyperpigmentation", "beautyconsultation",
+  // "uneven") and the vendor on those products is "Cosmetics.lk", so the LABEL
+  // resolved to our own store name and the table showed "Cosmetics.lk" four times
+  // with 0 offers and 0 stores.
+  //
+  // So the decision is made on the LABEL, which is what a reader actually sees,
+  // and it is data-driven from the registered store list. Nothing is rewritten:
+  // the product stays in the catalogue, its brand_key is untouched, and only the
+  // Brand Presence row is dropped, replaced by one counted footnote.
+  //
+  // There are TWO ways a row can be a store name, and both must be counted:
+  //   1. its KEY is the store (caught above by isBrandKey), and
+  //   2. its LABEL resolves to the store (the real defect: a topic-word key whose
+  //      vendor is "Cosmetics.lk").
+  const droppedStoreLabels = excludedStoreKeys.map((key) => ({ brand_key: key, label: key }));
+  let droppedStoreProducts = excludedStoreKeys.reduce(
+    (total, key) =>
+      total + ownVariants.filter((variant) => String(variant.brand_key || "") === key).length,
+    0,
+  );
   for (const brand of [...brandKeys].sort()) {
     const brandOffers = offersByBrand.get(brand) || [];
     const carried = ownBrands.has(brand);
+    const label = brandLabelFor(brand, brandOffers, ownProducts);
+    if (isStoreName(label, storeKeys)) {
+      droppedStoreLabels.push({ brand_key: brand, label });
+      // How many of OUR products sit behind that row, for the footnote.
+      droppedStoreProducts += ownVariants.filter(
+        (variant) => String(variant.brand_key || "") === brand,
+      ).length;
+      continue;
+    }
     const cells = {};
     for (const store of stores) {
       const storeOffers = brandOffers.filter((offer) => String(offer.store_id) === String(store.id));
@@ -943,7 +992,7 @@ export function buildBrandMatrix({
     }
     rows.push({
       brand_key: brand,
-      label: brandLabelFor(brand, brandOffers, ownProducts),
+      label,
       carried,
       cells,
       stores_carrying: new Set(
@@ -955,6 +1004,18 @@ export function buildBrandMatrix({
       ).length,
     });
   }
+  // The matrix is an array for every existing caller, so the exclusions ride on it
+  // as a non-enumerable property: `rows.length` and `.map` keep working unchanged,
+  // and the route can still report what was dropped.
+  Object.defineProperty(rows, "store_brand_exclusions", {
+    value: {
+      keys: droppedStoreLabels.map((item) => item.brand_key).sort(),
+      labels: [...new Set(droppedStoreLabels.map((item) => item.label))].sort(),
+      products: droppedStoreProducts,
+      by_key: droppedStoreLabels.sort((a, b) => a.brand_key.localeCompare(b.brand_key)),
+    },
+    enumerable: false,
+  });
   return rows;
 }
 
@@ -1309,6 +1370,7 @@ export function buildDashboardSection({
   const eventOfferById = Object.fromEntries(eventOffers.map((offer) => [String(offer.id), offer]));
 
   const rows = [];
+  let excludedGapPairs = 0;
   for (const match of matches) {
     const variant = variantById[String(match.own_variant_id)];
     const offer = offerById[String(match.offer_id)];
@@ -1329,12 +1391,27 @@ export function buildDashboardSection({
       gap_lkr: theirPrice - ourPrice,
       in_stock: String(offer.stock_state) === "in_stock",
       brand_key: variant.brand_key || offer.brand_key || "",
+      // CHECKPOINT 14 D14.1b: a bundle or a pack-priced listing is a real match
+      // but not a real GAP. The pair stays matched and stays in Price Comparison;
+      // it only stops being counted as how far a competitor sits from our price.
+      gap_eligible: gapEligibility({
+        ourTitle: variant.title,
+        theirTitle: offer.title,
+        ourPrice,
+        theirPrice,
+      }).excluded
+        ? false
+        : true,
     });
   }
+  for (const row of rows) if (!row.gap_eligible && row.in_stock) excludedGapPairs += 1;
+  // Everything below that describes a GAP uses eligible pairs only; everything
+  // that describes a BRAND or a STORE'S BREADTH uses every pair, which is correct.
+  const gapRows = rows.filter((row) => row.gap_eligible);
 
   // (a) Biggest gaps, top 5. Only in-stock, already-accepted pairs reach here,
   // so Review Queue rows and unverified gaps can never appear.
-  const gaps = rows
+  const gaps = gapRows
     .filter((row) => row.in_stock)
     .slice()
     .sort((left, right) => Math.abs(right.gap_pct) - Math.abs(left.gap_pct))
@@ -1369,6 +1446,10 @@ export function buildDashboardSection({
       .map((brand) => String(brand.key || brand.brand_key || brand))
       .filter(Boolean),
   );
+  // D14.3: the same store-name exclusion the Brand Presence table applies. A brand
+  // key that is really a registered store (or whose label resolves to one) is not a
+  // competitor brand, so it cannot appear in this ranking either. The priority list
+  // is keyed by brand_key, so a store key simply fails the membership test below.
   const ownStoreId = Object.keys(storeById).find((id) => storeById[id]?.is_own) || null;
   const ownStoreDomain = ownStoreId ? storeById[ownStoreId]?.domain || "" : "";
   const brandStores = new Map();
@@ -1440,8 +1521,12 @@ export function buildDashboardSection({
 
   // (d) Median gap by store, with its sample size. Stores below the minimum are
   // hidden rather than drawn as a noisy bar.
+  //
+  // D14.1b: this uses the ELIGIBLE pairs. A store's median is the distance from our
+  // price for the same product, so a bundle or a pack-priced listing must not drag
+  // it. The pair is still matched and still listed; it simply does not vote here.
   const perStoreGaps = new Map();
-  for (const row of rows) {
+  for (const row of gapRows) {
     if (!perStoreGaps.has(row.store_id)) perStoreGaps.set(row.store_id, []);
     perStoreGaps.get(row.store_id).push(row.gap_pct);
   }
@@ -1476,6 +1561,10 @@ export function buildDashboardSection({
     counts: {
       accepted_matches: rows.length,
       stores: new Set(rows.map((row) => row.store_id)).size,
+      // How many in-stock verified pairs were left out of the gap figures because
+      // they look like a bundle or a pack. The report states this number.
+      gap_excluded_pairs: excludedGapPairs,
+      gap_eligible_pairs: gapRows.filter((row) => row.in_stock).length,
     },
   };
 }

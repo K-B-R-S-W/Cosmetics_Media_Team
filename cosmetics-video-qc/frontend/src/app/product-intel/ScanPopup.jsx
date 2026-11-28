@@ -644,7 +644,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                     <button
                       key={value}
                       type="button"
-                      className="pi-chip"
+                      className="pi-segment"
                       aria-pressed={filter === value}
                       onClick={() => setFilter(value)}
                       data-testid={`scan-filter-${value}`}
@@ -688,7 +688,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                   <button
                     key={value}
                     type="button"
-                    className="pi-chip"
+                    className="pi-segment"
                     aria-pressed={mode === value}
                     onClick={() => setMode(value)}
                   >
@@ -701,7 +701,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                 <div className="pi-chip-row" role="group" aria-label="Watsons scope">
                   <button
                     type="button"
-                    className="pi-chip"
+                    className="pi-segment"
                     aria-pressed={scope === "brand_scoped"}
                     onClick={() => setScope("brand_scoped")}
                   >
@@ -709,7 +709,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                   </button>
                   <button
                     type="button"
-                    className="pi-chip"
+                    className="pi-segment"
                     aria-pressed={scope === "full_catalogue"}
                     onClick={() => setScope("full_catalogue")}
                   >

@@ -15,13 +15,10 @@ import {
   E2E_USER_B,
   E2E_INVITE_USER,
   E2E_RECOVERY_USER,
-  E2E_SETTINGS_USER,
   E2E_TWO_USER,
   E2E_INVITE_PASSWORD,
   E2E_RECOVERY_OLD_PASSWORD,
   E2E_RECOVERY_NEW_PASSWORD,
-  E2E_SETTINGS_OLD_PASSWORD,
-  E2E_SETTINGS_NEW_PASSWORD,
   E2E_TWO_OLD_PASSWORD,
   E2E_TWO_NEW_PASSWORD,
   E2E_KEYBOARD_PASSWORD,
@@ -371,35 +368,8 @@ test("redirect targets in the URL are ignored; success always lands on /analyzer
   }
 });
 
-test("Settings > Password: weak password rejected, valid password saves without reload, old login stops", async ({ page }) => {
-  await mockSettings(page);
-  await signInToAnalyzer(page, E2E_SETTINGS_USER.email, E2E_SETTINGS_OLD_PASSWORD);
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Password", exact: true }).click();
-  await expect(page.getByTestId("password-card")).toBeVisible();
-
-  await page.locator("#settings-new-password").fill("short9");
-  await page.locator("#settings-confirm-password").fill("short9");
-  await page.getByTestId("password-submit").click();
-  await expect(page.getByTestId("password-message")).toContainText(RULES.short);
-
-  await page.locator("#settings-new-password").fill(E2E_SETTINGS_NEW_PASSWORD);
-  await page.locator("#settings-confirm-password").fill(E2E_SETTINGS_NEW_PASSWORD);
-  await page.getByTestId("password-submit").click();
-  await expect(page.getByTestId("password-message")).toHaveText("Password updated.");
-  expect(new URL(page.url()).pathname).toBe("/settings");
-
-  await shot(page, "settings-password-card");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await shot(page, "settings-password-card");
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await signOut(page);
-  await signIn(page, E2E_SETTINGS_USER.email, E2E_SETTINGS_OLD_PASSWORD);
-  await expectWrongPassword(page);
-  await signIn(page, E2E_SETTINGS_USER.email, E2E_SETTINGS_NEW_PASSWORD);
-  await page.waitForURL((url) => url.pathname === "/analyzer", { timeout: 30_000 });
-});
+// CHECKPOINT 14 D14.6: the "Settings > Password" test was removed with the tab it
+// exercised. The password can now only be changed from the Supabase dashboard.
 
 test("two users: A resets a password while B stays signed in and unaffected", async ({ browser }) => {
   const bContext = await browser.newContext({ baseURL: BASE_URL });
