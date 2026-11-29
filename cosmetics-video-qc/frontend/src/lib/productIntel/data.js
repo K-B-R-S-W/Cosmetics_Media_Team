@@ -506,6 +506,24 @@ function offerView(offer, match, ownVariant, options) {
   };
 }
 
+/**
+ * The picture a Price Comparison row shows.
+ *
+ * Our own image first (variant, then product). While our catalogue has no image
+ * stored, fall back to a VERIFIED competitor offer's image: a verified match is the
+ * same product by the matching rule, so the thumbnail is still correct. An available
+ * offer is preferred because its listing is the one most likely to be live. The
+ * value is only a URL string; the browser loads it, the server never fetches it.
+ * `source` lets the UI say which one it is.
+ */
+export function pickRowImage(primary, product, offers) {
+  const own = primary?.image_url || product?.image_source_url || null;
+  if (own) return { url: own, source: "own" };
+  const withImage = (offers || []).filter((offer) => offer?.image_url);
+  const best = withImage.find((offer) => offer.available) || withImage[0];
+  return best ? { url: best.image_url, source: "competitor" } : { url: null, source: null };
+}
+
 function variantView(variant, product, matches, offers, options) {
   const available = availableOffersForRecord(matches, offers, options);
   const cheapest = available.length
@@ -624,6 +642,9 @@ export function buildPriceRows({
       ? availableOffers.reduce((best, offer) => (offer.effective_price_lkr < best.effective_price_lkr ? offer : best))
       : null;
     const primary = variantViews[0] || {};
+    // The raw first variant carries our own image; variantView() does not copy it,
+    // so the list payload does not grow by one URL per variant.
+    const rowImage = pickRowImage(variants[0], product, allOffers);
     const ourPrice = Number(primary.effective_price_lkr);
     const difference = cheapest ? Number(cheapest.effective_price_lkr) - ourPrice : null;
     const gapPct = difference !== null && ourPrice > 0 ? (difference * 100) / ourPrice : null;
@@ -693,6 +714,8 @@ export function buildPriceRows({
       // parse is the fallback and is marked so the UI can say it was parsed.
       size: primarySizeValue(primary, product),
       search: normaliseText(`${brand} ${product.title} ${primary.sku || ""} ${product.vendor || ""}`),
+      image_url: rowImage.url,
+      image_source: rowImage.source,
       variants: variantViews,
     });
   }

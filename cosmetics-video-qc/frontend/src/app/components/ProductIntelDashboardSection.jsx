@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, ChevronRight, Store, TrendingDown } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  PackageCheck,
+  PackageX,
+  Sparkles,
+  Store,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 
 /**
  * CHECKPOINT 12 G — "Competitor store intelligence" on the Dashboard.
@@ -20,13 +31,29 @@ import { ArrowUpRight, ChevronDown, ChevronRight, Store, TrendingDown } from "lu
  *
  *   No images are used here (the owner asked for none), every block carries the
  *   matching Product Intel tab as a link, and no id is ever rendered.
+ *
+ *   2026-11-29 visual pass: rank badges, tinted gap pills, event icons, stock-share
+ *   bars and a footer link per card. Presentation only: the payload, the lazy load
+ *   and every test id are unchanged, and nothing here fetches an image.
  */
 
-function Card({ children, style }) {
+// One accent per card, so the four cards read as a set but are told apart at a glance.
+const TONE = {
+  gaps: { fg: "#fca5a5", line: "rgba(248,113,113,0.65)", tile: "rgba(248,113,113,0.14)", edge: "rgba(248,113,113,0.32)" },
+  changes: { fg: "#fcd34d", line: "rgba(251,191,36,0.65)", tile: "rgba(251,191,36,0.13)", edge: "rgba(251,191,36,0.30)" },
+  brands: { fg: "#c4b5fd", line: "rgba(167,139,250,0.65)", tile: "rgba(167,139,250,0.14)", edge: "rgba(167,139,250,0.32)" },
+  stores: { fg: "#67e8f9", line: "rgba(6,182,212,0.65)", tile: "rgba(6,182,212,0.14)", edge: "rgba(6,182,212,0.30)" },
+};
+const GOOD = "#6ee7b7";
+const BAD = "#fca5a5";
+const noLine = { textDecoration: "none" };
+
+function Card({ children, style, tone }) {
   return (
     <div
       className="glass-panel"
       style={{
+        position: "relative",
         padding: "18px",
         display: "flex",
         flexDirection: "column",
@@ -39,48 +66,94 @@ function Card({ children, style }) {
         ...style,
       }}
     >
+      {tone ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "2px",
+            background: `linear-gradient(90deg, ${tone.line}, transparent 75%)`,
+          }}
+        />
+      ) : null}
       {children}
     </div>
   );
 }
 
-function BlockTitle({ icon: Icon, title, href, hint }) {
+function BlockTitle({ icon: Icon, title, hint, tone, count }) {
   return (
     <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "9px", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
         <span
           style={{
-            width: "30px",
-            height: "30px",
-            borderRadius: "9px",
+            width: "34px",
+            height: "34px",
+            borderRadius: "10px",
             flexShrink: 0,
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "linear-gradient(135deg, rgba(6,182,212,0.20), rgba(56,189,248,0.08))",
-            border: "1px solid rgba(6,182,212,0.30)",
+            background: tone.tile,
+            border: `1px solid ${tone.edge}`,
           }}
         >
-          <Icon size={15} color="#67e8f9" />
+          <Icon size={16} color={tone.fg} />
         </span>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: "13px", fontWeight: 800, color: "#fff", lineHeight: 1.25 }}>{title}</div>
-          {hint ? (
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>{hint}</div>
-          ) : null}
+          <div style={{ fontSize: "14px", fontWeight: 800, color: "#fff", lineHeight: 1.25 }}>{title}</div>
+          {hint ? <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>{hint}</div> : null}
         </div>
       </div>
-      {href ? (
-        <Link
-          href={href}
-          aria-label={`Open ${title} in Product Intel`}
-          style={{ color: "var(--accent)", display: "inline-flex", flexShrink: 0 }}
+      {Number.isFinite(count) && count > 0 ? (
+        <span
+          style={{
+            fontSize: "11px",
+            fontWeight: 700,
+            color: tone.fg,
+            background: tone.tile,
+            border: `1px solid ${tone.edge}`,
+            borderRadius: "999px",
+            padding: "2px 9px",
+            fontVariantNumeric: "tabular-nums",
+            flexShrink: 0,
+          }}
         >
-          <ArrowUpRight size={14} />
-        </Link>
+          {count}
+        </span>
       ) : null}
     </div>
   );
+}
+
+/** The link at the foot of a card, so the card's header stays clean. */
+function CardFooter({ href, label, tone }) {
+  return (
+    <Link
+      href={href}
+      style={{
+        ...noLine,
+        marginTop: "auto",
+        paddingTop: "10px",
+        borderTop: "1px solid var(--border-subtle)",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "5px",
+        fontSize: "12px",
+        fontWeight: 600,
+        color: tone.fg,
+      }}
+    >
+      {label} <ArrowUpRight size={13} />
+    </Link>
+  );
+}
+
+function Empty({ children }) {
+  return <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{children}</p>;
 }
 
 function lkr(value) {
@@ -102,9 +175,9 @@ function DivergingBar({ pct, max }) {
   return (
     <div
       aria-hidden="true"
-      style={{ position: "relative", height: "8px", background: "rgba(255,255,255,0.06)", borderRadius: "999px", overflow: "hidden" }}
+      style={{ position: "relative", height: "10px", background: "rgba(255,255,255,0.06)", borderRadius: "999px", overflow: "hidden" }}
     >
-      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: "1px", background: "rgba(255,255,255,0.25)" }} />
+      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: "2px", marginLeft: "-1px", background: "rgba(255,255,255,0.35)", zIndex: 1 }} />
       <div
         style={{
           position: "absolute",
@@ -124,52 +197,70 @@ function DivergingBar({ pct, max }) {
 /**
  * One row in "Biggest gaps".
  *
- * CHECKPOINT 14 D14.1a. The real screenshot showed a long product title running
- * out of the card into the next one, and the "+99.5%" pill overlapping the title.
- * The cause is a flex row whose text child could not shrink: without `minWidth:0`
- * a nowrap child refuses to shrink and overflows its parent.
+ * CHECKPOINT 14 D14.1a. A long product title once ran out of the card, and the pill
+ * overlapped it, because a flex text child with nowrap cannot shrink without
+ * `minWidth:0`. So the row keeps a fixed-width pill column and a shrinkable text
+ * column; the rank badge is a fixed 22px so the titles still line up.
  *
- * So the row is a two-line grid:
- *   line 1  the title (ellipsis, tooltip with the full text) + a FIXED-WIDTH pill
- *   line 2  store, then the two prices
- * The pill column is a fixed 62px so the numbers line up down the card and can
- * never grow into the title.
+ * Red pill: the competitor is CHEAPER than us (a risk). Green: they are dearer.
  */
-function GapRow({ row }) {
+function GapRow({ row, rank }) {
+  const cheaper = row.gap_pct < 0;
+  const colour = cheaper ? BAD : GOOD;
   return (
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 62px",
-        columnGap: "8px",
+        gridTemplateColumns: "22px minmax(0, 1fr) 68px",
+        columnGap: "10px",
         rowGap: "2px",
-        alignItems: "baseline",
+        alignItems: "center",
+        padding: "8px 8px",
+        borderRadius: "10px",
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid var(--border-subtle)",
       }}
       data-testid="pi-gap-row"
     >
       <span
-        title={row.product}
+        aria-hidden="true"
         style={{
-          color: "#fff",
-          fontSize: "12px",
-          minWidth: 0,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
+          gridRow: "1 / span 2",
+          width: "22px",
+          height: "22px",
+          borderRadius: "7px",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: "11px",
+          fontWeight: 800,
+          color: "var(--text-secondary)",
+          background: "rgba(255,255,255,0.06)",
         }}
+      >
+        {rank}
+      </span>
+      <span
+        title={row.product}
+        style={{ color: "#fff", fontSize: "12px", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
       >
         {row.product}
       </span>
       <span
         style={{
-          color: row.gap_pct < 0 ? "#fca5a5" : "#6ee7b7",
+          gridRow: "1 / span 2",
+          gridColumn: 3,
+          justifySelf: "end",
+          color: colour,
+          background: cheaper ? "rgba(248,113,113,0.12)" : "rgba(110,231,183,0.12)",
+          border: `1px solid ${cheaper ? "rgba(248,113,113,0.30)" : "rgba(110,231,183,0.30)"}`,
+          borderRadius: "999px",
+          padding: "3px 8px",
           fontVariantNumeric: "tabular-nums",
           whiteSpace: "nowrap",
-          fontWeight: 700,
+          fontWeight: 800,
           fontSize: "12px",
           textAlign: "right",
-          // Fixed column, so a 4-digit gap cannot push the title aside.
-          overflow: "hidden",
         }}
         data-testid="pi-gap-pill"
       >
@@ -177,18 +268,56 @@ function GapRow({ row }) {
       </span>
       <span
         title={`${row.store} · ${lkr(row.their_price)} vs ours ${lkr(row.our_price)}`}
-        style={{
-          fontSize: "11px",
-          color: "var(--text-muted)",
-          gridColumn: "1 / -1",
-          minWidth: 0,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
+        style={{ gridColumn: 2, fontSize: "11px", color: "var(--text-muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
       >
         {row.store} · {lkr(row.their_price)} vs ours {lkr(row.our_price)}
       </span>
+    </div>
+  );
+}
+
+/** Icon and colour for an event, read from its label so no payload change is needed. */
+function changeLook(label) {
+  const text = String(label || "").toLowerCase();
+  if (/sold out|out of stock/.test(text)) return { Icon: PackageX, colour: "#fcd34d" };
+  if (/back in stock|restock/.test(text)) return { Icon: PackageCheck, colour: "#67e8f9" };
+  if (/remov/.test(text)) return { Icon: Trash2, colour: "#cbd5e1" };
+  if (/new product/.test(text)) return { Icon: Sparkles, colour: "#c4b5fd" };
+  if (/increase|rise|ended/.test(text)) return { Icon: TrendingUp, colour: GOOD };
+  return { Icon: TrendingDown, colour: BAD };
+}
+
+function ChangeRow({ row }) {
+  const { Icon, colour } = changeLook(row.change);
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "28px minmax(0, 1fr)",
+        columnGap: "10px",
+        alignItems: "center",
+        padding: "7px 8px",
+        borderRadius: "10px",
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid var(--border-subtle)",
+        minWidth: 0,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{ width: "28px", height: "28px", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)" }}
+      >
+        <Icon size={14} color={colour} />
+      </span>
+      <div style={{ minWidth: 0, display: "grid", gap: "1px" }}>
+        <span title={row.product} style={{ color: "#fff", fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {row.product}
+        </span>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {row.store} · <span style={{ color: colour }}>{row.change}</span>
+          {row.at ? ` · ${row.at}` : ""}
+        </span>
+      </div>
     </div>
   );
 }
@@ -227,8 +356,21 @@ function EmptyState({ reason }) {
   );
 }
 
+/** A proportional bar: green is in stock, the dim remainder is out of stock. */
+function StockBar({ inStock, total, widthPct }) {
+  const share = total > 0 ? Math.min(100, (inStock / total) * 100) : 0;
+  return (
+    <div aria-hidden="true" style={{ height: "6px", width: `${Math.max(6, widthPct)}%`, borderRadius: "999px", background: "rgba(255,255,255,0.09)", overflow: "hidden" }}>
+      <div style={{ height: "100%", width: `${share}%`, background: "linear-gradient(90deg, rgba(110,231,183,0.65), rgba(110,231,183,0.95))" }} />
+    </div>
+  );
+}
+
 function BrandRow({ brand, open, onToggle }) {
+  const first = brand.our_rank === 1;
+  const rankChip = brand.our_rank ? `#${brand.our_rank}` : "–";
   const rank = brand.our_rank ? `we are #${brand.our_rank} of ${brand.stores_carrying}` : "not carried";
+  const biggest = Math.max(1, ...brand.stores.map((store) => store.total || store.in_stock + store.out_of_stock || 0));
   return (
     <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
       <button
@@ -240,7 +382,7 @@ function BrandRow({ brand, open, onToggle }) {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: "8px",
+          gap: "10px",
           padding: "9px 2px",
           background: "transparent",
           border: 0,
@@ -248,38 +390,62 @@ function BrandRow({ brand, open, onToggle }) {
           cursor: "pointer",
           fontSize: "12px",
           textAlign: "left",
+          textDecoration: "none",
         }}
       >
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
-          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{brand.brand}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+          <span
+            aria-hidden="true"
+            style={{
+              minWidth: "30px",
+              textAlign: "center",
+              padding: "2px 0",
+              borderRadius: "7px",
+              fontSize: "11px",
+              fontWeight: 800,
+              fontVariantNumeric: "tabular-nums",
+              color: first ? "#a5f3fc" : "var(--text-secondary)",
+              background: first ? "rgba(6,182,212,0.16)" : "rgba(255,255,255,0.06)",
+              border: `1px solid ${first ? "rgba(6,182,212,0.40)" : "transparent"}`,
+            }}
+          >
+            {rankChip}
+          </span>
+          <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{brand.brand}</span>
         </span>
-        <span style={{ color: "var(--text-secondary)", fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--text-secondary)", fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
           {rank} · {brand.our_products} of ours
+          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </span>
       </button>
       {open ? (
-        <div style={{ display: "grid", gap: "4px", padding: "0 2px 10px 20px" }}>
+        <div style={{ display: "grid", gap: "7px", padding: "2px 2px 12px 38px" }}>
           {brand.stores.map((store) => (
-            <div
-              key={store.store}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: "8px",
-                fontSize: "11px",
-                color: store.is_ours ? "#a5f3fc" : "var(--text-secondary)",
-                fontWeight: store.is_ours ? 700 : 400,
-              }}
-            >
-              <span>
-                {store.store}
-                {store.is_ours ? " (us)" : ""}
-                {store.partial_scan ? " · partial scan" : ""}
-              </span>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                {store.in_stock} in stock · {store.out_of_stock} out
-              </span>
+            <div key={store.store} style={{ display: "grid", gap: "3px", minWidth: 0 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  fontSize: "11px",
+                  color: store.is_ours ? "#a5f3fc" : "var(--text-secondary)",
+                  fontWeight: store.is_ours ? 700 : 400,
+                }}
+              >
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {store.store}
+                  {store.is_ours ? " (us)" : ""}
+                  {store.partial_scan ? " · partial scan" : ""}
+                </span>
+                <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {store.in_stock} in stock · {store.out_of_stock} out
+                </span>
+              </div>
+              <StockBar
+                inStock={store.in_stock}
+                total={store.total || store.in_stock + store.out_of_stock}
+                widthPct={((store.total || store.in_stock + store.out_of_stock) / biggest) * 100}
+              />
             </div>
           ))}
         </div>
@@ -366,53 +532,55 @@ export default function ProductIntelDashboardSection() {
             // auto-rows:1fr makes the four cards ONE height, which is what the
             // owner asked for: the tallest block sets it and the others fill it
             // rather than leaving ragged bottoms.
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
             gridAutoRows: "1fr",
             gap: "16px",
           }}
         >
-          <Card>
+          <Card tone={TONE.gaps}>
             <BlockTitle
               icon={TrendingDown}
               title="Biggest gaps"
               hint="Verified in-stock pairs"
-              href="/product-intel?tab=prices"
+              tone={TONE.gaps}
+              count={gaps.length}
             />
             {gaps.length === 0 ? (
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>No verified gaps yet.</p>
+              <Empty>No verified gaps yet.</Empty>
             ) : (
-              gaps.map((row) => <GapRow key={`${row.product}-${row.store}`} row={row} />)
+              <div style={{ display: "grid", gap: "8px" }}>
+                {gaps.map((row, index) => (
+                  <GapRow key={`${row.product}-${row.store}`} row={row} rank={index + 1} />
+                ))}
+              </div>
             )}
+            <CardFooter href="/product-intel?tab=prices" label="All price gaps" tone={TONE.gaps} />
           </Card>
 
-          <Card>
-            <BlockTitle icon={ArrowUpRight} title="Latest changes" hint="Price and stock events" href="/product-intel?tab=changes" />
+          <Card tone={TONE.changes}>
+            <BlockTitle
+              icon={ArrowUpRight}
+              title="Latest changes"
+              hint="Price and stock events"
+              tone={TONE.changes}
+              count={changes.length}
+            />
             {changes.length === 0 ? (
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>No recorded changes yet.</p>
+              <Empty>No recorded changes yet.</Empty>
             ) : (
-              changes.map((row, index) => (
-                <div key={`${row.product}-${index}`} style={{ fontSize: "12px", display: "grid", gap: "1px", minWidth: 0 }}>
-                  <span
-                    title={row.product}
-                    style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}
-                  >
-                    {row.product}
-                  </span>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {row.store} · {row.change}
-                    {row.at ? ` · ${row.at}` : ""}
-                  </span>
-                </div>
-              ))
+              <div style={{ display: "grid", gap: "8px" }}>
+                {changes.map((row, index) => (
+                  <ChangeRow key={`${row.product}-${index}`} row={row} />
+                ))}
+              </div>
             )}
+            <CardFooter href="/product-intel?tab=changes" label="All changes" tone={TONE.changes} />
           </Card>
 
-          <Card>
-            <BlockTitle icon={Store} title="Competitor brand ranking" hint="Priority brands" href="/product-intel?tab=brands" />
+          <Card tone={TONE.brands}>
+            <BlockTitle icon={Store} title="Competitor brand ranking" hint="Priority brands" tone={TONE.brands} />
             {brands.length === 0 ? (
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                No priority-brand matches yet.
-              </p>
+              <Empty>No priority-brand matches yet.</Empty>
             ) : (
               <div>
                 {brands.map((brand) => (
@@ -425,30 +593,33 @@ export default function ProductIntelDashboardSection() {
                 ))}
               </div>
             )}
+            <CardFooter href="/product-intel?tab=brands" label="Brand presence" tone={TONE.brands} />
           </Card>
 
-          <Card>
-            <BlockTitle icon={TrendingDown} title="Price gap by store" hint="Median gap, around parity" href="/product-intel?tab=prices" />
+          <Card tone={TONE.stores}>
+            <BlockTitle icon={TrendingDown} title="Price gap by store" hint="Median gap, around parity" tone={TONE.stores} />
             {storeGaps.length === 0 ? (
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                Not enough verified pairs per store yet.
-              </p>
+              <Empty>Not enough verified pairs per store yet.</Empty>
             ) : (
-              <div style={{ display: "grid", gap: "9px" }}>
-                {storeGaps.map((row) => (
-                  <div key={row.store} style={{ display: "grid", gap: "3px", minWidth: 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", gap: "8px", minWidth: 0 }}>
-                      <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-                        {row.store}
-                        {row.partial_scan ? " · partial scan" : ""}
-                      </span>
-                      <span style={{ color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
-                        {gapText(row.median_gap_pct)} · n={row.samples}
-                      </span>
+              <div style={{ display: "grid", gap: "11px" }}>
+                {storeGaps.map((row) => {
+                  const cheaper = row.median_gap_pct < 0;
+                  return (
+                    <div key={row.store} style={{ display: "grid", gap: "4px", minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", gap: "8px", minWidth: 0 }}>
+                        <span style={{ color: "#fff", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                          {row.store}
+                          {row.partial_scan ? " · partial scan" : ""}
+                        </span>
+                        <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
+                          <span style={{ color: cheaper ? BAD : GOOD, fontWeight: 800 }}>{gapText(row.median_gap_pct)}</span>
+                          <span style={{ color: "var(--text-muted)" }}> · n={row.samples}</span>
+                        </span>
+                      </div>
+                      <DivergingBar pct={row.median_gap_pct} max={maxGap} />
                     </div>
-                    <DivergingBar pct={row.median_gap_pct} max={maxGap} />
-                  </div>
-                ))}
+                  );
+                })}
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", color: "var(--text-muted)" }}>
                   <span>cheaper than us</span>
                   <span>parity</span>
@@ -461,6 +632,7 @@ export default function ProductIntelDashboardSection() {
                 {data.store_gaps_hidden} store{data.store_gaps_hidden === 1 ? "" : "s"} hidden: fewer than 5 verified pairs.
               </p>
             ) : null}
+            <CardFooter href="/product-intel?tab=prices" label="Price comparison" tone={TONE.stores} />
           </Card>
         </div>
       ) : null}

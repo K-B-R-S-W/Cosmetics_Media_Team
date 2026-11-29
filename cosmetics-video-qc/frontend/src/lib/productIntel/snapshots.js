@@ -70,11 +70,14 @@ const PRICE_TABLE = "product_intel_price_snapshots";
  * store-name brand, and the live 844-row build never reached the page. Bumping to 3
  * invalidates every stored payload once, so the corrected rows are computed.
  *
+ * 4 (2026-11-29): Price Comparison rows now carry `image_url` and `image_source`.
+ * A stored 3 payload has neither, so every row would keep showing initials.
+ *
  * THE RULE THIS ENCODES: a change that alters the CONTENT a payload would contain
  * must bump this number. `BRAND_RULE_VERSION` below makes that explicit for the one
  * kind that has already been bitten by it.
  */
-export const SNAPSHOT_SCHEMA_VERSION = 3;
+export const SNAPSHOT_SCHEMA_VERSION = 4;
 
 /**
  * The Brand Presence row-selection rule, as a value rather than an assumption.

@@ -80,9 +80,18 @@ export async function loadHealth() {
         .select("id, status, started_at")
         .in("status", ["queued", "running"]),
       // RUN 11 / F-22: the third queue the worker runs inline.
+      //
+      // CHECKPOINT 16: this selected `created_at`, which competitor_check_runs does
+      // NOT have (supabase_schema.sql declares started_at and no created_at). Every
+      // poll of /api/health/detail therefore came back 42703 / 400, which set
+      // `checksResult.error` and threw away the whole queue summary — so the sidebar
+      // badge lost its queued/running count. The column list is now exactly the
+      // columns the table has; `buildQueue` already reads
+      // `row.created_at || row.started_at`, so dropping the absent column changes
+      // nothing else. A static test pins this select so it cannot come back.
       supabase
         .from("competitor_check_runs")
-        .select("id, status, created_at, started_at")
+        .select("id, status, started_at")
         .in("status", ["queued", "running"]),
       supabase
         .from("settings")

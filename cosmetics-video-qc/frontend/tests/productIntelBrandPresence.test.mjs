@@ -55,11 +55,13 @@ test("a payload built by an older brand rule is NOT current, so it is recomputed
 });
 
 test("the schema version was bumped past the stale payload's version", () => {
-  // The stored payload that served 855 rows had schema_version 2. If this assertion
-  // ever fails because someone lowered the number, the stale table can come back.
-  assert.equal(SNAPSHOT_SCHEMA_VERSION, 3);
+  // The stored payload that served 855 rows had schema_version 2, and the one that
+  // served the image-less rows had 3. If this assertion ever fails because someone
+  // lowered the number, a stale table can come back.
+  assert.equal(SNAPSHOT_SCHEMA_VERSION, 4);
   assert.equal(isCurrentSchema({ schema_version: 2 }), false);
-  assert.equal(isCurrentSchema({ schema_version: 3 }), true);
+  assert.equal(isCurrentSchema({ schema_version: 3 }), false);
+  assert.equal(isCurrentSchema({ schema_version: 4 }), true);
 });
 
 test("computeBrandPayload stamps the rule version and carries the exclusions", () => {

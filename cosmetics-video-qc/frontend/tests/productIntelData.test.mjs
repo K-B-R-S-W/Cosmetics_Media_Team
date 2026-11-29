@@ -9,6 +9,7 @@ import {
   buildReviewQueue,
   buildStoreHealth,
   buildStoresView,
+  pickRowImage,
 } from "../src/lib/productIntel/data.js";
 
 const stores = [
@@ -102,4 +103,71 @@ test("stores view groups latest health and scan history", () => {
   assert.equal(view.stores[1].latest.status, "complete");
   assert.equal(view.scans.length, 1);
   assert.equal(view.scans[0].stores.length, 2);
+});
+
+/*
+ * CHECKPOINT 16 — the Price Comparison row image.
+ *
+ * The row used to pass `primary.image_url` to ProductThumb, but `variantView()` never
+ * copies `image_url`, so every row showed initials while the expanded offers showed
+ * pictures. `pickRowImage` decides the URL once, on the server-side row.
+ */
+test("price row picks our own image, then a verified competitor image, then none", () => {
+  const build = (own, offerImage) =>
+    buildPriceRows({
+      ownProducts: [{ ...ownProducts[0], image_source_url: own.product }],
+      ownVariants: [{ ...ownVariants[0], image_url: own.variant }],
+      matches,
+      offers: [{ ...offers[0], image_url: offerImage }],
+      stores,
+      storeHealth: health,
+      trustMode: "strict",
+    })[0];
+
+  // Our variant image wins over everything.
+  const ours = build(
+    { variant: "https://cdn.example/own-variant.jpg", product: "https://cdn.example/own-product.jpg" },
+    "https://cdn.example/theirs.jpg",
+  );
+  assert.equal(ours.image_url, "https://cdn.example/own-variant.jpg");
+  assert.equal(ours.image_source, "own");
+
+  // With no variant image, our PRODUCT image is next.
+  const productOnly = build(
+    { variant: null, product: "https://cdn.example/own-product.jpg" },
+    "https://cdn.example/theirs.jpg",
+  );
+  assert.equal(productOnly.image_url, "https://cdn.example/own-product.jpg");
+  assert.equal(productOnly.image_source, "own");
+
+  // With neither, fall back to the VERIFIED competitor offer: same product by rule.
+  const fallback = build({ variant: null, product: null }, "https://cdn.example/theirs.jpg");
+  assert.equal(fallback.image_url, "https://cdn.example/theirs.jpg");
+  assert.equal(fallback.image_source, "competitor");
+
+  // Nothing anywhere: null, never a placeholder URL.
+  const none = build({ variant: null, product: null }, null);
+  assert.equal(none.image_url, null);
+  assert.equal(none.image_source, null);
+
+  // The list payload must NOT grow by one URL per variant: variantView does not carry it.
+  assert.equal("image_url" in none.variants[0], false);
+});
+
+test("pickRowImage prefers an AVAILABLE competitor offer when several carry an image", () => {
+  const offers = [
+    { id: "o-out", image_url: "https://cdn.example/out.jpg", available: false },
+    { id: "o-in", image_url: "https://cdn.example/in.jpg", available: true },
+  ];
+  assert.equal(pickRowImage(null, null, offers).url, "https://cdn.example/in.jpg");
+  // With none available, the first with an image is better than nothing.
+  assert.equal(
+    pickRowImage(null, null, offers.map((offer) => ({ ...offer, available: false }))).url,
+    "https://cdn.example/out.jpg",
+  );
+  // An offer with no image is never picked over one with an image.
+  assert.equal(
+    pickRowImage(null, null, [{ id: "a", image_url: null }, ...offers]).url,
+    "https://cdn.example/in.jpg",
+  );
 });

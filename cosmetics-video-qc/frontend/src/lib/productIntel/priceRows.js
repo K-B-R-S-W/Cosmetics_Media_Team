@@ -40,6 +40,12 @@ export const PRICE_COLUMNS = [
   "size",
   "in_stock_count",
   "store_count",
+  // CHECKPOINT 16: the row thumbnail. Appended LAST on purpose: the payload is
+  // positional, so a new column at the end is the only append that cannot shift an
+  // older column's index. `image_source` is deliberately NOT carried — it stays on
+  // the server-side row, because the UI does not need to know which side supplied it
+  // and a second URL-length column would double the growth.
+  "image_url",
 ];
 
 /** Compact codes for the small enum sets. */
@@ -109,6 +115,9 @@ export function toCompactPayload({ rows, stores }) {
     row.size ?? null,
     (row.stores_in_stock || []).length,
     (row.store_ids || []).length,
+    // Must stay in the SAME position as "image_url" in PRICE_COLUMNS. A test pins the
+    // two arrays to one length so a value cannot silently land in the wrong column.
+    row.image_url ?? null,
   ]);
   return {
     columns: PRICE_COLUMNS,
@@ -165,6 +174,11 @@ export function fromCompactPayload(payload) {
       size: values[index.size],
       in_stock_count: values[index.in_stock_count] ?? null,
       store_count: values[index.store_count] ?? null,
+      // CHECKPOINT 16: read defensively. A stored payload written before this column
+      // existed has no `image_url` key, so `index.image_url` is undefined and
+      // `values[undefined]` is undefined — `?? null` turns that into null rather than
+      // an error or an "undefined" string. That is what makes the transition safe.
+      image_url: values[index.image_url] ?? null,
     };
     row.family_key = familyKey({ brand: row.brand_key, title: row.name });
     row.search = `${row.brand_key} ${row.name} ${row.sku || ""} ${row.brand || ""}`.toLowerCase();
