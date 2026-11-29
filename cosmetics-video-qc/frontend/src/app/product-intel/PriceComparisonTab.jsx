@@ -714,7 +714,7 @@ function ProductCell({ row }) {
   const sku = showSku(row.sku);
   return (
     <div className="pi-product-cell">
-      <ProductThumb name={row.name} url={primary.image_url} size={40} />
+      <ProductThumb name={row.name} url={row.image_url} size={40} />
       <div style={{ minWidth: 0 }}>
         <div className="pi-product-name" title={row.name}>
           {row.name}

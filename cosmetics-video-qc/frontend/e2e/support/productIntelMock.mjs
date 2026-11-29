@@ -162,6 +162,14 @@ const PRICE_ROWS = [
     editions: ["same"],
     max_cheaper_gap_pct: 12.2,
     search: "cerave sa smoothing cleanser 473ml cer01",
+    // CHECKPOINT 16: the row thumbnail. p1 has one; p2 deliberately has none, so the
+    // spec can prove BOTH the image path and the initials fallback on the same page.
+    // A local data URL keeps the test hermetic: no network, and it cannot 404. The
+    // image is deliberately a bright blue tile so a screenshot shows that it rendered,
+    // rather than a dark square that reads as an empty placeholder.
+    image_url:
+      "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjMGVhNWU5Ii8+PGNpcmNsZSBjeD0iMjAiIGN5PSIxNSIgcj0iNyIgZmlsbD0iI2YwZjlmZiIvPjxyZWN0IHg9IjgiIHk9IjI2IiB3aWR0aD0iMjQiIGhlaWdodD0iOCIgcng9IjIiIGZpbGw9IiNmMGY5ZmYiLz48L3N2Zz4=",
+    image_source: "competitor",
     variants: [
       {
         id: "v1",
