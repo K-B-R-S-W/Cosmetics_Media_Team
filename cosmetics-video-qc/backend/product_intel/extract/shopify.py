@@ -56,6 +56,67 @@ def _money(value: Any) -> float | None:
         return None
 
 
+def _image_url(product: dict[str, Any], variant: dict[str, Any] | None = None) -> str | None:
+    """The product picture, from whichever shape this feed actually uses.
+
+    CHECKPOINT 17: every Shopify competitor stored ZERO image URLs while the
+    non-Shopify stores were at ~100%. The cause is the feed shape, not the column:
+    a live ``/products.json`` product has NO ``image`` key at all. It carries an
+    ``images`` LIST instead, and each entry looks like
+    ``{"id", "product_id", "position", "src", "variant_ids", "width", "height", ...}``.
+    The old code read only ``product["image"]["src"]``, so it silently produced None
+    for every row of every Shopify store.
+
+    Order, first hit wins:
+
+      1. ``product["image"]["src"]``      older feeds and the existing fixture
+      2. ``variant["featured_image"]["src"]``  present on some feeds (often null)
+      3. the ``images`` entry whose ``variant_ids`` CONTAINS this variant id
+      4. ``product["images"][0]["src"]``  the product's default picture
+
+    It never raises: every access is guarded, and a missing, null or oddly shaped
+    field simply falls through to the next step. The value is the URL string exactly
+    as the feed gave it — this module performs no fetch, resize or proxy.
+    """
+
+    def _src(value: Any) -> str | None:
+        if isinstance(value, dict):
+            src = value.get("src")
+            return src if isinstance(src, str) and src.strip() else None
+        return None
+
+    first = _src(product.get("image"))
+    if first:
+        return first
+
+    if isinstance(variant, dict):
+        featured = _src(variant.get("featured_image"))
+        if featured:
+            return featured
+
+        variant_id = variant.get("id")
+        images = product.get("images")
+        if isinstance(images, list) and variant_id is not None:
+            for entry in images:
+                if not isinstance(entry, dict):
+                    continue
+                ids = entry.get("variant_ids")
+                if isinstance(ids, list) and variant_id in ids:
+                    matched = _src(entry)
+                    if matched:
+                        return matched
+
+    # The first entry with a usable src: a malformed head entry must not hide the rest.
+    images = product.get("images")
+    if isinstance(images, list):
+        for entry in images:
+            fallback = _src(entry)
+            if fallback:
+                return fallback
+
+    return None
+
+
 def _variant_row(
     store: StoreConfig,
     product: dict[str, Any],
@@ -104,7 +165,9 @@ def _variant_row(
         "size_unit": size["unit"] if size else None,
         "country_edition": features["edition"],
         "source_url": f"{public_base}/products/{handle}" if handle else public_base,
-        "image_url": (product.get("image") or {}).get("src") if isinstance(product.get("image"), dict) else None,
+        # CHECKPOINT 17: was product["image"]["src"] only, which a live feed does not
+        # carry. The helper walks the real shapes and prefers this variant's picture.
+        "image_url": _image_url(product, variant),
         "regular_price_text": str(regular) if regular is not None else None,
         "sale_price_text": str(sale) if sale is not None else None,
         "original_price_text": str(variant.get("price")) if variant.get("price") is not None else None,
@@ -127,7 +190,6 @@ def _product_row(store: StoreConfig, product: dict[str, Any], variants: list[dic
         store_label=store.display_name,
         brand_source=store.brand_source,
     )
-    image = product.get("image") if isinstance(product.get("image"), dict) else {}
     return {
         "external_product_id": str(product.get("id") or ""),
         "handle": handle,
@@ -136,7 +198,9 @@ def _product_row(store: StoreConfig, product: dict[str, Any], variants: list[dic
         "brand_raw": brand_raw,
         "product_type": str(product.get("product_type") or "") or None,
         "source_url": f"{public_base}/products/{handle}" if handle else public_base,
-        "image_source_url": image.get("src"),
+        # CHECKPOINT 17: a product has no single variant here, so this is the product's
+        # own first picture (the same helper, without a variant to prefer).
+        "image_source_url": _image_url(product),
         "variants": variants,
     }
 
