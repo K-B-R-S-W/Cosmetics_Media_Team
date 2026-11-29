@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { 
   UploadCloud, AlertTriangle,
   CheckCircle2, Lock, Unlock, Play, RefreshCw, BarChart3, Inbox, Loader2,
-  Check, XCircle, Sparkles, AlertCircle, Eye, Square,
+  Check, XCircle, Sparkles, AlertCircle, Eye, Square, CircleDashed, CircleHelp,
   Download, History
 } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
@@ -1262,73 +1262,70 @@ export default function AnalyzerPage() {
           </p>
         </div>
 
-        {/* Platform Selection */}
-        <div style={{ marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+        {/* Platform Selection. Three explicit grid rows (platforms, optional
+            checks, action bar) and always-mounted hints: presentation only, so a
+            selection change cannot move the chips or the Run button. */}
+        <div className="analyzer-controls" data-testid="analyzer-controls">
+          <div className="analyzer-row-platforms">
             <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>TARGET PLATFORMS:</span>
-            <div style={{ display: "inline-flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              {platforms.map(p => {
-                const isSelected = selectedPlatforms.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => togglePlatform(p.id)}
-                    style={{
-                      padding: "6px 14px", borderRadius: "9999px", fontSize: "12px", fontWeight: "600",
-                      border: isSelected ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-                      background: isSelected ? "rgba(244, 63, 94, 0.15)" : "transparent",
-                      color: isSelected ? "#fff" : "var(--text-secondary)",
-                      cursor: "pointer", transition: "all 0.2s ease"
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-              {selectedPlatforms.length === 0 && (
-                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontStyle: "italic", marginLeft: "4px" }}>
-                  (All platforms active)
-                </span>
-              )}
+            <div className="analyzer-chip-group">
+              <div className="analyzer-chip-row">
+                {platforms.map(p => {
+                  const isSelected = selectedPlatforms.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="analyzer-chip"
+                      data-selected={isSelected ? "true" : "false"}
+                      onClick={() => togglePlatform(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+            {/* Always mounted, like the optional-check hint: the text is the only
+                thing that changes, so the platform chips never re-wrap. */}
+            <span className="analyzer-hint" data-testid="platforms-hint">
+              {selectedPlatforms.length === 0 ? "(All platforms active)" : ""}
+            </span>
           </div>
 
           {/* W8: per-job optional checks. Off unless ticked, and off by default. */}
-          <div data-testid="optional-checks" style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <div className="analyzer-row-checks" data-testid="optional-checks">
             <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>OPTIONAL CHECKS:</span>
-            {OPTIONAL_CHECKS.map((check) => {
-              const isOn = optionalCheckIds.includes(check.id);
-              return (
-                <button
-                  key={check.id}
-                  type="button"
-                  title={check.hint}
-                  aria-pressed={isOn}
-                  data-testid={`optional-check-${check.id}`}
-                  onClick={() => setOptionalCheckIds((prev) => (
-                    prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
-                  ))}
-                  style={{
-                    padding: "6px 12px", borderRadius: "9999px", fontSize: "11px", fontWeight: "600",
-                    border: isOn ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-                    background: isOn ? "rgba(244, 63, 94, 0.15)" : "transparent",
-                    color: isOn ? "#fff" : "var(--text-secondary)",
-                    cursor: "pointer",
-                  }}
-                >
-                  {check.label}
-                </button>
-              );
-            })}
-            {optionalCheckIds.length === 0 && (
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontStyle: "italic" }}>
-                (None selected)
-              </span>
-            )}
+            <div className="analyzer-chip-group">
+              <div className="analyzer-chip-row">
+                {OPTIONAL_CHECKS.map((check) => {
+                  const isOn = optionalCheckIds.includes(check.id);
+                  return (
+                    <button
+                      key={check.id}
+                      type="button"
+                      className="analyzer-chip"
+                      data-size="sm"
+                      title={check.hint}
+                      aria-pressed={isOn}
+                      data-testid={`optional-check-${check.id}`}
+                      onClick={() => setOptionalCheckIds((prev) => (
+                        prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
+                      ))}
+                    >
+                      {check.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {/* Always mounted: only the text changes, so the row cannot reflow. */}
+            <span className="analyzer-hint" data-testid="optional-checks-hint">
+              {optionalCheckIds.length === 0 ? "(None selected)" : `(${optionalCheckIds.length} selected)`}
+            </span>
           </div>
 
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <div className="analyzer-row-action">
             <button
               data-testid="run-analysis"
               disabled={analyzing}
@@ -1484,65 +1481,130 @@ export default function AnalyzerPage() {
 
           {historyJobs.length > 0 && (
             <div data-testid="history-scroll" style={{ overflowX: "auto" }}>
-              <table data-testid="history-table" style={{ width: "100%", minWidth: "880px", borderCollapse: "collapse", fontSize: "12px" }}>
+              <table data-testid="history-table" className="history-table">
+                <colgroup>
+                  <col style={{ width: "140px" }} />
+                  <col />
+                  <col style={{ width: "120px" }} />
+                  <col style={{ width: "112px" }} />
+                  <col style={{ width: "164px" }} />
+                  <col style={{ width: "88px" }} />
+                  <col style={{ width: "150px" }} />
+                </colgroup>
                 <thead>
                   <tr>
                     {["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"].map((label) => (
-                      <th key={label} style={{ textAlign: "left", padding: "8px 10px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
+                      <th key={label} scope="col" style={label === "MUST-FIX" ? { textAlign: "center" } : undefined}>
                         {label}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {historyJobs.map((job) => (
+                  {historyJobs.map((job) => {
+                    const tone = verdictTone(job.verdictView.tone);
+                    // Presentation only: the shared red (#ef4444) is 4.2:1 on its own
+                    // tinted fill at 10px, just under WCAG AA. The same red family at
+                    // a lighter step clears AA; every other tone already passes.
+                    const toneColor = job.verdictView.tone === "fail" ? "#fca5a5" : tone.color;
+                    const VerdictIcon = job.verdictView.tone === "pass"
+                      ? CheckCircle2
+                      : job.verdictView.tone === "warn"
+                      ? CircleDashed
+                      : job.verdictView.tone === "fail"
+                      ? AlertCircle
+                      : CircleHelp;
+                    return (
                     <tr
                       key={job.id || job.jobId}
                       onClick={() => openSavedReport(job.jobId)}
                       style={{
-                        borderTop: "1px solid var(--border-subtle)",
                         cursor: job.jobId ? "pointer" : "default",
                         color: "var(--text-secondary)",
                       }}
                     >
-                      <td style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>{job.date}</td>
-                      <td data-testid="history-file-cell" style={{ padding: "9px 10px", minWidth: "240px" }}>
-                        <span style={{ color: "#fff", fontWeight: "600" }}>{job.filename}</span>
+                      <td className="history-num" style={{ whiteSpace: "nowrap" }}>{job.date}</td>
+                      <td data-testid="history-file-cell" style={{ minWidth: 0 }}>
+                        <span className="history-file-name" title={job.filename}>{job.filename}</span>
                         {!job.hasPdf && (
-                          <span style={{ color: "var(--text-muted)", fontSize: "10px", whiteSpace: "nowrap" }}> · PDF not generated</span>
+                          <span className="history-file-note">PDF not generated</span>
                         )}
                       </td>
                       <td
                         data-testid="history-by-cell"
                         title={job.createdByEmail || "unknown"}
-                        style={{ padding: "9px 10px", whiteSpace: "nowrap", color: "var(--text-secondary)" }}
+                        style={{ minWidth: 0 }}
                       >
-                        {startedByLabel(job.createdByEmail)}
+                        <span className="history-truncate">{startedByLabel(job.createdByEmail)}</span>
                       </td>
-                      <td data-testid="history-status-cell" style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
-                        <span style={{ color: job.status === "degraded" ? "var(--recommended)" : "var(--pass)", fontWeight: "600" }}>
-                          {job.status}
+                      <td data-testid="history-status-cell">
+                        <span className="history-status" data-status={job.status}>
+                          <span
+                            aria-hidden="true"
+                            className="history-status-dot"
+                            style={{
+                              background: job.status === "completed"
+                                ? "var(--pass)"
+                                : job.status === "degraded"
+                                ? "var(--recommended)"
+                                : job.status === "failed"
+                                ? "var(--must-fix)"
+                                : "var(--text-muted)",
+                            }}
+                          />
+                          <span style={{
+                            color: job.status === "completed"
+                              ? "var(--pass)"
+                              : job.status === "degraded"
+                              ? "var(--recommended)"
+                              : job.status === "failed"
+                              ? "var(--must-fix)"
+                              : "var(--text-secondary)",
+                          }}>
+                            {job.status}
+                          </span>
                         </span>
                       </td>
                       {/* P5 ISSUES fix: the stored verdict through the one helper. */}
-                      <td style={{ padding: "9px 10px" }}>
-                        <span style={{
-                          padding: "2px 8px", borderRadius: "6px", fontSize: "10px", fontWeight: "700",
-                          background: verdictTone(job.verdictView.tone).background,
-                          color: verdictTone(job.verdictView.tone).color,
-                          border: `1px solid ${verdictTone(job.verdictView.tone).border}`,
-                        }}>
-                          {job.verdictView.label}
+                      <td>
+                        <span
+                          data-testid="history-verdict-badge"
+                          className="history-verdict"
+                          data-tone={job.verdictView.tone}
+                          style={{
+                            background: tone.background,
+                            color: toneColor,
+                            borderColor: tone.border,
+                          }}
+                        >
+                          <VerdictIcon size={12} aria-hidden="true" style={{ flex: "0 0 auto" }} />
+                          <span>{job.verdictView.label}</span>
                         </span>
                       </td>
-                      <td style={{ padding: "9px 10px", color: job.mustFixCount > 0 ? "var(--must-fix)" : "var(--text-secondary)", fontWeight: "700" }}>
-                        {job.mustFixCount}
+                      <td style={{ textAlign: "center" }}>
+                        <span
+                          data-testid="history-mustfix-pill"
+                          className="history-mustfix"
+                          data-positive={job.mustFixCount > 0 ? "true" : "false"}
+                          style={{
+                            background: job.mustFixCount > 0 ? "rgba(239, 68, 68, 0.15)" : "rgba(148, 163, 184, 0.12)",
+                            borderColor: job.mustFixCount > 0 ? "rgba(239, 68, 68, 0.35)" : "rgba(148, 163, 184, 0.25)",
+                          }}
+                        >
+                          {job.mustFixCount}
+                        </span>
                       </td>
-                      <td style={{ padding: "9px 10px" }}>
-                        {job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
+                      <td style={{ minWidth: 0 }}>
+                        <span
+                          className="history-truncate"
+                          title={job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
+                        >
+                          {job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
+                        </span>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

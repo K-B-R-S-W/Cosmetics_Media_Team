@@ -130,16 +130,23 @@ export async function resolve(specifier, context, nextResolve) {
     STUB_URLS.set(url, CSS_STUB);
     return { url, shortCircuit: true, format: "module" };
   }
+  // Only JS/JSX targets are re-declared as modules. A resolved .json import must
+  // keep Node's own "json" format, or `with { type: "json" }` is rejected.
+  const moduleResult = (target) => ({
+    url: pathToFileURL(target).href,
+    shortCircuit: true,
+    ...(/\.json$/.test(target) ? {} : { format: "module" }),
+  });
   if (specifier.startsWith("@/")) {
     const target = resolveFile(path.join(SRC, specifier.slice(2)));
-    if (target) return { url: pathToFileURL(target).href, shortCircuit: true, format: "module" };
+    if (target) return moduleResult(target);
   }
   const parent = context.parentURL;
   if (specifier.startsWith(".") && parent && parent.startsWith("file:")) {
     const parentPath = fileURLToPath(parent);
     if (parentPath.startsWith(SRC)) {
       const target = resolveFile(path.resolve(path.dirname(parentPath), specifier));
-      if (target) return { url: pathToFileURL(target).href, shortCircuit: true, format: "module" };
+      if (target) return moduleResult(target);
     }
   }
   return nextResolve(specifier, context);
@@ -158,6 +165,10 @@ export async function load(url, context, nextLoad) {
         jsx: "automatic",
         format: "esm",
         target: "node20",
+        // Keep `with { type: "json" }` on JSON imports. Without this, esbuild
+        // prints "with { type: 'json' }" for the shipped app but Node then treats
+        // shared/forecast_limits.json as JavaScript and fails to parse it.
+        supported: { "import-attributes": true },
         sourcefile: filePath,
       });
       return { format: "module", shortCircuit: true, source: code };
