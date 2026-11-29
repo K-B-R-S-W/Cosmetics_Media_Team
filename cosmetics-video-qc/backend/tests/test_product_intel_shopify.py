@@ -247,3 +247,127 @@ def test_own_barcode_backfill_reads_product_js_and_counts_valid_gtins():
     assert result["stats"]["valid_gtin"] == 1
     assert result["variants"]["1"]["gtin"] == "8901234567890"
     assert result["variants"]["2"]["gtin"] is None
+
+# ---------------------------------------------------------------------------
+# CHECKPOINT 17 — the picture, from the shapes a REAL feed uses.
+#
+# Every Shopify competitor stored zero image URLs while the non-Shopify stores were
+# at ~100%. A live /products.json product has NO `image` key: it carries an `images`
+# list, and each entry has `src` and `variant_ids`. These tests run against a fixture
+# shaped like the real response (verified with one polite request to libertystore.lk),
+# so a regression to the old product["image"]["src"] fails here instead of passing.
+# ---------------------------------------------------------------------------
+
+REAL_FEED = FIXTURES / "shopify_products_real_feed.json"
+
+
+def _read_real_feed(*, is_own: bool = False):
+    # `own_products` is only populated when the store IS ours, so a test that inspects
+    # image_source_url must read the feed as the own store.
+    payload = json.loads(REAL_FEED.read_text(encoding="utf-8"))
+    client = PoliteHttp(
+        session=FakeSession(_feed_router(payload)),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    return read_feed(
+        client,
+        _store(is_own=is_own, domain="shop.test", base_url="https://shop.test", feed_origin=None),
+    )
+
+
+def test_the_real_feed_shape_has_no_top_level_image_key():
+    """Pins the fact the bug depended on, so the fixture cannot drift from reality."""
+    payload = json.loads(REAL_FEED.read_text(encoding="utf-8"))
+    for product in payload["products"]:
+        if str(product.get("handle")) == "odd-shapes":
+            continue
+        assert "image" not in product, f"{product.get('handle')} must model a real feed"
+        assert isinstance(product.get("images"), list)
+
+
+def test_a_variant_without_featured_image_uses_the_image_matching_its_variant_id():
+    """Step 3: featured_image is null on the live feed, so variant_ids decides."""
+    result = _read_real_feed()
+    rows = [row for row in result.offers if row["external_product_id"] == "7001"]
+    assert len(rows) == 1
+    assert rows[0]["image_url"] == "https://cdn.example.test/ogx-front.jpg"
+
+
+def test_variant_featured_image_is_preferred_over_the_variant_ids_match():
+    """Step 2 outranks step 3."""
+    result = _read_real_feed()
+    rows = {
+        row["variant_key"]: row
+        for row in result.offers
+        if row["external_product_id"] == "7002"
+    }
+    # Variant 21 carries featured_image, so that wins over the images-list entry.
+    assert rows["21"]["image_url"] == "https://cdn.example.test/cerave-featured.jpg"
+    # Variant 22 has featured_image = null, so its variant_ids match is used.
+    assert rows["22"]["image_url"] == "https://cdn.example.test/cerave-variant.jpg"
+
+
+def test_a_product_with_no_image_anywhere_yields_none_and_never_raises():
+    result = _read_real_feed()
+    rows = [row for row in result.offers if row["external_product_id"] == "7003"]
+    assert len(rows) == 1
+    assert rows[0]["image_url"] is None
+
+
+def test_oddly_shaped_image_fields_are_ignored_and_a_valid_entry_still_wins():
+    """A string image, a string image entry and a missing src must not raise."""
+    result = _read_real_feed()
+    rows = [row for row in result.offers if row["external_product_id"] == "7004"]
+    assert len(rows) == 1
+    assert rows[0]["image_url"] == "https://cdn.example.test/odd-valid.jpg"
+
+
+def test_the_product_row_gets_the_product_picture_too():
+    """image_source_url is the own-catalogue field; it must follow the same rules."""
+    result = _read_real_feed(is_own=True)
+    products = {row["external_product_id"]: row for row in result.own_products}
+    assert products["7001"]["image_source_url"] == "https://cdn.example.test/ogx-front.jpg"
+    assert products["7003"]["image_source_url"] is None
+    assert products["7004"]["image_source_url"] == "https://cdn.example.test/odd-valid.jpg"
+
+
+def test_the_older_single_image_key_still_wins():
+    """Step 1: a feed that does carry image keeps working, unchanged."""
+    payload = {
+        "products": [
+            {
+                "id": 8001,
+                "handle": "legacy",
+                "title": "Legacy Feed Product 100ml",
+                "vendor": "Legacy",
+                "image": {"src": "https://cdn.example.test/legacy.jpg"},
+                "images": [
+                    {"id": 1, "src": "https://cdn.example.test/other.jpg", "variant_ids": [51]}
+                ],
+                "variants": [
+                    {
+                        "id": 51,
+                        "title": "100ml",
+                        "sku": "LEG-100",
+                        "price": "1000.00",
+                        "compare_at_price": None,
+                        "available": True,
+                        "barcode": "",
+                        "featured_image": {"src": "https://cdn.example.test/featured.jpg"},
+                    }
+                ],
+            }
+        ]
+    }
+    client = PoliteHttp(
+        session=FakeSession(_feed_router(payload)),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    result = read_feed(
+        client,
+        _store(is_own=True, domain="shop.test", base_url="https://shop.test", feed_origin=None),
+    )
+    assert result.offers[0]["image_url"] == "https://cdn.example.test/legacy.jpg"
+    assert result.own_products[0]["image_source_url"] == "https://cdn.example.test/legacy.jpg"

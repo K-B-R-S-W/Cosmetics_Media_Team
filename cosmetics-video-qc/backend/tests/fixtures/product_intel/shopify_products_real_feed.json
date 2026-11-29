@@ -1,0 +1,157 @@
+{
+  "_comment": "CHECKPOINT 17: shaped like a REAL Shopify /products.json response, verified with one polite request to libertystore.lk. A live product has NO top-level `image` key; it carries an `images` LIST whose entries are {id, product_id, position, src, variant_ids, width, height, created_at, updated_at}. `variant.featured_image` exists but is null here, which is also what the live variant returned.",
+  "products": [
+    {
+      "id": 7001,
+      "handle": "ogx-biotin-collagen-shampoo",
+      "title": "OGX Biotin and Collagen Shampoo 385ml",
+      "vendor": "OGX",
+      "product_type": "Shampoo",
+      "tags": "shampoo, biotin",
+      "options": [{ "id": 1, "name": "Size", "position": 1, "values": ["385ml"] }],
+      "images": [
+        {
+          "id": 501,
+          "product_id": 7001,
+          "position": 1,
+          "src": "https://cdn.example.test/ogx-front.jpg",
+          "variant_ids": [11],
+          "width": 800,
+          "height": 800,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": 502,
+          "product_id": 7001,
+          "position": 2,
+          "src": "https://cdn.example.test/ogx-back.jpg",
+          "variant_ids": [],
+          "width": 800,
+          "height": 800,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "variants": [
+        {
+          "id": 11,
+          "product_id": 7001,
+          "title": "385ml",
+          "sku": "OGX-385",
+          "price": "5950.00",
+          "compare_at_price": null,
+          "available": true,
+          "barcode": "",
+          "featured_image": null,
+          "position": 1,
+          "grams": 385
+        }
+      ]
+    },
+    {
+      "_comment": "The only image is the SECOND one, matched through variant_ids, and variant.featured_image carries the src directly.",
+      "id": 7002,
+      "handle": "cerave-hydrating-cleanser",
+      "title": "CeraVe Hydrating Cleanser 236ml",
+      "vendor": "CeraVe",
+      "product_type": "Cleanser",
+      "images": [
+        {
+          "id": 601,
+          "product_id": 7002,
+          "position": 1,
+          "src": "https://cdn.example.test/cerave-first.jpg",
+          "variant_ids": [],
+          "width": 800,
+          "height": 800
+        },
+        {
+          "id": 602,
+          "product_id": 7002,
+          "position": 2,
+          "src": "https://cdn.example.test/cerave-variant.jpg",
+          "variant_ids": [21, 22],
+          "width": 800,
+          "height": 800
+        }
+      ],
+      "variants": [
+        {
+          "id": 21,
+          "product_id": 7002,
+          "title": "236ml",
+          "sku": "CER-236",
+          "price": "4200.00",
+          "compare_at_price": null,
+          "available": true,
+          "barcode": "",
+          "featured_image": { "id": 602, "src": "https://cdn.example.test/cerave-featured.jpg" },
+          "position": 1
+        },
+        {
+          "id": 22,
+          "product_id": 7002,
+          "title": "473ml",
+          "sku": "CER-473",
+          "price": "6900.00",
+          "compare_at_price": null,
+          "available": true,
+          "barcode": "",
+          "featured_image": null,
+          "position": 2
+        }
+      ]
+    },
+    {
+      "_comment": "No images at ALL: the list is empty and no variant has a featured image. Every row must be None, never a raised error.",
+      "id": 7003,
+      "handle": "keune-tinta-color",
+      "title": "Keune Tinta Color 60ml",
+      "vendor": "Keune",
+      "product_type": "Hair Colour",
+      "images": [],
+      "variants": [
+        {
+          "id": 31,
+          "product_id": 7003,
+          "title": "6.0 Dark Blonde",
+          "sku": "CE18_1",
+          "price": "3500.00",
+          "compare_at_price": null,
+          "available": true,
+          "barcode": "",
+          "featured_image": null,
+          "position": 1
+        }
+      ]
+    },
+    {
+      "_comment": "Odd shapes: image is the wrong type, an images entry is a string, another has no src, and one variant lacks featured_image entirely. Must not raise; the valid entry still wins.",
+      "id": 7004,
+      "handle": "odd-shapes",
+      "title": "Odd Shapes Product 100ml",
+      "vendor": "Odd",
+      "product_type": "Serum",
+      "image": "not-a-dict",
+      "images": [
+        "not-a-dict",
+        { "id": 701, "position": 1 },
+        { "id": 702, "position": 2, "src": "https://cdn.example.test/odd-valid.jpg", "variant_ids": "not-a-list" }
+      ],
+      "variants": [
+        {
+          "id": 41,
+          "product_id": 7004,
+          "title": "100ml",
+          "sku": "ODD-100",
+          "price": "1000.00",
+          "compare_at_price": null,
+          "available": true,
+          "barcode": "",
+          "position": 1
+        }
+      ]
+    }
+  ]
+}
