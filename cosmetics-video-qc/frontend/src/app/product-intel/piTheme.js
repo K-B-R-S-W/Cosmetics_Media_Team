@@ -116,6 +116,14 @@ export const PI_THEME = `
   }
   .pi-filter-field { display: grid; min-width: 0; }
   .pi-filter-field-grow { flex: 1 1 240px; min-width: 200px; }
+  /* CHECKPOINT 15 A6: at 640px the row becomes a COLUMN, and a flex basis of
+   * 240px then applies to the HEIGHT, not the width — which opened a ~200px vertical
+   * gap between the labels and the first control. Resetting both axes keeps the
+   * stacked layout tight. */
+  @media (max-width: 640px) {
+    .pi-filter-field-grow { flex: 0 0 auto; width: 100%; min-width: 0; }
+    .pi-filter-field { flex: 0 0 auto; width: 100%; }
+  }
 
   /* Active-filter chips: removable, and they wrap under the controls. */
   .pi-active-filters {
@@ -751,6 +759,237 @@ export const PI_THEME = `
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  /* ---- CHECKPOINT 15 A3: the Brand Presence matrix -------------------------
+   *
+   * The table is wide (one column per store), so it scrolls INSIDE its own
+   * container and never the page. Brand and our-store columns are pinned while the
+   * store columns scroll, and a soft shadow at the pinned edge is the affordance
+   * that tells a reader more columns exist — the previous version clipped the last
+   * column with no sign at all.
+   */
+  .pi-matrix-wrap {
+    position: relative;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(148, 163, 184, 0.03);
+  }
+  .pi-matrix-scroll {
+    overflow: auto;
+    max-height: 74vh;
+    /* Keeps the scrollbar visible on a wide table instead of hiding it. */
+    scrollbar-width: thin;
+  }
+  .pi-matrix-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+  .pi-matrix-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.30);
+    border-radius: 999px;
+  }
+  .pi-matrix { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+  .pi-matrix th,
+  .pi-matrix td {
+    box-sizing: border-box;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+    padding: 0 10px;
+    height: 56px;
+    vertical-align: middle;
+  }
+  .pi-matrix thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: rgba(11, 14, 20, 0.99);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-align: center;
+  }
+  /* The pinned brand column. Its z-index is above the store columns and below the
+   * header, so it stays put while the body scrolls in both directions. */
+  .pi-matrix .pi-col-brand {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 232px;
+    max-width: 232px;
+    background: #0b0e14;
+    text-align: left;
+  }
+  .pi-matrix thead .pi-col-brand { z-index: 4; }
+  /* Our store is pinned next to the brand, with an accent edge and a very light
+   * tint — never the solid red block the owner rejected. */
+  .pi-matrix .pi-col-own {
+    position: sticky;
+    left: 232px;
+    z-index: 2;
+    background: rgba(244, 63, 94, 0.045);
+    box-shadow: inset 1px 0 0 rgba(244, 63, 94, 0.28), inset -1px 0 0 rgba(244, 63, 94, 0.28);
+  }
+  .pi-matrix thead .pi-col-own { z-index: 4; background: #0f1118; }
+  /* The shadow that appears once the pinned columns are over scrolled content. */
+  .pi-matrix .pi-col-own::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -10px;
+    width: 10px;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0));
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .pi-matrix-scroll[data-scrolled="true"] .pi-matrix .pi-col-own::after { opacity: 1; }
+  .pi-matrix tbody tr:hover td { background: rgba(148, 163, 184, 0.05); }
+  .pi-matrix tbody tr:hover .pi-col-brand { background: #0e1119; }
+  .pi-matrix tbody tr:hover .pi-col-own { background: rgba(244, 63, 94, 0.075); }
+
+  /* A store cell: "in stock / total" centred, tabular, on a single-hue intensity
+   * by the in-stock share. No red/amber/green traffic lights. */
+  .pi-matrix-cell {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .pi-matrix-cell[data-share="0"] { color: var(--text-muted); }
+  .pi-matrix-cell[data-share="1"] { background: rgba(148, 163, 184, 0.07); }
+  .pi-matrix-cell[data-share="2"] { background: rgba(148, 163, 184, 0.11); }
+  .pi-matrix-cell[data-share="3"] { background: rgba(148, 163, 184, 0.16); }
+  .pi-matrix-cell[data-share="4"] { background: rgba(148, 163, 184, 0.22); color: #fff; }
+  /* CHECKPOINT 15 A3: our store keeps its ACCENT tint even when the intensity rule
+   * also matches. Both selectors are .pi-matrix-cell[data-share], so the later rule
+   * used to win and our column turned grey — the column lost the one thing that
+   * identifies it. Qualified with the column class so the accent always applies. */
+  .pi-matrix-cell.pi-col-own[data-share="0"],
+  .pi-matrix-cell.pi-col-own[data-share="1"],
+  .pi-matrix-cell.pi-col-own[data-share="2"],
+  .pi-matrix-cell.pi-col-own[data-share="3"],
+  .pi-matrix-cell.pi-col-own[data-share="4"] {
+    background: rgba(244, 63, 94, 0.075);
+    color: var(--text-secondary);
+  }
+  .pi-matrix tbody tr:hover .pi-matrix-cell.pi-col-own { background: rgba(244, 63, 94, 0.105); }
+  .pi-matrix-missing { color: var(--text-muted); }
+
+  /* The pinned brand cell: a 15px name and ONE muted line. */
+  .pi-matrix-brand {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    text-align: left;
+    padding: 0;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    width: 100%;
+  }
+  .pi-matrix-brand-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pi-matrix-brand-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pi-matrix-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+    padding: 2px;
+  }
+  .pi-matrix-sort[data-active="true"] { color: #fff; }
+
+  /* The collapsed "Not found at any competitor" group. */
+  .pi-matrix-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.04);
+    padding: 0 14px;
+    height: 44px;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+  }
+  .pi-matrix-group:hover { background: rgba(148, 163, 184, 0.08); color: #fff; }
+
+  /* The compact legend: one line, with the detail in a popover. */
+  .pi-legend {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .pi-legend-pop {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 20;
+    width: min(380px, 84vw);
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(11, 14, 20, 0.99);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+  }
+
+  /* Mobile brand card: store chips, and the missing stores behind a toggle. */
+  .pi-brand-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(148, 163, 184, 0.08);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .pi-brand-chip[data-own="true"] {
+    border-color: rgba(244, 63, 94, 0.38);
+    background: rgba(244, 63, 94, 0.10);
+    color: #fff;
   }
 
   @keyframes pi-spin { to { transform: rotate(360deg); } }

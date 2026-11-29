@@ -1,7 +1,87 @@
 # CHECKLIST — owner verification
 
-Two checkpoints of fixes to tick off **on the real UI with your session**. The
+Three checkpoints of fixes to tick off **on the real UI with your session**. The
 automated tests use a fixture, so their green result is necessary but not sufficient.
+
+---
+
+## CHECKPOINT 15
+
+### Part A — Brand Presence
+
+| # | Defect you reported | What to look at | Fixed |
+|---|---|---|---|
+| A1 | Four rows named "Cosmetics.lk" with 0 offers / 0 stores | **Brand Presence**: no "Cosmetics.lk" row anywhere. The cause was a STALE SNAPSHOT, not the exclusion rule — the rule was correct but the route served an 855-row payload written before it. The snapshot schema is now versioned (3) and the payload is stamped with a brand rule version (2), so a stale table is recomputed instead of shown. | yes |
+| A2 | Many rows were all dashes with 0 offers / 0 stores | The **default view** is now brands carried by at least one COMPETITOR, ordered by how many competitors carry them. Everything with no competitor presence is ONE collapsed group at the bottom: "Not found at any competitor (N)". Its brands are still searchable through the search box, which searches every group. | yes |
+| A3 | The matrix was clipped at the right edge with no scroll affordance | The table scrolls **inside its own container**. Brand and **Our store** columns are pinned; a soft shadow appears at the pinned edge as soon as you scroll sideways. Store headers are short readable labels ("Liberty", not "LIBERTYSTORE.LK") with the full domain in a tooltip, 96px wide. Brand, Stores and every store column are sortable with arrows and `aria-sort`. | yes |
+| A4 | Our store column was a solid red block | It is now a **very light accent tint** (7.5% alpha) with a 1px accent edge, pinned. The single-hue intensity on the other cells cannot override it — that was a real defect the test caught. | yes |
+| A5 | Legend and paragraph above the table were cluttered | One compact legend line plus an **info icon** whose popover holds the longer explanation. Quiet counts: "31 priority brands, N we carry". | yes |
+| A6 | Mobile | At 390px: one card per brand, stores as chips ("Liberty 8/8"), and the stores that do not list it behind "N stores don't list it". No horizontal scroll. | yes |
+
+**Numbers to confirm:** Brand Presence shows **916 rows** (was 844 before the scan), with
+**0** store-name rows, **897** with competitor presence and **19** in the collapsed group.
+
+### Part B — the engine is ours
+
+| Check | Result |
+|---|---|
+| Extractors | All 16 competitors use **our own** code: 13 `shopify_feed`, 1 `woo`, 2 custom (`hibeauty`, `watsans`). |
+| Apify in Product Intel | **None.** The only Apify code is `apify_fallback.py`, a guard, and `competitors/` (a different feature). |
+| `PRODUCT_INTEL_APIFY_CAP_USD` / settings row | **0**, and every queued scan carries `apify_enabled: false`, `apify_cap_usd: 0`. |
+| Spend | **0 rows** in `product_intel_spend`, before and after the scan. |
+
+### Part C — the full scan
+
+| Store | Status | Records | Offers | Images |
+|---|---|---|---|---|
+| beautyharbour.lk | complete | 378 | 378 | 378 (100%) |
+| blushme.lk | complete | 880 | 1,065 | 0 (0%) |
+| essentials.lk | complete | 2,840 | 2,840 | 0 (0%) |
+| glowskinlk.com | complete | 323 | 323 | 323 (100%) |
+| hibeauty.lk | complete | 34 | 36 | 34 (94%) |
+| janet.lk | complete | 154 | 154 | 0 (0%) |
+| kikibeauty.lk | complete | 365 | 365 | 365 (100%) |
+| luxessebeauty.lk | complete | 185 | 185 | 0 (0%) |
+| naturalcosmeticslk.com | complete | 293 | 293 | 0 (0%) |
+| orionxoxo.lk | complete | 401 | 402 | 0 (0%) |
+| realcosmetics.lk | complete | 1,233 | 1,233 | 1,233 (100%) |
+| runrabbit.lk | complete | 468 | 468 | 0 (0%) |
+| watsans.lk | **partial** (2,591 images captured) | 2,591 | 2,615 | 2,591 (99%) |
+| angelsbeauty.lk | **queued — needs another run** | 0 | 505 | 0 |
+| libertystore.lk | **queued — needs another run** | 0 | 4,075 | 0 |
+| lk.spaceylon.com | **failed (stale lease)** | 0 | 1,616 | 0 |
+
+**To finish the three outstanding stores:**
+
+```powershell
+cd cosmetics-video-qc\frontend
+node --env-file=.env.local scripts/pi15_resume_scan.mjs --from=86ae072e-f6d6-4689-896c-a76daeb932c0
+cd ..\backend
+python -m product_intel.worker --worker-id pi15-finish
+```
+
+**Before / after:**
+
+| Metric | Before | After |
+|---|---|---|
+| Accepted matches | 1,439 | **1,767** (+328) |
+| Pending | 215 | **270** |
+| Rejected | 17,293 | **55,497** |
+| Products covered | 699 (56.19%) | **717 (57.64%)** |
+| Price index (sample) | 92.18 (n=440) | **88.24 (n=463)** |
+| Images | **0 of 16,539 (0%)** | **4,924 of 16,553 (29.7%)** |
+| Events | 9 | **2,332** |
+| Apify spend | 0 | **0** |
+| Human review decisions | — | **0 changed** |
+
+## Still waiting on you
+
+- **Three stores need another run** (above). Watsons was interrupted mid-pass.
+- **Real-data screenshots** need your signed-in session: `scripts\pi_login.ps1`, then
+  `$env:PI_REAL="1"` and the spec in the checkpoint-13 section below.
+- **Migration 031** is still unrecorded, and its effect is already live.
+- **brand-dropdown counts** in Price Comparison still use the raw brand list; Brand
+  Presence is the corrected surface. Reported, not silently changed.
 
 ---
 

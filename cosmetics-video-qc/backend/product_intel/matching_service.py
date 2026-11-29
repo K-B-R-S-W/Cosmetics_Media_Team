@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from product_intel import repository as repo
@@ -15,6 +16,11 @@ from product_intel.matching import (
     with_edition_evidence,
 )
 from product_intel.review import persist_decision
+
+
+def now_iso() -> str:
+    """The timestamp the schema expects: an aware UTC ISO string."""
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _existing_map(existing: Iterable[dict[str, Any]]) -> dict[tuple[str, str, str], dict[str, Any]]:
@@ -185,6 +191,7 @@ def persist_candidates(
             repo.list_matches_for_store(str(store_id), db=db) if store_id else []
         )
     current = _existing_map(existing_matches)
+    current_ids = {str(row.get("id")) for row in current.values() if row.get("id")}
     merged_rows = []
     touched_keys = set()
     for candidate in candidate_list:
@@ -211,6 +218,19 @@ def persist_candidates(
         else:
             merged["first_seen_scan_id"] = scan_id
             merged.setdefault("id", str(uuid.uuid4()))
+            # CHECKPOINT 15: `product_intel_matches.created_at` is NOT NULL and has no
+            # database default, and the candidate builder never sets it. Every NEW
+            # match therefore failed with
+            #   23502  null value in column "created_at" of relation
+            #          "product_intel_matches" violates not-null constraint
+            # which is why watsans.lk read 2,591 records and still failed after 59
+            # minutes. Existing rows keep their original stamp.
+            merged["created_at"] = now_iso()
+        # CHECKPOINT 15: `updated_at` is NOT NULL too, with no database default, and
+        # the candidate builder does not set it either. It failed with the identical
+        # 23502 as created_at on blushme.lk, one store later. Every written row gets
+        # it, existing OR new, because this write is by definition an update.
+        merged["updated_at"] = now_iso()
         merged_rows.append(merged)
 
     # Retire rows the final model would no longer create. A below-threshold or
@@ -232,11 +252,61 @@ def persist_candidates(
             universe=universe,
         )
         if system_decisions:
-            # Audit first, then the match. A crash between the two leaves an
-            # audit row for a row that is still pending: the audit over-claims
-            # and the next run re-decides and writes again, which is harmless.
-            # The reverse order leaves a decided match with no audit, which is
-            # silent and unauditable, and is exactly what happened once.
+            # CHECKPOINT 15: the FK and the audit invariant are BOTH satisfied by
+            # writing in two phases.
+            #
+            # `product_intel_review_decisions.match_id` is a foreign key to
+            # `product_intel_matches.id`, and a NEW match has no row yet, so an audit
+            # written first fails with 23503 — which is what broke seven stores in the
+            # full scan.
+            #
+            # But writing the decided match first would reintroduce the older bug this
+            # order was chosen to prevent: a decided match with no audit.
+            #
+            # So:
+            #   phase 1  create the missing rows in PENDING state (satisfies the FK)
+            #   phase 2  write the audit rows
+            #   phase 3  write the decided rows
+            #
+            # A crash after 1 leaves pending rows with no audit: the next run
+            # re-decides them, which is fine. A crash after 2 leaves an audit over a
+            # still-pending row: the next run re-decides and writes both again, which
+            # is the harmless direction. A decided row therefore NEVER exists without
+            # its audit.
+            new_rows = [
+                # A genuinely pending row: only the identity, the evidence and the
+                # timestamps, with every decision field cleared. Copying the decided
+                # row and changing only `state` would leave `system_rule` and
+                # `confidence` set on a "pending" row, which is exactly the ambiguous
+                # state this phase exists to avoid.
+                {
+                    "id": row.get("id"),
+                    "own_variant_id": row.get("own_variant_id"),
+                    "store_id": row.get("store_id"),
+                    "offer_id": row.get("offer_id"),
+                    "state": "pending",
+                    "confidence": "name_weak",
+                    # `reason` is NOT NULL and has a CHECK over its allowed values, so a
+                    # pending row must still state a real one. "weak_name" is the weakest
+                    # allowed tier: nothing has been decided yet.
+                    "reason": "weak_name",
+                    "system_rule": None,
+                    "decision_detail": None,
+                    "reviewed_by": None,
+                    "reviewed_at": None,
+                    "review_note": None,
+                    "evidence": row.get("evidence"),
+                    "evidence_hash": row.get("evidence_hash"),
+                    "first_seen_scan_id": row.get("first_seen_scan_id"),
+                    "last_seen_scan_id": row.get("last_seen_scan_id"),
+                    "created_at": row.get("created_at") or now_iso(),
+                    "updated_at": row.get("updated_at") or now_iso(),
+                }
+                for row in merged_rows
+                if str(row.get("id")) not in current_ids
+            ]
+            if new_rows:
+                repo.upsert_matches_bulk(new_rows, db=db, stop_check=stop_check)
             repo.record_review_decisions_bulk(system_decisions, db=db)
             result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
             return result["rows"]

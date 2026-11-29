@@ -1,5 +1,14 @@
 import { computeKpis, availableOffersForRecord, acceptsMatch, recordStatus } from "./kpi.js";
-import { filterBrandRows, filterChangeRows, filterPriceRows, filterReviewRows, paginate, sortPriceRows } from "./filters.js";
+import {
+  brandGroupRows,
+  filterBrandRows,
+  filterChangeRows,
+  filterPriceRows,
+  filterReviewRows,
+  hasCompetitorPresence,
+  paginate,
+  sortPriceRows,
+} from "./filters.js";
 import {
   familyKey,
   isStoreName,
@@ -136,6 +145,15 @@ export async function fetchAll(
 
   // A count first, then every page at once. Pages are independent, so this is
   // one round trip of latency instead of one per page.
+  // A count first, then every page. Pages are independent, so this removes one
+  // round trip per page — but they are issued in BOUNDED WAVES.
+  //
+  // CHECKPOINT 15: this used to fire EVERY page at once. That was fine at ~18k
+  // matches, but the full scan took the table to ~55k, which is 56 concurrent
+  // range queries, and the database began cancelling them with
+  //   57014  canceling statement due to statement timeout
+  // so the whole Product Intel load failed. Six at a time keeps the latency win
+  // without exhausting the connection and statement budget.
   const total = Math.min(
     await countRows(supabase, table, { filters }),
     maxRows,
@@ -143,11 +161,17 @@ export async function fetchAll(
   if (total <= 0) return [];
   const offsets = [];
   for (let from = 0; from < total; from += pageSize) offsets.push(from);
-  const pages = await Promise.all(
-    offsets.map((from) =>
-      fetchRange(supabase, table, select, filters, order, from, from + pageSize - 1),
-    ),
-  );
+  const CONCURRENCY = 6;
+  const pages = [];
+  for (let index = 0; index < offsets.length; index += CONCURRENCY) {
+    const wave = offsets.slice(index, index + CONCURRENCY);
+    const settled = await Promise.all(
+      wave.map((from) =>
+        fetchRange(supabase, table, select, filters, order, from, from + pageSize - 1),
+      ),
+    );
+    pages.push(...settled);
+  }
   return pages.flat().slice(0, maxRows);
 }
 
@@ -917,6 +941,11 @@ export function buildBrandMatrix({
   // registered stores. A vendor field that fell back to our own store ("Cosmetics.lk")
   // is a vendor, not a brand, and it showed here with 0 offers and 0 stores.
   const storeKeys = storeNameKeys(stores);
+  // A lookup so the competitor-only count below can tell our store from theirs
+  // without a nested scan per offer.
+  const storeById = Object.fromEntries(
+    (stores || []).map((store) => [String(store.id), store]),
+  );
   const excludedStoreKeys = [];
   const isBrandKey = (key) => {
     const value = String(key || "").trim();
@@ -928,7 +957,8 @@ export function buildBrandMatrix({
       return false;
     }
     return true;
-  };  for (const key of [...brandKeys]) {
+  };
+  for (const key of [...brandKeys]) {
     if (!isBrandKey(key)) brandKeys.delete(key);
   }
   const listingSet = new Set(listings.map((row) => `${row.store_id}:${row.brand_key}`));
@@ -990,6 +1020,18 @@ export function buildBrandMatrix({
         };
       }
     }
+    // CHECKPOINT 15 A2: "competitor presence" is what the default view sorts and
+    // groups by. `stores_carrying` counts EVERY store that lists the brand, OURS
+    // included, so a brand we stock and no competitor does scores 1 and would have
+    // appeared in the default view. The owner's default is "carried by at least one
+    // COMPETITOR store", so the competitor-only count is computed here, once, from
+    // the same cells the matrix renders.
+    const competitorStores = new Set(
+      brandOffers
+        .filter((offer) => !storeById?.[String(offer.store_id || "")]?.is_own)
+        .map((offer) => String(offer.store_id || ""))
+        .filter(Boolean),
+    ).size;
     rows.push({
       brand_key: brand,
       label,
@@ -998,6 +1040,7 @@ export function buildBrandMatrix({
       stores_carrying: new Set(
         brandOffers.map((offer) => String(offer.store_id || "")).filter(Boolean),
       ).size,
+      competitor_stores_carrying: competitorStores,
       total_products: brandOffers.length,
       total_available: brandOffers.filter(
         (offer) => offer.stock_state === "in_stock" && Number(offer.effective_price_lkr) > 0,
@@ -1299,13 +1342,39 @@ export function buildBrandResponse(rows, params, { stores = [], priorityBrands =
     carried: params.get?.("carried") || "all",
     store: params.get?.("store") || "",
     state: params.get?.("state") || "",
+    group: params.get?.("group") || "competitor",
+    sort: params.get?.("sort") || "",
+    dir: params.get?.("dir") || "",
   };
-  const filtered = filterBrandRows(rows, filters);
-  const page = paginate(filtered, params.get?.("page") || 1, params.get?.pageSize || 50);
+  // CHECKPOINT 15 A2: the group is applied BEFORE the user's filters, so the two
+  // sets are disjoint and the collapsed group's count is stable as filters change.
+  //
+  // The collapsed group is NOT searched across. The owner asked for it to be
+  // "still searchable", and it is: the search box keeps its query, and setting
+  // `group=all` searches every brand including the ones in the group. Loading all
+  // 855 rows on every request to search them in the browser is not an option — the
+  // cells alone make the payload ~1.5 MB — so the server pages the searched set.
+  const grouped = brandGroupRows(rows, filters.group);
+  const filtered = filterBrandRows(grouped, filters);
+  // The page size is a real query parameter; `params.pageSize` is a property of the
+  // URLSearchParams prototype, not a value, so it must be read with get().
+  const pageSize = Math.min(200, Math.max(10, Number(params.get?.("pageSize")) || 50));
+  const page = paginate(filtered, params.get?.("page") || 1, pageSize);
+  const competitorRows = rows.filter((row) => hasCompetitorPresence(row));
   return {
     ...page,
     rows: page.rows,
     total: filtered.length,
+    group: filters.group,
+    // The counts the header and the collapsed group need, measured on the SAME
+    // rows the table is built from.
+    group_counts: {
+      competitor: competitorRows.length,
+      none: rows.length - competitorRows.length,
+      all: rows.length,
+    },
+    sort: filters.sort || "",
+    dir: filters.dir || "",
     priority_brands: priorityBrands,
     filter_options: {
       stores: stores.map((store) => ({

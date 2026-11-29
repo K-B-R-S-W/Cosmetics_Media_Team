@@ -208,11 +208,82 @@ export function parseBrandFilters(params) {
     carried: rawParam(params, "carried", "all"),
     store: rawParam(params, "store"),
     state: rawParam(params, "state"),
+    // CHECKPOINT 15 A2: the default view is "carried by at least one COMPETITOR
+    // store", and the brands with none are one collapsed group. `group` selects
+    // which of those two sets is being paged, so the page never has to load all
+    // 855 rows (their cells make a ~1.5 MB payload).
+    group: rawParam(params, "group", "competitor"),
+    sort: rawParam(params, "sort", ""),
+    dir: rawParam(params, "dir", ""),
   };
 }
 
+/**
+ * Is this brand carried by at least one store that is not ours?
+ *
+ * The authoritative value is `competitor_stores_carrying`, written by the builder.
+ * A payload from before that field existed falls back to the cells — but a cell does
+ * NOT record whether its store is ours, so the caller may pass `ownStoreId` to make
+ * the fallback exact. Without it the fallback is deliberately CONSERVATIVE in the
+ * safe direction: a brand with any presence is treated as having competitor
+ * presence, so a real brand is never hidden. Only a brand with NO presence at all is
+ * grouped as absent, which is the case the group exists for.
+ */
+export function hasCompetitorPresence(row, { ownStoreId = null } = {}) {
+  if (Number.isFinite(Number(row?.competitor_stores_carrying))) {
+    return Number(row.competitor_stores_carrying) > 0;
+  }
+  const found = Object.entries(row?.cells || {}).filter(
+    ([storeId, cell]) => cell?.state === "products_found" && (!ownStoreId || storeId !== String(ownStoreId)),
+  );
+  return found.length > 0;
+}
+
+/**
+ * The brands this view pages, before the user's own filters.
+ *
+ * `competitor` (default) is every brand with competitor presence.
+ * `none` is the collapsed "Not found at any competitor" group.
+ * `all` is everything, which is what "Show all brands" switches to.
+ */
+export function brandGroupRows(rows, group) {
+  if (group === "all") return rows;
+  if (group === "none") return rows.filter((row) => !hasCompetitorPresence(row));
+  return rows.filter((row) => hasCompetitorPresence(row));
+}
+
+/**
+ * Sort the brand matrix.
+ *
+ * Brand and Stores are always available; a store column sorts by that store's
+ * in-stock count, then total, so the most present brand comes first. Brands with no
+ * cell at that store sort last rather than being treated as zero-in-stock, because
+ * "not listed" and "listed, none in stock" are different facts.
+ */
+export function sortBrandRows(rows, sort, dir) {
+  if (!sort) return rows;
+  const ascending = dir === "asc";
+  const valueOf = (row) => {
+    if (sort === "brand") return String(row.label || "").toLowerCase();
+    if (sort === "stores") return Number(row.stores_carrying || 0);
+    if (sort === "offers") return Number(row.total_products || 0);
+    if (sort.startsWith("cell:")) {
+      const cell = row.cells?.[sort.slice(5)];
+      if (!cell || cell.state !== "products_found") return -1;
+      return Number(cell.available_count || 0) * 100000 + Number(cell.count || 0);
+    }
+    return 0;
+  };
+  return [...rows].sort((left, right) => {
+    const a = valueOf(left);
+    const b = valueOf(right);
+    if (a === b) return String(left.label || "").localeCompare(String(right.label || ""));
+    return ascending ? (a < b ? -1 : 1) : (a > b ? -1 : 1);
+  });
+}
+
 export function filterBrandRows(rows, filters) {
-  return rows.filter((row) => {
+  let result = rows.filter((row) => {
     if (filters.q && !includesText(`${row.label} ${row.brand_key}`, filters.q)) return false;
     if (filters.carried === "yes" && !row.carried) return false;
     if (filters.carried === "no" && row.carried) return false;
@@ -226,6 +297,21 @@ export function filterBrandRows(rows, filters) {
     }
     return true;
   });
+  // CHECKPOINT 15 A2: the default ordering is by competitor reach, then offers,
+  // because the matrix answers "where are we missing this brand". An explicit sort
+  // from a column header overrides it.
+  if (filters.sort) {
+    result = sortBrandRows(result, filters.sort, filters.dir);
+  } else {
+    result = [...result].sort(
+      (left, right) =>
+        Number(right.competitor_stores_carrying || 0) - Number(left.competitor_stores_carrying || 0) ||
+        Number(right.stores_carrying || 0) - Number(left.stores_carrying || 0) ||
+        Number(right.total_products || 0) - Number(left.total_products || 0) ||
+        String(left.label || "").localeCompare(String(right.label || "")),
+    );
+  }
+  return result;
 }
 
 export function parseReviewFilters(params) {
