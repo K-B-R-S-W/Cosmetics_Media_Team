@@ -409,6 +409,11 @@ const CHANGE_ROWS = [
     matched: true,
     snapshot_count: 4,
     search: "cerave sa smoothing cleanser kikibeauty.lk",
+    // CHECKPOINT 16 (follow-up): e1 HAS an image, e2 deliberately does NOT, so a single
+    // page proves both the thumbnail and the initials fallback. A data URL keeps the
+    // test hermetic and it cannot 404.
+    image_url:
+      "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBmaWxsPSIjMGVhNWU5Ii8+PGNpcmNsZSBjeD0iMjAiIGN5PSIxNSIgcj0iNyIgZmlsbD0iI2YwZjlmZiIvPjxyZWN0IHg9IjgiIHk9IjI2IiB3aWR0aD0iMjQiIGhlaWdodD0iOCIgcng9IjIiIGZpbGw9IiNmMGY5ZmYiLz48L3N2Zz4=",
   },
   {
     id: "e2",

@@ -1157,6 +1157,13 @@ export function buildChanges({
       brand_key: offer.brand_key || "",
       title: title || "Unknown product",
       source_url: offer.source_url || "",
+      // CHECKPOINT 16 (follow-up): the row thumbnail. PriceChangesTab renders
+      // <ProductThumb url={row.image_url}>, but this row never copied the field, so
+      // every Price Changes row fell back to initials while the Price Comparison rows
+      // showed pictures. `COLS.offers` already selects image_url, and this route
+      // returns rows directly with no compact payload or snapshot, so a plain copy is
+      // all that is needed — no column change and no schema bump.
+      image_url: offer.image_url || null,
       matched: matchedOffers.has(String(event.offer_id)),
       // The stock words a reader sees, taken from the event's own snapshots so
       // the transition is the one that actually happened.
