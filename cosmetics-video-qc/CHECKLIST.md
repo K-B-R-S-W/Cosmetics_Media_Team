@@ -1,10 +1,47 @@
-# CHECKPOINT 13 — owner verification checklist
+# CHECKLIST — owner verification
 
-Tick these off **on the real UI with your session**. Every item below is a defect you
-reported from real screenshots; the automated tests in this repo use a fixture, so
-their green result is necessary but not sufficient.
+Two checkpoints of fixes to tick off **on the real UI with your session**. The
+automated tests use a fixture, so their green result is necessary but not sufficient.
 
-## How to run it yourself
+---
+
+## CHECKPOINT 14 (six items from your real screenshots)
+
+| # | Defect you reported | What to look at | Fixed |
+|---|---|---|---|
+| 1a | Dashboard "Biggest gaps": long titles ran out of the card into the next one, and "+99.5%" overlapped the title | Dashboard → **Competitor store intelligence**. Check 1440, 820 and 390 px: every row is one ellipsised title line with a fixed right-aligned gap pill, then a muted "store · price vs ours" line. The four cards are one height, no overlap, no horizontal scroll. | yes |
+| 1b | Top gaps were really bundle or 2× pack listings | **Biggest gaps** no longer contains a bundle (two product types, or a bundle marker) or a listing priced within 8% of 2× or more. Real data: 35 of 908 in-stock verified pairs are excluded; the new top 5 starts at Aveeno Baby Bubble Bath 568ml +79.2%. The pairs stay matched and visible in Price Comparison. | yes |
+| 2 | Competitor Intel: "No sync for 9 days: the scheduler may not be running" | **REPORT ONLY, nothing changed.** The schedule setting row is absent, so it is "Manual only". The last competitor sync was 19 Nov. See the report's five lines. | n/a |
+| 3 | Brand Presence showed "Cosmetics.lk" as a brand (4 rows, 0 offers, 0 stores) | **Brand Presence**: no "Cosmetics.lk" row. One quiet line: "4 products have no brand (the store name is used as the vendor)". Our **OUR STORE** column is still there. Rows: 848 → 844. | yes |
+| 4a | The tracked-URLs notice had no close button and showed on every visit | **Price Changes**: the notice is one line with **Show stores** to expand and an **X** (aria-label "Dismiss"). Close it, reload: it stays closed. It returns only if the store list changes. | yes |
+| 4b | Price Changes did not match the Price Comparison table | **Price Changes**: sticky uppercase header, 60px hover rows, 40px thumbnail + one-line name with a muted store · size line, a tinted event pill, right-aligned tabular prices, "-LKR 550 (-5.5%)" once, relative time with the exact time on hover, a 40px filter row, active filter chips, "Showing 1–N of N", and cards with no horizontal scroll at 390 px. | yes |
+| 5 | Segmented controls had no visible selected state | **Scan stores**: "All / Needs attention / Never scanned / Running", "Full catalogue / Tracked" and the Watsons scope now show a tinted accent background, accent border and accent text on the selected option, with a distinct hover and a focus ring. | yes |
+| 6 | Remove the "Password" section from Settings | **Settings**: three tabs remain (Brand Safety Rules, Platform Thresholds, Cost & Budget Guardrails) and all still load and save. Nothing linked to the Password tab; the password can now only be changed from the Supabase dashboard. | yes |
+| 7 | Apply migration 049 if needed | **Applied.** The CHECK now allows `dashboard_section`; the Dashboard serves from the snapshot in ~161 ms instead of 2,241–3,022 ms. Details in `docs/product-intel/db-check.md`. | yes |
+
+## Numbers to confirm on your real data
+
+- **Biggest gaps** exclude **35** in-stock pairs (bundle or ~2× pack); new top 5 begins
+  with Aveeno Baby Bubble Bath 568ml at essentials.lk (+79.2%).
+- **Brand Presence**: 844 rows (was 848), 4 products counted in the footnote.
+- **Dashboard** `as_of` is a real Sri Lanka time; load is a snapshot hit.
+- **Segmented controls**: clicking any option visibly changes it.
+
+## Still waiting on you
+
+- **Real-data screenshots** need your signed-in session:
+  `powershell -ExecutionPolicy Bypass -File scripts\pi_login.ps1`, then
+  `$env:PI_REAL="1"; npx playwright test e2e/product-intel-real-data.spec.mjs --config playwright.real.config.mjs --trace on`.
+- **Migration 031**: already in effect but not recorded, and its own `BEGIN/COMMIT`
+  cannot run under the runner. Decide whether to `--record` it or leave the hold-out.
+- **Product images**: coverage is still 0 because no scan has run since `image_url`
+  began being persisted.
+
+---
+
+## CHECKPOINT 13 (the eight earlier items)
+
+Run the app yourself with:
 
 ```powershell
 # 1. Start the app against the REAL database (this is the same command as Step 1b).
@@ -26,7 +63,7 @@ npx playwright test --ui
 Screenshots land in `docs/product-intel/screenshots/`, traces in
 `test-results/`, and the real-data run writes `test-results/real-data.json`.
 
-## The eight items
+## The eight items (checkpoint 13)
 
 | # | Defect you reported | What to look at | Fixed |
 |---|---|---|---|

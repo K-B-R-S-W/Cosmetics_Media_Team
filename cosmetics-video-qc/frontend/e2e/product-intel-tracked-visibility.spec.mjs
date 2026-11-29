@@ -42,9 +42,14 @@ test("Price Changes explains a small verified tracked slice", async ({ page }) =
   await page.goto("/product-intel?tab=changes");
   const note = page.getByTestId("changes-tracked-note");
   await expect(note).toBeVisible();
+  // CHECKPOINT 14 D14.4a: the note is now ONE line, and the store list lives behind
+  // "Show stores" so it stops taking four lines on every visit.
   await expect(note).toContainText("Price changes are only tracked for verified matches");
-  await expect(note).toContainText("beautyharbour.lk (5)");
   await expect(note).toContainText("fewer than 50 URLs");
+
+  // Expanding reveals the per-store detail the old note always showed.
+  await note.getByRole("button", { name: /Show stores/ }).click();
+  await expect(note).toContainText("beautyharbour.lk (5)");
 });
 
 test("the tracked note never claims a store with a small slice tracks the whole catalogue", async ({ page }) => {

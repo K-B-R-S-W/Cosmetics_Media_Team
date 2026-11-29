@@ -111,6 +111,19 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
         which.
       </p>
 
+      {/* CHECKPOINT 14 D14.3: one quiet line, not a table row. Four own products
+          carry a topic word as their brand and the store name as their vendor, so
+          the matrix used to print "Cosmetics.lk" as a brand with 0 offers and 0
+          stores. Those rows are dropped at read time (the products stay in the
+          catalogue, untouched) and counted here instead. */}
+      {data?.store_brand_exclusions?.products > 0 ? (
+        <p className="pi-small" style={{ marginTop: 6 }} data-testid="brands-exclusion-note">
+          {data.store_brand_exclusions.products} product
+          {data.store_brand_exclusions.products === 1 ? "" : "s"} have no brand (the store name is
+          used as the vendor).
+        </p>
+      ) : null}
+
       <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <label style={{ display: "grid", gap: 4, flex: "1 1 200px", minWidth: 160 }}>
           <span className="pi-label">Search brands</span>
@@ -151,7 +164,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
         </label>
         <button
           type="button"
-          className="pi-chip"
+          className="pi-segment"
           aria-pressed={showAll}
           onClick={() => {
             setShowAll(!showAll);

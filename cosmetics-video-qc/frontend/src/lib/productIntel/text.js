@@ -107,6 +107,75 @@ export function brandKey(value, aliases = {}) {
   return aliases[key] || BRAND_ALIASES[key] || key;
 }
 
+/**
+ * CHECKPOINT 14 D14.3 — a store's own name is a vendor, not a brand.
+ *
+ * Our catalogue's `brand` field falls back to the vendor, and one vendor is the
+ * store itself, so "Cosmetics.lk" appeared in Brand Presence as a brand with 0
+ * offers and 0 stores. This decides, at READ time, whether a key is really one of
+ * our registered stores.
+ *
+ * The rule is DATA-DRIVEN from the store list, never a hardcoded name: a store
+ * added tomorrow is handled with no code change. Each registered domain also
+ * yields the forms a vendor field realistically uses:
+ *
+ *   "libertystore.lk"  -> libertystore.lk, libertystorelk, liberty store lk,
+ *                         liberty store, libertystore, liberty
+ *   "lk.spaceylon.com" -> lk.spaceylon.com, lkspaceyloncom, spaceylon
+ *
+ * The last two (the bare label and its spaces) are only claimed when they are long
+ * enough to be a real word, so a one-word domain like "shop.lk" cannot swallow the
+ * brand "Shop".
+ */
+export function storeNameKeys(stores = []) {
+  const keys = new Set();
+  for (const store of stores || []) {
+    const domain = String(store?.domain || store?.display_name || "").toLowerCase().trim();
+    if (!domain) continue;
+    const host = domain.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    const labels = host.split(".").filter(Boolean);
+    const forms = new Set([host, host.replace(/[^a-z0-9]+/g, "")]);
+    // Every label except the public suffixes, which are not part of the name.
+    const SUFFIXES = new Set(["lk", "com", "net", "org", "co", "shop", "store", "www"]);
+    const nameLabels = labels.filter((label) => !SUFFIXES.has(label));
+    for (const label of nameLabels) {
+      if (label.length >= 5) forms.add(label);
+    }
+    const joined = nameLabels.join(" ");
+    if (joined.replace(/\s+/g, "").length >= 5) forms.add(joined);
+    for (const form of forms) {
+      const bare = form.replace(/[^a-z0-9]+/g, "");
+      // Anything short is too ambiguous to claim.
+      if (bare.length >= 5) keys.add(bare);
+    }
+  }
+  return keys;
+}
+
+/**
+ * The registered-store form of a brand key, or "" when the key is a real brand.
+ *
+ * `keys` is the set from `storeNameKeys`; pass it in so a page with 855 brand rows
+ * builds the store forms once instead of once per row.
+ */
+export function storeVendorKey(value, keys) {
+  const bare = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if (!bare) return "";
+  return keys.has(bare) ? bare : "";
+}
+
+/**
+ * Is this a brand KEY that is really a store, or a store name used as the LABEL?
+ *
+ * Both halves matter on the real data. The four rows the owner saw carried keys
+ * that are topic words ("dryness", "hyperpigmentation") and were displayed as
+ * "Cosmetics.lk" because that is the vendor on those products. So a key check
+ * alone does not find them, and a label check alone would miss a raw store key.
+ */
+export function isStoreName(value, keys) {
+  return Boolean(storeVendorKey(value, keys));
+}
+
 export function parseSizes(value) {
   const text = normaliseText(value);
   const result = [];

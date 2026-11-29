@@ -91,11 +91,12 @@ async function unnamedControls(page) {
 }
 
 test.describe("RUN 15 / F2-10 Settings controls have accessible names", () => {
+  // CHECKPOINT 14 D14.6: the "Password" section was removed from Settings, so it is
+  // no longer in this sweep. The three remaining tabs are unchanged and still covered.
   const SECTIONS = [
     { button: /Brand Safety Rules/i, label: "brand" },
     { button: /Platform Thresholds/i, label: "platforms" },
     { button: /Cost & Budget Guardrails/i, label: "cost" },
-    { button: /^Password$/i, label: "password" },
   ];
 
   for (const section of SECTIONS) {

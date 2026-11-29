@@ -68,9 +68,11 @@ export async function GET(request) {
         storeHealth: data.storeHealth,
         listings: data.listings,
       });
-      return NextResponse.json(
-        buildBrandResponse(rows, params, { stores, priorityBrands }),
-      );
+      return NextResponse.json({
+        ...buildBrandResponse(rows, params, { stores, priorityBrands }),
+        // D14.3: the quiet footnote, taken from the SAME pass that built the table.
+        store_brand_exclusions: rows.store_brand_exclusions || { keys: [], labels: [], products: 0, by_key: [] },
+      });
     }
 
     const dataVersion = await computeDataVersion(supabase);
@@ -100,12 +102,19 @@ export async function GET(request) {
       storeHealth: data.storeHealth,
       listings: data.listings,
     });
-    const payload = computeBrandPayload({
-      rows,
-      stores,
-      priorityBrands,
-      ownStoreId: stores.find((store) => store.is_own)?.id || null,
-    });
+    // D14.3: the footnote travels WITH the snapshot payload, because it is derived
+    // from the same rows the matrix was built from. Putting it outside the snapshot
+    // would let a cached page show an older count than its own table.
+    const exclusions = rows.store_brand_exclusions || { keys: [], labels: [], products: 0, by_key: [] };
+    const payload = {
+      ...computeBrandPayload({
+        rows,
+        stores,
+        priorityBrands,
+        ownStoreId: stores.find((store) => store.is_own)?.id || null,
+      }),
+      store_brand_exclusions: exclusions,
+    };
     try {
       await writeSnapshot(supabase, "brand_presence", "strict", dataVersion, payload);
     } catch {

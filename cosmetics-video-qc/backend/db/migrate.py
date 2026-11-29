@@ -219,11 +219,17 @@ def print_status(conn) -> None:
             print(f"  missing: {', '.join(row['missing'][:8])}")
 
 
-def apply_one(cur, migration: Migration, applied_by: str) -> None:
-    if destructive_reasons(migration.sql):
-        raise RuntimeError(f"{migration.name}: destructive statement; refusing")
-    if non_idempotent_reasons(migration.sql):
-        raise RuntimeError(f"{migration.name}: not idempotent; refusing")
+def apply_one(cur, migration: Migration, applied_by: str, *, reviewed: bool = False) -> None:
+    # CHECKPOINT 14: `reviewed` is the caller's decision that this exact file is
+    # pinned in db/reviewed_migrations.py (name AND checksum). Without this flag the
+    # guard below re-refused every pinned migration and the allowlist could never
+    # apply anything — a reviewed migration always raised before it ran. The default
+    # keeps every other caller strict.
+    if not reviewed:
+        if destructive_reasons(migration.sql):
+            raise RuntimeError(f"{migration.name}: destructive statement; refusing")
+        if non_idempotent_reasons(migration.sql):
+            raise RuntimeError(f"{migration.name}: not idempotent; refusing")
     body = strip_transaction_wrapper(migration.sql)
     cur.execute(body)
     cur.execute(
@@ -232,7 +238,14 @@ def apply_one(cur, migration: Migration, applied_by: str) -> None:
     )
 
 
-def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False, allow_reviewed: bool = False) -> int:
+def apply_pending(
+    conn,
+    *,
+    applied_by: str,
+    bootstrap_ledger: bool = False,
+    allow_reviewed: bool = False,
+    only: str | None = None,
+) -> int:
     cur = conn.cursor()
     has_ledger = ledger_exists(cur)
     if not has_ledger and not bootstrap_ledger:
@@ -264,12 +277,20 @@ def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False, allo
     for migration in discover():
         if migration.name in ledger:
             continue
+        # D14.7b: `--only NAME` applies exactly one named migration through this
+        # same ledger-backed path. It exists because an earlier pending migration can
+        # be a deliberate hold-out (031) whose own BEGIN/COMMIT cannot run inside the
+        # runner's transaction; without this, asking for 049 also attempted 031.
+        # The name must match a real file and must still be UNRECORDED.
+        if only and migration.name != only:
+            continue
         if not has_ledger and migration.name != LEDGER_MIGRATION:
             print(f"Refusing {migration.name}: ledger is missing.", file=sys.stderr)
             conn.rollback()
             return 2
         reasons = destructive_reasons(migration.sql)
         idempotent = non_idempotent_reasons(migration.sql)
+        was_reviewed = False
         if (reasons or idempotent) and allow_reviewed:
             # W9: a file the scanner refuses may still run when a human has pinned
             # its exact bytes in reviewed_migrations. A changed file no longer
@@ -281,6 +302,7 @@ def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False, allo
                     f"allowed because the checksum is pinned"
                 )
                 reasons, idempotent = [], []
+                was_reviewed = True
             else:
                 print(
                     f"STOP {migration.name}: {'; '.join(reasons + idempotent)}. "
@@ -298,7 +320,10 @@ def apply_pending(conn, *, applied_by: str, bootstrap_ledger: bool = False, allo
             conn.rollback()
             return 3
         try:
-            apply_one(cur, migration, applied_by)
+            # `was_reviewed` tells apply_one the checksum-pinned decision was already
+            # made here, so it must not re-refuse the very statements the allowlist
+            # exists to permit.
+            apply_one(cur, migration, applied_by, reviewed=was_reviewed)
             conn.commit()
             applied += 1
             print(f"applied {migration.name}")
@@ -371,6 +396,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print the reviewed allowlist with live checksums (read-only, no connection)",
     )
+    parser.add_argument(
+        "--only",
+        metavar="NAME",
+        help="With --apply, apply only this one unrecorded migration (by file name)",
+    )
     args = parser.parse_args(argv)
 
     if args.reviewed:
@@ -423,8 +453,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.backfill:
             return backfill(conn, applied_by=args.applied_by)
         if args.apply:
+            if args.only:
+                # Fail loudly on a typo rather than silently applying nothing.
+                known = {migration.name for migration in discover()}
+                if args.only not in known:
+                    print(f"--only {args.only}: no such migration file.", file=sys.stderr)
+                    return 2
             return apply_pending(
-                conn, applied_by=args.applied_by, allow_reviewed=args.allow_reviewed
+                conn,
+                applied_by=args.applied_by,
+                allow_reviewed=args.allow_reviewed,
+                only=args.only,
             )
     finally:
         conn.close()

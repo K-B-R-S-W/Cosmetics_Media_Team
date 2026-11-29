@@ -359,6 +359,77 @@ export const PI_THEME = `
     border-color: rgba(244, 63, 94, 0.35);
     background: rgba(244, 63, 94, 0.12);
   }
+
+  /* ---- CHECKPOINT 14 D14.5: every segmented control shows its selection -----
+   *
+   * The owner reported that "All / Needs attention / Never scanned / Running" and
+   * "Full catalogue / Tracked / Our brands only / All brands" looked identical
+   * before and after a click. Several of those controls were plain buttons with no
+   * selected style at all, so aria-pressed changed and nothing looked different.
+   *
+   * This is the shared segmented-control token: the same accent as the selected
+   * chip above and the selected platform chip in Competitor Intel
+   * (rgba(244,63,94,0.18) fill, #fda4af text), a 1px accent border, weight 600, a
+   * distinct hover and a visible focus ring. Every segmented control and toggle in
+   * Product Intel takes this class, so a new one cannot ship unstyled.
+   */
+  .pi-shell button.pi-segment,
+  .pi-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .pi-segment:hover:not([aria-pressed="true"]):not([aria-checked="true"]) {
+    background: rgba(148, 163, 184, 0.10);
+    border-color: rgba(148, 163, 184, 0.42);
+    color: #fff;
+  }
+  /* The SELECTED state must out-rank the base rule above.
+   *
+   * The base selector .pi-shell button.pi-segment is two classes plus one element,
+   * which is MORE specific than a bare .pi-segment[aria-pressed="true"] (two
+   * classes). So the base rule's background:transparent and its border won every
+   * time, and the selected option rendered identically to the others. That is
+   * exactly the defect the owner reported. Qualifying the selected selectors with
+   * the same shell + element keeps them strictly stronger, so the tint paints.
+   */
+  .pi-shell button.pi-segment[aria-pressed="true"],
+  .pi-shell button.pi-segment[aria-checked="true"],
+  .pi-segment[aria-pressed="true"],
+  .pi-segment[aria-checked="true"] {
+    background: rgba(244, 63, 94, 0.18);
+    border-color: rgba(244, 63, 94, 0.55);
+    color: #fda4af;
+    font-weight: 600;
+  }
+  .pi-shell button.pi-segment[aria-pressed="true"]:hover,
+  .pi-shell button.pi-segment[aria-checked="true"]:hover,
+  .pi-segment[aria-pressed="true"]:hover,
+  .pi-segment[aria-checked="true"]:hover {
+    background: rgba(244, 63, 94, 0.24);
+    color: #fecdd3;
+  }
+  .pi-shell button.pi-segment:focus-visible,
+  .pi-segment:focus-visible,
+  .pi-shell button.pi-segment[aria-pressed="true"]:focus-visible,
+  .pi-segment[aria-pressed="true"]:focus-visible {
+    outline: 2px solid rgba(244, 63, 94, 0.75);
+    outline-offset: 2px;
+  }
+  .pi-segment:disabled { opacity: 0.45; cursor: not-allowed; }
   /* The count pill: tabular numerals so two chips never shift when a count loads. */
   .pi-chip .pi-chip-count {
     display: inline-flex;

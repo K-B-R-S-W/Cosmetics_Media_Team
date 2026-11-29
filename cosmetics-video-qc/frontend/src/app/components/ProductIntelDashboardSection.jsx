@@ -26,7 +26,18 @@ function Card({ children, style }) {
   return (
     <div
       className="glass-panel"
-      style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, ...style }}
+      style={{
+        padding: "18px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px",
+        // min-width:0 is what lets a grid child shrink below its content width.
+        // Without it a long product title pushed the card wider than its track and
+        // the text overflowed into the next card.
+        minWidth: 0,
+        overflow: "hidden",
+        ...style,
+      }}
     >
       {children}
     </div>
@@ -106,6 +117,78 @@ function DivergingBar({ pct, max }) {
             : "linear-gradient(90deg, rgba(110,231,183,0.95), rgba(110,231,183,0.55))",
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * One row in "Biggest gaps".
+ *
+ * CHECKPOINT 14 D14.1a. The real screenshot showed a long product title running
+ * out of the card into the next one, and the "+99.5%" pill overlapping the title.
+ * The cause is a flex row whose text child could not shrink: without `minWidth:0`
+ * a nowrap child refuses to shrink and overflows its parent.
+ *
+ * So the row is a two-line grid:
+ *   line 1  the title (ellipsis, tooltip with the full text) + a FIXED-WIDTH pill
+ *   line 2  store, then the two prices
+ * The pill column is a fixed 62px so the numbers line up down the card and can
+ * never grow into the title.
+ */
+function GapRow({ row }) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr) 62px",
+        columnGap: "8px",
+        rowGap: "2px",
+        alignItems: "baseline",
+      }}
+      data-testid="pi-gap-row"
+    >
+      <span
+        title={row.product}
+        style={{
+          color: "#fff",
+          fontSize: "12px",
+          minWidth: 0,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {row.product}
+      </span>
+      <span
+        style={{
+          color: row.gap_pct < 0 ? "#fca5a5" : "#6ee7b7",
+          fontVariantNumeric: "tabular-nums",
+          whiteSpace: "nowrap",
+          fontWeight: 700,
+          fontSize: "12px",
+          textAlign: "right",
+          // Fixed column, so a 4-digit gap cannot push the title aside.
+          overflow: "hidden",
+        }}
+        data-testid="pi-gap-pill"
+      >
+        {gapText(row.gap_pct)}
+      </span>
+      <span
+        title={`${row.store} · ${lkr(row.their_price)} vs ours ${lkr(row.our_price)}`}
+        style={{
+          fontSize: "11px",
+          color: "var(--text-muted)",
+          gridColumn: "1 / -1",
+          minWidth: 0,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {row.store} · {lkr(row.their_price)} vs ours {lkr(row.our_price)}
+      </span>
     </div>
   );
 }
@@ -277,7 +360,17 @@ export default function ProductIntelDashboardSection() {
       {state.status === "empty" ? <EmptyState reason={data?.reason} /> : null}
 
       {state.status === "ready" ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+        <div
+          style={{
+            display: "grid",
+            // auto-rows:1fr makes the four cards ONE height, which is what the
+            // owner asked for: the tallest block sets it and the others fill it
+            // rather than leaving ragged bottoms.
+            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            gridAutoRows: "1fr",
+            gap: "16px",
+          }}
+        >
           <Card>
             <BlockTitle
               icon={TrendingDown}
@@ -288,28 +381,7 @@ export default function ProductIntelDashboardSection() {
             {gaps.length === 0 ? (
               <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>No verified gaps yet.</p>
             ) : (
-              gaps.map((row) => (
-                <div key={`${row.product}-${row.store}`} style={{ display: "grid", gap: "2px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
-                    <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {row.product}
-                    </span>
-                    <span
-                      style={{
-                        color: row.gap_pct < 0 ? "#fca5a5" : "#6ee7b7",
-                        fontVariantNumeric: "tabular-nums",
-                        whiteSpace: "nowrap",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {gapText(row.gap_pct)}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                    {row.store} · {lkr(row.their_price)} vs ours {lkr(row.our_price)}
-                  </div>
-                </div>
-              ))
+              gaps.map((row) => <GapRow key={`${row.product}-${row.store}`} row={row} />)
             )}
           </Card>
 
@@ -319,11 +391,14 @@ export default function ProductIntelDashboardSection() {
               <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>No recorded changes yet.</p>
             ) : (
               changes.map((row, index) => (
-                <div key={`${row.product}-${index}`} style={{ fontSize: "12px", display: "grid", gap: "1px" }}>
-                  <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div key={`${row.product}-${index}`} style={{ fontSize: "12px", display: "grid", gap: "1px", minWidth: 0 }}>
+                  <span
+                    title={row.product}
+                    style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}
+                  >
                     {row.product}
                   </span>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {row.store} · {row.change}
                     {row.at ? ` · ${row.at}` : ""}
                   </span>
@@ -361,13 +436,13 @@ export default function ProductIntelDashboardSection() {
             ) : (
               <div style={{ display: "grid", gap: "9px" }}>
                 {storeGaps.map((row) => (
-                  <div key={row.store} style={{ display: "grid", gap: "3px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", gap: "8px" }}>
-                      <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div key={row.store} style={{ display: "grid", gap: "3px", minWidth: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", gap: "8px", minWidth: 0 }}>
+                      <span style={{ color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
                         {row.store}
                         {row.partial_scan ? " · partial scan" : ""}
                       </span>
-                      <span style={{ color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                      <span style={{ color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
                         {gapText(row.median_gap_pct)} · n={row.samples}
                       </span>
                     </div>
