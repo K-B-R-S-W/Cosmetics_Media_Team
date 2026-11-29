@@ -96,6 +96,68 @@ test("changes mark events from matched offers", () => {
   assert.equal(rows[0].snapshot_count, 1);
 });
 
+/*
+ * CHECKPOINT 16 (follow-up) — the Price Changes thumbnail.
+ *
+ * PriceChangesTab renders <ProductThumb url={row.image_url}>, but buildChanges never
+ * copied the field, so every row showed initials even though the offer had a picture.
+ * The route returns rows directly (no compact payload, no snapshot), so this pins the
+ * plain copy and the null case.
+ */
+test("a change row carries its offer's image, and null when there is none", () => {
+  const base = {
+    id: "e1",
+    store_id: "s1",
+    offer_id: "o1",
+    event_type: "price_decrease",
+    observed_at: "2026-11-25T08:10:00Z",
+    current_value: { price: 14000 },
+  };
+
+  const withImage = buildChanges({
+    events: [base],
+    // The offer is joined by id, so a copy on the OFFER is what the row must pick up.
+    offers: [{ ...offers[0], image_url: "https://cdn.example/kiki-cerave.jpg" }],
+    matches,
+    stores,
+    storeScans,
+  });
+  assert.equal(withImage.length, 1);
+  assert.equal(withImage[0].image_url, "https://cdn.example/kiki-cerave.jpg");
+
+  const withoutImage = buildChanges({
+    events: [base],
+    offers: [{ ...offers[0], image_url: null }],
+    matches,
+    stores,
+    storeScans,
+  });
+  assert.equal(withoutImage[0].image_url, null);
+
+  // An absent field is null too, never undefined: a stored offer written before the
+  // column existed must not render the string "undefined".
+  const absent = buildChanges({
+    events: [base],
+    offers: [{ ...offers[0], image_url: undefined }],
+    matches,
+    stores,
+    storeScans,
+  });
+  assert.equal(absent[0].image_url, null);
+
+  // An event whose offer row is gone entirely must still produce a row, with no image.
+  const orphan = buildChanges({
+    events: [{ ...base, offer_id: "missing" }],
+    offers,
+    matches,
+    stores,
+    storeScans,
+  });
+  assert.equal(orphan.length, 1);
+  assert.equal(orphan[0].image_url, null);
+  assert.equal(orphan[0].title, "Unknown product");
+});
+
 test("stores view groups latest health and scan history", () => {
   const scans = [{ id: "scan-1", mode: "full_catalogue", scope: "full_catalogue", status: "complete", created_at: "2026-11-25T08:00:00Z", triggered_by: "u1" }];
   const view = buildStoresView({ stores, storeHealth: health, scans, storeScans });
