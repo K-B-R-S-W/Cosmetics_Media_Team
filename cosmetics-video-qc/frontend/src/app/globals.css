@@ -542,3 +542,267 @@ option {
     row-gap: 14px;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Analyzer controls: one fixed grid for every selection state.               */
+/*                                                                            */
+/* Root cause of the jump: the platform row, the optional-checks group and    */
+/* the Run button used to sit in ONE `justify-content: space-between` flex    */
+/* container with `flex-wrap: wrap`. The optional-checks group was a sibling  */
+/* of that container's children, and the "(None selected)" hint was mounted   */
+/* only while nothing was selected. Removing it shrank that group, the flex   */
+/* container re-wrapped its leftover children, and the Run button dropped to  */
+/* its own left-aligned row. The chip border also changed 1px grey -> 1px    */
+/* pink, which alone is size-stable, but the inline padding differed between  */
+/* the two chip sets.                                                         */
+/*                                                                            */
+/* The fix is presentation-only: three explicit grid rows (platforms, checks, */
+/* action) and a fixed-width hint that is always rendered, so its width never */
+/* participates in wrapping. Chips keep one constant 26px height, one 1px     */
+/* border in both states, and the selected state only changes colour, fill    */
+/* and ring.                                                                  */
+/* -------------------------------------------------------------------------- */
+.analyzer-controls {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 10px;
+}
+/* Three explicit rows: platforms, optional checks, then the action bar. The
+   action row is always row 3, so toggling a check can never move the button. */
+.analyzer-row-platforms,
+.analyzer-row-checks {
+  display: grid;
+  /* Label | chips | hint. The hint's 104px is reserved in every state, and
+     `justify-content: start` keeps the three tracks packed at the left so the
+     hint trails the chips instead of floating to the card's right edge. */
+  grid-template-columns: auto minmax(0, max-content) auto;
+  align-items: center;
+  column-gap: 8px;
+  justify-content: start;
+  min-width: 0;
+}
+.analyzer-row-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  min-height: 40px;
+}
+.analyzer-chip-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.analyzer-chip-row {
+  display: contents;
+}
+/* The hint is always rendered so it costs the same 104px in every state. The
+   comment on the markup explains why. */
+.analyzer-hint {
+  display: inline-block;
+  width: 104px;
+  min-height: 26px;
+  line-height: 26px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-align: right;
+}
+.analyzer-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  /* Constant 1px border in BOTH states: only the colour changes, so selecting a
+     chip never changes its outer size. */
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.analyzer-chip[data-size="sm"] {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+/* 1024 px is tight for label + four platform chips + hint in one row. Slightly
+   tighter chip metrics keep them on one line there; the change is width-based,
+   never state-based, so the boxes still match across selection states. */
+@media (max-width: 1200px) {
+  .analyzer-row-platforms .analyzer-chip {
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
+.analyzer-chip[aria-pressed="true"],
+.analyzer-chip[data-selected="true"] {
+  border-color: var(--accent-pink);
+  background: rgba(244, 63, 94, 0.15);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+}
+@media (hover: hover) and (pointer: fine) {
+  .analyzer-chip:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .analyzer-chip[aria-pressed="true"]:hover,
+  .analyzer-chip[data-selected="true"]:hover {
+    border-color: var(--accent-pink);
+    background: rgba(244, 63, 94, 0.24);
+  }
+}
+.analyzer-chip:focus-visible {
+  outline: 2px solid var(--accent-pink);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  /* Stack the label above its chips on a phone: a vertically-centred label next
+     to a three-line chip group reads as misalignment. */
+  .analyzer-row-platforms,
+  .analyzer-row-checks {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .analyzer-row-action {
+    justify-content: stretch;
+  }
+  .analyzer-row-action > [data-testid="run-analysis"] {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Analyzer History table                                                     */
+/*                                                                            */
+/* Presentation only: fixed column template (header and rows share it), one   */
+/* line per cell, and tone + icon + label for the verdict so colour is never  */
+/* the only signal.                                                           */
+/* -------------------------------------------------------------------------- */
+.history-table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.history-table th {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-weight: 700;
+}
+.history-table td {
+  padding: 8px 10px;
+  height: 48px;
+  vertical-align: middle;
+}
+.history-table tbody tr {
+  border-top: 1px solid var(--border-subtle);
+}
+@media (hover: hover) and (pointer: fine) {
+  .history-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+}
+.history-truncate {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-num {
+  font-variant-numeric: tabular-nums;
+}
+.history-file-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  font-weight: 600;
+}
+.history-file-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.history-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 600;
+  line-height: 18px;
+}
+.history-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--text-muted);
+}
+.history-verdict {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 24px;
+  min-width: 132px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* The tone palette's red is ~3.9:1 on its own tinted fill; the history badge
+   lifts it to the same red family at AA contrast without changing the tone. */
+.history-verdict[data-tone="fail"] {
+  color: #fca5a5;
+}
+.history-mustfix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.history-mustfix[data-positive="true"] {
+  color: #fca5a5;
+}
+@media (max-width: 1024px) {
+  .history-table {
+    min-width: 960px;
+  }
+}
