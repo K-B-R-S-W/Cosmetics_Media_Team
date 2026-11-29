@@ -62,8 +62,32 @@ const PRICE_TABLE = "product_intel_price_snapshots";
  * would be served to newer code, which is how the Overview banner once read
  * "Based on 0 of 0 stores" while the live data was fine. A stored payload whose
  * version is not exactly this number is recomputed, never shown.
+ *
+ * CHECKPOINT 15 A1: this was still 2 after the Brand Presence exclusion shipped,
+ * because that change altered WHICH ROWS a payload contains, not its shape. The
+ * data_version did not move either — the fix reads no table that VERSION_QUERIES
+ * touches — so the route kept serving an 855-row snapshot that still held every
+ * store-name brand, and the live 844-row build never reached the page. Bumping to 3
+ * invalidates every stored payload once, so the corrected rows are computed.
+ *
+ * THE RULE THIS ENCODES: a change that alters the CONTENT a payload would contain
+ * must bump this number. `BRAND_RULE_VERSION` below makes that explicit for the one
+ * kind that has already been bitten by it.
  */
-export const SNAPSHOT_SCHEMA_VERSION = 2;
+export const SNAPSHOT_SCHEMA_VERSION = 3;
+
+/**
+ * The Brand Presence row-selection rule, as a value rather than an assumption.
+ *
+ * A brand row is dropped when its key or its display label is a registered store.
+ * That rule has changed twice (C.1 quantity keys, then D14.3 store names), and each
+ * time the guard above had to be remembered by hand. Stamping the payload with this
+ * version means the route can PROVE the stored rows were produced by the current
+ * rule; a payload from an older rule is recomputed instead of served.
+ *
+ * Bump this whenever `buildBrandMatrix` would choose a different set of rows.
+ */
+export const BRAND_RULE_VERSION = 2;
 
 export async function getSnapshot(supabase, kind, trustMode) {
   if (kind === PRICE_SNAPSHOT_KIND) {
@@ -204,6 +228,17 @@ export function computeBrandPayload({ rows, stores, priorityBrands = [], ownStor
     total: rows.length,
     priority_brands: priorityBrands,
     own_store_id: ownStoreId,
+    // CHECKPOINT 15 A1: the row-selection rule is stamped into the payload, so the
+    // route can refuse a cached table built by an older rule instead of trusting it.
+    brand_rule_version: BRAND_RULE_VERSION,
+    // The exclusions travel with the rows they describe; without them the page could
+    // show the corrected table but a stale footnote count.
+    store_brand_exclusions: rows.store_brand_exclusions || {
+      keys: [],
+      labels: [],
+      products: 0,
+      by_key: [],
+    },
     filter_options: {
       stores: stores.map((store) => ({
         id: store.id,
@@ -215,6 +250,17 @@ export function computeBrandPayload({ rows, stores, priorityBrands = [], ownStor
       ].sort(),
     },
   };
+}
+
+/**
+ * Was this Brand Presence payload produced by the CURRENT row-selection rule?
+ *
+ * `schema_version` guards the payload's SHAPE; this guards its CONTENT. A payload
+ * with no rule version predates the stamp, which means it was built by whatever the
+ * rule was at the time, so it is not trusted.
+ */
+export function isCurrentBrandRule(payload) {
+  return Boolean(payload) && payload.brand_rule_version === BRAND_RULE_VERSION;
 }
 
 

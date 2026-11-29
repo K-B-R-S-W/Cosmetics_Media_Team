@@ -1,8 +1,17 @@
 """CHECKPOINT 10 section D: audit writes must be safe.
 
-D.1 proves the audit row is written before the match update, so a crash between
-the two can only leave an audit for a still-pending row (re-decided next run),
-never a decided match with no audit.
+D.1 proves a DECIDED match can never exist without its audit row. CHECKPOINT 15
+changed the write order, because `review_decisions.match_id` is a foreign key and a
+new match has no row yet: an audit written first could never satisfy it. The write is
+now three phases —
+
+  1. create missing rows as `pending`  (satisfies the foreign key)
+  2. write the audit rows
+  3. write the decided rows
+
+— and the invariant this test protects is unchanged: whatever state a crash leaves,
+there is never a decided match without an audit. A crash in phase 1 leaves nothing
+decided; a crash in phase 3 leaves the row `pending` with its audit already written.
 
 D.2 proves a system decision is shown as "System" and never as a person.
 """
@@ -61,10 +70,11 @@ def _candidate():
 
 
 class FailingUpdateDb(FakeDb):
-    """FakeDb that fails every match write, simulating a crash mid-write.
+    """FakeDb that fails only the FINAL (decided) match write.
 
-    ``upsert_matches_bulk`` writes matches with ``upsert``, so that is the call
-    that must fail after the audit insert has already succeeded.
+    The write is three phases now: a pending create, the audit, then the decided
+    row. This fake lets the first two succeed and fails the third, which is the exact
+    crash this test is about.
     """
 
     def table(self, name):
@@ -78,13 +88,18 @@ class _FailingMatchQuery:
         self._inner = FakeDb.table(db, name)
 
     def upsert(self, payload, on_conflict=None):
-        raise RuntimeError("simulated crash before the match update")
+        rows = payload if isinstance(payload, list) else [payload]
+        # Only the DECIDED write fails; creating the row as pending is allowed, which
+        # is what lets the audit satisfy its foreign key.
+        if any(str(row.get("state") or "") != "pending" for row in rows):
+            raise RuntimeError("simulated crash before the match update")
+        return self._inner.upsert(payload, on_conflict=on_conflict)
 
     def insert(self, payload):
-        raise RuntimeError("simulated crash before the match update")
-
-    def update(self, payload):
-        raise RuntimeError("simulated crash before the match update")
+        rows = payload if isinstance(payload, list) else [payload]
+        if any(str(row.get("state") or "") != "pending" for row in rows):
+            raise RuntimeError("simulated crash before the match update")
+        return self._inner.insert(payload)
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -101,8 +116,8 @@ def _persist(db):
     )
 
 
-def test_the_audit_row_is_written_before_the_match_update():
-    """A crash on the match update must still leave the audit row behind."""
+def test_the_audit_row_is_written_before_the_DECIDED_match():
+    """Whatever a crash leaves, a decided match never exists without its audit."""
     db = FailingUpdateDb({"product_intel_matches": [], "product_intel_review_decisions": []})
     try:
         _persist(db)
@@ -112,16 +127,31 @@ def test_the_audit_row_is_written_before_the_match_update():
         raise AssertionError("the injected match-update failure did not fire")
 
     audits = db.tables.get("product_intel_review_decisions", [])
-    assert len(audits) == 1, "the audit row must survive a crash before the match update"
+    assert len(audits) == 1, "the audit row must survive a crash before the decided match"
     audit = audits[0]
     assert audit["reviewer_kind"] == "system"
     # The fixture pair has identical names, so the exact-name rule decides it.
     assert audit["system_rule"] == "exact_name"
     assert audit["match_id"]
 
-    # And the match is still pending, so the next run decides it again.
+    # THE INVARIANT: the row the audit points at exists (the foreign key holds) and is
+    # still PENDING, so the next run decides it again. It is never a decided match
+    # with no audit.
     matches = db.tables.get("product_intel_matches", [])
-    assert matches == []
+    assert len(matches) == 1, "the pending row must exist for the audit's foreign key"
+    assert matches[0]["id"] == audit["match_id"]
+    assert matches[0]["state"] == "pending"
+    assert not matches[0].get("system_rule")
+
+
+def test_a_decided_match_always_has_an_audit():
+    """The invariant stated positively, on a clean pass."""
+    db = FakeDb({"product_intel_matches": [], "product_intel_review_decisions": []})
+    rows = _persist(db)
+    audited = {str(audit["match_id"]) for audit in db.tables["product_intel_review_decisions"]}
+    for row in rows:
+        if row.get("system_rule"):
+            assert str(row["id"]) in audited, f"decided match {row['id']} has no audit row"
 
 
 def test_a_successful_pass_writes_one_audit_per_system_decision():

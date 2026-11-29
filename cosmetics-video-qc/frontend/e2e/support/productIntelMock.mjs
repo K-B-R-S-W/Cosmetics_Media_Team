@@ -336,7 +336,10 @@ const BRAND_ROWS = [
     carried: true,
     total_products: 1,
     total_available: 1,
-    stores_carrying: 1,
+    stores_carrying: 2,
+    // CHECKPOINT 15 A2: the field the default view groups by. It counts competitors
+    // only, so our own store is deliberately excluded from this number.
+    competitor_stores_carrying: 1,
     cells: {
       "s-own": { state: "products_found", count: 1, available_count: 1 },
       "s-kiki": { state: "products_found", count: 1, available_count: 1 },
@@ -350,9 +353,27 @@ const BRAND_ROWS = [
     total_products: 1,
     total_available: 1,
     stores_carrying: 1,
+    competitor_stores_carrying: 1,
     cells: {
       "s-own": { state: "not_detected", count: 0, available_count: 0 },
       "s-kiki": { state: "products_found", count: 1, available_count: 1 },
+      "s-bh": { state: "not_detected", count: 0, available_count: 0 },
+    },
+  },
+  {
+    // CHECKPOINT 15 A2: a brand WE carry that no competitor lists. This is the
+    // shape that used to fill the table with all-dash rows, so it belongs in the
+    // collapsed group and must be the fixture's proof of it.
+    brand_key: "ourown",
+    label: "Our Own Brand",
+    carried: true,
+    total_products: 2,
+    total_available: 2,
+    stores_carrying: 1,
+    competitor_stores_carrying: 0,
+    cells: {
+      "s-own": { state: "products_found", count: 2, available_count: 2 },
+      "s-kiki": { state: "not_detected", count: 0, available_count: 0 },
       "s-bh": { state: "not_detected", count: 0, available_count: 0 },
     },
   },
@@ -662,13 +683,39 @@ export async function installProductIntelMocks(page, options = {}) {
       let rows = fixture.brandRows;
       if (carried === "yes") rows = rows.filter((row) => row.carried);
       if (carried === "no") rows = rows.filter((row) => !row.carried);
+
+      // CHECKPOINT 15 A2: the real route groups by COMPETITOR presence and sorts by
+      // reach. The mock answers the same contract, so a test that relies on the
+      // grouping exercises the same shape the server returns.
+      const group = url.searchParams.get("group") || "competitor";
+      const withPresence = rows.filter((row) => Number(row.competitor_stores_carrying || 0) > 0);
+      if (group === "competitor") rows = withPresence;
+      else if (group === "none") rows = rows.filter((row) => Number(row.competitor_stores_carrying || 0) === 0);
+      const q = (url.searchParams.get("q") || "").toLowerCase();
+      if (q) rows = rows.filter((row) => `${row.label} ${row.brand_key}`.toLowerCase().includes(q));
+      if (!url.searchParams.get("sort")) {
+        rows = [...rows].sort(
+          (left, right) =>
+            Number(right.competitor_stores_carrying || 0) - Number(left.competitor_stores_carrying || 0) ||
+            Number(right.total_products || 0) - Number(left.total_products || 0) ||
+            String(left.label).localeCompare(String(right.label)),
+        );
+      }
+      const allRows = fixture.brandRows;
       return json(route, {
         rows,
         total: rows.length,
         page: 1,
         pageSize: 50,
         pages: 1,
+        group,
+        group_counts: {
+          competitor: allRows.filter((row) => Number(row.competitor_stores_carrying || 0) > 0).length,
+          none: allRows.filter((row) => Number(row.competitor_stores_carrying || 0) === 0).length,
+          all: allRows.length,
+        },
         priority_brands: PRIORITY_BRANDS,
+        store_brand_exclusions: { keys: [], labels: [], products: 0, by_key: [] },
         filter_options: {
           stores: fixture.stores.map((store) => ({ id: store.id, domain: store.domain, is_own: Boolean(store.is_own) })),
           states: ["products_found", "brand_page_only", "not_detected", "could_not_verify"],

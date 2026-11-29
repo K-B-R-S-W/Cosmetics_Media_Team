@@ -1404,9 +1404,16 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         "offer_id": theirs.get("id"),
         "evidence": evidence,
         "evidence_hash": digest,
-        "confidence": None,
+        # CHECKPOINT 15: `confidence` and `reason` are NOT NULL with a CHECK on their
+        # allowed values, and no database default. Every scoring branch below overrides
+        # both, but the defaults were None, so any pair that fell through every branch
+        # produced a row the database rejected — first as 23502 (not null), then, once
+        # set to an invented word, as 23514 (check constraint) on libertystore.lk.
+        # The values here are the WEAKEST tiers the checks actually allow, which is the
+        # honest description of "no branch matched".
+        "confidence": "name_weak",
         "state": "pending",
-        "reason": None,
+        "reason": "weak_name",
         "decision_detail": None,
     }
 
@@ -1619,6 +1626,12 @@ def reconcile_candidate(
         return new
     merged = dict(new)
     merged["first_seen_scan_id"] = existing.get("first_seen_scan_id")
+    # CHECKPOINT 15: a row that already exists keeps its original `created_at`.
+    # `new` comes from the candidate builder, which does not know about the column at
+    # all, so without this an evidence change wrote a row with no created_at and the
+    # NOT NULL constraint rejected it.
+    if existing.get("created_at"):
+        merged["created_at"] = existing.get("created_at")
     if existing.get("evidence_hash") == new.get("evidence_hash"):
         for key in ("state", "reason", "confidence", "reviewed_by", "reviewed_at", "review_note", "system_rule"):
             if existing.get(key) is not None:
