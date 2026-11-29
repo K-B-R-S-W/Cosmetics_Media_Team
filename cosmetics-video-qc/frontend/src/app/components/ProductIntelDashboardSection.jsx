@@ -532,7 +532,7 @@ export default function ProductIntelDashboardSection() {
             // auto-rows:1fr makes the four cards ONE height, which is what the
             // owner asked for: the tallest block sets it and the others fill it
             // rather than leaving ragged bottoms.
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 400px), 1fr))",
             gridAutoRows: "1fr",
             gap: "16px",
           }}
