@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { 
   Film, AlertTriangle, Users, 
   CheckCircle2, ArrowUpRight, Clock, BarChart4, Inbox, FileText, Check, XCircle,
-  Sliders, Eye, Info, Target, TrendingUp
+  Sliders, Eye, Info, Target, TrendingUp, CircleHelp, AlertCircle
 } from "lucide-react";
 import Link from "next/link";
 import DiagnosticBreakdownModal from "./components/DiagnosticBreakdownModal";
@@ -363,55 +363,69 @@ export default function DashboardPage() {
                 status: report.status,
               });
               const verdictColors = verdictTone(verdictView.tone);
+              // Presentation only: the badge gets its own icon so the label is
+              // never colour alone. The tile keeps the icons it already used.
+              const BadgeIcon = verdictView.tone === "pass" ? CheckCircle2
+                : verdictView.tone === "warn" ? Clock
+                : verdictView.tone === "fail" ? AlertCircle
+                : CircleHelp;
               return (
               <div
                 key={report.id}
-                className="list-item-hover"
+                className="list-item-hover dash-report-row"
+                data-testid="dash-report-row"
                 style={{
-                  display: "flex", justifyContent: "space-between", alignItems: "center",
                   padding: "12px 18px", borderRadius: "8px", background: "rgba(255,255,255,0.02)",
                   border: "1px solid var(--border-subtle)"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{
-                    width: "32px", height: "32px", borderRadius: "8px",
-                    background: verdictColors.background,
-                    display: "flex", alignItems: "center", justifyContent: "center"
-                  }}>
+                <div className="dash-report-main">
+                  <div
+                    className="dash-report-tile"
+                    aria-hidden="true"
+                    style={{ background: verdictColors.background }}
+                  >
                     {verdictView.tone === "pass" ? <Check size={18} color={verdictColors.color} />
                       : verdictView.tone === "warn" ? <AlertTriangle size={18} color={verdictColors.color} />
                       : verdictView.tone === "fail" ? <XCircle size={18} color={verdictColors.color} />
                       : <Info size={18} color={verdictColors.color} />}
                   </div>
-                  <div>
+                  <div className="dash-report-text">
                     {/* CHECKPOINT 13 D15.2: the stored name carries the upload's
                         UUID prefix ("<uuid>_New Meta.mp4"). Show the name only; the
                         stored value is untouched. */}
-                    <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>{displayReportFilename(report.filename)}</p>
-                    <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                    <span
+                      className="dash-report-name"
+                      data-testid="dash-report-name"
+                      title={displayReportFilename(report.filename)}
+                    >
+                      {displayReportFilename(report.filename)}
+                    </span>
+                    <span className="dash-report-meta" data-testid="dash-report-meta">
                       ID: {report.videoId ? String(report.videoId).slice(0, 8) : "Unknown"} • {report.date ? new Date(report.date).toLocaleDateString() : "Recent"}
-                    </p>
+                    </span>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                  <div style={{ textAlign: "right" }}>
-                    <span style={{
-                      fontSize: "11px", fontWeight: "700",
-                      padding: "4px 8px", borderRadius: "6px",
+                <div className="dash-report-side">
+                  <span
+                    className="dash-report-badge"
+                    data-testid="dash-report-badge"
+                    data-tone={verdictView.tone}
+                    style={{
                       background: verdictColors.background,
                       color: verdictColors.color,
-                      border: `1px solid ${verdictColors.border}`
-                    }}>
-                      {verdictView.label}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                    <span style={{ color: report.mustFix > 0 ? "var(--must-fix)" : "inherit", fontWeight: "600" }}>{report.mustFix} Must-Fix</span>
+                      borderColor: verdictColors.border,
+                    }}
+                  >
+                    <BadgeIcon size={12} aria-hidden="true" style={{ flex: "0 0 auto" }} />
+                    <span>{verdictView.label}</span>
+                  </span>
+                  <span className="dash-report-counts" data-testid="dash-report-counts">
+                    <span style={{ color: report.mustFix > 0 ? "var(--must-fix)" : "inherit" }} className="dash-report-counts-fix">{report.mustFix} Must-Fix</span>
                     {" • "}
                     <span>{report.recommended} Recommended</span>
-                  </div>
+                  </span>
                 </div>
               </div>
               );

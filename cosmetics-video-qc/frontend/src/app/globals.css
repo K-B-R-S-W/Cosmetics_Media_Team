@@ -686,6 +686,120 @@ option {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Dashboard "Recent Video Quality Reports" rows                              */
+/*                                                                            */
+/* Root cause of the squeeze: the row was `justify-content: space-between`    */
+/* with a LEFT block that had no `min-width: 0` and a filename with no        */
+/* `white-space: nowrap`. A 100+ character name therefore widened the left    */
+/* block to its full intrinsic width; neither the verdict badge nor the       */
+/* counts had `nowrap`, and the right block could shrink, so flex squeezed    */
+/* the verdict until it broke over two lines and its border tore.             */
+/*                                                                            */
+/* The fix is presentation only: the left block shrinks and ellipsises, the   */
+/* right block never shrinks, and nothing inside the badge or the counts can  */
+/* wrap. No verdict, count or data flow is changed.                           */
+/* -------------------------------------------------------------------------- */
+.dash-report-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+}
+.dash-report-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* Shrinkable side: this is what gives a long filename somewhere to go. */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dash-report-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.dash-report-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.dash-report-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0;
+}
+.dash-report-meta {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+/* Never shrinks: a long name must lose width before the verdict does. */
+.dash-report-side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+.dash-report-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 24px;
+  min-width: 132px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* The shared fail red is ~4.2:1 on its own tinted fill; the same red family at
+   a lighter step clears WCAG AA at this text size. */
+.dash-report-badge[data-tone="fail"] {
+  color: #fca5a5;
+}
+.dash-report-counts {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.dash-report-counts-fix {
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  /* Stack: icon + name, then ID/date, then badge + counts on their own line.
+     Wrapping may happen BETWEEN those groups, never inside the badge or the
+     counts text. */
+  .dash-report-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    min-height: 0;
+  }
+  .dash-report-side {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Analyzer History table                                                     */
 /*                                                                            */
 /* Presentation only: fixed column template (header and rows share it), one   */
