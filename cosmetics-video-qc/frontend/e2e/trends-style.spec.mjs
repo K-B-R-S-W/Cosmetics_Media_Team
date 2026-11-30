@@ -59,7 +59,7 @@ test("the Trends tab matches the Competitor Intel tab", async ({ page }) => {
 
   // Competitor Intel tab, active and inactive.
   await page.goto("/competitors");
-  const competitorActiveTab = page.locator("button", { hasText: "Organic Feed & Trends" }).first();
+  const competitorActiveTab = page.locator("button", { hasText: /^Organic Feed/i }).first();
   const competitorInactiveTab = page.locator("button", { hasText: "Ad Intelligence & Creative Library" }).first();
   await expect(competitorActiveTab).toBeVisible();
   await expect(competitorInactiveTab).toBeVisible();

@@ -158,7 +158,7 @@ for (const viewport of [
     expect(problems.length, problems.join(" | ")).toBe(0);
   });
 
-  test(`the Dashboard section renders all four cards at ${viewport.name}px`, async ({ page }) => {
+  test(`the Dashboard section renders the two remaining cards at ${viewport.name}px`, async ({ page }) => {
     const problems = watch(page, { scope: "dashboard" });
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     // The rest of the Dashboard is stubbed with the app's own mock helper, exactly as
@@ -214,16 +214,18 @@ for (const viewport of [
     await expect(page.getByRole("heading", { name: "Competitor store intelligence" })).toBeVisible({ timeout: 15000 });
     await shot(page, `${viewport.name}-pi16-dashboard`);
 
-    // Each required title is visible exactly once.
-    for (const title of ["Biggest gaps", "Latest changes", "Competitor brand ranking", "Price gap by store"]) {
+    // Each remaining title is visible exactly once, and the two removed cards are
+    // absent even though the mocked payload still carries biggest_gaps/latest_changes.
+    for (const title of ["Competitor brand ranking", "Price gap by store"]) {
       await expect(section.getByText(title, { exact: true })).toHaveCount(1);
     }
+    for (const title of ["Biggest gaps", "Latest changes"]) {
+      await expect(section.getByText(title, { exact: true })).toHaveCount(0);
+    }
     await expect(section).toContainText("as of 29 Nov, 10:03 (Sri Lanka time)");
-    await expect(section).toContainText("Aveeno Baby Bubble Bath 568ml");
-
-    // The gap rows and pills the existing tests select.
-    await expect(page.getByTestId("pi-gap-row").first()).toBeVisible();
-    await expect(page.getByTestId("pi-gap-pill").first()).toBeVisible();
+    // The price-gap rows and their percentages the existing tests select.
+    await expect(section).toContainText("essentials.lk");
+    await expect(section.getByText(/[+-]?\d+\.\d%/).first()).toBeVisible();
 
     // Expand a brand row and confirm the stock bars render.
     await section.getByRole("button", { name: /loreal/i }).click();

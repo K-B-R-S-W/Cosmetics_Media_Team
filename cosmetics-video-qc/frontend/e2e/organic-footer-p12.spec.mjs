@@ -32,7 +32,7 @@ const POSTS = { ...POSTS_RESPONSE, posts: MIXED, postsIngested: MIXED.length };
 async function openOrganic(page) {
   await installApiMocks(page, { posts: POSTS });
   await page.goto("/competitors");
-  await page.getByRole("button", { name: /Organic Feed & Trends/i }).click();
+  await page.getByRole("button", { name: /^Organic Feed/i }).click();
   await expect(page.getByTestId("post-media").first()).toBeVisible();
 }
 

@@ -23,7 +23,9 @@ async function openTab(page, posts, tab) {
   await page.getByRole("button", { name: tab }).click();
 }
 
-const ORGANIC = /Organic Feed & Trends/i;
+// The tab label is "Organic Feed" and it also renders its post count, so the
+// matcher must be a prefix rather than the old retired "Organic Feed & Trends".
+const ORGANIC = /^Organic Feed/i;
 const ADS = /Ad Intelligence & Creative Library/i;
 
 test.describe("P9 dismissible banners", () => {

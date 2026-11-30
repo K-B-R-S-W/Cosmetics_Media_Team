@@ -775,13 +775,25 @@ option {
 .dash-report-badge[data-tone="fail"] {
   color: #fca5a5;
 }
+/* Two fixed columns, so the Must-Fix and Recommended numbers line up from row to
+   row instead of drifting with the width of each number. The bullet is replaced by
+   a 1px divider on the second cell. */
 .dash-report-counts {
+  display: inline-grid;
+  grid-template-columns: 96px 124px;
+  column-gap: 14px;
+  align-items: baseline;
   font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .dash-report-counts-fix {
   font-weight: 600;
+}
+.dash-report-counts-rec {
+  border-left: 1px solid var(--border-subtle);
+  padding-left: 14px;
 }
 @media (max-width: 640px) {
   /* Stack: icon + name, then ID/date, then badge + counts on their own line.
@@ -796,6 +808,100 @@ option {
   .dash-report-side {
     flex-wrap: wrap;
     gap: 10px;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dashboard "Where we stand" > Top posts (30 days)                           */
+/*                                                                            */
+/* Presentation only: the three top-post links used to render with the         */
+/* browser's default underline and a two-column flex that left the rank        */
+/* implicit. Each link is now one compact row: rank chip, single-line caption, */
+/* views pill, and a small arrow that appears on hover/focus. The arrow's       */
+/* width is always reserved (opacity, not display) so nothing shifts.          */
+/*                                                                            */
+/* Hover and focus cannot be expressed in an inline style, so the whole row    */
+/* lives here; the JSX only carries the class names.                           */
+/* -------------------------------------------------------------------------- */
+.dash-toppost {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  /* No underline in ANY state: default, hover, focus, visited, active. */
+  text-decoration: none;
+  font-size: 11px;
+  color: var(--text-secondary);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.dash-toppost:hover,
+.dash-toppost:focus-visible {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-subtle);
+  text-decoration: none;
+}
+.dash-toppost:focus-visible {
+  outline: 2px solid var(--accent-pink);
+  outline-offset: 2px;
+}
+.dash-toppost-rank {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.dash-toppost-caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.dash-toppost:hover .dash-toppost-caption,
+.dash-toppost:focus-visible .dash-toppost-caption {
+  color: #fff;
+}
+.dash-toppost-views {
+  background: var(--brand-bg);
+  border: 1px solid var(--brand-border);
+  color: #67e8f9;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Reserved width: the arrow fades in rather than pushing the layout. */
+.dash-toppost-icon {
+  opacity: 0;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.dash-toppost:hover .dash-toppost-icon,
+.dash-toppost:focus-visible .dash-toppost-icon {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-toppost,
+  .dash-toppost-caption,
+  .dash-toppost-icon {
+    transition: none;
   }
 }
 

@@ -902,7 +902,8 @@ export default function CompetitorIntelligencePage() {
               {/* RUN 11 / F-07: the schedule text is ALWAYS shown. The stale-sync
                   warning used to REPLACE it, so the operator lost "Manual only" (or
                   the next-scan day) exactly when nothing had synced and the schedule
-                  mattered most. The warning now sits on its own line below. */}
+                  mattered most. The dismissible banner below is now the single
+                  warning, so it appears once and can be closed. */}
               <span data-testid="schedule-status-text" style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
                 {schedule.text || "Manual only"}
                 {schedule.enabled && schedule.lastQueuedText ? (
@@ -910,14 +911,6 @@ export default function CompetitorIntelligencePage() {
                     {schedule.lastQueuedText}
                   </span>
                 ) : null}
-                {staleSync && (
-                  <span
-                    data-testid="schedule-stale-text"
-                    style={{ display: "block", color: "var(--recommended)", marginTop: "2px" }}
-                  >
-                    No sync for {syncAge} days: the scheduler may not be running
-                  </span>
-                )}
               </span>
               {scanActive && (
                 <button

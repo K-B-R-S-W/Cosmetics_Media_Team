@@ -13,7 +13,7 @@ import { VIEWPORTS, shotAtAllViewports } from "./support/shots.mjs";
 async function openOrganic(page) {
   await installApiMocks(page, { posts: P9_REEL_POSTS_RESPONSE });
   await page.goto("/competitors");
-  await page.getByRole("button", { name: /Organic Feed & Trends/i }).click();
+  await page.getByRole("button", { name: /^Organic Feed/i }).click();
   await expect(page.getByTestId("post-media").first()).toBeVisible();
 }
 

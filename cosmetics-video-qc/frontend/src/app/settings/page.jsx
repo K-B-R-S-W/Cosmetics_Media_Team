@@ -17,6 +17,7 @@ import {
   validateProfileLink,
 } from "@/lib/competitorStore";
 import { MAX_OWN_BRANDS } from "@/lib/ownBrands";
+import { displayReportFilename } from "@/lib/reportFilename";
 // RUN 11 / F-06: an expired session signs out, shared with the other pages.
 import { loginRedirectPath } from "@/lib/sessionFetch";
 
@@ -1209,21 +1210,44 @@ export default function SettingsPage() {
                         <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>No usage recorded this month.</p>
                       ) : (
                         <div style={{ overflowX: "auto" }}>
-                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                          {/* tableLayout: fixed + a colgroup keeps JOB/CALLS/COST at a
+                              predictable width: auto layout let a long, unbreakable
+                              filename take the space and wrapped "$0.5261" onto two
+                              lines. minWidth makes a narrow screen scroll this box
+                              instead of crushing the numeric columns. */}
+                          <table style={{ width: "100%", minWidth: "560px", tableLayout: "fixed", borderCollapse: "collapse", fontSize: "12px" }}>
+                            <colgroup>
+                              <col />
+                              <col style={{ width: "96px" }} />
+                              <col style={{ width: "72px" }} />
+                              <col style={{ width: "96px" }} />
+                            </colgroup>
                             <thead>
                               <tr>
                                 {["VIDEO", "JOB", "CALLS", "COST"].map((label) => (
-                                  <th key={label} style={{ textAlign: "left", padding: "6px 8px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)" }}>{label}</th>
+                                  <th
+                                    key={label}
+                                    style={{
+                                      textAlign: label === "CALLS" || label === "COST" ? "right" : "left",
+                                      padding: "6px 12px", fontSize: "10px", letterSpacing: "0.06em", color: "var(--text-muted)",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >{label}</th>
                                 ))}
                               </tr>
                             </thead>
                             <tbody>
                               {(costSummary.perVideo || []).slice(0, 10).map((row) => (
                                 <tr key={row.jobId} style={{ borderTop: "1px solid var(--border-subtle)" }}>
-                                  <td style={{ padding: "7px 8px", color: "#fff", fontWeight: "600" }}>{row.filename}</td>
-                                  <td style={{ padding: "7px 8px", color: "var(--text-muted)", fontFamily: "monospace", fontSize: "11px" }}>{String(row.jobId).slice(0, 8)}</td>
-                                  <td style={{ padding: "7px 8px", color: "var(--text-secondary)" }}>{row.calls}</td>
-                                  <td style={{ padding: "7px 8px", color: "var(--text-secondary)" }}>${Number(row.costUsd).toFixed(4)}</td>
+                                  {/* The stored name carries the upload UUID as a prefix;
+                                      only the display name is cleaned here. */}
+                                  <td
+                                    title={displayReportFilename(row.filename)}
+                                    style={{ padding: "7px 12px", color: "#fff", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                                  >{displayReportFilename(row.filename)}</td>
+                                  <td style={{ padding: "7px 12px", color: "var(--text-muted)", fontFamily: "monospace", fontSize: "11px", whiteSpace: "nowrap" }}>{String(row.jobId).slice(0, 8)}</td>
+                                  <td style={{ padding: "7px 12px", color: "var(--text-secondary)", whiteSpace: "nowrap", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{row.calls}</td>
+                                  <td style={{ padding: "7px 12px", color: "var(--text-secondary)", whiteSpace: "nowrap", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>${Number(row.costUsd).toFixed(4)}</td>
                                 </tr>
                               ))}
                             </tbody>

@@ -99,7 +99,7 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
 ];
 
-async function openSettings(page) {
+async function openSettings(page, { perVideo = [] } = {}) {
   await page.route(/\/api\/settings(\?.*)?$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SETTINGS) }));
   await page.route(/\/api\/settings\/competitors(\?.*)?$/, (route) => {
@@ -110,7 +110,7 @@ async function openSettings(page) {
     });
   });
   await page.route(/\/api\/settings\/costs(\?.*)?$/, (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ todayTotalUsd: 0.12, monthTotalUsd: 1.4, dailyBudgetUsd: 20, remainingUsd: 19.88, budgetReached: false, perVideo: [], total: 0, rows: [] }) }));
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ todayTotalUsd: 0.12, monthTotalUsd: 1.4, dailyBudgetUsd: 20, remainingUsd: 19.88, budgetReached: false, perVideo, total: 0, rows: [] }) }));
   await page.addInitScript(() => { window.__qc_admin_unlocked = true; });
   await page.goto("/settings");
   await expect(page.getByRole("button", { name: /Cost & Budget Guardrails/i })).toBeVisible();
@@ -176,6 +176,59 @@ test.describe("P19 settings layout", () => {
       await page.waitForTimeout(80);
       await page.screenshot({
         path: `test-results/screens/p19/settings-cost-${viewport.width}x${viewport.height}.png`,
+        animations: "disabled",
+      });
+    }
+  });
+
+  test("the per-video cost table dedupes the UUID and keeps its columns unwrapped", async ({ page }) => {
+    const LONG = "08fecbc8-d130-4c2a-9c4e-2f2b7c8f2914_jade_roller_long_unbroken_name.mp4";
+    await openSettings(page, {
+      perVideo: [
+        { jobId: "12345678-abcd-0000-0000-000000000000", filename: LONG, calls: 7, costUsd: 0.5261 },
+        { jobId: "unattributed", filename: "unattributed", calls: 2, costUsd: 0.1234 },
+      ],
+    });
+    await page.getByRole("button", { name: /Cost & Budget Guardrails/i }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(80);
+
+    const videoCells = page.locator("td:first-child", { hasText: /jade_roller|unattributed/ });
+    await expect(videoCells.first()).toBeVisible();
+    // 6a: the stored UUID prefix is never shown, and the clean name is the title.
+    const cells = await videoCells.evaluateAll((nodes) =>
+      nodes.map((node) => ({ text: node.textContent.trim(), title: node.getAttribute("title") })),
+    );
+    for (const cell of cells) {
+      expect(cell.text).not.toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/i);
+    }
+    expect(cells[0].text).toBe("jade_roller_long_unbroken_name.mp4");
+    expect(cells[0].title).toBe("jade_roller_long_unbroken_name.mp4");
+    // Display-only: a stored value with no prefix is left alone.
+    expect(cells[1].text).toBe("unattributed");
+
+    // 6b: the cost and calls values are one line each at the narrowest width.
+    const numeric = await page.evaluate(() =>
+      [...document.querySelectorAll("table tr td")]
+        .filter((td) => /^\$?\d+(\.\d+)?$/.test(td.textContent.trim()))
+        .map((td) => {
+          const style = getComputedStyle(td);
+          const line = parseFloat(style.fontSize) * 1.5;
+          return { text: td.textContent.trim(), height: td.getBoundingClientRect().height, line };
+        }),
+    );
+    expect(numeric.length).toBeGreaterThan(0);
+    for (const cell of numeric) {
+      expect(cell.height, `${cell.text} wrapped onto two lines`).toBeLessThan(cell.line * 2);
+    }
+    // The table scrolls inside its own box instead of widening the page.
+    await noPageOverflow(page, "cost table at 390");
+
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(80);
+      await page.screenshot({
+        path: `test-results/screens/p19/settings-cost-table-${viewport.width}x${viewport.height}.png`,
         animations: "disabled",
       });
     }

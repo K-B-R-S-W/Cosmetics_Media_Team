@@ -121,6 +121,18 @@ test.describe("dashboard recent reports layout", () => {
         expect(unique.size, `row heights at ${width}: ${heights.join(",")}`).toBe(1);
       }
 
+      // The two count cells line up vertically from row to row: every row's
+      // Must-Fix column and Recommended column start at the same x.
+      const columns = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="dash-report-counts"]')].map((el) => {
+          const [fix, rec] = el.children;
+          return [Math.round(fix.getBoundingClientRect().x), Math.round(rec.getBoundingClientRect().x)];
+        }),
+      );
+      expect(columns.length).toBe(REPORTS.length);
+      expect(new Set(columns.map(([fix]) => fix)).size, `Must-Fix column at ${width}: ${JSON.stringify(columns)}`).toBe(1);
+      expect(new Set(columns.map(([, rec]) => rec)).size, `Recommended column at ${width}: ${JSON.stringify(columns)}`).toBe(1);
+
       // The long name is ellipsised, not overflowing.
       const longName = page.getByTestId("dash-report-name").nth(2);
       await expect(longName).toHaveAttribute("title", LONG_NAME);

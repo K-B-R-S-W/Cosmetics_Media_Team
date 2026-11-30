@@ -52,10 +52,19 @@ function WhereWeStand({ rows = [] }) {
       {top.length > 0 && (
         <div style={{ marginTop: "10px" }} data-testid="where-we-stand-top-posts">
           <p style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Top posts (30 days)</p>
-          {top.map((post) => (
-            <a key={post.url} href={post.url} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", gap: "10px", fontSize: "11px", color: "var(--text-secondary)", padding: "3px 0" }}>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.caption || "Post"}</span>
-              <span style={{ color: "#fff", whiteSpace: "nowrap" }}>{formatCompact(post.views)} views</span>
+          {top.map((post, index) => (
+            <a
+              key={post.url}
+              className="dash-toppost"
+              href={post.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${post.caption || "Post"}, ${formatCompact(post.views)} views, opens in a new tab`}
+            >
+              <span className="dash-toppost-rank" aria-hidden="true">{index + 1}</span>
+              <span className="dash-toppost-caption" title={post.caption || "Post"}>{post.caption || "Post"}</span>
+              <span className="dash-toppost-views">{formatCompact(post.views)} views</span>
+              <ArrowUpRight className="dash-toppost-icon" size={12} aria-hidden="true" />
             </a>
           ))}
         </div>
@@ -423,8 +432,7 @@ export default function DashboardPage() {
                   </span>
                   <span className="dash-report-counts" data-testid="dash-report-counts">
                     <span style={{ color: report.mustFix > 0 ? "var(--must-fix)" : "inherit" }} className="dash-report-counts-fix">{report.mustFix} Must-Fix</span>
-                    {" • "}
-                    <span>{report.recommended} Recommended</span>
+                    <span className="dash-report-counts-rec">{report.recommended} Recommended</span>
                   </span>
                 </div>
               </div>

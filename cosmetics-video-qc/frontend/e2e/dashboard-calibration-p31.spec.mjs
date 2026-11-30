@@ -27,6 +27,18 @@ test("P31 no calibration buttons, honest growth and Where we stand", async ({ pa
   await expect(page.getByTestId("where-we-stand")).toContainText("#2");
   await expect(page.getByTestId("where-we-stand")).toContainText("+2.3");
   await expect(page.getByTestId("where-we-stand-top-posts")).toContainText("Glow serum");
+  // The top-post links must never show the browser's default underline, in any
+  // state. Hover is a computed style on the hovered element, so it is checked too.
+  const topLink = page.getByTestId("where-we-stand-top-posts").locator("a").first();
+  await expect(topLink).toHaveAttribute("target", "_blank");
+  await expect(topLink).toHaveAttribute("rel", "noopener noreferrer");
+  expect(await topLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("none");
+  await topLink.hover();
+  await page.waitForTimeout(250);
+  expect(await topLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("none");
+  // Keyboard focus keeps the same rule.
+  await topLink.evaluate((el) => el.focus());
+  expect(await topLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("none");
   await expect(page.getByTestId("growth-status")).toContainText("No tracked post has 2+ readings");
   for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);

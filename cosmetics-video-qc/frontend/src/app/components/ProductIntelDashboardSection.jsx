@@ -6,13 +6,8 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
-  PackageCheck,
-  PackageX,
-  Sparkles,
   Store,
-  Trash2,
   TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 
 /**
@@ -32,15 +27,17 @@ import {
  *   No images are used here (the owner asked for none), every block carries the
  *   matching Product Intel tab as a link, and no id is ever rendered.
  *
- *   2026-11-29 visual pass: rank badges, tinted gap pills, event icons, stock-share
- *   bars and a footer link per card. Presentation only: the payload, the lazy load
- *   and every test id are unchanged, and nothing here fetches an image.
+ *   2026-11-29 visual pass: rank badges, stock-share bars and a footer link per
+ *   card. Presentation only: the payload, the lazy load and every test id are
+ *   unchanged, and nothing here fetches an image.
+ *
+ *   2026-11-30: the "Biggest gaps" and "Latest changes" cards were removed, so
+ *   only "Competitor brand ranking" and "Price gap by store" render. The endpoint
+ *   still returns biggest_gaps / latest_changes; the UI simply ignores them.
  */
 
-// One accent per card, so the four cards read as a set but are told apart at a glance.
+// One accent per card, so the two cards read as a set but are told apart at a glance.
 const TONE = {
-  gaps: { fg: "#fca5a5", line: "rgba(248,113,113,0.65)", tile: "rgba(248,113,113,0.14)", edge: "rgba(248,113,113,0.32)" },
-  changes: { fg: "#fcd34d", line: "rgba(251,191,36,0.65)", tile: "rgba(251,191,36,0.13)", edge: "rgba(251,191,36,0.30)" },
   brands: { fg: "#c4b5fd", line: "rgba(167,139,250,0.65)", tile: "rgba(167,139,250,0.14)", edge: "rgba(167,139,250,0.32)" },
   stores: { fg: "#67e8f9", line: "rgba(6,182,212,0.65)", tile: "rgba(6,182,212,0.14)", edge: "rgba(6,182,212,0.30)" },
 };
@@ -156,11 +153,6 @@ function Empty({ children }) {
   return <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{children}</p>;
 }
 
-function lkr(value) {
-  if (!Number.isFinite(Number(value))) return "--";
-  return `LKR ${Math.round(Number(value)).toLocaleString()}`;
-}
-
 function gapText(pct) {
   if (!Number.isFinite(Number(pct))) return "--";
   const value = Number(pct);
@@ -194,140 +186,12 @@ function DivergingBar({ pct, max }) {
   );
 }
 
-/**
- * One row in "Biggest gaps".
- *
- * CHECKPOINT 14 D14.1a. A long product title once ran out of the card, and the pill
- * overlapped it, because a flex text child with nowrap cannot shrink without
- * `minWidth:0`. So the row keeps a fixed-width pill column and a shrinkable text
- * column; the rank badge is a fixed 22px so the titles still line up.
- *
- * Red pill: the competitor is CHEAPER than us (a risk). Green: they are dearer.
- */
-function GapRow({ row, rank }) {
-  const cheaper = row.gap_pct < 0;
-  const colour = cheaper ? BAD : GOOD;
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "22px minmax(0, 1fr) 68px",
-        columnGap: "10px",
-        rowGap: "2px",
-        alignItems: "center",
-        padding: "8px 8px",
-        borderRadius: "10px",
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid var(--border-subtle)",
-      }}
-      data-testid="pi-gap-row"
-    >
-      <span
-        aria-hidden="true"
-        style={{
-          gridRow: "1 / span 2",
-          width: "22px",
-          height: "22px",
-          borderRadius: "7px",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: "11px",
-          fontWeight: 800,
-          color: "var(--text-secondary)",
-          background: "rgba(255,255,255,0.06)",
-        }}
-      >
-        {rank}
-      </span>
-      <span
-        title={row.product}
-        style={{ color: "#fff", fontSize: "12px", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-      >
-        {row.product}
-      </span>
-      <span
-        style={{
-          gridRow: "1 / span 2",
-          gridColumn: 3,
-          justifySelf: "end",
-          color: colour,
-          background: cheaper ? "rgba(248,113,113,0.12)" : "rgba(110,231,183,0.12)",
-          border: `1px solid ${cheaper ? "rgba(248,113,113,0.30)" : "rgba(110,231,183,0.30)"}`,
-          borderRadius: "999px",
-          padding: "3px 8px",
-          fontVariantNumeric: "tabular-nums",
-          whiteSpace: "nowrap",
-          fontWeight: 800,
-          fontSize: "12px",
-          textAlign: "right",
-        }}
-        data-testid="pi-gap-pill"
-      >
-        {gapText(row.gap_pct)}
-      </span>
-      <span
-        title={`${row.store} · ${lkr(row.their_price)} vs ours ${lkr(row.our_price)}`}
-        style={{ gridColumn: 2, fontSize: "11px", color: "var(--text-muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-      >
-        {row.store} · {lkr(row.their_price)} vs ours {lkr(row.our_price)}
-      </span>
-    </div>
-  );
-}
-
-/** Icon and colour for an event, read from its label so no payload change is needed. */
-function changeLook(label) {
-  const text = String(label || "").toLowerCase();
-  if (/sold out|out of stock/.test(text)) return { Icon: PackageX, colour: "#fcd34d" };
-  if (/back in stock|restock/.test(text)) return { Icon: PackageCheck, colour: "#67e8f9" };
-  if (/remov/.test(text)) return { Icon: Trash2, colour: "#cbd5e1" };
-  if (/new product/.test(text)) return { Icon: Sparkles, colour: "#c4b5fd" };
-  if (/increase|rise|ended/.test(text)) return { Icon: TrendingUp, colour: GOOD };
-  return { Icon: TrendingDown, colour: BAD };
-}
-
-function ChangeRow({ row }) {
-  const { Icon, colour } = changeLook(row.change);
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "28px minmax(0, 1fr)",
-        columnGap: "10px",
-        alignItems: "center",
-        padding: "7px 8px",
-        borderRadius: "10px",
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid var(--border-subtle)",
-        minWidth: 0,
-      }}
-    >
-      <span
-        aria-hidden="true"
-        style={{ width: "28px", height: "28px", borderRadius: "8px", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)" }}
-      >
-        <Icon size={14} color={colour} />
-      </span>
-      <div style={{ minWidth: 0, display: "grid", gap: "1px" }}>
-        <span title={row.product} style={{ color: "#fff", fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {row.product}
-        </span>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {row.store} · <span style={{ color: colour }}>{row.change}</span>
-          {row.at ? ` · ${row.at}` : ""}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function Skeleton() {
   return (
     <div data-testid="pi-dashboard-skeleton" style={{ display: "grid", gap: "16px" }}>
       <div className="glass-panel" style={{ padding: "18px", height: "86px", opacity: 0.5 }} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
-        {[0, 1, 2, 3].map((key) => (
+        {[0, 1].map((key) => (
           <div key={key} className="glass-panel" style={{ padding: "18px", height: "168px", opacity: 0.35 }} />
         ))}
       </div>
@@ -499,8 +363,6 @@ export default function ProductIntelDashboardSection() {
   }, [load]);
 
   const data = state.data;
-  const gaps = data?.biggest_gaps || [];
-  const changes = data?.latest_changes || [];
   const brands = data?.brands || [];
   // Memoised so the dependency array below is stable; a fresh [] on every render
   // made the memo recompute every time.
@@ -529,54 +391,14 @@ export default function ProductIntelDashboardSection() {
         <div
           style={{
             display: "grid",
-            // auto-rows:1fr makes the four cards ONE height, which is what the
-            // owner asked for: the tallest block sets it and the others fill it
-            // rather than leaving ragged bottoms.
+            // auto-rows:1fr makes the two cards ONE height, which is what the
+            // owner asked for: the taller block sets it and the other fills it
+            // rather than leaving a ragged bottom.
             gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(360px, calc(50% - 8px))), 1fr))",
             gridAutoRows: "1fr",
             gap: "16px",
           }}
         >
-          <Card tone={TONE.gaps}>
-            <BlockTitle
-              icon={TrendingDown}
-              title="Biggest gaps"
-              hint="Verified in-stock pairs"
-              tone={TONE.gaps}
-              count={gaps.length}
-            />
-            {gaps.length === 0 ? (
-              <Empty>No verified gaps yet.</Empty>
-            ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {gaps.map((row, index) => (
-                  <GapRow key={`${row.product}-${row.store}`} row={row} rank={index + 1} />
-                ))}
-              </div>
-            )}
-            <CardFooter href="/product-intel?tab=prices" label="All price gaps" tone={TONE.gaps} />
-          </Card>
-
-          <Card tone={TONE.changes}>
-            <BlockTitle
-              icon={ArrowUpRight}
-              title="Latest changes"
-              hint="Price and stock events"
-              tone={TONE.changes}
-              count={changes.length}
-            />
-            {changes.length === 0 ? (
-              <Empty>No recorded changes yet.</Empty>
-            ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {changes.map((row, index) => (
-                  <ChangeRow key={`${row.product}-${index}`} row={row} />
-                ))}
-              </div>
-            )}
-            <CardFooter href="/product-intel?tab=changes" label="All changes" tone={TONE.changes} />
-          </Card>
-
           <Card tone={TONE.brands}>
             <BlockTitle icon={Store} title="Competitor brand ranking" hint="Priority brands" tone={TONE.brands} />
             {brands.length === 0 ? (
@@ -611,9 +433,8 @@ export default function ProductIntelDashboardSection() {
                           {row.store}
                           {row.partial_scan ? " · partial scan" : ""}
                         </span>
-                        <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
-                          <span style={{ color: cheaper ? BAD : GOOD, fontWeight: 800 }}>{gapText(row.median_gap_pct)}</span>
-                          <span style={{ color: "var(--text-muted)" }}> · n={row.samples}</span>
+                        <span style={{ color: cheaper ? BAD : GOOD, fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
+                          {gapText(row.median_gap_pct)}
                         </span>
                       </div>
                       <DivergingBar pct={row.median_gap_pct} max={maxGap} />

@@ -104,6 +104,11 @@ test.describe("P6 organic feed", () => {
     await installApiMocks(page, { posts: stale });
     await page.goto("/competitors");
     await expect(page.getByTestId("stale-sync-note")).toContainText(/scheduler may not be running/i);
+    // The warning used to render twice: an inline line under the schedule status
+    // and the dismissible banner. The banner is now the single warning.
+    await expect(page.getByText(/scheduler may not be running/i)).toHaveCount(1);
+    await expect(page.getByTestId("schedule-stale-text")).toHaveCount(0);
+    await expect(page.getByTestId("schedule-status-text")).toBeVisible();
     await shotAll(page, "organic-feed-stale-sync");
     await assertNoErrors(errors, "the stale sync note");
   });
