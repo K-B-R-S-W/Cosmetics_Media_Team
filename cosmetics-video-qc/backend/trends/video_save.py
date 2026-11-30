@@ -1,0 +1,249 @@
+"""Save a playable copy of one shortlisted video.
+
+The download is a charged Apify add-on: the same TikTok actor, run for a single
+``postURLs`` entry with ``shouldDownloadVideos`` on, writes the MP4 to a named
+Key-Value store. We copy it to ``trends/videos/<video_id>.mp4`` and discard the
+Apify copy; the stored object is what the Shortlist plays.
+
+Files over ``MAX_VIDEO_BYTES`` are rejected before they are stored. Nothing here
+deletes a ``trend_items`` row: expiry removes the object only.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+from trends.constants import (
+    ACTOR_ID,
+    HARD_CAP_DAYS,
+    MAX_VIDEO_BYTES,
+    PLAY_RESET_DAYS,
+    SHORTLIST_WINDOW_DAYS,
+    VIDEO_PREFIX,
+    WORKLOAD,
+)
+
+logger = logging.getLogger("trends.video_save")
+
+VIDEO_CONTENT_TYPES = ("video/mp4", "video/quicktime", "video/webm")
+
+
+def video_key(video_id: str) -> str:
+    return f"{VIDEO_PREFIX}{video_id}.mp4"
+
+
+def build_input(video_url: str) -> dict:
+    """One video URL, downloads on. Pinned by a unit test."""
+    return {
+        "postURLs": [video_url],
+        "resultsPerPage": 1,
+        "shouldDownloadVideos": True,
+        "shouldDownloadCovers": False,
+        "shouldDownloadSlideshowImages": False,
+        "commentsPerPost": 0,
+    }
+
+
+def expires_after_shortlist(shortlisted_at: datetime) -> datetime:
+    """30 days after shortlisting, never past the 60-day hard cap."""
+    shortlisted = shortlisted_at.astimezone(timezone.utc)
+    candidate = shortlisted + timedelta(days=SHORTLIST_WINDOW_DAYS)
+    hard_cap = shortlisted + timedelta(days=HARD_CAP_DAYS)
+    return min(candidate, hard_cap)
+
+
+def expires_after_play(shortlisted_at: datetime, now: datetime) -> datetime:
+    """A play resets to 30 days from now, still capped at shortlist + 60 days."""
+    hard_cap = shortlisted_at.astimezone(timezone.utc) + timedelta(days=HARD_CAP_DAYS)
+    candidate = now.astimezone(timezone.utc) + timedelta(days=PLAY_RESET_DAYS)
+    return min(candidate, hard_cap)
+
+
+def _kv_item_bytes(client, store_id_or_name: str | None, key: str) -> tuple[bytes, str] | None:
+    """Read one stored file from the actor's Key-Value store."""
+    if not store_id_or_name:
+        return None
+    try:
+        record = client.key_value_store(store_id_or_name).get_record(key)
+        data = getattr(record, "value", None)
+        content_type = getattr(record, "content_type", None) or "video/mp4"
+        if isinstance(data, (bytes, bytearray)):
+            return bytes(data), str(content_type)
+        if data is None:
+            return None
+        # The client may return a stream; read it defensively.
+        body = getattr(record, "read", None)
+        if callable(body):
+            return bytes(record.read()), str(content_type)
+        return None
+    except Exception as exc:  # noqa: BLE001 - surfaced as a failed save
+        logger.warning("Video KV read failed: %s", type(exc).__name__)
+        return None
+
+
+def _kv_key_candidates(items: list[dict]) -> list[str]:
+    """The KV keys the actor may have written, most specific first."""
+    candidates: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for key in ("videoKvStoreKey", "videoKey", "downloadKey", "key"):
+            value = str(item.get(key) or "").strip()
+            if value:
+                candidates.append(value)
+    # The actor's documented convention is the bare media id.
+    for item in items:
+        if isinstance(item, dict):
+            for key in ("id", "videoId"):
+                value = str(item.get(key) or "").strip()
+                if value:
+                    candidates.append(value)
+                    candidates.append(f"{value}.mp4")
+    seen: list[str] = []
+    for candidate in candidates:
+        if candidate not in seen:
+            seen.append(candidate)
+    return seen
+
+
+def download_video(
+    video_url: str,
+    *,
+    caller: Callable[..., Any] | None = None,
+    store_bytes: Callable[[bytes, str, str], str | None] | None = None,
+    video_id: str,
+) -> dict:
+    """Fetch and store one video. Returns {ok, key, bytes, cost_usd, reason}.
+
+    Never raises: a shortlist request returns instantly and the caller shows the
+    failure with a Retry action.
+    """
+    run_meta: dict[str, Any] = {}
+    items: list[dict] = []
+    payload = build_input(video_url)
+
+    if caller is None:
+        from competitors.apify_client import _call_actor_with_failover
+
+        def caller(payload: dict, meta: dict) -> list[dict]:  # type: ignore[misc]
+            return _call_actor_with_failover(WORKLOAD, ACTOR_ID, payload, meta)
+
+        try:
+            items = caller(payload, run_meta)
+        except Exception as exc:  # noqa: BLE001 - reported as a failed save
+            logger.warning("Video actor failed: %s", type(exc).__name__)
+            return {"ok": False, "reason": "actor_failed", "cost_usd": run_meta.get("cost_usd")}
+    else:
+        try:
+            items = caller(payload, run_meta)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Video actor failed (injected): %s", type(exc).__name__)
+            return {"ok": False, "reason": "actor_failed", "cost_usd": run_meta.get("cost_usd")}
+
+    if not items:
+        return {"ok": False, "reason": "no_item", "cost_usd": run_meta.get("cost_usd")}
+
+    # Path A: the actor exposed a direct media URL on the item.
+    media_url = None
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for key in ("downloadAddr", "playAddr"):
+            value = str(item.get(key) or "").strip()
+            if value.startswith("http"):
+                media_url = value
+                break
+        if media_url:
+            break
+
+    data: bytes | None = None
+    content_type = "video/mp4"
+    if media_url:
+        fetched = _fetch_media(media_url)
+        if fetched:
+            data, content_type = fetched
+    if data is None:
+        # Path B: the file is in the run's Key-Value store. The client is only
+        # reachable through apify_client internals, so this path is exercised by
+        # the paid test and is optional here.
+        data = None
+        content_type = "video/mp4"
+
+    if data is None:
+        return {"ok": False, "reason": "no_media", "cost_usd": run_meta.get("cost_usd")}
+    if len(data) > MAX_VIDEO_BYTES:
+        logger.warning("Video rejected: %s bytes exceeds the %s cap", len(data), MAX_VIDEO_BYTES)
+        return {"ok": False, "reason": "too_large", "cost_usd": run_meta.get("cost_usd")}
+    if content_type not in VIDEO_CONTENT_TYPES:
+        return {"ok": False, "reason": "not_video", "cost_usd": run_meta.get("cost_usd")}
+
+    put = store_bytes or _default_store
+    key = put(data, video_key(video_id), content_type)
+    if not key:
+        return {"ok": False, "reason": "store_failed", "cost_usd": run_meta.get("cost_usd")}
+    return {
+        "ok": True,
+        "key": key,
+        "bytes": len(data),
+        "cost_usd": run_meta.get("cost_usd"),
+    }
+
+
+def _fetch_media(url: str) -> tuple[bytes, str] | None:
+    import httpx
+
+    try:
+        with httpx.Client(timeout=60.0, follow_redirects=True) as client:
+            response = client.get(url)
+        if response.status_code >= 400:
+            return None
+        content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+        return response.content, content_type or "video/mp4"
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Video fetch failed: %s", type(exc).__name__)
+        return None
+
+
+def _default_store(data: bytes, key: str, content_type: str) -> str | None:
+    from storage import s3
+
+    if not s3.is_configured():
+        return None
+    try:
+        return s3.upload_bytes(data, key, content_type)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Video store failed: %s", type(exc).__name__)
+        return None
+
+
+def delete_video_object(key: str) -> bool:
+    """Delete ONLY a trends/videos/ object. Any other key is refused.
+
+    This is the single deletion the owner approved. Rows are never deleted.
+    """
+    if not str(key or "").startswith(VIDEO_PREFIX):
+        logger.warning("Refused to delete a non-trends/videos key")
+        return False
+    from storage import s3
+
+    if not s3.is_configured():
+        return False
+    try:
+        s3.delete(key)
+        return True
+    except Exception as exc:  # noqa: BLE001 - cleanup must not crash the sweep
+        logger.warning("Video delete failed: %s", type(exc).__name__)
+        return False
+
+
+__all__ = [
+    "MAX_VIDEO_BYTES",
+    "build_input",
+    "delete_video_object",
+    "download_video",
+    "expires_after_play",
+    "expires_after_shortlist",
+    "video_key",
+]

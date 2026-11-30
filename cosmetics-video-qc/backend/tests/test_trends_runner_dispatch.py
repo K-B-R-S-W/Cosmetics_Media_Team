@@ -1,0 +1,70 @@
+"""Worker dispatch: only the three trends types are claimed as Trends.
+
+`claim_next_scraper_run` has no run_type filter, so the worker's dispatch is the
+only thing that keeps a competitor row and a trends row apart. These tests pin
+that boundary without starting a worker, a Fly machine, or a database.
+"""
+
+from __future__ import annotations
+
+import inspect
+
+from worker import runner
+
+
+def test_the_three_trends_types_are_recognised():
+    assert runner.trends_run_kind("trends_scan") == "trends_scan"
+    assert runner.trends_run_kind("trends_video_save") == "trends_video_save"
+    assert runner.trends_run_kind("trends_cleanup") == "trends_cleanup"
+
+
+def test_every_other_type_is_not_a_trends_type():
+    for value in (
+        "competitor_posts",
+        "competitor_profiles",
+        "competitor_ads",
+        "ads",
+        "picture",
+        "",
+        None,
+        "trends",
+        "TRENDS_SCAN",
+        "trends_scan_extra",
+    ):
+        assert runner.trends_run_kind(value) is None
+
+
+def test_an_unknown_type_still_reaches_the_competitor_branch():
+    """Today's behaviour for non-trends types must not change.
+
+    The only trends test in the dispatch is the explicit branch, so an unknown
+    string falls to the existing `else` that runs competitor ingest. That is the
+    pre-existing contract; the guard below proves trends never reaches it.
+    """
+    src = inspect.getsource(runner.WorkerService._process_pending_scrapers)
+    assert "trend_kind = trends_run_kind(run_type)" in src
+    # The trends branch is tested before the competitor `else` and returns an
+    # early payload through `elif`, so it cannot fall through.
+    trends_at = src.index("trend_kind is not None")
+    competitor_at = src.index("ingest_all_active_competitors")
+    assert trends_at < competitor_at
+
+
+def test_trends_branch_never_calls_competitor_ingest():
+    src = inspect.getsource(runner.WorkerService._run_trend_job)
+    assert "ingest_all_active_competitors" not in src
+    assert "competitors." not in src
+    assert "from trends import worker as trends_worker" in src
+    # Each of the three kinds has its own call.
+    for call in ("run_scan_job", "save_video_job", "cleanup_expired"):
+        assert call in src
+
+
+def test_trends_runs_are_short_and_do_not_inherit_the_competitor_deadline():
+    assert runner.run_scan_timeout(3600) == 120.0
+    assert runner.run_scan_timeout(45) == 45.0
+
+
+def test_trends_timeout_is_capped_even_when_config_is_huge():
+    for value in (1, 119, 120, 121, 99999):
+        assert runner.run_scan_timeout(value) <= 120.0

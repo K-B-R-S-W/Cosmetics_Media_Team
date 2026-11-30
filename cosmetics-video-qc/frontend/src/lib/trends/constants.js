@@ -1,0 +1,73 @@
+/**
+ * Trends constants.
+ *
+ * This file MUST stay byte-for-byte consistent in meaning with
+ * backend/trends/constants.py, which is the authority for the scan defaults.
+ * tests/trendsConstants.test.mjs reads both files and fails on any drift.
+ */
+
+export const TRENDS_TAB_LATEST = "latest";
+export const TRENDS_TAB_SHORTLIST = "shortlist";
+
+export const DEFAULT_RESULTS_PER_SEED = 15;
+export const DEFAULT_RESULTS_CAP = 120;
+export const DEFAULT_SPEND_CAP_USD = 1.0;
+export const DEFAULT_COST_PER_RESULT_USD = 0.006;
+
+export const DEFAULT_WINDOW_DAYS = 14;
+export const DEFAULT_MIN_VIEWS = 5000;
+
+export const COVER_PREFIX = "trends/covers/";
+export const VIDEO_PREFIX = "trends/videos/";
+
+export const SHORTLIST_WINDOW_DAYS = 30;
+export const PLAY_RESET_DAYS = 30;
+export const HARD_CAP_DAYS = 60;
+
+export const TRENDS_VIDEO_PREFIX = "trends/videos/";
+
+/** Sort keys the API accepts; anything else falls back to outlier. */
+export const SORT_KEYS = ["outlier", "views", "share_rate"];
+export const SORT_LABELS = {
+  outlier: "Outlier",
+  views: "Views",
+  share_rate: "Share rate",
+};
+
+/** The grid's language filter. `all` means no language condition. */
+export const LANGUAGE_OPTIONS = [
+  { id: "all", label: "All languages" },
+  { id: "si", label: "Sinhala" },
+  { id: "en", label: "English" },
+];
+
+/** The shortlist format tag. These strings are stored in trend_items.format_tag. */
+export const FORMAT_TAGS = [
+  { id: "store_skit", label: "Store skit" },
+  { id: "meme_cut", label: "Meme-cut" },
+  { id: "before_after", label: "Before/after" },
+  { id: "other", label: "Other" },
+];
+
+export const FORMAT_TAG_LABELS = Object.fromEntries(
+  FORMAT_TAGS.map((tag) => [tag.id, tag.label]),
+);
+
+/** Every video_status the Shortlist card can show. */
+export const VIDEO_STATUS = {
+  NONE: "none",
+  SAVING: "saving",
+  SAVED: "saved",
+  FAILED: "failed",
+  EXPIRED: "expired",
+};
+
+/** The label used by the confirm dialog; the run records the real Apify cost. */
+export function estimatedScanCost(results, perResult = DEFAULT_COST_PER_RESULT_USD) {
+  const count = Number(results);
+  const price = Number(perResult);
+  if (!Number.isFinite(count) || !Number.isFinite(price) || count <= 0 || price <= 0) {
+    return 0;
+  }
+  return Math.round(count * price * 10000) / 10000;
+}

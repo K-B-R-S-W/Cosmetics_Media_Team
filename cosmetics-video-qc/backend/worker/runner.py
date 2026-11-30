@@ -226,6 +226,32 @@ def _sanitize_paths_recursive(data: Any) -> Any:
     return data
 
 
+# --------------------------------------------------------------------------- #
+# Trends run types                                                             #
+#                                                                              #
+# The claim RPC returns the oldest queued row of ANY run_type, so dispatch is  #
+# the only place that decides what a row means. Keeping the mapping in a pure  #
+# function means a test can prove an unrecognised type never reaches the       #
+# competitor ingest, without starting a worker.                                #
+# --------------------------------------------------------------------------- #
+TRENDS_SCAN = "trends_scan"
+TRENDS_VIDEO_SAVE = "trends_video_save"
+TRENDS_CLEANUP = "trends_cleanup"
+
+TRENDS_RUN_TYPES = (TRENDS_SCAN, TRENDS_VIDEO_SAVE, TRENDS_CLEANUP)
+
+
+def trends_run_kind(run_type: Any) -> str | None:
+    """The Trends job a run_type selects, or None when it is not a Trends type."""
+    value = str(run_type or "").strip()
+    return value if value in TRENDS_RUN_TYPES else None
+
+
+def run_scan_timeout(base_sec: float) -> float:
+    """A Trends job is short; never inherit a long competitor deadline."""
+    return min(float(base_sec), 120.0)
+
+
 class WorkerService:
     def __init__(self, poll_interval_sec: float = 3.0, persist: bool = True):
         self.poll_interval_sec = poll_interval_sec
@@ -823,6 +849,52 @@ class WorkerService:
 
         return None
 
+    def _run_trend_job(self, db: Any, run_id: Any, kind: str, job: dict, timeout: float) -> dict:
+        """Run one Trends job and shape the scraper_runs update payload.
+
+        Trends rows record the real Apify cost and never touch competitor tables.
+        An exception here only fails this run; it cannot be mistaken for ingest.
+        """
+        from trends import worker as trends_worker
+
+        details = job.get("details") if isinstance(job.get("details"), dict) else {}
+        started_at = datetime.now(timezone.utc).isoformat()
+        try:
+            with HardDeadline(timeout, label=f"trends {kind} {run_id}"):
+                if kind == TRENDS_SCAN:
+                    result = trends_worker.run_scan_job(
+                        db,
+                        results_per_seed=int(details.get("results_per_seed") or 15),
+                        results_cap=int(details.get("results_cap") or 120),
+                        spend_cap_usd=float(details.get("spend_cap_usd") or 1.0),
+                        window_days=int(details.get("window_days") or 14),
+                        min_views=int(details.get("min_views") or 5000),
+                        requester=details.get("requested_by"),
+                    )
+                elif kind == TRENDS_VIDEO_SAVE:
+                    result = trends_worker.save_video_job(
+                        db,
+                        video_id=str(details.get("video_id") or ""),
+                        video_url=str(details.get("video_url") or ""),
+                    )
+                else:
+                    result = trends_worker.cleanup_expired(db)
+            ok = not (kind == TRENDS_VIDEO_SAVE and not result.get("ok"))
+            return {
+                "status": "success" if ok else "error",
+                "error_msg": None if ok else str(result.get("reason") or "video save failed"),
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "details": {"trends": kind, "result": to_json_safe(result)},
+            }
+        except Exception as exc:  # noqa: BLE001 - a trends failure is contained here
+            logger.exception("Trends %s run %s failed", kind, run_id)
+            return {
+                "status": "error",
+                "error_msg": str(exc)[:1000],
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "details": {"trends": kind, "started_at": started_at},
+            }
+
     def _process_pending_scrapers(self, db: Any, deploy_paused: bool | None = None) -> bool:
         run_id = None
         try:
@@ -847,7 +919,12 @@ class WorkerService:
             platform = job.get("platform") or "all"
             logger.info("Picking up queued scraper run %s (type=%s, platform=%s)", run_id, run_type, platform)
             scraper_timeout = self.runtime_config.scraper_hard_timeout_sec
-            if run_type == "competitor_profiles":
+            trend_kind = trends_run_kind(run_type)
+            if trend_kind is not None:
+                # Trends is a separate, explicit branch: an unknown or trends type
+                # must never fall through to the competitor ingest below.
+                payload = self._run_trend_job(db, run_id, trend_kind, job, run_scan_timeout(scraper_timeout))
+            elif run_type == "competitor_profiles":
                 from competitors.ad_capture import (
                     PROFILE_BATCH_CALL_EST_COST_USD,
                     PROFILE_BATCH_COST_CAP_USD,

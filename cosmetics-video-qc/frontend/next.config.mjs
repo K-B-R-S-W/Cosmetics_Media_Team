@@ -27,6 +27,9 @@ export const SECURITY_HEADERS = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "media-src 'self' blob: https:",
+      // Trends plays a reel through TikTok's v2 embed. Only that origin may be
+      // framed; frame-ancestors below still keeps this app from being framed.
+      "frame-src 'self' https://www.tiktok.com",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://t3.storage.dev https://*.tigris.dev",
       "frame-ancestors 'none'",

@@ -236,11 +236,21 @@ test("the schedule route stamps both slots when enabling", () => {
   assert.doesNotMatch(route, /COMPETITOR_SCHEDULE_WEEKDAY|COMPETITOR_SCHEDULE_HOUR/);
 });
 
-test("vercel.json has exactly one daily competitor cron", () => {
+test("vercel.json has the competitor cron and the Trends cleanup cron, both daily", () => {
   const config = JSON.parse(fs.readFileSync(path.join(HERE, "..", "vercel.json"), "utf8"));
-  assert.equal(config.crons.length, 1);
+  // Trends adds a second daily entry; the Vercel Hobby plan's limit is two.
+  assert.equal(config.crons.length, 2);
   assert.equal(config.crons[0].path, "/api/cron/competitor-scan");
   assert.equal(config.crons[0].schedule, "0 20 * * *");
+  assert.equal(config.crons[1].path, "/api/cron/trends-cleanup");
+  assert.equal(config.crons[1].schedule, "30 21 * * *");
+  // Both must be daily: a fixed minute and hour (day/month/weekday fields may be *).
+  for (const cron of config.crons) {
+    const [minute, hour] = cron.schedule.trim().split(/\s+/);
+    assert.equal(/\d/.test(minute), true, `${cron.path} minute`);
+    assert.equal(/\d/.test(hour), true, `${cron.path} hour`);
+    assert.equal(minute.includes("*"), false, `${cron.path} must not be more frequent than daily`);
+  }
 });
 
 test("the cron route and the backend tick have no weekday/hour env fallback", () => {
