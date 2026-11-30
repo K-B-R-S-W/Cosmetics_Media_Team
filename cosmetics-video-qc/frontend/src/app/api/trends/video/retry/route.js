@@ -80,7 +80,3 @@ export async function POST(request) {
     return internalError(error, { route: "trends/video/retry" });
   }
 }
-
-function isWorkerEnabled() {
-  return trendsWorkerEnabled();
-}

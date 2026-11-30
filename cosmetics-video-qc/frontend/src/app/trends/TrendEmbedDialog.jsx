@@ -6,6 +6,7 @@ import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
 import { avatarHue, formatCount, formatShareRate, initialsFor } from "@/lib/trends/format.js";
 import { ReachChip } from "./TrendCard";
+import { EMBED_STAGE_MAX_WIDTH, embedIframeStyle } from "./embedLayout";
 
 /** The TikTok embed URL for a video id. No other host is ever framed. */
 export function embedUrl(videoId) {
@@ -17,6 +18,11 @@ export function embedUrl(videoId) {
  *
  * This is the browse view only — nothing is stored and nothing is written. The
  * Shortlist popup plays our saved copy instead (see TrendPlayer).
+ *
+ * The embed paints a white page around its player inside a cross-origin iframe, so
+ * the fix is a clip: `.tr-embed-stage` is sized to the video's measured rectangle
+ * and the iframe is scaled and offset so the white falls outside `overflow: hidden`.
+ * The numbers live in ./embedLayout.js with the measurement that produced them.
  */
 export default function TrendEmbedDialog({ item, onClose }) {
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onClose);
@@ -24,7 +30,7 @@ export default function TrendEmbedDialog({ item, onClose }) {
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
         ref={panelRef}
-        className={TR.modalPanel}
+        className={`${TR.modalPanel} tr-modal-panel-embed`}
         role="dialog"
         aria-modal="true"
         aria-label={item.caption || "Trend reel"}
@@ -33,16 +39,23 @@ export default function TrendEmbedDialog({ item, onClose }) {
         <button type="button" className={TR.modalClose} onClick={onClose} aria-label="Close">
           <X size={18} />
         </button>
-        <div className={TR.modalFrame}>
+        <div
+          className="tr-embed-stage"
+          style={{ maxWidth: `${EMBED_STAGE_MAX_WIDTH}px` }}
+          data-testid="trends-embed-stage"
+        >
           <iframe
+            className="tr-embed-iframe"
             src={embedUrl(item.video_id)}
             title={item.caption || "TikTok reel"}
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
+            scrolling="no"
+            style={embedIframeStyle()}
             data-testid="trends-embed"
           />
         </div>
-        <div className={TR.modalSide}>
+        <div className={`${TR.modalSide} tr-modal-details`}>
           <p className={TR.caption} data-lines={6}>{item.caption || "No caption"}</p>
           <div className={TR.creatorRow}>
             <span

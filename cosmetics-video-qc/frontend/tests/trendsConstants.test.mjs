@@ -15,6 +15,7 @@ import {
   HARD_CAP_DAYS,
   PLAY_RESET_DAYS,
   SHORTLIST_WINDOW_DAYS,
+  estimatedScanCost,
 } from "../src/lib/trends/constants.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,4 +46,22 @@ test("retention windows match the backend", () => {
   assert.equal(SHORTLIST_WINDOW_DAYS, backendConstant("SHORTLIST_WINDOW_DAYS"));
   assert.equal(PLAY_RESET_DAYS, backendConstant("PLAY_RESET_DAYS"));
   assert.equal(HARD_CAP_DAYS, backendConstant("HARD_CAP_DAYS"));
+});
+
+test("a scan with no sources estimates exactly $0, never NaN", () => {
+  // Deleting every source is reachable from Settings -> Trends sources. The page asks
+  // for `min(seedCount * resultsPerSeed, cap)` results; with no seeds that is 0, and
+  // the dialog must say $0.000. The old code fell back to the full cap for a zero, so
+  // it quoted the price of a scan that could not run.
+  const requested = Math.min(0 * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
+  assert.equal(requested, 0);
+  assert.equal(estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD), 0);
+  assert.equal(estimatedScanCost(0, DEFAULT_COST_PER_RESULT_USD).toFixed(3), "0.000");
+
+  // And the helper never returns NaN for the degenerate inputs.
+  for (const value of [0, null, undefined, "", "abc", Number.NaN]) {
+    const result = estimatedScanCost(value, DEFAULT_COST_PER_RESULT_USD);
+    assert.equal(Number.isFinite(result), true, `estimatedScanCost(${String(value)})`);
+    assert.equal(result, 0, `estimatedScanCost(${String(value)})`);
+  }
 });

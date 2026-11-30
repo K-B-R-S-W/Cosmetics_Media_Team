@@ -101,8 +101,10 @@ test("the page disables scan, shortlist and retry while the worker is off", asyn
   const page = read("../src/app/trends/page.jsx");
   const shortlistCard = read("../src/app/trends/ShortlistCard.jsx");
 
-  // The scan button and the Latest Trends shortlist action both carry the flag.
-  assert.match(page, /disabled=\{scanState\.running \|\| !workerEnabled\}/);
+  // The scan button, the Latest Trends shortlist action and the Shortlist re-download
+  // all carry the flag.
+  assert.match(page, /const scanDisabled = scanState\.running \|\| !workerEnabled \|\| noSources;/);
+  assert.match(page, /disabled=\{scanDisabled\}/);
   assert.match(page, /disabled=\{busyIds\.has\(item\.video_id\) \|\| shortlisted \|\| !workerEnabled\}/);
   assert.match(page, /data-testid="trends-worker-off"/);
   assert.match(page, /WORKER_OFF_MESSAGE/);

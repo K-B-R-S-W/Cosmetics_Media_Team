@@ -1,0 +1,318 @@
+{
+  "videoId": "7710269667759181070",
+  "nearWhiteThreshold": 245,
+  "widths": [
+    {
+      "viewport": "1440",
+      "variant": "default",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "1440",
+      "variant": "color-scheme",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "1440",
+      "variant": "prefers-dark",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "1440",
+      "variant": "both",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "820",
+      "variant": "default",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "820",
+      "variant": "color-scheme",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "820",
+      "variant": "prefers-dark",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "820",
+      "variant": "both",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "390",
+      "variant": "default",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "390",
+      "variant": "color-scheme",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "390",
+      "variant": "prefers-dark",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60078,
+      "whitePct": 26.1
+    },
+    {
+      "viewport": "390",
+      "variant": "both",
+      "iframeBox": {
+        "width": 360,
+        "height": 640
+      },
+      "image": {
+        "width": 360,
+        "height": 640
+      },
+      "content": {
+        "x": 18,
+        "y": 0,
+        "width": 325,
+        "height": 578
+      },
+      "margins": {
+        "top": 0,
+        "right": 17,
+        "bottom": 62,
+        "left": 18
+      },
+      "whitePixels": 60082,
+      "whitePct": 26.1
+    }
+  ]
+}

@@ -38,7 +38,7 @@ const STATE = process.env.PI_STATE_PATH || path.join(process.env.TEMP || "/tmp",
 
 export default defineConfig({
   testDir: path.join(__dirname, "e2e"),
-  testMatch: /(product-intel-real-data|trends-real-data)\.spec\.mjs/,
+  testMatch: /(product-intel-real-data|trends-real-data|trends-embed-measure|trends-embed-clip)\.spec\.mjs/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

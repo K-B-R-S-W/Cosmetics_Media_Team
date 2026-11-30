@@ -166,6 +166,60 @@ test.describe("Trends real data", () => {
       });
     }
 
+    // --- the two popups ------------------------------------------------------
+    // The embed dialog: the clip must leave no white BAND around the player. The
+    // pixel proof against the real TikTok document is e2e/trends-embed-clip.spec.mjs;
+    // here we prove the shipped DOM uses the clip and the details still work.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("tab", { name: /Latest Trends/ }).click();
+    await page.locator("[data-testid^='trend-card-']").first().click();
+    const embedDialog = page.getByRole("dialog");
+    await expect(embedDialog).toBeVisible();
+    const stage = page.getByTestId("trends-embed-stage");
+    await expect(stage).toBeVisible();
+    const clip = await stage.evaluate((node) => {
+      const style = window.getComputedStyle(node);
+      return { overflow: style.overflow, background: style.backgroundColor };
+    });
+    expect(clip.overflow, "the embed stage must clip").toBe("hidden");
+    expect(clip.background, "the stage must be dark under the iframe").toBe("rgb(0, 0, 0)");
+    // The dialog shrinks to fit instead of leaving an empty right half.
+    const panelBox = await embedDialog.boundingBox();
+    expect(panelBox.width, "the embed dialog shrinks to its two columns").toBeLessThan(800);
+    await page.screenshot({
+      path: path.join(OUT, "embed-popup-1440.png"),
+      animations: "disabled",
+    });
+    for (const viewport of WIDTHS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.waitForTimeout(200);
+      await page.screenshot({
+        path: path.join(OUT, `embed-popup-${viewport.name}.png`),
+        animations: "disabled",
+      });
+    }
+    // Esc still closes, and the reader keeps the fallback link.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // The saved-copy popup uses the same stage shape. Read-only: the play POST is
+    // recorded as an aborted mutation, so only assert the DOM the page ships.
+    await page.getByRole("tab", { name: /Shortlist/ }).click();
+    await expect(page.getByTestId("shortlist-play")).toBeVisible();
+    await page.getByTestId("shortlist-play").click();
+    const playerDialog = page.getByRole("dialog");
+    await expect(playerDialog).toBeVisible();
+    const frame = playerDialog.locator(".tr-modal-frame-video");
+    const frameBox = await frame.boundingBox();
+    expect(frameBox.width / frameBox.height, "both players share one shape")
+      .toBeCloseTo(325 / 578, 2);
+    await page.screenshot({
+      path: path.join(OUT, "saved-popup-1440.png"),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
     expect(mutations, `read-only pass must not write: ${mutations.join(", ")}`).toEqual([]);
     expect(problems, problems.join("\n")).toEqual([]);
   });

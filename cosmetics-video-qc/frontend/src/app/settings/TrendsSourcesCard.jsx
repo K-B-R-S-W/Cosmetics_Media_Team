@@ -1,14 +1,70 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Check, Pencil, Plus, RotateCcw, ToggleLeft, ToggleRight, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Pencil, Plus, RotateCcw, ToggleLeft, ToggleRight, Trash2, X } from "lucide-react";
 
+import { SEED_KINDS, SEED_KIND_LABELS, displaySeedTerm, validateSeed } from "@/lib/trends/seeds.js";
 import {
-  SEED_KINDS,
-  SEED_KIND_LABELS,
-  displaySeedTerm,
-  validateSeed,
-} from "@/lib/trends/seeds.js";
+  FOCUSABLE_SELECTOR,
+  bodyOverflowFor,
+  isEscapeKey,
+  isOverlayClick,
+  nextFocusIndex,
+} from "@/lib/dialogA11y";
+
+/**
+ * The confirm dialog's behaviour: Esc closes, an overlay click closes, Tab is trapped
+ * and focus returns to the opener. It uses the same shared helpers as the Trends
+ * dialogs (lib/dialogA11y) without importing another page's component tree.
+ */
+function useConfirmDialog(open, onClose) {
+  const panelRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return undefined;
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = bodyOverflowFor(true);
+
+    const panel = panelRef.current;
+    const focusables = () => (panel ? Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)) : []);
+    const first = focusables()[0];
+    if (first && typeof first.focus === "function") first.focus();
+    else if (panel && typeof panel.focus === "function") panel.focus();
+
+    const onKeyDown = (event) => {
+      if (isEscapeKey(event)) {
+        event.preventDefault();
+        closeRef.current?.();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) return;
+      const next = nextFocusIndex(items.indexOf(document.activeElement), items.length, event.shiftKey);
+      if (next >= 0) {
+        event.preventDefault();
+        items[next].focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.body.style.overflow = previousOverflow;
+      if (opener && typeof opener.focus === "function") opener.focus();
+    };
+  }, [open]);
+
+  return {
+    panelRef,
+    onOverlayClick: (event) => {
+      if (isOverlayClick(event)) closeRef.current?.();
+    },
+  };
+}
 
 const FIELD = {
   width: "100%",
@@ -28,6 +84,29 @@ const LABEL = {
   letterSpacing: "0.05em",
   color: "var(--text-muted)",
   marginBottom: "4px",
+};
+
+/**
+ * The pencil and the trash share this exact box, so the two controls look and hit the
+ * same: 32x32 with the icon centred. The trash only tints on hover (see
+ * `.tr-icon-danger` in globals.css) — never a filled red button.
+ */
+const ICON_BUTTON = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "32px",
+  height: "32px",
+  padding: 0,
+  borderRadius: "7px",
+  background: "transparent",
+  border: "1px solid transparent",
+  color: "var(--text-muted)",
+  cursor: "pointer",
+  textDecoration: "none",
+  fontSize: "inherit",
+  fontFamily: "inherit",
+  lineHeight: 1,
 };
 
 function Counts({ counts }) {
@@ -65,6 +144,8 @@ export default function TrendsSourcesCard() {
   const [adding, setAdding] = useState(false);
   const [newSeed, setNewSeed] = useState({ term: "", kind: "search" });
   const [formError, setFormError] = useState(null);
+  // The source waiting for deletion confirmation.
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,6 +190,37 @@ export default function TrendsSourcesCard() {
     } catch (err) {
       setFormError(err.message || "Could not save the source");
       return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * Delete one source. The row disappears without a reload; the reels it found keep
+   * their `found_by` term because there is no foreign key to cascade.
+   */
+  async function confirmDelete() {
+    const seed = deleteTarget;
+    if (!seed) return;
+    setFormError(null);
+    setBusyId(seed.id);
+    try {
+      const response = await fetch("/api/trends/seeds", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seedId: seed.id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not delete the source");
+      setSeeds((prev) => prev.filter((row) => Number(row.id) !== Number(seed.id)));
+      setDeleteTarget(null);
+      if (Number(editingId) === Number(seed.id)) setEditingId(null);
+      flash(`"${displaySeedTerm(seed.term, seed.kind)}" deleted`);
+    } catch (err) {
+      // The row stays. The calm error above the list explains why, and Retry is the
+      // trash button again.
+      setDeleteTarget(null);
+      setFormError(err.message || "Could not delete the source");
     } finally {
       setBusyId(null);
     }
@@ -176,7 +288,10 @@ export default function TrendsSourcesCard() {
               // Never claim "0 of 0" when the list failed to load: that reads as
               // "there are no sources" rather than "we could not read them".
               ? "The sources could not be read."
-              : `${activeCount} of ${seeds.length} sources on. A scan runs every source that is on.`}
+              : seeds.length === 0
+                // Deleting the last source is a real state, and it has its own sentence.
+                ? "No sources. Add one to scan."
+                : `${activeCount} of ${seeds.length} sources on. A scan runs every source that is on.`}
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -233,9 +348,25 @@ export default function TrendsSourcesCard() {
         <p
           role="alert"
           data-testid="trends-seed-error"
-          style={{ marginBottom: "10px", fontSize: "12px", fontWeight: "600", color: "#fca5a5" }}
+          style={{
+            display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px",
+            marginBottom: "10px", fontSize: "12px", fontWeight: "600", color: "#fca5a5",
+          }}
         >
-          {formError}
+          <span>{formError}</span>
+          {/* Nothing was lost: the row is still there, so the action can simply be
+              retried. Re-reading the list clears a stale message. */}
+          <button
+            type="button"
+            onClick={load}
+            style={{
+              padding: "3px 10px", borderRadius: "6px", background: "rgba(239,68,68,0.14)",
+              border: "1px solid rgba(239,68,68,0.35)", color: "#fca5a5",
+              fontSize: "11px", fontWeight: "700", cursor: "pointer",
+            }}
+          >
+            Retry
+          </button>
         </p>
       ) : null}
 
@@ -342,7 +473,7 @@ export default function TrendsSourcesCard() {
             fontSize: "13px", borderRadius: "8px", border: "1px dashed var(--border-subtle)",
           }}
         >
-          No Trend sources yet. Add a search term; a scan runs every source that is on.
+          No sources. Add one to scan.
         </p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -445,7 +576,7 @@ export default function TrendsSourcesCard() {
                         {SEED_KIND_LABELS[seed.kind] || seed.kind}
                       </span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -454,14 +585,25 @@ export default function TrendsSourcesCard() {
                           setFormError(null);
                         }}
                         aria-label={`Edit ${displaySeedTerm(seed.term, seed.kind)}`}
+                        title="Edit this source"
                         data-testid="trends-seed-edit"
-                        style={{
-                          display: "flex", alignItems: "center", padding: "5px",
-                          background: "transparent", border: "none",
-                          color: "var(--text-muted)", cursor: "pointer",
-                        }}
+                        style={ICON_BUTTON}
                       >
                         <Pencil size={14} />
+                      </button>
+                      {/* Same hit area as the pencil (32px). Deletion is a separate,
+                          confirmed action; the switch below stays the pause. */}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(seed)}
+                        disabled={busyId === seed.id}
+                        aria-label={`Delete source ${displaySeedTerm(seed.term, seed.kind)}`}
+                        title="Delete this source"
+                        data-testid="trends-seed-delete"
+                        className="tr-icon-danger"
+                        style={ICON_BUTTON}
+                      >
+                        <Trash2 size={14} />
                       </button>
                       <button
                         type="button"
@@ -471,8 +613,8 @@ export default function TrendsSourcesCard() {
                         aria-label={`${seed.is_active ? "Switch off" : "Switch on"} ${displaySeedTerm(seed.term, seed.kind)}`}
                         aria-pressed={Boolean(seed.is_active)}
                         title={seed.is_active
-                          ? "On — click to switch off. Sources are never deleted."
-                          : "Off — click to switch on."}
+                          ? "On — click to pause it. Paused sources are not scanned."
+                          : "Paused — click to switch it on."}
                         data-testid="trends-seed-toggle"
                         style={{
                           background: "transparent", border: "none", cursor: "pointer",
@@ -493,10 +635,65 @@ export default function TrendsSourcesCard() {
             );
           })}
           <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
-            Sources are switched off, never deleted: the reels they found keep pointing at the term.
+            Switch a source off to pause it, or delete it to remove it. Reels already found stay.
           </p>
         </div>
       )}
+
+      {deleteTarget ? (
+        <DeleteSourceDialog
+          seed={deleteTarget}
+          busy={busyId === deleteTarget.id}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Confirm deleting one source.
+ *
+ * The body quotes the per-seed found count so the consequence is concrete, and the
+ * confirm button names the action instead of a bare "OK".
+ */
+function DeleteSourceDialog({ seed, busy, onCancel, onConfirm }) {
+  const { panelRef, onOverlayClick } = useConfirmDialog(true, onCancel);
+  const found = Number(seed?.counts?.found || 0);
+  const label = displaySeedTerm(seed?.term, seed?.kind);
+  return (
+    <div className="tr-confirm-overlay" role="presentation" onClick={onOverlayClick}>
+      <div
+        ref={panelRef}
+        className="tr-confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delete this source"
+        tabIndex={-1}
+        data-testid="trends-seed-delete-dialog"
+      >
+        <h2>Delete this source?</h2>
+        <p>
+          <strong data-testid="trends-seed-delete-term">{label || "This source"}</strong>
+          {" "}will no longer be searched. The{" "}
+          {found === 1 ? "1 reel" : `${found} reels`} already found stay in Trends.
+        </p>
+        <div className="tr-confirm-actions">
+          <button type="button" className="tr-btn tr-btn-ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="tr-btn tr-btn-danger"
+            onClick={onConfirm}
+            disabled={busy}
+            data-testid="trends-seed-delete-confirm"
+          >
+            {busy ? "Deleting..." : "Delete source"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

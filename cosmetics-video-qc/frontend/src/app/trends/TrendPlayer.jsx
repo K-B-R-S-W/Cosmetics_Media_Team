@@ -65,7 +65,7 @@ export default function TrendPlayer({ item, workerEnabled, onClose, onRetry, onE
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
         ref={panelRef}
-        className={`${TR.modalPanel} tr-modal-panel-video`}
+        className={`${TR.modalPanel} tr-modal-panel-embed tr-modal-panel-video`}
         role="dialog"
         aria-modal="true"
         aria-label={item.caption || "Saved reel"}

@@ -123,6 +123,59 @@ DML grants — the same shape as migrations 007 and 032–049. Seeds are inserte
 `python -m db.migrate --status` before and after applying; `--apply --only
 migration_050_trends.sql` applies just this file.
 
+### Deleting a source
+
+`DELETE /api/trends/seeds` removes **one** `trend_seeds` row, and that is the only
+deletion in the feature besides the Un-shortlist video object. It requires a
+signed-in user and a `seedId` in the body, answers 404 for an unknown id, and is
+scoped by that id alone.
+
+Nothing else is affected, because there is no foreign key to cascade:
+`trend_items.found_by` is a plain `TEXT[]` of the terms that matched, and migration
+050 declares no `REFERENCES` or `FOREIGN KEY` at all. Deleting a source therefore
+leaves every reel, every run row, every cover and every saved video intact — the
+reels simply keep their recorded term. The unique `(term, kind)` index means a
+deleted default seed can be added again with **Add source**; migration 050 is not
+re-run and does not need to be.
+
+The switch (`is_active`) stays for pausing, which is reversible. With every source
+deleted the Trends page disables the scan with a plain sentence and quotes `$0.000`.
+
+## The TikTok embed popup
+
+Clicking a cover on Latest Trends opens the TikTok embed
+(`https://www.tiktok.com/embed/v2/<id>`). TikTok's document paints a white page
+around its player, and because it is cross-origin no CSS of ours can reach it.
+
+**Measured** (`e2e/trends-embed-measure.spec.mjs`, video
+`7710269667759181070`, 2026-11-30): the iframe renders at 360 × 640, the player
+plus controls occupy 325 × 578 at `x = 18`, leaving white bands of 18 left, 17
+right, 62 bottom and 0 top — 26.1% of the frame. `color-scheme: dark`,
+`prefers-color-scheme: dark` and both together changed **nothing** (identical
+pixels), which proves the white is painted by TikTok's document rather than by
+the iframe's backdrop.
+
+**The fix is a clip.** `.tr-embed-stage` is sized to the measured 325 × 578 and
+`overflow: hidden`; the iframe is scaled to 110.77% × 110.73% and shifted left by
+5.5385% of the stage, so the white falls outside the clip. The controls sit
+inside the measured box, so the crop never cuts them. The numbers live in
+`frontend/src/app/trends/embedLayout.js` with the measurement in a comment —
+**re-measure if TikTok changes its layout**. The stage is black underneath, so a
+layout change can only ever show a dark frame, never a white block.
+
+The Shortlist popup uses the same 325 × 578 stage around our own saved `<video>`,
+so both players look identical.
+
+Re-prove the crop against the real embed at any time:
+
+```powershell
+cd cosmetics-video-qc\frontend
+$env:TRENDS_EMBED_REAL="1"
+npx playwright test e2e/trends-embed-clip.spec.mjs --config playwright.real.config.mjs
+```
+
+It fails if a white band reappears or if the controls stop being visible.
+
 ## Deploy order
 
 Vercel auto-deploys on merge, and the worker deploys from GitHub Actions, so the
