@@ -1,0 +1,56 @@
+export const REVIEW_REASON_ORDER = {
+  review_owner_audit_wrong: 0,
+  review_duration_conflict: 1,
+  review_variant_line_word: 2,
+  review_unsized_large_gap: 3,
+  review_large_gap_name_only: 4,
+  barcode_conflict: 5,
+  ambiguous_name: 6,
+  size_unknown: 7,
+  edition_unverified: 8,
+  size_ambiguous: 9,
+  medium_name: 10,
+  weak_name: 11,
+  strong_name: 12,
+  re_review: 13,
+  below_threshold: 14,
+  size_conflict: 15,
+  form_conflict: 16,
+  variant_conflict: 17,
+  number_conflict: 18,
+  bundle_conflict: 19,
+  confirmed_by_rule: 20,
+  barcode_match: 21,
+  no_longer_candidate: 22,
+};
+
+/**
+ * Plain-language text for every review reason, so the queue never shows an
+ * internal key (CHECKPOINT 11C 1.6). The five `review_*` reasons come from the
+ * audit guards and the owner's 11B-5 routing.
+ */
+export const REVIEW_REASON_LABELS = {
+  review_owner_audit_wrong: "Your audit marked this pair wrong",
+  review_duration_conflict: "Different duration claim (for example 72h and 48h)",
+  review_variant_line_word: "Variant word on one side only (Light, Restoring, Night)",
+  review_unsized_large_gap: "Competitor lists no size and the price gap is over 40%",
+  review_large_gap_name_only: "Matched by name only and the price gap is over 60%",
+  barcode_conflict: "Both barcodes are valid but different",
+  ambiguous_name: "The offer could match more than one of our products",
+  size_unknown: "One side does not state a size",
+  edition_unverified: "One side does not state a country edition",
+  size_ambiguous: "More than one size could apply",
+  medium_name: "The names match only partly",
+  weak_name: "The names barely match",
+  strong_name: "The names match strongly",
+  re_review: "The evidence changed since it was decided",
+  below_threshold: "The names do not match closely enough",
+  size_conflict: "The sizes are different",
+  form_conflict: "Different product form",
+  variant_conflict: "Different variant, shade or scent",
+  number_conflict: "A number differs (SPF, percentage or shade)",
+  bundle_conflict: "One side is a set or bundle",
+  confirmed_by_rule: "Confirmed by a rule",
+  barcode_match: "Barcodes equal",
+  no_longer_candidate: "No longer a candidate",
+};

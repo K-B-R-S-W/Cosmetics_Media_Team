@@ -1,4 +1,4 @@
-import { REVIEW_REASON_LABELS, REVIEW_REASON_ORDER } from "./constants.js";
+import { REVIEW_REASON_LABELS, REVIEW_REASON_ORDER } from "./reviewReasons.js";
 
 /**
  * The reason a row is in the queue.
