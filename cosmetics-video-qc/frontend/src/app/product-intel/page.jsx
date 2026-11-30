@@ -249,7 +249,13 @@ export default function ProductIntelPage() {
       // The REAL wake outcome (started / already running / disabled / failed).
       // A failed wake never fails the enqueue: the rows are already inserted.
       setWakeResult(result.wake || null);
-      setLiveScan(null);
+      // Seed the banner from the POST itself, so it is correct immediately; the
+      // first progress poll (3 s) then adds the shared worker heartbeat.
+      setLiveScan({
+        scan: result.scan || null,
+        stores: result.stores || [],
+        worker: null,
+      });
       setBackground(null);
       setRefreshKey((value) => value + 1);
       return result;

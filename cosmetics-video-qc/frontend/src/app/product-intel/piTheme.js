@@ -164,15 +164,16 @@ export const PI_THEME = `
 
   /* ---- CHECKPOINT 17 Step 5: ONE button set for the Scan popup footer ------
    *
-   * Clear used `.pi-link-button` (12px, no box, 22px tall), Stop / Scan all /
-   * Rescan failed or partial used an inline object (34px, 12px/600, radius 8)
-   * and Scan selected used PRIMARY_BUTTON_STYLE (34px, 12px/700, 10px 18px,
-   * radius 10). Three sizes, two weights and two paddings in one footer.
+   * Clear used the .pi-link-button class (12px, no box, 22px tall), Stop /
+   * Scan all / Rescan failed or partial used an inline object (34px,
+   * 12px/600, radius 8) and Scan selected used PRIMARY_BUTTON_STYLE (34px,
+   * 12px/700, 10px 18px, radius 10). Three sizes, two weights and two paddings
+   * in one footer.
    *
    * These four classes share the Competitor Intel geometry — 34px tall,
    * 12px/600, radius 10, same family — and differ ONLY in colour. The element
-   * qualifier is required: `.pi-shell button` sets font-size: inherit at
-   * specificity 0,1,1, which would beat a bare class.
+   * qualifier is required: the .pi-shell button rule sets font-size: inherit
+   * at specificity 0,1,1, which would beat a bare class.
    */
   .pi-shell button.pi-btn-primary,
   .pi-shell button.pi-btn-secondary,
