@@ -31,7 +31,9 @@ DEFAULT_SPEND_CAP_USD = 1.0
 DEFAULT_COST_PER_RESULT_USD = 0.006
 
 # ---------------------------------------------------------------- scoring rules ---
-DEFAULT_WINDOW_DAYS = 14
+# Matches videoSearchDateFilter=PAST_MONTH: the scan never pays for a result the
+# default filter then hides. The grid keeps an adjustable 7 / 14 / 30 control.
+DEFAULT_WINDOW_DAYS = 30
 DEFAULT_MIN_VIEWS = 5_000
 
 # ---------------------------------------------------------------- object keys ---

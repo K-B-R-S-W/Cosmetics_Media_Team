@@ -49,3 +49,42 @@ test("buildShortlistView is only the shortlisted rows", () => {
   const view = buildShortlistView(items, { sort: "views" });
   assert.deepEqual(view.map((i) => i.video_id), ["d"]);
 });
+
+
+test("filterItems honours an age limit and drops undated rows", () => {
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  const rows = [
+    { video_id: "a", views: 10000, language: "en", posted_at: "2026-11-29T12:00:00Z" }, // 1d
+    { video_id: "b", views: 10000, language: "en", posted_at: "2026-11-20T12:00:00Z" }, // 10d
+    { video_id: "c", views: 10000, language: "en", posted_at: "2026-11-10T12:00:00Z" }, // 20d
+    { video_id: "d", views: 10000, language: "en", posted_at: null },                   // unknown
+  ];
+  assert.deepEqual(
+    filterItems(rows, { maxAgeDays: 7, now }).map((i) => i.video_id),
+    ["a"],
+  );
+  assert.deepEqual(
+    filterItems(rows, { maxAgeDays: 14, now }).map((i) => i.video_id),
+    ["a", "b"],
+  );
+  assert.deepEqual(
+    filterItems(rows, { maxAgeDays: 30, now }).map((i) => i.video_id),
+    ["a", "b", "c"],
+  );
+  // No age limit keeps an undated row; a limit excludes it rather than guessing.
+  assert.equal(filterItems(rows, { maxAgeDays: 0, now }).length, 4);
+  assert.equal(filterItems(rows, { maxAgeDays: 30, now }).some((i) => i.video_id === "d"), false);
+});
+
+test("buildLatestView applies the age filter it is given", () => {
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  const rows = [
+    { video_id: "a", views: 100, outlier: 1, language: "en", status: "new", posted_at: "2026-11-29T00:00:00Z" },
+    { video_id: "b", views: 100, outlier: 2, language: "en", status: "new", posted_at: "2026-11-01T00:00:00Z" },
+  ];
+  assert.deepEqual(
+    buildLatestView(rows, { language: "all", minViews: 0, maxAgeDays: 7, sort: "outlier", now })
+      .map((i) => i.video_id),
+    ["a"],
+  );
+});

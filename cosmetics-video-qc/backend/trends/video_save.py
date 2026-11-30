@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from trends.constants import (
     ACTOR_ID,
@@ -194,33 +195,82 @@ def download_video(
     }
 
 
+APIFY_API_HOST = "api.apify.com"
+MAX_MEDIA_REDIRECTS = 5
+
+
+def _is_apify_api_url(url: str) -> bool:
+    """True only for https://api.apify.com/... — a parsed check, never a substring.
+
+    `https://evil.example/?x=api.apify.com`, `https://api.apify.com.evil.example`
+    and `http://api.apify.com` are all False, so none of them can receive the token.
+    """
+    try:
+        parsed = urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    return host == APIFY_API_HOST
+
+
+def _auth_headers_for(url: str) -> dict[str, str]:
+    """The Authorization header for this hop, or {} — decided per hop."""
+    if not _is_apify_api_url(url):
+        return {}
+    from competitors.apify_client import _get_tokens
+
+    token, _ = _get_tokens(WORKLOAD)
+    if not token:
+        logger.warning("Video fetch needs the trends token, which is not set")
+        return {}
+    # The token value is never logged anywhere in this module.
+    return {"Authorization": f"Bearer {token}"}
+
+
 def _fetch_media(url: str) -> tuple[bytes, str] | None:
-    """Fetch the video bytes.
+    """Fetch the video bytes, following redirects manually.
 
     With ``shouldDownloadVideos`` the actor stores the file in a Key-Value store and
     publishes an ``api.apify.com`` URL in ``mediaUrls``; that host requires the same
-    bearer token the actor run used. A plain CDN URL is fetched without it.
+    bearer token the actor run used. A plain CDN URL is fetched without one.
+
+    Redirects are followed by hand rather than by httpx because httpx keeps
+    ``Authorization`` across an http -> https redirect, which would hand the token to
+    whatever host the redirect names. Here the header is recomputed for every hop
+    from the parsed URL, so it can only ever go to https://api.apify.com.
     """
     import httpx
 
-    headers = {}
+    current = str(url or "")
     try:
-        if "api.apify.com" in url:
-            from competitors.apify_client import _get_tokens
-
-            token, _ = _get_tokens(WORKLOAD)
-            if not token:
-                logger.warning("Video fetch needs the trends token, which is not set")
-                return None
-            headers["Authorization"] = f"Bearer {token}"
-        with httpx.Client(timeout=90.0, follow_redirects=True, headers=headers) as client:
-            response = client.get(url)
-        if response.status_code >= 400:
-            logger.warning("Video fetch status %s", response.status_code)
-            return None
-        content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
-        return response.content, content_type or "video/mp4"
-    except Exception as exc:  # noqa: BLE001
+        with httpx.Client(timeout=90.0, follow_redirects=False) as client:
+            for _ in range(MAX_MEDIA_REDIRECTS + 1):
+                if not current:
+                    return None
+                headers = _auth_headers_for(current)
+                if _is_apify_api_url(current) and not headers:
+                    # An Apify Key-Value file always needs the token; without it the
+                    # request can only 401, so do not send it unauthenticated.
+                    return None
+                response = client.get(current, headers=headers)
+                if response.is_redirect:
+                    location = response.headers.get("location")
+                    if not location:
+                        return None
+                    current = str(response.url.join(location))
+                    continue
+                if response.status_code >= 400:
+                    logger.warning("Video fetch status %s", response.status_code)
+                    return None
+                content_type = (
+                    (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+                )
+                return response.content, content_type or "video/mp4"
+        logger.warning("Video fetch exceeded the redirect limit")
+        return None
+    except Exception as exc:  # noqa: BLE001 - reported as a failed save
         logger.warning("Video fetch failed: %s", type(exc).__name__)
         return None
 

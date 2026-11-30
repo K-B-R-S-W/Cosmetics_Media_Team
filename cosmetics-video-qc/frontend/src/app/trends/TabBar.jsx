@@ -19,7 +19,6 @@ const TAB_STYLE = {
   fontWeight: 700,
   cursor: "pointer",
   transition: "all 0.2s ease",
-  whiteSpace: "nowrap",
 };
 
 const BADGE_STYLE = {

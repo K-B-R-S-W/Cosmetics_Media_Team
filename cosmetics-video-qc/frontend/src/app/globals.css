@@ -1148,12 +1148,40 @@ option {
   background: rgba(244, 63, 94, 0.12);
   color: #fda4af;
 }
+/* A deterministic two-column action area.
+
+   A plain wrapping flex row changed which line a button landed on as the labels
+   differed ("Shortlisted" vs "Shortlist"), so sibling cards ended up different
+   heights. A fixed 2-column grid gives every card the same action geometry at
+   every width. `margin-top: auto` pins the block to the card's bottom so the
+   grid row stays even even when captions differ in length. */
 .tr-actions {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 2px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+.tr-actions > .tr-btn {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A third action (TikTok) spans both columns on its own row. */
+.tr-actions > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+/* In the Shortlist row the action count varies (Play/Retry, TikTok, Back), so the
+   last button spans both columns and the row never ends with a lone half-width
+   button. */
+.tr-shortlist-row .tr-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+/* The Shortlist block sits inside a row, not at a card's bottom. */
+.tr-shortlist-main .tr-actions {
+  margin-top: 0;
 }
 .tr-actions a.tr-btn,
 .tr-actions a.tr-btn:hover {
@@ -1401,8 +1429,15 @@ option {
 
 @media (max-width: 640px) {
   .tr-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  /* A full-width 9:16 cover is taller than the phone viewport, so the caption and
+     actions would never be seen. Cap the cover and let it crop. */
+  .tr-cover-wrap {
+    aspect-ratio: auto;
+    height: 56vh;
+    max-height: 460px;
   }
   .tr-modal-panel {
     flex-direction: column;

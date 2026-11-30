@@ -14,8 +14,16 @@ export const DEFAULT_RESULTS_CAP = 120;
 export const DEFAULT_SPEND_CAP_USD = 1.0;
 export const DEFAULT_COST_PER_RESULT_USD = 0.006;
 
-export const DEFAULT_WINDOW_DAYS = 14;
+// Matches the actor's PAST_MONTH search window. The grid exposes 7 / 14 / 30.
+export const DEFAULT_WINDOW_DAYS = 30;
 export const DEFAULT_MIN_VIEWS = 5000;
+
+/** The age filter the Latest tab offers, in days. */
+export const AGE_OPTIONS = [
+  { days: 7, label: "Last 7 days" },
+  { days: 14, label: "Last 14 days" },
+  { days: 30, label: "Last 30 days" },
+];
 
 export const COVER_PREFIX = "trends/covers/";
 export const VIDEO_PREFIX = "trends/videos/";

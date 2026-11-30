@@ -6,6 +6,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { listItems, updateItem } from "@/lib/trends/items.js";
 import { normalizeNote } from "@/lib/trends/format.js";
 import { FORMAT_TAGS } from "@/lib/trends/constants.js";
+import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -22,7 +23,9 @@ export async function GET(request) {
       status: ALLOWED_STATUS.has(String(status || "")) ? status : undefined,
       limit: Number(searchParams.get("limit")) || 200,
     });
-    return NextResponse.json({ items });
+    // The page reads workerEnabled to disable scan/shortlist/retry with a plain
+    // message instead of offering an action this deployment cannot run yet.
+    return NextResponse.json({ items, workerEnabled: trendsWorkerEnabled() });
   } catch (error) {
     return internalError(error, { route: "trends/items" });
   }
