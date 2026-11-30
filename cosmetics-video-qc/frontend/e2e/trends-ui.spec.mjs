@@ -6,6 +6,10 @@
  * at each width (test-results/screens/trends), and fails on any console error,
  * page error, failed request, or 4xx/5xx response that the page did not expect.
  *
+ * The items fixture returns the REAL response shape: `cover_key` only, with
+ * `cover_url` produced by the mock route exactly as the real route presigns it.
+ * That gap is why the production covers were blank while this suite was green.
+ *
  * Real-data screenshots are produced separately by e2e/trends-real-data.spec.mjs.
  */
 import { test, expect } from "@playwright/test";
@@ -26,6 +30,20 @@ const json = (body, status = 200) => ({
 const DAY = 86_400_000;
 const iso = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toISOString();
 
+/**
+ * A tiny but genuine H.264 MP4 (2 s, 180x320), inlined so the suite needs no
+ * binary fixture and no ffmpeg on the machine running it. <video> can decode it,
+ * which is what makes "Play saved" a real playback test rather than a stub.
+ */
+const VIDEO_BYTES = Buffer.from(
+  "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",
+  "base64",
+);
+
+/**
+ * The stored row exactly as production returns it: a `cover_key`, never a URL.
+ * The mock route adds `cover_url` the way the real one does.
+ */
 function item(overrides = {}) {
   return {
     video_id: "7700000000000000001",
@@ -43,7 +61,7 @@ function item(overrides = {}) {
     language: "en",
     country: "US",
     is_ad: false,
-    cover_url: "**/e2e-assets/trends-cover-1.png",
+    cover_key: "trends/covers/7700000000000000001.jpg",
     found_by: ["beauty advisor skit"],
     outlier: 122.0,
     share_rate: 0.0159,
@@ -69,11 +87,11 @@ function shortlisted(overrides = {}) {
     status: "shortlisted",
     video_status: "saved",
     video_key: "trends/videos/7700000000000000009.mp4",
-    shortlisted_at: iso(4),
-    expires_at: iso(-26),
+    shortlisted_at: iso(0),
+    expires_at: iso(-30),
     note: "our counter, two clients, one punchline",
     format_tag: "store_skit",
-    cover_url: "**/e2e-assets/trends-cover-2.png",
+    cover_key: "trends/covers/7700000000000000009.jpg",
     ...overrides,
   });
 }
@@ -100,6 +118,18 @@ function seeds() {
 }
 
 /**
+ * The real items route turns a stored key into a presigned URL. The mock does the
+ * same, from the fixture's `cover_key`, and drops the key from the response — so a
+ * fixture that forgets `cover_url` produces exactly the blank cards production had.
+ */
+function withCoverUrls(items) {
+  return items.map(({ cover_key: coverKey, ...rest }) => ({
+    ...rest,
+    cover_url: coverKey ? `/e2e-assets/cover?key=${encodeURIComponent(coverKey)}` : null,
+  }));
+}
+
+/**
  * Installs the Trends route mocks and a strict request guard.
  *
  * The guard is the "failing fixture" CLAUDE.md asks for: any request the page
@@ -123,7 +153,8 @@ async function mockTrends(page, { items, workerEnabled = true, failPlay = false 
     if (status >= 400) failures.push(`http ${status}: ${response.url()}`);
   });
 
-  await page.route("**/e2e-assets/trends-cover-*.png", (route) => route.fulfill({
+  // Covers: one route, a real PNG, keyed by the presigned path.
+  await page.route("**/e2e-assets/cover?*", (route) => route.fulfill({
     status: 200,
     contentType: "image/png",
     body: Buffer.from(
@@ -131,9 +162,15 @@ async function mockTrends(page, { items, workerEnabled = true, failPlay = false 
       "base64",
     ),
   }));
+  // The saved copy the Shortlist popup plays.
+  await page.route("**/e2e-assets/saved-video.mp4", (route) => route.fulfill({
+    status: 200,
+    contentType: "video/mp4",
+    body: VIDEO_BYTES,
+  }));
 
   await page.route(/\/api\/trends\/items(\?.*)?$/, (route) => route.fulfill(
-    json({ items, workerEnabled }),
+    json({ items: withCoverUrls(items), workerEnabled }),
   ));
   await page.route(/\/api\/trends\/seeds(\?.*)?$/, (route) => route.fulfill(json(seeds())));
   await page.route(/\/api\/trends\/scans\/estimate(\?.*)?$/, (route) => route.fulfill(json({
@@ -151,16 +188,29 @@ async function mockTrends(page, { items, workerEnabled = true, failPlay = false 
     }
     return route.fulfill(json({ runs: [], active: null, seedCount: 8 }));
   });
-  await page.route(/\/api\/trends\/shortlist(\?.*)?$/, (route) => route.fulfill(
-    json({ item: shortlisted(), saveStarted: true, note: "Saving the video in the background." }),
+  await page.route(/\/api\/trends\/shortlist(\?.*)?$/, (route) => (
+    route.request().method() === "DELETE"
+      ? route.fulfill(json({
+        item: withCoverUrls([item({ status: "new", video_status: "none", video_key: null })])[0],
+        videoDeleted: true,
+      }))
+      : route.fulfill(json({
+        item: withCoverUrls([shortlisted()])[0],
+        saveStarted: true,
+        note: "Saving the video in the background.",
+      }))
   ));
   await page.route(/\/api\/trends\/video\/retry(\?.*)?$/, (route) => route.fulfill(
-    json({ item: shortlisted(), saveStarted: true, note: "Downloading the video again in the background." }),
+    json({
+      item: withCoverUrls([shortlisted({ video_status: "saving" })])[0],
+      saveStarted: true,
+      note: "Downloading the video again in the background.",
+    }),
   ));
   await page.route(/\/api\/trends\/play(\?.*)?$/, (route) => (
     failPlay
       ? route.fulfill(json({ error: "The saved video has expired", videoStatus: "expired" }, 409))
-      : route.fulfill(json({ url: "https://storage.invalid/trends/videos/x.mp4", videoStatus: "saved" }))
+      : route.fulfill(json({ url: "/e2e-assets/saved-video.mp4", videoStatus: "saved" }))
   ));
   // The TikTok embed never loads in the test browser; answer it so the iframe
   // cannot produce a failed request that is really TikTok's server.
@@ -198,6 +248,21 @@ async function showContent(page) {
   await page.waitForTimeout(120);
 }
 
+/** Every cover on screen must be a decoded image, never a broken <img>. */
+async function expectCoversLoaded(page) {
+  const images = page.locator(".tr-cover-wrap img, .tr-cover-empty");
+  const count = await images.count();
+  expect(count, "every card must have a cover or an explicit placeholder").toBeGreaterThan(0);
+  const broken = await page.locator(".tr-cover-wrap img").evaluateAll(
+    (nodes) => nodes.filter((node) => node.complete && node.naturalWidth === 0).length,
+  );
+  expect(broken, "no cover may be a broken image").toBe(0);
+  const loaded = await page.locator(".tr-cover-wrap img").evaluateAll(
+    (nodes) => nodes.filter((node) => node.naturalWidth > 0).length,
+  );
+  expect(loaded, "cover images must really decode").toBeGreaterThan(0);
+}
+
 test.describe("Trends UI", () => {
   test("latest grid, filters, modal and shortlist at every width", async ({ page }) => {
     test.setTimeout(180_000);
@@ -207,13 +272,12 @@ test.describe("Trends UI", () => {
         item({
           video_id: "7700000000000000002",
           creator_name: "the counter chronicles",
-          outliers: 1,
           outlier: 61.2,
           share_rate: 0.031,
           language: "si",
           posted_at: iso(1),
           views: 98765,
-          cover_url: "**/e2e-assets/trends-cover-2.png",
+          cover_key: "trends/covers/7700000000000000002.jpg",
         }),
         item({
           video_id: "7700000000000000003",
@@ -221,15 +285,41 @@ test.describe("Trends UI", () => {
           caption: "no",
           posted_at: iso(25),
           views: 7654,
-          outlier: 9.9,
+          outlier: 0.4,
           share_rate: 0.004,
+        }),
+        // No cover at all: the card must show the placeholder, not a dark box.
+        item({
+          video_id: "7700000000000000004",
+          creator_name: "no cover yet",
+          cover_key: null,
+          posted_at: iso(3),
         }),
       ],
     });
 
     await open(page);
     await expect(page.getByTestId("trends-grid")).toBeVisible();
-    await expect(page.locator("[data-testid^='trend-card-']")).toHaveCount(3);
+    await expect(page.locator("[data-testid^='trend-card-']")).toHaveCount(4);
+
+    // Covers really loaded, and the cover-less card fell back to "No preview".
+    await expectCoversLoaded(page);
+    await expect(page.getByTestId("trend-cover-7700000000000000004-placeholder")).toBeVisible();
+    await expect(page.getByTestId("trend-cover-7700000000000000004-placeholder")).toContainText("No preview");
+    // A cover-less card shows no play triangle over an empty box.
+    await expect(
+      page.getByTestId("trend-card-7700000000000000004").locator(".tr-play"),
+    ).toHaveCount(0);
+
+    // The Reach chip replaces "0.1x outlier": grouped thousands, exemption below 1x.
+    await expect(page.getByTestId("trend-reach-chip").first()).toContainText("Reach 122×");
+    const muted = page.getByTestId("trend-reach-chip").last();
+    await expect(muted).toContainText("Reach 0.4×");
+    await expect(muted).toHaveClass(/tr-chip-muted/);
+    await expect(page.getByTestId("trend-reach-chip").first()).toHaveClass(/tr-chip-strong/);
+    // Never the old wording, on any card.
+    const chipText = (await page.locator(".tr-chip-row").allInnerTexts()).join(" ");
+    expect(chipText).not.toContain("outlier");
 
     for (const viewport of WIDTHS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -260,7 +350,12 @@ test.describe("Trends UI", () => {
     await expect(age).toHaveValue("30");
     await expect(age.locator("option")).toHaveCount(3);
 
-    // A card opens the popup with the TikTok embed and a fallback link.
+    // The sort menu says Reach, never Outlier.
+    const sort = page.getByTestId("trends-sort");
+    await expect(sort).toHaveValue("outlier");
+    await expect(sort.locator("option").first()).toHaveText("Reach (views vs followers)");
+
+    // A card opens the embed popup, which offers the fallback link.
     await page.locator("[data-testid^='trend-card-']").first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -280,12 +375,19 @@ test.describe("Trends UI", () => {
     expect(failures, failures.join("\n")).toEqual([]);
   });
 
-  test("shortlist row: saved, note, format, play and expired retry", async ({ page }) => {
+  test("shortlist card: saved status, note, format, popup and un-shortlist", async ({ page }) => {
     test.setTimeout(180_000);
     const failures = await mockTrends(page, { items: [shortlisted()] });
     await open(page);
     await page.getByRole("tab", { name: /Shortlist/ }).click();
     await expect(page.getByTestId("shortlist-7700000000000000009")).toBeVisible();
+
+    // Same grid card as Latest Trends: NOT a stretched full-width row.
+    const cardBox = await page.getByTestId("shortlist-7700000000000000009").boundingBox();
+    const viewBox = page.viewportSize();
+    expect(cardBox.width, "one shortlisted item keeps a normal card width").toBeLessThan(viewBox.width * 0.75);
+
+    await expectCoversLoaded(page);
 
     for (const viewport of WIDTHS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -301,19 +403,52 @@ test.describe("Trends UI", () => {
     }
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.getByTestId("shortlist-video-status")).toContainText("Video saved");
+    const statusChip = page.getByTestId("shortlist-video-status");
+    await expect(statusChip).toContainText("Video saved · expires in 30 days");
+    // The exact date is the title, in DD/MM/YYYY.
+    await expect(statusChip).toHaveAttribute("title", /^Expires \d{2}\/\d{2}\/\d{4}$/);
     await expect(page.getByTestId("shortlist-note")).toHaveValue("our counter, two clients, one punchline");
     await expect(page.getByTestId("shortlist-format")).toHaveValue("store_skit");
 
-    await page.getByRole("button", { name: /Play saved/ }).click();
-    await expect(page.locator("video")).toBeVisible();
+    // The caption is clamped to two lines, with the full text as a title.
+    await expect(page.getByTestId("shortlist-7700000000000000009").locator(".tr-caption"))
+      .toHaveAttribute("data-lines", "2");
+
+    // Play saved opens the popup with our own <video>, not a TikTok iframe.
+    await page.getByTestId("shortlist-play").click();
+    const player = page.getByRole("dialog");
+    await expect(player).toBeVisible();
+    const video = page.getByTestId("trends-video");
+    await expect(video).toBeVisible();
+    await expect(player.locator("iframe")).toHaveCount(0);
+    await expect(page.getByTestId("trends-embed")).toHaveCount(0);
+    // The saved copy really decodes: metadata loads and the duration is known.
+    await expect.poll(
+      () => video.evaluate((node) => node.readyState),
+      { message: "the saved video must reach HAVE_METADATA" },
+    ).toBeGreaterThanOrEqual(1);
+    const duration = await video.evaluate((node) => node.duration);
+    expect(Number.isFinite(duration) && duration > 0, "the saved video has a real duration").toBe(true);
+    await page.screenshot({ path: "test-results/screens/trends/shortlist-popup.png", animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Un-shortlist asks first, with the approved wording.
+    await page.getByTestId("shortlist-unshortlist").click();
+    const confirm = page.getByRole("dialog", { name: /Remove from Shortlist/ });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText("The saved video will be deleted.");
+    await expect(confirm).toContainText("The reel goes back to Latest Trends.");
+    await page.screenshot({ path: "test-results/screens/trends/unshortlist-confirm.png", animations: "disabled" });
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toHaveCount(0);
 
     expect(failures, failures.join("\n")).toEqual([]);
   });
 
-  test("expired video keeps its row and offers Re-download and Open on TikTok", async ({ page }) => {
+  test("expired video keeps its card and offers Re-download and Open on TikTok", async ({ page }) => {
     const failures = await mockTrends(page, {
-      items: [shortlisted({ video_status: "expired", video_key: null })],
+      items: [shortlisted({ video_status: "expired", video_key: null, expires_at: iso(1) })],
       failPlay: true,
     });
     await open(page);
@@ -321,10 +456,34 @@ test.describe("Trends UI", () => {
 
     await expect(page.getByTestId("shortlist-video-status")).toContainText("Video expired");
     await expect(page.getByTestId("trends-retry-button")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Open on TikTok/ })).toBeVisible();
+    await expect(page.getByTestId("shortlist-open-tiktok")).toBeVisible();
+    // No blank box: the cover still carries the card.
+    await expectCoversLoaded(page);
 
     await page.screenshot({ path: "test-results/screens/trends/shortlist-expired.png", animations: "disabled" });
     expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  test("saving and failed states render the approved labels", async ({ page }) => {
+    // Saving.
+    await mockTrends(page, {
+      items: [shortlisted({ video_status: "saving", video_key: null })],
+    });
+    await open(page);
+    await page.getByRole("tab", { name: /Shortlist/ }).click();
+    await expect(page.getByTestId("shortlist-video-status")).toContainText("Saving video...");
+    await page.screenshot({ path: "test-results/screens/trends/shortlist-saving.png", animations: "disabled" });
+
+    // Failed, with Retry.
+    await page.unroute(/\/api\/trends\/items(\?.*)?$/);
+    await page.route(/\/api\/trends\/items(\?.*)?$/, (route) => route.fulfill(json({
+      workerEnabled: true,
+      items: withCoverUrls([shortlisted({ video_status: "failed", video_key: null })]),
+    })));
+    await page.getByRole("button", { name: /Refresh/ }).click();
+    await expect(page.getByTestId("shortlist-video-status")).toContainText("Video failed");
+    await expect(page.getByTestId("trends-retry-button")).toBeVisible();
+    await page.screenshot({ path: "test-results/screens/trends/shortlist-failed.png", animations: "disabled" });
   });
 
   test("scan confirm dialog states the estimate and is clearly an estimate", async ({ page }) => {
@@ -391,5 +550,27 @@ test.describe("Trends UI", () => {
     await page.screenshot({ path: "test-results/screens/trends/error-state.png", animations: "disabled" });
     // The 500 is deliberate here, so the guard records it and we assert on it.
     expect(failures).toContain(500);
+  });
+
+  test("a cover that fails to load falls back to the placeholder", async ({ page }) => {
+    const failures = await mockTrends(page, { items: [item()] });
+    // The presign produced a URL but the object is gone (the 60-day cap, or a
+    // lifecycle sweep): the card must keep working and say so.
+    await page.unroute("**/e2e-assets/cover?*");
+    await page.route("**/e2e-assets/cover?*", (route) => route.fulfill({ status: 404, body: "" }));
+
+    await open(page);
+    await expect(page.getByTestId("trend-cover-7700000000000000001-placeholder")).toBeVisible();
+    await expect(page.getByTestId("trend-cover-7700000000000000001-placeholder")).toContainText("No preview");
+    // Still openable: the card's action is a button around the cover.
+    await page.getByTestId("trend-card-7700000000000000001").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // The deliberate 404 is the only failure we accept: the browser logs it as a
+    // resource error, and the 404 response itself is recorded by the route guard.
+    const tolerated = (entry) => entry.includes("/e2e-assets/cover")
+      || /Failed to load resource.*404/.test(entry);
+    expect(failures.filter((entry) => !tolerated(entry))).toEqual([]);
   });
 });

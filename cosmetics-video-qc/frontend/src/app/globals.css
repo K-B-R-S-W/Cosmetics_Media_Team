@@ -1050,6 +1050,27 @@ option {
   object-fit: cover;
   display: block;
 }
+/* No cover (never scanned with a cover, storage unconfigured, or a presign that
+   failed): a neutral tile with an icon and a label. Never an empty dark box with
+   a play triangle, which reads as a broken player. */
+.tr-cover-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.tr-cover-empty svg {
+  opacity: 0.7;
+}
 .tr-likes {
   position: absolute;
   left: 8px;
@@ -1089,6 +1110,15 @@ option {
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-width: 0;
+  /* A long single-line caption used to stretch a stretched row. Every card clamps
+     to 1 line by default; the Shortlist asks for 2 and the popups for 6. */
+}
+.tr-caption[data-lines="2"] {
+  -webkit-line-clamp: 2;
+  min-height: calc(1.4em * 2);
+}
+.tr-caption[data-lines="6"] {
+  -webkit-line-clamp: 6;
 }
 .tr-creator-row {
   display: flex;
@@ -1148,6 +1178,13 @@ option {
   background: rgba(244, 63, 94, 0.12);
   color: #fda4af;
 }
+/* Reach below 1x: a big account with ordinary reach, not a failure. Muted, never
+   red — the old "0.1x outlier" chip read as an error. */
+.tr-chip-muted {
+  border-color: var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+}
 /* A deterministic two-column action area.
 
    A plain wrapping flex row changed which line a button landed on as the labels
@@ -1173,15 +1210,11 @@ option {
 .tr-actions > :nth-child(3) {
   grid-column: 1 / -1;
 }
-/* In the Shortlist row the action count varies (Play/Retry, TikTok, Back), so the
-   last button spans both columns and the row never ends with a lone half-width
-   button. */
-.tr-shortlist-row .tr-actions > :last-child:nth-child(odd) {
+/* In the Shortlist card the action count varies (Play/Retry, TikTok, Un-shortlist),
+   so the last button spans both columns and the row never ends with a lone
+   half-width button. */
+.tr-card .tr-actions > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
-}
-/* The Shortlist block sits inside a row, not at a card's bottom. */
-.tr-shortlist-main .tr-actions {
-  margin-top: 0;
 }
 .tr-actions a.tr-btn,
 .tr-actions a.tr-btn:hover {
@@ -1222,53 +1255,26 @@ option {
 }
 
 /* ---- shortlist ----------------------------------------------------------- */
+/* The Shortlist is the same auto-fill grid as Latest Trends, so one shortlisted
+   item is one normal-width card instead of a stretched full-width row. */
 .tr-shortlist {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 16px;
+  align-items: start;
 }
-.tr-shortlist-row {
-  display: flex;
-  gap: 14px;
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-subtle);
-  min-width: 0;
-}
-.tr-shortlist-cover {
-  width: 84px;
-  aspect-ratio: 9 / 16;
-  border-radius: 8px;
-  overflow: hidden;
-  border: none;
-  padding: 0;
-  background: rgba(255, 255, 255, 0.05);
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-.tr-shortlist-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.tr-shortlist-cover div {
-  width: 100%;
-  height: 100%;
-}
-.tr-shortlist-main {
-  display: flex;
-  flex-direction: column;
+/* The Shortlist summary block sits in the card's own column flow. */
+.tr-shortlist .tr-card {
   gap: 8px;
-  min-width: 0;
-  flex: 1 1 auto;
 }
-.tr-video-player {
-  width: 100%;
-  max-width: 420px;
-  border-radius: 9px;
-  background: #000;
+/* A Shortlist card carries a status, a note and up to four actions below the
+   cover, so an uncapped 9:16 cover pushes every action off-screen even on a
+   desktop. Cap it and let the image crop; Latest Trends keeps its full cover.
+   Both declarations are needed: `aspect-ratio: auto` plus an explicit height. */
+.tr-shortlist .tr-card .tr-cover-wrap {
+  aspect-ratio: auto;
+  height: 260px;
+  max-height: 260px;
 }
 .tr-note-label {
   display: flex;
@@ -1278,10 +1284,20 @@ option {
   font-weight: 700;
   letter-spacing: 0.05em;
   color: var(--text-muted);
+  min-width: 0;
 }
 .tr-note-label .tr-input {
   width: 100%;
   font-weight: 400;
+  letter-spacing: 0;
+}
+.tr-note-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #6ee7b7;
   letter-spacing: 0;
 }
 .tr-shortlist-tags {
@@ -1289,10 +1305,22 @@ option {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+.tr-shortlist-tags .tr-select {
+  width: 100%;
 }
 .tr-inline-error {
   font-size: 11px;
   color: #fca5a5;
+}
+/* Single column at phone width, exactly like the main grid, so the note and the
+   actions stay readable and nothing overflows. */
+@media (max-width: 640px) {
+  .tr-shortlist {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }
 .tr-badge {
   display: inline-flex;
@@ -1369,6 +1397,62 @@ option {
   border: 0;
   display: block;
 }
+/* The saved-copy popup: our own <video>, not the TikTok embed. */
+.tr-modal-frame-video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+.tr-popup-player {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  display: block;
+}
+.tr-popup-fallback {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.tr-popup-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+}
+.tr-popup-fallback-text {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.7);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+}
+.tr-confirm-caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-muted);
+}
 .tr-modal-side {
   display: flex;
   flex-direction: column;
@@ -1439,17 +1523,16 @@ option {
     height: 56vh;
     max-height: 460px;
   }
+  /* On a phone a Shortlist card has the most content below the cover, so it gets
+     the tighter cap: the status, note and actions all stay within a screen. */
+  .tr-shortlist .tr-card .tr-cover-wrap {
+    height: 300px;
+    max-height: 300px;
+  }
   .tr-modal-panel {
     flex-direction: column;
   }
   .tr-modal-frame {
     width: 100%;
-  }
-  .tr-shortlist-row {
-    flex-direction: column;
-  }
-  .tr-shortlist-cover {
-    width: 100%;
-    max-width: 160px;
   }
 }

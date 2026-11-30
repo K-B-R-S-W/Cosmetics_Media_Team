@@ -21,12 +21,38 @@ export function formatCount(value) {
   return `${(number / 1_000_000_000).toFixed(1).replace(/\.0$/, "")}B`;
 }
 
-/** The outlier multiple as the card's chip, e.g. "59.7x". */
-export function formatOutlier(value) {
+/**
+ * Reach = views / creator followers, as the card's chip: 4694 -> "4,694×".
+ *
+ * The stored column is still `outlier`; only the label changed, because "0.1x
+ * outlier" read as nonsense — a sub-1 multiple is a big account with ordinary
+ * reach, not an outlier. Whole numbers get thousands separators, values under
+ * 10 keep one decimal, and nothing is shown when the value is missing or zero.
+ */
+export function formatReach(value) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) return null;
-  return `${number >= 100 ? number.toFixed(0) : number.toFixed(1)}x`;
+  const rounded = number < 10 ? Math.round(number * 10) / 10 : Math.round(number);
+  const [whole, fraction] = String(rounded).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return fraction ? `${grouped}.${fraction}×` : `${grouped}×`;
 }
+
+/**
+ * How the Reach chip is styled: accent from 10x, normal from 1x to 10x, muted
+ * below 1x. Never red — a low multiple is ordinary reach, not a failure.
+ */
+export function reachTone(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return "none";
+  if (number >= 10) return "strong";
+  if (number >= 1) return "normal";
+  return "muted";
+}
+
+/** The full explanation behind the Reach chip. */
+export const REACH_TITLE =
+  "Views divided by the creator's followers. Above 1× means this reel reached more people than the creator has followers.";
 
 /** Share rate as a percentage, e.g. 0.034 -> "3.4%". */
 export function formatShareRate(value) {
@@ -89,12 +115,45 @@ export const VIDEO_STATUS_TONES = {
   none: { tone: "neutral", label: "Not saved", icon: "download" },
   saving: { tone: "info", label: "Saving video...", icon: "loader" },
   saved: { tone: "pass", label: "Video saved", icon: "check" },
-  failed: { tone: "fail", label: "Save failed", icon: "alert" },
+  failed: { tone: "fail", label: "Video failed", icon: "alert" },
   expired: { tone: "warn", label: "Video expired", icon: "clock" },
 };
 
 export function videoStatusTone(status) {
   return VIDEO_STATUS_TONES[String(status || "none")] || VIDEO_STATUS_TONES.none;
+}
+
+/** DD/MM/YYYY, the date format used by the shortlist expiry labels. */
+export function formatDay(iso) {
+  const when = Date.parse(String(iso || ""));
+  if (!Number.isFinite(when)) return null;
+  const date = new Date(when);
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${date.getFullYear()}`;
+}
+
+/**
+ * The full Shortlist status sentence.
+ *
+ * A saved video says "Video saved · expires in 30 days" and carries the exact
+ * DD/MM/YYYY date as its title. The day count is rounded, not floored: a fresh
+ * 30-day window must read "30 days" for the whole first day rather than dropping
+ * to 29 the moment a few milliseconds have passed.
+ */
+export function videoStatusDetail(item, now = Date.now()) {
+  const status = String(item?.video_status || "none");
+  const base = videoStatusTone(status);
+  if (status !== "saved") return { ...base, title: null };
+  const when = Date.parse(String(item?.expires_at || ""));
+  if (!Number.isFinite(when)) return { ...base, title: null };
+  const days = Math.max(0, Math.round((when - now) / 86_400_000));
+  const suffix = days === 1 ? "1 day" : `${days} days`;
+  return {
+    ...base,
+    label: days > 0 ? `Video saved · expires in ${suffix}` : "Video saved · expires today",
+    title: `Expires ${formatDay(item.expires_at)}`,
+  };
 }
 
 /** The shortlist note is free text; keep it to one line and a sane length. */

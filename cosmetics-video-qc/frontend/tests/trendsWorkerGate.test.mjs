@@ -97,14 +97,26 @@ test("the shortlist and retry files both consult the shared flag", async () => {
 
 test("the page disables scan, shortlist and retry while the worker is off", async () => {
   const fs = await import("node:fs");
-  const source = fs.readFileSync(
-    new URL("../src/app/trends/page.jsx", import.meta.url),
-    "utf8",
-  );
-  // Three actions carry the flag; the message is a constant, not a thrown error.
-  assert.match(source, /disabled=\{scanState\.running \|\| !workerEnabled\}/);
-  assert.match(source, /disabled=\{busy \|\| shortlisted \|\| !workerEnabled\}/);
-  assert.match(source, /disabled=\{busy \|\| !workerEnabled\}/);
-  assert.match(source, /data-testid="trends-worker-off"/);
-  assert.match(source, /WORKER_OFF_MESSAGE/);
+  const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), "utf8");
+  const page = read("../src/app/trends/page.jsx");
+  const shortlistCard = read("../src/app/trends/ShortlistCard.jsx");
+
+  // The scan button and the Latest Trends shortlist action both carry the flag.
+  assert.match(page, /disabled=\{scanState\.running \|\| !workerEnabled\}/);
+  assert.match(page, /disabled=\{busyIds\.has\(item\.video_id\) \|\| shortlisted \|\| !workerEnabled\}/);
+  assert.match(page, /data-testid="trends-worker-off"/);
+  assert.match(page, /WORKER_OFF_MESSAGE/);
+
+  // Re-download lives on the Shortlist card now and is gated the same way.
+  assert.match(shortlistCard, /disabled=\{busy \|\| !workerEnabled\}/);
+  assert.match(shortlistCard, /data-testid="trends-retry-button"/);
+});
+
+test("no Trends action throws while the worker is off: the message is rendered", async () => {
+  const fs = await import("node:fs");
+  const page = fs.readFileSync(new URL("../src/app/trends/page.jsx", import.meta.url), "utf8");
+  // The calm explanation is a module constant rendered in a status region, never an
+  // Error or an alert, so a worker-off deployment has no error state.
+  assert.match(page, /role="status"[\s\S]{0,200}trends-worker-off/);
+  assert.equal(/throw new Error\(WORKER_OFF_MESSAGE\)/.test(page), false);
 });

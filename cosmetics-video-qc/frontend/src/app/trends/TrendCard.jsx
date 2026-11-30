@@ -1,0 +1,111 @@
+"use client";
+
+import { Heart, Play } from "lucide-react";
+
+import TrendCover from "./TrendCover";
+import { TR } from "./theme";
+import {
+  REACH_TITLE,
+  avatarHue,
+  formatCount,
+  formatReach,
+  formatShareRate,
+  initialsFor,
+  postedAgo,
+  reachTone,
+} from "@/lib/trends/format.js";
+
+/** The Reach chip. Never rendered for a missing or zero multiple. */
+export function ReachChip({ value }) {
+  const label = formatReach(value);
+  if (!label) return null;
+  const tone = reachTone(value);
+  const className = tone === "strong"
+    ? TR.chipStrong
+    : tone === "muted"
+      ? TR.chipMuted
+      : TR.chip;
+  return (
+    <span className={className} title={REACH_TITLE} data-testid="trend-reach-chip">
+      Reach {label}
+    </span>
+  );
+}
+
+/**
+ * The TikTok-style grid card, shared by Latest Trends and the Shortlist.
+ *
+ * One component for both tabs is what keeps a single shortlisted item from
+ * stretching into a full-width row: the Shortlist is the same auto-fill grid, so
+ * one item is one normal-width card. `children` is the Shortlist-only block
+ * (status, note, actions) and sits under the shared identity block.
+ */
+export default function TrendCard({
+  item,
+  onOpenCover,
+  coverOverlay = null,
+  actions = null,
+  children = null,
+  captionLines = 1,
+  testId,
+}) {
+  return (
+    <article className={TR.card} role="listitem" data-testid={testId}>
+      <button
+        type="button"
+        className={TR.coverWrap}
+        onClick={onOpenCover}
+        aria-label={`Open ${item.caption || "this reel"}`}
+        data-testid={`trend-card-${item.video_id}`}
+      >
+        <TrendCover
+          url={item.cover_url}
+          className={TR.cover}
+          testId={`trend-cover-${item.video_id}`}
+          overlay={(
+            <>
+              <span className={TR.likes}>
+                <Heart size={12} /> {formatCount(item.likes)}
+              </span>
+              {coverOverlay || (
+                <span className="tr-play" aria-hidden="true"><Play size={20} fill="#fff" /></span>
+              )}
+            </>
+          )}
+        />
+      </button>
+
+      <p
+        className={TR.caption}
+        data-lines={captionLines}
+        title={item.caption || ""}
+      >
+        {item.caption || "No caption"}
+      </p>
+
+      <div className={TR.creatorRow}>
+        <span
+          className={TR.avatar}
+          style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
+          aria-hidden="true"
+        >
+          {initialsFor(item.creator_name)}
+        </span>
+        <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
+        <span className={TR.posted}>{postedAgo(item.posted_at)}</span>
+      </div>
+
+      <div className={TR.chipRow}>
+        <ReachChip value={item.outlier} />
+        {formatShareRate(item.share_rate) ? (
+          <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
+        ) : null}
+        <span className={TR.chip}>{formatCount(item.views)} views</span>
+      </div>
+
+      {children}
+
+      {actions ? <div className="tr-actions">{actions}</div> : null}
+    </article>
+  );
+}
