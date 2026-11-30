@@ -172,7 +172,11 @@ export default function TrendsSourcesCard() {
       >
         <div style={{ minWidth: 0, flex: "1 1 220px" }}>
           <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-            {activeCount} of {seeds.length} sources on. A scan runs every source that is on.
+            {error
+              // Never claim "0 of 0" when the list failed to load: that reads as
+              // "there are no sources" rather than "we could not read them".
+              ? "The sources could not be read."
+              : `${activeCount} of ${seeds.length} sources on. A scan runs every source that is on.`}
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
