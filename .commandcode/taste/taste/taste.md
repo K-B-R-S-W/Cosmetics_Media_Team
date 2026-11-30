@@ -13,6 +13,5 @@
 - Green tests on a mocked harness are not accepted as evidence: verification must reach the real running app with real production data (a real-data browser pass at 1440/820/390, screenshots opened by the agent itself, findings fixed), and if such a pass cannot be run, state exactly why and what the owner must do. Confidence: 0.7
 - Wants the file plan first — the exact files to add/change and what changes in each — stated *before* touching anything, then proceed without waiting unless something conflicts. Confidence: 0.7
 - Frontend work stays inside the existing patterns — inline styles, App Router, current test layout — with no new UI libraries. Confidence: 0.7
-nd what the owner must do. Confidence: 0.7
-- Wants the file plan first — the exact files to add/change and what changes in each — stated *before* touching anything, then proceed without waiting unless something conflicts. Confidence: 0.65
-- Frontend work stays inside the existing patterns — inline styles, App Router, current test layout — with no new UI libraries. Confidence: 0.7
+- Work rounds stay local and read-only on the environment: no Apify run, no Fly command, no deploy, no migration and no row deleted, unless explicitly asked for that round. Confidence: 0.75
+- Prefers new UI surfaces to reuse existing logic and patterns rather than duplicate: one shared handler wired into both places (popup and card) instead of a second copy, and an existing in-app notice/toast pattern copied into the new scope instead of a new library. Confidence: 0.65

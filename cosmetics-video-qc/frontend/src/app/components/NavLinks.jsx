@@ -21,8 +21,8 @@ export default function NavLinks() {
   const links = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/analyzer", label: "Analyzer", icon: Sparkles },
-    { href: "/competitors", label: "Competitor Intel", icon: TrendingUp },
     { href: "/trends", label: "Trends", icon: Flame },
+    { href: "/competitors", label: "Competitor Intel", icon: TrendingUp },
     { href: "/product-intel", label: "Product Intel", icon: PackageSearch },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
