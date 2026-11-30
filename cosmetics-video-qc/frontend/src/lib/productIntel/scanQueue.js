@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { onDemandWakeProvider, onDemandWorkerActive } from "../onDemandWorker.js";
+import { wakeWorkerSafely } from "../wakeWorker.js";
 import { buildStoreHealth, loadStoreScans, loadStores } from "./data.js";
 import { bumpEpoch } from "./epoch.js";
 import { estimateStore, storeDeadlines, storeScopeFor, validateScanRequest } from "./scanPlan.js";
@@ -104,6 +106,7 @@ export async function enqueueScan({ supabase, userId, storeIds, mode, scope }) {
   if (storeInsertError) throw storeInsertError;
 
   let jobsCreated = 0;
+  const createdJobIds = [];
   for (const [index, store] of stores.entries()) {
     const effectiveScope = storeRows[index].scope;
     const deadlines = deadlinesFor(store, mode, effectiveScope);
@@ -126,6 +129,7 @@ export async function enqueueScan({ supabase, userId, storeIds, mode, scope }) {
     const { error: jobError } = await supabase.from("product_intel_scan_jobs").insert(job);
     if (!jobError) {
       jobsCreated += 1;
+      createdJobIds.push(job.id);
       continue;
     }
     if (String(jobError.code || "") !== "23505") throw jobError;
@@ -141,11 +145,17 @@ export async function enqueueScan({ supabase, userId, storeIds, mode, scope }) {
       .eq("store_id", store.id);
   }
   const scan = jobsCreated ? parent : await finaliseScan(supabase, scanId);
+  // CHECKPOINT 17: wake the ONE worker, after every row is committed, with the
+  // same hook the competitor scan uses. No Product Intel machine id, process
+  // group, token or env variable exists; it is the existing Fly Machine.
+  const wake = jobsCreated
+    ? await wakeProductIntelWorker({ jobIds: createdJobIds })
+    : notQueuedWake();
   return {
     scan: scan || parent,
     stores: storeRows,
     jobs_created: jobsCreated,
-    wake: wakeProductIntelWorker(),
+    wake,
   };
 }
 
@@ -246,14 +256,108 @@ export async function estimateScan({ supabase }) {
       (row) => String(row.status) === "complete" && String(row.scope) === "full_catalogue",
     ),
     apify_cap_usd: 0,
-    wake_enabled: false,
+    // The real provider switch, not a hard-coded false: the same one worker is
+    // started by the same wake as Analyzer and Competitor Intel.
+    wake: wakeConfiguration(),
   };
 }
 
-export function wakeProductIntelWorker() {
+/** The wake provider as configured on the server; never a token or a machine id. */
+export function wakeConfiguration(env = process.env) {
   return {
-    enabled: false,
-    reason:
-      "Product Intel wake is disabled in this build. Run python -m product_intel.worker locally or start the separate worker.",
+    enabled: onDemandWorkerActive(env),
+    provider: onDemandWakeProvider(env),
   };
+}
+
+/**
+ * Map a `wakeWorkerSafely` result to the shape the scan response and the banner
+ * use. Pure, so a unit test can prove every outcome without a Fly call.
+ *
+ * `enabled` means "the wake is configured", not "a start happened": a disabled
+ * wake and a failed start both leave the rows queued, and the page must say why.
+ */
+export function describeWakeResult(result = {}, { provider = null } = {}) {
+  const chosen = result.provider || provider || "off";
+  if (chosen === "off") {
+    return {
+      enabled: false,
+      provider: "off",
+      started: false,
+      already_running: false,
+      reason: "disabled",
+      message:
+        "Automatic start-up is off, so the scan waits for a worker to be started by hand.",
+    };
+  }
+  if (result.error) {
+    return {
+      enabled: true,
+      provider: chosen,
+      started: false,
+      already_running: false,
+      reason: "failed",
+      message: String(result.error),
+    };
+  }
+  if (result.started && result.alreadyStarted) {
+    return {
+      enabled: true,
+      provider: chosen,
+      started: true,
+      already_running: true,
+      reason: "already_running",
+      message: "The worker was already running.",
+    };
+  }
+  if (result.started) {
+    return {
+      enabled: true,
+      provider: chosen,
+      started: true,
+      already_running: false,
+      reason: "started",
+      message: "Worker start requested.",
+    };
+  }
+  return {
+    enabled: true,
+    provider: chosen,
+    started: false,
+    already_running: false,
+    reason: "failed",
+    message: String(result.reason || "The worker did not start."),
+  };
+}
+
+function notQueuedWake(env = process.env) {
+  return {
+    ...wakeConfiguration(env),
+    started: false,
+    already_running: false,
+    reason: "nothing_queued",
+    message: "No new store job was queued, so there was nothing to start.",
+  };
+}
+
+/**
+ * Wake the one worker after the Product Intel rows are inserted.
+ *
+ * Never throws: `wakeWorkerSafely` swallows and returns a failure, so a failed
+ * wake cannot fail the enqueue. The rows stay queued and the result travels in
+ * the scan response.
+ */
+export async function wakeProductIntelWorker({
+  jobIds = [],
+  wake = wakeWorkerSafely,
+  env = process.env,
+  logger = console,
+} = {}) {
+  const provider = onDemandWakeProvider(env);
+  const result = await wake({
+    source: "product-intel",
+    jobId: jobIds[0] || null,
+    logger,
+  });
+  return describeWakeResult(result, { provider });
 }
