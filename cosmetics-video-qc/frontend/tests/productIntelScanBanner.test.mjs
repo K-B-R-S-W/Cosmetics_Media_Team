@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { scanBannerState } from "../src/lib/productIntel/scanBanner.js";
+
+/**
+ * CHECKPOINT 17 Step 3: the Product Intel banner from real data.
+ *
+ * The old banner was driven by a build flag ("Automatic start-up is off"). These
+ * tests pin the four real states and the one reassurance that may only appear
+ * when nobody is going to start a worker.
+ */
+
+const queuedScan = { id: "scan-1", status: "queued" };
+const runningScan = { id: "scan-1", status: "running" };
+const storeRows = [{ status: "queued" }, { status: "queued" }];
+
+test("nothing is rendered when nothing is queued or running", () => {
+  assert.equal(scanBannerState({ scan: { status: "complete" }, stores: [{ status: "complete" }] }), null);
+  assert.equal(scanBannerState({}), null);
+  assert.equal(scanBannerState({ scan: null, stores: [] }), null);
+});
+
+test("a disabled wake says the worker is not started, with its reason and the reassurance", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    wake: {
+      enabled: false,
+      reason: "disabled",
+      message:
+        "Automatic start-up is off, so the scan waits for a worker to be started by hand.",
+    },
+  });
+  assert.equal(banner.state, "not_started");
+  assert.equal(banner.tone, "warn");
+  assert.match(banner.title, /worker not started/i);
+  assert.match(banner.text, /Automatic start-up is off/);
+  assert.match(banner.text, /Nothing is lost/);
+});
+
+test("a failed wake says the worker is not started, with the real failure", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    wake: {
+      enabled: true,
+      reason: "failed",
+      message: "Fly API rejected the token (HTTP 401)",
+    },
+  });
+  assert.equal(banner.state, "not_started");
+  assert.match(banner.text, /rejected the token/);
+  assert.match(banner.text, /Nothing is lost/);
+});
+
+test("a start request without a heartbeat yet is Starting", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    worker: { heartbeat_fresh: false, running_job_kind: null },
+    wake: { enabled: true, started: true, reason: "started", message: "Worker start requested." },
+  });
+  assert.equal(banner.state, "starting");
+  assert.doesNotMatch(banner.text, /Nothing is lost/);
+});
+
+test("an already-running worker is Starting, not Queued", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    wake: { enabled: true, started: true, already_running: true, reason: "already_running" },
+  });
+  assert.equal(banner.state, "starting");
+});
+
+test("a fresh heartbeat with a Product Intel job running is Running", () => {
+  const banner = scanBannerState({
+    scan: runningScan,
+    stores: storeRows,
+    worker: { heartbeat_fresh: true, running_job_kind: "product_intel" },
+  });
+  assert.equal(banner.state, "running");
+  assert.equal(banner.tone, "ok");
+  assert.doesNotMatch(banner.text, /Nothing is lost/);
+});
+
+test("a fresh heartbeat on another job is Starting, never Running", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    worker: { heartbeat_fresh: true, running_job_kind: "analysis" },
+  });
+  assert.equal(banner.state, "starting");
+  assert.match(banner.text, /another job/);
+});
+
+test("running wins over a failed wake when the job is provably running", () => {
+  const banner = scanBannerState({
+    scan: runningScan,
+    stores: [{ status: "running" }],
+    worker: { heartbeat_fresh: true, running_job_kind: "product_intel" },
+    wake: { enabled: true, reason: "failed", message: "timed out" },
+  });
+  assert.equal(banner.state, "running");
+});
+
+test("no wake result and no heartbeat is Queued without the reassurance", () => {
+  const banner = scanBannerState({
+    scan: queuedScan,
+    stores: storeRows,
+    worker: null,
+    wake: null,
+  });
+  assert.equal(banner.state, "queued");
+  assert.doesNotMatch(banner.text, /Nothing is lost/);
+});
+
+test("a store row still active keeps the banner even if the parent scan looks finished", () => {
+  const banner = scanBannerState({
+    scan: { status: "partial" },
+    stores: [{ status: "complete" }, { status: "running" }],
+    worker: { heartbeat_fresh: true, running_job_kind: "product_intel" },
+  });
+  assert.equal(banner.state, "running");
+});

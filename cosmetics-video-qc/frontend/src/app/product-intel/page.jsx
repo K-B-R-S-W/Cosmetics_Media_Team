@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   getChanges,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
+import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
 import useDataVersion from "@/lib/productIntel/version.js";
 import PageStatus from "@/app/components/PageStatus";
@@ -82,8 +83,14 @@ export default function ProductIntelPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [background, setBackground] = useState(null);
   const [scanError, setScanError] = useState(null);
-  // A queued scan with wake disabled waits for a manually started worker.
-  const [queuedWithoutWorker, setQueuedWithoutWorker] = useState(false);
+  // CHECKPOINT 17: the REAL wake outcome of the last Scan, and the live scan
+  // progress (including the shared worker heartbeat). The banner is derived from
+  // these; the old "Automatic start-up is off" flag is gone.
+  const [wakeResult, setWakeResult] = useState(null);
+  const [liveScan, setLiveScan] = useState(null);
+  // Resume an in-flight scan ONCE per mount. The stores response is cached, so
+  // re-reading it after a finished scan must not reopen a stale banner.
+  const resumedScanRef = useRef(false);
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -144,6 +151,15 @@ export default function ProductIntelPage() {
           ? Number(counts.verified_matches)
           : null,
       );
+      // A scan already in flight is resumed after a reload, so the banner can
+      // show Queued / Starting / Running without starting anything twice.
+      const activeScan = (data.scans || []).find((row) =>
+        ["queued", "running"].includes(String(row.status || "")),
+      );
+      if (activeScan?.id && !resumedScanRef.current) {
+        resumedScanRef.current = true;
+        setScanId(String(activeScan.id));
+      }
       setLastLoadedAt(Date.now());
       setLoadError(null);
       return data;
@@ -184,9 +200,11 @@ export default function ProductIntelPage() {
       try {
         const data = await getScan(scanId);
         if (!active) return;
+        setLiveScan(data);
         const terminal = !["queued", "running"].includes(String(data.scan?.status || ""));
         if (terminal) {
           setBackground(data);
+          setLiveScan(null);
           setRefreshKey((value) => value + 1);
           const summary = summariseScan(data.scan, data.stores || []);
           setToast({ tone: data.scan?.status === "failed" ? "error" : "ok", text: summary.text });
@@ -228,9 +246,10 @@ export default function ProductIntelPage() {
     try {
       const result = await startScanRequest(request);
       setScanId(result.scan?.id || null);
-      setQueuedWithoutWorker(
-        result.wake?.enabled === false && result.scan?.status === "queued",
-      );
+      // The REAL wake outcome (started / already running / disabled / failed).
+      // A failed wake never fails the enqueue: the rows are already inserted.
+      setWakeResult(result.wake || null);
+      setLiveScan(null);
       setBackground(null);
       setRefreshKey((value) => value + 1);
       return result;
@@ -294,6 +313,16 @@ export default function ProductIntelPage() {
     [reviewCount],
   );
 
+  // The banner reads real rows: the live scan, the per-store states and the
+  // shared worker heartbeat. It renders nothing when nothing is queued or
+  // running, so an idle page has no banner at all.
+  const scanBanner = scanBannerState({
+    scan: liveScan?.scan || null,
+    stores: liveScan?.stores || [],
+    worker: liveScan?.worker || null,
+    wake: wakeResult,
+  });
+
   return (
     <main className="pi-shell">
       <style>{PI_THEME}</style>
@@ -335,15 +364,15 @@ export default function ProductIntelPage() {
         </DismissibleNotice>
       )}
 
-      {queuedWithoutWorker && (
+      {scanBanner && (
         <div
           role="status"
-          data-testid="queued-no-worker"
-          className="pi-notice pi-notice-warn"
+          data-testid="scan-banner"
+          data-state={scanBanner.state}
+          className={`pi-notice ${scanBanner.tone === "warn" ? "pi-notice-warn" : "pi-notice-info"}`}
           style={{ marginTop: 12 }}
         >
-          A scan is queued and waiting for a Product Intel worker. Automatic start-up is off, so it
-          will not begin until a worker is running. Nothing is lost.
+          <strong>{scanBanner.title}.</strong> {scanBanner.text}
         </div>
       )}
 

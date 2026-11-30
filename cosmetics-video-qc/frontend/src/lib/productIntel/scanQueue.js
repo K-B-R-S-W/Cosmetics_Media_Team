@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { onDemandWakeProvider, onDemandWorkerActive } from "../onDemandWorker.js";
+import { HEARTBEAT_STALE_MS, heartbeatTimestampMs } from "../healthContract.js";
 import { wakeWorkerSafely } from "../wakeWorker.js";
 import { buildStoreHealth, loadStoreScans, loadStores } from "./data.js";
 import { bumpEpoch } from "./epoch.js";
@@ -211,13 +212,53 @@ export async function stopScan({ supabase, scanId, userId }) {
   return finalScan;
 }
 
-export async function scanProgress({ supabase, scanId }) {
-  const [{ data: scan, error }, { data: stores, error: storeError }, { data: jobs, error: jobError }] =
-    await Promise.all([
-      supabase.from("product_intel_scans").select("*").eq("id", scanId).maybeSingle(),
-      supabase.from("product_intel_store_scans").select("*").eq("scan_id", scanId).order("created_at"),
-      supabase.from("product_intel_scan_jobs").select("*").eq("scan_id", scanId).order("created_at"),
-    ]);
+/**
+ * The shared worker's own heartbeat, for the page banner.
+ *
+ * One worker writes `__system_worker_heartbeat`; Product Intel progress is no
+ * longer a separate key the banner can depend on. `running_job_kind` says
+ * whether the store work is actually running, and the freshness check is the
+ * same 120 s rule the sidebar badge uses.
+ */
+export async function readSharedWorker(supabase, now = Date.now()) {
+  try {
+    const { data, error } = await supabase
+      .from("settings")
+      .select("key, value, updated_at")
+      .eq("key", "__system_worker_heartbeat")
+      .maybeSingle();
+    if (error) return null;
+    const at = heartbeatTimestampMs(data);
+    const fresh = Number.isFinite(at) && now - at <= HEARTBEAT_STALE_MS;
+    const value = data?.value && typeof data.value === "object" ? data.value : {};
+    const activeKind = value.active_work?.kind;
+    const kind = value.running_job_kind
+      || (activeKind === "job"
+        ? "analysis"
+        : activeKind === "scraper"
+          ? "scrape"
+          : activeKind || null);
+    return {
+      heartbeat_fresh: fresh,
+      running_job_kind: fresh ? kind || null : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function scanProgress({ supabase, scanId, now = Date.now() }) {
+  const [
+    { data: scan, error },
+    { data: stores, error: storeError },
+    { data: jobs, error: jobError },
+    worker,
+  ] = await Promise.all([
+    supabase.from("product_intel_scans").select("*").eq("id", scanId).maybeSingle(),
+    supabase.from("product_intel_store_scans").select("*").eq("scan_id", scanId).order("created_at"),
+    supabase.from("product_intel_scan_jobs").select("*").eq("scan_id", scanId).order("created_at"),
+    readSharedWorker(supabase, now),
+  ]);
   if (error) throw error;
   if (storeError) throw storeError;
   if (jobError) throw jobError;
@@ -235,6 +276,7 @@ export async function scanProgress({ supabase, scanId }) {
     scan,
     stores: (stores || []).map((row) => ({ ...row, domain: domains[String(row.store_id)] || row.store_id })),
     jobs: jobs || [],
+    worker: worker || null,
   };
 }
 

@@ -11,6 +11,10 @@ export const RECENT_JOB_FAILURE_STREAK = 3;
 export const DEFAULT_JOB_HARD_TIMEOUT_SEC = 1800;
 export const DEFAULT_SCRAPER_HARD_TIMEOUT_SEC = 3600;
 export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 3600;
+// CHECKPOINT 17: a Product Intel store job runs on the same worker. Its own
+// deadline is written to active_work.hard_timeout_sec; this default only covers
+// an old row that lacks it (the enqueue default is 4200 s).
+export const DEFAULT_PRODUCT_INTEL_HARD_TIMEOUT_SEC = 4200;
 // A bogus heartbeat value must never keep the badge busy indefinitely.
 export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
@@ -85,7 +89,10 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
   const startedAt = epochMs(rawWork?.started_at);
   const hasActiveWork = Boolean(rawWork)
     && typeof rawWork === "object"
-    && (rawWork.kind === "job" || rawWork.kind === "scraper" || rawWork.kind === "competitor_check")
+    && (rawWork.kind === "job"
+      || rawWork.kind === "scraper"
+      || rawWork.kind === "competitor_check"
+      || rawWork.kind === "product_intel")
     && Number.isFinite(startedAt);
   // The main loop runs jobs and scrapes inline, so last_poll_at stops moving
   // while work is active. A fresh heartbeat plus work inside its own hard
@@ -97,7 +104,9 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
     ? DEFAULT_SCRAPER_HARD_TIMEOUT_SEC
     : rawWork?.kind === "competitor_check"
       ? DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC
-      : DEFAULT_JOB_HARD_TIMEOUT_SEC;
+      : rawWork?.kind === "product_intel"
+        ? DEFAULT_PRODUCT_INTEL_HARD_TIMEOUT_SEC
+        : DEFAULT_JOB_HARD_TIMEOUT_SEC;
   const timeoutSec = Number.isFinite(explicitTimeout) && explicitTimeout > 0
     ? explicitTimeout
     : Number.isFinite(legacyTimeout) && legacyTimeout > 0
@@ -143,6 +152,10 @@ function normalizeQueue(queue) {
   // fields, so they default to 0 and the totals fall back to the two known queues.
   const checkQueued = count(queue?.checkQueued);
   const checkRunning = count(queue?.checkRunning);
+  // CHECKPOINT 17: Product Intel store jobs run on the same worker and are the
+  // same kind of work for the badge. Old payloads have no fields, so they are 0.
+  const productIntelQueued = count(queue?.productIntelQueued);
+  const productIntelRunning = count(queue?.productIntelRunning);
   return {
     analysisQueued,
     analysisRunning,
@@ -150,10 +163,12 @@ function normalizeQueue(queue) {
     scraperRunning,
     checkQueued,
     checkRunning,
+    productIntelQueued,
+    productIntelRunning,
     // The standby decision reads these sums, so one code path can never forget a
     // queue that normalizeQueue already knows about.
-    queuedTotal: analysisQueued + scraperQueued + checkQueued,
-    runningTotal: analysisRunning + scraperRunning + checkRunning,
+    queuedTotal: analysisQueued + scraperQueued + checkQueued + productIntelQueued,
+    runningTotal: analysisRunning + scraperRunning + checkRunning + productIntelRunning,
     oldestQueuedAt: queue?.oldestQueuedAt || null,
   };
 }
@@ -176,9 +191,10 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
   const workerOnline = result.body.worker === "online";
   const queued = q.queuedTotal > 0;
   // A video job and a competitor scan are different display states, so they stay
-  // separate counts; a competitor check is scan-like work (F-22).
+  // separate counts; a competitor check and a Product Intel store are scan-like
+  // work (F-22 / CHECKPOINT 17).
   const activeJob = q.analysisRunning > 0;
-  const scanRunning = q.scraperRunning + q.checkRunning > 0;
+  const scanRunning = q.scraperRunning + q.checkRunning + q.productIntelRunning > 0;
   const wakeLimitHit = Boolean(wakeLimitReached && queued && !fresh && !activeJob && !scanRunning);
 
   // Standby: the machine exited on purpose and there is provably no work. The

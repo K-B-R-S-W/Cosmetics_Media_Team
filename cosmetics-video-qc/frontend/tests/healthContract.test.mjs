@@ -440,3 +440,115 @@ test("a real failing streak is not relabelled by an unrelated pause value being 
   assert.equal(failing.body.reason, "recent_jobs_failing");
   assert.equal(failing.body.displayState, "degraded");
 });
+
+// -------------------------------------------------------------- CHECKPOINT 17 ---
+// Product Intel runs on the SAME worker. The badge must show the worker as
+// running while a store job is in flight and must never call that state standby.
+
+test("CHECKPOINT 17 a fresh heartbeat with a product_intel job is online and busy", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({
+      last_poll_at: (NOW - 20 * 60_000) / 1000,
+      active_work: {
+        kind: "product_intel",
+        id: "pi-1",
+        started_at: (NOW - 20 * 60_000) / 1000,
+        hard_timeout_sec: 6000,
+      },
+      running_job_kind: "product_intel",
+    }),
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ productIntelRunning: 1 }),
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.status, "ok");
+  assert.equal(result.body.worker, "online");
+  assert.equal(result.body.busy, true);
+  assert.equal(result.body.displayState, "online");
+});
+
+test("CHECKPOINT 17 a product_intel job inside its own 6000 s deadline is not a stalled poll", () => {
+  const withinDeadline = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({
+      last_poll_at: (NOW - 5900_000) / 1000,
+      active_work: {
+        kind: "product_intel",
+        id: "pi-1",
+        started_at: (NOW - 5900_000) / 1000,
+        hard_timeout_sec: 6000,
+      },
+    }),
+    now: NOW,
+  });
+  assert.equal(withinDeadline.body.busy, true);
+  assert.equal(withinDeadline.body.reason, "ready");
+
+  const beyondDeadline = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({
+      last_poll_at: (NOW - 6121_000) / 1000,
+      active_work: {
+        kind: "product_intel",
+        id: "pi-1",
+        started_at: (NOW - 6121_000) / 1000,
+        hard_timeout_sec: 6000,
+      },
+    }),
+    now: NOW,
+  });
+  assert.equal(beyondDeadline.body.busy, false);
+  assert.equal(beyondDeadline.body.reason, "poll_loop_stalled");
+});
+
+test("CHECKPOINT 17 a running product_intel job is scan_running, never standby", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ productIntelRunning: 1 }),
+  });
+  assert.equal(result.body.displayState, "scan_running");
+});
+
+test("CHECKPOINT 17 a clean-exit marker cannot hide a running product_intel job", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    heartbeatRow: withValue({
+      system_status: "SYSTEM STANDBY",
+      clean_exit: true,
+      exited_at: NOW / 1000,
+    }),
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ productIntelRunning: 1 }),
+  });
+  assert.notEqual(result.body.displayState, "standby");
+});
+
+test("CHECKPOINT 17 a queued product_intel job alone is starting, not idle", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({
+      productIntelQueued: 1,
+      oldestQueuedAt: new Date(NOW - 10_000).toISOString(),
+    }),
+  });
+  assert.equal(result.body.displayState, "starting");
+});
+
+test("CHECKPOINT 17 old queue payloads without product_intel fields keep working", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: { analysisQueued: 0, analysisRunning: 0, scraperQueued: 0, scraperRunning: 0 },
+  });
+  assert.equal(result.body.queue.productIntelQueued, 0);
+  assert.equal(result.body.queue.productIntelRunning, 0);
+  assert.equal(result.body.displayState, "standby");
+});
