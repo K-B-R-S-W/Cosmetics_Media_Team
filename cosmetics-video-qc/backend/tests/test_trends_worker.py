@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from trends import repository
 from trends.worker import TrendsError, cleanup_expired, record_play, run_scan_job
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
