@@ -249,3 +249,48 @@ def test_record_play_resets_expiry_within_the_cap():
     cap = shortlisted + timedelta(days=60)
     assert row["expires_at"] == cap.isoformat()
     assert row["last_played_at"] == NOW.isoformat()
+
+
+def test_scan_uses_the_env_default_cost_when_none_is_passed(monkeypatch):
+    """Regression: the parameter must not shadow the module-level helper.
+
+    Every earlier test passed an explicit cost, so a name collision between the
+    `cost_per_result_usd` argument and the imported helper raised
+    "NoneType object is not callable" only on the real default path.
+    """
+    monkeypatch.setenv("TRENDS_COST_PER_RESULT_USD", "0.006")
+    db = FakeDb()
+    _seed(db)
+    result = run_scan_job(
+        db,
+        results_per_seed=2,
+        results_cap=16,
+        spend_cap_usd=0.30,
+        caller=lambda payload, meta: [_raw_item("v1", 50000)],
+        cover_store=lambda video_id, url: None,
+        now=NOW,
+    )
+    assert result["kept"] == 1
+    # The estimate is per REQUESTED result (1 seed x 2 per seed), not per kept row:
+    # a scan pays for what it asks the actor for, and filtering happens afterwards.
+    assert result["estimated_cost_usd"] == round(2 * 0.006, 4)
+    assert db.tables["trend_runs"][0]["status"] == "succeeded"
+
+
+def test_scan_estimate_respects_a_custom_cost_env(monkeypatch):
+    monkeypatch.setenv("TRENDS_COST_PER_RESULT_USD", "0.01")
+    db = FakeDb()
+    _seed(db)
+    try:
+        run_scan_job(
+            db,
+            results_per_seed=2,
+            results_cap=16,
+            spend_cap_usd=0.01,
+            caller=lambda payload, meta: [],
+            now=NOW,
+        )
+    except TrendsError as exc:
+        assert "spend cap" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("a higher configured cost must be able to trip the cap")

@@ -21,7 +21,7 @@ from trends.constants import (
     DEFAULT_RESULTS_PER_SEED,
     DEFAULT_SPEND_CAP_USD,
     DEFAULT_WINDOW_DAYS,
-    cost_per_result_usd,
+    cost_per_result_usd as default_cost_per_result_usd,
 )
 from trends.covers import cache_cover
 from trends.normalise import normalise_item
@@ -74,7 +74,9 @@ def run_scan_job(
         results_cap=results_cap,
         spend_cap_usd=spend_cap_usd,
         cost_per_result_usd=(
-            cost_per_result_usd if cost_per_result_usd is not None else cost_per_result_usd()
+            cost_per_result_usd
+            if cost_per_result_usd is not None
+            else default_cost_per_result_usd()
         ),
     )
     if not plan.within_budget():
@@ -118,26 +120,9 @@ def run_scan_job(
         existing = repository.existing_items_by_video_id(
             db, [row["video_id"] for row in scored["items"]]
         )
-        inserted = 0
-        refreshed = 0
-        for row in scored["items"]:
-            cover_key_value = None
-            store_cover = cover_store or _default_cover_store
-            try:
-                cover_key_value = store_cover(row["video_id"], row.pop("cover_url", None))
-            except Exception as exc:  # noqa: BLE001 - a cover must not fail a scan
-                logger.warning("Cover skipped for %s: %s", row["video_id"], type(exc).__name__)
-            persisted = {key: value for key, value in row.items() if key != "video_url"}
-            if cover_key_value:
-                persisted["cover_key"] = cover_key_value
-
-            current = existing.get(row["video_id"])
-            if current:
-                repository.update_item(db, row["video_id"], merge_first_seen(current, persisted))
-                refreshed += 1
-            else:
-                repository.insert_item(db, persisted)
-                inserted += 1
+        inserted, refreshed = _persist_items(
+            db, scored["items"], existing, cover_store=cover_store
+        )
 
         repository.update_run(db, run_id, {
             "status": "succeeded",
@@ -161,6 +146,122 @@ def run_scan_job(
     except TrendsError:
         raise
     except Exception as exc:  # noqa: BLE001 - record the failure, then re-raise
+        repository.update_run(db, run_id, {
+            "status": "failed",
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+            "error_msg": str(exc)[:1000],
+        })
+        raise
+
+
+def _persist_items(db: Any, items: list[dict], existing: dict[str, dict], *, cover_store=None) -> tuple[int, int]:
+    """Write the kept items. Returns (inserted, refreshed).
+
+    Shared by the live scan and the dataset replay so both take the identical path.
+    A cover failure never fails the scan; the item is stored without a cover_key.
+    """
+    inserted = 0
+    refreshed = 0
+    store_cover = cover_store or _default_cover_store
+    for row in items:
+        row = dict(row)
+        cover_key_value = None
+        try:
+            cover_key_value = store_cover(row["video_id"], row.pop("cover_url", None))
+        except Exception as exc:  # noqa: BLE001 - a cover must not fail a scan
+            logger.warning("Cover skipped for %s: %s", row["video_id"], type(exc).__name__)
+        persisted = {key: value for key, value in row.items() if key not in ("video_url", "cover_url")}
+        if cover_key_value:
+            persisted["cover_key"] = cover_key_value
+
+        current = existing.get(row["video_id"])
+        if current:
+            repository.update_item(db, row["video_id"], merge_first_seen(current, persisted))
+            refreshed += 1
+        else:
+            repository.insert_item(db, persisted)
+            inserted += 1
+    return inserted, refreshed
+
+
+def replay_dataset_job(
+    db: Any,
+    raw_items: list[dict],
+    *,
+    run_meta: dict | None = None,
+    seeds: list[str] | None = None,
+    results_cap: int = DEFAULT_RESULTS_CAP,
+    window_days: int = DEFAULT_WINDOW_DAYS,
+    min_views: int = DEFAULT_MIN_VIEWS,
+    requester: str | None = None,
+    cover_store: Callable[[str, str | None], str | None] | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Persist an already-paid Apify dataset through the exact scan path.
+
+    This is the recovery path for a run that succeeded at Apify but failed to
+    persist locally: it spends nothing, records the real cost the caller measured,
+    and produces the same counters as a live scan. It is never used by the worker.
+    """
+    now = now or datetime.now(timezone.utc)
+    seeds = [str(seed) for seed in (seeds or [])]
+    run_meta = dict(run_meta or {})
+
+    if not seeds:
+        seeds = [str(seed["term"]) for seed in repository.load_active_seeds(db)]
+
+    run = repository.create_run(db, {
+        "status": "running",
+        "seeds": seeds,
+        "seed_count": len(seeds),
+        "results_per_seed": max(1, len(raw_items) // max(1, len(seeds))),
+        "results_cap": int(results_cap),
+        "spend_cap_usd": float(run_meta.get("spend_cap_usd") or DEFAULT_SPEND_CAP_USD),
+        "estimated_cost_usd": float(run_meta.get("estimated_cost_usd") or 0),
+        "started_at": now.isoformat(),
+        "requested_by": requester,
+    })
+    run_id = run.get("id")
+
+    try:
+        scored = score_scan(
+            (
+                row
+                for row in (
+                    normalise_item(item, found_by=_found_by(item, seeds), now=now)
+                    for item in raw_items[: int(results_cap)]
+                )
+                if row
+            ),
+            now=now,
+            window_days=window_days,
+            min_views=min_views,
+        )
+        existing = repository.existing_items_by_video_id(
+            db, [row["video_id"] for row in scored["items"]]
+        )
+        inserted, refreshed = _persist_items(
+            db, scored["items"], existing, cover_store=cover_store
+        )
+        repository.update_run(db, run_id, {
+            "status": "succeeded",
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+            "cost_usd": run_meta.get("cost_usd"),
+            "items_found": scored["found"],
+            "items_kept": scored["kept"],
+            "items_excluded": scored["excluded"],
+        })
+        return {
+            "run_id": run_id,
+            "found": scored["found"],
+            "kept": scored["kept"],
+            "excluded": scored["excluded"],
+            "excluded_by_reason": scored["excluded_by_reason"],
+            "inserted": inserted,
+            "refreshed": refreshed,
+            "cost_usd": run_meta.get("cost_usd"),
+        }
+    except Exception as exc:  # noqa: BLE001 - record, then re-raise
         repository.update_run(db, run_id, {
             "status": "failed",
             "finished_at": datetime.now(timezone.utc).isoformat(),
@@ -292,6 +393,7 @@ __all__ = [
     "TrendsError",
     "cleanup_expired",
     "record_play",
+    "replay_dataset_job",
     "run_scan_job",
     "save_video_job",
     "shortlist_item",

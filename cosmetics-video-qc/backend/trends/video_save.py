@@ -145,7 +145,9 @@ def download_video(
     if not items:
         return {"ok": False, "reason": "no_item", "cost_usd": run_meta.get("cost_usd")}
 
-    # Path A: the actor exposed a direct media URL on the item.
+    # The actor publishes a direct link on ``downloadAddr``/``playAddr`` when it can,
+    # and always lists the downloaded file in ``mediaUrls`` (an authenticated
+    # api.apify.com Key-Value URL when shouldDownloadVideos is on).
     media_url = None
     for item in items:
         if not isinstance(item, dict):
@@ -157,6 +159,13 @@ def download_video(
                 break
         if media_url:
             break
+        for candidate in item.get("mediaUrls") or []:
+            text = str(candidate or "").strip()
+            if text.startswith("http"):
+                media_url = text
+                break
+        if media_url:
+            break
 
     data: bytes | None = None
     content_type = "video/mp4"
@@ -165,13 +174,7 @@ def download_video(
         if fetched:
             data, content_type = fetched
     if data is None:
-        # Path B: the file is in the run's Key-Value store. The client is only
-        # reachable through apify_client internals, so this path is exercised by
-        # the paid test and is optional here.
-        data = None
-        content_type = "video/mp4"
-
-    if data is None:
+        # No direct link and no mediaUrls entry on the item: nothing to store.
         return {"ok": False, "reason": "no_media", "cost_usd": run_meta.get("cost_usd")}
     if len(data) > MAX_VIDEO_BYTES:
         logger.warning("Video rejected: %s bytes exceeds the %s cap", len(data), MAX_VIDEO_BYTES)
@@ -192,12 +195,28 @@ def download_video(
 
 
 def _fetch_media(url: str) -> tuple[bytes, str] | None:
+    """Fetch the video bytes.
+
+    With ``shouldDownloadVideos`` the actor stores the file in a Key-Value store and
+    publishes an ``api.apify.com`` URL in ``mediaUrls``; that host requires the same
+    bearer token the actor run used. A plain CDN URL is fetched without it.
+    """
     import httpx
 
+    headers = {}
     try:
-        with httpx.Client(timeout=60.0, follow_redirects=True) as client:
+        if "api.apify.com" in url:
+            from competitors.apify_client import _get_tokens
+
+            token, _ = _get_tokens(WORKLOAD)
+            if not token:
+                logger.warning("Video fetch needs the trends token, which is not set")
+                return None
+            headers["Authorization"] = f"Bearer {token}"
+        with httpx.Client(timeout=90.0, follow_redirects=True, headers=headers) as client:
             response = client.get(url)
         if response.status_code >= 400:
+            logger.warning("Video fetch status %s", response.status_code)
             return None
         content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
         return response.content, content_type or "video/mp4"

@@ -99,3 +99,76 @@ def test_token_pool_resolves_only_the_trends_names(monkeypatch):
         assert "YOUTUBE" not in name
         assert "META" not in name
         assert "RESERVE" not in name
+
+
+def test_media_urls_is_used_when_the_actor_stores_the_file_in_its_kv_store():
+    """With shouldDownloadVideos the file lives in a Key-Value store and the item
+    carries an api.apify.com URL in mediaUrls, not downloadAddr/playAddr."""
+    item = {
+        "id": "7709976864101633313",
+        "mediaUrls": ["https://api.apify.com/v2/key-value-stores/S/records/video-x.mp4"],
+        "webVideoUrl": "https://www.tiktok.com/@a/video/7709976864101633313",
+    }
+    captured = {}
+
+    def fake_caller(payload, meta):
+        meta["cost_usd"] = 0.006
+        return [item]
+
+    def fake_store(data, key, content_type):
+        captured["key"] = key
+        captured["bytes"] = len(data)
+        return key
+
+    # Patch the media fetch so no network is touched.
+    import trends.video_save as module
+
+    original = module._fetch_media
+    module._fetch_media = lambda url: (b"x" * 1024, "video/mp4")
+    try:
+        result = module.download_video(
+            "https://www.tiktok.com/@a/video/1",
+            caller=fake_caller,
+            store_bytes=fake_store,
+            video_id="7709976864101633313",
+        )
+    finally:
+        module._fetch_media = original
+    assert result["ok"] is True
+    assert captured["key"] == "trends/videos/7709976864101633313.mp4"
+    assert captured["bytes"] == 1024
+
+
+def test_oversize_video_is_rejected_before_storage():
+    import trends.video_save as module
+
+    original = module._fetch_media
+    module._fetch_media = lambda url: (b"x" * (module.MAX_VIDEO_BYTES + 1), "video/mp4")
+    try:
+        result = module.download_video(
+            "https://www.tiktok.com/@a/video/1",
+            caller=lambda payload, meta: [{"id": "1", "mediaUrls": ["https://api.apify.com/x"]}],
+            store_bytes=lambda data, key, ct: key,
+            video_id="1",
+        )
+    finally:
+        module._fetch_media = original
+    assert result == {"ok": False, "reason": "too_large", "cost_usd": None}
+
+
+def test_non_video_content_type_is_rejected():
+    import trends.video_save as module
+
+    original = module._fetch_media
+    module._fetch_media = lambda url: (b"<html>", "text/html")
+    try:
+        result = module.download_video(
+            "https://www.tiktok.com/@a/video/1",
+            caller=lambda payload, meta: [{"id": "1", "mediaUrls": ["https://api.apify.com/x"]}],
+            store_bytes=lambda data, key, ct: key,
+            video_id="1",
+        )
+    finally:
+        module._fetch_media = original
+    assert result["ok"] is False
+    assert result["reason"] == "not_video"

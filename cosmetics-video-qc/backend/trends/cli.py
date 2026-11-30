@@ -29,7 +29,13 @@ from trends.constants import (
     DEFAULT_WINDOW_DAYS,
     cost_per_result_usd,
 )
-from trends.worker import cleanup_expired, run_scan_job, save_video_job, TrendsError
+from trends.worker import (
+    TrendsError,
+    cleanup_expired,
+    replay_dataset_job,
+    run_scan_job,
+    save_video_job,
+)
 
 
 def _db():
@@ -104,6 +110,32 @@ def cmd_cleanup(args) -> int:
     return 0
 
 
+def cmd_replay(args) -> int:
+    """Persist an already-paid Apify dataset (no actor call, no spend).
+
+    Recovery path for a run that succeeded at Apify but failed to persist locally.
+    """
+    import json as _json
+    from pathlib import Path
+
+    raw_items = _json.loads(Path(args.items_file).read_text(encoding="utf-8"))
+    if not isinstance(raw_items, list):
+        print("items file must contain a JSON array", file=sys.stderr)
+        return 2
+    db = _db()
+    result = replay_dataset_job(
+        db,
+        raw_items,
+        run_meta={"cost_usd": args.cost_usd},
+        results_cap=args.results_cap,
+        window_days=args.window_days,
+        min_views=args.min_views,
+        requester=args.requester,
+    )
+    _print(result)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m trends.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -131,6 +163,15 @@ def main(argv: list[str] | None = None) -> int:
     cleanup = sub.add_parser("cleanup")
     cleanup.add_argument("--dry-run", action="store_true")
     cleanup.set_defaults(func=cmd_cleanup)
+
+    replay = sub.add_parser("replay")
+    replay.add_argument("items_file")
+    replay.add_argument("--cost-usd", type=float, required=True)
+    replay.add_argument("--results-cap", type=int, default=DEFAULT_RESULTS_CAP)
+    replay.add_argument("--window-days", type=int, default=DEFAULT_WINDOW_DAYS)
+    replay.add_argument("--min-views", type=int, default=DEFAULT_MIN_VIEWS)
+    replay.add_argument("--requester", default="cli-replay")
+    replay.set_defaults(func=cmd_replay)
 
     args = parser.parse_args(argv)
     return args.func(args)

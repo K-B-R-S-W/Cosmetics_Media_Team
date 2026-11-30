@@ -56,7 +56,7 @@ def test_maps_every_field_the_grid_needs():
     assert row["language"] == "en"
     assert row["country"] == "US"
     assert row["cover_url"] == "https://cdn.example/cover.jpg"
-    assert row["found_by"] == "cosmetics shop funny"
+    assert row["found_by"] == ["cosmetics shop funny"]
     assert row["is_ad"] is False
 
 
@@ -121,3 +121,14 @@ def test_filters_drop_ads_low_views_and_old_posts():
 def test_missing_date_is_excluded_not_crashed():
     row = normalise_item(_item(createTimeISO=None, createTime=None), found_by="s", now=NOW)
     assert should_keep(row, now=NOW, window_days=14, min_views=0) == (False, "no_date")
+
+
+def test_found_by_is_a_list_for_the_text_array_column():
+    """Regression: trend_items.found_by is TEXT[]; a bare string is rejected by
+    PostgREST as a malformed array literal."""
+    row = normalise_item(_item(), found_by="retail worker skit beauty", now=NOW)
+    assert row["found_by"] == ["retail worker skit beauty"]
+    assert isinstance(row["found_by"], list)
+
+    empty = normalise_item(_item(), found_by="", now=NOW)
+    assert empty["found_by"] == []

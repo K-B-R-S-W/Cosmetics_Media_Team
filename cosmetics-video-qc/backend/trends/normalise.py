@@ -191,7 +191,9 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
         "is_ad": bool(item.get("isAd")) or bool(item.get("isSponsored")),
         "cover_url": cover_url_of(item),
         "video_url": video_url_of(item),
-        "found_by": found_by,
+        # trend_items.found_by is a TEXT[]; a bare string is a malformed array literal
+        # to PostgREST, so the seed always travels as a one-element list.
+        "found_by": [found_by] if found_by else [],
         "first_seen_at": now.isoformat(),
         "last_seen_at": now.isoformat(),
     }
