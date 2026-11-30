@@ -82,6 +82,34 @@ export const MEASURED_DURATIONS_SEC = {
 
 export const LONG_SCAN_SEC = 600;
 
+/**
+ * Tracked-refresh estimate, from the two real measurements recorded in
+ * docs/product-intel/WORKER_ISOLATION.md: 21 tracked URLs took 111 s and 246
+ * took 472 s. This line reproduces both within a second. It is used for the
+ * watsans confirmation so a tracked refresh is never described as a 40-minute
+ * full scan.
+ */
+export const TRACKED_BASE_SEC = 77;
+export const TRACKED_SEC_PER_URL = 1.6;
+
+export function estimateTrackedStore(store) {
+  const urls = Math.max(0, Number(store?.tracked_urls || 0));
+  const latest = store?.latest || null;
+  const measured = Number(latest?.duration_sec);
+  // A real tracked run is better than any model.
+  if (latest && String(latest.scope || "") === "tracked" && Number.isFinite(measured) && measured > 0) {
+    return { duration_sec: Math.round(measured), duration_source: "last_tracked_scan", urls };
+  }
+  if (!urls) {
+    return { duration_sec: 0, duration_source: "tracked_model", urls };
+  }
+  return {
+    duration_sec: Math.max(60, Math.round(TRACKED_BASE_SEC + urls * TRACKED_SEC_PER_URL)),
+    duration_source: "tracked_model",
+    urls,
+  };
+}
+
 export function estimateStore(store, lastScan) {
   const measured = Number(lastScan?.duration_sec);
   const firstRun = Number(MEASURED_DURATIONS_SEC[store.domain] || 0);

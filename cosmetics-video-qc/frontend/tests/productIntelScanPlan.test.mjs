@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   buildScanPlan,
   estimateStore,
+  estimateTrackedStore,
   progressPercent,
   scanIsActive,
   scanTotals,
@@ -66,6 +67,36 @@ test("buildScanPlan selects all stores by default and carries scope/deadlines", 
   assert.equal(plan[0].scope, "full_catalogue");
   assert.equal(plan[1].scope, "brand_scoped");
   assert.equal(plan[0].cost_usd, 0);
+});
+
+test("a tracked refresh estimate comes from the measured tracked runs, not a full scan", () => {
+  const tracked = estimateTrackedStore({ domain: "watsans.lk", tracked_urls: 21 });
+  // 77 s + 21 × 1.6 s = 110.6 s, the measured 111 s run.
+  assert.equal(tracked.duration_sec, 111);
+  assert.equal(tracked.duration_source, "tracked_model");
+  assert.equal(tracked.urls, 21);
+
+  const more = estimateTrackedStore({ domain: "watsans.lk", tracked_urls: 246 });
+  // The second measurement is 472 s; the model gives 471 s.
+  assert.ok(Math.abs(more.duration_sec - 472) <= 1);
+
+  const measured = estimateTrackedStore({
+    domain: "watsans.lk",
+    tracked_urls: 21,
+    latest: { scope: "tracked", duration_sec: 132 },
+  });
+  assert.equal(measured.duration_sec, 132);
+  assert.equal(measured.duration_source, "last_tracked_scan");
+
+  // A full-scan duration must never be used for a tracked estimate.
+  const fullOnly = estimateTrackedStore({
+    domain: "watsans.lk",
+    tracked_urls: 21,
+    latest: { scope: "full_catalogue", duration_sec: 4769 },
+  });
+  assert.equal(fullOnly.duration_sec, 111);
+
+  assert.equal(estimateTrackedStore({ domain: "watsans.lk", tracked_urls: 0 }).duration_sec, 0);
 });
 
 test("scan validation and progress summaries", () => {
