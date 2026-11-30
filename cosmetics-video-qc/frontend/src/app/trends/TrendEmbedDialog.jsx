@@ -1,6 +1,7 @@
 "use client";
 
-import { ExternalLink, X } from "lucide-react";
+import { useState } from "react";
+import { Check, Download, ExternalLink, EyeOff, Loader2, X } from "lucide-react";
 
 import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
@@ -14,18 +15,55 @@ export function embedUrl(videoId) {
 }
 
 /**
- * The Latest Trends popup: the TikTok embed plus the reel's numbers.
+ * The Latest Trends popup: the TikTok embed, the reel's numbers, and the two
+ * decisions the team makes while watching.
  *
- * This is the browse view only — nothing is stored and nothing is written. The
- * Shortlist popup plays our saved copy instead (see TrendPlayer).
+ * This is the browse view. It writes nothing itself: `onShortlist` and `onHide` are
+ * the page's own handlers, the very same functions the grid card runs, so the popup
+ * can never drift from the card's behaviour. The Shortlist popup plays our saved copy
+ * instead (see TrendPlayer) and is unchanged.
  *
  * The embed paints a white page around its player inside a cross-origin iframe, so
  * the fix is a clip: `.tr-embed-stage` is sized to the video's measured rectangle
  * and the iframe is scaled and offset so the white falls outside `overflow: hidden`.
  * The numbers live in ./embedLayout.js with the measurement that produced them.
  */
-export default function TrendEmbedDialog({ item, onClose }) {
+export default function TrendEmbedDialog({
+  item,
+  onClose,
+  onShortlist,
+  onHide,
+  busy = false,
+  workerEnabled = true,
+  workerOffMessage = "Trends saving is not switched on in this deployment yet.",
+}) {
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onClose);
+  // A failure keeps the popup open and leaves the buttons as they were, so the same
+  // click can simply be retried.
+  const [actionError, setActionError] = useState(null);
+  const [pending, setPending] = useState(null);
+
+  const status = String(item.status || "new");
+  const shortlisted = status === "shortlisted";
+  const savingDownload = String(item.video_status || "none") === "saving";
+  const disabled = busy || pending !== null;
+
+  const ACTIONS = { shortlist: onShortlist, hide: onHide };
+
+  async function run(action, fn) {
+    setActionError(null);
+    setPending(action);
+    try {
+      await fn(item);
+    } catch (err) {
+      // Remember WHICH action failed, so Retry repeats that one rather than guessing
+      // from the message text.
+      setActionError({ action, message: err.message || "Could not update the reel" });
+    } finally {
+      setPending(null);
+    }
+  }
+
   return (
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
@@ -75,6 +113,66 @@ export default function TrendEmbedDialog({ item, onClose }) {
               <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
             ) : null}
           </div>
+
+          {/* The same two decisions as the card, under the chips and above the link. */}
+          <div className={TR.popupActions}>
+            <button
+              type="button"
+              className={`${TR.smallButton} ${shortlisted ? "" : "tr-btn-primary"}`}
+              onClick={() => run("shortlist", onShortlist)}
+              disabled={disabled || shortlisted || !workerEnabled}
+              title={workerEnabled ? undefined : workerOffMessage}
+              data-testid="trends-popup-shortlist"
+            >
+              {pending === "shortlist" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : shortlisted ? (
+                <Check size={13} />
+              ) : (
+                <Download size={13} />
+              )}
+              {shortlisted ? "Shortlisted" : "Shortlist"}
+            </button>
+            <button
+              type="button"
+              className={TR.smallButton}
+              onClick={() => run("hide", onHide)}
+              disabled={disabled}
+              data-testid="trends-popup-hide"
+            >
+              {pending === "hide" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <EyeOff size={13} />
+              )}
+              Not relevant
+            </button>
+          </div>
+
+          {savingDownload ? (
+            <span className={TR.savingLine} data-testid="trends-popup-saving">
+              <Loader2 size={12} className="animate-spin" /> Saving video...
+            </span>
+          ) : null}
+
+          {actionError ? (
+            <span
+              className="tr-inline-error"
+              role="alert"
+              data-testid="trends-popup-error"
+            >
+              {actionError.message}{" "}
+              <button
+                type="button"
+                className={TR.undoButton}
+                onClick={() => run(actionError.action, ACTIONS[actionError.action])}
+                data-testid="trends-popup-retry"
+              >
+                Retry
+              </button>
+            </span>
+          ) : null}
+
           {item.link ? (
             <a className={TR.ghostButton} href={item.link} target="_blank" rel="noreferrer noopener">
               <ExternalLink size={14} /> Open on TikTok

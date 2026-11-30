@@ -153,7 +153,19 @@ test("the details are unchanged: caption, creator, chips, Open on TikTok", () =>
   ]) {
     assert.ok(DIALOG.includes(previous), `the embed dialog must keep ${previous}`);
   }
-  // No new button was added: the only interactive elements are close and the link.
+  // The interactive set, complete: close, Shortlist, Not relevant, and the Retry that
+  // only appears with an error. Nothing else was added.
   const buttons = DIALOG.match(/<button/g) || [];
-  assert.equal(buttons.length, 1, "only the close button");
+  assert.equal(buttons.length, 4, "close + Shortlist + Not relevant + Retry");
+  const testIds = [...DIALOG.matchAll(/data-testid="(trends-[^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(
+    testIds.filter((id) => id.startsWith("trends-popup-")).sort(),
+    [
+      "trends-popup-error",
+      "trends-popup-hide",
+      "trends-popup-retry",
+      "trends-popup-saving",
+      "trends-popup-shortlist",
+    ],
+  );
 });

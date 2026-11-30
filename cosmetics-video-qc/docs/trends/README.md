@@ -166,6 +166,23 @@ layout change can only ever show a dark frame, never a white block.
 The Shortlist popup uses the same 325 × 578 stage around our own saved `<video>`,
 so both players look identical.
 
+### Deciding inside the popup
+
+The embed popup carries the card's two decisions so the team does not have to close
+it first:
+
+| Action | What happens |
+| --- | --- |
+| **Shortlist** (primary) | The same handler the card runs: the row becomes `shortlisted`, the background download starts, and the click returns at once. The button becomes a disabled "Shortlisted", a "Saving video..." line appears while the download runs, and the card behind updates. The popup stays open. |
+| **Not relevant** (secondary) | The same handler the card runs: the row becomes `hidden`, the popup closes and the card leaves the grid. A "Reel hidden. Undo" offer stays for 6 seconds; Undo puts the status back to `new`, **no row is deleted**. |
+
+Both are the page's own handlers passed down as props, so the popup cannot drift from
+the card and there is no second copy of the logic. With `TRENDS_WORKER_ENABLED` off
+the Shortlist button is disabled with the card's calm message and no request is sent
+(the handler refuses before the fetch); Not relevant still works, because hiding needs
+no worker. A failure keeps the popup open, shows the calm error with Retry, and leaves
+the buttons as they were. Both results are announced through a polite live region.
+
 Re-prove the crop against the real embed at any time:
 
 ```powershell

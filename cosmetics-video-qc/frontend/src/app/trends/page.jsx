@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -54,6 +54,9 @@ const WORKER_OFF_MESSAGE =
 const NO_SOURCES_MESSAGE =
   "No Trend sources yet. Add one in Settings, then a scan can run.";
 
+/** How long the "Reel hidden. Undo" offer stays on screen. */
+const HIDDEN_MESSAGE_MS = 6000;
+
 export default function TrendsPage() {
   const [tab, setTab] = useState(TRENDS_TAB_LATEST);
   const [items, setItems] = useState([]);
@@ -76,6 +79,11 @@ export default function TrendsPage() {
   const [playerItem, setPlayerItem] = useState(null);
   const [scanState, setScanState] = useState({ running: false, message: null });
   const [busyIds, setBusyIds] = useState(() => new Set());
+  // The "Reel hidden. Undo" offer: the item that was hidden, cleared after 6s.
+  const [hiddenToast, setHiddenToast] = useState(null);
+  // One line for screen readers, so Shortlisted/Hidden is announced without a visual
+  // change the sighted user would have to read.
+  const [announcement, setAnnouncement] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -208,6 +216,55 @@ export default function TrendsPage() {
     }
   }, [mergeItem]);
 
+  /**
+   * The one Shortlist action, shared by the grid card and the popup.
+   *
+   * The card used to call `shortlistItem` inline; the popup needs exactly the same
+   * behaviour, so both now go through this handler. Nothing is duplicated and the
+   * popup gets the same instant return, the same row update and the same error.
+   */
+  const handleShortlist = useCallback(async (item) => {
+    if (!workerEnabled) return null;
+    const result = await shortlistItem(item);
+    setAnnouncement("Reel shortlisted.");
+    return result;
+  }, [shortlistItem, workerEnabled]);
+
+  /**
+   * The one "Not relevant" action, shared by the grid card and the popup.
+   *
+   * Hiding is reversible: the row keeps its status "hidden" and the undo puts "new"
+   * back. No row is ever deleted here.
+   */
+  const hideTimer = useRef(null);
+
+  const handleHide = useCallback(async (item) => {
+    const updated = await patchItem(item.video_id, { status: "hidden" });
+    setAnnouncement("Reel hidden.");
+    // One message at a time: a second hide replaces the first offer.
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setHiddenToast({ item, token: Date.now() });
+    hideTimer.current = setTimeout(() => setHiddenToast(null), HIDDEN_MESSAGE_MS);
+    return updated;
+  }, [patchItem]);
+
+  const undoHide = useCallback(async () => {
+    const target = hiddenToast?.item;
+    if (!target) return;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    try {
+      await patchItem(target.video_id, { status: "new" });
+      setAnnouncement("Reel restored.");
+      setHiddenToast(null);
+    } catch {
+      // Keep the offer on screen so Undo can be tried again.
+    }
+  }, [hiddenToast, patchItem]);
+
+  useEffect(() => () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+
   async function runScan() {
     setConfirmOpen(false);
     setScanState({ running: true, message: null });
@@ -277,6 +334,27 @@ export default function TrendsPage() {
           {scanState.message}
         </div>
       ) : null}
+
+      {/* The undo offer for "Not relevant". Same shape as the Product Intel review
+          queue's notice + Undo, copied into the Trends scope rather than shared. */}
+      {hiddenToast ? (
+        <div className={TR.noticeInfo} role="status" data-testid="trends-hidden-notice">
+          <span>Reel hidden.</span>
+          <button
+            type="button"
+            className={TR.undoButton}
+            onClick={undoHide}
+            data-testid="trends-undo-hide"
+          >
+            Undo
+          </button>
+        </div>
+      ) : null}
+
+      {/* Announced, not drawn: the visible change is the card or the button. */}
+      <p className={TR.srOnly} role="status" aria-live="polite" data-testid="trends-announcement">
+        {announcement}
+      </p>
 
       <TrendsTabBar
         tabs={TABS.map((entry) => ({
@@ -380,7 +458,7 @@ export default function TrendsPage() {
                     <button
                       type="button"
                       className={TR.smallButton}
-                      onClick={() => shortlistItem(item).catch(() => {})}
+                      onClick={() => handleShortlist(item).catch(() => {})}
                       disabled={busyIds.has(item.video_id) || shortlisted || !workerEnabled}
                       title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
                       data-testid="trends-shortlist-button"
@@ -391,7 +469,7 @@ export default function TrendsPage() {
                     <button
                       type="button"
                       className={TR.smallButton}
-                      onClick={() => patchItem(item.video_id, { status: "hidden" }).catch(() => {})}
+                      onClick={() => handleHide(item).catch(() => {})}
                       disabled={busyIds.has(item.video_id)}
                     >
                       <EyeOff size={13} /> Not relevant
@@ -426,7 +504,21 @@ export default function TrendsPage() {
       )}
 
       {selected ? (
-        <TrendEmbedDialog item={selected} onClose={() => setSelected(null)} />
+        <TrendEmbedDialog
+          // Read the row from `items`, not from the click-time snapshot, so a status
+          // change made inside the popup (Shortlist) is reflected immediately.
+          item={items.find((row) => row.video_id === selected.video_id) || selected}
+          busy={busyIds.has(selected.video_id)}
+          workerEnabled={workerEnabled}
+          workerOffMessage={WORKER_OFF_MESSAGE}
+          onShortlist={handleShortlist}
+          onHide={async (item) => {
+            // Closing first matches the card, where the row leaves the grid at once.
+            setSelected(null);
+            await handleHide(item);
+          }}
+          onClose={() => setSelected(null)}
+        />
       ) : null}
 
       {playerItem ? (
