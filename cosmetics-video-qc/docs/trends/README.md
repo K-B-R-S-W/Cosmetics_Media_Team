@@ -12,7 +12,7 @@ Two tabs on `/trends`:
   the video status, the adaptation note and the format tag. The popup plays our own
   saved copy, not the TikTok embed.
 
-## What a scan does!
+## What a scan does
 
 1. Reads the **active** rows of `trend_seeds` (the eight search terms are seeded by
    migration 050). Hashtags are supported by the schema but not seeded.
