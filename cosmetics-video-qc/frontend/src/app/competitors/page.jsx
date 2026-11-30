@@ -763,7 +763,7 @@ export default function CompetitorIntelligencePage() {
       {/* Header */}
       <div style={{ marginBottom: "24px", display: "flex", flexWrap: "wrap", gap: "12px", justifyContent: "space-between", alignItems: "flex-end" }}>
         <div>
-          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence & Trend Pulse</h1>
+          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
             Social monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.
           </p>
@@ -800,7 +800,7 @@ export default function CompetitorIntelligencePage() {
           }}
         >
           <Video size={16} color={activeTab === "organic" ? "var(--accent-pink)" : "var(--text-muted)"} />
-          <span>Organic Feed & Trends</span>
+          <span>Organic Feed</span>
           <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
             <span data-testid="organic-count">{totalPosts}</span>
           </span>
@@ -902,7 +902,8 @@ export default function CompetitorIntelligencePage() {
               {/* RUN 11 / F-07: the schedule text is ALWAYS shown. The stale-sync
                   warning used to REPLACE it, so the operator lost "Manual only" (or
                   the next-scan day) exactly when nothing had synced and the schedule
-                  mattered most. The warning now sits on its own line below. */}
+                  mattered most. The dismissible banner below is now the single
+                  warning, so it appears once and can be closed. */}
               <span data-testid="schedule-status-text" style={{ fontSize: "12px", color: "var(--text-secondary)", minWidth: 0 }}>
                 {schedule.text || "Manual only"}
                 {schedule.enabled && schedule.lastQueuedText ? (
@@ -910,14 +911,6 @@ export default function CompetitorIntelligencePage() {
                     {schedule.lastQueuedText}
                   </span>
                 ) : null}
-                {staleSync && (
-                  <span
-                    data-testid="schedule-stale-text"
-                    style={{ display: "block", color: "var(--recommended)", marginTop: "2px" }}
-                  >
-                    No sync for {syncAge} days: the scheduler may not be running
-                  </span>
-                )}
               </span>
               {scanActive && (
                 <button

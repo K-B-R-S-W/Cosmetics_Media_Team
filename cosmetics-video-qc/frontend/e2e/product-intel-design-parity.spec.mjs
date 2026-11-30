@@ -78,7 +78,7 @@ test.describe("design parity with Competitor Intel", () => {
     await page.goto("/competitors");
     await expect(page.getByTestId("organic-count")).toBeVisible({ timeout: 20000 });
     const reference = await computed(
-      page.getByRole("button", { name: /Organic Feed & Trends/ }),
+      page.getByRole("button", { name: /^Organic Feed/i }),
     );
 
     // Install the Product Intel mocks only after the reference values are read,

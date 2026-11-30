@@ -59,13 +59,20 @@ test.describe("Competitor store intelligence on the Dashboard", () => {
     await expect(section).toBeVisible();
     await section.scrollIntoViewIfNeeded();
     await expect(section.getByText("Competitor store intelligence").first()).toBeVisible({ timeout: 20000 });
-    await expect(section.getByText("Biggest gaps")).toBeVisible();
-    await expect(section.getByText("Latest changes")).toBeVisible();
+    // The section now renders two cards: the "Biggest gaps" and "Latest changes"
+    // cards were removed. The endpoint still returns those fields, so this also
+    // proves the UI ignores them.
+    await expect(section.getByText("Biggest gaps")).toHaveCount(0);
+    await expect(section.getByText("Latest changes")).toHaveCount(0);
+    await expect(section.getByText("All price gaps")).toHaveCount(0);
+    await expect(section.getByText("All changes")).toHaveCount(0);
     await expect(section.getByText("Competitor brand ranking")).toBeVisible();
     await expect(section.getByText("Price gap by store")).toBeVisible();
     await expect(section.getByText(/as of .*Sri Lanka time/)).toBeVisible();
-    // No id may appear anywhere in the section.
+    // The sample count was dropped from the price-gap card, and no id may appear
+    // anywhere in the section.
     const text = await section.innerText();
+    expect(text).not.toContain("n=");
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i);
   });
 
