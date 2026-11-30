@@ -1249,6 +1249,77 @@ option {
   border-color: rgba(239, 68, 68, 0.4);
   color: #fca5a5;
 }
+/* The "Reel hidden. Undo" offer. Same shape as the Product Intel review queue's
+   notice + link button, copied into the .tr- scope. */
+.tr-notice-info {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+  color: #bae6fd;
+}
+.tr-undo {
+  padding: 0;
+  background: none;
+  border: 0;
+  text-decoration: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  cursor: pointer;
+}
+.tr-undo:hover {
+  text-decoration: none;
+  color: #e0f2fe;
+}
+.tr-undo:focus-visible {
+  outline: 2px solid var(--accent-pink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* Present for screen readers, invisible on screen. */
+.tr-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* The popup's Shortlist / Not relevant pair under the chips.
+   Both are `.tr-btn.tr-btn-sm`, so the type, radius and hover match the card buttons
+   exactly; only the fill differs (one primary, one secondary).
+   `.tr-btn-sm` is declared after `.tr-btn-primary` and would win at equal specificity,
+   so the primary fill is restated here for the pair. */
+.tr-popup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tr-popup-actions > .tr-btn {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+  /* A focus ring inside the button's own radius, so the primary fill is not visually
+     widened by a 2px offset ring. */
+  outline-offset: 1px;
+}
+.tr-popup-actions > .tr-btn.tr-btn-primary:not(:disabled) {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(244, 63, 94, 0.3);
+}
+.tr-saving-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
 .tr-skeleton {
   aspect-ratio: 9 / 16;
   border-radius: 12px;
@@ -1669,5 +1740,9 @@ option {
   .tr-modal-details {
     flex: 1 1 auto;
     max-width: none;
+  }
+  /* Stacked at phone width so each label has the full row. */
+  .tr-popup-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
