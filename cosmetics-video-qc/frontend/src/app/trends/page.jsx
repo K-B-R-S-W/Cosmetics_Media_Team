@@ -28,9 +28,9 @@ import {
   DEFAULT_MIN_VIEWS,
   DEFAULT_RESULTS_CAP,
   DEFAULT_RESULTS_PER_SEED,
+  AGE_OPTIONS,
   DEFAULT_WINDOW_DAYS,
   FORMAT_TAGS,
-  FORMAT_TAG_LABELS,
   LANGUAGE_OPTIONS,
   SORT_LABELS,
   SORT_KEYS,
@@ -63,6 +63,10 @@ const STATUS_ICONS = {
   download: Download,
 };
 
+/** Shown, not thrown, while this deployment has no worker that can run a scan. */
+const WORKER_OFF_MESSAGE =
+  "Trends saving is not switched on in this deployment yet. Browsing works; scanning, saving and retrying start after the worker update.";
+
 /** The TikTok embed URL for a video id. No other host is ever framed. */
 export function embedUrl(videoId) {
   return `https://www.tiktok.com/embed/v2/${encodeURIComponent(videoId)}`;
@@ -73,8 +77,15 @@ export default function TrendsPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Whether this deployment's worker knows the trends run types. Until the worker
+  // is redeployed the page offers the data but disables every action that needs it.
+  const [workerEnabled, setWorkerEnabled] = useState(true);
+  // Active seed count, used only for the scan estimate. Kept separate from the
+  // visible cards so a filter can never change the quoted price.
+  const [seedCount, setSeedCount] = useState(0);
   const [language, setLanguage] = useState("all");
   const [minViews, setMinViews] = useState(DEFAULT_MIN_VIEWS);
+  const [maxAgeDays, setMaxAgeDays] = useState(DEFAULT_WINDOW_DAYS);
   const [sort, setSort] = useState("outlier");
   const [selected, setSelected] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -85,10 +96,18 @@ export default function TrendsPage() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/trends/items", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not load trends");
-      const body = await response.json();
+      const [itemsResponse, estimateResponse] = await Promise.all([
+        fetch("/api/trends/items", { cache: "no-store" }),
+        fetch("/api/trends/scans/estimate", { cache: "no-store" }),
+      ]);
+      if (!itemsResponse.ok) throw new Error("Could not load trends");
+      const body = await itemsResponse.json();
       setItems(Array.isArray(body.items) ? body.items : []);
+      setWorkerEnabled(body.workerEnabled !== false);
+      if (estimateResponse.ok) {
+        const estimateBody = await estimateResponse.json().catch(() => ({}));
+        if (Number.isInteger(estimateBody.seedCount)) setSeedCount(estimateBody.seedCount);
+      }
     } catch (err) {
       setError(err.message || "Could not load trends");
     } finally {
@@ -101,8 +120,8 @@ export default function TrendsPage() {
   }, [load]);
 
   const latest = useMemo(
-    () => buildLatestView(items, { language, minViews, sort }),
-    [items, language, minViews, sort],
+    () => buildLatestView(items, { language, minViews, maxAgeDays, sort }),
+    [items, language, minViews, maxAgeDays, sort],
   );
   const shortlist = useMemo(() => buildShortlistView(items, { sort }), [items, sort]);
 
@@ -178,13 +197,20 @@ export default function TrendsPage() {
           type="button"
           className={TR.scanButton}
           onClick={() => setConfirmOpen(true)}
-          disabled={scanState.running}
+          disabled={scanState.running || !workerEnabled}
+          title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
           data-testid="trends-scan-button"
         >
           {scanState.running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
           <span>{scanState.running ? "Starting..." : "Find New Reels"}</span>
         </button>
       </header>
+
+      {!workerEnabled ? (
+        <div className={TR.notice} role="status" data-testid="trends-worker-off">
+          {WORKER_OFF_MESSAGE}
+        </div>
+      ) : null}
 
       {scanState.message ? (
         <div className={TR.notice} role="status" data-testid="trends-scan-notice">
@@ -230,6 +256,20 @@ export default function TrendsPage() {
           />
         </div>
         <div className={TR.filterGroup}>
+          <span className={TR.filterLabel}>AGE</span>
+          <select
+            className={TR.select}
+            value={maxAgeDays}
+            onChange={(event) => setMaxAgeDays(Number(event.target.value) || DEFAULT_WINDOW_DAYS)}
+            aria-label="Maximum age"
+            data-testid="trends-max-age"
+          >
+            {AGE_OPTIONS.map((option) => (
+              <option key={option.days} value={option.days}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className={TR.filterGroup}>
           <span className={TR.filterLabel}>SORT</span>
           <select
             className={TR.select}
@@ -273,6 +313,7 @@ export default function TrendsPage() {
               key={item.video_id}
               item={item}
               busy={busyIds.has(item.video_id)}
+              workerEnabled={workerEnabled}
               onOpen={() => setSelected(item)}
               onShortlist={() => shortlistItem(item).catch(() => {})}
               onHide={() => patchItem(item.video_id, { status: "hidden" }).catch(() => {})}
@@ -286,6 +327,7 @@ export default function TrendsPage() {
               key={item.video_id}
               item={item}
               busy={busyIds.has(item.video_id)}
+              workerEnabled={workerEnabled}
               onOpen={() => setSelected(item)}
               onPatch={(patch) => patchItem(item.video_id, patch).catch(() => {})}
             />
@@ -299,7 +341,7 @@ export default function TrendsPage() {
 
       {confirmOpen ? (
         <ScanConfirmDialog
-          seedCount={latest.length || undefined}
+          seedCount={seedCount}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={runScan}
         />
@@ -308,7 +350,7 @@ export default function TrendsPage() {
   );
 }
 
-function TrendCard({ item, busy, onOpen, onShortlist, onHide }) {
+function TrendCard({ item, busy, workerEnabled, onOpen, onShortlist, onHide }) {
   const outlier = formatOutlier(item.outlier);
   const share = formatShareRate(item.share_rate);
   const shortlisted = String(item.status || "") === "shortlisted";
@@ -357,7 +399,9 @@ function TrendCard({ item, busy, onOpen, onShortlist, onHide }) {
           type="button"
           className={TR.smallButton}
           onClick={onShortlist}
-          disabled={busy || shortlisted}
+          disabled={busy || shortlisted || !workerEnabled}
+          title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
+          data-testid="trends-shortlist-button"
         >
           {shortlisted ? <Check size={13} /> : <Download size={13} />}
           {shortlisted ? "Shortlisted" : "Shortlist"}
@@ -375,7 +419,7 @@ function TrendCard({ item, busy, onOpen, onShortlist, onHide }) {
   );
 }
 
-function ShortlistRow({ item, busy, onOpen, onPatch }) {
+function ShortlistRow({ item, busy, workerEnabled, onOpen, onPatch }) {
   const [note, setNote] = useState(item.note || "");
   const [playing, setPlaying] = useState(false);
   const [playError, setPlayError] = useState(null);
@@ -465,14 +509,17 @@ function ShortlistRow({ item, busy, onOpen, onPatch }) {
               <option key={tag.id} value={tag.id}>{tag.label}</option>
             ))}
           </select>
-          {item.format_tag ? (
-            <span className={TR.chip}>{FORMAT_TAG_LABELS[item.format_tag] || item.format_tag}</span>
-          ) : null}
         </div>
 
         <div className="tr-actions">
           {item.video_status === VIDEO_STATUS.SAVED ? (
-            <button type="button" className={TR.smallButton} onClick={play} disabled={busy}>
+            <button
+              type="button"
+              className={TR.smallButton}
+              onClick={play}
+              disabled={busy || !workerEnabled}
+              title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
+            >
               <Play size={13} /> Play saved
             </button>
           ) : null}
@@ -485,7 +532,9 @@ function ShortlistRow({ item, busy, onOpen, onPatch }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ videoId: item.video_id }),
               }).catch(() => {})}
-              disabled={busy}
+              disabled={busy || !workerEnabled}
+              title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
+              data-testid="trends-retry-button"
             >
               <Download size={13} /> Re-download
             </button>

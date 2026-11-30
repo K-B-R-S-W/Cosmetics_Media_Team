@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getItem, updateItem } from "@/lib/trends/items.js";
 import { SHORTLIST_WINDOW_DAYS, HARD_CAP_DAYS, VIDEO_STATUS } from "@/lib/trends/constants.js";
+import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,6 +21,13 @@ export async function POST(request) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    if (!trendsWorkerEnabled()) {
+      return NextResponse.json(
+        { error: "Trends saving is not switched on in this deployment yet." },
+        { status: 503 },
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const videoId = String(body.videoId || "").trim();
@@ -54,17 +62,15 @@ export async function POST(request) {
     const expiresAt = expires < hardCap ? expires : hardCap;
 
     const row = await updateItem(supabase, videoId, {
-      video_status: isWorkerEnabled() ? "saving" : "none",
+      video_status: "saving",
       shortlisted_at: now.toISOString(),
       expires_at: expiresAt.toISOString(),
     });
 
     return NextResponse.json({
       item: row,
-      saveStarted: isWorkerEnabled(),
-      note: isWorkerEnabled()
-        ? "Downloading the video again in the background."
-        : "Queued. The download starts after the Trends worker is deployed.",
+      saveStarted: true,
+      note: "Downloading the video again in the background.",
     });
   } catch (error) {
     return internalError(error, { route: "trends/video/retry" });
@@ -72,5 +78,5 @@ export async function POST(request) {
 }
 
 function isWorkerEnabled() {
-  return String(process.env.TRENDS_WORKER_ENABLED || "").toLowerCase() === "true";
+  return trendsWorkerEnabled();
 }

@@ -12,6 +12,7 @@ import {
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { enqueueTrendScan, TrendScanError } from "@/lib/trends/scanQueue.js";
+import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -38,6 +39,15 @@ export async function POST(request) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    if (!trendsWorkerEnabled()) {
+      // No worker on this deployment can run a trends scan yet. Refuse before any
+      // row is written, so nothing is ever queued that the old worker would claim.
+      return NextResponse.json(
+        { error: "Trends scanning is not switched on in this deployment yet." },
+        { status: 503 },
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const supabase = getServerSupabase();

@@ -28,13 +28,20 @@ export function sortItems(items, sort) {
 }
 
 /** The filters the Latest tab exposes. `all` / empty means "no condition". */
-export function filterItems(items, { language = "all", minViews = 0 } = {}) {
+export function filterItems(items, { language = "all", minViews = 0, maxAgeDays = 0, now = Date.now() } = {}) {
   const floor = toNumber(minViews);
+  const ageLimitMs = toNumber(maxAgeDays) > 0 ? toNumber(maxAgeDays) * 86_400_000 : 0;
   return (items || []).filter((item) => {
     if (language && language !== "all" && String(item?.language || "") !== language) {
       return false;
     }
     if (floor > 0 && toNumber(item?.views) < floor) return false;
+    if (ageLimitMs > 0) {
+      const posted = Date.parse(item?.posted_at || "");
+      // An unparseable date is not silently kept when an age limit is set.
+      if (!Number.isFinite(posted)) return false;
+      if (now - posted > ageLimitMs) return false;
+    }
     return true;
   });
 }
@@ -57,8 +64,11 @@ export function visibleItems(items, { includeHidden = false } = {}) {
 }
 
 /** One call for the Latest tab, in the order the grid paints. */
-export function buildLatestView(items, { language, minViews, sort } = {}) {
-  return sortItems(filterItems(visibleItems(items), { language, minViews }), sort);
+export function buildLatestView(items, { language, minViews, maxAgeDays, sort, now } = {}) {
+  return sortItems(
+    filterItems(visibleItems(items), { language, minViews, maxAgeDays, now }),
+    sort,
+  );
 }
 
 /** The Shortlist tab is only the rows the team kept. */
