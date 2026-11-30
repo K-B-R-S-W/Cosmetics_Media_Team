@@ -763,7 +763,7 @@ export default function CompetitorIntelligencePage() {
       {/* Header */}
       <div style={{ marginBottom: "24px", display: "flex", flexWrap: "wrap", gap: "12px", justifyContent: "space-between", alignItems: "flex-end" }}>
         <div>
-          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence & Trend Pulse</h1>
+          <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
             Social monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.
           </p>
@@ -800,7 +800,7 @@ export default function CompetitorIntelligencePage() {
           }}
         >
           <Video size={16} color={activeTab === "organic" ? "var(--accent-pink)" : "var(--text-muted)"} />
-          <span>Organic Feed & Trends</span>
+          <span>Organic Feed</span>
           <span style={{ fontSize: "11px", padding: "2px 6px", borderRadius: "4px", background: "rgba(255,255,255,0.06)", color: "var(--text-muted)" }}>
             <span data-testid="organic-count">{totalPosts}</span>
           </span>
