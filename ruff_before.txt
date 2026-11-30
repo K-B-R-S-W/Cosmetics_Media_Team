@@ -1,0 +1,12 @@
+﻿tests\test_trends_apify.py:369:5: F811 Redefinition of unused `test_lookalike_hosts_never_receive_the_authorization_header` from line 239: `test_lookalike_hosts_never_receive_the_authorization_header` redefined here
+tests\test_trends_apify.py:384:5: F811 Redefinition of unused `test_the_real_host_does_receive_the_header` from line 258: `test_the_real_host_does_receive_the_header` redefined here
+tests\test_trends_apify.py:390:5: F811 Redefinition of unused `test_a_redirect_away_from_apify_drops_the_header` from line 268: `test_a_redirect_away_from_apify_drops_the_header` redefined here
+tests\test_trends_apify.py:402:5: F811 Redefinition of unused `test_a_redirect_that_reintroduces_apify_gets_the_header_again` from line 280: `test_a_redirect_that_reintroduces_apify_gets_the_header_again` redefined here
+tests\test_trends_apify.py:412:5: F811 Redefinition of unused `test_the_authorization_header_is_never_logged` from line 290: `test_the_authorization_header_is_never_logged` redefined here
+tests\test_trends_apify.py:422:5: F811 Redefinition of unused `test_fetch_fails_without_a_token_for_apify` from line 304: `test_fetch_fails_without_a_token_for_apify` redefined here
+tests\test_trends_worker.py:7:20: F401 [*] `trends.repository` imported but unused
+trends\cli.py:24:5: F401 [*] `trends.constants.DEFAULT_COST_PER_RESULT_USD` imported but unused
+trends\repository.py:205:5: F822 Undefined name `list_all_seeds` in `__all__`
+trends\worker.py:18:5: F401 [*] `trends.constants.DEFAULT_COST_PER_RESULT_USD` imported but unused
+Found 10 errors.
+[*] 3 fixable with the `--fix` option.

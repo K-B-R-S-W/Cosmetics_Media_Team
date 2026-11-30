@@ -15,7 +15,6 @@ from typing import Any, Callable
 from trends import repository
 from trends.apify_scan import build_plan, run_scan
 from trends.constants import (
-    DEFAULT_COST_PER_RESULT_USD,
     DEFAULT_MIN_VIEWS,
     DEFAULT_RESULTS_CAP,
     DEFAULT_RESULTS_PER_SEED,
