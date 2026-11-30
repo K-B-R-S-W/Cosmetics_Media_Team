@@ -41,7 +41,6 @@ import {
 import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
 import StopProductScanDialog from "./StopProductScanDialog";
 import WatsansSlowScanDialog from "./WatsansSlowScanDialog";
-import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
 
 /**
  * CHECKPOINT 13 D15.8: the Scan popup, rebuilt to the spec.
@@ -62,7 +61,9 @@ import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
  *                                   hover tint, a focus ring and a selected state
  *
  * Every safeguard is kept: the domain lock, stop, the queued-with-no-worker
- * message, the estimated duration, the long-scan note and the tracked-URL note.
+ * message, the estimated duration per store and the tracked-URL note. The old
+ * inline long-scan sentence was replaced by the watsans confirmation popup
+ * (CHECKPOINT 17), so there is one warning, not two.
  */
 const secondaryButton = {
   display: "inline-flex",
@@ -855,17 +856,19 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </span>
               <button
                 type="button"
-                className="pi-link-button"
+                className="pi-btn-ghost"
                 onClick={() => setSelected(new Set())}
-                style={{ opacity: selected.size ? 1 : 0.45 }}
+                disabled={selected.size === 0}
+                data-testid="scan-clear"
               >
                 Clear
               </button>
               {running ? (
                 <button
                   type="button"
+                  className="pi-btn-warn"
                   onClick={() => setStopOpen(true)}
-                  style={{ ...secondaryButton, borderColor: "rgba(245,158,11,0.4)", color: "#fcd34d" }}
+                  data-testid="scan-footer-stop"
                 >
                   <Square size={11} /> Stop
                 </button>
@@ -874,9 +877,9 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <button
                 type="button"
+                className="pi-btn-primary"
                 onClick={() => requestStart([...selected])}
                 disabled={busy || selected.size === 0}
-                style={{ ...PRIMARY_BUTTON_STYLE, opacity: busy || selected.size === 0 ? 0.55 : 1 }}
                 data-testid="product-scan-start"
               >
                 <PlayCircle size={15} />
@@ -884,18 +887,20 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </button>
               <button
                 type="button"
+                className="pi-btn-secondary"
                 onClick={() => requestStart(competitors.map((store) => String(store.id)))}
                 disabled={busy || competitors.length === 0}
-                style={secondaryButton}
+                data-testid="scan-all"
               >
                 Scan all
               </button>
               {failedStores.length > 0 ? (
                 <button
                   type="button"
+                  className="pi-btn-secondary"
                   onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
                   disabled={busy}
-                  style={secondaryButton}
+                  data-testid="scan-rescan-failed"
                 >
                   Rescan failed or partial
                 </button>
