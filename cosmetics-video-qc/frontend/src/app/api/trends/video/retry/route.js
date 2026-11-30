@@ -4,11 +4,15 @@ import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { getItem, updateItem } from "@/lib/trends/items.js";
+import { withCoverUrl } from "@/lib/trends/covers.js";
 import { SHORTLIST_WINDOW_DAYS, HARD_CAP_DAYS, VIDEO_STATUS } from "@/lib/trends/constants.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
+import { presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+const COVERS = { presign: (key, ttl) => presignGet(key, ttl) };
 
 /**
  * Re-download an expired video, starting a fresh 30/60-day cycle.
@@ -68,7 +72,7 @@ export async function POST(request) {
     });
 
     return NextResponse.json({
-      item: row,
+      item: await withCoverUrl(row, COVERS),
       saveStarted: true,
       note: "Downloading the video again in the background.",
     });

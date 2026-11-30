@@ -1,13 +1,17 @@
-/** Presentation helpers: counts, outlier, share rate, initials, tone map. */
+/** Presentation helpers: counts, reach, share rate, initials, tone map. */
 import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  REACH_TITLE,
   formatCount,
-  formatOutlier,
+  formatDay,
+  formatReach,
   formatShareRate,
   initialsFor,
   postedAgo,
+  reachTone,
+  videoStatusDetail,
   videoStatusTone,
   normalizeNote,
 } from "../src/lib/trends/format.js";
@@ -22,11 +26,32 @@ test("formatCount uses K/M/B and keeps small numbers exact", () => {
   assert.equal(formatCount("n/a"), "0");
 });
 
-test("formatOutlier adds an x and drops for unknown values", () => {
-  assert.equal(formatOutlier(59.7), "59.7x");
-  assert.equal(formatOutlier(120), "120x");
-  assert.equal(formatOutlier(0), null);
-  assert.equal(formatOutlier(null), null);
+test("formatReach groups thousands and keeps a tenth below 10", () => {
+  assert.equal(formatReach(4694), "4,694×");
+  assert.equal(formatReach(120000), "120,000×");
+  assert.equal(formatReach(9.94), "9.9×");
+  assert.equal(formatReach(1), "1×");
+  // Nothing is rendered for a missing, zero or non-numeric value: never
+  // "Infinity×" or "NaN×" when a creator has no follower count.
+  assert.equal(formatReach(0), null);
+  assert.equal(formatReach(null), null);
+  assert.equal(formatReach(undefined), null);
+  assert.equal(formatReach("n/a"), null);
+});
+
+test("reachTone marks a sub-1 multiple muted, never red", () => {
+  assert.equal(reachTone(694), "strong");
+  assert.equal(reachTone(10), "strong");
+  assert.equal(reachTone(9.9), "normal");
+  assert.equal(reachTone(1), "normal");
+  assert.equal(reachTone(0.1), "muted");
+  assert.equal(reachTone(0), "none");
+  assert.equal(reachTone(null), "none");
+});
+
+test("the reach tooltip explains the ratio in plain words", () => {
+  assert.match(REACH_TITLE, /views/i);
+  assert.match(REACH_TITLE, /followers/i);
 });
 
 test("formatShareRate is a percentage", () => {
@@ -65,7 +90,62 @@ test("every video status has a tone, an icon and a label", () => {
   // An unknown status is neutral, never blank.
   assert.equal(videoStatusTone("weird").tone, "neutral");
   assert.equal(videoStatusTone("saved").label, "Video saved");
+  assert.equal(videoStatusTone("failed").label, "Video failed");
   assert.equal(videoStatusTone("expired").label, "Video expired");
+});
+
+test("formatDay is DD/MM/YYYY", () => {
+  assert.equal(formatDay("2026-12-30T06:22:10Z"), "30/12/2026");
+  assert.equal(formatDay(null), null);
+  assert.equal(formatDay("nope"), null);
+});
+
+test("videoStatusDetail adds the day count and the exact date for a saved copy", () => {
+  const now = Date.parse("2026-11-30T00:00:00Z");
+  const detail = videoStatusDetail(
+    { video_status: "saved", expires_at: "2026-12-30T00:00:00Z" },
+    now,
+  );
+  assert.equal(detail.label, "Video saved · expires in 30 days");
+  assert.equal(detail.title, "Expires 30/12/2026");
+  assert.equal(detail.tone, "pass");
+
+  // A fresh 30-day window keeps reading "30 days" for the whole first day rather
+  // than dropping to 29 the moment a few milliseconds pass (the production bug).
+  const justShortlisted = videoStatusDetail(
+    { video_status: "saved", expires_at: "2026-12-30T00:00:00Z" },
+    Date.parse("2026-11-30T00:00:00.500Z"),
+  );
+  assert.equal(justShortlisted.label, "Video saved · expires in 30 days");
+
+  // Half a day later it is still 30 days rounded, not 29.
+  const laterThatDay = videoStatusDetail(
+    { video_status: "saved", expires_at: "2026-12-30T00:00:00Z" },
+    Date.parse("2026-11-30T11:00:00Z"),
+  );
+  assert.equal(laterThatDay.label, "Video saved · expires in 30 days");
+
+  // The last day says "expires today" rather than "expires in 0 days".
+  const lastDay = videoStatusDetail(
+    { video_status: "saved", expires_at: "2026-11-30T02:00:00Z" },
+    now,
+  );
+  assert.equal(lastDay.label, "Video saved · expires today");
+
+  // A single day is singular.
+  const oneDay = videoStatusDetail(
+    { video_status: "saved", expires_at: "2026-12-01T00:00:00Z" },
+    now,
+  );
+  assert.equal(oneDay.label, "Video saved · expires in 1 day");
+
+  // The other statuses keep their plain label and have no date title.
+  for (const status of ["saving", "failed", "expired", "none"]) {
+    const other = videoStatusDetail({ video_status: status, expires_at: "2026-12-30T00:00:00Z" }, now);
+    assert.equal(other.title, null, status);
+  }
+  assert.equal(videoStatusDetail({ video_status: "saving" }, now).label, "Saving video...");
+  assert.equal(videoStatusDetail({ video_status: "failed" }, now).label, "Video failed");
 });
 
 test("normalizeNote collapses whitespace and caps the length", () => {

@@ -17,10 +17,19 @@ import { defineConfig, devices } from "@playwright/test";
  *   * a storageState captured by scripts/pi_login.ps1, outside the repo;
  *   * trace, screenshot and video on for every test.
  *
- * Usage:
+ * Usage (Product Intel):
  *   $env:PI_REAL="1"
  *   $env:PI_REAL_BASE="http://localhost:3210"
  *   npx playwright test e2e/product-intel-real-data.spec.mjs --config playwright.real.config.mjs
+ *
+ * Usage (Trends, mandatory before the Phase 2 checkpoint):
+ *   $env:TRENDS_REAL="1"
+ *   $env:PI_REAL_BASE="http://localhost:3210"
+ *   $env:PI_STATE_PATH="<storage.json from scripts/pi_login.ps1>"
+ *   npx playwright test e2e/trends-real-data.spec.mjs --config playwright.real.config.mjs
+ *
+ * Passing a spec file on the command line is filtered against `testMatch`, so both
+ * specs must be listed here or Playwright reports "No tests found".
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,7 +38,7 @@ const STATE = process.env.PI_STATE_PATH || path.join(process.env.TEMP || "/tmp",
 
 export default defineConfig({
   testDir: path.join(__dirname, "e2e"),
-  testMatch: /product-intel-real-data\.spec\.mjs/,
+  testMatch: /(product-intel-real-data|trends-real-data)\.spec\.mjs/,
   fullyParallel: false,
   workers: 1,
   retries: 0,

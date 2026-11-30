@@ -4,9 +4,11 @@ import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { listItems, updateItem } from "@/lib/trends/items.js";
+import { withCoverUrls, withCoverUrl } from "@/lib/trends/covers.js";
 import { normalizeNote } from "@/lib/trends/format.js";
 import { FORMAT_TAGS } from "@/lib/trends/constants.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
+import { presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,15 +16,25 @@ export const revalidate = 0;
 const ALLOWED_STATUS = new Set(["new", "shortlisted", "hidden"]);
 const ALLOWED_TAGS = new Set(FORMAT_TAGS.map((tag) => tag.id));
 
+/**
+ * Every response that returns items runs through this.
+ *
+ * `trend_items` stores `cover_key` only, so the URL has to be signed on the way
+ * out. One pass for the whole list; a storage tier that is missing or a key that
+ * fails to sign leaves `cover_url` null rather than failing the request.
+ */
+const COVERS = { presign: (key, ttl) => presignGet(key, ttl) };
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const supabase = getServerSupabase();
-    const items = await listItems(supabase, {
+    const rows = await listItems(supabase, {
       status: ALLOWED_STATUS.has(String(status || "")) ? status : undefined,
       limit: Number(searchParams.get("limit")) || 200,
     });
+    const items = await withCoverUrls(rows, COVERS);
     // The page reads workerEnabled to disable scan/shortlist/retry with a plain
     // message instead of offering an action this deployment cannot run yet.
     return NextResponse.json({ items, workerEnabled: trendsWorkerEnabled() });
@@ -67,7 +79,7 @@ export async function PATCH(request) {
     const supabase = getServerSupabase();
     const row = await updateItem(supabase, videoId, patch);
     if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json({ item: row });
+    return NextResponse.json({ item: await withCoverUrl(row, COVERS) });
   } catch (error) {
     return internalError(error, { route: "trends/items" });
   }

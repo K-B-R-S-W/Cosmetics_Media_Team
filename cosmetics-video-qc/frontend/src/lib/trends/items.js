@@ -46,14 +46,28 @@ export async function listSeeds(supabase) {
   return data || [];
 }
 
-export async function setSeedActive(supabase, seedId, active) {
+export async function createSeed(supabase, { term, kind = "search", isActive = true }) {
+  const now = new Date().toISOString();
   const { data, error } = await supabase
     .from(SEEDS_TABLE)
-    .update({ is_active: Boolean(active), updated_at: new Date().toISOString() })
+    .insert({ term, kind, is_active: Boolean(isActive), created_at: now, updated_at: now })
+    .select("id,term,kind,is_active");
+  if (error) throw new Error(error.message || "Failed to add the source");
+  return (data || [])[0] || null;
+}
+
+export async function updateSeed(supabase, seedId, patch) {
+  const { data, error } = await supabase
+    .from(SEEDS_TABLE)
+    .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", Number(seedId))
     .select("id,term,kind,is_active");
   if (error) throw new Error(error.message || "Failed to update the source");
   return (data || [])[0] || null;
+}
+
+export async function setSeedActive(supabase, seedId, active) {
+  return updateSeed(supabase, seedId, { is_active: Boolean(active) });
 }
 
 export async function listRuns(supabase, limit = 20) {
@@ -78,14 +92,18 @@ export async function activeScanRun(supabase) {
 
 /**
  * Per-seed counts for the Settings list, computed from the items we already read.
- * The grid only needs found / hidden / shortlisted, which is one pass.
+ *
+ * The grid only needs found / hidden / shortlisted, which is one pass. Keys are
+ * normalised because a scan records the seed term it matched, and a term edited
+ * to a different case must still find its counts.
  */
 export function seedCounts(items) {
   const counts = {};
   for (const item of items || []) {
     const status = String(item?.status || "new");
     for (const seed of item?.found_by || []) {
-      const term = String(seed);
+      const term = String(seed).replace(/\s+/g, " ").trim().toLowerCase();
+      if (!term) continue;
       const bucket = counts[term] || { found: 0, hidden: 0, shortlisted: 0 };
       bucket.found += 1;
       if (status === "hidden") bucket.hidden += 1;

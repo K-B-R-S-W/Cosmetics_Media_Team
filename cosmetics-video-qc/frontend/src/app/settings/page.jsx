@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload } from "lucide-react";
+import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload, Flame } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
+import TrendsSourcesCard from "./TrendsSourcesCard";
 // CHECKPOINT 14 D14.6: the Password panel is no longer mounted. The component file
 // and its API route are left in place and untouched, per the owner's instruction to
 // remove only the tab entry and its panel from this page.
@@ -191,7 +192,7 @@ export default function SettingsPage() {
   // no ?tab= reader, so a stale deep link could only ever have selected a tab by a
   // future addition; this guard means any unknown id (including the removed
   // "password") falls back to the first tab instead of rendering an empty panel.
-  const KNOWN_SECTIONS = ["brand", "platforms", "integrations", "cost"];
+  const KNOWN_SECTIONS = ["brand", "platforms", "trends", "integrations", "cost"];
   const [activeSection, setActiveSection] = useState("brand");
   const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
@@ -740,6 +741,7 @@ export default function SettingsPage() {
   const navItems = [
     { id: "brand", label: "Brand Safety Rules", icon: Shield },
     { id: "platforms", label: "Platform Thresholds", icon: Sliders },
+    { id: "trends", label: "Trends Sources", icon: Flame },
     ...(showIntegrationsTab
       ? [{ id: "integrations", label: "API Keys & Secrets", icon: Key, badge: isKeysUnlocked ? "Admin (Unlocked)" : "Protected" }]
       : []),
@@ -1138,6 +1140,17 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {activeSection === "trends" && (
+            <div>
+              <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Trends Sources</h3>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
+                The TikTok searches the Trends page runs. Switch a source off to stop paying for it;
+                sources are never deleted, so the reels already found keep their history.
+              </p>
+              <TrendsSourcesCard />
             </div>
           )}
 

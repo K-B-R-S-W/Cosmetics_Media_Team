@@ -34,10 +34,14 @@ export const HARD_CAP_DAYS = 60;
 
 export const TRENDS_VIDEO_PREFIX = "trends/videos/";
 
-/** Sort keys the API accepts; anything else falls back to outlier. */
+/**
+ * Sort keys the API accepts; anything else falls back to outlier (reach).
+ * The keys are the stored column names and never change; only the labels read
+ * as plain wording, because "Outlier" made the team ask "what is 0.1x outlier?".
+ */
 export const SORT_KEYS = ["outlier", "views", "share_rate"];
 export const SORT_LABELS = {
-  outlier: "Outlier",
+  outlier: "Reach (views vs followers)",
   views: "Views",
   share_rate: "Share rate",
 };

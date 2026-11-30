@@ -1,26 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Check,
-  Clock,
   Download,
-  ExternalLink,
-  Eye,
   EyeOff,
+  ExternalLink,
   Flame,
-  Heart,
   History,
   Loader2,
-  Play,
   RefreshCw,
   Sparkles,
   TrendingUp,
-  X,
 } from "lucide-react";
 
 import TrendsTabBar from "./TabBar";
+import TrendCard from "./TrendCard";
+import TrendEmbedDialog from "./TrendEmbedDialog";
+import ShortlistCard from "./ShortlistCard";
+import TrendPlayer from "./TrendPlayer";
 import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
 import {
@@ -30,47 +29,23 @@ import {
   DEFAULT_RESULTS_PER_SEED,
   AGE_OPTIONS,
   DEFAULT_WINDOW_DAYS,
-  FORMAT_TAGS,
   LANGUAGE_OPTIONS,
   SORT_LABELS,
   SORT_KEYS,
   TRENDS_TAB_LATEST,
   TRENDS_TAB_SHORTLIST,
-  VIDEO_STATUS,
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { buildLatestView, buildShortlistView } from "@/lib/trends/list.js";
-import {
-  formatCount,
-  formatOutlier,
-  formatShareRate,
-  initialsFor,
-  avatarHue,
-  postedAgo,
-  videoStatusTone,
-} from "@/lib/trends/format.js";
 
 const TABS = [
   { id: TRENDS_TAB_LATEST, label: "Latest Trends", icon: Flame },
   { id: TRENDS_TAB_SHORTLIST, label: "Shortlist", icon: History },
 ];
 
-const STATUS_ICONS = {
-  check: Check,
-  alert: AlertCircle,
-  clock: Clock,
-  loader: Loader2,
-  download: Download,
-};
-
 /** Shown, not thrown, while this deployment has no worker that can run a scan. */
 const WORKER_OFF_MESSAGE =
   "Trends saving is not switched on in this deployment yet. Browsing works; scanning, saving and retrying start after the worker update.";
-
-/** The TikTok embed URL for a video id. No other host is ever framed. */
-export function embedUrl(videoId) {
-  return `https://www.tiktok.com/embed/v2/${encodeURIComponent(videoId)}`;
-}
 
 export default function TrendsPage() {
   const [tab, setTab] = useState(TRENDS_TAB_LATEST);
@@ -89,6 +64,9 @@ export default function TrendsPage() {
   const [sort, setSort] = useState("outlier");
   const [selected, setSelected] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [unshortlistTarget, setUnshortlistTarget] = useState(null);
+  // The item whose popup is open, and why (cover click vs "Play saved").
+  const [playerItem, setPlayerItem] = useState(null);
   const [scanState, setScanState] = useState({ running: false, message: null });
   const [busyIds, setBusyIds] = useState(() => new Set());
 
@@ -148,19 +126,80 @@ export default function TrendsPage() {
     }
   }, []);
 
-  const shortlistItem = useCallback(async (item) => {
-    const response = await fetch("/api/trends/shortlist", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ videoId: item.video_id }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "Could not shortlist the video");
-    setItems((prev) => prev.map((row) => (
-      row.video_id === item.video_id ? { ...row, ...body.item } : row
+  const mergeItem = useCallback((nextItem) => {
+    if (!nextItem) return;
+    setItems((prev) => prev.map((item) => (
+      item.video_id === nextItem.video_id ? { ...item, ...nextItem } : item
     )));
-    return body;
   }, []);
+
+  const shortlistItem = useCallback(async (item) => {
+    setBusyIds((prev) => new Set(prev).add(item.video_id));
+    try {
+      const response = await fetch("/api/trends/shortlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: item.video_id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not shortlist the video");
+      mergeItem(body.item);
+      return body;
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.video_id);
+        return next;
+      });
+    }
+  }, [mergeItem]);
+
+  const retryVideo = useCallback(async (item) => {
+    setBusyIds((prev) => new Set(prev).add(item.video_id));
+    try {
+      const response = await fetch("/api/trends/video/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: item.video_id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not download the video again");
+      mergeItem(body.item);
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.video_id);
+        return next;
+      });
+    }
+  }, [mergeItem]);
+
+  /**
+   * Un-shortlist. The stored video object is deleted (the owner's one approved
+   * deletion); the row, its cover, its note and its format tag all stay. On
+   * success the card leaves the Shortlist tab because its status is "new".
+   */
+  const unshortlist = useCallback(async (item) => {
+    setBusyIds((prev) => new Set(prev).add(item.video_id));
+    try {
+      const response = await fetch("/api/trends/shortlist", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: item.video_id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not remove it from the Shortlist");
+      mergeItem(body.item);
+      setPlayerItem(null);
+      return body;
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.video_id);
+        return next;
+      });
+    }
+  }, [mergeItem]);
 
   async function runScan() {
     setConfirmOpen(false);
@@ -308,35 +347,78 @@ export default function TrendsPage() {
         </div>
       ) : tab === TRENDS_TAB_LATEST ? (
         <div className={TR.grid} data-testid="trends-grid" role="list">
-          {activeItems.map((item) => (
-            <TrendCard
-              key={item.video_id}
-              item={item}
-              busy={busyIds.has(item.video_id)}
-              workerEnabled={workerEnabled}
-              onOpen={() => setSelected(item)}
-              onShortlist={() => shortlistItem(item).catch(() => {})}
-              onHide={() => patchItem(item.video_id, { status: "hidden" }).catch(() => {})}
-            />
-          ))}
+          {activeItems.map((item) => {
+            const shortlisted = String(item.status || "") === "shortlisted";
+            return (
+              <TrendCard
+                key={item.video_id}
+                item={item}
+                onOpenCover={() => setSelected(item)}
+                actions={(
+                  <>
+                    <button
+                      type="button"
+                      className={TR.smallButton}
+                      onClick={() => shortlistItem(item).catch(() => {})}
+                      disabled={busyIds.has(item.video_id) || shortlisted || !workerEnabled}
+                      title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
+                      data-testid="trends-shortlist-button"
+                    >
+                      {shortlisted ? <Check size={13} /> : <Download size={13} />}
+                      {shortlisted ? "Shortlisted" : "Shortlist"}
+                    </button>
+                    <button
+                      type="button"
+                      className={TR.smallButton}
+                      onClick={() => patchItem(item.video_id, { status: "hidden" }).catch(() => {})}
+                      disabled={busyIds.has(item.video_id)}
+                    >
+                      <EyeOff size={13} /> Not relevant
+                    </button>
+                    {item.link ? (
+                      <a className={TR.smallButton} href={item.link} target="_blank" rel="noreferrer noopener">
+                        <ExternalLink size={13} /> TikTok
+                      </a>
+                    ) : null}
+                  </>
+                )}
+              />
+            );
+          })}
         </div>
       ) : (
-        <div className={TR.shortlistList} data-testid="trends-shortlist">
+        <div className={`${TR.grid} ${TR.shortlistList}`} data-testid="trends-shortlist" role="list">
           {activeItems.map((item) => (
-            <ShortlistRow
+            <ShortlistCard
               key={item.video_id}
               item={item}
               busy={busyIds.has(item.video_id)}
               workerEnabled={workerEnabled}
               onOpen={() => setSelected(item)}
+              onPlay={() => setPlayerItem(item)}
               onPatch={(patch) => patchItem(item.video_id, patch).catch(() => {})}
+              onRetry={() => retryVideo(item).catch(() => {})}
+              onUnshortlist={() => setUnshortlistTarget(item)}
             />
           ))}
         </div>
       )}
 
       {selected ? (
-        <TrendPlayer item={selected} onClose={() => setSelected(null)} />
+        <TrendEmbedDialog item={selected} onClose={() => setSelected(null)} />
+      ) : null}
+
+      {playerItem ? (
+        <TrendPlayer
+          item={playerItem}
+          workerEnabled={workerEnabled}
+          onClose={() => setPlayerItem(null)}
+          onRetry={() => {
+            retryVideo(playerItem).catch(() => {});
+            setPlayerItem(null);
+          }}
+          onExpired={(item) => mergeItem({ ...item, video_status: "expired" })}
+        />
       ) : null}
 
       {confirmOpen ? (
@@ -346,271 +428,19 @@ export default function TrendsPage() {
           onConfirm={runScan}
         />
       ) : null}
-    </div>
-  );
-}
 
-function TrendCard({ item, busy, workerEnabled, onOpen, onShortlist, onHide }) {
-  const outlier = formatOutlier(item.outlier);
-  const share = formatShareRate(item.share_rate);
-  const shortlisted = String(item.status || "") === "shortlisted";
-  return (
-    <article className={TR.card} role="listitem">
-      <button
-        type="button"
-        className={TR.coverWrap}
-        onClick={onOpen}
-        aria-label={`Open ${item.caption || "this reel"}`}
-        data-testid={`trend-card-${item.video_id}`}
-      >
-        {item.cover_url ? (
-          <img className={TR.cover} src={item.cover_url} alt="" loading="lazy" />
-        ) : (
-          <div className={TR.cover} aria-hidden="true" />
-        )}
-        <span className={TR.likes}>
-          <Heart size={12} /> {formatCount(item.likes)}
-        </span>
-        <span className="tr-play" aria-hidden="true"><Play size={20} fill="#fff" /></span>
-      </button>
-
-      <p className={TR.caption} title={item.caption || ""}>{item.caption || "No caption"}</p>
-
-      <div className={TR.creatorRow}>
-        <span
-          className={TR.avatar}
-          style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
-          aria-hidden="true"
-        >
-          {initialsFor(item.creator_name)}
-        </span>
-        <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
-        <span className={TR.posted}>{postedAgo(item.posted_at)}</span>
-      </div>
-
-      <div className={TR.chipRow}>
-        {outlier ? <span className={TR.chipStrong}>{outlier} outlier</span> : null}
-        {share ? <span className={TR.chip}>{share} share rate</span> : null}
-        <span className={TR.chip}>{formatCount(item.views)} views</span>
-      </div>
-
-      <div className="tr-actions">
-        <button
-          type="button"
-          className={TR.smallButton}
-          onClick={onShortlist}
-          disabled={busy || shortlisted || !workerEnabled}
-          title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
-          data-testid="trends-shortlist-button"
-        >
-          {shortlisted ? <Check size={13} /> : <Download size={13} />}
-          {shortlisted ? "Shortlisted" : "Shortlist"}
-        </button>
-        <button type="button" className={TR.smallButton} onClick={onHide} disabled={busy}>
-          <EyeOff size={13} /> Not relevant
-        </button>
-        {item.link ? (
-          <a className={TR.smallButton} href={item.link} target="_blank" rel="noreferrer noopener">
-            <ExternalLink size={13} /> TikTok
-          </a>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-function ShortlistRow({ item, busy, workerEnabled, onOpen, onPatch }) {
-  const [note, setNote] = useState(item.note || "");
-  const [playing, setPlaying] = useState(false);
-  const [playError, setPlayError] = useState(null);
-  const [videoUrl, setVideoUrl] = useState(null);
-  const tone = videoStatusTone(item.video_status);
-  const StatusIcon = STATUS_ICONS[tone.icon] || Clock;
-
-  useEffect(() => {
-    setNote(item.note || "");
-  }, [item.note]);
-
-  async function play() {
-    setPlayError(null);
-    try {
-      const response = await fetch("/api/trends/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ videoId: item.video_id }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Could not play the saved video");
-      setVideoUrl(body.url);
-      setPlaying(true);
-    } catch (err) {
-      setPlayError(err.message || "Could not play the saved video");
-    }
-  }
-
-  return (
-    <div className={TR.shortlistRow} data-testid={`shortlist-${item.video_id}`}>
-      <button type="button" className="tr-shortlist-cover" onClick={onOpen} aria-label="Open reel">
-        {item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" /> : <div />}
-      </button>
-
-      <div className="tr-shortlist-main">
-        <p className={TR.caption} title={item.caption || ""}>{item.caption || "No caption"}</p>
-        <div className={TR.creatorRow}>
-          <span
-            className={TR.avatar}
-            style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
-            aria-hidden="true"
-          >
-            {initialsFor(item.creator_name)}
-          </span>
-          <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
-          <span className={TR.posted}>{postedAgo(item.posted_at)}</span>
-        </div>
-
-        <div className={TR.chipRow}>
-          <span className={TR.badge} data-tone={tone.tone} data-testid="shortlist-video-status">
-            <StatusIcon size={12} className={tone.icon === "loader" ? "animate-spin" : undefined} />
-            {tone.label}
-          </span>
-          {item.expires_at ? (
-            <span className={TR.chip}>Expires {new Date(item.expires_at).toLocaleDateString()}</span>
-          ) : null}
-        </div>
-
-        {playing && videoUrl ? (
-          <video className={TR.videoPlayer} src={videoUrl} controls autoPlay playsInline />
-        ) : null}
-        {playError ? <p className="tr-inline-error">{playError}</p> : null}
-
-        <label className="tr-note-label">
-          <span>How we&apos;d adapt it</span>
-          <input
-            className={TR.input}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={() => onPatch({ note })}
-            placeholder="e.g. our own counter, two clients, one punchline"
-            maxLength={280}
-            data-testid="shortlist-note"
-          />
-        </label>
-
-        <div className="tr-shortlist-tags">
-          <select
-            className={TR.select}
-            value={item.format_tag || ""}
-            onChange={(event) => onPatch({ formatTag: event.target.value || null })}
-            aria-label="Format tag"
-            data-testid="shortlist-format"
-          >
-            <option value="">No format</option>
-            {FORMAT_TAGS.map((tag) => (
-              <option key={tag.id} value={tag.id}>{tag.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="tr-actions">
-          {item.video_status === VIDEO_STATUS.SAVED ? (
-            <button
-              type="button"
-              className={TR.smallButton}
-              onClick={play}
-              disabled={busy || !workerEnabled}
-              title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
-            >
-              <Play size={13} /> Play saved
-            </button>
-          ) : null}
-          {item.video_status === VIDEO_STATUS.EXPIRED || item.video_status === VIDEO_STATUS.FAILED ? (
-            <button
-              type="button"
-              className={TR.smallButton}
-              onClick={() => fetch("/api/trends/video/retry", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ videoId: item.video_id }),
-              }).catch(() => {})}
-              disabled={busy || !workerEnabled}
-              title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
-              data-testid="trends-retry-button"
-            >
-              <Download size={13} /> Re-download
-            </button>
-          ) : null}
-          {item.link ? (
-            <a className={TR.smallButton} href={item.link} target="_blank" rel="noreferrer noopener">
-              <ExternalLink size={13} /> Open on TikTok
-            </a>
-          ) : null}
-          <button
-            type="button"
-            className={TR.smallButton}
-            onClick={() => onPatch({ status: "new" })}
-            disabled={busy}
-          >
-            <Eye size={13} /> Back to trends
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TrendPlayer({ item, onClose }) {
-  const { panelRef, onOverlayClick } = useTrendsDialog(true, onClose);
-  return (
-    <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
-      <div
-        ref={panelRef}
-        className={TR.modalPanel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={item.caption || "Trend reel"}
-        tabIndex={-1}
-      >
-        <button type="button" className="tr-modal-close" onClick={onClose} aria-label="Close">
-          <X size={18} />
-        </button>
-        <div className={TR.modalFrame}>
-          <iframe
-            src={embedUrl(item.video_id)}
-            title={item.caption || "TikTok reel"}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-            data-testid="trends-embed"
-          />
-        </div>
-        <div className={TR.modalSide}>
-          <p className={TR.caption}>{item.caption || "No caption"}</p>
-          <div className={TR.creatorRow}>
-            <span
-              className={TR.avatar}
-              style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
-              aria-hidden="true"
-            >
-              {initialsFor(item.creator_name)}
-            </span>
-            <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
-          </div>
-          <div className={TR.chipRow}>
-            <span className={TR.chip}>{formatCount(item.views)} views</span>
-            <span className={TR.chip}>{formatCount(item.likes)} likes</span>
-            {formatShareRate(item.share_rate) ? (
-              <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
-            ) : null}
-          </div>
-          {item.link ? (
-            <a className={TR.ghostButton} href={item.link} target="_blank" rel="noreferrer noopener">
-              <ExternalLink size={14} /> Open on TikTok
-            </a>
-          ) : null}
-          <p className={TR.subtitle}>
-            If the player is blocked, use Open on TikTok.
-          </p>
-        </div>
-      </div>
+      {unshortlistTarget ? (
+        <UnshortlistDialog
+          item={unshortlistTarget}
+          busy={busyIds.has(unshortlistTarget.video_id)}
+          onCancel={() => setUnshortlistTarget(null)}
+          onConfirm={() => {
+            const target = unshortlistTarget;
+            setUnshortlistTarget(null);
+            unshortlist(target).catch(() => {});
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -644,6 +474,42 @@ function ScanConfirmDialog({ seedCount, onCancel, onConfirm }) {
           <button type="button" className={TR.ghostButton} onClick={onCancel}>Cancel</button>
           <button type="button" className={TR.scanButton} onClick={onConfirm} data-testid="trends-confirm-scan">
             <TrendingUp size={16} /> Start scan
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function UnshortlistDialog({ item, busy, onCancel, onConfirm }) {
+  const { panelRef, onOverlayClick } = useTrendsDialog(true, onCancel);
+  return (
+    <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
+      <div
+        ref={panelRef}
+        className="tr-confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Remove from Shortlist"
+        tabIndex={-1}
+      >
+        <h2>Remove from Shortlist?</h2>
+        <p>
+          The saved video will be deleted. The reel goes back to Latest Trends.
+        </p>
+        <p className="tr-confirm-caption" title={item.caption || ""}>
+          {item.caption || "No caption"}
+        </p>
+        <div className="tr-confirm-actions">
+          <button type="button" className={TR.ghostButton} onClick={onCancel}>Cancel</button>
+          <button
+            type="button"
+            className={TR.scanButton}
+            onClick={onConfirm}
+            disabled={busy}
+            data-testid="trends-confirm-unshortlist"
+          >
+            Remove from Shortlist
           </button>
         </div>
       </div>
