@@ -63,6 +63,23 @@ def test_a_scraper_run_also_gets_a_full_grace_after_finishing():
     assert _sleeps_after_last(result) >= 18
 
 
+def test_a_product_intel_store_job_is_claimed_by_the_same_loop():
+    """CHECKPOINT 17: one worker claims product_intel_scan_jobs when idle.
+
+    The helper starts with no analysis job and no scraper run, only a queued
+    Product Intel store job, so the store can only be processed by the Product
+    Intel branch. It must also keep the loop from exiting before the claim.
+    """
+    result = run_helper("--idle-exit", "0.02", "--product-intel-run")
+    assert result.returncode == 0, result.stderr
+    assert "PROCESSED pi-1" in result.stdout
+    # No analysis job was queued, so this can only be the Product Intel branch.
+    assert "PROCESSED job-1" not in result.stdout
+    assert "EXIT 0" in result.stdout
+    assert result.stdout.index("PROCESSED pi-1") < result.stdout.index("EXIT 0")
+    assert _sleeps_after_last(result) >= 18
+
+
 def test_with_the_flag_unset_the_loop_keeps_running_until_stopped():
     result = run_helper("--idle-exit", "0", "--stop-after-sleeps", "5")
     assert result.returncode == 0, result.stderr

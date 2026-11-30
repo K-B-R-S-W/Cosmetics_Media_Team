@@ -100,16 +100,28 @@ class FakeQuery:
                     statuses = value if isinstance(value, list) else [value]
             rows = [{"id": run["id"]} for run in self.db.scraper_runs if run["status"] in statuses]
             return FakeResult(rows[:1])
+        if self.table == "product_intel_scan_jobs":
+            statuses = []
+            for column, value in self.filters:
+                if column == "status":
+                    statuses = value if isinstance(value, list) else [value]
+            rows = [
+                {"id": job["id"]}
+                for job in self.db.product_intel_jobs
+                if job["status"] in statuses
+            ]
+            return FakeResult(rows[:1])
         return FakeResult([])
 
 
 class FakeDb:
-    def __init__(self, clock, scraper_mode=False):
+    def __init__(self, clock, scraper_mode=False, product_intel_mode=False):
         self.clock = clock
         self.jobs = [
             {"id": "job-1", "video_id": "video-1", "status": "queued", "target_platforms": []},
         ]
         self.scraper_runs = []
+        self.product_intel_jobs = []
         if scraper_mode:
             self.jobs = []
             self.scraper_runs.append({
@@ -118,6 +130,18 @@ class FakeDb:
                 "run_type": "competitor_posts",
                 "status": "queued",
                 "details": {"days": 7},
+            })
+        if product_intel_mode:
+            # CHECKPOINT 17: one shared worker, one Product Intel queue.
+            self.jobs = []
+            self.scraper_runs = []
+            self.product_intel_jobs.append({
+                "id": "pi-1",
+                "scan_id": "scan-1",
+                "store_id": "store-1",
+                "status": "queued",
+                "soft_deadline_sec": 5400,
+                "hard_deadline_sec": 6000,
             })
         self.second_at = None
         self.second_enqueued = False
@@ -149,6 +173,13 @@ class FakeDb:
                         "run_type": run.get("run_type") or "competitor_posts",
                         "details": run.get("details") or {},
                     }]))
+            return FakeRpc(FakeResult([]))
+        if name == "claim_next_product_intel_job":
+            for job in self.product_intel_jobs:
+                if job["status"] == "queued":
+                    job["status"] = "running"
+                    job["worker_id"] = params.get("p_worker_id")
+                    return FakeRpc(FakeResult([dict(job)]))
             return FakeRpc(FakeResult([]))
         return FakeRpc(FakeResult([]))
 
@@ -193,10 +224,15 @@ def main(argv=None) -> int:
     parser.add_argument("--second-during-grace", action="store_true")
     parser.add_argument("--stop-after-sleeps", type=int, default=0)
     parser.add_argument("--scraper-run", action="store_true")
+    parser.add_argument("--product-intel-run", action="store_true")
     args = parser.parse_args(argv)
 
     clock = FakeClock()
-    db = FakeDb(clock, scraper_mode=args.scraper_run)
+    db = FakeDb(
+        clock,
+        scraper_mode=args.scraper_run,
+        product_intel_mode=args.product_intel_run,
+    )
     work = {"last_sleep": 0}
 
     def fake_lifecycle(_service, db_arg, claim):
@@ -211,7 +247,17 @@ def main(argv=None) -> int:
         print("PROCESSED scraper run-1", flush=True)
         return {"posts_added": 1, "ads_added": 0, "errors": [], "per_target": []}
 
+    def fake_product_intel(_service, db_arg, job):
+        # Only the claim and the loop are under test here; process_job itself is
+        # covered by tests/test_runner_product_intel.py.
+        for row in db_arg.product_intel_jobs:
+            if row["id"] == job["id"]:
+                row["status"] = "complete"
+        work["last_sleep"] = clock.sleeps
+        print(f"PROCESSED {job['id']}", flush=True)
+
     runner.WorkerService._process_claim_lifecycle = fake_lifecycle
+    runner.WorkerService._run_product_intel_job = fake_product_intel
     import competitors.ingest_competitor as ingest_module
     ingest_module.ingest_all_active_competitors = fake_ingest
     runner.time.time = lambda: 1000.0

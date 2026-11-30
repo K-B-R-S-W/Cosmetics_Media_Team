@@ -252,6 +252,57 @@ def run_scan_timeout(base_sec: float) -> float:
     return min(float(base_sec), 120.0)
 
 
+# --------------------------------------------------------------------------- #
+# Product Intel                                                                #
+#                                                                              #
+# There is ONE worker and ONE Fly Machine. Product Intel store scans are       #
+# claimed from product_intel_scan_jobs by THIS loop, only when no Analyzer,   #
+# scraper or competitor-check row is waiting, and they run one store at a     #
+# time in-process. The deadlines come from the job row (written by the        #
+# enqueue path), never from WORKER_JOB_HARD_TIMEOUT_SEC or                    #
+# WORKER_SCRAPER_HARD_TIMEOUT_SEC, so the existing work keeps its timing.     #
+# --------------------------------------------------------------------------- #
+PRODUCT_INTEL_DEFAULT_SOFT_DEADLINE_SEC = 3600
+PRODUCT_INTEL_DEFAULT_HARD_MARGIN_SEC = 600
+
+# The heartbeat's label for the kind of work that is running. `active_work.kind`
+# is the internal label; this is the plain word the payload and the badge use.
+JOB_KIND_LABELS = {
+    "job": "analysis",
+    "scraper": "scrape",
+    "competitor_check": "competitor_check",
+    "product_intel": "product_intel",
+}
+
+
+def product_intel_job_deadlines(job: dict[str, Any]) -> tuple[int, int]:
+    """The deadlines stored on the job row, with the documented defaults.
+
+    watsans full catalogue is 5400/6000, brand-scoped 4200/4800 and tracked
+    2400/3000; every other store is 3600/4200. The global worker timeouts are
+    never read here.
+    """
+    try:
+        soft = int(job.get("soft_deadline_sec") or 0)
+    except (TypeError, ValueError):
+        soft = 0
+    if soft <= 0:
+        soft = PRODUCT_INTEL_DEFAULT_SOFT_DEADLINE_SEC
+    try:
+        hard = int(job.get("hard_deadline_sec") or 0)
+    except (TypeError, ValueError):
+        hard = 0
+    if hard <= soft:
+        hard = soft + PRODUCT_INTEL_DEFAULT_HARD_MARGIN_SEC
+    return soft, hard
+
+
+def running_job_kind(active_work: Any) -> str | None:
+    """analysis | scrape | product_intel | competitor_check, or None when idle."""
+    work = active_work if isinstance(active_work, dict) else {}
+    return JOB_KIND_LABELS.get(str(work.get("kind") or ""))
+
+
 class WorkerService:
     def __init__(self, poll_interval_sec: float = 3.0, persist: bool = True):
         self.poll_interval_sec = poll_interval_sec
@@ -263,6 +314,10 @@ class WorkerService:
         self.orchestrator = AnalysisOrchestrator(cost_router=self.cost_router)
         self.running = True
         self.active_job_id: str | None = None
+        # The Product Intel store job this process is running, if any. It is a
+        # separate id because its heartbeat lives on product_intel_scan_jobs,
+        # not on analysis_jobs.
+        self.active_product_intel_job_id: str | None = None
 
         self.heartbeat_file = Path(_backend_root) / "data" / "worker_heartbeat.json"
         self.heartbeat_file.parent.mkdir(parents=True, exist_ok=True)
@@ -309,6 +364,11 @@ class WorkerService:
                 self, "consecutive_degraded_or_failed_jobs", 0
             ),
             "active_work": getattr(self, "active_work", None),
+            # WHICH kind of work is running, in plain words: analysis | scrape |
+            # product_intel | competitor_check, or None when idle. A Product
+            # Intel store scan keeps writing THIS key, so the sidebar badge
+            # stays alive for the whole 90-minute scan.
+            "running_job_kind": running_job_kind(getattr(self, "active_work", None)),
             "job_hard_timeout_sec": getattr(self, "job_hard_timeout_sec", None),
             "host": getattr(self, "host", socket.gethostname()),
             "worker_kind": getattr(self, "worker_kind", worker_kind_from_env()),
@@ -394,12 +454,29 @@ class WorkerService:
         A failure is logged and swallowed: a heartbeat must never disturb a job.
         """
         job_id = getattr(self, "active_job_id", None)
-        if not job_id:
-            return
-        try:
-            self.claim_manager.heartbeat(job_id)
-        except Exception as e:
-            logger.warning("Failed to refresh job heartbeat for %s: %s", job_id, e)
+        if job_id:
+            try:
+                self.claim_manager.heartbeat(job_id)
+            except Exception as e:
+                logger.warning("Failed to refresh job heartbeat for %s: %s", job_id, e)
+        # A Product Intel store scan has its own heartbeat row. Stamping it from
+        # the same 60 s thread keeps a 90-minute watsans job from looking stale
+        # to product_intel.worker.recover_stale_jobs.
+        product_intel_job_id = getattr(self, "active_product_intel_job_id", None)
+        if product_intel_job_id:
+            try:
+                from db.client import get_db
+                from product_intel import repository as product_intel_repo
+
+                product_intel_repo.heartbeat_job(
+                    product_intel_job_id, self.claim_manager.worker_id, db=get_db()
+                )
+            except Exception as e:
+                logger.warning(
+                    "Failed to refresh the Product Intel job heartbeat for %s: %s",
+                    product_intel_job_id,
+                    e,
+                )
 
     def set_error(self, status_code: str, error_msg: str, model_state: str = "Active") -> None:
         self.system_status = "SYSTEM OFFLINE"
@@ -424,6 +501,24 @@ class WorkerService:
         self.status_code = "Error 503"
         self.last_error = "Worker stopped"
         active = self.active_work or {}
+        # A Product Intel store scan must finish as Partial through the worker's
+        # existing graceful path, not be killed mid-write. Setting the worker's
+        # shutdown flag makes JobControl stop between requests; process_job then
+        # persists the observed rows and marks the store Partial.
+        if active.get("kind") == "product_intel":
+            try:
+                from product_intel.worker import SHUTDOWN as PRODUCT_INTEL_SHUTDOWN
+
+                PRODUCT_INTEL_SHUTDOWN.set()
+                logger.warning(
+                    "SIGTERM: Product Intel job %s will finish as Partial before the worker exits",
+                    active.get("id"),
+                )
+            except Exception as exc:  # noqa: BLE001 - shutdown must still proceed
+                logger.warning("SIGTERM: could not stop the Product Intel job gracefully: %s", exc)
+            self._ping_heartbeat()
+            self.heartbeat_monitor.stop()
+            return
         # active_work.kind is a heartbeat label, NOT a competitor_check_runs.kind
         # value; the database kind is CHECK_RUN_KIND ("brand_check").
         if active.get("kind") == "competitor_check":
@@ -765,7 +860,22 @@ class WorkerService:
             return True
         finally:
             self.active_work = None
-    def _queues_have_work(self, db: Any) -> bool:
+
+    def _product_intel_has_work(self, db: Any) -> bool:
+        """A queued or running Product Intel store job exists."""
+        rows = (
+            db.table("product_intel_scan_jobs")
+            .select("id")
+            .in_("status", ["queued", "running"])
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        return bool(rows)
+
+    def _other_queues_have_work(self, db: Any) -> bool:
+        """Analyzer, scraper and competitor-check work: everything but Product Intel."""
         jobs = (
             db.table("analysis_jobs")
             .select("id")
@@ -807,10 +917,103 @@ class WorkerService:
             return True
         return False
 
-    def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str) -> None:
+    def _queues_have_work(self, db: Any) -> bool:
+        """Any queue at all, Product Intel included, so idle exit waits for it."""
+        if self._other_queues_have_work(db):
+            return True
+        return self._product_intel_has_work(db)
+
+    def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str, db: Any = None) -> None:
+        if db is not None:
+            try:
+                if self._product_intel_has_work(db):
+                    logger.info(
+                        "Idle exit suppressed: a Product Intel job is queued or running"
+                    )
+            except Exception as exc:  # noqa: BLE001 - a gate must not break on a read
+                logger.warning("Could not read the Product Intel queue: %s", exc)
         if idle_policy.enabled and idle_policy.idle_since is not None:
             logger.info("Idle exit suppressed: %s", reason)
         idle_policy.reset()
+
+    def _claim_product_intel_job(self, db: Any) -> dict[str, Any] | None:
+        """Claim one store job through the Product Intel claim function.
+
+        The table, the claim function and process_job are unchanged; the shared
+        worker simply calls them. No Fly machine id, token or process group is
+        involved.
+        """
+        from product_intel import repository as product_intel_repo
+
+        return product_intel_repo.claim_next_job(self.claim_manager.worker_id, db=db)
+
+    def _run_product_intel_job(self, db: Any, job: dict[str, Any]) -> None:
+        """Run one store in-process under the job's OWN deadlines."""
+        from product_intel import worker as product_intel_worker
+
+        job_id = str(job.get("id") or "")
+        worker_id = self.claim_manager.worker_id
+        soft, hard = product_intel_job_deadlines(job)
+        self.active_work = {
+            # Heartbeat label; the plain word in the payload is "product_intel".
+            "kind": "product_intel",
+            "id": job_id,
+            "started_at": time.time(),
+            "hard_timeout_sec": hard,
+            "soft_deadline_sec": soft,
+            "store_id": job.get("store_id"),
+        }
+        self.active_product_intel_job_id = job_id
+        heartbeat = product_intel_worker.ProductIntelHeartbeat(db, worker_id)
+        logger.info(
+            "Picking up Product Intel store job %s (soft %ss, hard %ss)",
+            job_id,
+            soft,
+            hard,
+        )
+        try:
+            heartbeat.start()
+            # The soft deadline stops the store as Partial between requests; the
+            # hard one is the process-level backstop for a wedged request.
+            with HardDeadline(hard, label=f"product intel {job_id}"):
+                product_intel_worker.process_job(
+                    job_id, worker_id, db=db, heartbeat=heartbeat
+                )
+        except Exception:  # noqa: BLE001 - one store never kills the worker
+            logger.exception("Product Intel store job %s failed", job_id)
+        finally:
+            try:
+                heartbeat.stop()
+            except Exception:  # noqa: BLE001 - cleanup must never mask a result
+                logger.warning("Could not stop the Product Intel heartbeat", exc_info=True)
+            self.active_product_intel_job_id = None
+            self.active_work = None
+            self._ping_heartbeat()
+
+    def _process_product_intel_jobs(self, db: Any, limit: int | None = None) -> bool:
+        """Drain Product Intel stores while nothing else is waiting.
+
+        Called after the scraper, check and analysis claims. Each iteration
+        re-checks the other queues FIRST, so an Analyzer upload that arrives
+        during a store waits at most for that one store and is picked up on the
+        next pass of the main loop.
+        """
+        ran = False
+        while self.running:
+            if limit is not None and ran >= limit:
+                break
+            try:
+                if self._other_queues_have_work(db):
+                    break
+                job = self._claim_product_intel_job(db)
+            except Exception:  # noqa: BLE001 - retry on the next poll
+                logger.exception("Could not claim a Product Intel job")
+                break
+            if not job:
+                break
+            self._run_product_intel_job(db, job)
+            ran = True
+        return ran
 
     def _resolve_video_file(self, db: Any, video_row: dict[str, Any], video_id: str) -> Path | None:
         v_path = video_row.get("file_path")
@@ -1118,12 +1321,26 @@ class WorkerService:
 
         return with_retries(operation, get_client=get_db, reset_client=reset_db_client)
 
+    def _recover_stale_product_intel_jobs(self, db: Any) -> int:
+        """Close Product Intel jobs whose worker died, in the worker's own terms.
+
+        The Product Intel recoverer is reused as-is; the Analyzer recoverers
+        above never read product_intel_scan_jobs.
+        """
+        from product_intel import worker as product_intel_worker
+
+        count = product_intel_worker.recover_stale_jobs(db=db)
+        if count:
+            logger.warning("Marked %s stale Product Intel job(s) as failed", count)
+        return count
+
     def _startup_recovery(self, db):
-        """Run the three startup recoveries; exhaustion must not kill the worker."""
+        """Run the startup recoveries; exhaustion must not kill the worker."""
         recoveries = (
             ("stale jobs", lambda client: self._recover_stale_jobs(client, allow_idle_cutoff=False)),
             ("stale scrapers", self._reap_stale_scrapers),
             ("interrupted checks", self._recover_interrupted_checks),
+            ("stale product intel jobs", self._recover_stale_product_intel_jobs),
         )
         for name, recovery in recoveries:
             try:
@@ -1226,7 +1443,9 @@ class WorkerService:
                     db = get_db()
                     if deploy_paused:
                         self._db_ok()
-                        self._keep_alive_for_gate(idle_policy, "the deployment pause gate is on")
+                        self._keep_alive_for_gate(
+                            idle_policy, "the deployment pause gate is on", db=db
+                        )
                         if once:
                             break
                         time.sleep(self.poll_interval_sec)
@@ -1240,12 +1459,24 @@ class WorkerService:
                     if did_check and idle_policy.enabled:
                         idle_policy.reset()
 
+                    # Product Intel runs LAST: the claims above always win, and
+                    # this only claims when their queues are empty. It re-checks
+                    # after every finished store, so an Analyzer upload waits at
+                    # most for the store already in flight.
+                    did_product_intel = self._process_product_intel_jobs(
+                        db, limit=1 if once else None
+                    )
+                    if did_product_intel and idle_policy.enabled:
+                        idle_policy.reset()
+
                     budget = self.cost_router.budget_status()
                     if budget.blocked:
                         if not _budget_blocked_logged:
                             logger.error("%s", budget.message)
                             _budget_blocked_logged = True
-                        self._keep_alive_for_gate(idle_policy, "the daily budget gate is blocking")
+                        self._keep_alive_for_gate(
+                            idle_policy, "the daily budget gate is blocking", db=db
+                        )
                         self._db_ok()
                         if once:
                             break
@@ -1279,7 +1510,8 @@ class WorkerService:
                                 idle_policy.reset()
                             else:
                                 logger.info(
-                                    "Idle exit: both queues empty for %.1fs; stopping the worker.",
+                                    "Idle exit: all queues (analysis, scrapers, checks, "
+                                    "product intel) empty for %.1fs; stopping the worker.",
                                     self.idle_exit_sec,
                                 )
                                 self._mark_clean_standby()
