@@ -214,10 +214,34 @@ async function mockTrends(page, { items, workerEnabled = true, failPlay = false 
   ));
   // The TikTok embed never loads in the test browser; answer it so the iframe
   // cannot produce a failed request that is really TikTok's server.
+  //
+  // The fake page mirrors the REAL measured embed layout, expressed as percentages so
+  // it stays faithful when the stage narrows (the real embed lays out fluidly; a page
+  // with hard-coded pixel offsets would show a band the product does not have).
+  // Measured 360 x 640: content 325 x 578 at x=18 — left 5%, right 4.72%, bottom 9.69%.
   await page.route("https://www.tiktok.com/embed/**", (route) => route.fulfill({
     status: 200,
     contentType: "text/html",
-    body: "<!doctype html><title>tiktok embed</title><p>embed</p>",
+    body: `<!doctype html><title>tiktok embed</title>
+      <style>
+        html, body { margin: 0; width: 100%; height: 100%; background: #fff; overflow: hidden; }
+        .player {
+          position: absolute; left: 5%; top: 0; width: 90.2778%; height: 90.3125%;
+          display: flex; align-items: center; justify-content: center;
+          background: linear-gradient(160deg, #241f33, #0f0d18);
+          color: #fff; font: 700 13px/1.4 system-ui, sans-serif; text-align: center;
+        }
+        .controls {
+          position: absolute; left: 5%; bottom: 12%;
+          width: 90.2778%; height: 5%;
+          display: flex; align-items: center; gap: 8px; color: #fff;
+          padding: 0 6px; box-sizing: border-box;
+          background: rgba(0, 0, 0, 0.55);
+          font: 600 11px system-ui, sans-serif;
+        }
+      </style>
+      <div class="player">TikTok embed</div>
+      <div class="controls">00:00 / 00:25</div>`,
   }));
 
   return failures;
@@ -253,14 +277,137 @@ async function expectCoversLoaded(page) {
   const images = page.locator(".tr-cover-wrap img, .tr-cover-empty");
   const count = await images.count();
   expect(count, "every card must have a cover or an explicit placeholder").toBeGreaterThan(0);
-  const broken = await page.locator(".tr-cover-wrap img").evaluateAll(
-    (nodes) => nodes.filter((node) => node.complete && node.naturalWidth === 0).length,
-  );
-  expect(broken, "no cover may be a broken image").toBe(0);
-  const loaded = await page.locator(".tr-cover-wrap img").evaluateAll(
-    (nodes) => nodes.filter((node) => node.naturalWidth > 0).length,
-  );
-  expect(loaded, "cover images must really decode").toBeGreaterThan(0);
+  // Lazy covers decode when they enter the viewport, so wait for the assertion
+  // instead of sampling once at whatever scroll position the page happens to be in.
+  await expect.poll(
+    async () => {
+      const broken = await page.locator(".tr-cover-wrap img").evaluateAll(
+        (nodes) => nodes.filter((node) => node.complete && node.naturalWidth === 0).length,
+      );
+      if (broken > 0) return `broken:${broken}`;
+      const loaded = await page.locator(".tr-cover-wrap img").evaluateAll(
+        (nodes) => nodes.filter((node) => node.naturalWidth > 0).length,
+      );
+      return loaded > 0 ? "ok" : "pending";
+    },
+    { message: "cover images must really decode", timeout: 15_000 },
+  ).toBe("ok");
+}
+
+/**
+ * No white BAND around a player.
+ *
+ * Two layers:
+ *   1. the shipped geometry — the stage clips, sits on black, and the iframe is
+ *      drawn larger than the stage so its white edges fall outside;
+ *   2. pixels — the mocked embed page reproduces the real 360x640 layout with the
+ *      same white bands, so the screenshot of the clip is measured exactly like the
+ *      opt-in real-embed spec measures the real document.
+ */
+async function expectClippedPlayer(page, testId) {
+  const stage = page.getByTestId(testId);
+  await expect(stage).toBeVisible();
+  const geometry = await stage.evaluate((node) => {
+    const style = window.getComputedStyle(node);
+    const iframe = node.querySelector("iframe");
+    const iframeStyle = iframe ? window.getComputedStyle(iframe) : null;
+    const stageRect = node.getBoundingClientRect();
+    const iframeRect = iframe ? iframe.getBoundingClientRect() : null;
+    return {
+      overflow: style.overflow,
+      background: style.backgroundColor,
+      iframeBackground: iframeStyle ? iframeStyle.backgroundColor : null,
+      // The iframe must be drawn LARGER than the stage, so its white edges fall outside.
+      iframeWider: iframeRect ? iframeRect.width > stageRect.width + 1 : false,
+      iframeTaller: iframeRect ? iframeRect.height > stageRect.height + 1 : false,
+    };
+  });
+  expect(geometry.overflow, "the stage must clip").toBe("hidden");
+  expect(geometry.background, "the stage must be black underneath").toBe("rgb(0, 0, 0)");
+  expect(geometry.iframeBackground, "the iframe must not paint white").toBe("rgb(0, 0, 0)");
+  expect(geometry.iframeWider, "the iframe overhangs the clip horizontally").toBe(true);
+  expect(geometry.iframeTaller, "the iframe overhangs the clip vertically").toBe(true);
+
+  // The fake embed page reproduces the real one's white bands, so the offline run can
+  // assert the pixels too. The real document is covered by the opt-in specs.
+  const shot = await stage.screenshot();
+  const white = await page.evaluate(async (src) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const isWhite = (x, y) => {
+      const offset = (y * width + x) * 4;
+      return data[offset] >= 245 && data[offset + 1] >= 245 && data[offset + 2] >= 245
+        && data[offset + 3] >= 8;
+    };
+    const pct = (points) => {
+      const hits = points.filter(([x, y]) => isWhite(x, y)).length;
+      return Math.round((hits / points.length) * 1000) / 10;
+    };
+    const cols = (from, to) => {
+      const points = [];
+      for (let x = from; x < to; x += 1) for (let y = 0; y < height; y += 1) points.push([x, y]);
+      return points;
+    };
+    const rows = (from, to) => {
+      const points = [];
+      for (let y = from; y < to; y += 1) for (let x = 0; x < width; x += 1) points.push([x, y]);
+      return points;
+    };
+    return {
+      left: pct(cols(0, 2)),
+      right: pct(cols(width - 2, width)),
+      top: pct(rows(0, 2)),
+      bottom: pct(rows(height - 2, height)),
+    };
+  }, `data:image/png;base64,${shot.toString("base64")}`);
+
+  for (const [edge, pct] of Object.entries(white)) {
+    const geometry = await stage.evaluate((node) => {
+      const iframe = node.querySelector("iframe");
+      const s = node.getBoundingClientRect();
+      const i = iframe.getBoundingClientRect();
+      return {
+        stage: [Math.round(s.width), Math.round(s.height)],
+        iframe: [Math.round(i.width), Math.round(i.height)],
+        iframeLeft: Math.round(i.left - s.left),
+        inlineStyle: iframe.getAttribute("style"),
+        computedLeft: getComputedStyle(iframe).left,
+      };
+    });
+    expect(pct, `white on the ${edge} edge of the clipped player (${JSON.stringify({ white, geometry })})`)
+      .toBeLessThan(20);
+  }
+
+  // The crop must not cut TikTok's controls: the seek bar sits inside the measured
+  // content box, so its dark strip has to be visible inside the clip. A crop that
+  // clipped it would leave the bottom of the stage plain black.
+  const controlsVisible = await page.evaluate(async (src) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    // Sample the last 12% of the stage: the controls' strip lives there in the
+    // measured layout, above the 62px white band that the crop removed.
+    const from = Math.floor(image.naturalHeight * 0.88);
+    const { data } = context.getImageData(0, from, image.naturalWidth, image.naturalHeight - from);
+    let nonBlack = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] + data[i + 1] + data[i + 2] > 90) nonBlack += 1;
+    }
+    return nonBlack > 200;
+  }, `data:image/png;base64,${shot.toString("base64")}`);
+  expect(controlsVisible, "the controls strip must survive the crop").toBe(true);
 }
 
 test.describe("Trends UI", () => {
@@ -363,7 +510,104 @@ test.describe("Trends UI", () => {
       "src",
       /https:\/\/www\.tiktok\.com\/embed\/v2\/7700000000000000001$/,
     );
+    // No white band: the stage clips on black and the iframe overhangs it.
+    await expectClippedPlayer(page, "trends-embed-stage");
+    // The dialog shrinks to fit its two columns instead of a wide empty panel.
+    const panelBox = await dialog.boundingBox();
+    expect(panelBox.width, "the embed dialog shrinks to fit").toBeLessThan(800);
+    await expect(dialog.getByRole("link", { name: /Open on TikTok/ })).toBeVisible();
     await page.screenshot({ path: "test-results/screens/trends/popup-1440x900.png", animations: "disabled" });
+    // At 820 and 390 the same clip must hold.
+    for (const viewport of WIDTHS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      // A viewport change leaves the compositor one frame behind, which made these
+      // screenshots show the pre-resize layout. Wait for a real paint before capturing.
+      await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }));
+      await page.waitForTimeout(250);
+      // Capture the viewport with the document scrolled to the top.
+      //
+      // The dialog is `position: fixed`, so this is exactly what a user sees. An
+      // ELEMENT screenshot is unreliable here: Playwright resolves it in document
+      // coordinates, and with the page scrolled by ~750px it captured the sidebar
+      // instead of the dialog, which made three screenshots unreadable.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(150);
+      const atCapture = await page.evaluate(() => {
+        const overlay = document.querySelector(".tr-modal-overlay");
+        const panel = document.querySelector(".tr-modal-panel");
+        const o = overlay.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        return {
+          scrollY: Math.round(window.scrollY),
+          overlay: [Math.round(o.top), Math.round(o.height)],
+          panel: [Math.round(p.top), Math.round(p.height)],
+          elevation: overlay.parentElement
+            ? getComputedStyle(overlay.parentElement).zIndex
+            : null,
+        };
+      });
+      console.log(`[capture ${viewport.width}] ${JSON.stringify(atCapture)}`);
+      await page.screenshot({
+        path: `test-results/screens/trends/popup-${viewport.name}.png`,
+        animations: "disabled",
+      });
+      await expectClippedPlayer(page, "trends-embed-stage");
+      // The player must be ON SCREEN, not just "somewhere above the fold": at
+      // <=900px the app shell stacks the sidebar above the page, and a dialog that
+      // ends up below it opens showing only the details column.
+      const layout = await page.evaluate(() => {
+        const overlay = document.querySelector(".tr-modal-overlay");
+        const panel = document.querySelector(".tr-modal-panel");
+        const stage = document.querySelector(".tr-embed-stage");
+        const rect = (node) => (node ? node.getBoundingClientRect() : null);
+        const o = rect(overlay);
+        const p = rect(panel);
+        const s = rect(stage);
+        return {
+          overlayTop: o && Math.round(o.top),
+          panelTop: p && Math.round(p.top),
+          stageTop: s && Math.round(s.top),
+          stageBottom: s && Math.round(s.bottom),
+          scrollY: Math.round(window.scrollY),
+          innerHeight: window.innerHeight,
+          overlayPosition: overlay ? getComputedStyle(overlay).position : null,
+        };
+      });
+      expect(layout.overlayPosition, "the overlay must be fixed").toBe("fixed");
+      expect(layout.overlayTop, "the overlay starts at the viewport top").toBe(0);
+      expect(layout.stageTop, `the player starts on screen at ${viewport.width}`).toBeGreaterThanOrEqual(0);
+      // The player's top must be in the upper half, so the video is actually visible.
+      expect(layout.stageTop, `the player is visible at ${viewport.width}`)
+        .toBeLessThan(layout.innerHeight / 2);
+      // The whole dialog must sit inside the viewport: a panel taller than the screen
+      // (or anchored to the scrolled document) hides its own player behind the sidebar.
+      const dialogBox = await dialog.boundingBox();
+      expect(dialogBox.y, `the dialog starts on screen at ${viewport.width}`).toBeGreaterThanOrEqual(0);
+      expect(
+        dialogBox.y + dialogBox.height,
+        `the dialog ends on screen at ${viewport.width}`,
+      ).toBeLessThanOrEqual(layout.innerHeight + 1);
+      // The overlay must actually be on top. Below 900px the shell's sidebar becomes
+      // `position: static` while keeping z-index 100, which used to paint it OVER the
+      // dialog: the player was hidden behind the navigation, not missing from the DOM.
+      const topmost = await page.evaluate(() => {
+        const overlay = document.querySelector(".tr-modal-overlay");
+        const points = [[10, 10], [window.innerWidth - 10, 10], [window.innerWidth / 2, 10]];
+        return points.map(([x, y]) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit ? overlay === hit || overlay.contains(hit) : false;
+        });
+      });
+      expect(topmost, `the dialog must paint above the chrome at ${viewport.width}`)
+        .toEqual([true, true, true]);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        `popup overflow at ${viewport.width}`,
+      ).toBe(true);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
@@ -429,6 +673,12 @@ test.describe("Trends UI", () => {
     ).toBeGreaterThanOrEqual(1);
     const duration = await video.evaluate((node) => node.duration);
     expect(Number.isFinite(duration) && duration > 0, "the saved video has a real duration").toBe(true);
+    // Both players share one shape: 325 x 578.
+    const savedFrame = await player.locator(".tr-modal-frame-video").boundingBox();
+    expect(savedFrame.width / savedFrame.height, "the saved player matches the embed stage")
+      .toBeCloseTo(325 / 578, 2);
+    const savedPanel = await player.boundingBox();
+    expect(savedPanel.width, "the saved-copy dialog shrinks to fit").toBeLessThan(800);
     await page.screenshot({ path: "test-results/screens/trends/shortlist-popup.png", animations: "disabled" });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -572,5 +822,37 @@ test.describe("Trends UI", () => {
     const tolerated = (entry) => entry.includes("/e2e-assets/cover")
       || /Failed to load resource.*404/.test(entry);
     expect(failures.filter((entry) => !tolerated(entry))).toEqual([]);
+  });
+
+  test("with every source deleted the scan is off, the message is plain and the estimate is $0", async ({ page }) => {
+    // The Settings card can now delete sources, so zero active sources is reachable.
+    // A scan then has nothing to search: the button is disabled with a sentence (not
+    // an error), and the estimate is $0.000 rather than NaN.
+    const failures = await mockTrends(page, { items: [] });
+    await page.unroute(/\/api\/trends\/scans\/estimate(\?.*)?$/);
+    await page.route(/\/api\/trends\/scans\/estimate(\?.*)?$/, (route) => route.fulfill(json({
+      seedCount: 0,
+      resultsPerSeed: 15,
+      resultsCap: 120,
+      requestedResults: 0,
+      costPerResultUsd: 0.006,
+      estimatedCostUsd: 0,
+      isEstimate: true,
+    })));
+
+    await open(page);
+    await expect(page.getByTestId("trends-no-sources")).toBeVisible();
+    await expect(page.getByTestId("trends-no-sources")).toContainText(/no trend sources yet/i);
+    await expect(page.getByTestId("trends-scan-button")).toBeDisabled();
+    // A disabled scan must LOOK disabled: the pink gradient used to survive, so the
+    // button read as clickable.
+    const fill = await page.getByTestId("trends-scan-button").evaluate(
+      (node) => window.getComputedStyle(node).backgroundImage,
+    );
+    expect(fill, "a disabled primary button must not keep its gradient").toBe("none");
+    // Calm, not an error.
+    await expect(page.getByTestId("trends-error")).toHaveCount(0);
+    await page.screenshot({ path: "test-results/screens/trends/no-sources.png", animations: "disabled" });
+    expect(failures, failures.join("\n")).toEqual([]);
   });
 });

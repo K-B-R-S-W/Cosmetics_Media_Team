@@ -1147,8 +1147,8 @@ export default function SettingsPage() {
             <div>
               <h3 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "6px" }}>Trends Sources</h3>
               <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
-                The TikTok searches the Trends page runs. Switch a source off to stop paying for it;
-                sources are never deleted, so the reels already found keep their history.
+                The TikTok searches the Trends page runs. Switch a source off to pause it, or
+                delete it to remove it. Reels already found stay.
               </p>
               <TrendsSourcesCard />
             </div>

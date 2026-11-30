@@ -70,6 +70,30 @@ export async function setSeedActive(supabase, seedId, active) {
   return updateSeed(supabase, seedId, { is_active: Boolean(active) });
 }
 
+/**
+ * Delete ONE trend_seeds row. The owner approved this single deletion, and nothing
+ * else goes with it:
+ *
+ *   - only the SEEDS_TABLE is named, and only by its `id`;
+ *   - trend_items.found_by is a plain TEXT[] with no foreign key to trend_seeds, so
+ *     the reels and the run history keep their terms (migration 050 declares no
+ *     REFERENCES/FOREIGN KEY at all);
+ *   - no item, run, cover or video is read, updated or removed.
+ *
+ * Returns the deleted row, or null when the id does not exist.
+ */
+export async function deleteSeed(supabase, seedId) {
+  const id = Number(seedId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const { data, error } = await supabase
+    .from(SEEDS_TABLE)
+    .delete()
+    .eq("id", id)
+    .select("id,term,kind,is_active");
+  if (error) throw new Error(error.message || "Failed to delete the source");
+  return (data || [])[0] || null;
+}
+
 export async function listRuns(supabase, limit = 20) {
   const { data, error } = await supabase
     .from(RUNS_TABLE)

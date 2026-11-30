@@ -1,0 +1,85 @@
+{
+  "videoId": "7710269667759181070",
+  "stageMaxWidth": 325,
+  "nearWhite": 245,
+  "widths": [
+    {
+      "viewport": "1440",
+      "stageBox": {
+        "width": 325,
+        "height": 578
+      },
+      "size": {
+        "width": 325,
+        "height": 578
+      },
+      "whitePixels": 17495,
+      "whitePct": 9.3,
+      "exactWhitePct": 1,
+      "edgeWhitePct": {
+        "left": 0.3,
+        "right": 7.4,
+        "top": 0,
+        "bottom": 0
+      },
+      "content": {
+        "x": 0,
+        "y": 0,
+        "right": 324,
+        "bottom": 577
+      }
+    },
+    {
+      "viewport": "820",
+      "stageBox": {
+        "width": 325,
+        "height": 578
+      },
+      "size": {
+        "width": 325,
+        "height": 578
+      },
+      "whitePixels": 17495,
+      "whitePct": 9.3,
+      "exactWhitePct": 1,
+      "edgeWhitePct": {
+        "left": 0.3,
+        "right": 7.4,
+        "top": 0,
+        "bottom": 0
+      },
+      "content": {
+        "x": 0,
+        "y": 0,
+        "right": 324,
+        "bottom": 577
+      }
+    },
+    {
+      "viewport": "390",
+      "stageBox": {
+        "width": 294,
+        "height": 523
+      },
+      "size": {
+        "width": 295,
+        "height": 524
+      },
+      "whitePixels": 15460,
+      "whitePct": 10,
+      "exactWhitePct": 0.9,
+      "edgeWhitePct": {
+        "left": 0.5,
+        "right": 18,
+        "top": 0,
+        "bottom": 0
+      },
+      "content": {
+        "x": 0,
+        "y": 0,
+        "right": 294,
+        "bottom": 523
+      }
+    }
+  ]
+}

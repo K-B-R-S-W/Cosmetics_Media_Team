@@ -1,0 +1,5 @@
+﻿# The real-embed specs screenshot TikTok's own player, which shows a third party's
+# video. Those images are evidence for a review, not source: they are regenerated on
+# demand and never committed. Only the JSON measurements stay tracked.
+*.png
+

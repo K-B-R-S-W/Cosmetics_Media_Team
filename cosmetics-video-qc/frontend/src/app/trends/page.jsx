@@ -47,6 +47,13 @@ const TABS = [
 const WORKER_OFF_MESSAGE =
   "Trends saving is not switched on in this deployment yet. Browsing works; scanning, saving and retrying start after the worker update.";
 
+/**
+ * Shown, not thrown, when every source has been deleted. A scan with no sources would
+ * cost nothing and find nothing, so the button is simply off.
+ */
+const NO_SOURCES_MESSAGE =
+  "No Trend sources yet. Add one in Settings, then a scan can run.";
+
 export default function TrendsPage() {
   const [tab, setTab] = useState(TRENDS_TAB_LATEST);
   const [items, setItems] = useState([]);
@@ -222,6 +229,14 @@ export default function TrendsPage() {
   }
 
   const activeItems = tab === TRENDS_TAB_LATEST ? latest : shortlist;
+  // No sources means nothing to scan: the button offers a plain explanation instead.
+  const noSources = seedCount === 0;
+  const scanDisabled = scanState.running || !workerEnabled || noSources;
+  const scanTitle = !workerEnabled
+    ? WORKER_OFF_MESSAGE
+    : noSources
+      ? NO_SOURCES_MESSAGE
+      : undefined;
 
   return (
     <div className={TR.shell}>
@@ -236,8 +251,8 @@ export default function TrendsPage() {
           type="button"
           className={TR.scanButton}
           onClick={() => setConfirmOpen(true)}
-          disabled={scanState.running || !workerEnabled}
-          title={workerEnabled ? undefined : WORKER_OFF_MESSAGE}
+          disabled={scanDisabled}
+          title={scanTitle}
           data-testid="trends-scan-button"
         >
           {scanState.running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -248,6 +263,12 @@ export default function TrendsPage() {
       {!workerEnabled ? (
         <div className={TR.notice} role="status" data-testid="trends-worker-off">
           {WORKER_OFF_MESSAGE}
+        </div>
+      ) : null}
+
+      {noSources && workerEnabled ? (
+        <div className={TR.notice} role="status" data-testid="trends-no-sources">
+          {NO_SOURCES_MESSAGE}
         </div>
       ) : null}
 
@@ -447,10 +468,11 @@ export default function TrendsPage() {
 
 function ScanConfirmDialog({ seedCount, onCancel, onConfirm }) {
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onCancel);
-  const estimate = estimatedScanCost(
-    Math.min(Number(seedCount || 0) * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP) || DEFAULT_RESULTS_CAP,
-    DEFAULT_COST_PER_RESULT_USD,
-  );
+  // With no sources the requested result count is 0, so the estimate is $0.000 — never
+  // NaN, which is what `Math.min(0, cap) || cap` used to produce by falling back to
+  // the full cap for a zero and quoting a price for a scan that cannot run.
+  const requested = Math.min(Number(seedCount || 0) * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
+  const estimate = estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
   return (
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div

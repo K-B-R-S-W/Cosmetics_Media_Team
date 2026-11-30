@@ -996,6 +996,16 @@ option {
   color: #fff;
   box-shadow: 0 4px 14px rgba(244, 63, 94, 0.3);
 }
+/* A disabled primary button kept its full pink gradient and only greyed the label, so
+   "Find New Reels" still looked clickable when the worker was off or there were no
+   sources. Flatten the fill too, so the state is obvious at a glance. Declared after
+   `.tr-btn-primary` so it wins at equal specificity. */
+.tr-btn-primary:disabled {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  box-shadow: none;
+}
 .tr-btn-ghost {
   background: rgba(255, 255, 255, 0.04);
   border-color: var(--border-subtle);
@@ -1366,22 +1376,79 @@ option {
   inset: 0;
   background: rgba(0, 0, 0, 0.72);
   display: flex;
-  align-items: center;
+  /* The app shell stacks a full-width sidebar ABOVE the page below 900px, so a dialog
+     centred on the document can open with its top (the player) off-screen. The overlay
+     is locked to the viewport and scrolls; `margin: auto` on the panel centres it while
+     keeping both edges reachable (plain `align-items: center` would clip the top). */
+  align-items: flex-start;
   justify-content: center;
   padding: 20px;
-  z-index: 60;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Below 900px the shell's `.sidebar` becomes `position: static`, which keeps its
+     `z-index: 100` effective — so it painted OVER this dialog and the player vanished
+     behind the navigation. The shell files are out of scope here, so the dialog raises
+     its own layer instead: a modal must sit above the chrome. */
+  z-index: 200;
 }
 .tr-modal-panel {
   position: relative;
   display: flex;
   gap: 18px;
   width: min(920px, 100%);
-  max-height: 90vh;
+  /* Never taller than the overlay: a panel that overflows the viewport pushes its own
+     top out of reach (and, on the stacked phone layout, out of the screenshot). The
+     dialog scrolls inside instead. */
+  max-height: min(90vh, calc(100dvh - 40px));
+  margin: auto;
+  flex: 0 0 auto;
   overflow: auto;
   padding: 18px;
   border-radius: 14px;
   background: #12121a;
   border: 1px solid var(--border-subtle);
+}
+/* The embed dialog shrinks to fit its two columns rather than filling 920px and
+   leaving the right side empty: the clipped player plus a ~380px details column. */
+.tr-modal-panel-embed {
+  width: min(calc(325px + 18px + 380px + 36px), 100%);
+}
+.tr-modal-details {
+  flex: 0 1 380px;
+  max-width: 380px;
+  min-width: 0;
+}
+/* ---- the clipped TikTok embed ------------------------------------------------
+   The embed paints a white page around its player inside a cross-origin iframe, so
+   it cannot be restyled. `.tr-embed-stage` is the video's measured rectangle
+   (325 x 578 of the 360 x 640 iframe); the iframe is scaled up and offset by the
+   measured margins so the white falls outside this clip.
+
+   `overflow: hidden` plus a black background means a future TikTok layout change
+   can only ever show a dark frame here — never a white block. Play/pause, the seek
+   bar, volume and fullscreen all sit INSIDE the measured content box, above the
+   62px white strip, so the crop never cuts them.
+
+   Numbers: src/app/trends/embedLayout.js (TIKTOK_EMBED_LAYOUT). */
+.tr-embed-stage {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 325 / 578;
+  overflow: hidden;
+  border-radius: 10px;
+  /* Belt and braces: the clip alone removes the white, this hides any seam. */
+  background: #000;
+  color-scheme: dark;
+}
+.tr-embed-iframe {
+  position: absolute;
+  /* The negative offset comes from the measured band and is applied inline by
+     embedIframeStyle() as `left`/`top`, in percent of the iframe's own box. */
+  border: 0;
+  display: block;
+  background: #000;
+  color-scheme: dark;
 }
 .tr-modal-frame {
   flex: 0 0 auto;
@@ -1397,11 +1464,15 @@ option {
   border: 0;
   display: block;
 }
-/* The saved-copy popup: our own <video>, not the TikTok embed. */
+/* The saved-copy popup: our own <video>, not the TikTok embed. It uses the same
+   325 x 578 stage as the clipped embed so the two players look identical. */
 .tr-modal-frame-video {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 325px;
+  max-width: 100%;
+  aspect-ratio: 325 / 578;
   background: #000;
 }
 .tr-popup-player {
@@ -1511,6 +1582,50 @@ option {
   margin-top: 4px;
 }
 
+/* ---- Settings -> Trends sources ------------------------------------------- */
+/* The trash icon only tints on hover: no filled red button, and the resting state is
+   the same muted grey as the pencil beside it. */
+.tr-icon-danger {
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.tr-icon-danger:hover:not(:disabled),
+.tr-icon-danger:focus-visible:not(:disabled) {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+.tr-icon-danger:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+/* The confirm dialog is opened from the Settings page, so it brings its own overlay
+   (the Settings page has no dialog host). Same treatment as the Trends popups. */
+.tr-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 200;
+}
+.tr-confirm-overlay .tr-confirm {
+  margin: auto;
+}
+/* The one destructive button in the app's confirm dialogs. */
+.tr-btn-danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.3);
+}
+.tr-btn-danger:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
 @media (max-width: 640px) {
   .tr-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1534,5 +1649,25 @@ option {
   }
   .tr-modal-frame {
     width: 100%;
+  }
+  /* Stacked, the player takes the screen and the details sit under it. Capping the
+     HEIGHT alone would leave the width at 100% and break the crop's arithmetic (the
+     iframe is a percentage of a wider stage, so it stops overhanging and a white seam
+     appears). Drive the width from the capped height instead, so the stage always
+     keeps 325:578 and the percentages stay exact. */
+  .tr-embed-stage {
+    align-self: center;
+    width: auto;
+    height: 62vh;
+    max-width: 100%;
+  }
+  .tr-modal-frame-video {
+    width: 100%;
+    align-self: center;
+    max-height: 62vh;
+  }
+  .tr-modal-details {
+    flex: 1 1 auto;
+    max-width: none;
   }
 }

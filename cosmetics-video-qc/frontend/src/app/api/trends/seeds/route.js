@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSeed, listSeeds, seedCounts, setSeedActive, updateSeed, listItems } from "@/lib/trends/items.js";
+import { createSeed, deleteSeed, listSeeds, seedCounts, setSeedActive, updateSeed, listItems } from "@/lib/trends/items.js";
 import { normalizeSeedTerm, SEED_KINDS } from "@/lib/trends/seeds.js";
 
 export const dynamic = "force-dynamic";
@@ -65,9 +65,9 @@ export async function POST(request) {
 /**
  * Edit or switch off one source.
  *
- * A seed row is never deleted — the counts and the scan history point at its term
- * — so "off" is the only removal the UI offers. `isActive` alone is the toggle;
- * `term` and `kind` are the edit.
+ * Switching off is the reversible pause. Deleting a source is the separate DELETE
+ * below, which the owner approved for exactly one `trend_seeds` row per request.
+ * `isActive` alone is the toggle; `term` and `kind` are the edit.
  */
 export async function PATCH(request) {
   try {
@@ -128,6 +128,38 @@ export async function PATCH(request) {
     const row = await updateSeed(supabase, seedId, patch);
     if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json({ seed: row });
+  } catch (error) {
+    return internalError(error, { route: "trends/seeds" });
+  }
+}
+
+/**
+ * Delete ONE source (approved for this prompt only).
+ *
+ * The boundaries, and nothing else happens:
+ *   - an authenticated user is required;
+ *   - a seed id must be in the body;
+ *   - exactly one `trend_seeds` row is deleted, matched by that id;
+ *   - an unknown id is a 404, not a silent success;
+ *   - no other table is named — `trend_items.found_by` is a plain TEXT[] with no
+ *     foreign key, so the reels and the run history keep their terms;
+ *   - no cover or video object is touched.
+ */
+export async function DELETE(request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const body = await request.json().catch(() => ({}));
+    const seedId = Number(body.seedId);
+    if (!Number.isInteger(seedId) || seedId <= 0) {
+      return NextResponse.json({ error: "seedId is required" }, { status: 400 });
+    }
+
+    const supabase = getServerSupabase();
+    const removed = await deleteSeed(supabase, seedId);
+    if (!removed) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ seed: removed, deleted: true });
   } catch (error) {
     return internalError(error, { route: "trends/seeds" });
   }
