@@ -1,0 +1,234 @@
+"""Turn a raw ``clockworks/tiktok-scraper`` item into a ``trend_items`` row.
+
+Field names are taken from the actor's documented output and from the sample the
+owner attached: ``id``, ``text``, ``textLanguage``, ``createTime``/``createTimeISO``,
+``locationCreated``, ``isAd``/``isSponsored``, ``authorMeta.{name,nickName,fans}``,
+``videoMeta.{coverUrl,duration}``, ``webVideoUrl``, and the counters
+``playCount``/``diggCount``/``commentCount``/``shareCount``/``collectCount``.
+
+The normaliser is pure: no I/O, no clock, no environment. ``now`` is injected so
+tests can pin first-seen behaviour.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlparse
+
+from trends.constants import (
+    DEFAULT_WINDOW_DAYS,
+    MAX_VIDEO_BYTES,
+)
+
+# Error items are pushed by the actor instead of silently skipping. They are not
+# videos and must never become a trend_items row.
+ERROR_CODE_KEY = "errorCode"
+
+# The two languages the grid filters on, plus the common three-letter spellings the
+# actor mixes into subtitle metadata.
+_ISO639_2_TO_1 = {
+    "eng": "en",
+    "sin": "si",
+    "tam": "ta",
+    "fra": "fr",
+    "spa": "es",
+    "deu": "de",
+    "ger": "de",
+    "por": "pt",
+    "ita": "it",
+    "ara": "ar",
+    "hin": "hi",
+    "ind": "id",
+    "msa": "ms",
+    "may": "ms",
+    "vie": "vi",
+    "ben": "bn",
+}
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _int(value: Any) -> int:
+    """A counter as a non-negative int; anything unparseable becomes 0."""
+    if value is None or isinstance(value, bool):
+        return 0
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError):
+        return 0
+    return number if number > 0 else 0
+
+
+def _float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def posted_at(item: dict) -> datetime | None:
+    """The post time as an aware UTC datetime; ``createTimeISO`` wins over the epoch."""
+    iso = _text(item.get("createTimeISO"))
+    if iso:
+        # Both "Z" and "+00:00" appear in real payloads.
+        try:
+            return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except ValueError:
+            return None
+    epoch = _float(item.get("createTime"))
+    if epoch and epoch > 0:
+        try:
+            return datetime.fromtimestamp(epoch, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    return None
+
+
+def language_of(item: dict) -> str | None:
+    raw = _text(item.get("textLanguage")).lower()
+    if not raw:
+        return None
+    # The video row uses bare ISO-639-1 ("en", "si"); subtitle links elsewhere in
+    # the payload use ISO-639-2 ("eng-US"). Keep the primary subtag and fold the
+    # three-letter codes we actually filter on down to two letters.
+    base = raw.split("-")[0]
+    return _ISO639_2_TO_1.get(base, base)
+
+
+def video_id_of(item: dict) -> str | None:
+    """The TikTok id, or a stable id parsed from the video URL."""
+    direct = _text(item.get("id"))
+    if direct:
+        return direct
+    url = _text(item.get("webVideoUrl"))
+    if not url:
+        return None
+    parts = [part for part in urlparse(url).path.split("/") if part]
+    if parts and parts[-1].isdigit():
+        return parts[-1]
+    return None
+
+
+def is_video_item(item: dict) -> bool:
+    """A real video row: not an error item, has an id, and is not a slideshow."""
+    if not isinstance(item, dict):
+        return False
+    if _text(item.get(ERROR_CODE_KEY)):
+        return False
+    if not video_id_of(item):
+        return False
+    # A photo-carousel has no playable file to shortlist; the grid is for reels.
+    if item.get("isSlideshow") is True:
+        return False
+    return True
+
+
+def cover_url_of(item: dict) -> str | None:
+    meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
+    for key in ("coverUrl", "originalCoverUrl"):
+        candidate = _text(meta.get(key))
+        if candidate.startswith("http"):
+            return candidate
+    return None
+
+
+def video_url_of(item: dict) -> str | None:
+    """A direct media URL when the actor supplied one (downloads enabled only)."""
+    for key in ("downloadAddr", "playAddr"):
+        candidate = _text(item.get(key))
+        if candidate.startswith("http"):
+            return candidate
+    for candidate in item.get("mediaUrls") or []:
+        text = _text(candidate)
+        if text.startswith("http"):
+            return text
+    return None
+
+
+def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
+    """One item, or None when it is not a usable video row.
+
+    ``found_by`` is the seed term that surfaced this row. ``first_seen_at`` is only
+    ever supplied for a brand-new row; the repository keeps the original value on a
+    re-scan.
+    """
+    if not is_video_item(item):
+        return None
+    video_id = video_id_of(item)
+    if not video_id:
+        return None
+
+    author = item.get("authorMeta") if isinstance(item.get("authorMeta"), dict) else {}
+    meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
+
+    creator = _text(author.get("nickName")) or _text(author.get("name")) or None
+    followers = _int(author.get("fans")) or None
+
+    return {
+        "video_id": video_id,
+        "link": _text(item.get("webVideoUrl")) or f"https://www.tiktok.com/video/{video_id}",
+        "creator_name": creator,
+        "creator_followers": followers,
+        "views": _int(item.get("playCount")),
+        "likes": _int(item.get("diggCount")),
+        "comments": _int(item.get("commentCount")),
+        "shares": _int(item.get("shareCount")),
+        "saves": _int(item.get("collectCount")),
+        "length_sec": _float(meta.get("duration")),
+        "posted_at": posted_at(item).isoformat() if posted_at(item) else None,
+        "caption": _text(item.get("text")) or None,
+        "language": language_of(item),
+        "country": _text(item.get("locationCreated")) or None,
+        # Either flag marks a promoted post; both appear in real payloads.
+        "is_ad": bool(item.get("isAd")) or bool(item.get("isSponsored")),
+        "cover_url": cover_url_of(item),
+        "video_url": video_url_of(item),
+        # trend_items.found_by is a TEXT[]; a bare string is a malformed array literal
+        # to PostgREST, so the seed always travels as a one-element list.
+        "found_by": [found_by] if found_by else [],
+        "first_seen_at": now.isoformat(),
+        "last_seen_at": now.isoformat(),
+    }
+
+
+def should_keep(row: dict, *, now: datetime, window_days: int, min_views: int) -> tuple[bool, str]:
+    """Filter decision plus a short reason used for the run's counters/logs."""
+    if row.get("is_ad"):
+        return False, "ad"
+    if int(row.get("views") or 0) < int(min_views):
+        return False, "views"
+    posted = row.get("posted_at")
+    if not posted:
+        return False, "no_date"
+    try:
+        when = datetime.fromisoformat(str(posted).replace("Z", "+00:00"))
+    except ValueError:
+        return False, "no_date"
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    age_days = (now - when.astimezone(timezone.utc)).total_seconds() / 86400.0
+    if age_days > float(window_days):
+        return False, "too_old"
+    return True, "kept"
+
+
+__all__ = [
+    "DEFAULT_WINDOW_DAYS",
+    "MAX_VIDEO_BYTES",
+    "cover_url_of",
+    "is_video_item",
+    "language_of",
+    "normalise_item",
+    "posted_at",
+    "should_keep",
+    "video_id_of",
+    "video_url_of",
+]

@@ -15,6 +15,9 @@ export const KEY_GROUPS = Object.freeze({
     "APIFY_API_TOKEN_META_ADS_1", "APIFY_API_TOKEN_META_ADS_2",
     "APIFY_API_TOKEN_TIKTOK_ADS_1", "APIFY_API_TOKEN_TIKTOK_ADS_2",
     "APIFY_API_TOKEN_RESERVE_1", "APIFY_API_TOKEN_RESERVE_2",
+    // Trends (TikTok viral-reel finder): its own pair so a scan never spends the
+    // organic TikTok pool.
+    "APIFY_API_TOKEN_TRENDS_1", "APIFY_API_TOKEN_TRENDS_2",
   ],
 });
 

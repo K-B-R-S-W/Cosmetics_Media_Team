@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+
+import { internalError } from "@/lib/apiError";
+import { getCurrentUser } from "@/lib/supabaseAuthServer";
+import { getServerSupabase } from "@/lib/supabaseServer";
+import { listItems, updateItem } from "@/lib/trends/items.js";
+import { normalizeNote } from "@/lib/trends/format.js";
+import { FORMAT_TAGS } from "@/lib/trends/constants.js";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const ALLOWED_STATUS = new Set(["new", "shortlisted", "hidden"]);
+const ALLOWED_TAGS = new Set(FORMAT_TAGS.map((tag) => tag.id));
+
+export async function GET(request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get("status");
+    const supabase = getServerSupabase();
+    const items = await listItems(supabase, {
+      status: ALLOWED_STATUS.has(String(status || "")) ? status : undefined,
+      limit: Number(searchParams.get("limit")) || 200,
+    });
+    return NextResponse.json({ items });
+  } catch (error) {
+    return internalError(error, { route: "trends/items" });
+  }
+}
+
+/**
+ * Update one item's presentation state: Shortlist, Hide, note or format tag.
+ * Never touches metrics or the scan data.
+ */
+export async function PATCH(request) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const body = await request.json().catch(() => ({}));
+    const videoId = String(body.videoId || "").trim();
+    if (!videoId) return NextResponse.json({ error: "videoId is required" }, { status: 400 });
+
+    const patch = {};
+    if (body.status !== undefined) {
+      const status = String(body.status || "");
+      if (!ALLOWED_STATUS.has(status)) {
+        return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+      }
+      patch.status = status;
+    }
+    if (body.note !== undefined) patch.note = normalizeNote(body.note) || null;
+    if (body.formatTag !== undefined) {
+      const tag = body.formatTag === null || body.formatTag === "" ? null : String(body.formatTag);
+      if (tag !== null && !ALLOWED_TAGS.has(tag)) {
+        return NextResponse.json({ error: "Invalid format tag" }, { status: 400 });
+      }
+      patch.format_tag = tag;
+    }
+    if (Object.keys(patch).length === 0) {
+      return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+    }
+
+    const supabase = getServerSupabase();
+    const row = await updateItem(supabase, videoId, patch);
+    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ item: row });
+  } catch (error) {
+    return internalError(error, { route: "trends/items" });
+  }
+}

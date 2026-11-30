@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Sparkles, TrendingUp, PackageSearch, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Sparkles, TrendingUp, PackageSearch, Settings, LogOut, Flame } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { navigateHard } from "@/lib/loginNavigation";
 
@@ -22,6 +22,7 @@ export default function NavLinks() {
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/analyzer", label: "Analyzer", icon: Sparkles },
     { href: "/competitors", label: "Competitor Intel", icon: TrendingUp },
+    { href: "/trends", label: "Trends", icon: Flame },
     { href: "/product-intel", label: "Product Intel", icon: PackageSearch },
     { href: "/settings", label: "Settings", icon: Settings },
   ];

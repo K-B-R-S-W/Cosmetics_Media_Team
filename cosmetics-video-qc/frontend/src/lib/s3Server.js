@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { PutObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { contentDispositionFor } from "./pdfDownloadName.js";
@@ -144,6 +144,36 @@ export async function presignGet(key, expiresIn = REPORT_PDF_URL_TTL_SECONDS, { 
     new GetObjectCommand(input),
     { expiresIn },
   );
+}
+
+/**
+ * Trends expiry: delete ONE saved video object.
+ *
+ * The owner approved exactly one deletion — the stored video under trends/videos/ —
+ * and this helper refuses any other key so a caller bug can never remove an upload,
+ * a PDF, a cover, or a competitor object. Rows are never deleted; only the object is.
+ *
+ * Returns { ok, deleted } / { ok: false, status, error }.
+ */
+export const TRENDS_VIDEO_PREFIX = "trends/videos/";
+
+export async function deleteTrendsVideoObject(key) {
+  const value = String(key || "");
+  if (!value.startsWith(TRENDS_VIDEO_PREFIX) || value.length <= TRENDS_VIDEO_PREFIX.length) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Refusing to delete a key outside trends/videos/",
+    };
+  }
+  if (!isStorageConfigured()) {
+    return { ok: false, status: 503, error: "Object storage is not configured" };
+  }
+  await getS3Client().send(
+    new DeleteObjectCommand({ Bucket: storageBucket(), Key: value }),
+  );
+  // S3 DeleteObject is idempotent: a key that is already gone still answers ok.
+  return { ok: true, deleted: value };
 }
 
 /**

@@ -75,6 +75,8 @@ const EMPTY_KEYS = {
     APIFY_API_TOKEN_TIKTOK_ADS_2: "",
     APIFY_API_TOKEN_RESERVE_1: "",
     APIFY_API_TOKEN_RESERVE_2: "",
+    APIFY_API_TOKEN_TRENDS_1: "",
+    APIFY_API_TOKEN_TRENDS_2: "",
   },
 };
 /**
@@ -1777,6 +1779,73 @@ export default function SettingsPage() {
                         { label: "TIKTOK POSTS", k1: "APIFY_API_TOKEN_TIKTOK_1", k2: "APIFY_API_TOKEN_TIKTOK_2" },
                         { label: "YOUTUBE SHORTS/FEED", k1: "APIFY_API_TOKEN_YOUTUBE_1", k2: "APIFY_API_TOKEN_YOUTUBE_2" },
                         { label: "FACEBOOK REELS/PAGE", k1: "APIFY_API_TOKEN_FACEBOOK_1", k2: "APIFY_API_TOKEN_FACEBOOK_2", accent: "#1877f2" },
+                      ].map((item) => (
+                        <div key={item.label} style={{ background: "rgba(0,0,0,0.2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
+                          <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "8px" }}>{item.label}</span>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 1 (Primary)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  aria-label={`${item.label} slot 1 APIFY token`}
+                                  type={revealed[item.k1] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k1] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k1, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k1)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k1] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                            <div>
+                              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Slot 2 (Fallback)</span>
+                              <div style={{ position: "relative", display: "flex", alignItems: "center", marginTop: "2px" }}>
+                                <input
+                                  aria-label={`${item.label} slot 2 APIFY token`}
+                                  type={revealed[item.k2] ? "text" : "password"}
+                                  value={keysData.apify?.[item.k2] || ""}
+                                  onChange={(e) => updateKeyField("apify", item.k2, e.target.value)}
+                                  placeholder="apify_api_..."
+                                  style={{
+                                    width: "100%", padding: "6px 28px 6px 8px", borderRadius: "6px",
+                                    background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+                                    color: "#fff", fontSize: "11px",
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReveal(item.k2)}
+                                  style={{ position: "absolute", right: "6px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex" }}
+                                >
+                                  {revealed[item.k2] ? <EyeOff size={13} /> : <Eye size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Category 3: Trends (TikTok viral-reel finder). Its own pair keeps
+                      a scan from spending the organic TikTok pool. */}
+                  <div style={{ marginTop: "20px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: "700", color: "#a78bfa", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span>CATEGORY 3: TIKTOK TRENDS (REEL FINDER) (2 SLOTS)</span>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "14px" }}>
+                      {[
+                        { label: "TIKTOK TRENDS (REEL FINDER)", k1: "APIFY_API_TOKEN_TRENDS_1", k2: "APIFY_API_TOKEN_TRENDS_2" },
                       ].map((item) => (
                         <div key={item.label} style={{ background: "rgba(0,0,0,0.2)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-subtle)" }}>
                           <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "8px" }}>{item.label}</span>

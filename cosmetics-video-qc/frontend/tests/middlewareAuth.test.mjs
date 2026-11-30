@@ -91,11 +91,22 @@ test("R9 the invite/confirm and forgot-password pages are the only new public ro
     [...PUBLIC_PATHS].sort(),
     // RUN 15 / F2-07: /api/csp-report is public by necessity - browsers POST CSP
     // violation reports without cookies. It stores nothing and answers 204.
-    ["/api/cron/competitor-scan", "/api/csp-report", "/api/health", "/auth/confirm", "/forgot-password", "/login"],
+    // Trends adds one exact-path cron entry; its route enforces CRON_SECRET.
+    [
+      "/api/cron/competitor-scan",
+      "/api/cron/trends-cleanup",
+      "/api/csp-report",
+      "/api/health",
+      "/auth/confirm",
+      "/forgot-password",
+      "/login",
+    ],
   );
 
   assert.equal(isPublicPath("/api/csp-report"), true);
   assert.equal(isPublicPath("/api/csp-report/extra"), false, "exact match only");
+  assert.equal(isPublicPath("/api/cron/trends-cleanup"), true);
+  assert.equal(isPublicPath("/api/cron/trends-cleanup/extra"), false, "exact match only");
 
   for (const pathname of ["/auth/confirm", "/forgot-password"]) {
     assert.equal(isPublicPath(pathname), true, pathname);
