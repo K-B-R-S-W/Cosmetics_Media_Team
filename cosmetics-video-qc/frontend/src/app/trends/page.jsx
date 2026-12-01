@@ -37,6 +37,7 @@ import {
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { buildLatestView, buildShortlistView } from "@/lib/trends/list.js";
+import { trendScanBanner } from "@/lib/trends/scanBanner.js";
 
 const TABS = [
   { id: TRENDS_TAB_LATEST, label: "Latest Trends", icon: Flame },
@@ -78,12 +79,32 @@ export default function TrendsPage() {
   // The item whose popup is open, and why (cover click vs "Play saved").
   const [playerItem, setPlayerItem] = useState(null);
   const [scanState, setScanState] = useState({ running: false, message: null });
+  // The live scan, from the same GET the history uses. STEP 3 shows it and lets
+  // a queued scan be cancelled; nothing has been spent while it is queued.
+  const [activeScan, setActiveScan] = useState(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  // The wake outcome of the last Find New Reels, so the banner can say Starting
+  // worker / Queued - worker not started with the real reason.
+  const [scanWake, setScanWake] = useState(null);
   const [busyIds, setBusyIds] = useState(() => new Set());
   // The "Reel hidden. Undo" offer: the item that was hidden, cleared after 6s.
   const [hiddenToast, setHiddenToast] = useState(null);
   // One line for screen readers, so Shortlisted/Hidden is announced without a visual
   // change the sighted user would have to read.
   const [announcement, setAnnouncement] = useState("");
+
+  const loadScanStatus = useCallback(async () => {
+    try {
+      const response = await fetch("/api/trends/scans", { cache: "no-store" });
+      if (!response.ok) return null;
+      const body = await response.json().catch(() => ({}));
+      setActiveScan(body.active || null);
+      return body.active || null;
+    } catch {
+      // A failed status read leaves the last known state; it never blocks the grid.
+      return null;
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +113,7 @@ export default function TrendsPage() {
       const [itemsResponse, estimateResponse] = await Promise.all([
         fetch("/api/trends/items", { cache: "no-store" }),
         fetch("/api/trends/scans/estimate", { cache: "no-store" }),
+        loadScanStatus(),
       ]);
       if (!itemsResponse.ok) throw new Error("Could not load trends");
       const body = await itemsResponse.json();
@@ -106,11 +128,21 @@ export default function TrendsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadScanStatus]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Keep the banner honest while a scan is live: queued -> running -> gone.
+  const activeScanId = activeScan?.id || null;
+  useEffect(() => {
+    if (!activeScanId) return undefined;
+    const timer = setInterval(() => {
+      loadScanStatus();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeScanId, loadScanStatus]);
 
   const latest = useMemo(
     () => buildLatestView(items, { language, minViews, maxAgeDays, sort }),
@@ -278,22 +310,59 @@ export default function TrendsPage() {
         }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Could not start the scan");
-      setScanState({ running: false, message: "Scan queued. New trends appear as it finishes." });
+      if (!response.ok) {
+        if (response.status === 409) {
+          // A live scan already exists: show ITS real state instead of the bare
+          // "A scan is already running" sentence.
+          setScanState({ running: false, message: null });
+          await loadScanStatus();
+          return;
+        }
+        throw new Error(body.error || "Could not start the scan");
+      }
+      // The REAL wake outcome: started / already running / disabled / failed.
+      setScanWake(body.wake || null);
+      setScanState({ running: false, message: null });
+      await loadScanStatus();
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not start the scan" });
+    }
+  }
+
+  async function cancelScan() {
+    if (!activeScan?.id) return;
+    setCancelBusy(true);
+    try {
+      const response = await fetch("/api/trends/scans/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: activeScan.id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not cancel the scan");
+      setScanState({ running: false, message: "Scan cancelled." });
+      setScanWake(null);
+      setActiveScan(null);
+    } catch (err) {
+      setScanState({ running: false, message: err.message || "Could not cancel the scan" });
+      await loadScanStatus();
+    } finally {
+      setCancelBusy(false);
     }
   }
 
   const activeItems = tab === TRENDS_TAB_LATEST ? latest : shortlist;
   // No sources means nothing to scan: the button offers a plain explanation instead.
   const noSources = seedCount === 0;
-  const scanDisabled = scanState.running || !workerEnabled || noSources;
+  const scanDisabled = scanState.running || !workerEnabled || noSources || Boolean(activeScan);
   const scanTitle = !workerEnabled
     ? WORKER_OFF_MESSAGE
     : noSources
       ? NO_SOURCES_MESSAGE
-      : undefined;
+      : activeScan
+        ? "A scan is already queued or running."
+        : undefined;
+  const scanBanner = trendScanBanner({ active: activeScan, wake: scanWake });
 
   return (
     <div className={TR.shell}>
@@ -332,6 +401,40 @@ export default function TrendsPage() {
       {scanState.message ? (
         <div className={TR.notice} role="status" data-testid="trends-scan-notice">
           {scanState.message}
+        </div>
+      ) : null}
+
+      {activeScan || scanBanner ? (
+        <div
+          className={TR.notice}
+          role="status"
+          data-testid="trends-scan-banner"
+          data-state={scanBanner?.state || "queued"}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <span>
+              <strong>{scanBanner?.title}.</strong> {scanBanner?.text}
+            </span>
+            {activeScan?.status === "queued" ? (
+              <button
+                type="button"
+                className={TR.smallButton}
+                onClick={cancelScan}
+                disabled={cancelBusy}
+                data-testid="trends-cancel-scan"
+              >
+                {cancelBusy ? "Cancelling..." : "Cancel scan"}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

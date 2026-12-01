@@ -104,14 +104,98 @@ export async function listRuns(supabase, limit = 20) {
   return data || [];
 }
 
-export async function activeScanRun(supabase) {
+export async function activeScanRun(supabase, { now = Date.now() } = {}) {
+  let rows = await loadActiveScanRows(supabase);
+  // STEP 3: a queued row older than 15 minutes with no live queue row behind it
+  // can never start. Close it here as well as in the worker's startup recovery,
+  // so a lost enqueue cannot block scanning for ever.
+  const cutoff = now - STALE_QUEUED_SCAN_MS;
+  const stale = rows.filter((row) => {
+    if (String(row.status) !== "queued") return false;
+    const createdAt = rowCreatedMs(row);
+    return createdAt !== null && createdAt <= cutoff;
+  });
+  if (stale.length) {
+    await reapStaleQueuedScans(supabase, { now });
+    // Re-read rather than guessing which rows the reaper closed; a failed read
+    // keeps the original list so a scan is never declared gone by accident.
+    const reread = await loadActiveScanRows(supabase).catch(() => null);
+    if (reread) rows = reread;
+  }
+  return rows[0] || null;
+}
+
+/** A queued scan this old with no live queue row is a lost enqueue, not work. */
+export const STALE_QUEUED_SCAN_MS = 15 * 60 * 1000;
+
+function rowCreatedMs(row) {
+  const value = Date.parse(String(row?.created_at || ""));
+  return Number.isFinite(value) ? value : null;
+}
+
+async function loadActiveScanRows(supabase) {
   const { data, error } = await supabase
     .from(RUNS_TABLE)
     .select("id,status,created_at")
     .in("status", ["queued", "running"])
-    .limit(1);
+    .limit(10);
   if (error) throw new Error(error.message || "Failed to check the active scan");
-  return (data || [])[0] || null;
+  return data || [];
+}
+
+async function liveTrendRunIds(supabase) {
+  const { data, error } = await supabase
+    .from("scraper_runs")
+    .select("id,run_type,status,details")
+    .in("run_type", ["trends_scan"])
+    .in("status", ["queued", "running"])
+    .limit(200);
+  // A failed read proves nothing, so nothing is reaped on it.
+  if (error) return null;
+  const ids = new Set();
+  for (const row of data || []) {
+    const trendRunId = row?.details?.trend_run_id;
+    if (trendRunId) ids.add(String(trendRunId));
+  }
+  return ids;
+}
+
+/** Cancel queued scans that no worker can ever pick up. Returns how many closed. */
+export async function reapStaleQueuedScans(
+  supabase,
+  { now = Date.now(), maxAgeMs = STALE_QUEUED_SCAN_MS } = {},
+) {
+  const { data, error } = await supabase
+    .from(RUNS_TABLE)
+    .select("id,status,created_at")
+    .eq("status", "queued")
+    .limit(100);
+  if (error) return 0;
+  const cutoff = now - maxAgeMs;
+  const stale = (data || []).filter((row) => {
+    const createdAt = rowCreatedMs(row);
+    return createdAt !== null && createdAt <= cutoff;
+  });
+  if (!stale.length) return 0;
+
+  const live = await liveTrendRunIds(supabase);
+  if (!live) return 0;
+
+  let closed = 0;
+  for (const row of stale) {
+    if (live.has(String(row.id))) continue;
+    const { error: updateError } = await supabase
+      .from(RUNS_TABLE)
+      .update({
+        status: "cancelled",
+        finished_at: new Date(now).toISOString(),
+        error_msg: "Queued for over 15 minutes with no worker picked it up.",
+      })
+      .eq("id", String(row.id))
+      .eq("status", "queued");
+    if (!updateError) closed += 1;
+  }
+  return closed;
 }
 
 /**

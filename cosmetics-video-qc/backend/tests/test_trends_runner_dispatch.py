@@ -68,3 +68,37 @@ def test_trends_runs_are_short_and_do_not_inherit_the_competitor_deadline():
 def test_trends_timeout_is_capped_even_when_config_is_huge():
     for value in (1, 119, 120, 121, 99999):
         assert runner.run_scan_timeout(value) <= 120.0
+
+
+def test_the_runner_passes_the_adopted_trend_run_id_to_the_scan():
+    """STEP 2: the queue row's trend_run_id is what makes the worker adopt it.
+
+    Only the scan branch takes it; the video-save and cleanup branches have no
+    trend_runs identity to adopt.
+    """
+    source = inspect.getsource(runner.WorkerService._run_trend_job)
+    assert 'details.get("trend_run_id")' in source
+    assert "trend_run_id=" in source
+    assert source.index('details.get("trend_run_id")') < source.index(
+        "elif kind == TRENDS_VIDEO_SAVE"
+    )
+
+
+def test_startup_recovery_closes_stale_queued_trends_scans(monkeypatch):
+    """STEP 3: a lost queued scan is closed at startup so it cannot block."""
+    from trends import repository
+
+    service = runner.WorkerService.__new__(runner.WorkerService)
+    calls = {}
+
+    def fake_reap(db):
+        calls["db"] = db
+        return 2
+
+    monkeypatch.setattr(repository, "reap_stale_queued_runs", fake_reap)
+    assert service._recover_stale_trend_runs("db-client") == 2
+    assert calls["db"] == "db-client"
+
+    source = inspect.getsource(runner.WorkerService._startup_recovery)
+    assert "stale trends scans" in source
+    assert "_recover_stale_trend_runs" in source

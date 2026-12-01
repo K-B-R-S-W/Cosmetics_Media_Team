@@ -552,3 +552,30 @@ test("CHECKPOINT 17 old queue payloads without product_intel fields keep working
   assert.equal(result.body.queue.productIntelRunning, 0);
   assert.equal(result.body.displayState, "standby");
 });
+
+// ---------------------------------------------------------------- TRENDS ---
+// A Trends scan is a scraper_runs row, so the badge must read it as scan work.
+
+test("TRENDS a running Trends job is scan_running, never standby", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({ scraperRunning: 1 }),
+  });
+  assert.equal(result.body.displayState, "scan_running");
+  assert.notEqual(result.body.displayState, "standby");
+});
+
+test("TRENDS a queued Trends job is starting, not idle", () => {
+  const result = buildHealthResponse({
+    databaseOk: true,
+    now: NOW,
+    onDemandWorker: true,
+    queue: queue({
+      scraperQueued: 1,
+      oldestQueuedAt: new Date(NOW - 10_000).toISOString(),
+    }),
+  });
+  assert.equal(result.body.displayState, "starting");
+});

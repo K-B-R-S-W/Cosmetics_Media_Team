@@ -7,6 +7,12 @@ import { getItem, updateItem } from "@/lib/trends/items.js";
 import { withCoverUrl } from "@/lib/trends/covers.js";
 import { SHORTLIST_WINDOW_DAYS, HARD_CAP_DAYS, VIDEO_STATUS } from "@/lib/trends/constants.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
+import {
+  TRENDS_VIDEO_SAVE_RUN_TYPE,
+  insertTrendJob,
+  videoSaveScopeKey,
+  wakeTrendWorker,
+} from "@/lib/trends/queue.js";
 import { deleteTrendsVideoObject, presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +54,7 @@ export async function POST(request) {
     const hardCap = new Date(shortlistedAt.getTime() + HARD_CAP_DAYS * 86_400_000);
     const expiresAt = expires < hardCap ? expires : hardCap;
 
+    const previousVideoStatus = existing.video_status || VIDEO_STATUS.NONE;
     const row = await updateItem(supabase, videoId, {
       status: "shortlisted",
       shortlisted_at: shortlistedAt.toISOString(),
@@ -55,10 +62,36 @@ export async function POST(request) {
       expires_at: expiresAt.toISOString(),
     });
 
+    // The worker does the download, exactly like a scan: its own queue row plus
+    // the one shared wake. A duplicate scope key means a save is already queued
+    // or running for this video, which is the intended state, not an error.
+    const job = await insertTrendJob(supabase, {
+      runType: TRENDS_VIDEO_SAVE_RUN_TYPE,
+      scopeKey: videoSaveScopeKey(videoId),
+      details: { video_id: videoId, video_url: existing.link || "" },
+    });
+    if (job.error && !job.duplicate) {
+      // Do not leave the row saying "saving" with no job behind it.
+      const reverted = await updateItem(supabase, videoId, {
+        video_status: previousVideoStatus,
+      }).catch(() => null);
+      return NextResponse.json(
+        {
+          error: "Could not start the video save. Try again.",
+          item: await withCoverUrl(reverted || row, COVERS),
+        },
+        { status: 500 },
+      );
+    }
+    const wake = job.duplicate
+      ? null
+      : await wakeTrendWorker({ source: "trends-video-save", runId: job.id });
+
     return NextResponse.json({
       item: await withCoverUrl(row, COVERS),
       saveStarted: true,
       note: "Saving the video in the background.",
+      wake,
     });
   } catch (error) {
     return internalError(error, { route: "trends/shortlist" });

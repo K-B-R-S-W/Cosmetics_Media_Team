@@ -43,6 +43,7 @@ class TrendsError(RuntimeError):
 def run_scan_job(
     db: Any,
     *,
+    trend_run_id: str | None = None,
     results_per_seed: int = DEFAULT_RESULTS_PER_SEED,
     results_cap: int = DEFAULT_RESULTS_CAP,
     spend_cap_usd: float = DEFAULT_SPEND_CAP_USD,
@@ -54,48 +55,81 @@ def run_scan_job(
     cover_store: Callable[[str, str | None], str | None] | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """One capped scan. Refuses a second scan while one is active."""
+    """One capped scan.
+
+    Two entry points share this function:
+
+    * the web queue passes ``trend_run_id``; the worker ADOPTS that queued row
+      (compare-and-set ``queued -> running``) instead of refusing it as a second
+      scan and creating a second row;
+    * the CLI passes no id and keeps the original behaviour: refuse when any scan
+      is already queued or running.
+    """
     now = now or datetime.now(timezone.utc)
+    adopted = str(trend_run_id) if trend_run_id else None
 
-    active = repository.active_scan_run(db)
-    if active:
-        raise TrendsError(
-            "A scan is already running. Wait for it to finish before starting another."
+    if adopted:
+        other = repository.active_scan_run(db, exclude_id=adopted)
+        if other:
+            # Two scans cannot run at once. Ours must not stay queued for ever,
+            # so it is closed before the refusal is reported.
+            repository.cancel_run(db, adopted, "Another scan was still active.", now=now)
+            raise TrendsError(
+                "A scan is already running. Wait for it to finish before starting another."
+            )
+    else:
+        active = repository.active_scan_run(db)
+        if active:
+            raise TrendsError(
+                "A scan is already running. Wait for it to finish before starting another."
+            )
+
+    try:
+        seeds = repository.load_active_seeds(db)
+        if not seeds:
+            raise TrendsError("No active Trend sources. Turn at least one on in Settings.")
+
+        plan = build_plan(
+            [str(seed["term"]) for seed in seeds],
+            results_per_seed=results_per_seed,
+            results_cap=results_cap,
+            spend_cap_usd=spend_cap_usd,
+            cost_per_result_usd=(
+                cost_per_result_usd
+                if cost_per_result_usd is not None
+                else default_cost_per_result_usd()
+            ),
         )
+        if not plan.within_budget():
+            raise TrendsError(
+                f"The estimated cost (${plan.estimated_cost_usd:.3f}) is above the "
+                f"${plan.spend_cap_usd:.2f} spend cap."
+            )
+    except TrendsError as exc:
+        # A queued row the web created must not stay queued after a pre-flight
+        # refusal: close it so the next scan is not blocked by it.
+        if adopted:
+            repository.cancel_run(db, adopted, str(exc), now=now)
+        raise
 
-    seeds = repository.load_active_seeds(db)
-    if not seeds:
-        raise TrendsError("No active Trend sources. Turn at least one on in Settings.")
-
-    plan = build_plan(
-        [str(seed["term"]) for seed in seeds],
-        results_per_seed=results_per_seed,
-        results_cap=results_cap,
-        spend_cap_usd=spend_cap_usd,
-        cost_per_result_usd=(
-            cost_per_result_usd
-            if cost_per_result_usd is not None
-            else default_cost_per_result_usd()
-        ),
-    )
-    if not plan.within_budget():
-        raise TrendsError(
-            f"The estimated cost (${plan.estimated_cost_usd:.3f}) is above the "
-            f"${plan.spend_cap_usd:.2f} spend cap."
-        )
-
-    run = repository.create_run(db, {
-        "status": "running",
-        "seeds": plan.seeds,
-        "seed_count": len(plan.seeds),
-        "results_per_seed": plan.results_per_seed,
-        "results_cap": plan.results_cap,
-        "spend_cap_usd": plan.spend_cap_usd,
-        "estimated_cost_usd": plan.estimated_cost_usd,
-        "started_at": now.isoformat(),
-        "requested_by": requester,
-    })
-    run_id = run.get("id")
+    if adopted:
+        run = repository.claim_queued_run(db, adopted, now=now)
+        if not run:
+            raise TrendsError("This scan is no longer queued. Start a new scan.")
+        run_id = str(run.get("id") or adopted)
+    else:
+        run = repository.create_run(db, {
+            "status": "running",
+            "seeds": plan.seeds,
+            "seed_count": len(plan.seeds),
+            "results_per_seed": plan.results_per_seed,
+            "results_cap": plan.results_cap,
+            "spend_cap_usd": plan.spend_cap_usd,
+            "estimated_cost_usd": plan.estimated_cost_usd,
+            "started_at": now.isoformat(),
+            "requested_by": requester,
+        })
+        run_id = run.get("id")
 
     try:
         result = run_scan(plan, caller=caller)

@@ -10,7 +10,7 @@ opens a connection itself.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from trends.constants import SCAN_SCOPE_KEY
@@ -66,18 +66,163 @@ def set_seed_active(db: Any, seed_id: int, active: bool) -> dict | None:
 
 
 # ------------------------------------------------------------------- runs ---
-def active_scan_run(db: Any) -> dict | None:
-    """The queued/running scan, if any. One fixed scope key backs this check."""
+def active_scan_run(db: Any, *, exclude_id: str | None = None) -> dict | None:
+    """The queued/running scan, if any. One fixed scope key backs this check.
+
+    ``exclude_id`` lets the worker ignore the row it is adopting: that row is
+    *supposed* to be queued/running, and counting it would make every adopted
+    scan refuse itself. The filter is applied here rather than in SQL so the
+    small fake databases the tests use need no new query shape.
+    """
     rows = (
         db.table(RUNS_TABLE)
         .select("id,status,created_at")
         .in_("status", ["queued", "running"])
-        .limit(1)
+        .limit(10)
+        .execute()
+        .data
+        or []
+    )
+    for row in rows:
+        if exclude_id and str(row.get("id")) == str(exclude_id):
+            continue
+        return row
+    return None
+
+
+def claim_queued_run(db: Any, run_id: str, *, now: datetime | None = None) -> dict | None:
+    """Compare-and-set one queued scan to running. None means it was not queued."""
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table(RUNS_TABLE)
+        .update({"status": "running", "started_at": moment, "error_msg": None})
+        .eq("id", str(run_id))
+        .eq("status", "queued")
         .execute()
         .data
         or []
     )
     return rows[0] if rows else None
+
+
+def cancel_run(
+    db: Any,
+    run_id: str,
+    message: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Close one scan as cancelled. Used when a scan cannot run after all."""
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table(RUNS_TABLE)
+        .update({
+            "status": "cancelled",
+            "finished_at": moment,
+            "error_msg": (str(message)[:1000] if message else None),
+        })
+        .eq("id", str(run_id))
+        .execute()
+        .data
+        or []
+    )
+    return bool(rows)
+
+
+# A queued row this old with no live queue row is a lost enqueue, not work.
+STALE_QUEUED_SCAN_SEC = 15 * 60
+
+
+def _parse_datetime(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        from datetime import timezone
+
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def live_scan_job_ids(db: Any) -> set[str]:
+    """trend_run ids that still have a queued/running trends_scan queue row."""
+    rows = (
+        db.table("scraper_runs")
+        .select("id,run_type,status,details")
+        .in_("run_type", ["trends_scan"])
+        .in_("status", ["queued", "running"])
+        .limit(200)
+        .execute()
+        .data
+        or []
+    )
+    ids: set[str] = set()
+    for row in rows:
+        details = row.get("details")
+        trend_run_id = details.get("trend_run_id") if isinstance(details, dict) else None
+        if trend_run_id:
+            ids.add(str(trend_run_id))
+    return ids
+
+
+def reap_stale_queued_runs(
+    db: Any,
+    *,
+    now: datetime | None = None,
+    max_age_sec: int = STALE_QUEUED_SCAN_SEC,
+) -> int:
+    """Cancel queued scans that no worker can ever pick up.
+
+    STEP 3: a ``trend_runs`` row stuck in ``queued`` for more than 15 minutes
+    with no queued/running ``scraper_runs`` row pointing at it is a lost enqueue
+    (the queue insert failed, a wake never happened and the row was cancelled
+    elsewhere, or the row was removed). It must not block the next scan for ever.
+    A row that still has a live queue row is left alone: a worker may yet claim
+    it, and the operator can Cancel it explicitly.
+    """
+    from datetime import timezone
+
+    moment = now or datetime.now(timezone.utc)
+    cutoff = moment - timedelta(seconds=max_age_sec)
+    queued = (
+        db.table(RUNS_TABLE)
+        .select("id,status,created_at")
+        .eq("status", "queued")
+        .limit(100)
+        .execute()
+        .data
+        or []
+    )
+    stale = []
+    for row in queued:
+        created = _parse_datetime(row.get("created_at"))
+        if created is None or created > cutoff:
+            continue
+        stale.append(row)
+    if not stale:
+        return 0
+
+    live = live_scan_job_ids(db)
+    closed = 0
+    for row in stale:
+        run_id = str(row.get("id"))
+        if run_id in live:
+            continue
+        if cancel_run(
+            db,
+            run_id,
+            "Queued for over 15 minutes with no worker picked it up.",
+            now=moment,
+        ):
+            closed += 1
+    return closed
 
 
 def scan_scope_key() -> str:
@@ -196,7 +341,10 @@ __all__ = [
     "ITEMS_TABLE",
     "RUNS_TABLE",
     "SEEDS_TABLE",
+    "STALE_QUEUED_SCAN_SEC",
     "active_scan_run",
+    "cancel_run",
+    "claim_queued_run",
     "create_run",
     "existing_items_by_video_id",
     "expired_videos",
@@ -204,8 +352,10 @@ __all__ = [
     "insert_item",
     "list_items",
     "list_runs",
+    "live_scan_job_ids",
     "load_active_seeds",
     "load_all_seeds",
+    "reap_stale_queued_runs",
     "scan_scope_key",
     "seed_counts",
     "set_seed_active",
