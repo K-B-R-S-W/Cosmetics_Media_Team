@@ -52,6 +52,7 @@ export default function ProductIntelBanner({
   onDismiss = null,
   dismissLabel = "Dismiss",
   testId = "pi-banner",
+  state = null,
   children = null,
 }) {
   const palette = TONES[tone] || TONES.info;
@@ -63,6 +64,7 @@ export default function ProductIntelBanner({
       aria-live={isError ? "assertive" : "polite"}
       data-testid={testId}
       data-tone={tone}
+      data-state={state || undefined}
       className="pi-banner"
       style={{
         background: palette.background,

@@ -12,14 +12,23 @@ import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productInte
  * ("blocked with HTTP 429 after 2 retries (waited 40s)") is behind a 12px
  * "Details" toggle in mono, so the row never grows tall on its own.
  */
-export default function ScanStoreNotice({ latest = null, rateLimit = null, now = Date.now() }) {
+export default function ScanStoreNotice({
+  latest = null,
+  rateLimit = null,
+  rateLimitedUntil = null,
+  now = Date.now(),
+}) {
   const [open, setOpen] = useState(false);
   const errors = Array.isArray(latest?.errors) ? latest.errors : [];
   const errorClass = String(
     latest?.error_class || errors[0]?.class || (rateLimit ? "http_429" : ""),
   );
   const cooldown = cooldownOfStore({
-    rate_limited_until: latest?.rate_limited_until || rateLimit?.retry_at || null,
+    rate_limited_until:
+      rateLimitedUntil
+      || latest?.rate_limited_until
+      || rateLimit?.retry_at
+      || null,
     rate_limit: latest?.rate_limit || rateLimit || null,
   });
   const rateLimited = errorClass === "http_429" || Boolean(cooldown && cooldown.until > now);

@@ -404,6 +404,7 @@ export default function ProductIntelPage() {
       {scanBanner && (
         <ProductIntelBanner
           testId="scan-banner"
+          state={scanBanner.state}
           tone={scanBanner.tone === "ok" ? "success" : scanBanner.tone === "warn" ? "partial" : "info"}
           title={scanBanner.title}
           detail={scanBanner.text}

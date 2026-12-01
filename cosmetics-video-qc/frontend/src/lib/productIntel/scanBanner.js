@@ -96,16 +96,16 @@ export function scanBannerState({
 
   if (fresh && kind === "product_intel" && oursIsRunning) {
     const progress = runningStore?.progress || null;
-    const phase = progress?.phase ? PHASE_LABELS[progress.phase] || null : null;
-    const detail = progress ? phaseText(progress.phase, progress, now) : null;
+    const phase = progress?.phase || "reading_catalogue";
+    const detail = phaseText(phase, progress, now);
     const where = runningStore?.domain ? ` ${runningStore.domain}` : "";
     return {
       state: "running",
       tone: "ok",
       title: `Running${where}`,
-      text: detail || phase || "The worker is reading the store.",
+      text: detail || PHASE_LABELS[phase] || "The worker is reading the store.",
       store: runningStore?.domain || null,
-      phase: progress?.phase || null,
+      phase,
     };
   }
 

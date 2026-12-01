@@ -34,11 +34,14 @@ function displayStateOf(health) {
     if (state === "degraded") return "degraded";
     if (state === "online") return "online";
     if (freshness === "fresh" && health.busy) return "busy";
-    return freshness === "fresh" ? "waking" : "problem";
+    // No heartbeat has ever been written (or the health read failed): that is
+    // an idle deployment or an unknown, not a dead worker. Red is reserved for
+    // a heartbeat that WAS written and went stale.
+    return freshness === "fresh" ? "waking" : "standby";
   }
   if (health.status === "ok") return "online";
   if (health.status === "degraded") return "degraded";
-  return freshness === "stale" ? "problem" : "waking";
+  return freshness === "stale" ? "problem" : "standby";
 }
 
 export default function SystemStatusBadge() {

@@ -1464,6 +1464,7 @@ export function buildStoresView({
         ? {
             host: rateLimit.host,
             retry_after_sec: rateLimit.retry_after_sec,
+            retry_at: rateLimit.retry_at,
             request_ordinal: rateLimit.request_ordinal,
             host_elapsed_sec: rateLimit.host_elapsed_sec,
             pages_read: rateLimit.pages_read,

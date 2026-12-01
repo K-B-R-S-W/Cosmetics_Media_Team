@@ -19,8 +19,9 @@ test("a blocked store is visible with its error and can be scanned again", async
   await expect(row).toBeVisible();
   await expect(row).toContainText("Blocked");
 
-  await row.getByRole("button", { name: /error/i }).click();
-  await expect(page.getByText(/blocked with HTTP 403/).first()).toBeVisible();
+  await expect(row.getByTestId("scan-blocked-chip")).toContainText("Blocked");
+  await row.getByRole("button", { name: "Details" }).click();
+  await expect(row.getByText(/blocked with HTTP 403/).first()).toBeVisible();
 
   await row.getByRole("button", { name: /Scan beautyharbour.lk now/i }).click();
   // The rescan may finish before the first poll; either the live panel or the

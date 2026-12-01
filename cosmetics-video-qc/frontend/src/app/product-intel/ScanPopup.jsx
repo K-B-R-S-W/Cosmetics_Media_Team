@@ -520,7 +520,12 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
               </span>
             ) : null}
           </div>
-          <ScanStoreNotice latest={noticeRow} rateLimit={store.rate_limit} now={now} />
+          <ScanStoreNotice
+            latest={noticeRow}
+            rateLimit={store.rate_limit}
+            rateLimitedUntil={store.rate_limited_until || scanStore?.rate_limited_until}
+            now={now}
+          />
         </div>
         <div className="pi-scan-row-actions">
           {rowRunning && scanStore?.status === "running" ? (

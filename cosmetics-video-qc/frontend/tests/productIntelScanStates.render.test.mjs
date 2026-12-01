@@ -287,3 +287,24 @@ test("only a stale heartbeat turns the sidebar pill red", async () => {
   await waitFor(() => assert.ok(screen.getByText("SYSTEM OFFLINE")));
   assert.equal(screen.getByTestId("system-status-badge").getAttribute("data-status"), "problem");
 });
+
+test("an absent heartbeat is neutral standby, not red offline", async () => {
+  installFetchMock([
+    [
+      "/api/health/detail",
+      {
+        json: {
+          status: "error",
+          reason: "heartbeat_absent",
+          worker: "offline",
+          onDemandWorker: true,
+          displayState: "problem",
+          heartbeatFreshness: "absent",
+        },
+      },
+    ],
+  ]);
+  render(createElement(SystemStatusBadge));
+  await waitFor(() => assert.ok(screen.getByText("STANDBY")));
+  assert.equal(screen.getByTestId("system-status-badge").getAttribute("data-status"), "standby");
+});
