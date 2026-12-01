@@ -66,18 +66,71 @@ def set_seed_active(db: Any, seed_id: int, active: bool) -> dict | None:
 
 
 # ------------------------------------------------------------------- runs ---
-def active_scan_run(db: Any) -> dict | None:
-    """The queued/running scan, if any. One fixed scope key backs this check."""
+def active_scan_run(db: Any, *, exclude_id: str | None = None) -> dict | None:
+    """The queued/running scan, if any. One fixed scope key backs this check.
+
+    ``exclude_id`` lets the worker ignore the row it is adopting: that row is
+    *supposed* to be queued/running, and counting it would make every adopted
+    scan refuse itself. The filter is applied here rather than in SQL so the
+    small fake databases the tests use need no new query shape.
+    """
     rows = (
         db.table(RUNS_TABLE)
         .select("id,status,created_at")
         .in_("status", ["queued", "running"])
-        .limit(1)
+        .limit(10)
+        .execute()
+        .data
+        or []
+    )
+    for row in rows:
+        if exclude_id and str(row.get("id")) == str(exclude_id):
+            continue
+        return row
+    return None
+
+
+def claim_queued_run(db: Any, run_id: str, *, now: datetime | None = None) -> dict | None:
+    """Compare-and-set one queued scan to running. None means it was not queued."""
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table(RUNS_TABLE)
+        .update({"status": "running", "started_at": moment, "error_msg": None})
+        .eq("id", str(run_id))
+        .eq("status", "queued")
         .execute()
         .data
         or []
     )
     return rows[0] if rows else None
+
+
+def cancel_run(
+    db: Any,
+    run_id: str,
+    message: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Close one scan as cancelled. Used when a scan cannot run after all."""
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table(RUNS_TABLE)
+        .update({
+            "status": "cancelled",
+            "finished_at": moment,
+            "error_msg": (str(message)[:1000] if message else None),
+        })
+        .eq("id", str(run_id))
+        .execute()
+        .data
+        or []
+    )
+    return bool(rows)
 
 
 def scan_scope_key() -> str:
@@ -197,6 +250,8 @@ __all__ = [
     "RUNS_TABLE",
     "SEEDS_TABLE",
     "active_scan_run",
+    "cancel_run",
+    "claim_queued_run",
     "create_run",
     "existing_items_by_video_id",
     "expired_videos",

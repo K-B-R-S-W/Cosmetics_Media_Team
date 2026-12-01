@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
+from trends import repository
 from trends.worker import TrendsError, cleanup_expired, record_play, run_scan_job
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
@@ -117,6 +120,124 @@ def test_scan_refuses_a_second_run_while_one_is_active():
         assert "already running" in str(exc)
     else:  # pragma: no cover - the assertion above must fire
         raise AssertionError("a second scan must be refused")
+
+
+# ------------------------------------------------- worker adopts the queue row ---
+def _queued_scan(db, run_id="web-1", **overrides):
+    row = {"id": run_id, "status": "queued", "created_at": NOW.isoformat()}
+    row.update(overrides)
+    db.tables["trend_runs"].append(row)
+    return row
+
+
+def test_a_queued_web_run_is_adopted_instead_of_refused():
+    """The queue row names the trend_runs row the page already created."""
+    db = FakeDb()
+    _seed(db)
+    _queued_scan(db)
+
+    result = run_scan_job(
+        db,
+        trend_run_id="web-1",
+        results_per_seed=2,
+        results_cap=16,
+        spend_cap_usd=0.30,
+        cost_per_result_usd=0.0,
+        caller=lambda payload, meta: [_raw_item("v1", 50000)],
+        cover_store=lambda video_id, url: None,
+        now=NOW,
+    )
+
+    assert result["run_id"] == "web-1"
+    assert len(db.tables["trend_runs"]) == 1, "adoption must not create a second row"
+    row = db.tables["trend_runs"][0]
+    assert row["status"] == "succeeded"
+    assert row["started_at"] == NOW.isoformat()
+
+
+def test_the_second_scan_check_ignores_the_adopted_row():
+    db = FakeDb()
+    _queued_scan(db)
+    db.tables["trend_runs"].append({"id": "other", "status": "running"})
+
+    # The adopted row alone is not a conflict...
+    assert repository.active_scan_run(db, exclude_id="web-1")["id"] == "other"
+    # ...and a different live row still is.
+    assert repository.active_scan_run(db)["id"] is not None
+
+
+def test_adoption_refuses_and_closes_our_row_when_another_scan_is_active():
+    db = FakeDb()
+    _seed(db)
+    _queued_scan(db)
+    db.tables["trend_runs"].append({"id": "other", "status": "running"})
+
+    with pytest.raises(TrendsError) as error:
+        run_scan_job(
+            db,
+            trend_run_id="web-1",
+            cost_per_result_usd=0.0,
+            caller=lambda payload, meta: [],
+            now=NOW,
+        )
+    assert "already running" in str(error.value)
+    rows = {row["id"]: row for row in db.tables["trend_runs"]}
+    assert rows["web-1"]["status"] == "cancelled", "our row must not stay queued for ever"
+    assert rows["other"]["status"] == "running", "the live scan is untouched"
+
+
+def test_adoption_of_a_run_that_is_no_longer_queued_is_refused():
+    db = FakeDb()
+    _seed(db)
+    _queued_scan(db, status="cancelled")
+
+    with pytest.raises(TrendsError) as error:
+        run_scan_job(
+            db,
+            trend_run_id="web-1",
+            cost_per_result_usd=0.0,
+            caller=lambda payload, meta: [],
+            now=NOW,
+        )
+    assert "no longer queued" in str(error.value)
+    assert len(db.tables["trend_runs"]) == 1
+
+
+def test_a_preflight_refusal_cancels_the_adopted_run():
+    db = FakeDb()  # no active seeds
+    _queued_scan(db)
+
+    with pytest.raises(TrendsError) as error:
+        run_scan_job(
+            db,
+            trend_run_id="web-1",
+            cost_per_result_usd=0.0,
+            caller=lambda payload, meta: [],
+            now=NOW,
+        )
+    assert "No active Trend sources" in str(error.value)
+    assert db.tables["trend_runs"][0]["status"] == "cancelled"
+
+
+def test_a_queued_row_adopted_with_no_deadline_is_still_one_row():
+    """The runner reads details.trend_run_id; nothing else about the job changes."""
+    db = FakeDb()
+    _seed(db)
+    _queued_scan(db)
+
+    run_scan_job(
+        db,
+        trend_run_id="web-1",
+        results_per_seed=2,
+        results_cap=16,
+        spend_cap_usd=0.30,
+        cost_per_result_usd=0.0,
+        caller=lambda payload, meta: [],
+        cover_store=lambda video_id, url: None,
+        now=NOW,
+    )
+    assert len(db.tables["trend_runs"]) == 1
+    assert db.tables["trend_runs"][0]["status"] == "succeeded"
 
 
 def test_scan_refuses_with_no_active_seeds():

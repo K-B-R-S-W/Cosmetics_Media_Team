@@ -1067,6 +1067,10 @@ class WorkerService:
                 if kind == TRENDS_SCAN:
                     result = trends_worker.run_scan_job(
                         db,
+                        # The web queue row (details.trend_run_id) names the
+                        # trend_runs row the page created; the worker adopts it
+                        # instead of refusing it and creating a second one.
+                        trend_run_id=(str(details.get("trend_run_id") or "") or None),
                         results_per_seed=int(details.get("results_per_seed") or 15),
                         results_cap=int(details.get("results_cap") or 120),
                         spend_cap_usd=float(details.get("spend_cap_usd") or 1.0),
