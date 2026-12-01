@@ -1,7 +1,7 @@
 """One-off, resumable backfill of our own barcodes from product .js endpoints.
 
 Politeness: the shared PoliteHttp client (robots.txt, 1 request/second/host,
-descriptive UA, hard stop on 401/403/429/CAPTCHA, no proxy).
+descriptive UA, a bounded retry on 429, hard stop on 401/403/CAPTCHA, no proxy).
 
 Resumable: a variant that already stores a barcode is skipped, so stopping and
 re-running never repeats finished work. Only ``barcode`` and ``gtin`` are

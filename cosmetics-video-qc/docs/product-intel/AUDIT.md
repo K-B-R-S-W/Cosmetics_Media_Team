@@ -861,7 +861,7 @@ Raw v4 CSVs, JSONL and ZIP stay untracked. Only small fixtures and reports are c
 
 ### Backend (pytest, no network)
 
-- **Polite HTTP**: robots disallow is not fetched and is recorded; 1 req/s per host; different hosts can overlap; 403/429/CAPTCHA produce Blocked; timeout/parse break produces Partial/Failed; no proxy or evasion path.
+- **Polite HTTP**: robots disallow is not fetched and is recorded; 1 req/s per host, widened to 3 s for the rest of the client's life after a 429; different hosts can overlap; 429 is retried a bounded number of times with Retry-After honoured and a 45 s per-host wait budget, then Blocked; 401/403/CAPTCHA produce Blocked with no retry; timeout/parse break produces Partial/Failed; no proxy or evasion path.
 - **Shopify**: pagination stops on short/empty page; a 250-row page requests the next; a short page is Complete; a soft deadline/stop is Partial; the own-store reader paginates `country=LK` until a short/empty page (five pages at test time); `.js` reader returns barcode/price/stock; missing barcode stays empty.
 - **WooCommerce**: `X-WP-Total` equality is Complete; mismatch is Partial; variable products are read one by one; a failed variation read is recorded, not guessed.
 - **Custom parsers**: beautyharbour/watsans/hibeauty report pages attempted/read and price/stock/SKU presence; every sitemap URL attempted for Complete; <95% price parse is Partial; robots/blocked behaviour.
