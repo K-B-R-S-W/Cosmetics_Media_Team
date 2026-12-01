@@ -19,7 +19,7 @@ from product_intel.normalise import (
     title_features,
     valid_gtin,
 )
-from product_intel.polite_http import PoliteHttp
+from product_intel.polite_http import SHOPIFY_FEED_INTERVAL_SEC, PoliteHttp
 
 FEED_LIMIT = 250
 FEED_MAX_BYTES = 40_000_000
@@ -220,6 +220,11 @@ def read_feed(
     page-limited read is Partial; an ended pagination is Complete.
     """
     feed_base = _feed_base(store)
+    # The feed host is the one that starts the block, so the client paces it at
+    # 2.5 s from the first request including robots.txt. The constant lives in
+    # polite_http with the other rate-limit rules.
+    feed_host = urlsplit(feed_base).netloc.lower()
+    client.set_host_interval_override(feed_host, SHOPIFY_FEED_INTERVAL_SEC)
     result = ExtractionResult(
         store_domain=store.domain,
         route=store.extraction_route,

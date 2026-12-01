@@ -881,3 +881,248 @@ def test_an_offer_without_an_image_url_stores_null_and_never_a_placeholder():
     assert stored
     # Null, not "" and not a synthetic URL: the UI falls back to initials.
     assert stored[0].get("image_url") in (None, "")
+
+
+def test_a_blocked_scan_keeps_offers_but_never_matches_or_builds_events(monkeypatch):
+    db = FakeDb(
+        {
+            "product_intel_offers": [],
+            "product_intel_own_variants": [_own_variant()],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+            "product_intel_store_scans": [],
+        }
+    )
+
+    def must_not_run(*_args, **_kwargs):
+        raise AssertionError("a blocked scan must not run matching or events")
+
+    monkeypatch.setattr(worker.matching_service, "build_and_persist", must_not_run)
+    monkeypatch.setattr(worker.events, "build_change_events", must_not_run)
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="blocked",
+        scope="full_catalogue",
+        error_class="http_429",
+        offers=[_offer()],
+        pages_read=4,
+        records_read=1,
+    )
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+    assert summary["offers"] == 1
+    assert summary["matches"] == 0
+    assert summary["events"] == 0
+    assert summary["skipped_matching"] is True
+    assert len(db.tables["product_intel_offers"]) == 1
+
+
+def test_a_blocked_scan_with_zero_offers_reads_and_writes_nothing(monkeypatch):
+    db = FakeDb({"product_intel_offers": [], "product_intel_store_scans": []})
+
+    def must_not_run(*_args, **_kwargs):
+        raise AssertionError("a zero-offer blocked scan must not touch persistence")
+
+    monkeypatch.setattr(worker.repo, "list_offers_for_store", must_not_run)
+    monkeypatch.setattr(worker.repo, "upsert_offers_bulk", must_not_run)
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="blocked",
+        scope="full_catalogue",
+        error_class="http_429",
+    )
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+    )
+    assert summary["skipped"] == "blocked_no_records"
+    assert summary["offers"] == 0
+    assert db.tables["product_intel_offers"] == []
+
+
+def test_a_blocked_own_scan_with_no_records_leaves_the_catalogue_untouched():
+    existing = [
+        {"id": "own-p1", "store_id": "s1", "external_product_id": "p1", "title": "A"},
+        {"id": "own-p2", "store_id": "s1", "external_product_id": "p2", "title": "B"},
+    ]
+    db = FakeDb(
+        {
+            "product_intel_own_products": existing,
+            "product_intel_own_variants": [{"id": "v1", "own_product_id": "own-p1"}],
+            "product_intel_offers": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="cosmetics.lk",
+        route="shopify_feed_country_lk",
+        status="blocked",
+        scope="full_catalogue",
+        error_class="http_429",
+    )
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(is_own=True),
+        result=result,
+        db=db,
+    )
+    assert summary["skipped"] == "blocked_no_records"
+    assert len(db.tables["product_intel_own_products"]) == 2
+    assert len(db.tables["product_intel_own_variants"]) == 1
+
+
+def test_a_blocked_own_scan_only_updates_the_products_it_read():
+    existing = [
+        {"id": "own-p1", "store_id": "s1", "external_product_id": "p1", "title": "Old A"},
+        {"id": "own-p2", "store_id": "s1", "external_product_id": "p2", "title": "Old B"},
+    ]
+    db = FakeDb(
+        {
+            "product_intel_own_products": existing,
+            "product_intel_own_variants": [],
+            "product_intel_offers": [],
+            "product_intel_store_scans": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="cosmetics.lk",
+        route="shopify_feed_country_lk",
+        status="blocked",
+        scope="full_catalogue",
+        error_class="http_429",
+        own_products=[
+            {
+                "external_product_id": "p1",
+                "handle": "p1",
+                "title": "New A",
+                "variants": [],
+            },
+            {
+                "external_product_id": "p3",
+                "handle": "p3",
+                "title": "New C",
+                "variants": [],
+            },
+        ],
+    )
+    worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(is_own=True),
+        result=result,
+        db=db,
+    )
+    rows = {row["external_product_id"]: row for row in db.tables["product_intel_own_products"]}
+    assert set(rows) == {"p1", "p2", "p3"}
+    assert rows["p1"]["title"] == "New A"
+    assert rows["p2"]["title"] == "Old B"
+
+
+def _progress_fixture():
+    job = {
+        "id": "j1",
+        "scan_id": "scan-1",
+        "store_id": "s1",
+        "status": "running",
+        "worker_id": "w1",
+        "details": {"store_domain": "shop1.lk", "extraction_route": "shopify_feed"},
+    }
+    db = FakeDb(
+        {
+            "product_intel_scan_jobs": [dict(job)],
+            "product_intel_store_scans": [
+                {
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "queued",
+                    "scope": "full_catalogue",
+                    "created_at": "2026-11-01T00:00:00+00:00",
+                }
+            ],
+        }
+    )
+    return job, db
+
+
+def test_progress_writes_are_throttled_to_one_per_five_seconds(monkeypatch):
+    job, db = _progress_fixture()
+    now = {"t": 100.0}
+    monkeypatch.setattr(worker.time, "monotonic", lambda: now["t"])
+    calls = []
+    original = worker.repo.heartbeat_job
+
+    def counting(*args, **kwargs):
+        calls.append(kwargs.get("details"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(worker.repo, "heartbeat_job", counting)
+    progress = worker.ScanProgress(
+        job=job,
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        worker_id="w1",
+        db=db,
+    )
+    assert len(calls) == 1
+    assert calls[0]["progress"]["phase"] == "waking"
+
+    progress.update(pages_read=1)
+    assert len(calls) == 1
+
+    now["t"] += 5.1
+    progress.update(pages_read=2)
+    assert len(calls) == 2
+
+    progress.update(phase="matching")
+    assert len(calls) == 3
+    stored = db.tables["product_intel_scan_jobs"][0]["details"]
+    assert stored["progress"]["phase"] == "matching"
+    assert stored["store_domain"] == "shop1.lk"
+    assert stored["progress"]["store_index"] == 1
+    assert stored["progress"]["stores_total"] == 1
+
+
+def test_a_429_exhausted_result_writes_retry_after_and_retry_at():
+    job, db = _progress_fixture()
+    progress = worker.ScanProgress(
+        job=job,
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        worker_id="w1",
+        db=db,
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk",
+        route="shopify_feed",
+        status="blocked",
+        error_class="http_429",
+        pages_read=3,
+        records_read=796,
+        rate_limit={
+            "host": "shop1.lk",
+            "retry_after_sec": 60.0,
+            "request_ordinal": 7,
+            "host_elapsed_sec": 4.2,
+        },
+    )
+    progress.note_result(result)
+    stored = db.tables["product_intel_scan_jobs"][0]["details"]
+    assert stored["retry_after_sec"] == 60.0
+    assert stored["rate_limit"]["host"] == "shop1.lk"
+    assert stored["rate_limit"]["request_ordinal"] == 7
+    assert stored["rate_limit"]["host_elapsed_sec"] == 4.2
+    assert stored["rate_limit"]["pages_read"] == 3
+    retry_at = datetime.fromisoformat(stored["retry_at"])
+    delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
+    assert 55 <= delta <= 65

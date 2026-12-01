@@ -308,9 +308,14 @@ def dispatch_extraction(
     *,
     control: JobControl,
     db: Any,
+    progress: Any = None,
 ) -> ExtractionResult:
     store = StoreConfig.from_row(store_row)
-    client = PoliteHttp()
+    client = PoliteHttp(
+        stop_check=control.should_stop,
+        wait_tick=progress.wait_tick if progress else None,
+        request_tick=progress.request_tick if progress else None,
+    )
     stop = control.should_stop
     scope = str(job.get("scope") or "full_catalogue")
     route = store.extraction_route
@@ -365,6 +370,8 @@ def dispatch_extraction(
         result_request_count = getattr(client, "requests_made", 0)
         client.close()
     result.request_count = result_request_count
+    if client.rate_limit_events:
+        result.rate_limit = dict(client.rate_limit_events[-1])
     result.duration_sec = int(time.monotonic() - started)
     timings = result.timings
     timings["fetch_sec"] = round(time.monotonic() - started, 3)
@@ -626,6 +633,8 @@ def _persist_competitor_catalogue(
     stop_check: Any,
     timings: dict[str, float],
     known_brands: list[tuple[str, str, str]] | None = None,
+    blocked: bool = False,
+    progress: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     scan_id = str(scan["id"])
@@ -687,6 +696,13 @@ def _persist_competitor_catalogue(
     }
     if offer_result["stopped"]:
         return summary
+    if blocked:
+        # A blocked store answered with whatever it had read before the block.
+        # Those offers are worth keeping, but they are not a complete snapshot:
+        # deriving change events or re-matching from them would turn a block into
+        # false "removed"/"unmatched" results. Matching runs on the next scan.
+        summary["skipped_matching"] = True
+        return summary
 
     started = time.perf_counter()
     cpu_started = time.process_time()
@@ -715,6 +731,8 @@ def _persist_competitor_catalogue(
     timings["events_persist_sec"] = round(time.perf_counter() - started, 3)
     timings["events_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
 
+    if progress:
+        progress.update(phase="matching", records_read=len(offer_result["rows"]))
     started = time.perf_counter()
     cpu_started = time.process_time()
     own_variants = repo.list_own_variants(db=db)
@@ -750,10 +768,29 @@ def handle_result(
     result: ExtractionResult,
     db: Any,
     stop_check: Any = None,
+    progress: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     observed_at = _now()
     timings = summary_timings(result)
+    blocked = str(result.status or "") == "blocked"
+    summary = {
+        "offers": 0,
+        "own_products": 0,
+        "own_variants": 0,
+        "events": 0,
+        "matches": 0,
+        "missing": 0,
+        "stopped_mid_write": False,
+        "timings": timings,
+    }
+    if blocked and not result.offers and not result.own_products:
+        # A block on the first page leaves nothing to save. Reading the previous
+        # offers or the own catalogue here would cost two full-table reads to
+        # write nothing, and a zero-result blocked scan must not touch any row.
+        summary["skipped"] = "blocked_no_records"
+        return summary
+
     started = time.perf_counter()
     cpu_started = time.process_time()
     previous_offers = repo.list_offers_for_store(store_id, db=db)
@@ -765,16 +802,8 @@ def handle_result(
     known_brands = build_known_brands(
         list(previous_offers) + list(repo.list_own_variants(db=db))
     )
-    summary = {
-        "offers": 0,
-        "own_products": 0,
-        "own_variants": 0,
-        "events": 0,
-        "matches": 0,
-        "missing": 0,
-        "stopped_mid_write": False,
-        "timings": timings,
-    }
+    if progress:
+        progress.update(phase="saving")
 
     if bool(store_row.get("is_own")):
         own = _persist_own_catalogue(
@@ -799,6 +828,8 @@ def handle_result(
             stop_check=stop_check,
             timings=timings,
             known_brands=known_brands,
+            blocked=blocked,
+            progress=progress,
         )
         summary.update(competitor)
 
@@ -902,6 +933,7 @@ def _persist_result_with_retry(
     db: Any,
     attempts: int = 3,
     stop_check: Any = None,
+    progress: Any = None,
 ) -> dict[str, Any]:
     last_error: BaseException | None = None
     for attempt in range(1, attempts + 1):
@@ -913,6 +945,7 @@ def _persist_result_with_retry(
                 result=result,
                 db=db,
                 stop_check=stop_check,
+                progress=progress,
             )
         except Exception as exc:  # noqa: BLE001 - retry only transient writes
             last_error = exc
@@ -949,6 +982,142 @@ def _store_scan_fields(result: ExtractionResult, client: Any = None) -> dict[str
     }
 
 
+def _expected_value(row: dict[str, Any] | None, key: str) -> int | None:
+    try:
+        return int((row or {}).get(key) or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+class ScanProgress:
+    """The job's live progress, in the existing details JSONB.
+
+    One extra write at most every five seconds. A phase change always writes, so
+    the UI moves immediately between reading, waiting, matching and saving. The
+    expected totals come from the store's last Complete full scan; a partial or
+    blocked scan can never lower them.
+    """
+
+    def __init__(
+        self,
+        *,
+        job: dict[str, Any],
+        scan: dict[str, Any],
+        store_row: dict[str, Any],
+        worker_id: str,
+        db: Any,
+        interval_sec: float = 5.0,
+    ):
+        self.job_id = str(job.get("id") or "")
+        self.worker_id = worker_id
+        self.db = db
+        self.interval_sec = float(interval_sec)
+        self.details = dict(job.get("details") or {})
+        rows = repo.list_scan_store_rows(str(scan.get("id") or ""), db=db)
+        rows = sorted(rows, key=lambda row: str(row.get("created_at") or ""))
+        store_ids = [str(row.get("store_id") or "") for row in rows]
+        store_id = str(store_row.get("id") or "")
+        self.stores_total = len(store_ids)
+        self.store_index = store_ids.index(store_id) + 1 if store_id in store_ids else 1
+        last_complete = repo.last_complete_full_scan(
+            store_id,
+            before_scan_id=str(scan.get("id") or ""),
+            db=db,
+        )
+        self.progress = {
+            "phase": "waking",
+            "store_index": self.store_index,
+            "stores_total": self.stores_total,
+            "pages_read": 0,
+            "pages_expected": _expected_value(last_complete, "pages_read"),
+            "records_read": 0,
+            "records_expected": _expected_value(last_complete, "records_read"),
+            "waiting_until": None,
+            "updated_at": _now(),
+        }
+        self._last_write = 0.0
+        self.write(force=True)
+
+    def update(self, *, force: bool = False, **fields) -> None:
+        phase = fields.get("phase")
+        if phase is not None and phase != self.progress.get("phase"):
+            force = True
+        self.progress.update(fields)
+        if fields.get("phase") == "reading_catalogue":
+            self.progress["waiting_until"] = None
+        self.progress["updated_at"] = _now()
+        self.write(force=force)
+
+    def write(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_write < self.interval_sec:
+            return
+        self.details["progress"] = dict(self.progress)
+        try:
+            repo.heartbeat_job(
+                self.job_id,
+                self.worker_id,
+                details=self.details,
+                db=self.db,
+            )
+        except Exception:  # noqa: BLE001 - progress must never fail a scan
+            logger.warning("could not write Product Intel progress", exc_info=True)
+            return
+        self._last_write = now
+
+    def request_tick(self, info: dict[str, Any]) -> None:
+        if int(info.get("status") or 0) == 429:
+            return
+        pages = max(0, int(info.get("request_ordinal") or 0) - 1)
+        if pages > int(self.progress.get("pages_read") or 0):
+            self.update(phase="reading_catalogue", pages_read=pages)
+
+    def wait_tick(self, info: dict[str, Any]) -> None:
+        remaining = max(0.0, float(info.get("remaining_sec") or 0.0))
+        self.update(
+            phase="waiting_rate_limit",
+            pages_read=max(0, int(info.get("request_ordinal") or 0) - 1),
+            waiting_until=(
+                datetime.now(timezone.utc) + timedelta(seconds=remaining)
+            ).isoformat(),
+        )
+
+    def note_result(self, result: ExtractionResult) -> None:
+        self.progress["pages_read"] = result.pages_read
+        self.progress["records_read"] = result.records_read
+        rate_limit = result.rate_limit
+        if rate_limit:
+            self.details["rate_limit"] = {
+                **rate_limit,
+                "pages_read": result.pages_read,
+            }
+            retry_after = rate_limit.get("retry_after_sec")
+            if retry_after is not None:
+                self.details["retry_after_sec"] = retry_after
+                if result.status == "blocked" and result.error_class == "http_429":
+                    self.details["retry_at"] = (
+                        datetime.now(timezone.utc)
+                        + timedelta(seconds=float(retry_after))
+                    ).isoformat()
+        self.write(force=True)
+
+    def finish(self, result: ExtractionResult) -> None:
+        self.update(
+            phase="done",
+            pages_read=result.pages_read,
+            records_read=result.records_read,
+            waiting_until=None,
+        )
+
+    def job_details(self, summary: dict[str, Any], result: ExtractionResult) -> dict[str, Any]:
+        return {
+            **self.details,
+            "summary": summary,
+            "notes": result.notes,
+            "timings": summary.get("timings", {}),
+        }
+
+
 def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: ProductIntelHeartbeat | None = None) -> bool:
     db = db or get_db()
     job = repo.get_scan_job(job_id, db=db)
@@ -968,9 +1137,25 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
     if heartbeat:
         heartbeat.beat(job)
     control = JobControl(job, scan, db=db)
+    progress = ScanProgress(
+        job=job,
+        scan=scan,
+        store_row=store_row,
+        worker_id=worker_id,
+        db=db,
+    )
     result = None
     try:
-        result = dispatch_extraction(job, scan, store_row, control=control, db=db)
+        progress.update(phase="reading_catalogue")
+        result = dispatch_extraction(
+            job,
+            scan,
+            store_row,
+            control=control,
+            db=db,
+            progress=progress,
+        )
+        progress.note_result(result)
         summary = _persist_result_with_retry(
             job=job,
             scan=scan,
@@ -978,6 +1163,7 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
             result=result,
             db=db,
             stop_check=control.should_stop,
+            progress=progress,
         )
         fields = _store_scan_fields(result)
         if summary.get("stopped_mid_write"):
@@ -995,13 +1181,14 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
             ),
             3,
         )
+        progress.finish(result)
         repo.finish_job(
             job_id,
             worker_id,
             fields["status"],
             error_class=result.error_class,
             error_message=(result.errors[-1]["message"] if result.errors else None),
-            details={"summary": summary, "notes": result.notes, "timings": summary["timings"]},
+            details=progress.job_details(summary, result),
             db=db,
         )
         logger.info(

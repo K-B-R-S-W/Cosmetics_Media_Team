@@ -269,3 +269,49 @@ def test_list_stores_can_exclude_disabled_rows():
     )
     assert [row["domain"] for row in repo.list_stores(db=db)] == ["a.lk"]
     assert len(repo.list_stores(enabled_only=False, db=db)) == 2
+
+
+def test_last_complete_full_scan_ignores_a_newer_blocked_scan():
+    db = FakeDb(
+        {
+            "product_intel_store_scans": [
+                _store_scan(
+                    "s1",
+                    "blocked",
+                    scan_id="scan-3",
+                    finished_at="2026-12-03T00:00:00+00:00",
+                    records_read=796,
+                ),
+                _store_scan(
+                    "s1",
+                    "complete",
+                    scan_id="scan-2",
+                    finished_at="2026-11-26T00:00:00+00:00",
+                    records_read=4072,
+                    pages_read=16,
+                ),
+                _store_scan(
+                    "s1",
+                    "partial",
+                    scan_id="scan-1",
+                    finished_at="2026-11-20T00:00:00+00:00",
+                    records_read=10,
+                ),
+            ]
+        }
+    )
+    row = repo.last_complete_full_scan("s1", db=db)
+    assert row is not None
+    assert row["scan_id"] == "scan-2"
+    assert row["records_read"] == 4072
+
+
+def test_last_complete_full_scan_can_exclude_the_current_scan():
+    db = FakeDb(
+        {
+            "product_intel_store_scans": [
+                _store_scan("s1", "complete", scan_id="scan-2", finished_at="2026-11-26"),
+            ]
+        }
+    )
+    assert repo.last_complete_full_scan("s1", before_scan_id="scan-2", db=db) is None
