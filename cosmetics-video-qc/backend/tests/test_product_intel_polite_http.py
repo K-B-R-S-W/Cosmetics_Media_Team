@@ -8,6 +8,7 @@ from product_intel.polite_http import (
     RATE_LIMIT_MAX_RETRIES,
     RATE_LIMIT_WAIT_BUDGET_SEC,
     RETRY_AFTER_CAP_SEC,
+    SHOPIFY_FEED_INTERVAL_SEC,
     PoliteHttp,
 )
 from tests.product_intel_fake_http import FakeResponse, FakeSession
@@ -261,8 +262,54 @@ def test_a_429_widens_that_host_to_three_seconds_and_leaves_other_hosts_alone():
     assert client.fetch("https://shop.test/two").ok is True
     assert client.fetch("https://other.test/x").ok is True
     assert client.fetch("https://other.test/y").ok is True
-    assert clock.sleeps[-2:] == [3.0, 1.0]
-    assert sum(clock.sleeps[:-2]) == 15.0
+    # 15 s of 429 wait, then a 3 s spacing (in 1 s chunks), then 1 s on the
+    # other host.
+    assert sum(clock.sleeps[:-4]) == 15.0
+    assert sum(clock.sleeps[-4:-1]) == 3.0
+    assert clock.sleeps[-1] == 1.0
+
+
+def test_a_429_never_reduces_a_ten_second_base_interval():
+    client, clock = _client(
+        _sequence(
+            FakeResponse(status_code=429, body=b"slow down"),
+            FakeResponse(status_code=200, body=b"ok"),
+        ),
+        min_interval_sec=1.0,
+    )
+    client.set_host_interval_override("shop.test", SHOPIFY_FEED_INTERVAL_SEC)
+    result = client.fetch("https://shop.test/products.json")
+    assert result.ok is True
+    assert client._host_interval["shop.test"] >= SHOPIFY_FEED_INTERVAL_SEC
+    assert client._effective_interval("shop.test") == SHOPIFY_FEED_INTERVAL_SEC
+
+
+def test_sixteen_requests_at_ten_seconds_do_not_spend_the_429_budget():
+    client, clock = _client(_router, min_interval_sec=1.0)
+    client.set_host_interval_override("shop.test", SHOPIFY_FEED_INTERVAL_SEC)
+    for _ in range(16):
+        assert client.fetch("https://shop.test/a").ok is True
+    assert sum(clock.sleeps) == 150.0
+    assert client._rate_limit_wait == {}
+
+
+def test_a_stop_during_the_host_spacing_wait_aborts_without_a_request():
+    clock = FakeClock()
+    session = FakeSession(lambda url: FakeResponse(status_code=200, body=b"ok"))
+    client = PoliteHttp(
+        session=session,
+        min_interval_sec=10.0,
+        robots_enabled=False,
+        sleep=clock.sleep,
+        clock=clock.monotonic,
+        stop_check=lambda: len(clock.sleeps) >= 1,
+    )
+    assert client.fetch("https://shop.test/a").ok is True
+    result = client.fetch("https://shop.test/b")
+    assert result.blocked is False
+    assert result.error_class == "stopped"
+    assert clock.sleeps == [1.0]
+    assert len(session.calls) == 1
 
 
 def test_normal_200_has_no_retry_sleep_and_only_the_base_spacing():
@@ -314,7 +361,8 @@ def test_a_per_host_override_paces_one_host_only():
     client.fetch("https://shop.test/a")
     client.fetch("https://shop.test/b")
     client.fetch("https://other.test/a")
-    assert clock.sleeps == [2.5]
+    assert sum(clock.sleeps) == 2.5
+    assert all(step <= 1.0 for step in clock.sleeps)
 
 
 def test_rate_limit_events_carry_the_request_ordinal_and_host_elapsed():

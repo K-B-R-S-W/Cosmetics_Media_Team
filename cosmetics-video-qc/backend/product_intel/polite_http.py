@@ -46,10 +46,11 @@ RETRY_AFTER_JITTER_MAX_SEC = 3.0
 RATE_LIMIT_BACKOFF_SEC = (15.0, 45.0)
 RATE_LIMIT_WAIT_BUDGET_SEC = 150.0
 RATE_LIMITED_HOST_INTERVAL_SEC = 3.0
-# Shopify's products.json is the page that starts the block: a Fly IP answers
-# 429 on page 4 at 1 request/second while the same store read 16 pages from a
-# local machine. The feed host is paced at 2.5 s per request from the start.
-SHOPIFY_FEED_INTERVAL_SEC = 2.5
+# Shopify's products.json is the page that starts the block: on the Fly worker
+# page 4 answered 429 at 1 s and 2.5 s spacing, and two full Retry-After waits
+# did not recover. The same worker read pages 1-5 fine with a 10 s gap, so the
+# feed host is paced at 10 s per request from the start.
+SHOPIFY_FEED_INTERVAL_SEC = 10.0
 CAPTCHA_MARKERS = (
     "captcha",
     "cf-chl",
@@ -224,26 +225,45 @@ class PoliteHttp:
 
     # ------------------------------------------------------------ requests ----
 
-    def _throttle(self, host: str) -> None:
-        # A zero base interval means "no pacing" (tests and one-off probes). The
-        # per-host overrides refine the base; they never introduce pacing by
-        # themselves, because that would make min_interval_sec=0 a lie.
-        if self.min_interval_sec <= 0:
-            return
-        interval = max(
+    def _effective_interval(self, host: str) -> float:
+        return max(
             self.min_interval_sec,
             self.host_interval_overrides.get(host, 0.0),
             self._host_interval.get(host, 0.0),
         )
+
+    def _sleep_with_stop(self, seconds: float) -> bool:
+        """Sleep in 1 s chunks; True when the whole wait elapsed.
+
+        Used by the ordinary host spacing, so a stop request ends a 10 s gap
+        within about one second without spending it against the 429 budget.
+        """
+        remaining = max(0.0, float(seconds))
+        while remaining > 0:
+            if self._stop_check and self._stop_check():
+                return False
+            step = min(1.0, remaining)
+            self._sleep(step)
+            remaining -= step
+        return True
+
+    def _throttle(self, host: str) -> bool:
+        # A zero base interval means "no pacing" (tests and one-off probes). The
+        # per-host overrides refine the base; they never introduce pacing by
+        # themselves, because that would make min_interval_sec=0 a lie.
+        if self.min_interval_sec <= 0:
+            return True
+        interval = self._effective_interval(host)
         with self._lock:
             now = self._clock()
             last = self._last_request_at.get(host)
             if last is not None:
                 wait = interval - (now - last)
-                if wait > 0:
-                    self._sleep(wait)
-                    now = self._clock()
+                if wait > 0 and not self._sleep_with_stop(wait):
+                    return False
+                now = self._clock()
             self._last_request_at[host] = now
+        return True
 
     def _sleep_in_chunks(
         self,
@@ -312,7 +332,17 @@ class PoliteHttp:
         retry_after_sec: float | None = None
 
         while True:
-            self._throttle(host)
+            if not self._throttle(host):
+                return FetchResult(
+                    url=url,
+                    error="scan stop requested during the host spacing wait",
+                    error_class="stopped",
+                    retries=retries,
+                    rate_limit_wait_sec=rate_limit_wait,
+                    retry_after_header=retry_after_header,
+                    retry_after_sec=retry_after_sec,
+                    elapsed_sec=self._clock() - started,
+                )
             self._host_request_count[host] = self._host_request_count.get(host, 0) + 1
             request_ordinal = self._host_request_count[host]
             try:
@@ -436,8 +466,11 @@ class PoliteHttp:
                 result.retry_after_header = raw
                 result.retry_after_sec = retry_after_sec
                 host_elapsed = round(self._clock() - host_started, 3)
+                # A 429 may widen the host but must never shrink it: a Shopify
+                # feed configured at 10 s stays at 10 s after the widening.
                 self._host_interval[host] = max(
-                    self.min_interval_sec, RATE_LIMITED_HOST_INTERVAL_SEC
+                    self._effective_interval(host),
+                    RATE_LIMITED_HOST_INTERVAL_SEC,
                 )
                 wait: float | None
                 if (

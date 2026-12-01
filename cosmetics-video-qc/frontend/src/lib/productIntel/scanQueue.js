@@ -322,7 +322,13 @@ export async function estimateScan({ supabase }) {
   const healthById = Object.fromEntries(health.map((row) => [String(row.store_id), row]));
   return {
     stores: stores.map((store) => {
-      const estimate = estimateStore(store, healthById[String(store.id)]?.last_scan || null);
+      const healthRow = healthById[String(store.id)] || {};
+      // Use the last COMPLETE full scan: a newer blocked run has only a few
+      // pages and would understate the 10 s/page estimate.
+      const estimate = estimateStore(
+        store,
+        healthRow.last_complete_scan || healthRow.last_scan || null,
+      );
       return {
         ...store,
         estimate,

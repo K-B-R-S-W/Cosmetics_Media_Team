@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from product_intel.extract.shopify import read_feed, read_own_barcodes
 from product_intel.models import StoreConfig
@@ -233,6 +234,75 @@ def test_read_feed_paces_the_feed_host_at_the_shopify_interval():
     )
     read_feed(client, _store(), country="LK")
     assert client.host_interval_overrides["u71ajc-11.myshopify.com"] == SHOPIFY_FEED_INTERVAL_SEC
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_a_sixteen_page_feed_completes_at_ten_second_spacing():
+    def router(url):
+        page = int((parse_qs(urlsplit(url).query).get("page") or ["1"])[0])
+        count = 250 if page < 16 else 1
+        products = [
+            {
+                "id": page * 1000 + index,
+                "handle": f"p{page}-{index}",
+                "title": "Paced Product 100ml",
+                "vendor": "Paced",
+                "product_type": "Test",
+                "variants": [
+                    {
+                        "id": page * 100_000 + index,
+                        "title": "Default Title",
+                        "price": "1000.00",
+                        "compare_at_price": None,
+                        "available": True,
+                        "sku": None,
+                        "barcode": None,
+                    }
+                ],
+            }
+            for index in range(count)
+        ]
+        return FakeResponse(
+            status_code=200,
+            body=json.dumps({"products": products}).encode("utf-8"),
+            headers={"content-type": "application/json"},
+        )
+
+    clock = _Clock()
+    client = PoliteHttp(
+        session=FakeSession(router),
+        robots_enabled=False,
+        min_interval_sec=1.0,
+        sleep=clock.sleep,
+        clock=clock.monotonic,
+    )
+    result = read_feed(
+        client,
+        _store(
+            is_own=False,
+            domain="shop.test",
+            base_url="https://shop.test",
+            feed_origin=None,
+        ),
+    )
+    assert result.status == "complete"
+    assert result.pages_read == 16
+    assert result.records_read == 15 * 250 + 1
+    # Fifteen 10 s gaps between sixteen pages, and none of it is 429 budget.
+    assert sum(clock.sleeps) == 150.0
+    assert client._rate_limit_wait == {}
 
 
 def test_own_barcode_backfill_reads_product_js_and_counts_valid_gtins():
