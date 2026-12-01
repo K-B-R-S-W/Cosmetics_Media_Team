@@ -5,7 +5,7 @@ from pathlib import Path
 
 from product_intel.extract.shopify import read_feed, read_own_barcodes
 from product_intel.models import StoreConfig
-from product_intel.polite_http import PoliteHttp
+from product_intel.polite_http import SHOPIFY_FEED_INTERVAL_SEC, PoliteHttp
 from tests.product_intel_fake_http import FakeResponse, FakeSession
 
 FIXTURES = Path(__file__).with_name("fixtures") / "product_intel"
@@ -222,6 +222,17 @@ def test_feed_stop_request_is_partial_without_fetching():
     result = read_feed(client, _store(), stop_requested=lambda: True)
     assert result.status == "partial"
     assert result.pages_attempted == 0
+
+
+def test_read_feed_paces_the_feed_host_at_the_shopify_interval():
+    payload = json.loads((FIXTURES / "shopify_products_page.json").read_text(encoding="utf-8"))
+    client = PoliteHttp(
+        session=FakeSession(_feed_router(payload)),
+        robots_enabled=False,
+        min_interval_sec=0,
+    )
+    read_feed(client, _store(), country="LK")
+    assert client.host_interval_overrides["u71ajc-11.myshopify.com"] == SHOPIFY_FEED_INTERVAL_SEC
 
 
 def test_own_barcode_backfill_reads_product_js_and_counts_valid_gtins():

@@ -5,12 +5,15 @@ import { Activity, AlertTriangle, Clock, ShieldCheck } from "lucide-react";
 
 const THEMES = {
   online: { color: "#10b981", bg: "rgba(16, 185, 129, 0.04)", border: "1px solid rgba(16, 185, 129, 0.2)", icon: ShieldCheck, label: "SYSTEM ONLINE" },
-  degraded: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM DEGRADED" },
+  // A busy worker is healthy. Amber/green/neutral are the only non-incident
+  // colours; red is reserved for a heartbeat that is actually stale.
+  busy: { color: "#10b981", bg: "rgba(16, 185, 129, 0.06)", border: "1px solid rgba(16, 185, 129, 0.26)", icon: Activity, label: "WORKER BUSY" },
+  degraded: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: AlertTriangle, label: "SYSTEM DEGRADED" },
   standby: { color: "#94a3b8", bg: "rgba(148, 163, 184, 0.08)", border: "1px solid rgba(148, 163, 184, 0.25)", icon: Clock, label: "STANDBY" },
   // RUN 15 / F2-06: the deploy gate is a deliberate drain, so it borrows the grey
   // standby palette instead of the red incident one.
   paused: { color: "#94a3b8", bg: "rgba(148, 163, 184, 0.08)", border: "1px solid rgba(148, 163, 184, 0.25)", icon: Clock, label: "PAUSED FOR DEPLOY" },
-  starting: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Clock, label: "Starting…" },
+  waking: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Clock, label: "WAKING WORKER" },
   scan_running: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.07)", border: "1px solid rgba(245, 158, 11, 0.28)", icon: Activity, label: "SCAN RUNNING" },
   problem: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM OFFLINE" },
 };
@@ -19,10 +22,26 @@ function displayStateOf(health) {
   // F2-06: the deploy gate drains claims on purpose. Same HTTP status and reason as
   // before; only the badge says "paused" rather than "degraded".
   if (health.status === "degraded" && health.reason === "deployment_paused") return "paused";
-  if (health.onDemandWorker) return health.displayState || "problem";
+  const freshness = String(health.heartbeatFreshness || "");
+  if (health.onDemandWorker) {
+    const state = health.displayState;
+    if (state === "standby" || state === "paused") return state;
+    // Red ONLY for a stale heartbeat. A fresh heartbeat with a poll-stall reason
+    // means the loop is inside a job, not that the worker is dead.
+    if (freshness === "stale") return "problem";
+    if (state === "busy" || state === "scan_running") return "busy";
+    if (state === "starting" || state === "waking") return "waking";
+    if (state === "degraded") return "degraded";
+    if (state === "online") return "online";
+    if (freshness === "fresh" && health.busy) return "busy";
+    // No heartbeat has ever been written (or the health read failed): that is
+    // an idle deployment or an unknown, not a dead worker. Red is reserved for
+    // a heartbeat that WAS written and went stale.
+    return freshness === "fresh" ? "waking" : "standby";
+  }
   if (health.status === "ok") return "online";
   if (health.status === "degraded") return "degraded";
-  return "problem";
+  return freshness === "stale" ? "problem" : "standby";
 }
 
 export default function SystemStatusBadge() {
@@ -126,11 +145,11 @@ export default function SystemStatusBadge() {
         {state === "standby" && (
           <div>Standby: starts automatically when work is queued</div>
         )}
-        {state === "starting" && (
+        {state === "waking" && (
           <div>Work is queued. Waiting for the worker heartbeat.</div>
         )}
-        {state === "scan_running" && (
-          <div>A spawned scrape is running.</div>
+        {state === "busy" && (
+          <div>Worker: {workerLabel}</div>
         )}
         {(state === "online" || state === "degraded") && (
           <>

@@ -50,7 +50,15 @@ def _router(url: str):
     return FakeResponse(status_code=200, body=b"ok")
 
 
-def _client(router, *, min_interval_sec: float = 0.0, robots_enabled: bool = False):
+def _client(
+    router,
+    *,
+    min_interval_sec: float = 0.0,
+    robots_enabled: bool = False,
+    jitter: float = 1.0,
+    stop_check=None,
+    wait_tick=None,
+):
     clock = FakeClock()
     client = PoliteHttp(
         session=FakeSession(router),
@@ -58,6 +66,9 @@ def _client(router, *, min_interval_sec: float = 0.0, robots_enabled: bool = Fal
         robots_enabled=robots_enabled,
         sleep=clock.sleep,
         clock=clock.monotonic,
+        jitter=lambda: jitter,
+        stop_check=stop_check,
+        wait_tick=wait_tick,
     )
     return client, clock
 
@@ -120,41 +131,61 @@ def test_429_then_200_returns_ok_after_one_retry():
     assert result.ok is True
     assert result.status == 200
     assert result.retries == 1
-    assert result.rate_limit_wait_sec == 5.0
+    assert result.rate_limit_wait_sec == 15.0
     assert result.retry_after_header is None
-    assert clock.sleeps == [5.0]
+    assert sum(clock.sleeps) == 15.0
+    assert all(step <= 1.0 for step in clock.sleeps)
 
 
-def test_retry_after_seconds_are_honoured():
+def test_retry_after_seconds_are_honoured_with_jitter():
     client, clock = _client(
         _sequence(
             FakeResponse(status_code=429, headers={"Retry-After": "3"}),
             FakeResponse(status_code=200, body=b"ok"),
-        )
+        ),
+        jitter=1.0,
     )
     result = client.fetch("https://shop.test/products.json")
     assert result.ok is True
     assert result.retries == 1
     assert result.retry_after_header == "3"
-    assert result.rate_limit_wait_sec == 3.0
-    assert clock.sleeps == [3.0]
+    assert result.rate_limit_wait_sec == 4.0
+    assert sum(clock.sleeps) == 4.0
+    assert all(step <= 1.0 for step in clock.sleeps)
 
 
-def test_retry_after_above_the_cap_is_clamped():
+def test_a_sixty_second_retry_after_is_never_waited_less_than_sixty():
     client, clock = _client(
         _sequence(
-            FakeResponse(status_code=429, headers={"retry-after": "999"}),
+            FakeResponse(status_code=429, headers={"Retry-After": "60"}),
             FakeResponse(status_code=200, body=b"ok"),
-        )
+        ),
+        jitter=2.0,
     )
     result = client.fetch("https://shop.test/products.json")
     assert result.ok is True
+    assert result.retries == 1
+    assert result.rate_limit_wait_sec >= 60.0
+    assert sum(clock.sleeps) >= 60.0
+    assert sum(clock.sleeps) == result.rate_limit_wait_sec
+
+
+def test_retry_after_above_the_cap_returns_rate_limited_without_sleeping():
+    client, clock = _client(
+        lambda url: FakeResponse(status_code=429, headers={"retry-after": "999"})
+    )
+    result = client.fetch("https://shop.test/products.json")
+    assert result.blocked is True
+    assert result.error_class == "http_429"
+    assert result.status == 429
+    assert result.retries == 0
     assert result.retry_after_header == "999"
-    assert result.rate_limit_wait_sec == RETRY_AFTER_CAP_SEC
-    assert clock.sleeps == [RETRY_AFTER_CAP_SEC]
+    assert result.retry_after_sec == 999.0
+    assert result.rate_limit_wait_sec == 0.0
+    assert clock.sleeps == []
 
 
-def test_retry_after_http_date_is_parsed_and_clamped():
+def test_retry_after_http_date_is_parsed():
     client, clock = _client(
         _sequence(
             FakeResponse(
@@ -165,20 +196,24 @@ def test_retry_after_http_date_is_parsed_and_clamped():
         )
     )
     result = client.fetch("https://shop.test/products.json")
-    assert result.ok is True
-    assert result.rate_limit_wait_sec == RETRY_AFTER_CAP_SEC
-    assert clock.sleeps == [RETRY_AFTER_CAP_SEC]
+    # A date far in the future is above the 90 s cap, so nothing is slept.
+    assert result.blocked is True
+    assert result.retries == 0
+    assert result.retry_after_sec is not None
+    assert result.retry_after_sec > RETRY_AFTER_CAP_SEC
+    assert clock.sleeps == []
 
 
-def test_garbage_retry_after_falls_back_to_the_five_then_fifteen_schedule():
+def test_garbage_retry_after_falls_back_to_the_fifteen_then_forty_five_schedule():
     client, clock = _client(
         lambda url: FakeResponse(status_code=429, headers={"Retry-After": "soon"})
     )
     result = client.fetch("https://shop.test/products.json")
     assert result.blocked is True
     assert result.retry_after_header == "soon"
-    assert clock.sleeps == [5.0, 15.0]
-    assert result.error == "blocked with HTTP 429 after 2 retries (waited 20s)"
+    assert result.retry_after_sec is None
+    assert sum(clock.sleeps) == 60.0
+    assert result.error == "blocked with HTTP 429 after 2 retries (waited 60s)"
 
 
 def test_persistent_429_stops_after_the_retry_limit():
@@ -188,20 +223,21 @@ def test_persistent_429_stops_after_the_retry_limit():
     assert result.error_class == "http_429"
     assert result.status == 429
     assert result.retries == RATE_LIMIT_MAX_RETRIES
-    assert result.rate_limit_wait_sec == 20.0
-    assert clock.sleeps == [5.0, 15.0]
+    assert result.rate_limit_wait_sec == 60.0
+    assert sum(clock.sleeps) == 60.0
     assert sum(clock.sleeps) <= RATE_LIMIT_WAIT_BUDGET_SEC
-    assert result.error == "blocked with HTTP 429 after 2 retries (waited 20s)"
+    assert result.error == "blocked with HTTP 429 after 2 retries (waited 60s)"
 
 
 def test_wait_budget_is_shared_by_later_requests_to_the_same_host():
     client, clock = _client(
-        lambda url: FakeResponse(status_code=429, headers={"Retry-After": "20"})
+        lambda url: FakeResponse(status_code=429, headers={"Retry-After": "60"}),
+        jitter=1.0,
     )
     first = client.fetch("https://shop.test/one")
     assert first.blocked is True
     assert first.retries == RATE_LIMIT_MAX_RETRIES
-    assert first.rate_limit_wait_sec == 40.0
+    assert first.rate_limit_wait_sec == 122.0
 
     second = client.fetch("https://shop.test/two")
     assert second.blocked is True
@@ -225,7 +261,8 @@ def test_a_429_widens_that_host_to_three_seconds_and_leaves_other_hosts_alone():
     assert client.fetch("https://shop.test/two").ok is True
     assert client.fetch("https://other.test/x").ok is True
     assert client.fetch("https://other.test/y").ok is True
-    assert clock.sleeps == [5.0, 3.0, 1.0]
+    assert clock.sleeps[-2:] == [3.0, 1.0]
+    assert sum(clock.sleeps[:-2]) == 15.0
 
 
 def test_normal_200_has_no_retry_sleep_and_only_the_base_spacing():
@@ -264,11 +301,76 @@ def test_robots_txt_429_then_200_is_parsed_normally():
     result = client.fetch("https://shop.test/products")
     assert result.ok is True
     assert len(robots_calls) == 2
-    assert clock.sleeps == [5.0, 3.0]
+    assert sum(clock.sleeps) == 15.0
 
     denied = client.fetch("https://shop.test/private/page")
     assert denied.error_class == "robots_disallowed"
     assert len(robots_calls) == 2
+
+
+def test_a_per_host_override_paces_one_host_only():
+    client, clock = _client(_router, min_interval_sec=0.01)
+    client.set_host_interval_override("shop.test", 2.5)
+    client.fetch("https://shop.test/a")
+    client.fetch("https://shop.test/b")
+    client.fetch("https://other.test/a")
+    assert clock.sleeps == [2.5]
+
+
+def test_rate_limit_events_carry_the_request_ordinal_and_host_elapsed():
+    client, clock = _client(
+        _sequence(
+            FakeResponse(status_code=429, headers={"Retry-After": "3"}),
+            FakeResponse(status_code=200, body=b"ok"),
+        ),
+        min_interval_sec=1.0,
+        jitter=1.0,
+    )
+    result = client.fetch("https://shop.test/a")
+    assert result.ok is True
+    assert len(client.rate_limit_events) == 1
+    event = client.rate_limit_events[0]
+    assert event["host"] == "shop.test"
+    assert event["retry_after_sec"] == 3.0
+    assert event["request_ordinal"] == 1
+    assert event["host_elapsed_sec"] == 0.0
+    assert event["applied"] is True
+
+
+def test_a_stop_request_aborts_a_long_wait_within_one_chunk():
+    client, clock = _client(
+        _sequence(
+            FakeResponse(status_code=429, headers={"Retry-After": "60"}),
+            FakeResponse(status_code=200, body=b"ok"),
+        ),
+        jitter=1.0,
+        stop_check=lambda: len(clock.sleeps) >= 1,
+    )
+    result = client.fetch("https://shop.test/a")
+    assert result.blocked is False
+    assert result.error_class == "stopped"
+    assert result.retries == 0
+    assert clock.sleeps == [1.0]
+    assert result.rate_limit_wait_sec == 1.0
+
+
+def test_a_wait_tick_reports_the_remaining_time_during_a_long_wait():
+    ticks = []
+    client, clock = _client(
+        _sequence(
+            FakeResponse(status_code=429, headers={"Retry-After": "3"}),
+            FakeResponse(status_code=200, body=b"ok"),
+        ),
+        jitter=1.0,
+        wait_tick=ticks.append,
+    )
+    result = client.fetch("https://shop.test/a")
+    assert result.ok is True
+    assert len(ticks) == 4
+    assert ticks[0]["remaining_sec"] == 3.0
+    assert ticks[-1]["remaining_sec"] == 0.0
+    assert ticks[-1]["host"] == "shop.test"
+    assert ticks[-1]["retry_after_sec"] == 3.0
 
 
 def test_large_body_is_truncated_at_the_cap():

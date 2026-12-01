@@ -1033,6 +1033,11 @@ class WorkerService:
                 logger.warning("Could not stop the Product Intel heartbeat", exc_info=True)
             self.active_product_intel_job_id = None
             self.active_work = None
+            # The store ran inline in the poll loop, so last_poll_at is the time
+            # the job started. Mark a poll BEFORE the final heartbeat: otherwise
+            # that first idle heartbeat looks fresh while last_poll_at is minutes
+            # old, and the badge says "poll_loop_stalled" right after a good scan.
+            self._mark_poll()
             self._ping_heartbeat()
 
     def _process_product_intel_jobs(self, db: Any, limit: int | None = None) -> bool:

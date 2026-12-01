@@ -1,21 +1,31 @@
 /**
- * CHECKPOINT 17 Step 3: the Product Intel banner, from real data only.
+ * The Product Intel banner, from real rows only.
  *
- * The old banner said "Automatic start-up is off" whenever `wake.enabled ===
- * false`, which was a build flag, not a fact. The banner now reads:
+ * The old banner said "The worker is running another job" whenever the shared
+ * heartbeat was fresh. It showed while the worker was online and this was the
+ * only scan, because nothing compared the running job id with this scan's jobs.
  *
- *   running      a fresh shared heartbeat AND a Product Intel job running
- *   not_started  the wake is disabled or failed - with its real reason
- *   starting     a start was requested or the worker is alive on other work,
- *                but no Product Intel job is running yet
- *   queued       no wake result and no heartbeat: waiting for a worker
- *   null         nothing is queued or running
- *
- * "Nothing is lost" belongs to the not-started case ONLY: that is the only
- * state where the rows would wait indefinitely without a person starting one.
+ * The states now are:
+ *   waiting       a store is inside the Retry-After cooldown (absolute time)
+ *   running       the worker is fresh AND the running job is one of this scan's
+ *   not_started   the wake was disabled or failed; the rows stay queued
+ *   queued_behind a DIFFERENT job id is provably running on the worker
+ *   waking        a start was requested but the heartbeat has not arrived
+ *   queued        no wake result and no heartbeat: waiting for a worker
+ *   null          nothing is queued or running (the header says Idle)
  */
+import { cooldownOfStore, formatClock } from "./rateLimit.js";
+import { PHASE_LABELS, phaseText } from "./scanUi.js";
 
 const ACTIVE = new Set(["queued", "running"]);
+const KIND_LABELS = {
+  job: "analysis",
+  analysis: "analysis",
+  scraper: "scrape",
+  scrape: "scrape",
+  competitor_check: "competitor check",
+  product_intel: "Product Intel store",
+};
 
 export function scanIsLive(scan, stores = []) {
   if (scan && ACTIVE.has(String(scan.status || ""))) return true;
@@ -31,23 +41,74 @@ function wakeDidNotStart(wake) {
   );
 }
 
-export function scanBannerState({ scan = null, stores = [], worker = null, wake = null } = {}) {
+function waitingStoreOf(stores, now) {
+  for (const row of stores || []) {
+    const cooldown = cooldownOfStore(row);
+    if (cooldown && cooldown.until > now) return { row, cooldown };
+    const until = Date.parse(row?.progress?.waiting_until || "");
+    if (Number.isFinite(until) && until > now) {
+      return { row, cooldown: { until, retry_at: new Date(until).toISOString() } };
+    }
+  }
+  return null;
+}
+
+export function scanBannerState({
+  scan = null,
+  stores = [],
+  worker = null,
+  wake = null,
+  jobs = [],
+  now = Date.now(),
+} = {}) {
   if (!scanIsLive(scan, stores)) return null;
 
   const fresh = worker?.heartbeat_fresh === true;
   const kind = worker?.running_job_kind || null;
+  const activeJobId = worker?.active_job_id ? String(worker.active_job_id) : null;
+  const ourJobIds = new Set(
+    (jobs || []).map((job) => String(job.id || "")).filter(Boolean),
+  );
+  const runningStore = (stores || []).find(
+    (row) => String(row.status || "") === "running",
+  ) || null;
 
-  // Running: the shared heartbeat is fresh AND it says a store job is running.
-  if (fresh && kind === "product_intel") {
+  const waiting = waitingStoreOf(stores, now);
+  if (waiting) {
     return {
-      state: "running",
-      tone: "ok",
-      title: "Running",
-      text: "The worker is reading the selected stores. You can close this page; results appear as each store finishes.",
+      state: "waiting",
+      tone: "warn",
+      title: "Waiting for a rate-limit cooldown",
+      text: `Resuming at ${formatClock(waiting.cooldown.retry_at, now)}. Offers read so far are kept.`,
+      until: waiting.cooldown.retry_at,
+      store: waiting.row?.domain || null,
     };
   }
 
-  // Not started: the wake was off or failed. The rows stay queued.
+  // An older heartbeat payload has no active id: a fresh product_intel
+  // heartbeat then belongs to the live scan. With ids present, only an id that
+  // is one of this scan's jobs counts as ours.
+  const activeJobBelongsToUs = activeJobId === null
+    || ourJobIds.size === 0
+    || ourJobIds.has(activeJobId);
+  const oursIsRunning = activeJobBelongsToUs
+    && (Boolean(runningStore) || (kind === "product_intel" && ourJobIds.size === 0));
+
+  if (fresh && kind === "product_intel" && oursIsRunning) {
+    const progress = runningStore?.progress || null;
+    const phase = progress?.phase || "reading_catalogue";
+    const detail = phaseText(phase, progress, now);
+    const where = runningStore?.domain ? ` ${runningStore.domain}` : "";
+    return {
+      state: "running",
+      tone: "ok",
+      title: `Running${where}`,
+      text: detail || PHASE_LABELS[phase] || "The worker is reading the store.",
+      store: runningStore?.domain || null,
+      phase,
+    };
+  }
+
   if (wakeDidNotStart(wake)) {
     return {
       state: "not_started",
@@ -57,14 +118,26 @@ export function scanBannerState({ scan = null, stores = [], worker = null, wake 
     };
   }
 
-  // Starting: a start was requested (or the worker is alive on another job).
+  const differentJobIsRunning = Boolean(activeJobId)
+    && ourJobIds.size > 0
+    && !ourJobIds.has(activeJobId);
+  if (fresh && differentJobIsRunning) {
+    const label = KIND_LABELS[kind] || "worker";
+    return {
+      state: "queued_behind",
+      tone: "info",
+      title: "Queued behind another job",
+      text: `The worker is running another ${label} job. This scan starts as soon as that job finishes.`,
+    };
+  }
+
   if (fresh || wake?.started || wake?.already_running) {
     return {
-      state: "starting",
+      state: "waking",
       tone: "info",
-      title: "Starting",
+      title: "Waking the worker",
       text: fresh
-        ? "The worker is running another job. This scan starts as soon as that job finishes."
+        ? "The worker is online. Waiting for it to pick this scan up."
         : "The worker start was requested. Waiting for its heartbeat.",
     };
   }

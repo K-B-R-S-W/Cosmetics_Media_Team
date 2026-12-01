@@ -475,7 +475,7 @@ test("the banner says the worker is not started when the wake is disabled", asyn
   await page.screenshot({ path: path.join(OUT, "17-banner-not-started.png"), fullPage: false });
 });
 
-test("the banner is Starting after a start request and Running on a live heartbeat", async ({ page }) => {
+test("the banner is Waking after a start request and Running on a live heartbeat", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = newState();
   await installSingleWorkerMocks(page, state);
@@ -485,16 +485,16 @@ test("the banner is Starting after a start request and Running on a live heartbe
   await page.getByTestId("watsans-slow-scan-continue").click();
 
   const banner = page.getByTestId("scan-banner");
-  await expect(banner).toHaveAttribute("data-state", "starting");
+  await expect(banner).toHaveAttribute("data-state", "waking");
   await expect(banner).not.toContainText("Nothing is lost");
-  await page.screenshot({ path: path.join(OUT, "17-banner-starting.png"), fullPage: false });
+  await page.screenshot({ path: path.join(OUT, "18-banner-waking.png"), fullPage: false });
 
   // The worker picks the scan up: a fresh heartbeat names a product_intel job.
   state.scanStatus = "running";
   state.worker = { heartbeat_fresh: true, running_job_kind: "product_intel" };
   await expect(banner).toHaveAttribute("data-state", "running", { timeout: 20000 });
-  await expect(banner).toContainText("The worker is reading the selected stores");
-  await page.screenshot({ path: path.join(OUT, "17-banner-running.png"), fullPage: false });
+  await expect(banner).toContainText("Reading catalogue");
+  await page.screenshot({ path: path.join(OUT, "18-banner-running.png"), fullPage: false });
 });
 
 test("an idle page renders no banner at all", async ({ page }) => {
@@ -506,7 +506,7 @@ test("an idle page renders no banner at all", async ({ page }) => {
   await expect(page.getByTestId("scan-banner")).toHaveCount(0);
 });
 
-test("the sidebar badge reads SYSTEM ONLINE while a product_intel job runs", async ({ page }) => {
+test("the sidebar badge reads WORKER BUSY while a product_intel job runs", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = newState();
   await installSingleWorkerMocks(page, state);
@@ -514,7 +514,7 @@ test("the sidebar badge reads SYSTEM ONLINE while a product_intel job runs", asy
 
   await page.goto("/product-intel?tab=prices");
   const badge = page.getByTestId("system-status-badge");
-  await expect(badge).toHaveAttribute("data-status", "online", { timeout: 30000 });
-  await expect(page.getByTestId("system-status-label")).toContainText("SYSTEM ONLINE");
-  await badge.screenshot({ path: path.join(OUT, "17-sidebar-product-intel-running.png") });
+  await expect(badge).toHaveAttribute("data-status", "busy", { timeout: 30000 });
+  await expect(page.getByTestId("system-status-label")).toContainText("WORKER BUSY");
+  await badge.screenshot({ path: path.join(OUT, "18-sidebar-worker-busy.png") });
 });

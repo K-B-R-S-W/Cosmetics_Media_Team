@@ -374,6 +374,28 @@ def has_previous_complete_full_scan(
     return False
 
 
+def last_complete_full_scan(
+    store_id: str,
+    *,
+    before_scan_id: str | None = None,
+    db: Any = None,
+) -> dict | None:
+    """The store's newest Complete full-catalogue scan, or None.
+
+    Used for expected totals and for the header's "Our catalogue" figure: a
+    blocked or partial scan must never replace the last known complete count.
+    """
+    for row in list_store_scans_for_store(store_id, db=db):
+        if before_scan_id and str(row.get("scan_id") or "") == str(before_scan_id):
+            continue
+        if (
+            str(row.get("status") or "") == "complete"
+            and str(row.get("scope") or "") == "full_catalogue"
+        ):
+            return row
+    return None
+
+
 def mark_scan_running(scan_id: str, *, db: Any = None) -> bool:
     """Move a queued parent scan to running. A second call is a no-op."""
     rows = _data(
@@ -541,12 +563,21 @@ def claim_next_job(worker_id: str, *, db: Any = None) -> dict | None:
     return rows[0] if rows else None
 
 
-def heartbeat_job(job_id: str, worker_id: str, *, db: Any = None) -> bool:
+def heartbeat_job(
+    job_id: str,
+    worker_id: str,
+    *,
+    details: dict | None = None,
+    db: Any = None,
+) -> bool:
     now = _now_iso()
+    payload = {"heartbeat_at": now, "updated_at": now}
+    if details is not None:
+        payload["details"] = dict(details)
     rows = _data(
         _client(db)
         .table(JOBS)
-        .update({"heartbeat_at": now, "updated_at": now})
+        .update(payload)
         .eq("id", job_id)
         .eq("worker_id", worker_id)
         .eq("status", "running")

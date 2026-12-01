@@ -1,0 +1,115 @@
+"use client";
+
+import { useState } from "react";
+
+import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productIntel/rateLimit.js";
+
+/**
+ * The compact error row under one store in the Scan popup.
+ *
+ * A 429 is an amber "Rate limited · retry at 3:41 PM" chip with a live
+ * countdown. 403/CAPTCHA keep the red "Blocked" chip. The technical string
+ * ("blocked with HTTP 429 after 2 retries (waited 40s)") is behind a 12px
+ * "Details" toggle in mono, so the row never grows tall on its own.
+ */
+export default function ScanStoreNotice({
+  latest = null,
+  rateLimit = null,
+  rateLimitedUntil = null,
+  now = Date.now(),
+}) {
+  const [open, setOpen] = useState(false);
+  const errors = Array.isArray(latest?.errors) ? latest.errors : [];
+  const errorClass = String(
+    latest?.error_class || errors[0]?.class || (rateLimit ? "http_429" : ""),
+  );
+  const cooldown = cooldownOfStore({
+    rate_limited_until:
+      rateLimitedUntil
+      || latest?.rate_limited_until
+      || rateLimit?.retry_at
+      || null,
+    rate_limit: latest?.rate_limit || rateLimit || null,
+  });
+  const rateLimited = errorClass === "http_429" || Boolean(cooldown && cooldown.until > now);
+  const blocked = ["http_403", "http_401", "captcha"].includes(errorClass);
+  const count = errors.length;
+  if (!rateLimited && !blocked && !count) return null;
+
+  const technical =
+    errors[0]?.message
+    || errors[0]?.error
+    || latest?.note
+    || (rateLimited ? "blocked with HTTP 429" : errorClass || "Blocked");
+
+  return (
+    <div
+      className="pi-small"
+      data-testid="scan-store-notice"
+      style={{
+        marginTop: 2,
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        flexWrap: "wrap",
+        fontSize: 12,
+        lineHeight: "16px",
+        color: "var(--text-muted)",
+      }}
+    >
+      {rateLimited ? (
+        <span
+          className="pi-tag pi-tag-warn"
+          data-testid="scan-rate-limited-chip"
+          style={{ fontSize: 11, padding: "1px 7px" }}
+        >
+          Rate limited
+          {cooldown
+            ? ` · retry at ${formatClock(cooldown.retry_at, now)}${
+                cooldown.until > now ? ` (${formatCountdown(cooldown.retry_at, now)})` : ""
+              }`
+            : ""}
+        </span>
+      ) : null}
+      {!rateLimited && blocked ? (
+        <span
+          className="pi-tag pi-tag-bad"
+          data-testid="scan-blocked-chip"
+          style={{ fontSize: 11, padding: "1px 7px" }}
+        >
+          Blocked
+        </span>
+      ) : null}
+      {!rateLimited && !blocked && count ? (
+        <span>{count} error{count === 1 ? "" : "s"}</span>
+      ) : null}
+      <button
+        type="button"
+        className="pi-link-button"
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen((value) => !value);
+        }}
+        style={{ fontSize: 12 }}
+      >
+        Details
+      </button>
+      {open ? (
+        <div
+          data-testid="scan-store-notice-detail"
+          style={{
+            flexBasis: "100%",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontSize: 12,
+            color: "var(--text-muted)",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {technical}
+        </div>
+      ) : null}
+    </div>
+  );
+}

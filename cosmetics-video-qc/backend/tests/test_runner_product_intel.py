@@ -390,7 +390,7 @@ def test_a_sigterm_store_finishes_partial_and_keeps_the_rows_it_already_has(monk
         }
     )
 
-    def fake_dispatch(_job, _scan, _store, *, control, db):
+    def fake_dispatch(_job, _scan, _store, *, control, db, progress=None):
         # SIGTERM arrives mid-store; the next control check sees it.
         product_intel_worker.SHUTDOWN.set()
         result = ExtractionResult(

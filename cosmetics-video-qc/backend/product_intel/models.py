@@ -74,6 +74,9 @@ class ExtractionResult:
     # URLs that were fetched successfully but yielded no product (retired or
     # non-product pages). Needed so a repair can prove the URL was read.
     read_urls: list[str] = field(default_factory=list)
+    # The last 429 this store answered, with its own Retry-After and timing.
+    # Always the raw fact; the worker turns it into details.retry_at.
+    rate_limit: dict[str, Any] | None = None
 
     @property
     def complete(self) -> bool:
