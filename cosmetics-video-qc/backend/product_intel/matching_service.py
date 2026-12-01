@@ -168,6 +168,39 @@ def apply_auto_rules_to_rows(
     return row_list, decisions
 
 
+# The columns a scan can change. A row whose post-rule values equal the stored
+# values on ALL of these is already the row in the table, so writing it would
+# only create a dead tuple and move `updated_at`.
+#
+# `evidence_hash` stands in for `evidence`: the rule pass recomputes the hash
+# whenever it rewrites the evidence (`with_edition_evidence`), so on any row this
+# path writes the two cannot disagree.
+MATERIAL_MATCH_COLUMNS = (
+    "state",
+    "confidence",
+    "reason",
+    "decision_detail",
+    "system_rule",
+    "review_note",
+    "reviewed_by",
+    "reviewed_at",
+    "evidence_hash",
+)
+
+
+def _materially_changed(existing: dict[str, Any], merged: dict[str, Any]) -> bool:
+    """Would writing ``merged`` over ``existing`` change anything a reader sees?
+
+    Deliberately narrow: only the columns this path can change are compared. The
+    timestamps and `last_seen_scan_id` are excluded on purpose — they are the
+    churn the guard exists to stop, and nothing outside this module reads them.
+    """
+    return any(
+        existing.get(column) != merged.get(column)
+        for column in MATERIAL_MATCH_COLUMNS
+    )
+
+
 def persist_candidates(
     candidates: Iterable[dict[str, Any]],
     *,
@@ -200,18 +233,13 @@ def persist_candidates(
             str(candidate.get("store_id") or ""),
             str(candidate.get("offer_id") or ""),
         )
+        # Every candidate counts as touched, whether or not it is written later.
+        # `_stale_pending_rows` uses this set to decide which pending rows the
+        # scan no longer produces; filling it BEFORE any write decision is what
+        # keeps retirement behaviour identical to the always-write version.
         touched_keys.add(key)
         existing = current.get(key)
-        if (
-            existing
-            and existing.get("evidence_hash") == candidate.get("evidence_hash")
-            and str(existing.get("last_seen_scan_id") or "") == str(scan_id)
-        ):
-            # Nothing changed for this pair on this scan; a write would only cost
-            # a round trip.
-            continue
         merged = reconcile_candidate(existing, candidate)
-        merged["last_seen_scan_id"] = scan_id
         if existing:
             merged["id"] = existing.get("id")
             merged["first_seen_scan_id"] = existing.get("first_seen_scan_id") or scan_id
@@ -226,11 +254,6 @@ def persist_candidates(
             # which is why watsans.lk read 2,591 records and still failed after 59
             # minutes. Existing rows keep their original stamp.
             merged["created_at"] = now_iso()
-        # CHECKPOINT 15: `updated_at` is NOT NULL too, with no database default, and
-        # the candidate builder does not set it either. It failed with the identical
-        # 23502 as created_at on blushme.lk, one store later. Every written row gets
-        # it, existing OR new, because this write is by definition an update.
-        merged["updated_at"] = now_iso()
         merged_rows.append(merged)
 
     # Retire rows the final model would no longer create. A below-threshold or
@@ -244,6 +267,11 @@ def persist_candidates(
     if own_variants_by_id is not None and offers_by_id is not None:
         # Ambiguity is a property of the whole store, not of the rows that
         # happened to change, so the rule pass sees every current candidate.
+        #
+        # The rules run over ALL merged rows — not just the ones that will be
+        # written — so a changed rule, or a store-wide ambiguity shift, still
+        # re-judges a row whose evidence is untouched. Whether the row is then
+        # WRITTEN is decided afterwards, below.
         universe = _rule_universe(current, merged_rows, existing_matches)
         merged_rows, system_decisions = apply_auto_rules_to_rows(
             merged_rows,
@@ -251,66 +279,120 @@ def persist_candidates(
             offers_by_id=offers_by_id,
             universe=universe,
         )
-        if system_decisions:
-            # CHECKPOINT 15: the FK and the audit invariant are BOTH satisfied by
-            # writing in two phases.
-            #
-            # `product_intel_review_decisions.match_id` is a foreign key to
-            # `product_intel_matches.id`, and a NEW match has no row yet, so an audit
-            # written first fails with 23503 — which is what broke seven stores in the
-            # full scan.
-            #
-            # But writing the decided match first would reintroduce the older bug this
-            # order was chosen to prevent: a decided match with no audit.
-            #
-            # So:
-            #   phase 1  create the missing rows in PENDING state (satisfies the FK)
-            #   phase 2  write the audit rows
-            #   phase 3  write the decided rows
-            #
-            # A crash after 1 leaves pending rows with no audit: the next run
-            # re-decides them, which is fine. A crash after 2 leaves an audit over a
-            # still-pending row: the next run re-decides and writes both again, which
-            # is the harmless direction. A decided row therefore NEVER exists without
-            # its audit.
-            new_rows = [
-                # A genuinely pending row: only the identity, the evidence and the
-                # timestamps, with every decision field cleared. Copying the decided
-                # row and changing only `state` would leave `system_rule` and
-                # `confidence` set on a "pending" row, which is exactly the ambiguous
-                # state this phase exists to avoid.
-                {
-                    "id": row.get("id"),
-                    "own_variant_id": row.get("own_variant_id"),
-                    "store_id": row.get("store_id"),
-                    "offer_id": row.get("offer_id"),
-                    "state": "pending",
-                    "confidence": "name_weak",
-                    # `reason` is NOT NULL and has a CHECK over its allowed values, so a
-                    # pending row must still state a real one. "weak_name" is the weakest
-                    # allowed tier: nothing has been decided yet.
-                    "reason": "weak_name",
-                    "system_rule": None,
-                    "decision_detail": None,
-                    "reviewed_by": None,
-                    "reviewed_at": None,
-                    "review_note": None,
-                    "evidence": row.get("evidence"),
-                    "evidence_hash": row.get("evidence_hash"),
-                    "first_seen_scan_id": row.get("first_seen_scan_id"),
-                    "last_seen_scan_id": row.get("last_seen_scan_id"),
-                    "created_at": row.get("created_at") or now_iso(),
-                    "updated_at": row.get("updated_at") or now_iso(),
-                }
-                for row in merged_rows
-                if str(row.get("id")) not in current_ids
+
+        # THE WRITE-SET. A row is written when it is NEW, or when the rules left
+        # it differing from what is stored on a material column. Anything else is
+        # already the row in the table: writing it would create a dead tuple and
+        # move `updated_at`, which is the whole bloat this guard removes.
+        #
+        # `last_seen_scan_id` is NOT advanced on a skipped row. It therefore now
+        # means "the last scan that CHANGED this row", not "the last scan that
+        # saw it". Nothing reads it (the only reader was the broken guard this
+        # change replaces; the copy in the phase-1 row below still populates it
+        # for a new row), so the narrower meaning is safe and costs no write.
+        write_rows = []
+        for row in merged_rows:
+            key = (
+                str(row.get("own_variant_id") or ""),
+                str(row.get("store_id") or ""),
+                str(row.get("offer_id") or ""),
+            )
+            existing = current.get(key)
+            if existing is None or _materially_changed(existing, row):
+                row["last_seen_scan_id"] = scan_id
+                row["updated_at"] = now_iso()
+                write_rows.append(row)
+            # A skipped row keeps its stored updated_at and last_seen_scan_id.
+
+        write_ids = {str(row.get("id")) for row in write_rows if row.get("id")}
+
+        # AUDIT ONLY WHAT IS WRITTEN. A settled row that the rules re-reach and
+        # re-decide to the SAME outcome produces a `system_decision`; writing it
+        # would append an audit row for a decision that did not change. The
+        # edition-match class did exactly that on every scan, because its stored
+        # evidence carries the rule's stamp and its regenerated candidate does
+        # not, so the hash differs and the row is re-queued and re-decided each
+        # time. Filtering to the write-set ends that, and keeps the invariant in
+        # the other direction too: no audit without a row write.
+        if write_rows:
+            system_decisions = [
+                decision
+                for decision in system_decisions
+                if str(decision.get("match_id")) in write_ids
             ]
-            if new_rows:
-                repo.upsert_matches_bulk(new_rows, db=db, stop_check=stop_check)
-            repo.record_review_decisions_bulk(system_decisions, db=db)
-            result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
-            return result["rows"]
-    result = repo.upsert_matches_bulk(merged_rows, db=db, stop_check=stop_check)
+            if system_decisions:
+                # CHECKPOINT 15: the FK and the audit invariant are BOTH satisfied by
+                # writing in two phases.
+                #
+                # `product_intel_review_decisions.match_id` is a foreign key to
+                # `product_intel_matches.id`, and a NEW match has no row yet, so an audit
+                # written first fails with 23503 — which is what broke seven stores in the
+                # full scan.
+                #
+                # But writing the decided match first would reintroduce the older bug this
+                # order was chosen to prevent: a decided match with no audit.
+                #
+                # So:
+                #   phase 1  create the missing rows in PENDING state (satisfies the FK)
+                #   phase 2  write the audit rows
+                #   phase 3  write the decided rows
+                #
+                # A crash after 1 leaves pending rows with no audit: the next run
+                # re-decides them, which is fine. A crash after 2 leaves an audit over a
+                # still-pending row: the next run re-decides and writes both again, which
+                # is the harmless direction. A decided row therefore NEVER exists without
+                # its audit.
+                new_rows = [
+                    # A genuinely pending row: only the identity, the evidence and the
+                    # timestamps, with every decision field cleared. Copying the decided
+                    # row and changing only `state` would leave `system_rule` and
+                    # `confidence` set on a "pending" row, which is exactly the ambiguous
+                    # state this phase exists to avoid.
+                    {
+                        "id": row.get("id"),
+                        "own_variant_id": row.get("own_variant_id"),
+                        "store_id": row.get("store_id"),
+                        "offer_id": row.get("offer_id"),
+                        "state": "pending",
+                        "confidence": "name_weak",
+                        # `reason` is NOT NULL and has a CHECK over its allowed values, so a
+                        # pending row must still state a real one. "weak_name" is the weakest
+                        # allowed tier: nothing has been decided yet.
+                        "reason": "weak_name",
+                        "system_rule": None,
+                        "decision_detail": None,
+                        "reviewed_by": None,
+                        "reviewed_at": None,
+                        "review_note": None,
+                        "evidence": row.get("evidence"),
+                        "evidence_hash": row.get("evidence_hash"),
+                        "first_seen_scan_id": row.get("first_seen_scan_id"),
+                        "last_seen_scan_id": row.get("last_seen_scan_id"),
+                        "created_at": row.get("created_at") or now_iso(),
+                        "updated_at": row.get("updated_at") or now_iso(),
+                    }
+                    for row in write_rows
+                    if str(row.get("id")) not in current_ids
+                ]
+                if new_rows:
+                    repo.upsert_matches_bulk(new_rows, db=db, stop_check=stop_check)
+                repo.record_review_decisions_bulk(system_decisions, db=db)
+                result = repo.upsert_matches_bulk(write_rows, db=db, stop_check=stop_check)
+                return result["rows"]
+        if not write_rows:
+            # Nothing changed on this scan: no match write, no audit, and
+            # `MAX(updated_at)` does not move, so data_version does not either.
+            return []
+    else:
+        # No rule context: every merged row is written, as it always was. The
+        # write-set guard needs the rule pass to know the final values, so it is
+        # only applied on the path that has it.
+        write_rows = [
+            {**row, "last_seen_scan_id": scan_id, "updated_at": now_iso()}
+            for row in merged_rows
+        ]
+
+    result = repo.upsert_matches_bulk(write_rows, db=db, stop_check=stop_check)
     return result["rows"]
 
 
