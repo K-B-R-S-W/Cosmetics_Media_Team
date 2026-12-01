@@ -1469,6 +1469,13 @@ class WorkerService:
                     if did_product_intel and idle_policy.enabled:
                         idle_policy.reset()
 
+                    # A SIGTERM during inline work of ANY kind must not let this
+                    # same iteration claim an Analyzer job afterwards. The store
+                    # in flight has already finished (as Partial for Product
+                    # Intel); this only stops taking new work.
+                    if not self.running:
+                        break
+
                     budget = self.cost_router.budget_status()
                     if budget.blocked:
                         if not _budget_blocked_logged:

@@ -516,3 +516,12 @@ def test_the_shared_heartbeat_key_is_still_the_one_the_badge_reads():
     assert "active_work" in payload
     source = inspect.getsource(runner.WorkerService._ping_heartbeat)
     assert '"key": "__system_worker_heartbeat"' in source
+
+
+def test_a_sigterm_stops_the_same_iteration_from_claiming_new_work():
+    """The guard must sit before the Analyzer claim, after the inline work."""
+    source = inspect.getsource(runner.WorkerService.run_daemon)
+    guard_at = source.index("if not self.running:")
+    product_intel_at = source.index("_process_product_intel_jobs(")
+    claim_at = source.index("claim_next_job(")
+    assert product_intel_at < guard_at < claim_at
