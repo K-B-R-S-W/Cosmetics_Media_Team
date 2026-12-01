@@ -264,15 +264,39 @@ until it is dropped and re-created. Script B does that inside the same transacti
 as the swap, and verifies it in step 7e. Without that step, dropping `_old` would
 fail and the 37,862 audit rows would validate against obsolete data.
 
+**The view finding, and the second OID trap.** `public.product_intel_matches_live`
+is a VIEW, and a view also binds to a relation OID rather than a name. If it
+existed across the swap it would go on reading the table that becomes
+`..._matches_old` — serving stale numbers that look healthy. Script B therefore
+DROPs it inside the swap transaction (step 6a) and step 10 requires
+`product_intel_egress_views.sql` to be run afterwards to re-create it. The two
+FUNCTIONS in that file are `LANGUAGE sql` and late-bound, so they need nothing.
+
+**The third trap: object names.** Renaming a table does not rename its
+constraints or indexes, and index names are unique per schema. The old table keeps
+`product_intel_matches_pkey`, `..._queue_idx` and the rest until they are renamed
+away, which is why the script does 6d (old table releases the names) before 6e
+(the new table takes them back inside the same transaction). Step 8b re-checks the
+full list and RAISEs if any original name is missing.
+
 **Peak-disk warning against the 500 MB limit.** The database is 399 MB of 500 MB,
 so only ~101 MB is free. A `VACUUM FULL` of a 214 MB table needs a NEW 214 MB
 file alongside the old one and will FAIL on disk exhaustion. That is why both
 scripts open with an export/backup step, and why B is the recommended first move:
 it writes only the bytes it keeps.
 
-**Neither brings the space back to the plan until step 8 drops the old table** —
+The real peak for B is **OLD + NEW coexisting**: the ~259 MB old table and its
+indexes are not freed until the manual drop, so the loop adds ~71 MB (26 MB table
++ 45 MB new indexes) on top, taking usage to roughly 470 MB of 500 MB. Check the
+dashboard figure immediately before step 4 and abort below ~85 MB of headroom.
+
+**Neither brings the space back to the plan until step 9 drops the old table** —
 the swap alone renames, it does not release. Script B therefore banks nothing
 until that final, separate, manual step.
+
+**Run B only after the Step 1 guard is deployed.** The guard stops a re-scan
+rewriting unchanged rows. Without it the next scan re-inflates all 55,548 rejected
+rows' evidence and the rewrite is wasted. The script's header says this too.
 
 ---
 

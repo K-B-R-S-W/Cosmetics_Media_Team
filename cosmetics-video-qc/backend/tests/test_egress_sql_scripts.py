@@ -157,6 +157,133 @@ def test_both_scripts_export_before_they_change_anything():
         assert text.find("pg_dump") < first_write, f"{name} must export before it writes"
 
 
+# ---------------------------------------------- slim script: names and order ---
+
+# The authoritative names from migrations 036/038/041/044/045, plus the
+# live-list index this script adds.
+ORIGINAL_CONSTRAINTS = [
+    "product_intel_matches_pkey",
+    "product_intel_matches_own_variant_id_store_id_offer_id_key",
+    "product_intel_matches_confidence_check",
+    "product_intel_matches_state_check",
+    "product_intel_matches_reason_check",
+    "product_intel_matches_own_variant_id_fkey",
+    "product_intel_matches_store_id_fkey",
+    "product_intel_matches_offer_id_fkey",
+    "product_intel_matches_first_seen_scan_id_fkey",
+    "product_intel_matches_last_seen_scan_id_fkey",
+]
+ORIGINAL_INDEXES = [
+    "product_intel_matches_queue_idx",
+    "product_intel_matches_own_idx",
+    "product_intel_matches_store_idx",
+    "product_intel_matches_detail_idx",
+    "product_intel_matches_system_rule_idx",
+    "product_intel_matches_store_id_idx",
+    "product_intel_matches_updated_idx",
+    "product_intel_matches_live_list_idx",
+]
+
+
+def test_the_slim_script_restores_every_original_constraint_name():
+    body = statements(sql("product_intel_slim_matches.sql"))
+    missing = [
+        name
+        for name in ORIGINAL_CONSTRAINTS
+        if not re.search(r"RENAME\s+CONSTRAINT\s+\S+\s*\n?\s*TO\s+" + name + r"\b", body, re.I)
+    ]
+    assert not missing, f"the rename block never restores: {missing}"
+
+
+def test_the_slim_script_restores_every_original_index_name():
+    body = statements(sql("product_intel_slim_matches.sql"))
+    missing = [
+        name
+        for name in ORIGINAL_INDEXES
+        if not re.search(r"RENAME\s+TO\s+" + name + r"\b", body, re.I)
+    ]
+    assert not missing, f"the rename block never restores: {missing}"
+
+
+def test_the_slim_script_frees_the_original_names_from_the_old_table_first():
+    """Index names are unique per SCHEMA, so the old table must give them up."""
+    body = statements(sql("product_intel_slim_matches.sql"))
+    # The old table renames must come BEFORE the new table takes the names back.
+    old_free = body.find("RENAME CONSTRAINT product_intel_matches_pkey TO product_intel_matches_old_pkey")
+    new_take = body.find("RENAME CONSTRAINT product_intel_matches_new_pkey TO product_intel_matches_pkey")
+    assert old_free != -1, "the old table must release the original primary key name"
+    assert new_take != -1, "the new table must take the original primary key name"
+    assert old_free < new_take, "the old table must release the names first"
+
+    old_idx = body.find("RENAME TO product_intel_matches_old_queue_idx")
+    new_idx = body.find("RENAME TO product_intel_matches_queue_idx")
+    assert old_idx != -1 and new_idx != -1 and old_idx < new_idx
+
+
+def test_the_slim_script_fails_loudly_when_a_name_is_missing():
+    text = sql("product_intel_slim_matches.sql")
+    assert "RAISE EXCEPTION" in text, "the name check must raise, not just print"
+    assert "object names not restored" in text
+
+
+def test_the_slim_script_drops_the_view_before_the_swap_and_says_to_recreate_it():
+    """A view binds to a table OID, so it must go before the rename."""
+    body = statements(sql("product_intel_slim_matches.sql"))
+    drop = body.find("DROP VIEW IF EXISTS public.product_intel_matches_live")
+    rename = body.find("RENAME TO product_intel_matches_old")
+    assert drop != -1, "the script must drop the egress view"
+    assert rename != -1
+    assert drop < rename, "the view must be dropped BEFORE the swap"
+
+    text = sql("product_intel_slim_matches.sql")
+    # And the reader must be told to re-create it.
+    assert "product_intel_egress_views.sql" in text
+    assert "REQUIRED AFTER THE SWAP" in text.upper()
+
+
+def test_the_slim_script_says_the_functions_are_late_bound():
+    text = sql("product_intel_slim_matches.sql").lower()
+    assert "late binding" in text or "late-bound" in text
+    # And that they therefore need no action.
+    assert "functions" in text
+
+
+def test_the_slim_script_requires_the_guard_to_be_deployed_first():
+    text = sql("product_intel_slim_matches.sql").lower()
+    assert "after" in text and "guard" in text
+    assert "re-inflate" in text or "re-inflates" in text
+
+
+def test_the_slim_script_states_the_peak_disk_arithmetic_plainly():
+    text = sql("product_intel_slim_matches.sql")
+    # The numbers we actually have, not a vague warning.
+    assert "101 MB" in text, "the headroom figure must be stated"
+    assert "500 MB" in text, "the plan limit must be stated"
+    assert "not banked until" in text.lower(), "the saving timing must be explicit"
+    assert "old + new" in text.lower() or "OLD + NEW" in text, (
+        "the peak must say old and new coexist"
+    )
+
+
+def test_the_slim_script_documents_that_nothing_reads_name_score():
+    text = sql("product_intel_slim_matches.sql")
+    assert "name_score" in text
+    # The safety claim must be stated, with the files checked.
+    lowered = text.lower()
+    assert "no application code reads" in lowered
+    for name in ("matching.py", "matching_service.py", "review.py"):
+        assert name in text, f"the safety check must name {name}"
+
+
+def test_the_slim_script_says_one_batch_first_before_looping():
+    text = sql("product_intel_slim_matches.sql")
+    lowered = text.lower()
+    assert "one batch first" in lowered or "run this one batch" in lowered
+    # And gives a way to measure it.
+    assert "pg_total_relation_size" in text
+    assert "n_dead_tup" in text
+
+
 # ----------------------------------------------------------- read-only views ---
 
 
@@ -175,16 +302,17 @@ def test_the_view_file_creates_nothing_and_alters_nothing():
 
 
 def test_the_view_file_objects_are_read_only_and_invoker_rights():
-    text = sql("product_intel_egress_views.sql")
+    # Count DEFINITIONS, not prose: the header legitimately mentions these words.
+    body = statements(sql("product_intel_egress_views.sql"))
     # Two functions, both STABLE + SECURITY INVOKER: a read-only answer that
     # still honours the caller's RLS.
-    assert text.count("LANGUAGE sql") == 2
-    assert text.count("SECURITY INVOKER") == 2
+    assert body.count("LANGUAGE sql") == 2
+    assert body.count("SECURITY INVOKER") == 2
     # The VIEW uses the option form, which keeps RLS in force for the caller.
-    assert re.search(r"WITH\s*\(\s*security_invoker\s*=\s*true\s*\)", text, re.IGNORECASE)
+    assert re.search(r"WITH\s*\(\s*security_invoker\s*=\s*true\s*\)", body, re.IGNORECASE)
     # A volatile or definer-rights function would be a privilege escalation.
-    assert "SECURITY DEFINER" not in text.upper()
-    assert "VOLATILE" not in text.upper()
+    assert "SECURITY DEFINER" not in body.upper()
+    assert "VOLATILE" not in body.upper()
 
 
 def test_the_live_view_matches_the_loader_state_filter():
@@ -221,3 +349,42 @@ def test_the_verified_offer_view_matches_tracked_url_counts():
     assert "count(DISTINCT m.offer_id)" in body
     assert "m.state = 'accepted'" in body
     assert "IN ('barcode_verified', 'confirmed')" in body
+
+
+# ------------------------------------------------- view file: run order ---
+
+
+def test_the_view_file_states_the_run_order_relative_to_the_slim_swap():
+    text = sql("product_intel_egress_views.sql")
+    lowered = text.lower()
+    assert "run order" in lowered
+    assert "product_intel_slim_matches.sql" in text
+    # The two cases: after the swap, or any time if it is never run.
+    assert "after that swap" in lowered
+    assert "any time" in lowered
+
+
+def test_the_view_file_says_the_functions_are_late_bound_and_only_the_view_is_not():
+    text = sql("product_intel_egress_views.sql")
+    lowered = text.lower()
+    assert "late binding" in lowered
+    # It must distinguish the functions (fine) from the view (must be recreated).
+    assert "functions need no re-create" in lowered
+    assert "only the view" in lowered or "view needs the drop/recreate" in lowered
+
+
+def test_the_view_file_has_a_rollback_block():
+    text = sql("product_intel_egress_views.sql")
+    assert "-- ROLLBACK" in text
+    assert "DROP VIEW" in text
+    assert "DROP FUNCTION public.product_intel_verified_offer_counts()" in text
+    assert "DROP FUNCTION public.product_intel_brand_presence()" in text
+
+
+def test_the_view_file_is_entirely_create_or_replace():
+    """A re-run must update in place, never fail on an existing object."""
+    body = statements(sql("product_intel_egress_views.sql"))
+    creates = re.findall(r"CREATE\s+(?:OR\s+REPLACE\s+)?(VIEW|FUNCTION)", body, re.IGNORECASE)
+    replaces = re.findall(r"CREATE\s+OR\s+REPLACE\s+(?:VIEW|FUNCTION)", body, re.IGNORECASE)
+    assert len(creates) == len(replaces) == 3, (creates, replaces)
+

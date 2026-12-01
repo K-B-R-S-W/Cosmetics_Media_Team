@@ -4,11 +4,29 @@
 --
 -- ANALYSIS ONLY UNTIL YOU RUN IT. Nothing here has been executed.
 --
+-- RUN ORDER — WHEN TO RUN THIS FILE
+--   * If you run `product_intel_slim_matches.sql` (the copy-and-swap):
+--       run this file AFTER that swap completes. Its step 6a DROPs
+--       `product_intel_matches_live` inside the swap transaction, because a view
+--       binds to a table OID rather than a name and would otherwise go on reading
+--       the table that the swap renames to `..._matches_old`. Its step 10 says the
+--       same thing. If you forget, the view quietly serves stale rows.
+--   * If you never run the slim script: run this file at any time. It touches no
+--     table.
+--   * Running it twice is safe: every object here is CREATE OR REPLACE (the view
+--     and both functions), so a re-run updates the definitions in place.
+--
+--   The two FUNCTIONS need no re-create after a table swap: they are
+--   `LANGUAGE sql`, `STABLE`, `SECURITY INVOKER`, and their bodies are parsed and
+--   planned at CALL time, so `public.product_intel_matches` is resolved by NAME
+--   on every execution (late binding). Only the VIEW needs the drop/recreate.
+--
 -- All three objects are additive and read-only:
---   * a VIEW and two FUNCTIONS that only SELECT;
 --   * no table, column, constraint, policy, grant or row is created, altered or
 --     deleted;
---   * re-running the file is safe (CREATE OR REPLACE).
+--   * the view is a plain SELECT and the two functions are STABLE + SECURITY
+--     INVOKER, so they cannot write and they obey the CALLER's row level security
+--     rather than the owner's.
 --
 -- WHY THEY EXIST
 --   Step 2 stopped downloading the whole matches table. Two aggregates could
@@ -27,7 +45,7 @@
 --   filter and aggregate in the places where doing so is provably equivalent.
 --   Apply these only if you want the aggregation to move into the database.
 --
--- ORDER TO RUN
+-- ORDER TO RUN WITHIN THIS FILE
 --   1. `product_intel_matches_live` — safe at any time, read-only.
 --   2. `product_intel_verified_offer_counts()` — safe at any time, read-only.
 --   3. `product_intel_brand_presence()` — safe at any time, read-only.
@@ -35,10 +53,10 @@
 --   which is a catalog-only change. The first CALL of a function does the work.
 --
 -- ROLLBACK
---   DROP VIEW  public.product_intel_matches_live;
+--   DROP VIEW     public.product_intel_matches_live;
 --   DROP FUNCTION public.product_intel_verified_offer_counts();
 --   DROP FUNCTION public.product_intel_brand_presence();
--- Nothing else depends on them.
+--   Nothing else depends on them. Dropping them loses no data: they hold none.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
