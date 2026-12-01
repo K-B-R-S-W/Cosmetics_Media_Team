@@ -56,7 +56,7 @@ Scope says what the scan set out to read; status says how that went.
 | --- | --- |
 | Complete | The scan read everything in its scope. Shopify: pagination ended on an empty or short page. WooCommerce: records read equal the X-WP-Total header. Custom stores: every sitemap product URL was attempted and at least 95% returned a price. |
 | Partial | Some data was read but not all (stopped by the user, timeouts, parse rate below 95%). Observed items still update. |
-| Blocked | 403, 429, CAPTCHA or robots.txt disallow. The scan stops for that host, shows the status code, and is never retried automatically. |
+| Blocked | 401, 403, CAPTCHA or robots.txt disallow; also a 429 that persists after the bounded retry. A 429 is retried a few times first (Retry-After honoured, at most 45 s of waiting per host). The scan then stops for that host and shows the status code. |
 | Failed | Network error, parser break or unexpected response format. |
 | Not checked | Never scanned, or not selected. |
 

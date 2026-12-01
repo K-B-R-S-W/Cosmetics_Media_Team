@@ -283,7 +283,7 @@ def test_a_blocked_url_is_never_retried():
                 status_code=200,
                 body=f'<?xml version="1.0"?><urlset>{locs}</urlset>'.encode("utf-8"),
             )
-        return FakeResponse(status_code=429, body=b"too many")
+        return FakeResponse(status_code=403, body=b"forbidden")
 
     client = PoliteHttp(session=FakeSession(router), robots_enabled=False, min_interval_sec=0)
     result = watsans.read(client, _store("watsans.lk"), scope="full_catalogue")
