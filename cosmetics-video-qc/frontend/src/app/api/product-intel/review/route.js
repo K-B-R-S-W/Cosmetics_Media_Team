@@ -5,7 +5,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { isSystemDecision, isUndone } from "@/lib/productIntel/review.js";
 import {
   buildReviewQueue,
-  hydrateEvidenceByIds,
+  hydrateMatchDetailByIds,
 } from "@/lib/productIntel/data.js";
 import { filterReviewRows, paginate } from "@/lib/productIntel/filters.js";
 import { loadReviewData } from "@/lib/productIntel/server.js";
@@ -99,20 +99,22 @@ export async function GET(request) {
       params.get("pageSize") || 50,
     );
     const pageIds = new Set(pageMeta.rows.map((row) => String(row.id)));
-    const pageMatches = selected.filter((match) => pageIds.has(String(match.id)));
+    // `review_note`, `decision_detail` and `evidence` are read for THESE rows
+    // only. The list loaders no longer carry them, because paying for them on
+    // every row of a 57,582-row table to render 50 was most of the waste.
+    const detail = await hydrateMatchDetailByIds(supabase, [...pageIds]);
+    const pageMatches = selected
+      .filter((match) => pageIds.has(String(match.id)))
+      .map((match) => ({ ...match, ...(detail[String(match.id)] || {}) }));
     const rows = buildReviewQueue({
       matches: pageMatches,
       ownVariants,
       ownProducts,
       offers,
       stores,
-      includeEvidence: false,
+      includeEvidence: true,
       includeDecided: view === "decided",
     });
-    const evidence = await hydrateEvidenceByIds(
-      supabase,
-      rows.map((row) => row.id),
-    );
 
     // Counts per reason for the dropdown, for the selected view only.
     const reasonCounts = {};
@@ -134,7 +136,7 @@ export async function GET(request) {
     return NextResponse.json({
       ...pageMeta,
       view,
-      rows: rows.map((row) => ({ ...row, evidence: evidence[String(row.id)] || {} })),
+      rows,
       filter_options: {
         reasons: [...new Set([...Object.keys(reasonCounts), ...(params.get("reason") ? [params.get("reason")] : [])])],
         reason_counts: reasonCounts,
