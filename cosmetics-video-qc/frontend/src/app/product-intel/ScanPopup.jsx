@@ -254,6 +254,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
     }
   }, [open, liveScanId, stores, activeScanId]);
 
+  const estimateById = useMemo(
+    () =>
+      Object.fromEntries(
+        (estimate?.stores || []).map((row) => [String(row.id), row]),
+      ),
+    [estimate],
+  );
   const ownStore = useMemo(() => stores.find((store) => store.is_own), [stores]);
   const competitors = useMemo(() => stores.filter((store) => !store.is_own), [stores]);
   const visibleCompetitors = useMemo(() => {
@@ -444,9 +451,16 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
     // was removed. In tracked mode it is the measured tracked estimate, never the
     // full-scan figure.
     const trackedEstimate = mode === "tracked" ? estimateTrackedStore(store) : null;
+    const planned = estimateById[id]?.estimate || store.estimate || null;
+    const plannedSec = Number(planned?.duration_sec);
+    const isShopify = String(store.extraction_route || "").startsWith("shopify_feed");
     const estimateSec = trackedEstimate
       ? trackedEstimate.duration_sec
-      : Number(store.latest?.duration_sec || store.estimate?.duration_sec || 0);
+      : Number(
+          (isShopify && Number.isFinite(plannedSec) && plannedSec > 0
+            ? plannedSec
+            : store.latest?.duration_sec || plannedSec || 0),
+        );
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
     const isSelected = selected.has(id);
     return (

@@ -60,6 +60,22 @@ test("a store whose last full scan took over ten minutes is a long scan", () => 
   assert.equal(watsans.duration_sec >= 600, true);
 });
 
+test("a Shopify estimate is ten seconds per page", () => {
+  const shopify = { domain: "cosmetics.lk", extraction_route: "shopify_feed_country_lk" };
+  assert.equal(estimateStore(shopify, { pages_read: 5, records_read: 1239 }).duration_sec, 50);
+  assert.equal(estimateStore(shopify, { pages_read: 5, records_read: 1239 }).pages_expected, 5);
+  assert.equal(estimateStore(shopify, { pages_read: 16, records_read: 4072 }).duration_sec, 160);
+  // No complete scan yet: the known catalogue size gives five pages.
+  assert.equal(estimateStore(shopify, null).duration_sec, 50);
+  assert.equal(estimateStore(shopify, null).duration_source, "shopify_feed_10s_page");
+  assert.equal(estimateStore(shopify, { pages_read: 16, records_read: 4072 }).long_scan, false);
+  // A blocked run's three read pages must not become a 30 s estimate.
+  assert.equal(
+    estimateStore(shopify, { status: "blocked", pages_read: 3, records_read: 796 }).duration_sec,
+    50,
+  );
+});
+
 test("buildScanPlan selects all stores by default and carries scope/deadlines", () => {
   const plan = buildScanPlan(stores, {}, { mode: "full_catalogue", scope: "brand_scoped", selectedIds: [] });
   assert.equal(plan.length, 2);

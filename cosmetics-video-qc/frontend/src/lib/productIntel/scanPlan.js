@@ -111,7 +111,31 @@ export function estimateTrackedStore(store) {
   };
 }
 
+/** Mirrors backend/polite_http.SHOPIFY_FEED_INTERVAL_SEC. */
+export const SHOPIFY_FEED_SECONDS_PER_PAGE = 10;
+
 export function estimateStore(store, lastScan) {
+  if (String(store?.extraction_route || "").startsWith("shopify_feed")) {
+    // Only a Complete scan knows how many pages the catalogue has. A blocked
+    // run read 3 pages; using that would promise a 30 s scan for 4,000 products.
+    const isComplete = !lastScan?.status || String(lastScan.status) === "complete";
+    const pages = isComplete ? Number(lastScan?.pages_read) : NaN;
+    const records = Number(
+      (isComplete ? lastScan?.records_read : null) ?? MAX_RECORDS[store.domain] ?? 0,
+    );
+    const pageCount = Number.isFinite(pages) && pages > 0
+      ? Math.max(1, Math.round(pages))
+      : Math.max(1, Math.ceil((Number.isFinite(records) && records > 0 ? records : 0) / 250));
+    const duration = pageCount * SHOPIFY_FEED_SECONDS_PER_PAGE;
+    return {
+      duration_sec: duration,
+      duration_source: "shopify_feed_10s_page",
+      pages_expected: pageCount,
+      long_scan: duration >= LONG_SCAN_SEC,
+      max_records: MAX_RECORDS[store.domain] ?? null,
+      cost_usd: 0,
+    };
+  }
   const measured = Number(lastScan?.duration_sec);
   const firstRun = Number(MEASURED_DURATIONS_SEC[store.domain] || 0);
   const test = Number(TEST_DURATIONS_SEC[store.domain] || 120);
