@@ -13,6 +13,7 @@ import {
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
+import { liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
 import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
 import useDataVersion from "@/lib/productIntel/version.js";
@@ -88,6 +89,10 @@ export default function ProductIntelPage() {
   // these; the old "Automatic start-up is off" flag is gone.
   const [wakeResult, setWakeResult] = useState(null);
   const [liveScan, setLiveScan] = useState(null);
+  // PART B: the live parent scan id from product_intel_scans (queued/running),
+  // read from the SAME source the page uses for its own progress poll. The Scan
+  // popup needs it because a store's `latest` row can hide an older live scan.
+  const [liveScanId, setLiveScanId] = useState(null);
   // Resume an in-flight scan ONCE per mount. The stores response is cached, so
   // re-reading it after a finished scan must not reopen a stale banner.
   const resumedScanRef = useRef(false);
@@ -152,13 +157,14 @@ export default function ProductIntelPage() {
           : null,
       );
       // A scan already in flight is resumed after a reload, so the banner can
-      // show Queued / Starting / Running without starting anything twice.
-      const activeScan = (data.scans || []).find((row) =>
-        ["queued", "running"].includes(String(row.status || "")),
-      );
-      if (activeScan?.id && !resumedScanRef.current) {
+      // show Queued / Starting / Running without starting anything twice. The id
+      // is kept even after the one-time resume, because the Scan popup needs the
+      // same live parent (a newer Partial store row must not hide it).
+      const serverLiveScanId = liveScanIdFrom(data.scans);
+      setLiveScanId(serverLiveScanId);
+      if (serverLiveScanId && !resumedScanRef.current) {
         resumedScanRef.current = true;
-        setScanId(String(activeScan.id));
+        setScanId(serverLiveScanId);
       }
       setLastLoadedAt(Date.now());
       setLoadError(null);
@@ -205,6 +211,7 @@ export default function ProductIntelPage() {
         if (terminal) {
           setBackground(data);
           setLiveScan(null);
+          setLiveScanId(null);
           setRefreshKey((value) => value + 1);
           const summary = summariseScan(data.scan, data.stores || []);
           setToast({ tone: data.scan?.status === "failed" ? "error" : "ok", text: summary.text });
@@ -246,6 +253,7 @@ export default function ProductIntelPage() {
     try {
       const result = await startScanRequest(request);
       setScanId(result.scan?.id || null);
+      setLiveScanId(result.scan?.id ? String(result.scan.id) : null);
       // The REAL wake outcome (started / already running / disabled / failed).
       // A failed wake never fails the enqueue: the rows are already inserted.
       setWakeResult(result.wake || null);
@@ -413,6 +421,7 @@ export default function ProductIntelPage() {
         onStart={handleStart}
         onComplete={handleComplete}
         lastScan={lastScan}
+        liveScanId={liveScanId}
       />
       <HowMatchingWorks open={howOpen} onClose={() => setHowOpen(false)} />
 
