@@ -286,6 +286,28 @@ def read_feed(
                 result.status = "partial"
                 result.add_error("stopped", response.error or "scan stop requested")
                 break
+            if response.error_class == "http_429_cooldown":
+                # A saved 429 window from an earlier scan refused this request
+                # before it was sent. That is a rate limit, not a fetch failure:
+                # report it as blocked so the store is not mistaken for broken,
+                # and keep anything read before it.
+                result.status = "blocked"
+                result.http_status = response.status
+                result.error_class = "http_429_cooldown"
+                result.add_error(
+                    "http_429_cooldown",
+                    response.error or "host is inside a 429 cooldown",
+                    url=next_url,
+                )
+                if response.cooldown_wait_sec is not None:
+                    result.notes.append(
+                        f"deferred: host cooldown {response.cooldown_wait_sec:g}s remaining"
+                    )
+                if products:
+                    result.notes.append(
+                        f"kept {len(products)} products read before the block"
+                    )
+                break
             result.status = "failed" if not products else "partial"
             result.http_status = response.status
             result.error_class = response.error_class

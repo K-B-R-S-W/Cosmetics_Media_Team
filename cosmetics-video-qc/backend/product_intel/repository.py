@@ -727,6 +727,24 @@ def close_stale_job(job: dict, *, db: Any = None) -> bool:
 # ----------------------------------------------------------- host cooldown ----
 
 
+def _scalar_from_rpc(response: Any, name: str = "") -> Any:
+    """The single value an RPC returned, whatever shape the client used.
+
+    ``_data()`` only understands a row set (list/dict) and returns ``[]`` for a
+    bare JSON scalar. A function declared ``RETURNS TIMESTAMPTZ`` returns exactly
+    that scalar, so reading it through ``_data()`` discarded it and the caller
+    silently fell back to the non-atomic path. This reads both shapes.
+    """
+    data = getattr(response, "data", None)
+    if isinstance(data, list):
+        value = data[0] if data else None
+    else:
+        value = data
+    if isinstance(value, dict) and name:
+        return value.get(name)
+    return value
+
+
 def get_host_cooldown(host: str, *, db: Any = None) -> float | None:
     """The stored cooldown end for ``host`` as a POSIX timestamp, or None.
 
@@ -769,18 +787,24 @@ def set_host_cooldown(
     until_iso = _timestamp_to_iso(until_ts)
     client = _client(db)
     try:
-        rows = _data(
+        # `RETURNS TIMESTAMPTZ` comes back as a bare JSON scalar, not a row set,
+        # so it must not be read through _data(). The function (not this Python)
+        # is what makes the extend-only rule atomic across racing workers.
+        value = _scalar_from_rpc(
             client.rpc(
                 SET_HOST_COOLDOWN_RPC,
                 {"p_host": key, "p_until": until_iso, "p_reason": reason},
-            ).execute()
+            ).execute(),
+            SET_HOST_COOLDOWN_RPC,
         )
-        if rows:
-            first = rows[0]
-            value = first.get(SET_HOST_COOLDOWN_RPC) if isinstance(first, dict) else first
-            parsed = _iso_to_timestamp(value) if not isinstance(value, (int, float)) else float(value)
-            if parsed is not None:
-                return parsed
+        parsed = _iso_to_timestamp(value)
+        if parsed is not None:
+            return parsed
+        logger.warning(
+            "%s returned no value for %s; falling back to an extend-only upsert",
+            SET_HOST_COOLDOWN_RPC,
+            key,
+        )
     except Exception:  # noqa: BLE001 - fall back to an extend-only upsert
         logger.warning(
             "%s unavailable for %s; falling back to an extend-only upsert",
@@ -789,6 +813,10 @@ def set_host_cooldown(
             exc_info=True,
         )
 
+    # Fallback only: reached when the function is not deployed (migration 051
+    # pending) or a transient error hit the RPC. It is NOT atomic — two workers
+    # racing here can both read the same "current" and the later write wins — so
+    # the SQL function stays the primary path.
     current = get_host_cooldown(key, db=db)
     if current is not None and current >= until_ts:
         # The stored window is already later; nothing to write.

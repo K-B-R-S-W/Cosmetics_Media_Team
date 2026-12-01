@@ -517,3 +517,83 @@ def test_a_blocked_read_is_not_complete_even_with_products():
     assert result.status == "blocked"
     assert result.is_full_catalogue_complete is False
     assert len(result.offers) == 250
+
+
+def test_a_saved_cooldown_makes_the_store_rate_limited_not_failed():
+    """A deferral is a rate limit: the store must not be reported as broken."""
+    clock = FakeClock()
+    store = MemoryHostCooldownStore(
+        {normalise_host(FEED_HOST): clock.now + RATE_LIMIT_WAIT_BUDGET_SEC + 300}
+    )
+    calls: list[str] = []
+
+    def router(url):
+        calls.append(url)
+        return FakeResponse(status_code=200, body=_page(1))
+
+    client, clock = _client(router, clock=clock, host_cooldowns=store)
+    result = read_feed(client, _store(), country="LK")
+
+    assert result.status == "blocked"
+    assert result.error_class == "http_429_cooldown"
+    assert result.is_full_catalogue_complete is False
+    assert calls == []
+
+
+# ------------------------- 5. the deadline covers every wait and retry -------
+
+
+def test_a_rate_limit_wait_is_real_time_and_so_is_charged_to_the_deadline():
+    """The deadline is wall-clock, so a 429 wait is inside it by construction.
+
+    JobControl measures ``time.monotonic() - started``; the client sleeps on the
+    same wall clock, so a wait can never be free. This pins the accounting the
+    worker relies on rather than the worker's own source.
+    """
+    clock = FakeClock()
+    start = clock.now
+    responses = [
+        FakeResponse(status_code=429, headers={"Retry-After": "60"}),
+        FakeResponse(status_code=200, body=_page(1)),
+    ]
+
+    def router(url):
+        return responses.pop(0) if responses else FakeResponse(status_code=200, body=_page(0))
+
+    client, clock = _client(router, clock=clock, jitter=0.0)
+    result = read_feed(client, _store(), country="LK")
+
+    assert result.status == "complete"
+    assert client.requests_made == 2
+    # The 60 s Retry-After wait is real elapsed time on the same clock the
+    # worker's soft deadline reads, so it can never be free.
+    assert clock.now - start >= 60.0
+
+
+def test_a_deadline_stop_interrupts_a_rate_limit_wait_without_retrying():
+    """The worker's stop check ends the wait near its deadline, not after it."""
+    clock = FakeClock()
+    start = clock.now
+    deadline = {"at": clock.now + 30.0}
+    store = MemoryHostCooldownStore()
+
+    def stop_check() -> bool:
+        return clock.now >= deadline["at"]
+
+    client, clock = _client(
+        lambda url: FakeResponse(status_code=429, headers={"Retry-After": "120"}),
+        clock=clock,
+        jitter=0.0,
+        stop_check=stop_check,
+        host_cooldowns=store,
+    )
+    result = client.fetch(f"https://{FEED_HOST}/products.json")
+
+    assert result.error_class == "stopped"
+    assert result.retries == 0
+    assert len(client.session.calls) == 1
+    # It stopped at the deadline instead of sleeping the whole 120 s.
+    assert clock.now - start <= 60.0
+
+    # A stop during a wait must not erase the window that wait was for.
+    assert store.get_until(normalise_host(FEED_HOST)) > clock.now

@@ -258,7 +258,10 @@ class PoliteHttp:
         self._rate_limit_wait: dict[str, float] = {}
         self._host_started_at: dict[str, float] = {}
         self._host_request_count: dict[str, int] = {}
-        self._robots: dict[str, tuple[bool, RobotFileParser | None]] = {}
+        self._robots: dict[str, tuple[bool, RobotFileParser | None, str]] = {}
+        # Why a robots.txt read was blocked without the server answering. Kept
+        # apart from the cache so a cooldown deferral never becomes an allow-all.
+        self._robots_block_reason: dict[str, str] = {}
         # Cooldowns this client has already waited out, so a retry it just slept
         # for is not held back a second time by the same persisted window.
         self._satisfied_cooldowns: dict[str, float] = {}
@@ -339,7 +342,7 @@ class PoliteHttp:
         parts = urlsplit(url)
         return f"{parts.scheme}://{parts.netloc}".lower()
 
-    def _robots_for(self, origin: str) -> tuple[bool, RobotFileParser | None]:
+    def _robots_for(self, origin: str) -> tuple[bool, RobotFileParser | None, str]:
         cached = self._robots.get(origin)
         if cached is not None:
             return cached
@@ -348,6 +351,14 @@ class PoliteHttp:
         result = self._request(robots_url, cap=512_000)
         if result.status in (401, 403):
             value = (False, None)
+        elif not result.ok and result.error_class in ("http_429_cooldown", "stopped"):
+            # The request never happened: the host is inside a saved 429 window,
+            # or the scan was stopped. Treating that as "robots unavailable means
+            # allow" (RFC 9309) would cache an allow-all for this origin and let
+            # the rest of the client bypass robots.txt. Record the real cause but
+            # do not cache it, so a later, allowed attempt re-reads robots.txt.
+            self._robots_block_reason[origin] = result.error or "robots.txt was not requested"
+            return (False, None, result.error or "robots.txt was not requested")
         elif result.status in (404, 410) or not result.ok:
             # RFC 9309: unavailable robots means allow; 401/403 above is the
             # documented deny-everything case.
@@ -357,21 +368,35 @@ class PoliteHttp:
             parser.set_url(robots_url)
             parser.parse(result.text.splitlines())
             value = (True, parser)
-        self._robots[origin] = value
-        return value
+        self._robots[origin] = (value[0], value[1], "")
+        return self._robots[origin]
 
     def robots_allowed(self, url: str) -> tuple[bool, str | None]:
         if not self.robots_enabled:
             return True, None
         origin = self._origin(url)
-        allow_all, parser = self._robots_for(origin)
+        allow_all, parser, why = self._robots_for(origin)
         if not allow_all:
-            return False, f"robots.txt returned a denial at {origin}"
+            return False, why or f"robots.txt returned a denial at {origin}"
         if parser is None:
             return True, None
         if parser.can_fetch(self.user_agent, url):
             return True, None
         return False, f"robots.txt disallows {url}"
+
+    def _robots_block_class(self, url: str) -> str:
+        """The error class for a robots block, keeping a real cause visible.
+
+        A robots.txt request that was deferred by a saved 429 cooldown or cut off
+        by a stop was never a "robots.txt says no". Reporting it as a robots
+        denial would mislabel the store in the UI, so the underlying cause wins.
+        """
+        why = self._robots_block_reason.get(self._origin(url), "")
+        if why.startswith("host is inside a 429 cooldown"):
+            return "http_429_cooldown"
+        if "stop requested" in why:
+            return "stopped"
+        return "robots_disallowed"
 
     # ------------------------------------------------------------ requests ----
 
@@ -901,10 +926,13 @@ class PoliteHttp:
         if check_robots:
             allowed, reason = self.robots_allowed(url)
             if not allowed:
+                error_class = self._robots_block_class(url)
                 return FetchResult(
                     url=url,
                     error=reason,
-                    error_class="robots_disallowed",
-                    blocked=True,
+                    error_class=error_class,
+                    # A cooldown deferral is a rate limit, not a robots denial;
+                    # only a real robots.txt refusal is `blocked`.
+                    blocked=error_class == "robots_disallowed",
                 )
         return self._request(url, cap=cap, headers=headers)
