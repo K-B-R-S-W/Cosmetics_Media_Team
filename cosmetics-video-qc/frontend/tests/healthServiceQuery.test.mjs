@@ -26,6 +26,10 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVICE = path.resolve(HERE, "..", "src", "lib", "healthService.js");
 const SCHEMA = path.resolve(HERE, "..", "..", "backend", "db", "supabase_schema.sql");
+// Product Intel's queue table is created by migration 033, not by the main schema.
+const PI_MIGRATION = path.resolve(
+  HERE, "..", "..", "backend", "db", "migration_033_product_intel_scans.sql",
+);
 
 /** The `.select("...")` that immediately follows `.from("<table>")` for one table. */
 function selectFor(source, table) {
@@ -37,10 +41,12 @@ function selectFor(source, table) {
 }
 
 /** The columns a `CREATE TABLE <name>` declares, in order, as the schema file writes it. */
-function columnsOf(table) {
-  const sql = fs.readFileSync(SCHEMA, "utf-8");
-  const start = sql.indexOf(`CREATE TABLE IF NOT EXISTS ${table} (`);
-  assert.notEqual(start, -1, `${table} must be declared in supabase_schema.sql`);
+function columnsOf(table, file = SCHEMA) {
+  const sql = fs.readFileSync(file, "utf-8");
+  const pattern = new RegExp(`CREATE TABLE IF NOT EXISTS (?:public\\.)?${table} \\(`);
+  const match = sql.match(pattern);
+  assert.notEqual(match, null, `${table} must be declared in ${path.basename(file)}`);
+  const start = match.index;
   // Read to the matching closing paren of this statement.
   let depth = 0;
   let index = sql.indexOf("(", start);
@@ -57,10 +63,10 @@ function columnsOf(table) {
   for (const line of body.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("--")) continue;
-    const match = trimmed.match(/^([a-z_][a-z0-9_]*)\s+[A-Z]/i);
+    const columnMatch = trimmed.match(/^([a-z_][a-z0-9_]*)\s+[A-Z]/i);
     // Skip table-level clauses such as PRIMARY KEY (...).
-    if (match && !/^(primary|foreign|unique|check|constraint)$/i.test(match[1])) {
-      columns.add(match[1]);
+    if (columnMatch && !/^(primary|foreign|unique|check|constraint)$/i.test(columnMatch[1])) {
+      columns.add(columnMatch[1]);
     }
   }
   // Columns added by later migrations in the same file.
@@ -127,5 +133,36 @@ test("buildQueue still reads a check's started_at when created_at is absent", ()
     source,
     /queuedChecks\.map\(\(row\) => Date\.parse\(row\.created_at \|\| row\.started_at\)\)/,
     "buildQueue must fall back to started_at for checks",
+  );
+});
+
+// -------------------------------------------------------------- CHECKPOINT 17 ---
+
+test("the product_intel_scan_jobs poll selects only columns the table has", () => {
+  const declared = columnsOf("product_intel_scan_jobs", PI_MIGRATION);
+  assert.ok(declared.has("created_at"));
+  assert.ok(declared.has("started_at"));
+  const source = fs.readFileSync(SERVICE, "utf-8");
+  const selects = selectFor(source, "product_intel_scan_jobs");
+  assert.ok(selects.length > 0, "the Product Intel queue must be polled");
+  for (const select of selects) {
+    for (const column of select.split(",").map((part) => part.trim()).filter(Boolean)) {
+      assert.ok(
+        declared.has(column),
+        `product_intel_scan_jobs has no column "${column}" (declared: ${[...declared].join(", ")})`,
+      );
+    }
+  }
+});
+
+test("the health queue counts product_intel rows in both totals", () => {
+  const source = fs.readFileSync(SERVICE, "utf-8");
+  assert.match(source, /productIntelQueued/);
+  assert.match(source, /productIntelRunning/);
+  assert.match(source, /queuedJobs\.length \+ queuedRuns\.length \+ queuedChecks\.length/);
+  assert.match(
+    source,
+    /buildQueue\(jobs, runs, checks, productIntelJobs\)/,
+    "loadHealth must pass the Product Intel rows into buildQueue",
   );
 });

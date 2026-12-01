@@ -77,4 +77,9 @@ def test_the_idle_exit_calls_the_marker(monkeypatch):
 
     source = inspect.getsource(runner.WorkerService.run_daemon)
     assert "_mark_clean_standby()" in source
-    assert source.index("Idle exit: both queues empty") < source.index("_mark_clean_standby()")
+    # CHECKPOINT 17: the message names every queue now (Product Intel runs on the
+    # same worker). The ORDER is what this test pins: the idle log precedes the
+    # marker, so the marker can only be written after the re-check said empty.
+    idle_log = "Idle exit: all queues (analysis, scrapers, checks, "
+    assert idle_log in source
+    assert source.index(idle_log) < source.index("_mark_clean_standby()")

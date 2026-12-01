@@ -162,6 +162,75 @@ export const PI_THEME = `
   }
   .pi-active-chip button:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
 
+  /* ---- CHECKPOINT 17 Step 5: ONE button set for the Scan popup footer ------
+   *
+   * Clear used the .pi-link-button class (12px, no box, 22px tall), Stop /
+   * Scan all / Rescan failed or partial used an inline object (34px,
+   * 12px/600, radius 8) and Scan selected used PRIMARY_BUTTON_STYLE (34px,
+   * 12px/700, 10px 18px, radius 10). Three sizes, two weights and two paddings
+   * in one footer.
+   *
+   * These four classes share the Competitor Intel geometry — 34px tall,
+   * 12px/600, radius 10, same family — and differ ONLY in colour. The element
+   * qualifier is required: the .pi-shell button rule sets font-size: inherit
+   * at specificity 0,1,1, which would beat a bare class.
+   */
+  .pi-shell button.pi-btn-primary,
+  .pi-shell button.pi-btn-secondary,
+  .pi-shell button.pi-btn-ghost,
+  .pi-shell button.pi-btn-warn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .pi-shell button.pi-btn-primary {
+    border: none;
+    background: linear-gradient(135deg, #a855f7, #9333ea);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(168, 85, 247, 0.35);
+  }
+  .pi-shell button.pi-btn-secondary {
+    border-color: var(--border-subtle);
+    color: #fff;
+  }
+  .pi-shell button.pi-btn-ghost {
+    border-color: transparent;
+    color: var(--text-secondary);
+  }
+  .pi-shell button.pi-btn-warn {
+    border-color: rgba(245, 158, 11, 0.4);
+    color: #fcd34d;
+  }
+  .pi-shell button.pi-btn-primary:hover:not(:disabled) { filter: brightness(1.07); }
+  .pi-shell button.pi-btn-secondary:hover:not(:disabled) {
+    border-color: rgba(148, 163, 184, 0.42);
+    color: #fff;
+  }
+  .pi-shell button.pi-btn-ghost:hover:not(:disabled) { color: #fff; }
+  .pi-shell button.pi-btn-warn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.10); }
+  .pi-shell button.pi-btn-primary:disabled,
+  .pi-shell button.pi-btn-secondary:disabled,
+  .pi-shell button.pi-btn-ghost:disabled,
+  .pi-shell button.pi-btn-warn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
   /* A ghost button: bordered, quiet, never an underlined link. */
   .pi-ghost-button {
     display: inline-flex;

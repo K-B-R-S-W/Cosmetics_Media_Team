@@ -32,13 +32,15 @@ import {
   formatNumber,
 } from "@/lib/productIntel/format.js";
 import {
+  estimateTrackedStore,
   progressPercent,
   scanIsActive,
   scanTotals,
   summariseScan,
 } from "@/lib/productIntel/scanPlan.js";
+import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
 import StopProductScanDialog from "./StopProductScanDialog";
-import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
+import WatsansSlowScanDialog from "./WatsansSlowScanDialog";
 
 /**
  * CHECKPOINT 13 D15.8: the Scan popup, rebuilt to the spec.
@@ -59,7 +61,9 @@ import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
  *                                   hover tint, a focus ring and a selected state
  *
  * Every safeguard is kept: the domain lock, stop, the queued-with-no-worker
- * message, the estimated duration, the long-scan note and the tracked-URL note.
+ * message, the estimated duration per store and the tracked-URL note. The old
+ * inline long-scan sentence was replaced by the watsans confirmation popup
+ * (CHECKPOINT 17), so there is one warning, not two.
  */
 const secondaryButton = {
   display: "inline-flex",
@@ -152,6 +156,9 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
   const [stopOpen, setStopOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState(null);
+  // CHECKPOINT 17: a scan that includes watsans.lk asks first. The request is
+  // captured here, so Continue sends exactly what Cancel would have discarded.
+  const [pendingSlowStart, setPendingSlowStart] = useState(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
 
@@ -281,11 +288,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
     [competitors],
   );
 
-  const longSelected = stores.filter((store) => {
-    if (!selected.has(String(store.id))) return false;
-    const measured = Number(store?.latest?.duration_sec || store?.estimate?.duration_sec || 0);
-    return measured >= 600;
-  });
+  // The watsans confirmation is shown for every start path, so it is attached
+  // to the ONE request function rather than to each button. Continue sends the
+  // request captured when the popup opened; Cancel discards it and starts
+  // nothing. The per-store duration stays visible in each row.
+  const slowCopy = pendingSlowStart
+    ? slowScanCopy({ mode: pendingSlowStart.mode, store: pendingSlowStart.store })
+    : null;
 
   const trackedNotes = useMemo(
     () =>
@@ -310,15 +319,39 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
     });
   }
 
-  async function start(storeIds) {
-    if (!storeIds.length) return;
+  /**
+   * The ONE entry point for every start path: a row refresh, our own catalogue,
+   * "Scan selected", "Scan all" and "Rescan failed or partial". If watsans.lk is
+   * in the set, the confirmation opens and NOTHING is sent until Continue. The
+   * captured mode/scope mean Continue sends exactly the same request.
+   */
+  function requestStart(storeIds) {
+    const wanted = (storeIds || []).map(String);
+    if (!wanted.length) return;
+    const request = { storeIds: wanted, mode, scope };
+    const slowStore = slowStoreInScan(stores, wanted);
+    if (slowStore) {
+      setPendingSlowStart({ ...request, store: slowStore });
+      return;
+    }
+    start(request);
+  }
+
+  function confirmSlowStart() {
+    const request = pendingSlowStart;
+    setPendingSlowStart(null);
+    if (request) start(request);
+  }
+
+  async function start(request) {
+    if (!request?.storeIds?.length) return;
     setBusy(true);
     setError(null);
     try {
       const result = await onStart({
-        storeIds,
-        mode,
-        scope: mode === "tracked" ? "tracked" : scope,
+        storeIds: request.storeIds,
+        mode: request.mode,
+        scope: request.mode === "tracked" ? "tracked" : request.scope,
       });
       setActiveScanId(result?.scan?.id || null);
       setProgress(null);
@@ -353,6 +386,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
     const badge = storeBadge(store, scanStore);
     const tracked = Number(store.tracked_urls || 0);
     const rowMode = scanStore?.mode === "tracked" ? "Tracked" : "Full catalogue";
+    // The per-store duration stays visible after the old inline long-scan notice
+    // was removed. In tracked mode it is the measured tracked estimate, never the
+    // full-scan figure.
+    const trackedEstimate = mode === "tracked" ? estimateTrackedStore(store) : null;
+    const estimateSec = trackedEstimate
+      ? trackedEstimate.duration_sec
+      : Number(store.latest?.duration_sec || store.estimate?.duration_sec || 0);
     const errors = store.errors || [];
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
     const isSelected = selected.has(id);
@@ -409,6 +449,18 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
             <span>
               {store.products != null ? `${formatNumber(store.products)} products` : "no products yet"}
             </span>
+            {estimateSec > 0 ? (
+              <span
+                title={
+                  mode === "tracked"
+                    ? "Tracked estimate from the measured tracked refresh"
+                    : "Estimated full scan duration"
+                }
+              >
+                est. {formatDuration(estimateSec)}
+                {mode === "tracked" ? " tracked" : ""}
+              </span>
+            ) : null}
             {tracked > 0 ? (
               <span title="Tracked refresh reads only offers with a verified match">
                 {formatNumber(tracked)} tracked URLs, tracked from verified matches only
@@ -470,7 +522,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               className="pi-icon-action"
               onClick={(event) => {
                 event.stopPropagation();
-                start([id]);
+                requestStart([id]);
               }}
               disabled={busy || rowRunning}
               aria-label={`Scan ${store.domain} now`}
@@ -599,7 +651,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                   <button
                     type="button"
                     className="pi-icon-action"
-                    onClick={() => start([String(ownStore.id)])}
+                    onClick={() => requestStart([String(ownStore.id)])}
                     disabled={busy}
                     aria-label={`Scan ${ownStore.domain} now`}
                     title="Scan our catalogue now"
@@ -725,26 +777,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </div>
             ) : null}
 
-            {longSelected.length > 0 ? (
-              <div className="pi-notice pi-notice-warn" style={{ marginTop: 10 }} role="note">
-                This is a long scan:{" "}
-                {longSelected
-                  .map(
-                    (store) =>
-                      `${store.domain} (${formatDuration(Number(store.latest?.duration_sec || store.estimate?.duration_sec || 0))})`,
-                  )
-                  .join(", ")}
-                . A full watsans scan takes about 77 minutes.
-              </div>
-            ) : null}
-
             {failedStores.length > 0 ? (
               <div className="pi-small" style={{ marginTop: 8 }}>
                 Rescan only the failed or partial stores:{" "}
                 <button
                   type="button"
                   className="pi-link-button"
-                  onClick={() => start(failedStores.map((store) => String(store.id)))}
+                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
                   disabled={busy}
                 >
                   Rescan {failedStores.length}
@@ -800,7 +839,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
                 See price changes <ExternalLink size={10} />
               </a>
             </div>
-            {longSelected.length === 0 && estimate?.first_scan ? (
+            {estimate?.first_scan ? (
               <div className="pi-small" style={{ marginTop: 6 }}>
                 Estimates come from test runs, not yet measured here.
               </div>
@@ -817,17 +856,19 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </span>
               <button
                 type="button"
-                className="pi-link-button"
+                className="pi-btn-ghost"
                 onClick={() => setSelected(new Set())}
-                style={{ opacity: selected.size ? 1 : 0.45 }}
+                disabled={selected.size === 0}
+                data-testid="scan-clear"
               >
                 Clear
               </button>
               {running ? (
                 <button
                   type="button"
+                  className="pi-btn-warn"
                   onClick={() => setStopOpen(true)}
-                  style={{ ...secondaryButton, borderColor: "rgba(245,158,11,0.4)", color: "#fcd34d" }}
+                  data-testid="scan-footer-stop"
                 >
                   <Square size={11} /> Stop
                 </button>
@@ -836,9 +877,9 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <button
                 type="button"
-                onClick={() => start([...selected])}
+                className="pi-btn-primary"
+                onClick={() => requestStart([...selected])}
                 disabled={busy || selected.size === 0}
-                style={{ ...PRIMARY_BUTTON_STYLE, opacity: busy || selected.size === 0 ? 0.55 : 1 }}
                 data-testid="product-scan-start"
               >
                 <PlayCircle size={15} />
@@ -846,18 +887,20 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
               </button>
               <button
                 type="button"
-                onClick={() => start(competitors.map((store) => String(store.id)))}
+                className="pi-btn-secondary"
+                onClick={() => requestStart(competitors.map((store) => String(store.id)))}
                 disabled={busy || competitors.length === 0}
-                style={secondaryButton}
+                data-testid="scan-all"
               >
                 Scan all
               </button>
               {failedStores.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => start(failedStores.map((store) => String(store.id)))}
+                  className="pi-btn-secondary"
+                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
                   disabled={busy}
-                  style={secondaryButton}
+                  data-testid="scan-rescan-failed"
                 >
                   Rescan failed or partial
                 </button>
@@ -873,6 +916,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
         error={stopError}
         onCancel={() => setStopOpen(false)}
         onConfirm={confirmStop}
+      />
+
+      <WatsansSlowScanDialog
+        open={Boolean(pendingSlowStart) && Boolean(slowCopy)}
+        copy={slowCopy}
+        onCancel={() => setPendingSlowStart(null)}
+        onContinue={confirmSlowStart}
       />
     </>,
     document.body,

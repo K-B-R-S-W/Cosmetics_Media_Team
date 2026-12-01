@@ -29,12 +29,12 @@ flag at its default, behaviour is the old behaviour.
 
 | Area | File | Responsibility |
 |---|---|---|
-| Worker loop | `backend/worker/runner.py` | claim jobs/scraper runs, idle exit, `--once`, heartbeat, startup recovery, pause/budget guards |
+| Worker loop | `backend/worker/runner.py` | claim jobs/scraper runs/Product Intel store jobs, idle exit, `--once`, heartbeat, startup recovery, pause/budget guards |
 | Idle policy | `backend/worker/idle_exit.py` | pure grace-period state, no clock or DB |
 | Wake hook | `frontend/src/lib/wakeWorker.js` | `off` / `local` / `fly`, lock file (local only), Vercel refusal, Fly start |
 | Fly heartbeat guard | `frontend/src/lib/workerHeartbeat.js` | read-only "is a worker already alive?" check before a Fly start |
 | Machine template | `fly.worker.toml`, `docs/fly-on-demand.md` | documentation only; never executed by this repository |
-| Wake calls | `frontend/src/app/api/analyze/route.js`, `frontend/src/app/api/competitors/route.js` | best-effort wake after the row insert |
+| Wake calls | `frontend/src/app/api/analyze/route.js`, `frontend/src/app/api/competitors/route.js`, `frontend/src/lib/productIntel/scanQueue.js` | best-effort wake after the row insert |
 | Schedule tick | `backend/competitors/schedule_tick.py` | read the schedule, enqueue one organic/ads run, never scrape |
 | Vercel cron | `frontend/vercel.json`, `frontend/src/app/api/cron/competitor-scan/route.js` | one daily protected check; `CRON_SECRET` bearer only |
 | Scheduler flag | `backend/competitors/scheduler.py` | optional immediate run at start-up |
@@ -85,7 +85,9 @@ triggers an immediate scan; only the next future slot may fire.
 
 ### Wake hook
 
-1. The API inserts the `analysis_jobs` or `scraper_runs` row first.
+1. The API inserts the queue row(s) first (`analysis_jobs`, `scraper_runs`, or
+   `product_intel_scans` + `product_intel_store_scans` +
+   `product_intel_scan_jobs`).
 2. It calls `wakeWorkerSafely` after the insert.
 3. `off` returns immediately.
 4. `local` takes an exclusive lock and spawns `python -m worker.runner` detached
@@ -104,14 +106,33 @@ triggers an immediate scan; only the next future slot may fire.
 
 ### Worker idle exit
 
-- Startup still runs stale-job recovery and stale-scraper recovery.
+- Startup still runs stale-job recovery, stale-scraper recovery, the interrupted
+  check recovery and the Product Intel stale-job recovery.
 - The loop keeps polling while work exists.
-- When both queues are empty, the idle window starts. After the grace period the
-  worker re-checks both queues; if they are still empty it stops the heartbeat and
-  exits with code 0.
+- When **every** queue is empty (`analysis_jobs`, `scraper_runs`,
+  `competitor_check_runs` and `product_intel_scan_jobs`), the idle window starts.
+  After the grace period the worker re-checks every queue; if they are still
+  empty it stops the heartbeat and exits with code 0.
 - A job arriving during the grace resets the window.
 - A deploy pause or a blocking daily budget keeps the process alive and logs why.
-- `--once` performs one pass and exits, for a manual one-shot run.
+- `--once` performs one pass and exits (at most one scraper, one analysis job
+  and one Product Intel store job), for a manual one-shot run.
+
+### Product Intel on the same worker
+
+Product Intel store scans use the same process, the same Machine and the same
+heartbeat key. They are claimed from `product_intel_scan_jobs` only when the
+Analyzer, scraper and check queues are empty, one store at a time, and the queue
+is re-checked after each store, so an upload waits at most for the store in
+flight. Each job carries its own soft/hard deadline; the global `WORKER_*`
+timeouts are not used for it. SIGTERM finishes the store as Partial through the
+existing graceful path. See `docs/product-intel/WORKER_ISOLATION.md`.
+
+The Scan stores popup wakes the worker with `wakeWorkerSafely` after the queue
+rows are inserted, exactly like the competitor scan button, and reports the real
+result (`started`, `already_running`, or the reason it did not start) in the scan
+response. A failed wake never fails the enqueue: the rows stay queued and the
+page says so.
 
 ### Schedule tick
 

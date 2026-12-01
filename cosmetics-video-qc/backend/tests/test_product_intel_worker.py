@@ -750,15 +750,37 @@ def test_paid_fallback_uses_the_ledger_cap_when_configured():
 
 
 def test_product_intel_worker_never_imports_the_existing_worker_or_scraper_queue():
+    """The dependency runs ONE way: runner.py -> product_intel.worker.
+
+    CHECKPOINT 17: there is a single worker and a single Fly Machine, so
+    backend/worker/runner.py now imports this module and claims a Product Intel
+    store job when nothing else is waiting. The property that must survive is the
+    reverse one: this module still knows NOTHING about worker.runner, the
+    scraper queue or the Analyzer claim, so it can never be entangled with them.
+    Read each other's source, not an import graph, so this fails loudly if that
+    ever changes.
+    """
     source = Path(worker.__file__).read_text(encoding="utf-8")
     assert "worker.runner" not in source
     assert "scraper_runs" not in source
+    # The runner may import this module; this module must not import the runner.
+    runner_source = Path("worker/runner.py").read_text(encoding="utf-8")
+    assert "from product_intel import worker as product_intel_worker" in runner_source
+    # The one queue function it does use is its own claim.
     assert "claim_next_product_intel_job" in Path("product_intel/repository.py").read_text(
         encoding="utf-8"
     )
 
 
 def test_existing_worker_deadlines_and_heartbeat_key_are_unchanged(monkeypatch):
+    """CHECKPOINT 17: the shared worker adds Product Intel WITHOUT retuning the rest.
+
+    The old assertion was `"product_intel" not in runner`, which is now false on
+    purpose: runner.py has a Product Intel branch. What must stay true is that
+    the Analyzer/scraper deadlines, the reclaim window and the heartbeat key are
+    exactly as they were, and that the Product Intel branch never reads the two
+    WORKER_* timeout values for a store's deadline.
+    """
     from worker.runtime_config import RuntimeConfig
 
     for name in (
@@ -778,7 +800,13 @@ def test_existing_worker_deadlines_and_heartbeat_key_are_unchanged(monkeypatch):
     assert '"key": "__system_worker_heartbeat"' in runner
     assert "__system_worker_heartbeat" in health
     assert "__system_product_intel_worker_heartbeat" not in health
-    assert "product_intel" not in runner
+    # The per-job deadline helper takes the store's own values, not the globals.
+    deadlines_source = runner[runner.index("def product_intel_job_deadlines"):]
+    deadlines_source = deadlines_source[: deadlines_source.index("\nclass ")]
+    assert "WORKER_SCRAPER_HARD_TIMEOUT_SEC" not in deadlines_source
+    assert "WORKER_JOB_HARD_TIMEOUT_SEC" not in deadlines_source
+    assert 'job.get("soft_deadline_sec")' in deadlines_source
+    assert 'job.get("hard_deadline_sec")' in deadlines_source
 
 def test_a_scan_persists_the_image_url_the_extractor_read():
     """CHECKPOINT 11C 1.7 / 1c.4: image_url must survive the write.
