@@ -240,6 +240,64 @@ def test_a_queued_row_adopted_with_no_deadline_is_still_one_row():
     assert db.tables["trend_runs"][0]["status"] == "succeeded"
 
 
+# ------------------------------------------------- stale queued rows (STEP 3) ---
+def test_a_stale_queued_run_with_no_live_job_is_cancelled():
+    db = FakeDb()
+    db.tables["trend_runs"].append({
+        "id": "orphan",
+        "status": "queued",
+        "created_at": (NOW - timedelta(minutes=16)).isoformat(),
+    })
+
+    assert repository.reap_stale_queued_runs(db, now=NOW) == 1
+    row = db.tables["trend_runs"][0]
+    assert row["status"] == "cancelled"
+    assert row["finished_at"] == NOW.isoformat()
+    assert "15 minutes" in row["error_msg"]
+
+
+def test_a_stale_queued_run_with_a_live_job_is_left_alone():
+    db = FakeDb()
+    db.tables["trend_runs"].append({
+        "id": "pending",
+        "status": "queued",
+        "created_at": (NOW - timedelta(minutes=16)).isoformat(),
+    })
+    db.tables["scraper_runs"] = [{
+        "id": "job-1",
+        "run_type": "trends_scan",
+        "status": "queued",
+        "details": {"trend_run_id": "pending"},
+    }]
+
+    assert repository.reap_stale_queued_runs(db, now=NOW) == 0
+    assert db.tables["trend_runs"][0]["status"] == "queued"
+
+
+def test_a_recent_queued_run_is_never_reaped():
+    db = FakeDb()
+    db.tables["trend_runs"].append({
+        "id": "fresh",
+        "status": "queued",
+        "created_at": (NOW - timedelta(minutes=1)).isoformat(),
+    })
+
+    assert repository.reap_stale_queued_runs(db, now=NOW) == 0
+    assert db.tables["trend_runs"][0]["status"] == "queued"
+
+
+def test_a_running_run_is_never_reaped():
+    db = FakeDb()
+    db.tables["trend_runs"].append({
+        "id": "live",
+        "status": "running",
+        "created_at": (NOW - timedelta(hours=2)).isoformat(),
+    })
+
+    assert repository.reap_stale_queued_runs(db, now=NOW) == 0
+    assert db.tables["trend_runs"][0]["status"] == "running"
+
+
 def test_scan_refuses_with_no_active_seeds():
     db = FakeDb()
     _seed(db, active=False)

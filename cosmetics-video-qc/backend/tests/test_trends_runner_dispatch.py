@@ -82,3 +82,23 @@ def test_the_runner_passes_the_adopted_trend_run_id_to_the_scan():
     assert source.index('details.get("trend_run_id")') < source.index(
         "elif kind == TRENDS_VIDEO_SAVE"
     )
+
+
+def test_startup_recovery_closes_stale_queued_trends_scans(monkeypatch):
+    """STEP 3: a lost queued scan is closed at startup so it cannot block."""
+    from trends import repository
+
+    service = runner.WorkerService.__new__(runner.WorkerService)
+    calls = {}
+
+    def fake_reap(db):
+        calls["db"] = db
+        return 2
+
+    monkeypatch.setattr(repository, "reap_stale_queued_runs", fake_reap)
+    assert service._recover_stale_trend_runs("db-client") == 2
+    assert calls["db"] == "db-client"
+
+    source = inspect.getsource(runner.WorkerService._startup_recovery)
+    assert "stale trends scans" in source
+    assert "_recover_stale_trend_runs" in source

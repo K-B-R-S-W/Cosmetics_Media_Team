@@ -78,12 +78,29 @@ export default function TrendsPage() {
   // The item whose popup is open, and why (cover click vs "Play saved").
   const [playerItem, setPlayerItem] = useState(null);
   const [scanState, setScanState] = useState({ running: false, message: null });
+  // The live scan, from the same GET the history uses. STEP 3 shows it and lets
+  // a queued scan be cancelled; nothing has been spent while it is queued.
+  const [activeScan, setActiveScan] = useState(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [busyIds, setBusyIds] = useState(() => new Set());
   // The "Reel hidden. Undo" offer: the item that was hidden, cleared after 6s.
   const [hiddenToast, setHiddenToast] = useState(null);
   // One line for screen readers, so Shortlisted/Hidden is announced without a visual
   // change the sighted user would have to read.
   const [announcement, setAnnouncement] = useState("");
+
+  const loadScanStatus = useCallback(async () => {
+    try {
+      const response = await fetch("/api/trends/scans", { cache: "no-store" });
+      if (!response.ok) return null;
+      const body = await response.json().catch(() => ({}));
+      setActiveScan(body.active || null);
+      return body.active || null;
+    } catch {
+      // A failed status read leaves the last known state; it never blocks the grid.
+      return null;
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +109,7 @@ export default function TrendsPage() {
       const [itemsResponse, estimateResponse] = await Promise.all([
         fetch("/api/trends/items", { cache: "no-store" }),
         fetch("/api/trends/scans/estimate", { cache: "no-store" }),
+        loadScanStatus(),
       ]);
       if (!itemsResponse.ok) throw new Error("Could not load trends");
       const body = await itemsResponse.json();
@@ -106,7 +124,7 @@ export default function TrendsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadScanStatus]);
 
   useEffect(() => {
     load();
@@ -280,8 +298,30 @@ export default function TrendsPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Could not start the scan");
       setScanState({ running: false, message: "Scan queued. New trends appear as it finishes." });
+      await loadScanStatus();
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not start the scan" });
+    }
+  }
+
+  async function cancelScan() {
+    if (!activeScan?.id) return;
+    setCancelBusy(true);
+    try {
+      const response = await fetch("/api/trends/scans/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: activeScan.id }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not cancel the scan");
+      setScanState({ running: false, message: "Scan cancelled." });
+      setActiveScan(null);
+    } catch (err) {
+      setScanState({ running: false, message: err.message || "Could not cancel the scan" });
+      await loadScanStatus();
+    } finally {
+      setCancelBusy(false);
     }
   }
 
@@ -332,6 +372,23 @@ export default function TrendsPage() {
       {scanState.message ? (
         <div className={TR.notice} role="status" data-testid="trends-scan-notice">
           {scanState.message}
+        </div>
+      ) : null}
+
+      {activeScan ? (
+        <div className={TR.notice} role="status" data-testid="trends-active-scan">
+          <span>{activeScan.status === "running" ? "Scan running." : "Scan queued."}</span>
+          {activeScan.status === "queued" ? (
+            <button
+              type="button"
+              className={TR.smallButton}
+              onClick={cancelScan}
+              disabled={cancelBusy}
+              data-testid="trends-cancel-scan"
+            >
+              {cancelBusy ? "Cancelling..." : "Cancel scan"}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
