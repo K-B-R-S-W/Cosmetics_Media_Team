@@ -187,8 +187,7 @@ def test_a_timestamp_before_the_first_entry_uses_the_earliest_rate():
     }
 
 
-def test_now_is_the_default_and_today_is_still_promo():
-    """On 2026-11-22 the argon promo is still in force."""
-    assert rate_for("gemini-4-argon") == {
-        "input_per_1m": 2.00, "output_per_1m": 10.00,
-    }
+def test_now_is_the_default():
+    """rate_for() with no date means now; it must equal an explicit now."""
+    now = datetime.now(timezone.utc)
+    assert rate_for("gemini-4-argon") == rate_for("gemini-4-argon", at=now)

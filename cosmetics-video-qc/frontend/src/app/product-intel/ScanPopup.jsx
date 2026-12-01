@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Check,
@@ -38,6 +38,7 @@ import {
   scanTotals,
   summariseScan,
 } from "@/lib/productIntel/scanPlan.js";
+import { fallbackScanIdFromStores } from "@/lib/productIntel/liveScan.js";
 import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
 import StopProductScanDialog from "./StopProductScanDialog";
 import WatsansSlowScanDialog from "./WatsansSlowScanDialog";
@@ -140,7 +141,7 @@ function Checkbox({ checked, onToggle, label, testId }) {
   );
 }
 
-export default function ScanPopup({ open, onClose, onStart, onComplete }) {
+export default function ScanPopup({ open, onClose, onStart, onComplete, liveScanId = null }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onClose);
   const [stores, setStores] = useState([]);
   const [estimate, setEstimate] = useState(null);
@@ -153,6 +154,10 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
   const [expandedError, setExpandedError] = useState(null);
   const [activeScanId, setActiveScanId] = useState(null);
   const [progress, setProgress] = useState(null);
+  // PART B: a live parent scan the page handed over, or one we found ourselves.
+  // Once the poll proves it terminal it is dismissed, so the prop cannot attach
+  // the popup to it again before the page's cached store list refreshes.
+  const dismissedScanRef = useRef(null);
   const [stopOpen, setStopOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState(null);
@@ -200,6 +205,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
         if (!alive) return;
         setProgress(data);
         if (!scanIsActive(data.scan, data.stores || [])) {
+          dismissedScanRef.current = String(activeScanId);
           setActiveScanId(null);
           onComplete?.(data);
           load();
@@ -217,15 +223,29 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
     };
   }, [activeScanId, onComplete, load]);
 
-  // Pick up a scan already in progress when the popup opens, so a reopened
-  // popup shows the live state instead of a stale "never scanned" row.
+  // PART B: attach to the LIVE parent scan, from the same source of truth as the
+  // page. The old lookup only read each store's `latest`, and `latest` is the
+  // NEWEST store-scan row — an older queued parent hidden behind a newer Partial
+  // row was never found, so Stop never rendered.
+  //
+  // 1. the parent scan id the page derived from product_intel_scans (queued or
+  //    running) wins;
+  // 2. otherwise the old per-store lookup, corrected to use `scan_id` (the
+  //    parent) rather than the store row's own `id`;
+  // 3. a scan the poll has proved terminal stays dismissed.
   useEffect(() => {
-    if (!open || activeScanId) return;
-    const running = stores.find((row) =>
-      ["running", "queued"].includes(String(row.latest?.status || "")),
-    );
-    if (running?.latest?.id) setActiveScanId(String(running.latest.id));
-  }, [open, stores, activeScanId]);
+    if (!open) return;
+    const preferred = liveScanId ? String(liveScanId) : null;
+    if (preferred && preferred !== dismissedScanRef.current) {
+      if (preferred !== activeScanId) setActiveScanId(preferred);
+      return;
+    }
+    if (activeScanId) return;
+    const fallbackId = fallbackScanIdFromStores(stores);
+    if (fallbackId && fallbackId !== dismissedScanRef.current) {
+      setActiveScanId(fallbackId);
+    }
+  }, [open, liveScanId, stores, activeScanId]);
 
   const ownStore = useMemo(() => stores.find((store) => store.is_own), [stores]);
   const competitors = useMemo(() => stores.filter((store) => !store.is_own), [stores]);
@@ -269,16 +289,30 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
     [competitors],
   );
 
+  // The progress payload must belong to the scan we attached to, so the rows in
+  // this popup can never mix one scan's states with another's.
+  const progressMatches = Boolean(
+    progress?.scan?.id && activeScanId && String(progress.scan.id) === String(activeScanId),
+  );
+  const liveProgress = progressMatches ? progress : null;
+
   const progressById = useMemo(() => {
     const map = {};
-    for (const row of progress?.stores || []) map[String(row.store_id)] = row;
+    for (const row of liveProgress?.stores || []) map[String(row.store_id)] = row;
     return map;
-  }, [progress]);
+  }, [liveProgress]);
 
-  const totals = scanTotals(progress?.stores || []);
-  const percent = progressPercent(progress?.stores || []);
-  const summary = progress ? summariseScan(progress.scan, progress.stores || []) : null;
-  const running = activeScanId && scanIsActive(progress?.scan, progress?.stores || []);
+  const totals = scanTotals(liveProgress?.stores || []);
+  const percent = progressPercent(liveProgress?.stores || []);
+  const summary = liveProgress
+    ? summariseScan(liveProgress.scan, liveProgress.stores || [])
+    : null;
+  // A known live parent id is enough for Stop to render: immediately, before the
+  // first poll lands, and for a stuck parent whose store rows are all terminal
+  // (the parent scan row itself is still queued/running).
+  const running =
+    Boolean(activeScanId) &&
+    (!progressMatches || scanIsActive(progress?.scan, progress?.stores || []));
 
   const failedStores = useMemo(
     () =>
@@ -353,6 +387,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
         mode: request.mode,
         scope: request.mode === "tracked" ? "tracked" : request.scope,
       });
+      dismissedScanRef.current = null;
       setActiveScanId(result?.scan?.id || null);
       setProgress(null);
       load();
@@ -371,7 +406,16 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
       await stopScan(activeScanId);
       setStopOpen(false);
       const data = await getScan(activeScanId).catch(() => null);
-      if (data) setProgress(data);
+      if (data) {
+        setProgress(data);
+        // A stuck parent with no live rows is finalised by the stop, so close it
+        // here instead of waiting for the next poll to prove it.
+        if (!scanIsActive(data.scan, data.stores || [])) {
+          dismissedScanRef.current = String(activeScanId);
+          setActiveScanId(null);
+          onComplete?.(data);
+        }
+      }
       load();
     } catch (failure) {
       setStopError(failure.message);
@@ -607,7 +651,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete }) {
           </div>
 
           <div className="pi-scan-dialog-body">
-            {running ? (
+            {running && liveProgress ? (
               <div className="pi-card" style={{ padding: 12, marginBottom: 12 }} data-testid="scan-progress">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12 }}>
                   <span>

@@ -29,7 +29,7 @@ function deadlinesFor(store, mode, scope) {
   return { soft, hard: soft + margin };
 }
 
-async function finaliseScan(supabase, scanId) {
+export async function finaliseScan(supabase, scanId) {
   const { data: scan, error } = await supabase
     .from("product_intel_scans")
     .select("*")
@@ -44,13 +44,25 @@ async function finaliseScan(supabase, scanId) {
     .eq("scan_id", scanId);
   if (storeError) throw storeError;
   const statuses = (stores || []).map((row) => String(row.status || ""));
-  if (!statuses.length || statuses.some((status) => ["queued", "running"].includes(status))) {
+  if (statuses.some((status) => ["queued", "running"].includes(status))) {
     return scan;
   }
-  let status = "partial";
-  if (statuses.every((value) => value === "complete")) status = "complete";
-  else if (statuses.every((value) => ["failed", "blocked"].includes(value))) status = "failed";
-  else if (scan.stop_requested_at) status = "stopped";
+  let status;
+  if (!statuses.length) {
+    // PART B: a STUCK parent has no store rows at all. It used to return here
+    // untouched, so Stop did nothing. A stop request must close it; without one
+    // an empty scan is left exactly as it was.
+    if (!scan.stop_requested_at) return scan;
+    status = "stopped";
+  } else if (statuses.every((value) => value === "complete")) {
+    status = "complete";
+  } else if (statuses.every((value) => ["failed", "blocked"].includes(value))) {
+    status = "failed";
+  } else if (scan.stop_requested_at) {
+    status = "stopped";
+  } else {
+    status = "partial";
+  }
   const { data: updated, error: updateError } = await supabase
     .from("product_intel_scans")
     .update({ status, finished_at: new Date().toISOString(), updated_at: new Date().toISOString() })
