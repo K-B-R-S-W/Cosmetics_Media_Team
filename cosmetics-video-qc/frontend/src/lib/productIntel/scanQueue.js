@@ -6,6 +6,7 @@ import { wakeWorkerSafely } from "../wakeWorker.js";
 import { buildStoreHealth, loadStoreScans, loadStores } from "./data.js";
 import { bumpEpoch } from "./epoch.js";
 import { estimateStore, storeDeadlines, storeScopeFor, validateScanRequest } from "./scanPlan.js";
+import { jobDetailsOf, latestJobByStore, rateLimitOfJob } from "./rateLimit.js";
 
 export class ScanRequestError extends Error {
   constructor(message, status = 400) {
@@ -250,9 +251,17 @@ export async function readSharedWorker(supabase, now = Date.now()) {
         : activeKind === "scraper"
           ? "scrape"
           : activeKind || null);
+    const active = value.active_work && typeof value.active_work === "object"
+      ? value.active_work
+      : null;
     return {
       heartbeat_fresh: fresh,
       running_job_kind: fresh ? kind || null : null,
+      // Which job id is actually running. The banner may only say "behind
+      // another job" when this id is not one of the scan's own jobs.
+      active_job_id: fresh && active?.id ? String(active.id) : null,
+      active_job_kind: fresh && active?.kind ? String(active.kind) : null,
+      active_store_id: fresh && active?.store_id ? String(active.store_id) : null,
     };
   } catch {
     return null;
@@ -284,9 +293,23 @@ export async function scanProgress({ supabase, scanId, now = Date.now() }) {
     if (domainError) throw domainError;
     domains = Object.fromEntries((storeRows || []).map((row) => [String(row.id), row.domain]));
   }
+  const jobByStore = latestJobByStore(jobs || []);
   return {
     scan,
-    stores: (stores || []).map((row) => ({ ...row, domain: domains[String(row.store_id)] || row.store_id })),
+    stores: (stores || []).map((row) => {
+      const job = jobByStore.get(String(row.store_id)) || null;
+      const details = jobDetailsOf(job);
+      const rateLimit = rateLimitOfJob(job);
+      return {
+        ...row,
+        domain: domains[String(row.store_id)] || row.store_id,
+        // The live phase and page counters, read from the existing job JSONB.
+        job_id: job?.id || null,
+        progress: details.progress || null,
+        rate_limit: details.rate_limit || null,
+        rate_limited_until: rateLimit?.retry_at || null,
+      };
+    }),
     jobs: jobs || [],
     worker: worker || null,
   };

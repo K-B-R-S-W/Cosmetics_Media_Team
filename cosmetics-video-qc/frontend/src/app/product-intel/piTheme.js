@@ -1063,6 +1063,39 @@ export const PI_THEME = `
 
   @keyframes pi-spin { to { transform: rotate(360deg); } }
 
+  /* Scan progress: a determinate bar when the expected page count is known,
+   * and an indeterminate shimmer when it is not. One geometry for both. */
+  .pi-progress-track {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+  }
+  .pi-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #06b6d4, #a855f7);
+    transition: width 220ms ease;
+  }
+  .pi-progress-indeterminate {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 35%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(168, 85, 247, 0.10), #a855f7, rgba(6, 182, 212, 0.30));
+    animation: pi-shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes pi-shimmer {
+    0% { left: -35%; }
+    100% { left: 100%; }
+  }
+  .pi-store-chip { white-space: nowrap; }
+  .pi-banner { font-family: var(--font-sans); }
+  .pi-banner button.pi-btn-secondary,
+  .pi-banner button.pi-btn-ghost { height: 28px; padding: 0 10px; font-size: 11px; }
+
   @media (max-width: 900px) {
     .pi-shell { padding: 18px 14px 40px; }
     .pi-tab { padding: 7px 10px; font-size: 12px; }

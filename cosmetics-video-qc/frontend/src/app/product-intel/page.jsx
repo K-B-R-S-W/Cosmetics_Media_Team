@@ -16,10 +16,12 @@ import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js"
 import { headerState, liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
 import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
+import { scanResultBanner } from "@/lib/productIntel/scanUi.js";
 import useDataVersion from "@/lib/productIntel/version.js";
 import PageStatus from "@/app/components/PageStatus";
 import DismissibleNotice from "@/app/competitors/DismissibleNotice";
 import BrandPresenceTab from "./BrandPresenceTab";
+import ProductIntelBanner from "./ProductIntelBanner";
 import HowMatchingWorks from "./HowMatchingWorks";
 import PriceChangesTab from "./PriceChangesTab";
 import PriceComparisonTab from "./PriceComparisonTab";
@@ -98,6 +100,7 @@ export default function ProductIntelPage() {
   const resumedScanRef = useRef(false);
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
+  const [resultDetailsOpen, setResultDetailsOpen] = useState(false);
 
   const tab = resolveTab(params.get("tab"));
   const { version } = useDataVersion({ enabled: true });
@@ -135,7 +138,9 @@ export default function ProductIntelPage() {
             ),
           )[0] || null;
       setOldestCompetitorScan(oldest);
-      setOwnScan(own?.latest || null);
+      // Our catalogue's date and product count come from the last COMPLETE
+      // full sync only. A blocked own-store scan must not replace either.
+      setOwnScan(own?.last_complete || null);
       // The counts come from the route, measured on the server. A missing value is
       // null ("—"), never a fabricated 0.
       const counts = data.counts || {};
@@ -185,7 +190,8 @@ export default function ProductIntelPage() {
   // A scan that finishes or fails raises one toast, then clears itself. The
   // notification is an addition, never a replacement for the status line.
   useEffect(() => {
-    if (!toast) return undefined;
+    // Errors never auto-dismiss: the result banner stays until it is dismissed.
+    if (!toast || toast.tone === "error") return undefined;
     const timer = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(timer);
   }, [toast]);
@@ -210,6 +216,7 @@ export default function ProductIntelPage() {
         const terminal = !["queued", "running"].includes(String(data.scan?.status || ""));
         if (terminal) {
           setBackground(data);
+          setResultDetailsOpen(false);
           setLiveScan(null);
           setLiveScanId(null);
           setRefreshKey((value) => value + 1);
@@ -338,7 +345,15 @@ export default function ProductIntelPage() {
     stores: liveScan?.stores || [],
     worker: liveScan?.worker || null,
     wake: wakeResult,
+    jobs: liveScan?.jobs || [],
+    now: Date.now(),
   });
+  const resultBanner = background
+    ? scanResultBanner(background.scan, background.stores || [], Date.now())
+    : null;
+  const resultRetryDisabled = Boolean(
+    resultBanner?.retryAt && Date.parse(resultBanner.retryAt) > Date.now(),
+  );
 
   /**
    * The header pill, from real rows only. `background` is deliberately absent:
@@ -387,26 +402,64 @@ export default function ProductIntelPage() {
       )}
 
       {scanBanner && (
-        <div
-          role="status"
-          data-testid="scan-banner"
-          data-state={scanBanner.state}
-          className={`pi-notice ${scanBanner.tone === "warn" ? "pi-notice-warn" : "pi-notice-info"}`}
-          style={{ marginTop: 12 }}
-        >
-          <strong>{scanBanner.title}.</strong> {scanBanner.text}
-        </div>
+        <ProductIntelBanner
+          testId="scan-banner"
+          tone={scanBanner.tone === "ok" ? "success" : scanBanner.tone === "warn" ? "partial" : "info"}
+          title={scanBanner.title}
+          detail={scanBanner.text}
+          actions={[{ label: "View scan", secondary: true, onClick: () => setScanOpen(true) }]}
+        />
       )}
 
-      {background && (
-        <DismissibleNotice
-          kind="product-intel-background-scan"
-          dismissKey={`${background.scan?.id}-${background.scan?.finished_at}`}
-          style={{ marginTop: 12 }}
-          aria-live="polite"
+      {resultBanner && (
+        <ProductIntelBanner
+          testId="scan-result-banner"
+          tone={resultBanner.tone}
+          title={resultBanner.title}
+          detail={resultBanner.detail}
+          onDismiss={() => setBackground(null)}
+          actions={[
+            ...(resultBanner.storeIds.length
+              ? [
+                  {
+                    label: resultRetryDisabled ? resultBanner.retryLabel : "Retry",
+                    disabled: resultRetryDisabled,
+                    onClick: () => {
+                      handleStart({
+                        storeIds: resultBanner.storeIds,
+                        mode: background?.scan?.mode || "full_catalogue",
+                        scope: background?.scan?.scope || "full_catalogue",
+                      }).catch(() => {});
+                    },
+                  },
+                ]
+              : []),
+            ...(resultBanner.technical
+              ? [
+                  {
+                    label: "Details",
+                    secondary: true,
+                    onClick: () => setResultDetailsOpen((value) => !value),
+                  },
+                ]
+              : []),
+          ]}
         >
-          <span>{summariseScan(background.scan, background.stores || []).text}</span>
-        </DismissibleNotice>
+          {resultDetailsOpen && resultBanner.technical ? (
+            <div
+              data-testid="scan-result-detail"
+              style={{
+                marginTop: 4,
+                fontSize: 12,
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: "var(--text-muted)",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {resultBanner.technical}
+            </div>
+          ) : null}
+        </ProductIntelBanner>
       )}
 
       <TabBar tabs={TABS} active={tab} onChange={setTab} />

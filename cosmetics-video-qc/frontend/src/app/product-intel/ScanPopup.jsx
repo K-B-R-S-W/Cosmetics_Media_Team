@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Check,
-  ChevronDown,
   ExternalLink,
   PlayCircle,
   RotateCw,
@@ -33,14 +32,17 @@ import {
 } from "@/lib/productIntel/format.js";
 import {
   estimateTrackedStore,
-  progressPercent,
   scanIsActive,
-  scanTotals,
   summariseScan,
 } from "@/lib/productIntel/scanPlan.js";
 import { fallbackScanIdFromStores } from "@/lib/productIntel/liveScan.js";
+import { cooldownOfStore, cooldownSkipMessage, splitCoolingStores } from "@/lib/productIntel/rateLimit.js";
+import { countLabel } from "@/lib/productIntel/scanUi.js";
 import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
+import ScanProgressCard from "./ScanProgressCard";
+import ScanStoreNotice from "./ScanStoreNotice";
 import StopProductScanDialog from "./StopProductScanDialog";
+import useNow from "./useNow";
 import WatsansSlowScanDialog from "./WatsansSlowScanDialog";
 
 /**
@@ -97,7 +99,11 @@ function lastScanLabel(latest) {
 }
 
 /** Map a store row to the Scan popup's single status badge. */
-function storeBadge(row, scanStore) {
+function storeBadge(row, scanStore, now = Date.now()) {
+  const cooldown = cooldownOfStore(row);
+  if (cooldown && cooldown.until > now) {
+    return { label: "Rate limited", tone: "amber" };
+  }
   if (scanStore) {
     const status = String(scanStore.status || "");
     if (["queued", "running"].includes(status)) {
@@ -151,7 +157,6 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [expandedError, setExpandedError] = useState(null);
   const [activeScanId, setActiveScanId] = useState(null);
   const [progress, setProgress] = useState(null);
   // PART B: a live parent scan the page handed over, or one we found ourselves.
@@ -166,6 +171,8 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   const [pendingSlowStart, setPendingSlowStart] = useState(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [cooldownNotice, setCooldownNotice] = useState(null);
+  const now = useNow(1000);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -302,8 +309,6 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
     return map;
   }, [liveProgress]);
 
-  const totals = scanTotals(liveProgress?.stores || []);
-  const percent = progressPercent(liveProgress?.stores || []);
   const summary = liveProgress
     ? summariseScan(liveProgress.scan, liveProgress.stores || [])
     : null;
@@ -362,7 +367,10 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   function requestStart(storeIds) {
     const wanted = (storeIds || []).map(String);
     if (!wanted.length) return;
-    const request = { storeIds: wanted, mode, scope };
+    const { ready, skipped } = splitCoolingStores(stores, wanted, now);
+    setCooldownNotice(skipped.length ? cooldownSkipMessage(skipped, now) : null);
+    if (!ready.length) return;
+    const request = { storeIds: ready, mode, scope };
     const slowStore = slowStoreInScan(stores, wanted);
     if (slowStore) {
       setPendingSlowStart({ ...request, store: slowStore });
@@ -427,9 +435,11 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   function storeRow(store) {
     const id = String(store.id);
     const scanStore = progressById[id];
-    const badge = storeBadge(store, scanStore);
+    const badge = storeBadge(store, scanStore, now);
     const tracked = Number(store.tracked_urls || 0);
     const rowMode = scanStore?.mode === "tracked" ? "Tracked" : "Full catalogue";
+    const noticeRow =
+      scanStore?.error_class || (scanStore?.errors || []).length ? scanStore : store.latest;
     // The per-store duration stays visible after the old inline long-scan notice
     // was removed. In tracked mode it is the measured tracked estimate, never the
     // full-scan figure.
@@ -437,7 +447,6 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
     const estimateSec = trackedEstimate
       ? trackedEstimate.duration_sec
       : Number(store.latest?.duration_sec || store.estimate?.duration_sec || 0);
-    const errors = store.errors || [];
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
     const isSelected = selected.has(id);
     return (
@@ -483,15 +492,15 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
             </span>
             {scanStore?.status === "running" ? (
               <span className="pi-small" style={{ color: "var(--text-secondary)" }}>
-                {formatNumber(scanStore.records_read || 0)} read
+                {countLabel({ latest: scanStore, lastComplete: store.last_complete })}
               </span>
             ) : null}
           </div>
           <div className="pi-small" style={{ marginTop: 2, display: "flex", gap: 10, flexWrap: "wrap" }}>
             <span>{lastScanLabel(store.latest)}</span>
             <span>{rowMode}</span>
-            <span>
-              {store.products != null ? `${formatNumber(store.products)} products` : "no products yet"}
+            <span data-testid={`scan-count-${store.domain}`}>
+              {countLabel({ latest: store.latest, lastComplete: store.last_complete })}
             </span>
             {estimateSec > 0 ? (
               <span
@@ -511,39 +520,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
               </span>
             ) : null}
           </div>
-          {errors.length > 0 ? (
-            <div style={{ marginTop: 2 }}>
-              <button
-                type="button"
-                className="pi-link-button"
-                aria-expanded={expandedError === id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setExpandedError(expandedError === id ? null : id);
-                }}
-              >
-                {errors.length} error{errors.length === 1 ? "" : "s"}
-                <ChevronDown
-                  size={11}
-                  style={{
-                    verticalAlign: -1,
-                    transform: expandedError === id ? "rotate(180deg)" : undefined,
-                  }}
-                />
-              </button>
-              {expandedError === id ? (
-                <ul style={{ margin: "6px 0 0", paddingLeft: 16, fontSize: 11, color: "#fca5a5", lineHeight: 1.6 }}>
-                  {errors.slice(0, 6).map((item, index) => (
-                    <li key={index}>
-                      {typeof item === "string"
-                        ? item
-                        : item.message || item.error || JSON.stringify(item)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : null}
+          <ScanStoreNotice latest={noticeRow} rateLimit={store.rate_limit} now={now} />
         </div>
         <div className="pi-scan-row-actions">
           {rowRunning && scanStore?.status === "running" ? (
@@ -652,20 +629,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
 
           <div className="pi-scan-dialog-body">
             {running && liveProgress ? (
-              <div className="pi-card" style={{ padding: 12, marginBottom: 12 }} data-testid="scan-progress">
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12 }}>
-                  <span>
-                    {totals.finished} of {totals.total} stores finished
-                  </span>
-                  <span className="pi-num" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {percent}%
-                  </span>
-                </div>
-                <div style={{ marginTop: 8, height: 8, borderRadius: 999, background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
-                  <div style={{ width: `${percent}%`, height: "100%", background: "linear-gradient(90deg,#06b6d4,#a855f7)" }} />
-                </div>
-                <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-secondary)" }}>{summary?.text}</div>
-              </div>
+              <ScanProgressCard payload={liveProgress} now={now} />
             ) : null}
 
             {summary && !running ? (
@@ -683,12 +647,15 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
                       <span style={{ color: "#fff", fontWeight: 600, fontSize: 14 }}>{ownStore.domain}</span>
                       <span className="pi-small">our store</span>
                     </div>
-                    <div className="pi-small" style={{ marginTop: 2 }}>
-                      {ownStore.latest
-                        ? formatDateTime(ownStore.latest.finished_at || ownStore.latest.created_at)
-                        : "Never scanned"}
-                      {ownStore.products != null
-                        ? ` · ${formatNumber(ownStore.products)} products`
+                    <div className="pi-small" style={{ marginTop: 2 }} data-testid="scan-own-count">
+                      {ownStore.last_complete
+                        ? formatDateTime(
+                            ownStore.last_complete.finished_at
+                              || ownStore.last_complete.created_at,
+                          )
+                        : "No complete sync yet"}
+                      {ownStore.last_complete
+                        ? ` · ${countLabel({ latest: ownStore.last_complete })}`
                         : ""}
                     </div>
                   </div>
@@ -838,6 +805,17 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
             {error ? (
               <div className="pi-notice pi-notice-error" style={{ marginTop: 10 }} role="alert">
                 {error}
+              </div>
+            ) : null}
+
+            {cooldownNotice ? (
+              <div
+                className="pi-notice pi-notice-warn"
+                style={{ marginTop: 10, fontSize: 12 }}
+                role="status"
+                data-testid="scan-cooldown-notice"
+              >
+                {cooldownNotice}
               </div>
             ) : null}
 

@@ -19,6 +19,7 @@ import {
   unitPriceLkr,
 } from "./text.js";
 import { gapEligibility } from "./gapRules.js";
+import { rateLimitsByStore } from "./rateLimit.js";
 
 /**
  * The size to show for one of our products.
@@ -75,6 +76,11 @@ export const COLS = {
     "id,domain,display_name,is_own,platform,extraction_route,base_url,brand_source,barcode_source,stock_source,brand_scope_available,background_job,is_enabled,apify_fallback_enabled",
   storeScans:
     "id,scan_id,store_id,status,scope,started_at,finished_at,records_read,expected_records,price_parse_rate,duration_sec,request_count,cost_usd,http_status,error_class,errors,note,updated_at,created_at",
+  // The job row carries the worker's own progress and rate-limit facts. There
+  // is no details column on product_intel_store_scans, so this is the existing
+  // JSONB column the task allows; no migration is needed.
+  scanJobs:
+    "id,scan_id,store_id,status,worker_id,details,started_at,finished_at,updated_at,created_at",
   ownProducts:
     "id,store_id,external_product_id,handle,title,vendor,brand_key,product_type,source_url,image_source_url",
   ownVariants:
@@ -228,6 +234,15 @@ export async function loadStoreScans(supabase) {
     select: COLS.storeScans,
     order: { column: "finished_at", ascending: false },
     maxRows: 4000,
+  });
+}
+
+export async function loadScanJobs(supabase, limit = 500) {
+  return fetchAll(supabase, "product_intel_scan_jobs", {
+    select: COLS.scanJobs,
+    order: { column: "created_at", ascending: false },
+    maxRows: Math.min(Math.max(1, Number(limit) || 500), 4000),
+    pageSize: 1000,
   });
 }
 
@@ -451,6 +466,7 @@ export function buildStoreHealth(stores, storeScans) {
       domain: store.domain,
       has_complete_full_scan: false,
       last_successful_full_at: null,
+      last_complete_scan: null,
       last_tracked_at: null,
       last_scan: null,
     });
@@ -467,6 +483,14 @@ export function buildStoreHealth(stores, storeScans) {
       entry.has_complete_full_scan = true;
       if (!entry.last_successful_full_at || String(finished) > String(entry.last_successful_full_at)) {
         entry.last_successful_full_at = finished;
+      }
+      const previous = entry.last_complete_scan;
+      if (
+        !previous ||
+        String(finished) >
+          String(previous.finished_at || previous.updated_at || previous.created_at || "")
+      ) {
+        entry.last_complete_scan = scan;
       }
     }
     if (String(scan.scope) === "tracked" && scan.finished_at) {
@@ -1396,11 +1420,22 @@ export function buildReviewQueue({
   return rows;
 }
 
-export function buildStoresView({ stores = [], storeHealth = [], scans = [], storeScans = [] }) {
+export function buildStoresView({
+  stores = [],
+  storeHealth = [],
+  scans = [],
+  storeScans = [],
+  jobs = [],
+}) {
   const healthById = Object.fromEntries(storeHealth.map((row) => [String(row.store_id), row]));
+  // "Scan all" and "Rescan failed or partial" must skip a store whose cooldown
+  // has not elapsed. The cooldown lives on the job's details JSONB, so the row
+  // carries the absolute ISO time and the raw retry facts.
+  const rateLimits = rateLimitsByStore(jobs);
   const storeRows = stores.map((store) => {
     const health = healthById[String(store.id)] || {};
     const latest = health.last_scan || null;
+    const rateLimit = rateLimits[String(store.id)] || null;
     return {
       id: store.id,
       domain: store.domain,
@@ -1418,9 +1453,22 @@ export function buildStoresView({ stores = [], storeHealth = [], scans = [], sto
       apify_fallback_enabled: Boolean(store.apify_fallback_enabled),
       health,
       latest,
+      // Counts and expected totals come from the last COMPLETE full scan. A
+      // blocked or partial run (796 of 4,072) must not replace them.
+      last_complete: health.last_complete_scan || null,
       last_successful_full_at: health.last_successful_full_at || null,
       last_tracked_at: health.last_tracked_at || null,
       products: latest?.records_read ?? null,
+      rate_limited_until: rateLimit?.retry_at || null,
+      rate_limit: rateLimit
+        ? {
+            host: rateLimit.host,
+            retry_after_sec: rateLimit.retry_after_sec,
+            request_ordinal: rateLimit.request_ordinal,
+            host_elapsed_sec: rateLimit.host_elapsed_sec,
+            pages_read: rateLimit.pages_read,
+          }
+        : null,
       coverage: latest?.expected_records
         ? {
             read: latest.records_read,

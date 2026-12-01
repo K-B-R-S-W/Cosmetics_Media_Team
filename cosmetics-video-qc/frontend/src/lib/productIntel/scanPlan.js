@@ -1,4 +1,5 @@
 import { ACTIVE_SCAN_STATUSES, TERMINAL_SCAN_STATUSES } from "./constants.js";
+import { plural } from "./format.js";
 
 export const MAX_RECORDS = {
   "cosmetics.lk": 1239,
@@ -190,13 +191,19 @@ export function summariseScan(scan, storeRows = []) {
   const complete = totals.counts.complete || 0;
   if (!totals.total) return { tone: "neutral", text: "No stores selected." };
   if (failed && failed === totals.total) {
-    return { tone: "red", text: `All ${totals.total} stores failed or were blocked.` };
+    return {
+      tone: "red",
+      text: `${plural(failed, "store")} couldn't be scanned.`,
+    };
   }
   if (failed) {
-    return { tone: "amber", text: `${complete} complete, ${failed} failed/blocked, ${totals.total - complete - failed} partial.` };
+    return {
+      tone: "amber",
+      text: `${complete} complete, ${failed} failed or blocked, ${totals.total - complete - failed} partial.`,
+    };
   }
   if (complete === totals.total) {
-    return { tone: "green", text: `All ${totals.total} stores completed.` };
+    return { tone: "green", text: `${plural(complete, "store")} completed.` };
   }
   return { tone: "neutral", text: `${totals.finished} of ${totals.total} stores finished.` };
 }

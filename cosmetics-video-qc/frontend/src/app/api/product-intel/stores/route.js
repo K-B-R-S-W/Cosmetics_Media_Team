@@ -5,6 +5,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   buildStoreHealth,
   buildStoresView,
+  loadScanJobs,
   loadScans,
   loadStoreScans,
   loadStores,
@@ -50,10 +51,11 @@ async function countVerifiedMatches(supabase) {
 export async function GET() {
   try {
     const supabase = getServerSupabase();
-    const [stores, storeScans, scans] = await Promise.all([
+    const [stores, storeScans, scans, jobs] = await Promise.all([
       loadStores(supabase),
       loadStoreScans(supabase),
       loadScans(supabase),
+      loadScanJobs(supabase),
     ]);
     const storeHealth = buildStoreHealth(stores, storeScans);
     const [tracked, verifiedMatches] = await Promise.all([
@@ -63,7 +65,7 @@ export async function GET() {
       ),
       countVerifiedMatches(supabase),
     ]);
-    const view = buildStoresView({ stores, storeHealth, scans, storeScans });
+    const view = buildStoresView({ stores, storeHealth, scans, storeScans, jobs });
     // The count is attached to each row so a single response answers both the
     // Scan popup (per-store tracked URLs) and any other surface that needs it.
     const rows = view.stores.map((row) => ({
