@@ -19,7 +19,11 @@ from product_intel.normalise import (
     title_features,
     valid_gtin,
 )
-from product_intel.polite_http import SHOPIFY_FEED_INTERVAL_SEC, PoliteHttp
+from product_intel.polite_http import (
+    SHOPIFY_FEED_MAX_RETRIES,
+    PoliteHttp,
+    shopify_feed_interval_sec,
+)
 
 FEED_LIMIT = 250
 FEED_MAX_BYTES = 40_000_000
@@ -218,13 +222,25 @@ def read_feed(
 
     ``country="LK"`` is used only by the caller for our own store. A stopped or
     page-limited read is Partial; an ended pagination is Complete.
+
+    Pacing: the feed host is put on the Shopify interval (30 s by default)
+    BEFORE the first request, so robots.txt, the first products.json page, every
+    pagination URL, the country=LK variants and any 429 retry all share it. The
+    interval is read from PRODUCT_INTEL_SHOPIFY_FEED_INTERVAL_SEC and applies to
+    this one hostname only.
+
+    A 429 is retried at most SHOPIFY_FEED_MAX_RETRIES times. If the retry is
+    refused too, the store stops right there and is reported as rate-limited
+    (blocked) rather than partial, so the UI can say why it stopped. Products
+    already read are kept either way.
     """
     feed_base = _feed_base(store)
-    # The feed host is the one that starts the block, so the client paces it at
-    # 2.5 s from the first request including robots.txt. The constant lives in
-    # polite_http with the other rate-limit rules.
+    # Pacing is set before anything else: the robots.txt request this client
+    # makes on the first fetch is the earliest request to this host, and it must
+    # already be inside the 30 s spacing.
     feed_host = urlsplit(feed_base).netloc.lower()
-    client.set_host_interval_override(feed_host, SHOPIFY_FEED_INTERVAL_SEC)
+    client.set_host_interval_override(feed_host, shopify_feed_interval_sec())
+    client.set_host_retry_limit(feed_host, SHOPIFY_FEED_MAX_RETRIES)
     result = ExtractionResult(
         store_domain=store.domain,
         route=store.extraction_route,
@@ -246,12 +262,30 @@ def read_feed(
         result.pages_attempted += 1
         response = client.fetch(next_url, cap=FEED_MAX_BYTES)
         if response.blocked:
+            # 429 and every other block land here. A rate-limited read that had
+            # already collected pages must not be mistaken for a full scan, so
+            # it stays "blocked" and keeps what it read instead of being
+            # downgraded to "partial" like an ordinary fetch failure.
             result.status = "blocked"
             result.http_status = response.status
             result.error_class = response.error_class
             result.add_error(response.error_class or "blocked", response.error or "blocked", url=next_url)
+            if response.retry_after_sec is not None:
+                result.notes.append(
+                    f"rate limited: retry_after {response.retry_after_sec:g}s"
+                )
+            if products:
+                result.notes.append(
+                    f"kept {len(products)} products read before the block"
+                )
             break
         if not response.ok:
+            if response.error_class == "stopped":
+                # A stop that landed during the 30 s spacing or a cooldown wait
+                # made no request at all and must not read as a failure.
+                result.status = "partial"
+                result.add_error("stopped", response.error or "scan stop requested")
+                break
             result.status = "failed" if not products else "partial"
             result.http_status = response.status
             result.error_class = response.error_class

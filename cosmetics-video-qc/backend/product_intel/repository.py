@@ -9,13 +9,17 @@ No function here is called by the existing Analyzer or Competitor Intel paths.
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 
 from db.client import get_db
 from product_intel.errors import is_transient_error
+from product_intel.polite_http import normalise_host
 from product_intel.priority_brands import DEFAULT_PRIORITY_BRANDS
+
+logger = logging.getLogger(__name__)
 
 # PostgREST accepts a multi-row insert/upsert; 200 keeps the body small and far
 # below the default request limits while cutting round trips by two orders of
@@ -45,6 +49,8 @@ BRAND_LISTINGS = "product_intel_brand_listings"
 SPEND_LEDGER = "product_intel_spend_ledger"
 READ_URLS = "product_intel_read_urls"
 DATA_EPOCH = "product_intel_data_epoch"
+HOST_COOLDOWNS = "product_intel_host_cooldowns"
+SET_HOST_COOLDOWN_RPC = "set_product_intel_host_cooldown"
 
 # Keys in the shared public.settings table. The prefix keeps Product Intel out of
 # every other feature's namespace and lets the list be edited without a deploy.
@@ -63,6 +69,34 @@ STORE_TERMINAL_STATUSES = (
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _timestamp_to_iso(value: float) -> str:
+    return datetime.fromtimestamp(float(value), tz=timezone.utc).isoformat()
+
+
+def _iso_to_timestamp(value: Any) -> float | None:
+    """A stored TIMESTAMPTZ as a POSIX timestamp; tolerant of both shapes.
+
+    PostgREST returns ``2026-01-01T00:00:00+00:00`` for a TIMESTAMPTZ, but a
+    plain upsert in a test fake may keep whatever float it was given.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
 
 
 def _client(db: Any = None):
@@ -686,6 +720,110 @@ def close_stale_job(job: dict, *, db: Any = None) -> bool:
         .eq("id", job["id"])
         .eq("status", "running")
         .execute()
+    )
+    return bool(rows)
+
+
+# ----------------------------------------------------------- host cooldown ----
+
+
+def get_host_cooldown(host: str, *, db: Any = None) -> float | None:
+    """The stored cooldown end for ``host`` as a POSIX timestamp, or None.
+
+    The key is the normalized hostname, so the value survives worker restarts
+    and is shared by every scan. A host with no row has no cooldown.
+    """
+    key = normalise_host(host)
+    if not key:
+        return None
+    rows = _data(
+        _client(db)
+        .table(HOST_COOLDOWNS)
+        .select("cooldown_until")
+        .eq("host", key)
+        .limit(1)
+        .execute()
+    )
+    if not rows:
+        return None
+    return _iso_to_timestamp(rows[0].get("cooldown_until"))
+
+
+def set_host_cooldown(
+    host: str,
+    until_ts: float,
+    *,
+    reason: str | None = None,
+    db: Any = None,
+) -> float | None:
+    """Persist a cooldown and return the effective end.
+
+    Uses the SQL function so the extend-only rule is applied atomically: a
+    shorter window never replaces a longer one, even when two workers race.
+    Falls back to a plain upsert only when the function is not deployed yet, so a
+    database that has not had migration 051 applied still works.
+    """
+    key = normalise_host(host)
+    if not key:
+        return None
+    until_iso = _timestamp_to_iso(until_ts)
+    client = _client(db)
+    try:
+        rows = _data(
+            client.rpc(
+                SET_HOST_COOLDOWN_RPC,
+                {"p_host": key, "p_until": until_iso, "p_reason": reason},
+            ).execute()
+        )
+        if rows:
+            first = rows[0]
+            value = first.get(SET_HOST_COOLDOWN_RPC) if isinstance(first, dict) else first
+            parsed = _iso_to_timestamp(value) if not isinstance(value, (int, float)) else float(value)
+            if parsed is not None:
+                return parsed
+    except Exception:  # noqa: BLE001 - fall back to an extend-only upsert
+        logger.warning(
+            "%s unavailable for %s; falling back to an extend-only upsert",
+            SET_HOST_COOLDOWN_RPC,
+            key,
+            exc_info=True,
+        )
+
+    current = get_host_cooldown(key, db=db)
+    if current is not None and current >= until_ts:
+        # The stored window is already later; nothing to write.
+        return current
+    effective = max(until_ts, current or 0.0)
+    _client(db).table(HOST_COOLDOWNS).upsert(
+        {
+            "host": key,
+            "cooldown_until": _timestamp_to_iso(effective),
+            "reason": reason,
+            "updated_at": _now_iso(),
+        },
+        on_conflict="host",
+    ).execute()
+    return effective
+
+
+def list_host_cooldowns(*, db: Any = None) -> list[dict]:
+    """Every stored cooldown, for an operator and for tests."""
+    return _data(
+        _client(db).table(HOST_COOLDOWNS).select("*").order("cooldown_until", desc=True).execute()
+    )
+
+
+def clear_host_cooldown(host: str, *, db: Any = None) -> bool:
+    """Remove one host's cooldown. Only an operator action calls this.
+
+    The scraper itself never deletes a row: a stop request, a cancelled scan and
+    a worker restart must all leave the window exactly as the server asked.
+    """
+    key = normalise_host(host)
+    if not key:
+        return False
+    rows = _data(
+        _client(db).table(HOST_COOLDOWNS).delete().eq("host", key).execute()
     )
     return bool(rows)
 

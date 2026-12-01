@@ -56,7 +56,7 @@ Scope says what the scan set out to read; status says how that went.
 | --- | --- |
 | Complete | The scan read everything in its scope. Shopify: pagination ended on an empty or short page. WooCommerce: records read equal the X-WP-Total header. Custom stores: every sitemap product URL was attempted and at least 95% returned a price. |
 | Partial | Some data was read but not all (stopped by the user, timeouts, parse rate below 95%). Observed items still update. |
-| Blocked | 401, 403, CAPTCHA or robots.txt disallow; also a 429 that persists after the bounded retry. A 429 is retried a few times first (Retry-After honoured, at most 45 s of waiting per host). The scan then stops for that host and shows the status code. |
+| Blocked | 401, 403, CAPTCHA or robots.txt disallow; also a 429 that persists after the bounded retry. A Shopify feed request is paced 30 s from every other request to the same hostname, and a 429 is retried at most once: the retry waits the server's full `Retry-After` (numeric or HTTP-date) plus a small positive jitter, and if it is refused again the store stops and shows the status code. If the requested wait exceeds the worker's 150 s wait budget, nothing is slept and the store is deferred instead of being asked again too early. Every 429 also saves a per-hostname cooldown that outlives the process, so the next scan cannot start requesting that host inside the window. |
 | Failed | Network error, parser break or unexpected response format. |
 | Not checked | Never scanned, or not selected. |
 

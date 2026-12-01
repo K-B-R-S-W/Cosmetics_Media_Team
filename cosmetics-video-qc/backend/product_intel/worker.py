@@ -26,6 +26,7 @@ from product_intel import apify_fallback, events, matching_service, queue
 from product_intel import repository as repo
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import beautyharbour, hibeauty, watsans
+from product_intel.host_cooldowns import DbHostCooldownStore
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.known_brands import brand_from_title, build_known_brands
 from product_intel.normalise import brand_key
@@ -315,6 +316,10 @@ def dispatch_extraction(
         stop_check=control.should_stop,
         wait_tick=progress.wait_tick if progress else None,
         request_tick=progress.request_tick if progress else None,
+        # The 429 window lives in the database, not in this process: a scan that
+        # starts after a rate-limited one must still see it, including across a
+        # Fly Machine restart.
+        host_cooldowns=DbHostCooldownStore(db),
     )
     stop = control.should_stop
     scope = str(job.get("scope") or "full_catalogue")
@@ -1094,7 +1099,12 @@ class ScanProgress:
             retry_after = rate_limit.get("retry_after_sec")
             if retry_after is not None:
                 self.details["retry_after_sec"] = retry_after
-                if result.status == "blocked" and result.error_class == "http_429":
+                # A refused retry and a deferred store are the same story to a
+                # reader: nothing will be requested before this instant.
+                if result.status == "blocked" and result.error_class in (
+                    "http_429",
+                    "http_429_cooldown",
+                ):
                     self.details["retry_at"] = (
                         datetime.now(timezone.utc)
                         + timedelta(seconds=float(retry_after))

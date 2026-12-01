@@ -20,6 +20,8 @@ MIGRATIONS = [
     "migration_035_product_intel_events.sql",
     "migration_036_product_intel_matching.sql",
     "migration_037_product_intel_spend.sql",
+    # Conservative Shopify pacing: the persistent per-hostname 429 cooldown.
+    "migration_051_product_intel_host_cooldowns.sql",
 ]
 
 DOMAINS = [

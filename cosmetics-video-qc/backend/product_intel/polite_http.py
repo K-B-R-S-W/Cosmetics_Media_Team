@@ -3,12 +3,15 @@
 Rules (RUN 17, section 3 of the brief):
   * robots.txt is obeyed; a disallowed path is never fetched and is recorded;
   * at most one request per second per host, widened to three seconds for the
-    rest of the client's life once that host answers 429; a Shopify feed host
-    may be paced more slowly through the per-host override;
+    rest of the client's life once that host answers 429; a Shopify feed host is
+    paced at SHOPIFY_FEED_INTERVAL_DEFAULT_SEC (30 s) per request;
   * a descriptive User-Agent;
   * HTTP 429 is retried a bounded number of times, honouring Retry-After plus a
-    small jitter, with a per-host wait budget; a Retry-After above the cap is not
-    slept on at all, because the cooldown is longer than this client will wait;
+    small POSITIVE jitter, never less than the server asked for and never
+    truncated by an internal ceiling. A wait that would exceed the per-host wait
+    budget is not slept at all: the request is refused and the scan is deferred;
+  * every 429 also writes a persistent per-host cooldown, so a brand-new scan
+    (or a restarted worker) cannot start requesting that host inside the window;
   * a hard stop, with no retry, on CAPTCHA, 401 and 403 for that host;
   * no proxies, no evasion.
 
@@ -19,13 +22,14 @@ states, so an extractor can record Blocked / Failed / Partial without guessing.
 from __future__ import annotations
 
 import logging
+import os
 import random
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
@@ -41,16 +45,21 @@ DEFAULT_TIMEOUT_SEC = 30.0
 DEFAULT_MAX_BYTES = 6_000_000
 BLOCKED_STATUSES = {401, 403, 429}
 RATE_LIMIT_MAX_RETRIES = 2
-RETRY_AFTER_CAP_SEC = 90.0
 RETRY_AFTER_JITTER_MAX_SEC = 3.0
 RATE_LIMIT_BACKOFF_SEC = (15.0, 45.0)
+# The most one host may be slept on for 429s during the life of one client. It
+# gates whether a retry happens at all; it never shortens the server's own ask.
 RATE_LIMIT_WAIT_BUDGET_SEC = 150.0
 RATE_LIMITED_HOST_INTERVAL_SEC = 3.0
 # Shopify's products.json is the page that starts the block: on the Fly worker
 # page 4 answered 429 at 1 s and 2.5 s spacing, and two full Retry-After waits
-# did not recover. The same worker read pages 1-5 fine with a 10 s gap, so the
-# feed host is paced at 10 s per request from the start.
-SHOPIFY_FEED_INTERVAL_SEC = 10.0
+# did not recover. A 10 s gap still answered 429 on the third request of a
+# production scan (Retry-After: 60), so the feed host is now paced at 30 s per
+# request from the very first one, robots.txt included.
+SHOPIFY_FEED_INTERVAL_DEFAULT_SEC = 30.0
+# One automatic retry after the first 429 for a Shopify feed host: if the retry
+# is also refused, the store is reported as rate-limited instead of hammered.
+SHOPIFY_FEED_MAX_RETRIES = 1
 CAPTCHA_MARKERS = (
     "captcha",
     "cf-chl",
@@ -59,6 +68,69 @@ CAPTCHA_MARKERS = (
     "checking your browser",
     "enable javascript and cookies",
 )
+
+
+def _positive_float(raw: str | None, default: float, *, name: str = "") -> float:
+    """A non-negative float from a raw setting, or the default.
+
+    Blank and unparseable values fall back instead of raising: a bad deploy
+    variable must not stop the worker from pacing its requests at all.
+    """
+    if raw is None or not str(raw).strip():
+        return float(default)
+    try:
+        value = float(str(raw).strip())
+    except ValueError:
+        logger.warning("ignoring unparseable %s=%r", name or "setting", raw)
+        return float(default)
+    if value < 0:
+        logger.warning("ignoring negative %s=%r", name or "setting", raw)
+        return float(default)
+    return value
+
+
+def shopify_feed_interval_sec() -> float:
+    """The per-host Shopify feed interval, read fresh from the environment.
+
+    The name is a literal so the deployment-surface test can see it, and the
+    default is the 30 s safe value: an unset or unparseable setting must never
+    fall back to the old, faster 10 s pace.
+    """
+    return _positive_float(
+        os.getenv("PRODUCT_INTEL_SHOPIFY_FEED_INTERVAL_SEC"),
+        SHOPIFY_FEED_INTERVAL_DEFAULT_SEC,
+        name="PRODUCT_INTEL_SHOPIFY_FEED_INTERVAL_SEC",
+    )
+
+
+def normalise_host(host: str | None) -> str:
+    """The cooldown key for a host: lowercase, no scheme, no port, no trailing dot."""
+    raw = str(host or "").strip().lower()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = f"//{raw}"
+    try:
+        value = urlsplit(raw).hostname or ""
+    except ValueError:
+        value = raw.split("/")[0].split(":")[0]
+    return value.rstrip(".")
+
+
+class HostCooldownStore(Protocol):
+    """Persistent per-host 429 cooldown.
+
+    Kept as a Protocol so ``polite_http`` stays free of database imports and a
+    test can pass a dict-backed fake. ``until`` is a POSIX timestamp.
+    """
+
+    def get_until(self, host: str) -> float | None: ...
+
+    def set_until(
+        self, host: str, until_ts: float, *, reason: str | None = None
+    ) -> float | None:
+        """Store the window and return the effective end (extend-only)."""
+        ...
 
 
 @dataclass
@@ -79,6 +151,9 @@ class FetchResult:
     rate_limit_wait_sec: float = 0.0
     retry_after_header: str | None = None
     retry_after_sec: float | None = None
+    # Set when this request never left the client because the host was still
+    # inside a 429 cooldown saved by an earlier scan or worker.
+    cooldown_wait_sec: float | None = None
 
     @property
     def ok(self) -> bool:
@@ -89,11 +164,15 @@ class FetchResult:
         )
 
 
-def _retry_after_seconds(value: str | None) -> float | None:
+def _retry_after_seconds(value: str | None, *, now_ts: float | None = None) -> float | None:
     """Retry-After as seconds, unclamped; None when unusable.
 
     Delta-seconds and an HTTP-date are both accepted. A date in the past is 0.
-    The caller decides whether the value fits inside the cap.
+    The value is never shortened here; the caller decides whether it fits the
+    wait budget and refuses the retry rather than serving a page early.
+
+    ``now_ts`` exists so a test can drive the HTTP-date branch from a fake clock;
+    the real caller passes ``time.time()`` through the client's wall clock.
     """
     if value is None:
         return None
@@ -111,7 +190,14 @@ def _retry_after_seconds(value: str | None) -> float | None:
             return None
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
-        seconds = (when - datetime.now(timezone.utc)).total_seconds()
+        reference = (
+            datetime.now(timezone.utc)
+            if now_ts is None
+            else datetime.fromtimestamp(float(now_ts), tz=timezone.utc)
+        )
+        seconds = (when - reference).total_seconds()
+    if seconds != seconds or seconds in (float("inf"), float("-inf")):
+        return None
     return max(0.0, seconds)
 
 
@@ -127,11 +213,13 @@ class PoliteHttp:
         session: Any = None,
         sleep: Callable[[float], None] | None = None,
         clock: Callable[[], float] | None = None,
+        wall_clock: Callable[[], float] | None = None,
         jitter: Callable[[], float] | None = None,
         stop_check: Callable[[], bool] | None = None,
         wait_tick: Callable[[dict[str, Any]], None] | None = None,
         request_tick: Callable[[dict[str, Any]], None] | None = None,
         host_interval_overrides: dict[str, float] | None = None,
+        host_cooldowns: HostCooldownStore | None = None,
     ):
         self.user_agent = user_agent
         self.min_interval_sec = max(0.0, float(min_interval_sec))
@@ -144,16 +232,25 @@ class PoliteHttp:
 
         self._sleep = sleep or time.sleep
         self._clock = clock or time.monotonic
+        # Cooldowns are absolute wall-clock instants, so they need a wall clock
+        # rather than the monotonic one that paces requests.
+        self._wall_clock = wall_clock or time.time
         self._jitter = jitter or (
             lambda: random.uniform(1.0, RETRY_AFTER_JITTER_MAX_SEC)
         )
         self._stop_check = stop_check
         self._wait_tick = wait_tick
         self._request_tick = request_tick
+        # Persisted 429 windows: checked before every request (robots.txt
+        # included) so a NEW scan cannot start inside the window an earlier one
+        # opened.
+        self.host_cooldowns = host_cooldowns
         self.host_interval_overrides = {
             str(host): max(0.0, float(seconds))
             for host, seconds in dict(host_interval_overrides or {}).items()
         }
+        # Hosts whose 429 retries are capped lower than the global default.
+        self.host_retry_overrides: dict[str, int] = {}
         self.rate_limit_events: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._last_request_at: dict[str, float] = {}
@@ -162,9 +259,62 @@ class PoliteHttp:
         self._host_started_at: dict[str, float] = {}
         self._host_request_count: dict[str, int] = {}
         self._robots: dict[str, tuple[bool, RobotFileParser | None]] = {}
+        # Cooldowns this client has already waited out, so a retry it just slept
+        # for is not held back a second time by the same persisted window.
+        self._satisfied_cooldowns: dict[str, float] = {}
 
     def set_host_interval_override(self, host: str, seconds: float) -> None:
         self.host_interval_overrides[str(host).lower()] = max(0.0, float(seconds))
+
+    def set_host_retry_limit(self, host: str, retries: int) -> None:
+        """Cap the automatic 429 retries for one host (Shopify feeds use 1)."""
+        self.host_retry_overrides[str(host).lower()] = max(0, int(retries))
+
+    def _max_retries_for(self, host: str) -> int:
+        return self.host_retry_overrides.get(host, RATE_LIMIT_MAX_RETRIES)
+
+    def cooldown_remaining(self, host: str) -> float:
+        """Seconds left on the persisted 429 window for ``host``, or 0.
+
+        The store is authoritative: a minute-long Retry-After from one scan must
+        still hold when a different scan (or a restarted worker) asks for the
+        same host. A read failure is treated as "no cooldown" so a database blip
+        cannot wedge scraping forever.
+        """
+        if self.host_cooldowns is None:
+            return 0.0
+        key = normalise_host(host)
+        if not key:
+            return 0.0
+        try:
+            until = self.host_cooldowns.get_until(key)
+        except Exception:  # noqa: BLE001 - a cooldown read must never fail a scan
+            logger.warning("could not read the host cooldown for %s", key, exc_info=True)
+            return 0.0
+        if until is None:
+            return 0.0
+        if float(until) <= self._satisfied_cooldowns.get(key, 0.0):
+            return 0.0
+        return max(0.0, float(until) - float(self._wall_clock()))
+
+    def record_cooldown(self, host: str, seconds: float, *, reason: str | None = None) -> float:
+        """Persist a 429 window for ``host`` and return its absolute end.
+
+        The end can only move later: a longer Retry-After extends the window, and
+        a shorter one never cuts it short. The store applies the same max() rule,
+        so two workers cannot shorten each other's cooldown.
+        """
+        key = normalise_host(host)
+        seconds = max(0.0, float(seconds))
+        proposed = float(self._wall_clock()) + seconds
+        if self.host_cooldowns is None or not key:
+            return proposed
+        try:
+            until = self.host_cooldowns.set_until(key, proposed, reason=reason)
+        except Exception:  # noqa: BLE001 - persistence is best effort per call
+            logger.warning("could not persist the host cooldown for %s", key, exc_info=True)
+            return proposed
+        return proposed if until is None else max(proposed, float(until))
 
     def _new_session(self) -> requests.Session:
         session = requests.Session()
@@ -235,7 +385,7 @@ class PoliteHttp:
     def _sleep_with_stop(self, seconds: float) -> bool:
         """Sleep in 1 s chunks; True when the whole wait elapsed.
 
-        Used by the ordinary host spacing, so a stop request ends a 10 s gap
+        Used by the ordinary host spacing, so a stop request ends a 30 s gap
         within about one second without spending it against the 429 budget.
         """
         remaining = max(0.0, float(seconds))
@@ -248,12 +398,15 @@ class PoliteHttp:
         return True
 
     def _throttle(self, host: str) -> bool:
-        # A zero base interval means "no pacing" (tests and one-off probes). The
-        # per-host overrides refine the base; they never introduce pacing by
-        # themselves, because that would make min_interval_sec=0 a lie.
-        if self.min_interval_sec <= 0:
+        # A zero base interval means "no pacing" for hosts nobody named (tests
+        # and one-off probes). An explicit per-host override always applies: it
+        # is a deliberate politeness decision for that one host, not a widening
+        # of the base, so it must not disappear when min_interval_sec is 0.
+        if self.min_interval_sec <= 0 and host not in self.host_interval_overrides:
             return True
         interval = self._effective_interval(host)
+        if interval <= 0:
+            return True
         with self._lock:
             now = self._clock()
             last = self._last_request_at.get(host)
@@ -305,6 +458,49 @@ class PoliteHttp:
                     logger.warning("rate limit wait tick failed", exc_info=True)
         return True
 
+    def _wait_out_cooldown(self, *, host: str, path: str) -> dict[str, Any]:
+        """Honour a persisted 429 window before the next request.
+
+        Returns ``{"allowed": bool, ...}``. A window that fits the wait budget is
+        slept on (stop-aware, in one-second chunks) so the scan can continue; a
+        window longer than the budget is not slept on at all, because serving a
+        page from inside it is exactly what the server asked us not to do. The
+        caller then defers the store instead of retrying early.
+
+        This runs before every request, robots.txt included: a new scan must not
+        open with a fetch the previous one was told to postpone.
+        """
+        remaining = self.cooldown_remaining(host)
+        if remaining <= 0:
+            return {"allowed": True, "waited_sec": 0.0}
+        if remaining > RATE_LIMIT_WAIT_BUDGET_SEC:
+            logger.warning(
+                "host cooldown defers the request host=%s path=%s remaining=%gs "
+                "budget=%gs",
+                host,
+                path,
+                remaining,
+                RATE_LIMIT_WAIT_BUDGET_SEC,
+            )
+            return {
+                "allowed": False,
+                "waited_sec": 0.0,
+                "remaining_sec": remaining,
+            }
+        completed = self._sleep_in_chunks(
+            remaining,
+            host=host,
+            path=path,
+            retry_after_sec=remaining,
+            request_ordinal=self._host_request_count.get(host, 0),
+        )
+        return {
+            "allowed": completed,
+            "waited_sec": 0.0 if not completed else remaining,
+            "remaining_sec": remaining,
+            "stopped": not completed,
+        }
+
     def _request(
         self,
         url: str,
@@ -326,12 +522,56 @@ class PoliteHttp:
         host = parts.netloc.lower()
         path = parts.path or "/"
         host_started = self._host_started_at.setdefault(host, started)
+        max_retries = self._max_retries_for(host)
         retries = 0
         rate_limit_wait = 0.0
+        cooldown_wait = 0.0
         retry_after_header: str | None = None
         retry_after_sec: float | None = None
 
         while True:
+            cooldown = self._wait_out_cooldown(host=host, path=path)
+            if not cooldown["allowed"]:
+                stopped = bool(cooldown.get("stopped"))
+                remaining = float(cooldown["remaining_sec"])
+                if not stopped:
+                    # Reported like a 429 so the worker can show when the store
+                    # may be retried. No request was made, and none will be until
+                    # the saved window ends.
+                    self.rate_limit_events.append(
+                        {
+                            "host": host,
+                            "path": path,
+                            "retry_after_sec": remaining,
+                            "retry_after_header": None,
+                            "request_ordinal": self._host_request_count.get(host, 0) + 1,
+                            "host_elapsed_sec": round(self._clock() - host_started, 3),
+                            "wait_sec": 0.0,
+                            "cooldown_until": float(self._wall_clock()) + remaining,
+                            "applied": False,
+                            "deferred": True,
+                        }
+                    )
+                return FetchResult(
+                    url=url,
+                    error=(
+                        "scan stop requested during the host cooldown"
+                        if stopped
+                        else (
+                            "host is inside a 429 cooldown of "
+                            f"{remaining:g}s"
+                        )
+                    ),
+                    error_class=("stopped" if stopped else "http_429_cooldown"),
+                    blocked=not stopped,
+                    retries=retries,
+                    rate_limit_wait_sec=rate_limit_wait,
+                    retry_after_header=retry_after_header,
+                    retry_after_sec=retry_after_sec,
+                    cooldown_wait_sec=remaining,
+                    elapsed_sec=self._clock() - started,
+                )
+            cooldown_wait += float(cooldown.get("waited_sec") or 0.0)
             if not self._throttle(host):
                 return FetchResult(
                     url=url,
@@ -341,6 +581,7 @@ class PoliteHttp:
                     rate_limit_wait_sec=rate_limit_wait,
                     retry_after_header=retry_after_header,
                     retry_after_sec=retry_after_sec,
+                    cooldown_wait_sec=cooldown_wait,
                     elapsed_sec=self._clock() - started,
                 )
             self._host_request_count[host] = self._host_request_count.get(host, 0) + 1
@@ -462,101 +703,85 @@ class PoliteHttp:
             if status == 429:
                 raw = response_headers.get("retry-after")
                 retry_after_header = raw
-                retry_after_sec = _retry_after_seconds(raw)
+                retry_after_sec = _retry_after_seconds(
+                    raw, now_ts=float(self._wall_clock())
+                )
                 result.retry_after_header = raw
                 result.retry_after_sec = retry_after_sec
                 host_elapsed = round(self._clock() - host_started, 3)
                 # A 429 may widen the host but must never shrink it: a Shopify
-                # feed configured at 10 s stays at 10 s after the widening.
+                # feed configured at 30 s stays at 30 s after the widening.
                 self._host_interval[host] = max(
                     self._effective_interval(host),
                     RATE_LIMITED_HOST_INTERVAL_SEC,
                 )
-                wait: float | None
-                if (
-                    retry_after_sec is not None
-                    and retry_after_sec > RETRY_AFTER_CAP_SEC
-                ):
-                    # The store asked for a cooldown longer than this client is
-                    # allowed to sit in. Sleeping would only serve a page from
-                    # inside the window, so stop now and let the caller see the
-                    # exact retry_after_sec.
-                    wait = None
+
+                # The wait the server asked for. A Retry-After is honoured in
+                # full: the jitter is ADDED to it, never subtracted, and nothing
+                # here shortens it. When the header is absent or unusable, the
+                # fixed backoff schedule stands in for it.
+                if retry_after_sec is not None:
+                    wait = retry_after_sec + max(0.0, float(self._jitter()))
+                else:
+                    wait = RATE_LIMIT_BACKOFF_SEC[
+                        min(retries, len(RATE_LIMIT_BACKOFF_SEC) - 1)
+                    ]
+
+                # Record the window BEFORE any wait: it must survive a stop, a
+                # crash or a worker restart, and a new scan must see it. A
+                # longer window replaces a shorter one; a shorter one never
+                # replaces a longer one.
+                cooldown_until = self.record_cooldown(
+                    host, wait, reason=f"http_429 {path}"
+                )
+
+                spent = self._rate_limit_wait.get(host, 0.0)
+                if retries >= max_retries:
                     stop_reason = (
-                        f"retry_after above the {RETRY_AFTER_CAP_SEC:g}s cap"
+                        f"retries exhausted ({max_retries} allowed for this host)"
+                    )
+                elif spent + wait > RATE_LIMIT_WAIT_BUDGET_SEC:
+                    # Sleeping this would blow the budget, and retrying sooner
+                    # would serve a page from inside the window the server asked
+                    # us to leave. Defer the store instead.
+                    stop_reason = (
+                        f"budget exhausted ({spent:g}s of "
+                        f"{RATE_LIMIT_WAIT_BUDGET_SEC:g}s already waited, "
+                        f"another {wait:g}s requested)"
                     )
                 else:
-                    if retry_after_sec is not None:
-                        # Never shorter than the store's own Retry-After, and
-                        # never longer than the cap.
-                        wait = max(
-                            retry_after_sec,
-                            min(
-                                retry_after_sec + float(self._jitter()),
-                                RETRY_AFTER_CAP_SEC,
-                            ),
+                    stop_reason = ""
+                    logger.warning(
+                        "rate limited host=%s path=%s attempt=%d/%d "
+                        "retry_after=%s wait=%gs applied=yes "
+                        "request_ordinal=%d host_elapsed_sec=%gs",
+                        host,
+                        path,
+                        retries + 1,
+                        max_retries + 1,
+                        "absent" if raw is None else raw,
+                        wait,
+                        request_ordinal,
+                        host_elapsed,
+                    )
+                    self._rate_limit_wait[host] = spent + wait
+                    wait_started = self._clock()
+                    completed = self._sleep_in_chunks(
+                        wait,
+                        host=host,
+                        path=path,
+                        retry_after_sec=retry_after_sec,
+                        request_ordinal=request_ordinal,
+                    )
+                    rate_limit_wait += max(0.0, self._clock() - wait_started)
+                    if not completed:
+                        result.error_class = "stopped"
+                        result.error = (
+                            "scan stop requested during a rate-limit wait"
                         )
-                    else:
-                        wait = RATE_LIMIT_BACKOFF_SEC[
-                            min(retries, len(RATE_LIMIT_BACKOFF_SEC) - 1)
-                        ]
-                    spent = self._rate_limit_wait.get(host, 0.0)
-                    if (
-                        retries < RATE_LIMIT_MAX_RETRIES
-                        and spent + wait <= RATE_LIMIT_WAIT_BUDGET_SEC
-                    ):
-                        logger.warning(
-                            "rate limited host=%s path=%s attempt=%d/%d "
-                            "retry_after=%s wait=%gs applied=yes "
-                            "request_ordinal=%d host_elapsed_sec=%gs",
-                            host,
-                            path,
-                            retries + 1,
-                            RATE_LIMIT_MAX_RETRIES + 1,
-                            "absent" if raw is None else raw,
-                            wait,
-                            request_ordinal,
-                            host_elapsed,
-                        )
-                        self._rate_limit_wait[host] = spent + wait
-                        wait_started = self._clock()
-                        completed = self._sleep_in_chunks(
-                            wait,
-                            host=host,
-                            path=path,
-                            retry_after_sec=retry_after_sec,
-                            request_ordinal=request_ordinal,
-                        )
-                        rate_limit_wait += max(
-                            0.0, self._clock() - wait_started
-                        )
-                        if not completed:
-                            result.error_class = "stopped"
-                            result.error = (
-                                "scan stop requested during a rate-limit wait"
-                            )
-                            result.rate_limit_wait_sec = rate_limit_wait
-                            self.rate_limit_events.append(
-                                {
-                                    "host": host,
-                                    "path": path,
-                                    "retry_after_sec": retry_after_sec,
-                                    "retry_after_header": raw,
-                                    "request_ordinal": request_ordinal,
-                                    "host_elapsed_sec": host_elapsed,
-                                    "wait_sec": wait,
-                                    "applied": False,
-                                    "stopped": True,
-                                }
-                            )
-                            logger.warning(
-                                "rate limit wait stopped host=%s path=%s "
-                                "waited=%gs",
-                                host,
-                                path,
-                                rate_limit_wait,
-                            )
-                            return result
+                        result.rate_limit_wait_sec = rate_limit_wait
+                        # The cooldown stays exactly where it was written: a
+                        # stop must never shorten or erase the host's window.
                         self.rate_limit_events.append(
                             {
                                 "host": host,
@@ -566,20 +791,38 @@ class PoliteHttp:
                                 "request_ordinal": request_ordinal,
                                 "host_elapsed_sec": host_elapsed,
                                 "wait_sec": wait,
-                                "applied": True,
+                                "cooldown_until": cooldown_until,
+                                "applied": False,
+                                "stopped": True,
                             }
                         )
-                        retries += 1
-                        continue
-                    stop_reason = (
-                        "retries exhausted"
-                        if retries >= RATE_LIMIT_MAX_RETRIES
-                        else (
-                            f"budget exhausted ({spent:g}s of "
-                            f"{RATE_LIMIT_WAIT_BUDGET_SEC:g}s already waited)"
+                        logger.warning(
+                            "rate limit wait stopped host=%s path=%s waited=%gs",
+                            host,
+                            path,
+                            rate_limit_wait,
                         )
+                        return result
+                    # This client has now waited out the window it just wrote,
+                    # so the loop's cooldown gate must not wait for it again.
+                    self._satisfied_cooldowns[normalise_host(host)] = cooldown_until
+                    self.rate_limit_events.append(
+                        {
+                            "host": host,
+                            "path": path,
+                            "retry_after_sec": retry_after_sec,
+                            "retry_after_header": raw,
+                            "request_ordinal": request_ordinal,
+                            "host_elapsed_sec": host_elapsed,
+                            "wait_sec": wait,
+                            "cooldown_until": cooldown_until,
+                            "applied": True,
+                        }
                     )
-                wait_text = f"{wait:g}" if wait is not None else "none"
+                    retries += 1
+                    continue
+
+                wait_text = f"{wait:g}"
                 logger.warning(
                     "rate limited host=%s path=%s attempt=%d/%d "
                     "retry_after=%s wait=%ss applied=no (%s) "
@@ -587,7 +830,7 @@ class PoliteHttp:
                     host,
                     path,
                     retries + 1,
-                    RATE_LIMIT_MAX_RETRIES + 1,
+                    max_retries + 1,
                     "absent" if raw is None else raw,
                     wait_text,
                     stop_reason,
@@ -603,6 +846,7 @@ class PoliteHttp:
                         "request_ordinal": request_ordinal,
                         "host_elapsed_sec": host_elapsed,
                         "wait_sec": wait,
+                        "cooldown_until": cooldown_until,
                         "applied": False,
                     }
                 )
@@ -610,7 +854,7 @@ class PoliteHttp:
                 result.error_class = "http_429"
                 result.error = (
                     f"blocked with HTTP 429 after {retries} retries "
-                    f"(waited {rate_limit_wait:g}s)"
+                    f"(waited {rate_limit_wait:g}s; {stop_reason})"
                 )
                 logger.info(
                     "rate limit outcome host=%s path=%s outcome=still blocked "
