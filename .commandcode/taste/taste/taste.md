@@ -23,3 +23,4 @@
 - Prefers new UI surfaces to reuse existing logic and patterns rather than duplicate: one shared handler wired into both places (popup and card) instead of a second copy, and an existing in-app notice/toast pattern copied into the new scope instead of a new library. Confidence: 0.65
 - All output stays in English — narration, code comments, commit messages and reports — even when earlier messages in the conversation were in another language. Confidence: 0.75
 - Each shell command run during a round must be time-bounded (roughly two minutes), so long-running work is split into scoped commands rather than one open-ended invocation. Confidence: 0.55
+- Never loosen a check to force a pass: if a proof (e.g. an idempotence/convergence run) does not come out clean, stop and report the exact differing values instead of widening the compared column set, relaxing the assertion, or patching a module the round said to leave alone. Confidence: 0.7
