@@ -166,3 +166,16 @@ test("the health queue counts product_intel rows in both totals", () => {
     "loadHealth must pass the Product Intel rows into buildQueue",
   );
 });
+
+test("a Trends scan row counts for the sidebar badge", () => {
+  // STEP 4: a trends_scan job is a scraper_runs row like any scrape. The poll
+  // must not filter by run_type, or the badge would say Standby while the worker
+  // is scanning TikTok.
+  const source = fs.readFileSync(SERVICE, "utf-8");
+  const start = source.indexOf('.from("scraper_runs")');
+  const end = source.indexOf('.from("competitor_check_runs")');
+  assert.ok(start !== -1 && end > start, "the scraper_runs poll must still exist");
+  const block = source.slice(start, end);
+  assert.equal(block.includes("run_type"), false, "no run_type filter on scraper_runs");
+  assert.match(block, /\.in\("status", \["queued", "running"\]\)/);
+});
