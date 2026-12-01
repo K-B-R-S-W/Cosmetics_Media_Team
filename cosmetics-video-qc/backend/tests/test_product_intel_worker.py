@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1126,3 +1127,80 @@ def test_a_429_exhausted_result_writes_retry_after_and_retry_at():
     retry_at = datetime.fromisoformat(stored["retry_at"])
     delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
     assert 55 <= delta <= 65
+
+
+# --------------------------------------- persistent 429 cooldown (051) --------
+
+
+def test_the_worker_gives_every_scan_the_persistent_cooldown_store():
+    """The client must read the 429 window from the DB, not from memory.
+
+    Without this wiring a scan that starts after a rate-limited one begins with
+    a fresh process and no memory of the window, which is exactly the case the
+    production 429 came from.
+    """
+    from product_intel.host_cooldowns import DbHostCooldownStore
+
+    db = FakeDb({"product_intel_host_cooldowns": []})
+    client = worker.PoliteHttp(host_cooldowns=DbHostCooldownStore(db))
+    assert isinstance(client.host_cooldowns, DbHostCooldownStore)
+
+    source = inspect.getsource(worker.dispatch_extraction)
+    assert "host_cooldowns=DbHostCooldownStore(db)" in source
+
+
+def test_a_dispatch_which_finds_a_saved_cooldown_sends_no_request(monkeypatch):
+    """A new job on a cooling-down host is refused before robots.txt."""
+    from product_intel import host_cooldowns
+    from product_intel.extract import shopify as shopify_module
+
+    store = _store()
+    db = FakeDb({"product_intel_host_cooldowns": []})
+    # Seed a window that is longer than the worker's wait budget, on the host
+    # the Shopify feed will actually use.
+    end = datetime.now(timezone.utc) + timedelta(seconds=600)
+    db.tables["product_intel_host_cooldowns"].append(
+        {"host": "shop1.lk", "cooldown_until": end.isoformat()}
+    )
+
+    calls: list[str] = []
+
+    class _Session:
+        def get(self, url, **kwargs):
+            calls.append(url)
+            raise AssertionError(f"a request was sent inside a cooldown: {url}")
+
+        def close(self):
+            return None
+
+    class _Control:
+        reason = None
+
+        def should_stop(self):
+            return False
+
+    real_client = worker.PoliteHttp(
+        session=_Session(),
+        robots_enabled=True,
+        host_cooldowns=host_cooldowns.DbHostCooldownStore(db),
+    )
+    monkeypatch.setattr(worker, "PoliteHttp", lambda **kwargs: real_client)
+
+    result = worker.dispatch_extraction(
+        {"id": "j1", "scan_id": "scan-1", "store_id": "s1", "scope": "full_catalogue"},
+        _scan("scan-1"),
+        store,
+        control=_Control(),
+        db=db,
+    )
+
+    assert calls == []
+    assert result.status == "blocked"
+    assert result.error_class == "http_429_cooldown"
+    # The store's own cooldown row was not touched by the refused scan.
+    row = db.tables["product_intel_host_cooldowns"][0]
+    assert row["host"] == "shop1.lk"
+    assert row["cooldown_until"] == end.isoformat()
+    # Nothing was invented about a full catalogue read.
+    assert result.is_full_catalogue_complete is False
+    assert shopify_module.FEED_LIMIT == 250

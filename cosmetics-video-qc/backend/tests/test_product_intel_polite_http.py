@@ -7,9 +7,9 @@ import requests
 from product_intel.polite_http import (
     RATE_LIMIT_MAX_RETRIES,
     RATE_LIMIT_WAIT_BUDGET_SEC,
-    RETRY_AFTER_CAP_SEC,
-    SHOPIFY_FEED_INTERVAL_SEC,
+    SHOPIFY_FEED_INTERVAL_DEFAULT_SEC,
     PoliteHttp,
+    shopify_feed_interval_sec,
 )
 from tests.product_intel_fake_http import FakeResponse, FakeSession
 
@@ -59,17 +59,22 @@ def _client(
     jitter: float = 1.0,
     stop_check=None,
     wait_tick=None,
+    host_cooldowns=None,
 ):
     clock = FakeClock()
     client = PoliteHttp(
         session=FakeSession(router),
         min_interval_sec=min_interval_sec,
         robots_enabled=robots_enabled,
+        # Cooldowns are absolute instants, so the wall clock and the monotonic
+        # pacer share one fake timeline here.
         sleep=clock.sleep,
         clock=clock.monotonic,
+        wall_clock=clock.monotonic,
         jitter=lambda: jitter,
         stop_check=stop_check,
         wait_tick=wait_tick,
+        host_cooldowns=host_cooldowns,
     )
     return client, clock
 
@@ -171,18 +176,21 @@ def test_a_sixty_second_retry_after_is_never_waited_less_than_sixty():
     assert sum(clock.sleeps) == result.rate_limit_wait_sec
 
 
-def test_retry_after_above_the_cap_returns_rate_limited_without_sleeping():
+def test_retry_after_is_honoured_in_full_and_never_truncated_by_a_cap():
+    """A large Retry-After is slept in full; there is no internal ceiling."""
     client, clock = _client(
-        lambda url: FakeResponse(status_code=429, headers={"retry-after": "999"})
+        _sequence(
+            FakeResponse(status_code=429, headers={"Retry-After": "600"}),
+            FakeResponse(status_code=200, body=b"ok"),
+        ),
+        jitter=2.0,
     )
     result = client.fetch("https://shop.test/products.json")
+    # 600 s is above the old 90 s cap AND above the 150 s budget, so the retry
+    # is refused rather than served early: the request must not go out at all.
     assert result.blocked is True
-    assert result.error_class == "http_429"
-    assert result.status == 429
     assert result.retries == 0
-    assert result.retry_after_header == "999"
-    assert result.retry_after_sec == 999.0
-    assert result.rate_limit_wait_sec == 0.0
+    assert result.retry_after_sec == 600.0
     assert clock.sleeps == []
 
 
@@ -197,11 +205,12 @@ def test_retry_after_http_date_is_parsed():
         )
     )
     result = client.fetch("https://shop.test/products.json")
-    # A date far in the future is above the 90 s cap, so nothing is slept.
+    # A date far in the future is honoured as a real number of seconds, then
+    # refused because it cannot fit the wait budget. Nothing is slept.
     assert result.blocked is True
     assert result.retries == 0
     assert result.retry_after_sec is not None
-    assert result.retry_after_sec > RETRY_AFTER_CAP_SEC
+    assert result.retry_after_sec > RATE_LIMIT_WAIT_BUDGET_SEC
     assert clock.sleeps == []
 
 
@@ -214,7 +223,7 @@ def test_garbage_retry_after_falls_back_to_the_fifteen_then_forty_five_schedule(
     assert result.retry_after_header == "soon"
     assert result.retry_after_sec is None
     assert sum(clock.sleeps) == 60.0
-    assert result.error == "blocked with HTTP 429 after 2 retries (waited 60s)"
+    assert result.error.startswith("blocked with HTTP 429 after 2 retries")
 
 
 def test_persistent_429_stops_after_the_retry_limit():
@@ -227,7 +236,7 @@ def test_persistent_429_stops_after_the_retry_limit():
     assert result.rate_limit_wait_sec == 60.0
     assert sum(clock.sleeps) == 60.0
     assert sum(clock.sleeps) <= RATE_LIMIT_WAIT_BUDGET_SEC
-    assert result.error == "blocked with HTTP 429 after 2 retries (waited 60s)"
+    assert result.error.startswith("blocked with HTTP 429 after 2 retries")
 
 
 def test_wait_budget_is_shared_by_later_requests_to_the_same_host():
@@ -244,7 +253,8 @@ def test_wait_budget_is_shared_by_later_requests_to_the_same_host():
     assert second.blocked is True
     assert second.retries == 0
     assert second.rate_limit_wait_sec == 0.0
-    assert second.error == "blocked with HTTP 429 after 0 retries (waited 0s)"
+    assert second.error.startswith("blocked with HTTP 429 after 0 retries")
+    assert "budget exhausted" in second.error
     assert sum(clock.sleeps) <= RATE_LIMIT_WAIT_BUDGET_SEC
 
 
@@ -269,7 +279,7 @@ def test_a_429_widens_that_host_to_three_seconds_and_leaves_other_hosts_alone():
     assert clock.sleeps[-1] == 1.0
 
 
-def test_a_429_never_reduces_a_ten_second_base_interval():
+def test_a_429_never_reduces_the_shopify_feed_interval():
     client, clock = _client(
         _sequence(
             FakeResponse(status_code=429, body=b"slow down"),
@@ -277,19 +287,20 @@ def test_a_429_never_reduces_a_ten_second_base_interval():
         ),
         min_interval_sec=1.0,
     )
-    client.set_host_interval_override("shop.test", SHOPIFY_FEED_INTERVAL_SEC)
+    client.set_host_interval_override("shop.test", SHOPIFY_FEED_INTERVAL_DEFAULT_SEC)
     result = client.fetch("https://shop.test/products.json")
     assert result.ok is True
-    assert client._host_interval["shop.test"] >= SHOPIFY_FEED_INTERVAL_SEC
-    assert client._effective_interval("shop.test") == SHOPIFY_FEED_INTERVAL_SEC
+    assert client._host_interval["shop.test"] >= SHOPIFY_FEED_INTERVAL_DEFAULT_SEC
+    assert client._effective_interval("shop.test") == SHOPIFY_FEED_INTERVAL_DEFAULT_SEC
 
 
-def test_sixteen_requests_at_ten_seconds_do_not_spend_the_429_budget():
+def test_sixteen_requests_at_the_shopify_interval_do_not_spend_the_429_budget():
     client, clock = _client(_router, min_interval_sec=1.0)
-    client.set_host_interval_override("shop.test", SHOPIFY_FEED_INTERVAL_SEC)
+    client.set_host_interval_override("shop.test", shopify_feed_interval_sec())
     for _ in range(16):
         assert client.fetch("https://shop.test/a").ok is True
-    assert sum(clock.sleeps) == 150.0
+    # Fifteen gaps at 30 s each, and none of it counted as 429 budget.
+    assert sum(clock.sleeps) == 15 * shopify_feed_interval_sec()
     assert client._rate_limit_wait == {}
 
 

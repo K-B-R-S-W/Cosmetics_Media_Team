@@ -6,7 +6,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from product_intel.extract.shopify import read_feed, read_own_barcodes
 from product_intel.models import StoreConfig
-from product_intel.polite_http import SHOPIFY_FEED_INTERVAL_SEC, PoliteHttp
+from product_intel.polite_http import (
+    SHOPIFY_FEED_INTERVAL_DEFAULT_SEC,
+    PoliteHttp,
+    shopify_feed_interval_sec,
+)
 from tests.product_intel_fake_http import FakeResponse, FakeSession
 
 FIXTURES = Path(__file__).with_name("fixtures") / "product_intel"
@@ -233,7 +237,8 @@ def test_read_feed_paces_the_feed_host_at_the_shopify_interval():
         min_interval_sec=0,
     )
     read_feed(client, _store(), country="LK")
-    assert client.host_interval_overrides["u71ajc-11.myshopify.com"] == SHOPIFY_FEED_INTERVAL_SEC
+    assert client.host_interval_overrides["u71ajc-11.myshopify.com"] == shopify_feed_interval_sec()
+    assert client.host_interval_overrides["u71ajc-11.myshopify.com"] == SHOPIFY_FEED_INTERVAL_DEFAULT_SEC
 
 
 class _Clock:
@@ -249,7 +254,7 @@ class _Clock:
         self.now += seconds
 
 
-def test_a_sixteen_page_feed_completes_at_ten_second_spacing():
+def test_a_sixteen_page_feed_completes_at_thirty_second_spacing():
     def router(url):
         page = int((parse_qs(urlsplit(url).query).get("page") or ["1"])[0])
         count = 250 if page < 16 else 1
@@ -287,6 +292,7 @@ def test_a_sixteen_page_feed_completes_at_ten_second_spacing():
         min_interval_sec=1.0,
         sleep=clock.sleep,
         clock=clock.monotonic,
+        wall_clock=clock.monotonic,
     )
     result = read_feed(
         client,
@@ -300,8 +306,9 @@ def test_a_sixteen_page_feed_completes_at_ten_second_spacing():
     assert result.status == "complete"
     assert result.pages_read == 16
     assert result.records_read == 15 * 250 + 1
-    # Fifteen 10 s gaps between sixteen pages, and none of it is 429 budget.
-    assert sum(clock.sleeps) == 150.0
+    # Fifteen gaps between sixteen pages, each at the Shopify interval, and none
+    # of it is 429 budget.
+    assert sum(clock.sleeps) == 15 * SHOPIFY_FEED_INTERVAL_DEFAULT_SEC == 450.0
     assert client._rate_limit_wait == {}
 
 
