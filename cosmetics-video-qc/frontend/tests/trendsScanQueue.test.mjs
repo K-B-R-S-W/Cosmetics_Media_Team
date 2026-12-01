@@ -1,0 +1,311 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { enqueueTrendScan, TrendScanError } from "../src/lib/trends/scanQueue.js";
+import {
+  describeTrendWake,
+  insertTrendJob,
+  videoSaveScopeKey,
+} from "../src/lib/trends/queue.js";
+
+/**
+ * STEP 1: a Trends scan is a trend_runs row PLUS a scraper_runs row of type
+ * trends_scan, and then the one shared wake. These tests use a small fake of the
+ * supabase chain, so no network, no database and no Fly call is made.
+ */
+
+function makeError({ code = "", message = "" } = {}) {
+  return { code, message };
+}
+
+class Query {
+  constructor(db, table) {
+    this.db = db;
+    this.table = table;
+    this.op = "select";
+    this.payload = null;
+    this.filters = [];
+    this.rowLimit = null;
+  }
+
+  select() {
+    return this;
+  }
+
+  insert(payload) {
+    this.op = "insert";
+    this.payload = payload;
+    return this;
+  }
+
+  update(payload) {
+    this.op = "update";
+    this.payload = payload;
+    return this;
+  }
+
+  eq(column, value) {
+    this.filters.push(["eq", column, value]);
+    return this;
+  }
+
+  in(column, values) {
+    this.filters.push(["in", column, values]);
+    return this;
+  }
+
+  in_(column, values) {
+    return this.in(column, values);
+  }
+
+  lt(column, value) {
+    this.filters.push(["lt", column, value]);
+    return this;
+  }
+
+  order() {
+    return this;
+  }
+
+  limit(value) {
+    this.rowLimit = value;
+    return this;
+  }
+
+  maybeSingle() {
+    return this.then((result) => ({
+      data: (result.data || [])[0] || null,
+      error: result.error,
+    }));
+  }
+
+  matches(row) {
+    for (const [kind, column, value] of this.filters) {
+      if (kind === "eq" && row[column] !== value) return false;
+      if (kind === "in" && !value.includes(row[column])) return false;
+      if (kind === "lt" && !(String(row[column] || "") < String(value))) return false;
+    }
+    return true;
+  }
+
+  then(resolve, reject) {
+    const rows = this.db.tables[this.table] || (this.db.tables[this.table] = []);
+    if (this.op === "insert") {
+      const failure = this.db.insertErrors[this.table];
+      this.db.calls.push({ table: this.table, op: "insert", payload: this.payload });
+      if (failure) {
+        return Promise.resolve({ data: null, error: failure }).then(resolve, reject);
+      }
+      const id = `${this.table === "trend_runs" ? "run" : "job"}-${rows.length + 1}`;
+      const row = { id, ...this.payload };
+      rows.push(row);
+      return Promise.resolve({ data: [row], error: null }).then(resolve, reject);
+    }
+    let selected = rows.filter((row) => this.matches(row));
+    if (this.op === "update") {
+      this.db.calls.push({ table: this.table, op: "update", payload: this.payload, filters: this.filters });
+      for (const row of selected) Object.assign(row, this.payload);
+      return Promise.resolve({ data: selected, error: null }).then(resolve, reject);
+    }
+    selected = selected.map((row) => ({ ...row }));
+    if (this.rowLimit !== null) selected = selected.slice(0, this.rowLimit);
+    return Promise.resolve({ data: selected, error: null }).then(resolve, reject);
+  }
+}
+
+function fakeSupabase({ activeRuns = [], insertErrors = {} } = {}) {
+  return {
+    tables: { trend_runs: activeRuns, scraper_runs: [] },
+    insertErrors,
+    calls: [],
+    from(table) {
+      return new Query(this, table);
+    },
+  };
+}
+
+function baseArgs(supabase, overrides = {}) {
+  return {
+    supabase,
+    seeds: ["skincare meme"],
+    resultsPerSeed: 2,
+    resultsCap: 16,
+    spendCapUsd: 0.3,
+    estimateUsd: 0.024,
+    requestedBy: "tester@example.com",
+    windowDays: 30,
+    minViews: 5000,
+    ...overrides,
+  };
+}
+
+test("a scan writes trend_runs then a queued trends_scan row, then wakes the worker", async () => {
+  const supabase = fakeSupabase();
+  const wakes = [];
+  const wake = async (options) => {
+    wakes.push(options);
+    return describeTrendWake({ started: true, provider: "fly", alreadyStarted: false });
+  };
+
+  const result = await enqueueTrendScan(baseArgs(supabase, { wake }));
+
+  const inserts = supabase.calls.filter((call) => call.op === "insert");
+  assert.equal(inserts.length, 2, "exactly the trend run and its queue row");
+  assert.equal(inserts[0].table, "trend_runs");
+  assert.equal(inserts[0].payload.status, "queued");
+  assert.equal(inserts[1].table, "scraper_runs");
+
+  const job = inserts[1].payload;
+  assert.equal(job.run_type, "trends_scan");
+  assert.equal(job.platform, "tiktok");
+  assert.equal(job.status, "queued");
+  assert.equal(job.source, "frontend_manual_trigger");
+  assert.equal(job.scope_key, "trends_scan:tiktok:all");
+  assert.deepEqual(job.details, {
+    trend_run_id: "run-1",
+    results_per_seed: 2,
+    results_cap: 16,
+    spend_cap_usd: 0.3,
+    window_days: 30,
+    min_views: 5000,
+    requested_by: "tester@example.com",
+    scope_key: "trends_scan:tiktok:all",
+  });
+
+  assert.equal(wakes.length, 1);
+  assert.equal(wakes[0].source, "trends-scan");
+  assert.equal(wakes[0].runId, job.id);
+  assert.equal(result.queue.id, job.id);
+  assert.equal(result.queue.run_type, "trends_scan");
+  assert.equal(result.run.status, "queued");
+  assert.equal(result.wake.reason, "started");
+});
+
+test("a failed queue insert cancels the trend run and never wakes anything", async () => {
+  const supabase = fakeSupabase({
+    insertErrors: { scraper_runs: makeError({ code: "XX000", message: "write failed" }) },
+  });
+  let wakes = 0;
+
+  await assert.rejects(
+    () => enqueueTrendScan(baseArgs(supabase, { wake: async () => { wakes += 1; } })),
+    (error) => error instanceof TrendScanError && error.status === 500,
+  );
+
+  const cancel = supabase.calls.find(
+    (call) => call.op === "update" && call.table === "trend_runs",
+  );
+  assert.ok(cancel, "the trend run must be cancelled");
+  assert.equal(cancel.payload.status, "cancelled");
+  assert.ok(cancel.payload.finished_at);
+  assert.ok(cancel.payload.error_msg);
+  assert.equal(wakes, 0, "a scan that never queued must not wake the worker");
+  assert.equal(supabase.tables.scraper_runs.length, 0);
+});
+
+test("a duplicate active scan cancels the new run and answers 409", async () => {
+  const supabase = fakeSupabase({
+    insertErrors: {
+      scraper_runs: makeError({ code: "23505", message: "duplicate key value" }),
+    },
+  });
+
+  await assert.rejects(
+    () => enqueueTrendScan(baseArgs(supabase, { wake: async () => ({ started: true }) })),
+    (error) => error instanceof TrendScanError && error.status === 409,
+  );
+  const cancel = supabase.calls.find(
+    (call) => call.op === "update" && call.table === "trend_runs",
+  );
+  assert.equal(cancel.payload.status, "cancelled");
+});
+
+test("an already active scan is refused before any row is written", async () => {
+  const supabase = fakeSupabase({
+    activeRuns: [{ id: "old", status: "running", created_at: "2026-11-30T10:00:00Z" }],
+  });
+
+  await assert.rejects(
+    () => enqueueTrendScan(baseArgs(supabase, { wake: async () => ({ started: true }) })),
+    (error) => error instanceof TrendScanError && error.status === 409,
+  );
+  assert.equal(supabase.calls.filter((call) => call.op === "insert").length, 0);
+});
+
+test("a failed wake keeps both rows queued and reports the real reason", async () => {
+  const supabase = fakeSupabase();
+  const result = await enqueueTrendScan(
+    baseArgs(supabase, {
+      wake: async () =>
+        describeTrendWake({
+          started: false,
+          provider: "fly",
+          error: "Fly API rejected the token (HTTP 401)",
+        }),
+    }),
+  );
+
+  assert.equal(supabase.tables.trend_runs[0].status, "queued");
+  assert.equal(supabase.tables.scraper_runs[0].status, "queued");
+  assert.equal(result.wake.reason, "failed");
+  assert.match(result.wake.message, /rejected the token/);
+});
+
+test("a disabled wake says so; the rows stay queued", async () => {
+  const supabase = fakeSupabase();
+  const result = await enqueueTrendScan(
+    baseArgs(supabase, {
+      wake: async () => describeTrendWake({ started: false, provider: "off", reason: "disabled" }),
+    }),
+  );
+  assert.equal(result.wake.enabled, false);
+  assert.equal(result.wake.reason, "disabled");
+  assert.match(result.wake.message, /Automatic start-up is off/);
+  assert.equal(supabase.tables.scraper_runs[0].status, "queued");
+});
+
+test("the wake mapping covers started, already running, failed and off", () => {
+  assert.deepEqual(
+    (() => {
+      const wake = describeTrendWake({ started: true, provider: "fly", alreadyStarted: false });
+      return [wake.enabled, wake.started, wake.reason];
+    })(),
+    [true, true, "started"],
+  );
+  assert.equal(
+    describeTrendWake({ started: true, provider: "fly", alreadyStarted: true }).reason,
+    "already_running",
+  );
+  assert.equal(
+    describeTrendWake({ started: false, provider: "fly", error: "boom" }).reason,
+    "failed",
+  );
+  assert.equal(describeTrendWake({ started: false, provider: "local", reason: "busy" }).reason, "failed");
+  assert.equal(describeTrendWake({ provider: "off" }).reason, "disabled");
+});
+
+test("a video save gets its own job row and a per-video scope key", async () => {
+  const supabase = fakeSupabase();
+  const job = await insertTrendJob(supabase, {
+    runType: "trends_video_save",
+    scopeKey: videoSaveScopeKey("7123456789012345678"),
+    details: { video_id: "7123456789012345678", video_url: "https://www.tiktok.com/@c/video/7123456789012345678" },
+    now: new Date("2026-11-30T10:00:00Z"),
+  });
+
+  assert.equal(job.error, null);
+  const inserted = supabase.calls.find((call) => call.op === "insert");
+  assert.equal(inserted.table, "scraper_runs");
+  assert.equal(inserted.payload.run_type, "trends_video_save");
+  assert.equal(inserted.payload.scope_key, "trends_video_save:tiktok:7123456789012345678");
+  assert.equal(inserted.payload.details.video_id, "7123456789012345678");
+  assert.equal(inserted.payload.details.scope_key, inserted.payload.scope_key);
+  assert.equal(inserted.payload.started_at, "2026-11-30T10:00:00.000Z");
+
+  // Two different videos never share a scope key; one video always does.
+  assert.notEqual(
+    videoSaveScopeKey("111"),
+    videoSaveScopeKey("222"),
+  );
+  assert.equal(videoSaveScopeKey("111"), videoSaveScopeKey("111"));
+});

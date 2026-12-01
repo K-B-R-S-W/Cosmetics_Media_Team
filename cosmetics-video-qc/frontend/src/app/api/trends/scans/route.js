@@ -9,6 +9,8 @@ import {
   DEFAULT_RESULTS_PER_SEED,
   DEFAULT_SPEND_CAP_USD,
   DEFAULT_COST_PER_RESULT_USD,
+  DEFAULT_WINDOW_DAYS,
+  DEFAULT_MIN_VIEWS,
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { enqueueTrendScan, TrendScanError } from "@/lib/trends/scanQueue.js";
@@ -79,8 +81,22 @@ export async function POST(request) {
       spendCapUsd: spendCap,
       estimateUsd: estimate,
       requestedBy: user.email || user.id,
+      // Written onto the scraper_runs row so the worker runs the same window and
+      // view floor the dialog quoted, instead of its own fallback defaults.
+      windowDays: DEFAULT_WINDOW_DAYS,
+      minViews: DEFAULT_MIN_VIEWS,
     });
-    return NextResponse.json({ run, estimate, isEstimate: true }, { status: 201 });
+    return NextResponse.json(
+      {
+        run: run.run,
+        queue: run.queue,
+        // started / already_running / disabled / failed, with the real reason.
+        wake: run.wake,
+        estimate,
+        isEstimate: true,
+      },
+      { status: 201 },
+    );
   } catch (error) {
     if (error instanceof TrendScanError) {
       // `error.publicMessage` is a fixed sentence chosen at the throw site, never a

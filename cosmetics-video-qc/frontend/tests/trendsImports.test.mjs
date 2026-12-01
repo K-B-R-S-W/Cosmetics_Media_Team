@@ -41,6 +41,21 @@ const ALLOWED_LIB = new Set([
 
 const IMPORT_RE = /(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g;
 
+/**
+ * The two shared lib modules a Trends job is allowed to reach, by relative path.
+ *
+ * STEP 1 makes a Trends scan an ordinary queued job on the one Fly worker, so
+ * `lib/trends/queue.js` must use the SAME scope-key builder as the competitor
+ * routes and the SAME wake hook as Analyzer / Competitor Intel / Product Intel.
+ * Reimplementing either inside Trends would let the two drift. These are shared
+ * server helpers, not another page's components, so they are whitelisted here
+ * rather than weakening the "only your own tree" rule for everything else.
+ */
+const ALLOWED_RELATIVE_OUTSIDE = new Set([
+  path.join(ROOT, "src", "lib", "runScope.js"),
+  path.join(ROOT, "src", "lib", "wakeWorker.js"),
+]);
+
 function walk(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -71,7 +86,9 @@ test("no Trends file imports another page's components", () => {
       if (specifier.startsWith(".")) {
         const resolved = path.resolve(path.dirname(file), specifier);
         const inside = TRENDS_TREES.some((tree) => resolved.startsWith(tree));
-        if (!inside) violations.push(`${path.relative(ROOT, file)} -> ${specifier}`);
+        const sharedAllowed =
+          ALLOWED_RELATIVE_OUTSIDE.has(resolved) || ALLOWED_RELATIVE_OUTSIDE.has(`${resolved}.js`);
+        if (!inside && !sharedAllowed) violations.push(`${path.relative(ROOT, file)} -> ${specifier}`);
         continue;
       }
       if (specifier.startsWith("@/")) {

@@ -30,6 +30,35 @@ A second scan while one is queued or running is refused with a clear message: sc
 use one fixed scope key (`trends_scan:tiktok:all`), video downloads use one key per
 video.
 
+### How a scan is queued (shared worker)
+
+The Find New Reels button writes **two rows** and wakes the one Fly worker, the
+same way Analyzer, Competitor Intel and Product Intel do:
+
+1. `trend_runs` — the scan identity and history (`status: queued`);
+2. `scraper_runs` with `run_type = "trends_scan"`, `scope_key =
+   "trends_scan:tiktok:all"` and `details.trend_run_id` pointing at row 1;
+3. `wakeWorkerSafely({ source: "trends-scan", runId })` with the existing
+   `ON_DEMAND_WAKE` / `FLY_API_TOKEN` / `FLY_APP_NAME` / `FLY_WORKER_MACHINE_ID`.
+
+`claim_next_scraper_run` does not filter by `run_type`, so the deployed worker's
+dispatch is what routes the row to `trends.worker.run_scan_job`. The worker adopts
+the queued `trend_runs` row (compare-and-set `queued → running`) instead of
+creating a second one; the fixed scope key plus `activeScanRun` keep exactly one
+scan active.
+
+If the `scraper_runs` insert fails, the `trend_runs` row is cancelled, so no
+orphan blocks the next scan. A failed **wake** never fails the enqueue: both rows
+stay queued and the page says why. Shortlist and Re-download queue a
+`trends_video_save` row (one scope key per video) and wake the worker the same
+way.
+
+A `trend_runs` row queued for over 15 minutes with no queued/running
+`scraper_runs` row for it is closed as cancelled by the worker's startup
+recovery and by the page's active-scan check, and the page offers **Cancel** for
+a queued scan. Cleanup stays inline in the daily Vercel cron; no cleanup row is
+queued.
+
 ## Reach, not "outlier"
 
 `outlier` is the stored column and it never changes. The UI calls it **Reach**,
@@ -86,6 +115,8 @@ The note and the format tag are kept.
 | --- | --- |
 | `CRON_SECRET` | bearer checked by `/api/cron/trends-cleanup` and the competitor cron |
 | `TRENDS_WORKER_ENABLED` | `"true"` only after the worker is deployed; off by default |
+| `ON_DEMAND_WAKE` | `fly` — the same switch Analyzer / Competitor Intel / Product Intel use |
+| `FLY_API_TOKEN`, `FLY_APP_NAME`, `FLY_WORKER_MACHINE_ID` | server-only wake target; no Trends-specific machine or token |
 | `S3_*` (all six names) | server-side presigning for covers and playback |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | server-side reads and updates |
 
@@ -219,11 +250,12 @@ Vercel may go live before the worker. That is safe **because** step 5 keeps
 `TRENDS_WORKER_ENABLED` off until the worker is confirmed; the UI disables every
 action and no `scraper_runs` or `trend_runs` row is written.
 
-The worker is deployed **first** for a different reason: it carries the
-`trends_*` run-type branches. `claim_next_scraper_run` does **not** filter by
-`run_type` (it takes the oldest `queued` row of any type), so a trends row in
-`scraper_runs` would be executed as competitor ingest — which is exactly why Trends
-never writes to `scraper_runs` at all.
+The worker must still be deployed **before** `TRENDS_WORKER_ENABLED` is turned on
+for a different reason: it carries the `trends_*` run-type branches. Once the
+worker is confirmed, a Trends scan is an ordinary `scraper_runs` row that
+`claim_next_scraper_run` hands to that dispatch. Until then the flag keeps the
+web side from writing either row, so an old image can never meet a Trends row it
+does not understand.
 
 ## Rollback
 
