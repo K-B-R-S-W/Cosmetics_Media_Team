@@ -40,6 +40,7 @@ from db.resilience import is_transient_error, with_retries  # noqa: E402
 from worker.cost_router import CostRouter  # noqa: E402
 from worker.heartbeat import HeartbeatMonitor  # noqa: E402
 from worker.idle_exit import IdleExitPolicy  # noqa: E402
+from worker.idle_backoff import IdlePollBackoff  # noqa: E402
 from worker.job_claim import JobCancelled, JobClaimManager  # noqa: E402
 from worker.deploy_gate import is_pause_value  # noqa: E402
 from worker.orchestrator import AnalysisOrchestrator, JobContext  # noqa: E402
@@ -341,6 +342,20 @@ class WorkerService:
         self._db_failure_since: float | None = None
         self._interrupted_checks_recovered = False
         self.job_hard_timeout_sec = self.runtime_config.job_hard_timeout_sec
+        # An idle pass costs ~9 queries; at 3 s that is ~260k a day from a worker
+        # with no work. This spaces empty passes out to WORKER_MAX_IDLE_POLL_SEC
+        # and resets the moment any queue has work, so nothing waits longer than
+        # one backoff step. The idle exit is still measured in real seconds.
+        self.poll_backoff = IdlePollBackoff(
+            base_interval_sec=self.poll_interval_sec,
+            max_interval_sec=env_float("WORKER_MAX_IDLE_POLL_SEC", 30.0, minimum=self.poll_interval_sec),
+        )
+        # The deploy pause gate is one settings read per pass. It is cached for
+        # this long so an idle pass does not re-read a setting that changes only
+        # during a deploy. A cached PAUSED value still lets work be claimed for
+        # no longer than the TTL, which is far inside the gate's own purpose.
+        self._deploy_paused_cache: tuple[float, bool] | None = None
+        self._deploy_pause_ttl_sec = env_float("WORKER_DEPLOY_PAUSE_TTL_SEC", 30.0, minimum=0.0)
         self.host = socket.gethostname()
         self.worker_kind = worker_kind_from_env()
         self.heartbeat_monitor = HeartbeatMonitor(self._ping_heartbeat, interval_sec=60.0)
@@ -724,6 +739,36 @@ class WorkerService:
             return None
 
     def _deploy_paused(self, db: Any) -> bool:
+        """Whether the deploy pause gate is on, cached for a short TTL.
+
+        The gate is one `settings` read on every poll pass. It changes only
+        while a deploy is running, so re-reading it every 3 s on an idle worker
+        is pure egress. The cached value is honoured for at most
+        WORKER_DEPLOY_PAUSE_TTL_SEC (30 s), which cannot let a paused worker
+        claim work meaningfully late: a deploy that needs the worker idle waits
+        one TTL, and the worker holds no job across a pause because it checks
+        the gate again before every claim batch.
+
+        An unreachable database is NOT cached: that path raises so the loop's
+        10-minute unreachable rule still sees a sustained outage.
+        """
+        # `getattr` rather than attribute access: a WorkerService built without
+        # __init__ (a test harness, a recovery CLI) must still answer correctly,
+        # and "no cache configured" is exactly the un-cached behaviour.
+        ttl = getattr(self, "_deploy_pause_ttl_sec", 0.0)
+        clock = getattr(self, "_clock", None)
+        if ttl <= 0 or clock is None:
+            return self._read_deploy_paused(db)
+        now = clock()
+        cached = getattr(self, "_deploy_paused_cache", None)
+        if cached is not None and (now - cached[0]) < ttl:
+            return cached[1]
+        paused = self._read_deploy_paused(db)
+        self._deploy_paused_cache = (now, paused)
+        return paused
+
+    def _read_deploy_paused(self, db: Any) -> bool:
+        """The un-cached gate read, shared by the cached and bare paths."""
         try:
             result = db.table("settings").select("value").eq("key", "__system_deploy_paused").maybe_single().execute()
             value = (result.data or {}).get("value")
@@ -1466,7 +1511,7 @@ class WorkerService:
                         )
                         if once:
                             break
-                        time.sleep(self.poll_interval_sec)
+                        time.sleep(self.poll_backoff.on_idle())
                         continue
 
                     did_scraper = self._process_pending_scrapers(db, deploy_paused=deploy_paused)
@@ -1505,7 +1550,7 @@ class WorkerService:
                         self._db_ok()
                         if once:
                             break
-                        time.sleep(self.poll_interval_sec)
+                        time.sleep(self.poll_backoff.on_idle())
                         continue
                     _budget_blocked_logged = False
 
@@ -1520,6 +1565,16 @@ class WorkerService:
                             self.active_job_id = None
                             if idle_policy.enabled:
                                 idle_policy.reset()
+
+                    # Did this pass do ANY work? If not, the next wait is a
+                    # backoff step rather than the flat poll interval: an idle
+                    # pass is ~9 queries, so at 3 s a worker with nothing to do
+                    # issued ~260k queries a day. Work resets the backoff to the
+                    # base interval immediately, so a queue that fills is still
+                    # picked up within one step.
+                    did_work = bool(
+                        did_scraper or did_check or did_product_intel or claim
+                    )
 
                     if idle_policy.enabled:
                         queue_empty = not self._retry_db(self._queues_have_work)
@@ -1544,8 +1599,11 @@ class WorkerService:
                     self._db_ok()
                     if once:
                         break
-                    if not claim:
-                        time.sleep(self.poll_interval_sec)
+                    if did_work:
+                        wait = self.poll_backoff.on_work()
+                    else:
+                        wait = self.poll_backoff.on_idle()
+                    time.sleep(wait)
                 except Exception as e:
                     logger.exception("Error in daemon loop: %s", e)
                     self.set_error("Error 500", str(e))

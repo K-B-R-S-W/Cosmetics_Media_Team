@@ -171,6 +171,53 @@ def _select_pages(
     return rows
 
 
+# Columns the WORKER reads for matching, per table.
+#
+# The matcher, the automatic rules and the change-event builder read a bounded
+# set of fields from each of these tables, and `select=*` therefore shipped
+# columns nothing on the path consumes. The one that matters is
+# `product_intel_matches.evidence`: it is the largest column in the schema
+# (48 MB of the 67 MB the rejected rows hold) and the only place a read needs it
+# is the rule pass, which uses it to decide a row it was handed.
+#
+# Each list below is derived from what `matching.py`, `auto_rules.py`,
+# `matching_service.py`, `events.py` and `known_brands.py` actually read, so a read
+# with these columns produces the same decisions as `select=*` did.
+OFFER_MATCH_COLUMNS = (
+    "id,store_id,external_product_id,variant_key,title,brand_key,brand_raw,"
+    "product_type,gtin,manufacturer_code,variant_text,size_text,size_value,size_unit,"
+    "country_edition,source_url,stock_state,regular_price_text,sale_price_text,"
+    "original_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,"
+    "observed_at,removed_at,missing_full_scans,first_missing_scan_id,"
+    "first_seen_scan_id,last_seen_scan_id,extraction_route,image_url"
+)
+
+OWN_VARIANT_MATCH_COLUMNS = (
+    "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,"
+    "brand_key,title,options,size_text,size_value,size_unit,country_edition,"
+    "regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,"
+    "effective_price_lkr,stock_state,stock_source,source_url,image_url,observed_at,"
+    "manual_exclusion_reason"
+)
+
+OWN_PRODUCT_COLUMNS = (
+    "id,store_id,external_product_id,handle,title,vendor,brand_key,product_type,"
+    "source_url,image_source_url,first_seen_scan_id,last_seen_scan_id,last_observed_at"
+)
+
+# A match row minus `evidence`. Used where the rules are NOT run — notably a
+# tracked scan for a store with no changed offers, which only needs the existing
+# rows to decide what to skip.
+MATCH_KEY_COLUMNS = (
+    "id,own_variant_id,store_id,offer_id,state,confidence,reason,decision_detail,"
+    "system_rule,reviewed_by,reviewed_at,review_note,evidence_hash,created_at,"
+    "updated_at,first_seen_scan_id,last_seen_scan_id"
+)
+
+# The full row, including `evidence`, for the one path that decides rows.
+MATCH_RULE_COLUMNS = f"{MATCH_KEY_COLUMNS},evidence"
+
+
 def select_all(
     table: str,
     *,
@@ -739,7 +786,12 @@ def record_events_bulk(
 
 
 def list_own_products_for_store(store_id: str, *, db: Any = None) -> list[dict]:
-    return select_all(OWN_PRODUCTS, filters=(("store_id", [store_id]),), db=db)
+    return select_all(
+        OWN_PRODUCTS,
+        select=OWN_PRODUCT_COLUMNS,
+        filters=(("store_id", [store_id]),),
+        db=db,
+    )
 
 
 def get_offer_by_key(
@@ -803,7 +855,7 @@ def get_own_variant(variant_id: str, *, db: Any = None) -> dict | None:
 
 
 def list_own_variants(*, db: Any = None) -> list[dict]:
-    return select_all(OWN_VARIANTS, db=db)
+    return select_all(OWN_VARIANTS, select=OWN_VARIANT_MATCH_COLUMNS, db=db)
 
 
 def get_offer(offer_id: str, *, db: Any = None) -> dict | None:
@@ -814,7 +866,12 @@ def get_offer(offer_id: str, *, db: Any = None) -> dict | None:
 
 
 def list_offers_for_store(store_id: str, *, db: Any = None) -> list[dict]:
-    return select_all(OFFERS, filters=(("store_id", [store_id]),), db=db)
+    return select_all(
+        OFFERS,
+        select=OFFER_MATCH_COLUMNS,
+        filters=(("store_id", [store_id]),),
+        db=db,
+    )
 
 
 def mark_offer_missing(
@@ -929,7 +986,23 @@ def list_matches_for_own_variant(variant_id: str, *, db: Any = None) -> list[dic
 
 
 def list_matches_for_store(store_id: str, *, db: Any = None) -> list[dict]:
-    return select_all(MATCHES, filters=(("store_id", [store_id]),), db=db)
+    """The store's current match rows, with `evidence`.
+
+    The evidence JSON is NOT droppable on this path, and that is a finding
+    rather than an omission: `matching_service.persist_candidates` runs the rules
+    over the store's whole current set to count how many own variants each offer
+    reaches (`candidate_counts` -> `auto_rules._score` -> `evidence.name.score`),
+    and retires stale pending rows from the same evidence. A read without it
+    would silently change which pairs are confirmed, so it stays. What this does
+    is name the columns instead of `select=*`, so the contract is explicit and
+    any future column the matcher needs must be added here deliberately.
+    """
+    return select_all(
+        MATCHES,
+        select=MATCH_RULE_COLUMNS,
+        filters=(("store_id", [store_id]),),
+        db=db,
+    )
 
 
 def list_pending_matches(*, limit: int = 100, db: Any = None) -> list[dict]:
