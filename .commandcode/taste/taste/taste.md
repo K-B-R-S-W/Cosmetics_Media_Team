@@ -16,4 +16,5 @@
 - Frontend work stays inside the existing patterns — inline styles, App Router, current test layout — with no new UI libraries. Confidence: 0.7
 - Work rounds stay local and read-only on the environment: no Apify run, no Fly command, no deploy, no migration and no row deleted, unless explicitly asked for that round. Confidence: 0.75
 - Report format: anything noticed outside the requested scope is written up with severity, evidence and a proposed fix but explicitly NOT fixed, and the report closes with an explicit confirmation that no backend/API/data/dependency/config change was made. Confidence: 0.6
+- Commits are granular and hand-staged: one commit per logical step, each file added with an explicit `git add <path>` (never `git add .`/`-A`), and no push or merge from the agent. Confidence: 0.7
 - Prefers new UI surfaces to reuse existing logic and patterns rather than duplicate: one shared handler wired into both places (popup and card) instead of a second copy, and an existing in-app notice/toast pattern copied into the new scope instead of a new library. Confidence: 0.65
