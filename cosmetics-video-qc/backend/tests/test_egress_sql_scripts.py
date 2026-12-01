@@ -302,16 +302,17 @@ def test_the_view_file_creates_nothing_and_alters_nothing():
 
 
 def test_the_view_file_objects_are_read_only_and_invoker_rights():
-    text = sql("product_intel_egress_views.sql")
+    # Count DEFINITIONS, not prose: the header legitimately mentions these words.
+    body = statements(sql("product_intel_egress_views.sql"))
     # Two functions, both STABLE + SECURITY INVOKER: a read-only answer that
     # still honours the caller's RLS.
-    assert text.count("LANGUAGE sql") == 2
-    assert text.count("SECURITY INVOKER") == 2
+    assert body.count("LANGUAGE sql") == 2
+    assert body.count("SECURITY INVOKER") == 2
     # The VIEW uses the option form, which keeps RLS in force for the caller.
-    assert re.search(r"WITH\s*\(\s*security_invoker\s*=\s*true\s*\)", text, re.IGNORECASE)
+    assert re.search(r"WITH\s*\(\s*security_invoker\s*=\s*true\s*\)", body, re.IGNORECASE)
     # A volatile or definer-rights function would be a privilege escalation.
-    assert "SECURITY DEFINER" not in text.upper()
-    assert "VOLATILE" not in text.upper()
+    assert "SECURITY DEFINER" not in body.upper()
+    assert "VOLATILE" not in body.upper()
 
 
 def test_the_live_view_matches_the_loader_state_filter():
@@ -351,5 +352,39 @@ def test_the_verified_offer_view_matches_tracked_url_counts():
 
 
 # ------------------------------------------------- view file: run order ---
-# (Step 4 tests are added with the egress-views header change.)
+
+
+def test_the_view_file_states_the_run_order_relative_to_the_slim_swap():
+    text = sql("product_intel_egress_views.sql")
+    lowered = text.lower()
+    assert "run order" in lowered
+    assert "product_intel_slim_matches.sql" in text
+    # The two cases: after the swap, or any time if it is never run.
+    assert "after that swap" in lowered
+    assert "any time" in lowered
+
+
+def test_the_view_file_says_the_functions_are_late_bound_and_only_the_view_is_not():
+    text = sql("product_intel_egress_views.sql")
+    lowered = text.lower()
+    assert "late binding" in lowered
+    # It must distinguish the functions (fine) from the view (must be recreated).
+    assert "functions need no re-create" in lowered
+    assert "only the view" in lowered or "view needs the drop/recreate" in lowered
+
+
+def test_the_view_file_has_a_rollback_block():
+    text = sql("product_intel_egress_views.sql")
+    assert "-- ROLLBACK" in text
+    assert "DROP VIEW" in text
+    assert "DROP FUNCTION public.product_intel_verified_offer_counts()" in text
+    assert "DROP FUNCTION public.product_intel_brand_presence()" in text
+
+
+def test_the_view_file_is_entirely_create_or_replace():
+    """A re-run must update in place, never fail on an existing object."""
+    body = statements(sql("product_intel_egress_views.sql"))
+    creates = re.findall(r"CREATE\s+(?:OR\s+REPLACE\s+)?(VIEW|FUNCTION)", body, re.IGNORECASE)
+    replaces = re.findall(r"CREATE\s+OR\s+REPLACE\s+(?:VIEW|FUNCTION)", body, re.IGNORECASE)
+    assert len(creates) == len(replaces) == 3, (creates, replaces)
 
