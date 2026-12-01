@@ -116,28 +116,75 @@ function priceSnapshotKind() {
   return match ? match[1] : null;
 }
 
+/**
+ * The kinds the STORAGE registry marks as in-process ("memory").
+ *
+ * A memory kind is never written to a table, so no CHECK can reject it and it
+ * needs no migration. Reading the registry from source (rather than trusting a
+ * list here) keeps this test honest: a kind that claims to be memory must
+ * actually be declared as such in the one place the write path consults.
+ */
+function memorySnapshotKinds() {
+  const file = path.join(SRC, "lib", "productIntel", "snapshots.js");
+  const source = fs.readFileSync(file, "utf-8");
+  const block = source.match(/const STORAGE\s*=\s*\{([\s\S]*?)\n\};/);
+  if (!block) return new Set();
+  const kinds = new Set();
+  for (const match of block[1].matchAll(/([a-z_]+|\[PRICE_SNAPSHOT_KIND\])\s*:\s*"memory"/g)) {
+    kinds.add(match[1]);
+  }
+  return kinds;
+}
+
 test("the migrations declare at least the two original snapshot kinds", () => {
   const allowed = allowedSnapshotKinds();
   assert.ok(allowed.has("overview"), "migration 040 allows overview");
   assert.ok(allowed.has("brand_presence"), "migration 040 allows brand_presence");
 });
 
-test("every snapshot kind used in code is allowed by a migration CHECK or uses the CHECK-free table", () => {
+test("every snapshot kind used in code is stored somewhere real", () => {
   const allowed = allowedSnapshotKinds();
   const priceKind = priceSnapshotKind();
+  const inMemory = memorySnapshotKinds();
   assert.ok(priceKind, "snapshots.js must name the price snapshot kind");
 
   const problems = [];
   for (const [kind, file] of usedSnapshotKinds()) {
     if (kind === priceKind) continue; // routes to product_intel_price_snapshots (no kind column)
+    // A memory kind never reaches a table, so no CHECK applies to it. It is
+    // still required to be DECLARED in the storage registry, which is the only
+    // thing the write path consults, so a typo cannot silently fall through to
+    // the CHECK-constrained table.
+    if (inMemory.has(kind)) continue;
     if (!allowed.has(kind)) {
       problems.push(
         `${file} uses snapshot kind "${kind}", but no migration CHECK allows it ` +
-          `(allowed: ${[...allowed].sort().join(", ") || "none"})`,
+          `and STORAGE does not mark it "memory" ` +
+          `(allowed: ${[...allowed].sort().join(", ") || "none"}; ` +
+          `memory: ${[...inMemory].sort().join(", ") || "none"})`,
       );
     }
   }
   assert.deepEqual(problems, [], `unallowed snapshot kinds:\n${problems.join("\n")}`);
+});
+
+test("the STORAGE registry covers every kind the routes actually use", () => {
+  // The counterpart of the test above: a kind that is neither in a migration
+  // CHECK nor in STORAGE would silently recompute forever, which is exactly the
+  // egress defect this checkpoint fixes. This asserts the registry is explicit
+  // rather than relying on `STORAGE[kind]` being undefined and reading as
+  // "table".
+  const file = path.join(SRC, "lib", "productIntel", "snapshots.js");
+  const source = fs.readFileSync(file, "utf-8");
+  const block = source.match(/const STORAGE\s*=\s*\{([\s\S]*?)\n\};/);
+  assert.ok(block, "snapshots.js must declare the STORAGE registry");
+  const declared = new Set(
+    [...block[1].matchAll(/([a-z_]+)\s*:\s*"(?:table|price_table|memory)"/g)].map((m) => m[1]),
+  );
+  declared.add("prices_rows"); // declared via [PRICE_SNAPSHOT_KIND]
+
+  const missing = [...usedSnapshotKinds().keys()].filter((kind) => !declared.has(kind));
+  assert.deepEqual(missing, [], `kinds used but not declared in STORAGE: ${missing.join(", ")}`);
 });
 
 test("dashboard_section is allowed by the written migration 049 (not applied)", () => {

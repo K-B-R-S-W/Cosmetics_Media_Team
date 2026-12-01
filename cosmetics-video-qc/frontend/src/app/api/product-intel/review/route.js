@@ -5,10 +5,12 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { isSystemDecision, isUndone } from "@/lib/productIntel/review.js";
 import {
   buildReviewQueue,
-  hydrateEvidenceByIds,
+  hydrateMatchDetailByIds,
 } from "@/lib/productIntel/data.js";
 import { filterReviewRows, paginate } from "@/lib/productIntel/filters.js";
 import { loadReviewData } from "@/lib/productIntel/server.js";
+import { trustModeFrom } from "@/lib/productIntel/server.js";
+import { computeDataVersion, readThroughSnapshot } from "@/lib/productIntel/snapshots.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -43,6 +45,10 @@ function queueReason(match) {
  * `view=decided` lists the decisions the automatic rules made, so a reviewer can
  * undo one. Counts per reason are returned for the selected view, and both view
  * totals are always returned so the switch can show them.
+ *
+ * The match set behind both views is read once per data_version and cached, so
+ * paging, changing reason, searching or switching view costs no query. Only the
+ * evidence for the rows actually rendered is fetched, per page, as before.
  */
 export async function GET(request) {
   try {
@@ -50,8 +56,17 @@ export async function GET(request) {
     const params = new URL(request.url).searchParams;
     const view = params.get("view") === "decided" ? "decided" : "pending";
 
-    const { matches, ownVariants, ownProducts, offers, stores, labels } =
-      await loadReviewData(supabase, { view });
+    const dataVersion = await computeDataVersion(supabase);
+    // The two views hold DIFFERENT row sets (pending candidates versus rows a
+    // rule already decided) and each needs the offers for its own set, so each
+    // gets its own cached payload. They share the one mechanism.
+    const stored = await readThroughSnapshot(supabase, {
+      kind: view === "decided" ? "review_decided" : "review_pending",
+      trustMode: trustModeFrom(),
+      dataVersion,
+      compute: async () => loadReviewData(supabase, { view }),
+    });
+    const { matches, ownVariants, ownProducts, offers, stores, labels } = stored.payload;
 
     const pendingAll = matches.filter((match) => String(match.state || "") === "pending");
     const humanPending = pendingAll.filter((match) => HUMAN_REASONS.has(queueReason(match)));
@@ -84,20 +99,22 @@ export async function GET(request) {
       params.get("pageSize") || 50,
     );
     const pageIds = new Set(pageMeta.rows.map((row) => String(row.id)));
-    const pageMatches = selected.filter((match) => pageIds.has(String(match.id)));
+    // `review_note`, `decision_detail` and `evidence` are read for THESE rows
+    // only. The list loaders no longer carry them, because paying for them on
+    // every row of a 57,582-row table to render 50 was most of the waste.
+    const detail = await hydrateMatchDetailByIds(supabase, [...pageIds]);
+    const pageMatches = selected
+      .filter((match) => pageIds.has(String(match.id)))
+      .map((match) => ({ ...match, ...(detail[String(match.id)] || {}) }));
     const rows = buildReviewQueue({
       matches: pageMatches,
       ownVariants,
       ownProducts,
       offers,
       stores,
-      includeEvidence: false,
+      includeEvidence: true,
       includeDecided: view === "decided",
     });
-    const evidence = await hydrateEvidenceByIds(
-      supabase,
-      rows.map((row) => row.id),
-    );
 
     // Counts per reason for the dropdown, for the selected view only.
     const reasonCounts = {};
@@ -119,7 +136,7 @@ export async function GET(request) {
     return NextResponse.json({
       ...pageMeta,
       view,
-      rows: rows.map((row) => ({ ...row, evidence: evidence[String(row.id)] || {} })),
+      rows,
       filter_options: {
         reasons: [...new Set([...Object.keys(reasonCounts), ...(params.get("reason") ? [params.get("reason")] : [])])],
         reason_counts: reasonCounts,
@@ -130,6 +147,8 @@ export async function GET(request) {
         decided_by_rules: decided.length,
       },
       recent_decisions: recentDecisions,
+      data_version: dataVersion,
+      served_from: stored.source,
     });
   } catch (error) {
     return internalError(error, { route: "product-intel/review" });

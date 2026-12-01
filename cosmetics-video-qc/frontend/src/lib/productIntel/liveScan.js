@@ -47,3 +47,31 @@ export function fallbackScanIdFromStores(stores = []) {
   const id = latest.scan_id || latest.id;
   return id ? String(id) : null;
 }
+
+/**
+ * The header pill's state, derived from REAL rows only.
+ *
+ * THE DEFECT THIS FIXES
+ *   `page.jsx` rendered `background || scanId ? "scanning" : ...`. On a terminal
+ *   poll the effect stores the finished scan in `background` so the summary
+ *   notice can render, and nothing ever cleared it — so once a scan finished the
+ *   pill went on saying "Scanning" until a full reload, while `scanId` was
+ *   already null and no scan existed.
+ *
+ * THE RULE
+ *   A scan is in progress exactly when we hold a tracking id AND that scan's own
+ *   status is still queued or running. `background` never votes: it is a
+ *   FINISHED scan kept only for its notice. When nothing is live the answer falls
+ *   through to the real store data, so "Needs attention" is shown when a store
+ *   has never scanned or last failed, and "Idle" otherwise.
+ *
+ * @param {object} args
+ * @param {object|null} args.scan        the live scan row (or null)
+ * @param {string|null} args.trackedId   the id we are polling (scanId/liveScanId)
+ * @param {number|null} args.attention   stores needing attention, null = unknown
+ */
+export function headerState({ scan = null, trackedId = null, attention = null } = {}) {
+  if (trackedId && scanIsLive(scan)) return "scanning";
+  const needsAttention = Number.isFinite(Number(attention)) && Number(attention) > 0;
+  return needsAttention ? "attention" : "idle";
+}

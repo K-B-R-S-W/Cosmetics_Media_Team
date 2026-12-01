@@ -3,6 +3,7 @@ import {
   buildStoreHealth,
   exclusionReasonFor,
   loadBrandListings,
+  loadDecidedMatches,
   loadEvents,
   loadExclusionRules,
   loadMatches,
@@ -10,7 +11,7 @@ import {
   loadOffersByIds,
   loadOwnProducts,
   loadOwnVariants,
-  loadScans,
+  loadProductMatches,
   loadStoreScans,
   loadStores,
 } from "./data.js";
@@ -185,13 +186,21 @@ export async function loadBrandData(supabase) {
  * `view` selects the row set:
  *   pending - candidates awaiting a person (the default)
  *   decided - decisions an automatic rule made, so a reviewer can undo one
+ *
+ * The two views are read with DIFFERENT queries on purpose:
+ *   * pending uses the list columns and accepted+pending states, which is what
+ *     the pending queue can contain;
+ *   * decided must include rejected rows, because a rule's `rejected` decision
+ *     is exactly what the "Decided by rules" view exists to show and undo. That
+ *     is why it uses `loadDecidedMatches`, filtered by `system_rule` in the
+ *     database rather than by scanning the whole table here.
  */
 export async function loadReviewData(supabase, { view = "pending" } = {}) {
   const [stores, ownProducts, ownVariants, matches] = await Promise.all([
     loadStores(supabase),
     loadOwnProducts(supabase),
     loadOwnVariants(supabase),
-    loadMatches(supabase),
+    view === "decided" ? loadDecidedMatches(supabase) : loadMatches(supabase),
   ]);
   // A pair whose rule decision a person undid must never resurface as decided,
   // and must never be decided again by the rules. The stamp lives on the audit
@@ -252,17 +261,14 @@ export async function loadProductOfferData(supabase, productId) {
   const variants = variantRows || [];
   const variantIds = variants.map((variant) => String(variant.id));
 
-  const { data: matchRows, error: matchError } = variantIds.length
-    ? await supabase
-        .from("product_intel_matches")
-        .select(COLS.matches)
-        .in("own_variant_id", Array.from(new Set(variantIds)))
-    : { data: [], error: null };
-  if (matchError) throw matchError;
-  const matches = (matchRows || []).map((row) => ({
-    ...row,
-    evidence: row.edition ? { edition: row.edition } : {},
-  }));
+  // EVERY state for this one product, rejected included: the expansion reports
+  // how many candidates were checked and not verified, so dropping rejected
+  // rows here would change a number the page prints. The filter is
+  // `own_variant_id`, so this stays a per-product read and never a bulk one.
+  const matches = await loadProductMatches(
+    supabase,
+    variantIds.length ? variantIds : [],
+  );
   const offers = await loadOffersByIds(
     supabase,
     matches.map((match) => match.offer_id).filter(Boolean),
@@ -325,17 +331,22 @@ export async function trackedUrlCounts(supabase, storeIds) {
 }
 
 export async function loadChangesData(supabase) {
-  const [stores, storeScans, events, scans] = await Promise.all([
+  const [stores, storeScans, events] = await Promise.all([
     loadStores(supabase),
     loadStoreScans(supabase),
+    // `loadEvents` already defaults to the whole table. Price Changes pages 50
+    // at a time and can widen to "All", so the row count must stay unclamped or
+    // a row the UI offers would vanish; the saving here is that the list reads
+    // `COLS.events` and no longer re-reads the 30 parent scans it never rendered.
     loadEvents(supabase),
-    loadScans(supabase, 30),
   ]);
   const offers = await loadOffersByIds(
     supabase,
     events.map((event) => event.offer_id).filter(Boolean),
   );
-  // Changes only needs which offers are matched, for the "matched only" filter.
+  // Changes only needs which offers are verified, for the "matched only" filter
+  // and the `matched` flag. That is the accepted set, which `loadMatches`
+  // returns without the 55,548 rejected rows this view never inspects.
   const matches = await loadMatches(supabase);
-  return { stores, storeScans, matches, events, scans, offers };
+  return { stores, storeScans, matches, events, offers };
 }

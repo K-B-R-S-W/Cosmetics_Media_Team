@@ -69,7 +69,7 @@ const GENERIC_BRAND_WORDS = new Set([
 
 // Only the columns the KPI and table builders read. The full `evidence` JSON is
 // an order of magnitude larger than the rest of a match row and is needed only
-// for the handful of rows shown on the current page (see hydrateEvidenceByIds).
+// for the handful of rows shown on the current page (see hydrateMatchDetailByIds).
 export const COLS = {
   stores:
     "id,domain,display_name,is_own,platform,extraction_route,base_url,brand_source,barcode_source,stock_source,brand_scope_available,background_job,is_enabled,apify_fallback_enabled",
@@ -79,13 +79,54 @@ export const COLS = {
     "id,store_id,external_product_id,handle,title,vendor,brand_key,product_type,source_url,image_source_url",
   ownVariants:
     "id,own_product_id,external_variant_id,sku,barcode,gtin,manufacturer_code,brand_key,title,options,size_text,size_value,size_unit,country_edition,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,stock_source,source_url,image_url,observed_at,manual_exclusion_reason",
+  // The list columns. `decision_detail` and `review_note` are NOT here: they are
+  // the two largest text columns on the row, they are rendered only when a
+  // review row is expanded, and the review route fetches them for the page it
+  // actually shows. A list read that carried them was paying for 55,548 rejected
+  // rows' prose to render nothing.
   matches:
-    "id,own_variant_id,store_id,offer_id,confidence,reason,decision_detail,state,reviewed_by,reviewed_at,review_note,system_rule,created_at,evidence->edition",
+    "id,own_variant_id,store_id,offer_id,confidence,reason,state,system_rule,reviewed_by,reviewed_at,created_at,updated_at,evidence->edition",
+  // The full set, for the two places that genuinely show a decision: the review
+  // page's 50 rows and one product's detail. Never used for a bulk list read.
+  matchesDetail:
+    "id,own_variant_id,store_id,offer_id,confidence,reason,decision_detail,state,system_rule,reviewed_by,reviewed_at,review_note,created_at,updated_at,evidence",
   offers:
     "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
+  // The offer list columns: `COLS.offers` MINUS the three extractor identity
+  // columns (`external_product_id`, `external_variant_id`, `variant_key`).
+  // Nothing in the frontend reads them — the UI joins on `offers.id` — so the
+  // subset is exactly the set of fields a response can contain, and switching a
+  // loader to it cannot change a rendered value. Kept as a literal, not a
+  // computed slice, so the column contract is greppable.
+  offersList:
+    "id,store_id,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
   events:
     "id,store_id,offer_id,event_type,previous_value,current_value,change_pct,change_lkr,scan_id,observed_at,created_at",
 };
+
+/**
+ * The match states a LIST read ever needs.
+ *
+ * Why this is exactly right rather than merely smaller:
+ *
+ *   * `recordStatus` inspects accepted and pending rows only, so the KPI
+ *     partition, the price rows and the dashboard are unchanged by dropping
+ *     rejected and sibling rows.
+ *   * `buildPriceRows` builds `offers_total` from VERIFIED (accepted) offers
+ *     only, and `pricePositionClass` reads `offers_available`/`offers_total`.
+ *     A rejected row therefore cannot move a chip count.
+ *   * Price Changes only needs "is this offer verified", which is accepted.
+ *   * Brand Presence reads no match at all.
+ *
+ * `sibling` is NOT included even though it is a decision state: nothing reads
+ * it (the review queue is rejected-or-pending and the KPIs treat it as neither
+ * accepted nor pending), so including it would only cost bytes.
+ *
+ * One place does need more: the product-detail route, which counts the rejected
+ * candidates for ONE product. It filters by `own_variant_id` and is never a bulk
+ * read, so it asks for them explicitly via `loadProductMatches`.
+ */
+export const LIST_MATCH_STATES = ["accepted", "pending"];
 
 export async function countRows(supabase, table, { filters = [] } = {}) {
   let query = supabase.from(table).select("id", { count: "exact", head: true });
@@ -201,9 +242,22 @@ export async function loadOwnVariants(supabase) {
   return fetchAll(supabase, "product_intel_own_variants", { select: COLS.ownVariants });
 }
 
+/**
+ * The matches every list view needs: accepted and pending only.
+ *
+ * 55,548 of the 57,582 live rows are rejected. They are invisible to the KPI
+ * partition, to the price rows, to the chips and to Price Changes, so a list
+ * read that fetched them was downloading ~67 MB to render nothing — the single
+ * largest piece of the egress. See `LIST_MATCH_STATES` for why accepted+pending
+ * is the exact set rather than a convenient subset.
+ *
+ * The returned shape is unchanged: `evidence` is still an object, carrying only
+ * the edition relation the list columns select.
+ */
 export async function loadMatches(supabase) {
   const rows = await fetchAll(supabase, "product_intel_matches", {
     select: COLS.matches,
+    filters: [["in", "state", LIST_MATCH_STATES]],
     order: { column: "id" },
     pageSize: COUNT_PAGE,
   });
@@ -213,8 +267,91 @@ export async function loadMatches(supabase) {
   }));
 }
 
-export async function hydrateEvidenceByIds(supabase, ids) {
+/**
+ * Every match for ONE product, whatever its state.
+ *
+ * This is the only bulk reader that must keep rejected rows, because the Price
+ * Comparison expansion reports how many candidates were checked and not
+ * verified. It is filtered by `own_variant_id`, so it returns the rows for one
+ * product rather than a whole table, and it is never called from a list path.
+ *
+ * The columns are the list set plus the detail pair, because a product's
+ * expansion shows the decision it rests on. `evidence` is reduced to the edition
+ * relation exactly as `loadMatches` does, so the two cannot disagree about a
+ * row they both return.
+ */
+export async function loadProductMatches(supabase, variantIds) {
+  const ids = [...new Set((variantIds || []).filter(Boolean).map(String))];
+  if (!ids.length) return [];
+  const rows = await fetchAll(supabase, "product_intel_matches", {
+    select: COLS.matchesDetail,
+    filters: [["in", "own_variant_id", ids]],
+    order: { column: "id" },
+  });
+  return rows.map(withEditionEvidence);
+}
+
+/**
+ * One row's `evidence`, reduced to the part a list or an expansion renders.
+ *
+ * `evidence->edition` comes back as a top-level `edition` key (PostgREST's alias
+ * for a jsonb pointer), so the two selected shapes collapse to the same object
+ * here. Keeping one mapper means a caller cannot accidentally receive the full
+ * JSON on one path and the relation on another.
+ */
+function withEditionEvidence(row) {
+  if (row?.evidence && typeof row.evidence === "object") {
+    return { ...row, evidence: row.evidence };
+  }
+  return { ...row, evidence: row?.edition ? { edition: row.edition } : {} };
+}
+
+/**
+ * The rows a rule already decided, in NARROW form.
+ *
+ * The "Decided by rules" view and its two counters need every row a rule
+ * touched, and most of those are `rejected` — the 55,548 rows the list loaders
+ * no longer download. This reads only the columns those three uses require:
+ *
+ *   * the list: id, variant, store, offer, state, confidence, reason, detail,
+ *     rule and created_at;
+ *   * `counts.decided_by_rules`: the same rows, counted;
+ *   * `recent_decisions`: `decision_detail` / `reason`, grouped.
+ *
+ * It deliberately does NOT select `evidence`: the review route hydrates evidence
+ * for the page it actually renders, so reading the JSON here would put the
+ * largest column on the row back on the wire for tens of thousands of rows. No
+ * `review_note` either — a decided row's note is only rendered in the expanded
+ * panel, which is part of that same per-page hydration.
+ */
+export async function loadDecidedMatches(supabase) {
+  const rows = await fetchAll(supabase, "product_intel_matches", {
+    select:
+      "id,own_variant_id,store_id,offer_id,state,confidence,reason,decision_detail,system_rule,created_at,updated_at",
+    filters: [
+      ["in", "state", ["accepted", "rejected"]],
+      ["not", "system_rule", "is", null],
+    ],
+    order: { column: "id" },
+    pageSize: COUNT_PAGE,
+  });
+  return rows.map((row) => ({ ...row, evidence: {} }));
+}
+
+/**
+ * The detail fields for the rows a page actually renders.
+ *
+ * The list loaders no longer carry `review_note`, `decision_detail` or the full
+ * `evidence`, because those are read for 50 rows at a time and were previously
+ * paid for on every row of a 57,582-row table. This fetches them for the page's
+ * ids only.
+ *
+ * A failed read for one chunk throws, which the route turns into its normal
+ * error; an id with no row simply has no entry, and the caller merges `{}`.
+ */
+export async function hydrateMatchDetailByIds(supabase, ids) {
   const unique = [...new Set((ids || []).filter(Boolean).map(String))];
+  if (!unique.length) return {};
   const chunks = [];
   for (let index = 0; index < unique.length; index += 200) {
     chunks.push(unique.slice(index, index + 200));
@@ -223,19 +360,25 @@ export async function hydrateEvidenceByIds(supabase, ids) {
     chunks.map(async (chunk) => {
       const { data, error } = await supabase
         .from("product_intel_matches")
-        .select("id,evidence")
+        .select("id,evidence,review_note,decision_detail")
         .in("id", chunk);
       if (error) throw error;
       return data || [];
     }),
   );
   const byId = {};
-  for (const row of pages.flat()) byId[String(row.id)] = row.evidence || {};
+  for (const row of pages.flat()) {
+    byId[String(row.id)] = {
+      evidence: row.evidence || {},
+      review_note: row.review_note ?? null,
+      decision_detail: row.decision_detail ?? null,
+    };
+  }
   return byId;
 }
 
 export async function loadOffers(supabase) {
-  return fetchAll(supabase, "product_intel_offers", { select: COLS.offers });
+  return fetchAll(supabase, "product_intel_offers", { select: COLS.offersList });
 }
 
 /**

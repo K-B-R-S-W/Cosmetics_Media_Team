@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   getChanges,
-  getPrices,
+  getPricesSnapshot,
   getReview,
   getScan,
   getStores,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
-import { liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
+import { headerState, liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
 import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
 import useDataVersion from "@/lib/productIntel/version.js";
@@ -233,7 +233,10 @@ export default function ProductIntelPage() {
   const prefetchTasks = useMemo(() => {
     const firstPage = new URLSearchParams({ page: "1" });
     const tasks = [];
-    if (tab !== "prices") tasks.push({ run: () => getPrices(firstPage) });
+    // The prefetch must hit the SAME endpoint each tab actually loads, or it
+    // pays for a payload nothing renders. Price Comparison reads the compact
+    // snapshot (`?snapshot=1`); the plain `/prices` path is its fallback only.
+    if (tab !== "prices") tasks.push({ run: () => getPricesSnapshot() });
     if (tab !== "changes") tasks.push({ run: () => getChanges(firstPage) });
     return tasks;
   }, [tab]);
@@ -337,18 +340,23 @@ export default function ProductIntelPage() {
     wake: wakeResult,
   });
 
+  /**
+   * The header pill, from real rows only. `background` is deliberately absent:
+   * it holds a FINISHED scan so the summary notice can render, and reading it
+   * here is exactly what left the pill saying "Scanning" after a scan completed.
+   */
+  const headerPillState = headerState({
+    scan: liveScan?.scan || null,
+    trackedId: liveScanId || scanId,
+    attention: storeSummary.attention,
+  });
+
   return (
     <main className="pi-shell">
       <style>{PI_THEME}</style>
       <PageStatus message="Product Intel ready" />
       <ProductIntelHeader
-        state={
-          background || scanId
-            ? "scanning"
-            : (storeSummary.attention || 0) > 0
-              ? "attention"
-              : "idle"
-        }
+        state={headerPillState}
         lastCompetitorScan={oldestCompetitorScan}
         ownScan={ownScan}
         verifiedMatches={verifiedMatches}

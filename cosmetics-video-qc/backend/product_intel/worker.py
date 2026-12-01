@@ -30,6 +30,7 @@ from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.known_brands import brand_from_title, build_known_brands
 from product_intel.normalise import brand_key
 from product_intel.polite_http import PoliteHttp
+from worker.idle_backoff import IdlePollBackoff
 
 logger = logging.getLogger("product_intel.worker")
 
@@ -1111,6 +1112,14 @@ class ProductIntelWorker:
     def run_forever(self) -> int:
         idle_exit = _int_env("PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC", 60)
         poll = max(0.5, float(_int_env("PRODUCT_INTEL_WORKER_POLL_SEC", 5)))
+        # One claim RPC per empty pass. At the 5 s base interval an idle worker
+        # issues 720 claims an hour; this spaces them out to 30 s while the idle
+        # exit stays measured on the same real clock, so the worker still leaves
+        # after PRODUCT_INTEL_WORKER_IDLE_EXIT_SEC of genuine emptiness.
+        backoff = IdlePollBackoff(
+            base_interval_sec=poll,
+            max_interval_sec=max(poll, float(_int_env("PRODUCT_INTEL_WORKER_MAX_POLL_SEC", 30))),
+        )
         recover_stale_jobs(db=self.db)
         self.heartbeat.start()
         last_work = time.monotonic()
@@ -1125,11 +1134,12 @@ class ProductIntelWorker:
                         heartbeat=self.heartbeat,
                     )
                     last_work = time.monotonic()
+                    backoff.on_work()
                     continue
                 if idle_exit > 0 and time.monotonic() - last_work >= idle_exit:
                     logger.info("Product Intel worker idle for %ss; exiting", idle_exit)
                     break
-                time.sleep(poll)
+                time.sleep(backoff.on_idle())
         finally:
             self.heartbeat.stop()
         return 0
