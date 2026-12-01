@@ -9,6 +9,8 @@ import {
 } from "@/lib/productIntel/data.js";
 import { filterReviewRows, paginate } from "@/lib/productIntel/filters.js";
 import { loadReviewData } from "@/lib/productIntel/server.js";
+import { trustModeFrom } from "@/lib/productIntel/server.js";
+import { computeDataVersion, readThroughSnapshot } from "@/lib/productIntel/snapshots.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -43,6 +45,10 @@ function queueReason(match) {
  * `view=decided` lists the decisions the automatic rules made, so a reviewer can
  * undo one. Counts per reason are returned for the selected view, and both view
  * totals are always returned so the switch can show them.
+ *
+ * The match set behind both views is read once per data_version and cached, so
+ * paging, changing reason, searching or switching view costs no query. Only the
+ * evidence for the rows actually rendered is fetched, per page, as before.
  */
 export async function GET(request) {
   try {
@@ -50,8 +56,17 @@ export async function GET(request) {
     const params = new URL(request.url).searchParams;
     const view = params.get("view") === "decided" ? "decided" : "pending";
 
-    const { matches, ownVariants, ownProducts, offers, stores, labels } =
-      await loadReviewData(supabase, { view });
+    const dataVersion = await computeDataVersion(supabase);
+    // The two views hold DIFFERENT row sets (pending candidates versus rows a
+    // rule already decided) and each needs the offers for its own set, so each
+    // gets its own cached payload. They share the one mechanism.
+    const stored = await readThroughSnapshot(supabase, {
+      kind: view === "decided" ? "review_decided" : "review_pending",
+      trustMode: trustModeFrom(),
+      dataVersion,
+      compute: async () => loadReviewData(supabase, { view }),
+    });
+    const { matches, ownVariants, ownProducts, offers, stores, labels } = stored.payload;
 
     const pendingAll = matches.filter((match) => String(match.state || "") === "pending");
     const humanPending = pendingAll.filter((match) => HUMAN_REASONS.has(queueReason(match)));
@@ -130,6 +145,8 @@ export async function GET(request) {
         decided_by_rules: decided.length,
       },
       recent_decisions: recentDecisions,
+      data_version: dataVersion,
+      served_from: stored.source,
     });
   } catch (error) {
     return internalError(error, { route: "product-intel/review" });

@@ -55,6 +55,61 @@ const PRICE_SNAPSHOT_KIND = "prices_rows";
 const PRICE_TABLE = "product_intel_price_snapshots";
 
 /**
+ * Where a kind's payload is stored.
+ *
+ * `product_intel_snapshots.kind` has a CHECK (migration 040) listing only
+ * 'overview' and 'brand_presence'; widening it needs migration 049, which is
+ * written but deliberately not applied. A new kind cannot be persisted there
+ * today, and a write that fails would quietly turn every request back into a
+ * full recompute — the behaviour this module exists to prevent.
+ *
+ * So the kinds added in this checkpoint are `"memory"`: they are cached in this
+ * process, keyed by the same data_version, and never written to a table. That is
+ * a real cache (an unchanged version costs zero database reads, not a small
+ * one), needs no migration, and cannot fail a request. When 049 is applied the
+ * kind can be promoted to `"table"` by adding one line here.
+ */
+const STORAGE = {
+  overview: "table",
+  brand_presence: "table",
+  dashboard_section: "table",
+  [PRICE_SNAPSHOT_KIND]: "price_table",
+  changes_rows: "memory",
+  review_pending: "memory",
+  review_decided: "memory",
+};
+
+// Bounded so a long-lived process cannot grow without limit. Every entry is
+// keyed by the data_version it was computed from, so eviction costs a recompute
+// and never a stale answer.
+const MEMO_MAX = 16;
+const memo = new Map();
+
+function memoGet(kind, trustMode, dataVersion) {
+  const key = `${kind}|${trustMode}`;
+  const entry = memo.get(key);
+  if (!entry) return null;
+  if (entry.dataVersion !== dataVersion) return null;
+  if (!isCurrentSchema(entry.payload)) return null;
+  return entry;
+}
+
+function memoSet(kind, trustMode, dataVersion, payload) {
+  const key = `${kind}|${trustMode}`;
+  memo.set(key, { dataVersion, payload, at: Date.now() });
+  // Oldest first; the map is tiny, so a full sort is cheaper than bookkeeping.
+  if (memo.size > MEMO_MAX) {
+    const oldest = [...memo.entries()].sort((left, right) => left[1].at - right[1].at)[0];
+    if (oldest) memo.delete(oldest[0]);
+  }
+}
+
+/** Test seam: drop every in-process payload. */
+export function resetSnapshotMemo() {
+  memo.clear();
+}
+
+/**
  * Bumped whenever the SHAPE of a snapshot payload changes.
  *
  * A snapshot is only reused when its data_version matches; that catches data
@@ -93,6 +148,7 @@ export const SNAPSHOT_SCHEMA_VERSION = 4;
 export const BRAND_RULE_VERSION = 2;
 
 export async function getSnapshot(supabase, kind, trustMode) {
+  if (STORAGE[kind] === "memory") return null; // served by memoGet in readThroughSnapshot
   if (kind === PRICE_SNAPSHOT_KIND) {
     const { data, error } = await supabase
       .from(PRICE_TABLE)
@@ -129,6 +185,10 @@ export function withSchemaVersion(payload) {
 export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payload) {
   const now = new Date().toISOString();
   const stamped = withSchemaVersion(payload);
+  if (STORAGE[kind] === "memory") {
+    memoSet(kind, trustMode, dataVersion, stamped);
+    return;
+  }
   if (kind === PRICE_SNAPSHOT_KIND) {
     const { error } = await supabase.from(PRICE_TABLE).upsert(
       {
@@ -164,11 +224,32 @@ export async function writeSnapshot(supabase, kind, trustMode, dataVersion, payl
  * current schema, otherwise computes with `compute()`, tries to store it, and
  * returns it regardless of whether the write worked. A snapshot failure never
  * breaks the response.
+ *
+ * A `"memory"` kind is answered from this process first, and an unchanged
+ * data_version therefore costs ZERO database reads. That is the property the
+ * request-count tests assert: a second call at the same version must not issue
+ * a single query.
  */
 export async function readThroughSnapshot(
   supabase,
   { kind, trustMode, dataVersion, compute },
 ) {
+  if (STORAGE[kind] === "memory") {
+    const cached = memoGet(kind, trustMode, dataVersion);
+    if (cached) {
+      return {
+        payload: cached.payload,
+        source: "snapshot",
+        computed_at: new Date(cached.at).toISOString(),
+      };
+    }
+    const payload = await compute();
+    // writeSnapshot stamps and stores; the returned payload must carry the same
+    // stamp so a first response and a cached one are byte-identical.
+    const stamped = withSchemaVersion(payload);
+    memoSet(kind, trustMode, dataVersion, stamped);
+    return { payload: stamped, source: "live", computed_at: new Date().toISOString() };
+  }
   const stored = await getSnapshot(supabase, kind, trustMode);
   if (
     stored &&

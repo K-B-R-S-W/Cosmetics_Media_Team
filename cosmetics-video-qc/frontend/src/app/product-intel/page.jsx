@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   getChanges,
-  getPrices,
+  getPricesSnapshot,
   getReview,
   getScan,
   getStores,
@@ -233,7 +233,10 @@ export default function ProductIntelPage() {
   const prefetchTasks = useMemo(() => {
     const firstPage = new URLSearchParams({ page: "1" });
     const tasks = [];
-    if (tab !== "prices") tasks.push({ run: () => getPrices(firstPage) });
+    // The prefetch must hit the SAME endpoint each tab actually loads, or it
+    // pays for a payload nothing renders. Price Comparison reads the compact
+    // snapshot (`?snapshot=1`); the plain `/prices` path is its fallback only.
+    if (tab !== "prices") tasks.push({ run: () => getPricesSnapshot() });
     if (tab !== "changes") tasks.push({ run: () => getChanges(firstPage) });
     return tasks;
   }, [tab]);
