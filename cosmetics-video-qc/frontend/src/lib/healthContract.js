@@ -239,7 +239,13 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
   } else if (scanRunning && !fresh) {
     displayState = "scan_running";
   } else if (fresh && workerOnline) {
-    displayState = result.body.status === "degraded" ? "degraded" : "online";
+    if (result.body.status === "degraded") {
+      displayState = "degraded";
+    } else {
+      // A fresh heartbeat with a job inside its own hard deadline is busy, not
+      // offline and not merely online: the poll loop is inside the job.
+      displayState = result.body.busy ? "busy" : "online";
+    }
   } else if (fresh) {
     displayState = "problem";
   } else if (!queued && !activeJob && !scanRunning && result.body.heartbeatFreshness === "absent") {

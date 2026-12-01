@@ -466,7 +466,9 @@ test("CHECKPOINT 17 a fresh heartbeat with a product_intel job is online and bus
   assert.equal(result.body.status, "ok");
   assert.equal(result.body.worker, "online");
   assert.equal(result.body.busy, true);
-  assert.equal(result.body.displayState, "online");
+  // A busy worker now has its own display state, so the sidebar can show
+  // "WORKER BUSY" instead of a green ONLINE that hides the inline job.
+  assert.equal(result.body.displayState, "busy");
 });
 
 test("CHECKPOINT 17 a product_intel job inside its own 6000 s deadline is not a stalled poll", () => {
