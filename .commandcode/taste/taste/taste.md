@@ -5,7 +5,8 @@
 - The Fly worker stays on-demand: no extra polling and no permanently running worker. Confidence: 0.9
 - Gemini direct only; verdict, must-fix count and prediction must never depend on AI suggestions. Confidence: 0.9
 - The project is Gemini-only: never document, keep or re-add `LLM_PROVIDER`, `COMMANDCODE_*`, `openai_compat` providers or their modules/tests, even in `.env.example` or docs. Confidence: 0.9
-- No destructive database changes (drops, destructive migrations) without explicit owner approval. Confidence: 0.85
+- No destructive database changes (drops, destructive migrations) without explicit owner approval. Beyond that, database work the agent is asked to enable is confined to additive indexes and read-only SQL functions/views, and that SQL is handed over as a script/listing for the owner to run himself — never applied by the agent. Confidence: 0.85
+- Refactors and performance work must be provably behaviour-neutral: every number a page renders stays identical, proven by before/after equality tests rather than asserted, and reports carry measured per-path before/after figures (request counts, bytes/MB). Confidence: 0.7
 - Never open, print, quote, commit or modify any `.env` file (they hold live secrets); inspect only key names/existence, and edit `*.example` files instead. Confidence: 0.9
 - A skipped test is an invisible failure: when a required external tool (ffmpeg/ffprobe/PyMuPDF) is missing or broken, the suite must FAIL in CI with a clear reason and exit code rather than silently skip, while a plain local run may still skip. "Available" means the binary runs (`-version` exits 0), not that the path exists. Confidence: 0.8
 - Latency is a hard constraint: no DB or network call may be added to a per-request or per-LLM-call hot path; if a fix needs a read there, cache it (short TTL) and state the cost in the report. Confidence: 0.75
