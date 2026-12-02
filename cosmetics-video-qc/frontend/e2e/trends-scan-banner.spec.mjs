@@ -149,3 +149,55 @@ test("a scan already queued on load is shown and the button is disabled", async 
   await expect(page.getByTestId("trends-scan-button")).toBeDisabled();
   await expect(page.getByTestId("trends-cancel-scan")).toBeVisible();
 });
+
+/**
+ * The incident: the Machine restarted mid-scan, so the trend run stayed
+ * "running". The worker's startup recovery closes it; the page's next status
+ * poll must then drop the banner and re-enable Find New Reels WITHOUT a reload.
+ */
+test("an orphaned running scan stops blocking Find New Reels", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = newState({ active: { ...RUNNING } });
+  await installTrendMocks(page, state);
+  await page.goto("/trends");
+
+  const banner = page.getByTestId("trends-scan-banner");
+  await expect(banner).toHaveAttribute("data-state", "running", { timeout: 15000 });
+  await expect(page.getByTestId("trends-scan-button")).toBeDisabled();
+
+  // The reaper (or the API's orphan filter) drops the dead run; the 5 s poll
+  // notices and the page recovers by itself.
+  state.active = null;
+  await expect(banner).toBeHidden({ timeout: 20000 });
+
+  const button = page.getByTestId("trends-scan-button");
+  await expect(button).toBeEnabled();
+  await page.screenshot({
+    path: "test-results/screens/trends/orphan-cleared-1440x900.png",
+    animations: "disabled",
+  });
+
+  // And a new scan really starts from here.
+  await startScan(page);
+  await expect.poll(() => state.posts).toBe(1);
+});
+
+test("the recovered page holds at three widths", async ({ page }) => {
+  const state = newState({ active: null });
+  await installTrendMocks(page, state);
+
+  for (const viewport of [
+    { name: "1440x900", width: 1440, height: 900 },
+    { name: "1024x768", width: 1024, height: 768 },
+    { name: "390x844", width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/trends");
+    await expect(page.getByTestId("trends-scan-button")).toBeEnabled();
+    await expect(page.getByTestId("trends-scan-banner")).toBeHidden();
+    await page.screenshot({
+      path: `test-results/screens/trends/orphan-cleared-${viewport.name}.png`,
+      animations: "disabled",
+    });
+  }
+});

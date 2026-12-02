@@ -27,6 +27,17 @@ SUBTITLES_OPTION = "NEVER_DOWNLOAD_SUBTITLES"
 DEFAULT_RESULTS_PER_SEED = 15
 DEFAULT_RESULTS_CAP = 120
 DEFAULT_SPEND_CAP_USD = 1.0
+
+# The worker's process-level HardDeadline for ONE Trends job (worker.runner
+# `run_scan_timeout`). A scan killed at this point leaves its trend_runs row
+# "running" unless something closes it, so the stale-run rule below measures
+# from the same number instead of repeating it.
+SCAN_HARD_TIMEOUT_SEC = 120
+
+# A running scan that outlived that deadline by this much cannot still be
+# executing, even if its queue row was never closed.
+STALE_RUNNING_SCAN_GRACE_SEC = 300
+
 # The dialog labels this an estimate; the run records Apify's real usage_total_usd.
 DEFAULT_COST_PER_RESULT_USD = 0.006
 

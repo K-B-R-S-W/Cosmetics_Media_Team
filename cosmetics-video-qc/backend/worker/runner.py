@@ -249,8 +249,14 @@ def trends_run_kind(run_type: Any) -> str | None:
 
 
 def run_scan_timeout(base_sec: float) -> float:
-    """A Trends job is short; never inherit a long competitor deadline."""
-    return min(float(base_sec), 120.0)
+    """A Trends job is short; never inherit a long competitor deadline.
+
+    The cap is ``trends.constants.SCAN_HARD_TIMEOUT_SEC`` so the stale-run rule in
+    ``trends.repository`` (deadline + margin) measures from the same number.
+    """
+    from trends.constants import SCAN_HARD_TIMEOUT_SEC
+
+    return min(float(base_sec), float(SCAN_HARD_TIMEOUT_SEC))
 
 
 # --------------------------------------------------------------------------- #
@@ -812,7 +818,7 @@ class WorkerService:
         timeout = runtime_config.scraper_hard_timeout_sec
         threshold = max(2700, timeout + 300)
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=threshold)).isoformat()
-        rows = db.table("scraper_runs").select("id,status,worker_id,started_at").in_("status", ["queued", "running"]).execute().data or []
+        rows = db.table("scraper_runs").select("id,status,worker_id,started_at,run_type,details").in_("status", ["queued", "running"]).execute().data or []
         for row in rows:
             owner = str(row.get("worker_id") or "")
             parsed = parse_worker_id(owner)
@@ -834,7 +840,31 @@ class WorkerService:
                 "finished_at": datetime.now(timezone.utc).isoformat(),
             }).eq("id", row["id"]).eq("status", row["status"])
             query = query.eq("worker_id", owner) if owner else query.is_("worker_id", "null")
-            query.execute()
+            closed = query.execute().data or []
+            if closed:
+                # A Trends scan is TWO rows. Closing the queue row alone leaves its
+                # trend_runs row "running", which is what kept the page saying
+                # "Running" and Find New Reels disabled after the incident.
+                # Every non-Trends run type is untouched here.
+                self._fail_linked_trend_run(db, row)
+
+    def _fail_linked_trend_run(self, db: Any, queue_row: dict[str, Any]) -> bool:
+        """Close the trend_runs row a just-closed Trends queue row points at.
+
+        The queue row's own close is already a compare-and-set, so reaching here
+        means this worker really was gone. The trend run is closed with its own
+        compare-and-set (status="running"), so a scan that finished first wins.
+        """
+        if str(queue_row.get("run_type") or "") != TRENDS_SCAN:
+            return False
+        details = queue_row.get("details")
+        trend_run_id = details.get("trend_run_id") if isinstance(details, dict) else None
+        if not trend_run_id:
+            return False
+
+        from trends.repository import fail_running_run
+
+        return fail_running_run(db, str(trend_run_id))
 
     def _recover_interrupted_checks(self, db: Any) -> None:
         from competitors.check_run import recover_interrupted
@@ -1389,17 +1419,25 @@ class WorkerService:
         return count
 
     def _recover_stale_trend_runs(self, db: Any) -> int:
-        """Close queued Trends scans no worker can ever pick up.
+        """Close Trends scans no worker can finish, queued or running.
 
-        A queued ``trend_runs`` row with no live ``scraper_runs`` row is a lost
-        enqueue; after 15 minutes it must not keep blocking the next scan.
+        * a queued ``trend_runs`` row with no live ``scraper_runs`` row is a lost
+          enqueue; after 15 minutes it must not keep blocking the next scan;
+        * a running row whose worker was killed (a Machine stop, a deploy, the
+          120 s HardDeadline) is failed here, and a still-running queue row older
+          than the deadline is closed with it.
         """
-        from trends.repository import reap_stale_queued_runs
+        from trends.repository import reap_stale_queued_runs, reap_stale_running_runs
 
-        count = reap_stale_queued_runs(db)
-        if count:
-            logger.warning("Closed %s stale queued Trends scan(s)", count)
-        return count
+        queued = reap_stale_queued_runs(db)
+        if queued:
+            logger.warning("Closed %s stale queued Trends scan(s)", queued)
+        running = reap_stale_running_runs(db)
+        if running:
+            logger.warning(
+                "Closed %s stale running Trends scan(s) whose worker stopped", running
+            )
+        return queued + running
 
     def _startup_recovery(self, db):
         """Run the startup recoveries; exhaustion must not kill the worker."""

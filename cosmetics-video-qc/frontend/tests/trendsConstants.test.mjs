@@ -17,6 +17,7 @@ import {
   SHORTLIST_WINDOW_DAYS,
   estimatedScanCost,
 } from "../src/lib/trends/constants.js";
+import { RUNNING_SCAN_DEAD_AFTER_MS } from "../src/lib/trends/items.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -46,6 +47,14 @@ test("retention windows match the backend", () => {
   assert.equal(SHORTLIST_WINDOW_DAYS, backendConstant("SHORTLIST_WINDOW_DAYS"));
   assert.equal(PLAY_RESET_DAYS, backendConstant("PLAY_RESET_DAYS"));
   assert.equal(HARD_CAP_DAYS, backendConstant("HARD_CAP_DAYS"));
+});
+
+test("the stale-running rule matches the backend", () => {
+  // Hard timeout + margin, the age at which a "running" scan can no longer be
+  // executing. The page ignores such a row; the worker reaper closes it.
+  const hardTimeout = backendConstant("SCAN_HARD_TIMEOUT_SEC");
+  const grace = backendConstant("STALE_RUNNING_SCAN_GRACE_SEC");
+  assert.equal(RUNNING_SCAN_DEAD_AFTER_MS, (hardTimeout + grace) * 1000);
 });
 
 test("a scan with no sources estimates exactly $0, never NaN", () => {
