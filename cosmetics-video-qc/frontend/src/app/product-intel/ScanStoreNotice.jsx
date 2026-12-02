@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 
-import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productIntel/rateLimit.js";
+import {
+  cooldownOfStore,
+  formatClock,
+  formatCountdown,
+  resumeLabel,
+} from "@/lib/productIntel/rateLimit.js";
 
 /**
  * The compact error row under one store in the Scan popup.
@@ -11,11 +16,16 @@ import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productInte
  * countdown. 403/CAPTCHA keep the red "Blocked" chip. The technical string
  * ("blocked with HTTP 429 after 2 retries (waited 40s)") is behind a 12px
  * "Details" toggle in mono, so the row never grows tall on its own.
+ *
+ * A blocked feed scan also says where the next attempt will resume, because a
+ * resume is the whole difference between "this store is stuck" and "this store
+ * is 3 pages in": the line is rendered only when a live cursor exists.
  */
 export default function ScanStoreNotice({
   latest = null,
   rateLimit = null,
   rateLimitedUntil = null,
+  store = null,
   now = Date.now(),
 }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +44,12 @@ export default function ScanStoreNotice({
   const rateLimited = errorClass === "http_429" || Boolean(cooldown && cooldown.until > now);
   const blocked = ["http_403", "http_401", "captcha"].includes(errorClass);
   const count = errors.length;
-  if (!rateLimited && !blocked && !count) return null;
+  // Only a blocked/partial row resumes; a Complete store has no cursor at all.
+  const resume = resumeLabel(
+    { ...(store || {}), status: latest?.status || store?.status },
+    now,
+  );
+  if (!rateLimited && !blocked && !count && !resume) return null;
 
   const technical =
     errors[0]?.message
@@ -79,6 +94,9 @@ export default function ScanStoreNotice({
         >
           Blocked
         </span>
+      ) : null}
+      {resume ? (
+        <span data-testid="scan-resume-label">{resume}</span>
       ) : null}
       {!rateLimited && !blocked && count ? (
         <span>{count} error{count === 1 ? "" : "s"}</span>

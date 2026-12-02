@@ -48,6 +48,23 @@ class DbHostCooldownStore:
             )
             return None
 
+    def get_last_at(self, host: str) -> float | None:
+        """When this host was last refused, even if that was an earlier scan.
+
+        TELEMETRY ONLY. The polite client logs the observed gap between 429s so
+        the real recovery window can be learned; the in-memory map alone would
+        say "first" on every new job because each scan builds a new client.
+        """
+        try:
+            return repo.get_host_cooldown_last_at(host, db=self.db)
+        except Exception:  # noqa: BLE001 - telemetry must never fail a request
+            logger.warning(
+                "could not read the last Product Intel 429 time for %s",
+                host,
+                exc_info=True,
+            )
+            return None
+
 
 class MemoryHostCooldownStore:
     """A dict-backed store for tests and for callers that pass no database."""

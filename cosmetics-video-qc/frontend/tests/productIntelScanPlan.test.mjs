@@ -60,20 +60,36 @@ test("a store whose last full scan took over ten minutes is a long scan", () => 
   assert.equal(watsans.duration_sec >= 600, true);
 });
 
-test("a Shopify estimate is ten seconds per page", () => {
+test("a Shopify estimate is thirty seconds per page", () => {
   const shopify = { domain: "cosmetics.lk", extraction_route: "shopify_feed_country_lk" };
-  assert.equal(estimateStore(shopify, { pages_read: 5, records_read: 1239 }).duration_sec, 50);
+  assert.equal(estimateStore(shopify, { pages_read: 5, records_read: 1239 }).duration_sec, 150);
   assert.equal(estimateStore(shopify, { pages_read: 5, records_read: 1239 }).pages_expected, 5);
-  assert.equal(estimateStore(shopify, { pages_read: 16, records_read: 4072 }).duration_sec, 160);
+  assert.equal(estimateStore(shopify, { pages_read: 16, records_read: 4072 }).duration_sec, 480);
   // No complete scan yet: the known catalogue size gives five pages.
-  assert.equal(estimateStore(shopify, null).duration_sec, 50);
-  assert.equal(estimateStore(shopify, null).duration_source, "shopify_feed_10s_page");
+  assert.equal(estimateStore(shopify, null).duration_sec, 150);
+  assert.equal(estimateStore(shopify, null).duration_source, "shopify_feed_30s_page");
   assert.equal(estimateStore(shopify, { pages_read: 16, records_read: 4072 }).long_scan, false);
-  // A blocked run's three read pages must not become a 30 s estimate.
+  // A blocked run's three read pages must not become a 90 s estimate.
   assert.equal(
     estimateStore(shopify, { status: "blocked", pages_read: 3, records_read: 796 }).duration_sec,
-    50,
+    150,
   );
+});
+
+test("a resumed Shopify estimate counts only the remaining pages", () => {
+  const shopify = { domain: "cosmetics.lk", extraction_route: "shopify_feed_country_lk" };
+  const complete = { status: "complete", pages_read: 6, records_read: 1400 };
+  // Full catalogue: six pages, 30 s each.
+  assert.equal(estimateStore(shopify, complete).duration_sec, 180);
+  // Resuming at page 4 leaves pages 4, 5, 6 — three pages, not six.
+  const resumed = estimateStore(shopify, complete, { next_page: 4 });
+  assert.equal(resumed.duration_sec, 90);
+  assert.equal(resumed.pages_remaining, 3);
+  assert.equal(resumed.resume_from, 4);
+  assert.equal(resumed.pages_expected, 6);
+  // A cursor on page 1 is the same as no cursor at all.
+  assert.equal(estimateStore(shopify, complete, { next_page: 1 }).duration_sec, 180);
+  assert.equal(estimateStore(shopify, complete, { next_page: 1 }).resume_from, null);
 });
 
 test("buildScanPlan selects all stores by default and carries scope/deadlines", () => {

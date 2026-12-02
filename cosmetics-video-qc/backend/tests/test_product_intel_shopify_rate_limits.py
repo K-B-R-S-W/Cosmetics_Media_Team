@@ -21,7 +21,7 @@ from email.utils import format_datetime
 import pytest
 
 from product_intel.extract.shopify import read_feed
-from product_intel.host_cooldowns import MemoryHostCooldownStore
+from product_intel.host_cooldowns import DbHostCooldownStore, MemoryHostCooldownStore
 from product_intel.models import StoreConfig
 from product_intel.polite_http import (
     RATE_LIMIT_WAIT_BUDGET_SEC,
@@ -31,6 +31,7 @@ from product_intel.polite_http import (
     normalise_host,
     shopify_feed_interval_sec,
 )
+from tests.product_intel_fake_db import FakeDb
 from tests.product_intel_fake_http import FakeResponse, FakeSession
 
 FEED_HOST = "u71ajc-11.myshopify.com"
@@ -362,6 +363,49 @@ def test_a_new_job_respects_a_cooldown_saved_by_the_previous_one():
     assert second_calls, "the deferred scan eventually fetched"
     waited = store.values[normalise_host(FEED_HOST)] - clock.now
     assert waited <= 1.0
+
+
+def test_the_429_telemetry_reports_the_gap_since_a_previous_scan(caplog):
+    """The last 429 may be from an earlier job; the saved row remembers it.
+
+    A per-client map would log "first" on every new scan, which is exactly the
+    measurement the telemetry exists to avoid. The cooldown row's updated_at is
+    when that window was last extended, so it is the previous refusal's time.
+    """
+    clock = FakeClock(start=1_800_000_000.0)
+    db = FakeDb(
+        {
+            "product_intel_host_cooldowns": [
+                {
+                    "host": normalise_host(FEED_HOST),
+                    "cooldown_until": datetime.fromtimestamp(
+                        clock.now - 60, tz=timezone.utc
+                    ).isoformat(),
+                    "updated_at": datetime.fromtimestamp(
+                        clock.now - 120, tz=timezone.utc
+                    ).isoformat(),
+                }
+            ]
+        }
+    )
+    client, clock = _client(
+        lambda url: FakeResponse(status_code=429, headers={"Retry-After": "30"}),
+        clock=clock,
+        jitter=0.0,
+        host_cooldowns=DbHostCooldownStore(db),
+    )
+
+    with caplog.at_level("WARNING", logger="product_intel.polite_http"):
+        result = client.fetch(f"https://{FEED_HOST}/products.json")
+
+    assert result.blocked is True
+    lines = [
+        record.getMessage()
+        for record in caplog.records
+        if "429 telemetry" in record.getMessage()
+    ]
+    assert lines, "the 429 telemetry line must be logged"
+    assert "seconds_since_previous_429=120.0" in lines[0]
 
 
 def test_a_cooldown_longer_than_the_budget_defers_the_new_job_without_a_request():

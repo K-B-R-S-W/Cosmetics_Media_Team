@@ -2,12 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  checkpointOfStore,
   cooldownRemainingSec,
   cooldownSkipMessage,
   formatClock,
   formatCountdown,
   rateLimitOfJob,
   rateLimitsByStore,
+  remainingPages,
+  resumeLabel,
   splitCoolingStores,
 } from "../src/lib/productIntel/rateLimit.js";
 
@@ -109,4 +112,69 @@ test("the countdown and the wall-clock label are deterministic", () => {
   assert.equal(formatCountdown("2026-12-01T10:01:05.000Z", NOW), "1:05");
   // Asia/Colombo is the timezone every Product Intel timestamp uses.
   assert.equal(formatClock("2026-12-01T10:11:00.000Z"), "3:41 PM");
+});
+
+// ---------------------------------------------------------------- resume ----
+
+function resumableStore(overrides = {}) {
+  return {
+    id: "s1",
+    status: "blocked",
+    last_complete: { pages_read: 6 },
+    feed_checkpoint: {
+      next_page: 4,
+      pages_read_total: 3,
+      updated_at: "2026-12-01T09:30:00.000Z",
+      max_age_hours: 24,
+      feed_pass: "plain",
+    },
+    ...overrides,
+  };
+}
+
+test("a blocked store with a fresh cursor says where it resumes", () => {
+  assert.equal(
+    resumeLabel(resumableStore(), NOW),
+    "Resumes from page 4 \u00b7 3 pages saved",
+  );
+  // Singular/plural follows the count, never a fixed word.
+  assert.equal(
+    resumeLabel(
+      resumableStore({ feed_checkpoint: { next_page: 2, pages_read_total: 1, updated_at: "2026-12-01T09:30:00.000Z", max_age_hours: 24 } }),
+      NOW,
+    ),
+    "Resumes from page 2 \u00b7 1 page saved",
+  );
+});
+
+test("a partial store resumes too, a complete one never does", () => {
+  assert.match(resumeLabel(resumableStore({ status: "partial" }), NOW), /Resumes from page 4/);
+  assert.equal(resumeLabel(resumableStore({ status: "complete" }), NOW), null);
+});
+
+test("a cursor older than max age is not promised", () => {
+  const expired = resumableStore({
+    feed_checkpoint: {
+      next_page: 4,
+      pages_read_total: 3,
+      updated_at: "2026-11-29T10:00:00.000Z",
+      max_age_hours: 24,
+    },
+  });
+  assert.equal(checkpointOfStore(expired, NOW), null);
+  assert.equal(resumeLabel(expired, NOW), null);
+});
+
+test("a store with no cursor renders no resume line", () => {
+  assert.equal(resumeLabel(resumableStore({ feed_checkpoint: null }), NOW), null);
+  assert.equal(resumeLabel({ status: "blocked" }, NOW), null);
+  // A malformed cursor is ignored, never guessed at.
+  assert.equal(resumeLabel(resumableStore({ feed_checkpoint: { next_page: 0 } }), NOW), null);
+});
+
+test("the remaining page count excludes the pages already saved", () => {
+  // Six pages in the catalogue, resuming at page 4 -> pages 4, 5, 6 remain.
+  assert.equal(remainingPages(resumableStore(), NOW), 3);
+  // Without a known catalogue size there is no honest estimate to give.
+  assert.equal(remainingPages(resumableStore({ last_complete: null }), NOW), null);
 });

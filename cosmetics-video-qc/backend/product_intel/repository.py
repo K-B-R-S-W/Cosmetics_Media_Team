@@ -50,6 +50,7 @@ SPEND_LEDGER = "product_intel_spend_ledger"
 READ_URLS = "product_intel_read_urls"
 DATA_EPOCH = "product_intel_data_epoch"
 HOST_COOLDOWNS = "product_intel_host_cooldowns"
+FEED_CHECKPOINTS = "product_intel_feed_checkpoints"
 SET_HOST_COOLDOWN_RPC = "set_product_intel_host_cooldown"
 
 # Keys in the shared public.settings table. The prefix keeps Product Intel out of
@@ -767,6 +768,29 @@ def get_host_cooldown(host: str, *, db: Any = None) -> float | None:
     return _iso_to_timestamp(rows[0].get("cooldown_until"))
 
 
+def get_host_cooldown_last_at(host: str, *, db: Any = None) -> float | None:
+    """When the host's cooldown row was last extended, as a POSIX timestamp.
+
+    TELEMETRY ONLY. A 429 that extends the window stamps ``updated_at``, so this
+    is the last observed 429 for that host — including one seen by an earlier
+    scan or another worker. Nothing branches on it.
+    """
+    key = normalise_host(host)
+    if not key:
+        return None
+    rows = _data(
+        _client(db)
+        .table(HOST_COOLDOWNS)
+        .select("updated_at")
+        .eq("host", key)
+        .limit(1)
+        .execute()
+    )
+    if not rows:
+        return None
+    return _iso_to_timestamp(rows[0].get("updated_at"))
+
+
 def set_host_cooldown(
     host: str,
     until_ts: float,
@@ -1098,6 +1122,98 @@ def mark_offer_missing(
 
 def list_offers(*, db: Any = None) -> list[dict]:
     return _data(_client(db).table(OFFERS).select("*").execute())
+
+
+# -------------------------------------------------------- feed checkpoints ----
+
+
+def get_feed_checkpoint(
+    store_id: str,
+    feed_pass: str,
+    *,
+    db: Any = None,
+) -> dict | None:
+    """The stored resume cursor for one store and feed pass, or None.
+
+    Keyed by (store, pass) so the plain feed and the country=LK feed advance
+    independently; they are different catalogues of the same store.
+    """
+    rows = _data(
+        _client(db)
+        .table(FEED_CHECKPOINTS)
+        .select("*")
+        .eq("store_id", store_id)
+        .eq("feed_pass", feed_pass)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def upsert_feed_checkpoint(record: dict, *, db: Any = None) -> dict | None:
+    """Write the cursor. The UNIQUE (store_id, feed_pass) constraint is the key."""
+    payload = dict(record)
+    payload.setdefault("updated_at", _now_iso())
+    rows = _data(
+        _client(db)
+        .table(FEED_CHECKPOINTS)
+        .upsert(payload, on_conflict="store_id,feed_pass")
+        .execute()
+    )
+    return rows[0] if rows else None
+
+
+def delete_feed_checkpoint(
+    store_id: str,
+    feed_pass: str,
+    *,
+    db: Any = None,
+) -> bool:
+    """Clear the cursor. Only a naturally finished catalogue calls this."""
+    rows = _data(
+        _client(db)
+        .table(FEED_CHECKPOINTS)
+        .delete()
+        .eq("store_id", store_id)
+        .eq("feed_pass", feed_pass)
+        .execute()
+    )
+    return bool(rows)
+
+
+def offers_for_scans(
+    store_id: str,
+    scan_ids: Iterable[str],
+    *,
+    db: Any = None,
+) -> list[dict]:
+    """Offers written by any of ``scan_ids`` — the assembled catalogue.
+
+    A resumed scan is read over several runs, and only the rows of those runs are
+    part of this catalogue. This is what the final Complete run must compare
+    against: scoped to the current run alone, every product read in an earlier
+    attempt would look missing and eventually be removed.
+
+    Follows the same keyset paging as the other list helpers, in id chunks, so a
+    store with tens of thousands of offers does not build one huge IN list.
+    """
+    wanted = [str(scan_id) for scan_id in scan_ids if scan_id]
+    if not wanted:
+        return []
+    rows: list[dict] = []
+    client = _client(db)
+    for chunk in _chunks([{"id": value} for value in wanted], IN_LIST_CHUNK):
+        ids = [item["id"] for item in chunk]
+        rows.extend(
+            _data(
+                client.table(OFFERS)
+                .select("*")
+                .eq("store_id", store_id)
+                .in_("scan_id", ids)
+                .execute()
+            )
+        )
+    return rows
 
 
 def upsert_thumbnail(record: dict, *, db: Any = None) -> dict:

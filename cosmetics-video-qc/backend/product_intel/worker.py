@@ -20,9 +20,10 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 from db.client import get_db
-from product_intel import apify_fallback, events, matching_service, queue
+from product_intel import apify_fallback, events, feed_checkpoints, matching_service, queue
 from product_intel import repository as repo
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import beautyharbour, hibeauty, watsans
@@ -302,6 +303,100 @@ def read_missing_pages(
     return result
 
 
+def _assembled_record_count(
+    *,
+    store_row: dict[str, Any],
+    previous_scan_ids: Iterable[str],
+    current_rows: Iterable[dict[str, Any]],
+    db: Any,
+) -> int:
+    """How many records this catalogue holds once earlier attempts count in.
+
+    A resumed Complete run read only the pages it got to itself. The products of
+    the pages read before the block are already stored under earlier scan ids,
+    so the assembled total is the union of both sets, deduped on the same
+    natural key the upserts use — store-side drift can hand a product back
+    twice across attempts.
+
+    This is the number the scan row must record: the current run's pages alone
+    would look like a catalogue that shrank by everything read before the block,
+    and the next scan would measure its 3% drift against that undercount.
+    """
+    store_id = str(store_row.get("id") or "")
+    previous_ids = [str(value) for value in previous_scan_ids if value]
+    if bool(store_row.get("is_own")):
+        # Own variants are the records a feed read produces; their scan_id is
+        # stamped by _own_variant_db_record on every upsert.
+        previous = (
+            repo.select_all(
+                repo.OWN_VARIANTS,
+                select="external_variant_id",
+                filters=(("scan_id", previous_ids),),
+                db=db,
+            )
+            if previous_ids
+            else []
+        )
+        keys = {str(row.get("external_variant_id") or "") for row in previous}
+        keys.update(str(row.get("external_variant_id") or "") for row in current_rows)
+        keys.discard("")
+        return len(keys)
+
+    previous = repo.offers_for_scans(store_id, previous_ids, db=db) if previous_ids else []
+    keys = {
+        (str(row.get("external_product_id") or ""), str(row.get("variant_key") or ""))
+        for row in previous
+    }
+    keys.update(
+        (str(row.get("external_product_id") or ""), str(row.get("variant_key") or ""))
+        for row in current_rows
+    )
+    keys.discard(("", ""))
+    return len(keys)
+
+
+def _flag_assembly_drift(
+    result: ExtractionResult,
+    *,
+    store_row: dict[str, Any],
+    db: Any,
+    records: int | None = None,
+) -> None:
+    """Downgrade a complete assembly whose count moved by more than 3%.
+
+    A catalogue assembled over several runs is Complete when pagination ended,
+    but it is still a snapshot taken at several moments. When its count differs
+    from the last Complete full scan by more than 3%, report Partial and say so:
+    the checkpoint stays cleared either way, because the read itself finished.
+
+    ``records`` is the assembled total. Passing it explicitly matters on a
+    resume: ``result.records_read`` only counts the pages this run read.
+
+    With no previous Complete full scan there is nothing to compare against, so
+    the rule is skipped rather than guessed at.
+    """
+    store_id = str(store_row.get("id") or "")
+    if not store_id:
+        return
+    try:
+        previous = repo.last_complete_full_scan(store_id, db=db)
+    except Exception:  # noqa: BLE001 - the drift check must never fail a scan
+        logger.warning("could not read the last complete scan for drift", exc_info=True)
+        return
+    previous_count = _expected_value(previous, "records_read")
+    if not previous_count:
+        return
+    records = int(result.records_read or 0) if records is None else max(0, int(records))
+    drift = abs(records - previous_count) * 100.0 / previous_count
+    if drift <= 3.0:
+        return
+    result.status = "partial"
+    result.notes.append(
+        "assembled across runs; count differs from the last complete scan "
+        f"({records} vs {previous_count}, {drift:.1f}%)"
+    )
+
+
 def dispatch_extraction(
     job: dict[str, Any],
     scan: dict[str, Any],
@@ -329,13 +424,106 @@ def dispatch_extraction(
     try:
         if route.startswith("shopify_feed"):
             country = "LK" if store.is_own or route.endswith("country_lk") else None
+            feed_pass = feed_checkpoints.feed_pass_for(is_own=store.is_own, route=route)
+            feed_host = urlsplit(shopify._feed_base(store)).netloc.lower()  # noqa: SLF001
+            # A blocked attempt leaves a cursor on the page it was refused on, so
+            # the next scan resumes there instead of paying for pages 1..N-1
+            # again. Nothing else changes: pacing, the retry cap and the host
+            # cooldown below still decide when a request may go out.
+            stored = feed_checkpoints.load(
+                store.id,
+                feed_pass=feed_pass,
+                page_size=shopify.FEED_LIMIT,
+                feed_host=feed_host,
+                db=db,
+            )
+            resume_from = stored.next_page if stored else 1
+            contributing = list(stored.contributing_scan_ids) if stored else []
+            scan_id_for_cursor = str(job.get("scan_id") or "")
+            if scan_id_for_cursor and scan_id_for_cursor not in contributing:
+                contributing.append(scan_id_for_cursor)
+            # The worker hands handle_result the assembled run list through the
+            # scan row, so event/matching assembly can treat every contributing
+            # run's rows as part of this catalogue.
+            scan["contributing_scan_ids"] = list(contributing)
+            # A resumed pass has already saved these pages in earlier attempts.
+            # The checkpoint counts the whole pass, not the current attempt:
+            # otherwise the popup would promise "2 pages saved" on page 5.
+            base_pages_read = stored.pages_read_total if stored else 0
+            base_products_read = stored.products_read_total if stored else 0
+            previous_429_at = stored.last_429_at if stored else None
+            pages_before_last_429 = stored.pages_read_before_last_429 if stored else None
+
+            def _save_cursor(info: dict[str, Any]) -> None:
+                refused = bool(info.get("refused"))
+                pages_this_run = max(0, int(info.get("pages_read") or 0))
+                feed_checkpoints.save(
+                    store.id,
+                    feed_pass=feed_pass,
+                    next_page=int(info.get("next_page") or 1),
+                    pages_read_total=base_pages_read + pages_this_run,
+                    products_read_total=(
+                        base_products_read + max(0, int(info.get("products_read") or 0))
+                    ),
+                    contributing_scan_ids=contributing,
+                    page_size=shopify.FEED_LIMIT,
+                    feed_host=feed_host,
+                    # A successful page must not erase what the last 429 taught
+                    # us: the field describes the last refusal for this pass.
+                    pages_read_before_last_429=(
+                        base_pages_read + pages_this_run
+                        if refused
+                        else pages_before_last_429
+                    ),
+                    last_429_at=(
+                        datetime.now(timezone.utc) if refused else previous_429_at
+                    ),
+                    db=db,
+                )
+
             result = shopify.read_feed(
                 client,
                 store,
                 scope=scope,
                 country=country,
                 stop_requested=stop,
+                start_page=resume_from,
+                checkpoint=_save_cursor,
             )
+            # Only a naturally finished catalogue clears the cursor. A block, a
+            # stop or an error leaves it exactly where it is.
+            if result.status == "complete":
+                # The finishing run read only its own pages; the catalogue is
+                # every page of every contributing run. Record that assembled
+                # total, or the scan row (and the next scan's 3% baseline) would
+                # describe a store that shrank by everything read before the block.
+                try:
+                    assembled = _assembled_record_count(
+                        store_row=store_row,
+                        previous_scan_ids=[
+                            value for value in contributing if value != scan_id_for_cursor
+                        ],
+                        current_rows=result.offers,
+                        db=db,
+                    )
+                except Exception:  # noqa: BLE001 - counting must never fail a scan
+                    logger.warning(
+                        "could not count the assembled catalogue for %s",
+                        store_row.get("domain"),
+                        exc_info=True,
+                    )
+                    assembled = int(result.records_read or 0)
+                result.records_read = assembled
+                feed_checkpoints.clear(store.id, feed_pass=feed_pass, db=db)
+                _flag_assembly_drift(
+                    result, store_row=store_row, db=db, records=assembled
+                )
+            elif stored is not None:
+                result.notes.insert(
+                    0,
+                    f"resumed from page {resume_from} "
+                    f"({stored.pages_read_total} pages saved)",
+                )
         elif route.startswith("woo"):
             result = woocommerce.read_store(client, store, scope=scope, stop_requested=stop)
         elif route.startswith("custom"):
@@ -643,6 +831,13 @@ def _persist_competitor_catalogue(
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     scan_id = str(scan["id"])
+    # The runs that fed this feed pass: this one, plus every earlier attempt the
+    # checkpoint remembered. Their rows ARE this catalogue, so the event and
+    # matching passes must see all of them. Scoped to this run alone, a resumed
+    # scan would treat every product read before the block as missing.
+    contributing = [str(value) for value in (scan.get("contributing_scan_ids") or []) if value]
+    if scan_id not in contributing:
+        contributing.append(scan_id)
     started = time.perf_counter()
     first_seen_by_key = {
         (
@@ -701,20 +896,28 @@ def _persist_competitor_catalogue(
     }
     if offer_result["stopped"]:
         return summary
-    if blocked:
-        # A blocked store answered with whatever it had read before the block.
-        # Those offers are worth keeping, but they are not a complete snapshot:
-        # deriving change events or re-matching from them would turn a block into
-        # false "removed"/"unmatched" results. Matching runs on the next scan.
-        summary["skipped_matching"] = True
-        return summary
 
+    # Events are built for a blocked run too, but only from what it actually
+    # read: `build_change_events` reports observed price/stock/arrival changes
+    # and leaves absence gated on a Complete full catalogue. Matching is still
+    # skipped below, because a partial offer set must never question existing
+    # matches. Skipping events here instead would LOSE the change: this run
+    # already wrote the new value, so a later Complete run finds nothing to
+    # compare and the price cut or sell-out is never reported at all.
     started = time.perf_counter()
     cpu_started = time.process_time()
     baseline_exists = repo.has_previous_complete_full_scan(store_id, scan_id, db=db)
+    # The assembled catalogue: every row written by a contributing run, not just
+    # the pages this run happened to read. Both the change comparison and the
+    # absence check below must see the whole thing.
+    assembled = (
+        repo.offers_for_scans(store_id, contributing, db=db)
+        if len(contributing) > 1
+        else offer_result["rows"]
+    )
     changes = events.build_change_events(
         previous_offers,
-        offer_result["rows"],
+        assembled,
         store_id=store_id,
         scan_id=scan_id,
         result=result,
@@ -735,6 +938,13 @@ def _persist_competitor_catalogue(
         summary["missing"] += 1
     timings["events_persist_sec"] = round(time.perf_counter() - started, 3)
     timings["events_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
+
+    if blocked:
+        # The observed changes above are kept; matching is not run, because a
+        # blocked store answered with only part of its catalogue and re-matching
+        # from that would turn a block into false "unmatched" results.
+        summary["skipped_matching"] = True
+        return summary
 
     if progress:
         progress.update(phase="matching", records_read=len(offer_result["rows"]))

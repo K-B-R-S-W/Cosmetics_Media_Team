@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
@@ -27,6 +28,16 @@ from product_intel.polite_http import (
 
 FEED_LIMIT = 250
 FEED_MAX_BYTES = 40_000_000
+
+logger = logging.getLogger(__name__)
+
+
+def _page_url(feed_base: str, page: int, country: str | None) -> str:
+    """The products.json URL for one page, in the same shape for resume or first read."""
+    url = f"{feed_base}/products.json?limit={FEED_LIMIT}&page={max(1, int(page))}"
+    if country:
+        url += f"&country={country.upper()}"
+    return url
 
 
 def _public_base(store: StoreConfig) -> str:
@@ -217,11 +228,18 @@ def read_feed(
     country: str | None = None,
     page_limit: int = 100,
     stop_requested: Callable[[], bool] | None = None,
+    start_page: int = 1,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
 ) -> ExtractionResult:
     """Read products.json until a short/empty page.
 
     ``country="LK"`` is used only by the caller for our own store. A stopped or
     page-limited read is Partial; an ended pagination is Complete.
+
+    Resume: ``start_page`` is the page the previous attempt was refused on, and
+    ``checkpoint`` is called after every page that was read with the page the
+    NEXT request would use. On a 429 the cursor therefore points at the refused
+    page, never past it: the refused page was not read.
 
     Pacing: the feed host is put on the Shopify interval (30 s by default)
     BEFORE the first request, so robots.txt, the first products.json page, every
@@ -248,18 +266,35 @@ def read_feed(
     )
     result.status = ""
     products: list[dict] = []
-    page = 1
-    next_url = f"{feed_base}/products.json?limit={FEED_LIMIT}"
-    if country:
-        next_url += f"&country={country.upper()}"
+    page = max(1, int(start_page))
+    next_url = _page_url(feed_base, page, country)
     ended = False
+
+    def _save_checkpoint(next_page: int, *, refused: bool) -> None:
+        """Persist the cursor. Never lets a bookkeeping failure fail the read."""
+        if checkpoint is None:
+            return
+        try:
+            checkpoint(
+                {
+                    "next_page": max(1, int(next_page)),
+                    "pages_read": result.pages_read,
+                    "products_read": len(products),
+                    "refused": refused,
+                }
+            )
+        except Exception:  # noqa: BLE001 - a cursor must never break a scan
+            logger.warning("feed checkpoint callback failed", exc_info=True)
 
     while next_url and page <= page_limit:
         if stop_requested and stop_requested():
+            # A stop between pages leaves the stored cursor exactly where the
+            # last read page put it: this scan neither advances nor clears it.
             result.status = "partial"
             result.add_error("stopped", "scan stop requested")
             break
         result.pages_attempted += 1
+        requested_page = page
         response = client.fetch(next_url, cap=FEED_MAX_BYTES)
         if response.blocked:
             # 429 and every other block land here. A rate-limited read that had
@@ -270,6 +305,8 @@ def read_feed(
             result.http_status = response.status
             result.error_class = response.error_class
             result.add_error(response.error_class or "blocked", response.error or "blocked", url=next_url)
+            # The refused page, not the one after it: nothing was read here.
+            _save_checkpoint(requested_page, refused=True)
             if response.retry_after_sec is not None:
                 result.notes.append(
                     f"rate limited: retry_after {response.retry_after_sec:g}s"
@@ -290,7 +327,8 @@ def read_feed(
                 # A saved 429 window from an earlier scan refused this request
                 # before it was sent. That is a rate limit, not a fetch failure:
                 # report it as blocked so the store is not mistaken for broken,
-                # and keep anything read before it.
+                # and keep anything read before it. The cursor stays on the page
+                # that was never requested.
                 result.status = "blocked"
                 result.http_status = response.status
                 result.error_class = "http_429_cooldown"
@@ -299,6 +337,7 @@ def read_feed(
                     response.error or "host is inside a 429 cooldown",
                     url=next_url,
                 )
+                _save_checkpoint(requested_page, refused=True)
                 if response.cooldown_wait_sec is not None:
                     result.notes.append(
                         f"deferred: host cooldown {response.cooldown_wait_sec:g}s remaining"
@@ -331,16 +370,24 @@ def read_feed(
         products.extend(page_products)
         if not page_products or len(page_products) < FEED_LIMIT:
             ended = True
+            # The last page is a read page too. If the process dies before the
+            # Complete run clears the cursor, the next attempt starts past the
+            # catalogue and finishes instead of re-reading the final page.
+            _save_checkpoint(page + 1, refused=False)
             break
 
         link_next = _next_link(response.headers)
         if link_next and urlsplit(link_next).netloc.lower() == urlsplit(feed_base).netloc.lower():
             next_url = link_next
+            # A Link header may jump, but the cursor still records the next
+            # ordinal page: that is what a resumed scan can reconstruct.
+            page += 1
         else:
             page += 1
-            next_url = f"{feed_base}/products.json?limit={FEED_LIMIT}&page={page}"
-            if country:
-                next_url += f"&country={country.upper()}"
+            next_url = _page_url(feed_base, page, country)
+        # Every page that was read advances the cursor, so a block on the NEXT
+        # page does not re-pay this one.
+        _save_checkpoint(page, refused=False)
 
     if result.status not in ("blocked", "failed", "partial"):
         result.status = "complete" if ended else "partial"

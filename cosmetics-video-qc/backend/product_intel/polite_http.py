@@ -265,6 +265,9 @@ class PoliteHttp:
         # Cooldowns this client has already waited out, so a retry it just slept
         # for is not held back a second time by the same persisted window.
         self._satisfied_cooldowns: dict[str, float] = {}
+        # TELEMETRY ONLY: the wall-clock instant of the previous 429 per host, so
+        # the log line can report the observed recovery window.
+        self._last_429_at: dict[str, float] = {}
 
     def set_host_interval_override(self, host: str, seconds: float) -> None:
         self.host_interval_overrides[str(host).lower()] = max(0.0, float(seconds))
@@ -734,6 +737,35 @@ class PoliteHttp:
                 result.retry_after_header = raw
                 result.retry_after_sec = retry_after_sec
                 host_elapsed = round(self._clock() - host_started, 3)
+                # TELEMETRY ONLY. How much had been read before this 429, and how
+                # long since the previous one for this host. Nothing branches on
+                # these: they exist so the real recovery window can be learned
+                # from the logs instead of guessed with adaptive spacing.
+                previous_429 = self._last_429_at.get(host)
+                if previous_429 is None:
+                    # A new scan builds a new client, so the in-memory map cannot
+                    # remember the previous refusal. The persisted cooldown row
+                    # can: its updated_at is when that window was last extended.
+                    persisted = getattr(self.host_cooldowns, "get_last_at", None)
+                    if callable(persisted):
+                        try:
+                            previous_429 = persisted(host)
+                        except Exception:  # noqa: BLE001 - telemetry only
+                            previous_429 = None
+                seconds_since_previous = (
+                    None
+                    if previous_429 is None
+                    else round(float(self._wall_clock()) - previous_429, 3)
+                )
+                self._last_429_at[host] = float(self._wall_clock())
+                logger.warning(
+                    "shopify 429 telemetry host=%s path=%s "
+                    "pages_read_before_429=%d seconds_since_previous_429=%s",
+                    host,
+                    path,
+                    max(0, int(request_ordinal) - 1),
+                    "first" if seconds_since_previous is None else seconds_since_previous,
+                )
                 # A 429 may widen the host but must never shrink it: a Shopify
                 # feed configured at 30 s stays at 30 s after the widening.
                 self._host_interval[host] = max(

@@ -538,6 +538,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
             latest={noticeRow}
             rateLimit={store.rate_limit}
             rateLimitedUntil={store.rate_limited_until || scanStore?.rate_limited_until}
+            store={store}
             now={now}
           />
         </div>
