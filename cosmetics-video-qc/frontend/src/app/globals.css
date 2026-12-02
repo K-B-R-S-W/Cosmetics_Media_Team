@@ -1131,6 +1131,57 @@ option {
   outline: 2px solid var(--accent-pink);
   outline-offset: 2px;
 }
+/* A4: EVERY anchor styled as a button is underline-free, in every state, wherever it
+   lives. The old rule was scoped to `.tr-actions > a.tr-btn`, so the popup's
+   "Open on TikTok" (a ghost button outside that wrapper) kept the browser's default
+   underline. Declared once, globally, so a new anchor cannot reintroduce it. */
+a.tr-btn,
+a.tr-btn:hover,
+a.tr-btn:focus,
+a.tr-btn:focus-visible,
+a.tr-btn:active,
+a.tr-btn:visited {
+  text-decoration: none;
+}
+/* A4: the enhanced "Open on TikTok" button. Full width under the chips, TikTok-style
+   accent consistent with the Shortlist primary, at least 40px tall, and every
+   interactive state explicit. Used by the live popup and the saved-video popup so the
+   two cannot drift. */
+.tr-btn-tiktok {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 1px solid rgba(37, 244, 238, 0.45);
+  background: linear-gradient(135deg, rgba(37, 244, 238, 0.16), rgba(254, 44, 85, 0.16));
+  color: #e6fffe;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.tr-btn-tiktok:hover {
+  border-color: rgba(37, 244, 238, 0.8);
+  background: linear-gradient(135deg, rgba(37, 244, 238, 0.26), rgba(254, 44, 85, 0.26));
+  color: #fff;
+  text-decoration: none;
+}
+.tr-btn-tiktok:active {
+  background: linear-gradient(135deg, rgba(37, 244, 238, 0.34), rgba(254, 44, 85, 0.34));
+  text-decoration: none;
+}
+.tr-btn-tiktok:focus-visible {
+  outline: 2px solid #25f4ee;
+  outline-offset: 2px;
+  text-decoration: none;
+}
 
 /* ---- grid ---------------------------------------------------------------- */
 .tr-grid {
@@ -1439,6 +1490,143 @@ option {
 }
 @media (prefers-reduced-motion: reduce) {
   .tr-skeleton { animation: none; }
+}
+
+/* ---- scan progress card (A1) --------------------------------------------- */
+/* The banner is a card now: a phase stepper, a determinate bar driven by real
+   numbers, the collected line and the elapsed time. It must hold at 1440 / 1024 /
+   390 with no overflow, so everything wraps and nothing is fixed-width. */
+.tr-progress-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+.tr-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tr-progress-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  min-width: 0;
+}
+.tr-progress-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* The stepper wraps rather than scrolling: six short words fit 390px across two
+   rows, and a scroll container would hide the current step. */
+.tr-progress-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-progress-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.tr-progress-step[data-step-state="current"] {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+  color: #fda4af;
+}
+.tr-progress-step[data-step-state="done"] {
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+}
+.tr-progress-step-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+/* The track. `overflow: hidden` plus a percentage fill is what makes the determinate
+   case honest; the indeterminate case animates a stripe band instead of a number. */
+.tr-progress-track {
+  position: relative;
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.tr-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f43f5e, #fb7185);
+  transition: width var(--duration-ui) var(--ease-out);
+}
+.tr-progress-track[data-indeterminate="true"] .tr-progress-fill {
+  width: 35%;
+  animation: tr-progress-indeterminate 1.4s var(--ease-in-out) infinite;
+}
+@keyframes tr-progress-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(320%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-progress-fill { transition: none; }
+  .tr-progress-track[data-indeterminate="true"] .tr-progress-fill {
+    /* No travel: a static partial band still reads as "working, unknown". */
+    animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+}
+.tr-progress-detail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tr-progress-detail strong {
+  color: #fff;
+  font-weight: 700;
+}
+.tr-progress-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* The saved-video popup's Re-download: full width like the link under it. */
+.tr-player-retry {
+  width: 100%;
+  justify-content: center;
 }
 
 /* ---- shortlist ----------------------------------------------------------- */

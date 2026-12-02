@@ -99,12 +99,30 @@ export async function deleteSeed(supabase, seedId) {
 export async function listRuns(supabase, limit = 20) {
   const { data, error } = await supabase
     .from(RUNS_TABLE)
-    .select("id,created_at,status,seeds,cost_usd,estimated_cost_usd,items_found,items_kept,items_excluded")
+    // `error_msg` is what the page reports when a run ends failed or cancelled (A2);
+    // the progress columns are what the outcome/kept count comes from.
+    .select("id,created_at,started_at,finished_at,status,seeds,cost_usd,estimated_cost_usd,items_found,items_kept,items_excluded,error_msg")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message || "Failed to load scans");
   return data || [];
 }
+
+/**
+ * The columns the active-scan check reads.
+ *
+ * The progress fields were added by migration 054, which may not be applied on a
+ * given deployment. Selecting a missing column makes PostgREST fail the WHOLE read,
+ * which would hide a real live scan. So the first read asks for the full set and, on
+ * that ONE error, falls back to the original column set and remembers it for the
+ * life of the process. The scan feature keeps working either way; only the progress
+ * bar degrades to indeterminate.
+ */
+const ACTIVE_SCAN_COLUMNS =
+  "id,status,created_at,started_at,progress_phase,progress_items,progress_expected,progress_updated_at";
+const ACTIVE_SCAN_COLUMNS_BASE = "id,status,created_at,started_at";
+
+let activeScanColumnsMigrated = null;
 
 export async function activeScanRun(supabase, { now = Date.now() } = {}) {
   let rows = await loadActiveScanRows(supabase);
@@ -210,12 +228,25 @@ function rowCreatedMs(row) {
 }
 
 async function loadActiveScanRows(supabase) {
+  const columns = activeScanColumnsMigrated === false
+    ? ACTIVE_SCAN_COLUMNS_BASE
+    : ACTIVE_SCAN_COLUMNS;
   const { data, error } = await supabase
     .from(RUNS_TABLE)
-    .select("id,status,created_at,started_at")
+    .select(columns)
     .in("status", ["queued", "running"])
     .limit(10);
-  if (error) throw new Error(error.message || "Failed to check the active scan");
+
+  if (error) {
+    // One fallback only, and only for the narrower set: a genuine failure (auth, a
+    // network error) must still throw so a scan is never declared gone by accident.
+    if (columns === ACTIVE_SCAN_COLUMNS) {
+      activeScanColumnsMigrated = false;
+      return loadActiveScanRows(supabase);
+    }
+    throw new Error(error.message || "Failed to check the active scan");
+  }
+  if (columns === ACTIVE_SCAN_COLUMNS) activeScanColumnsMigrated = true;
   return data || [];
 }
 

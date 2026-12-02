@@ -64,14 +64,28 @@ def test_plan_reduces_the_per_seed_count_when_the_cap_is_tight():
 def test_scan_and_video_use_the_trends_workload_and_actor():
     assert WORKLOAD == "trends"
     assert ACTOR_ID == "clockworks/tiktok-scraper"
-    # Both modules pass WORKLOAD (never a platform name) to the failover helper,
-    # which is what keeps the trends token slots isolated.
+    # Both modules pass WORKLOAD (never a platform name) to the Apify caller, which is
+    # what keeps the trends token slots isolated. The SCAN now uses the start+poll
+    # caller (progress needs a live item count); the video save still uses the
+    # blocking one. Both are given WORKLOAD and nothing else.
     scan_src = inspect.getsource(apify_scan.run_scan)
     video_src = inspect.getsource(video_save.download_video)
-    assert "_call_actor_with_failover(WORKLOAD" in scan_src
+    assert "_call_actor_with_progress(\n            WORKLOAD" in scan_src or "_call_actor_with_progress(WORKLOAD" in scan_src
     assert "_call_actor_with_failover(WORKLOAD" in video_src
     assert '"tiktok", ' not in scan_src
     assert '"tiktok", ' not in video_src
+
+
+def test_the_scan_never_calls_the_blocking_path_so_the_cap_polling_cannot_regress():
+    """The scan must not fall back to ``.call()``: it could return a running run.
+
+    ``_call_actor_with_failover`` uses ``actor().call(wait_duration=60)``, and Apify
+    may answer that with a still-RUNNING run whose dataset holds partial items. The
+    scan's real count and its "no partial success" guarantee both depend on polling
+    to a terminal status, so the blocking helper must not appear in the scan path.
+    """
+    scan_src = inspect.getsource(apify_scan.run_scan)
+    assert "_call_actor_with_failover" not in scan_src
 
 
 def test_token_pool_resolves_only_the_trends_names(monkeypatch):

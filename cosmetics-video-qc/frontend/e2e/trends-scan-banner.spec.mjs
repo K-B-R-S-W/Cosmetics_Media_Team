@@ -102,7 +102,9 @@ test("Find New Reels shows Starting worker, then Running, then nothing", async (
   // The worker adopts the run: the row turns running and the banner follows.
   state.active = { ...RUNNING };
   await expect(banner).toHaveAttribute("data-state", "running", { timeout: 20000 });
-  await expect(banner).toContainText("scanning TikTok");
+  // A1: the sentence is now a progress card. The state word is still shown, and the
+  // real collecting detail takes the place of the old one-sentence description.
+  await expect(page.getByTestId("trends-scan-phase")).toContainText("Running");
 
   // The run finishes; the banner disappears.
   state.active = null;

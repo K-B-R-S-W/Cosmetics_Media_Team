@@ -51,11 +51,6 @@ const EMPTY_KEYS = {
     ACRCLOUD_ACCESS_KEY: "",
     ACRCLOUD_ACCESS_SECRET: "",
   },
-  facepp: {
-    FACEPP_API_KEY: "",
-    FACEPP_API_SECRET: "",
-    FACEPP_API_URL: "",
-  },
   rapidapi: {
     RAPIDAPI_KEY: "",
   },
@@ -397,7 +392,6 @@ export default function SettingsPage() {
         setKeysData({
           gemini: { ...EMPTY_KEYS.gemini, ...data.gemini },
           acrcloud: { ...EMPTY_KEYS.acrcloud, ...data.acrcloud },
-          facepp: { ...EMPTY_KEYS.facepp, ...data.facepp },
           rapidapi: { ...EMPTY_KEYS.rapidapi, ...data.rapidapi },
           youtube: { ...EMPTY_KEYS.youtube, ...data.youtube },
           apify: { ...EMPTY_KEYS.apify, ...data.apify },
@@ -1575,122 +1569,6 @@ export default function SettingsPage() {
                           }}
                         >
                           {revealed.ACRCLOUD_ACCESS_SECRET ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                    <div>
-                      <div role="heading" aria-level="3" style={{ display: "block", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
-                        FACE++ COGNITIVE API (PRESENTER & CREATOR RECOGNITION)
-                      </div>
-                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", display: "block" }}>
-                        1:N face identification, influencer tracking, and presenter database indexing.
-                      </span>
-                    </div>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "12px" }}>
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <label htmlFor="settings-key-facepp-url" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
-                        FACE++ API ENDPOINT URL
-                      </label>
-                      <input
-                        id="settings-key-facepp-url"
-                        type="text"
-                        value={keysData.facepp?.FACEPP_API_URL || ""}
-                        onChange={(e) => updateKeyField("facepp", "FACEPP_API_URL", e.target.value)}
-                        placeholder="https://api-us.faceplusplus.com/facepp/v3"
-                        style={{
-                          width: "100%",
-                          padding: "10px 14px",
-                          borderRadius: "8px",
-                          background: "rgba(0,0,0,0.3)",
-                          border: "1px solid var(--border-subtle)",
-                          color: "#fff",
-                          fontSize: "13px",
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="settings-key-facepp-key" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
-                        API KEY
-                      </label>
-                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                        <input
-                          id="settings-key-facepp-key"
-                          type={revealed.FACEPP_API_KEY ? "text" : "password"}
-                          value={keysData.facepp?.FACEPP_API_KEY || ""}
-                          onChange={(e) => updateKeyField("facepp", "FACEPP_API_KEY", e.target.value)}
-                          placeholder="Face++ API Key"
-                          style={{
-                            width: "100%",
-                            padding: "10px 42px 10px 14px",
-                            borderRadius: "8px",
-                            background: "rgba(0,0,0,0.3)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "#fff",
-                            fontSize: "13px",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal("FACEPP_API_KEY")}
-                          style={{
-                            position: "absolute",
-                            right: "12px",
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--text-muted)",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            padding: "4px",
-                          }}
-                        >
-                          {revealed.FACEPP_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="settings-key-facepp-secret" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
-                        API SECRET
-                      </label>
-                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                        <input
-                          id="settings-key-facepp-secret"
-                          type={revealed.FACEPP_API_SECRET ? "text" : "password"}
-                          value={keysData.facepp?.FACEPP_API_SECRET || ""}
-                          onChange={(e) => updateKeyField("facepp", "FACEPP_API_SECRET", e.target.value)}
-                          placeholder="Face++ API Secret"
-                          style={{
-                            width: "100%",
-                            padding: "10px 42px 10px 14px",
-                            borderRadius: "8px",
-                            background: "rgba(0,0,0,0.3)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "#fff",
-                            fontSize: "13px",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal("FACEPP_API_SECRET")}
-                          style={{
-                            position: "absolute",
-                            right: "12px",
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--text-muted)",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            padding: "4px",
-                          }}
-                        >
-                          {revealed.FACEPP_API_SECRET ? <EyeOff size={16} /> : <Eye size={16} />}
                         </button>
                       </div>
                     </div>

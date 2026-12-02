@@ -7,6 +7,7 @@ import { TR } from "./theme";
 import {
   REACH_TITLE,
   avatarHue,
+  decodeUnicodeEscapes,
   formatCount,
   formatReach,
   formatShareRate,
@@ -49,13 +50,18 @@ export default function TrendCard({
   captionLines = 1,
   testId,
 }) {
+  // Rows stored before the ingest fix carry literal \uXXXX escapes; decoding at
+  // render time fixes them without a backfill. Every place this text appears --
+  // the visible line, the title and the aria-label -- uses the same value.
+  const caption = decodeUnicodeEscapes(item.caption);
+  const creator = decodeUnicodeEscapes(item.creator_name);
   return (
     <article className={TR.card} role="listitem" data-testid={testId}>
       <button
         type="button"
         className={TR.coverWrap}
         onClick={onOpenCover}
-        aria-label={`Open ${item.caption || "this reel"}`}
+        aria-label={`Open ${caption || "this reel"}`}
         data-testid={`trend-card-${item.video_id}`}
       >
         <TrendCover
@@ -78,20 +84,20 @@ export default function TrendCard({
       <p
         className={TR.caption}
         data-lines={captionLines}
-        title={item.caption || ""}
+        title={caption || ""}
       >
-        {item.caption || "No caption"}
+        {caption || "No caption"}
       </p>
 
       <div className={TR.creatorRow}>
         <span
           className={TR.avatar}
-          style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
+          style={{ background: `hsl(${avatarHue(creator)} 60% 32%)` }}
           aria-hidden="true"
         >
-          {initialsFor(item.creator_name)}
+          {initialsFor(creator)}
         </span>
-        <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
+        <span className={TR.creatorName}>{creator || "Unknown creator"}</span>
         <span className={TR.posted}>{postedAgo(item.posted_at)}</span>
       </div>
 

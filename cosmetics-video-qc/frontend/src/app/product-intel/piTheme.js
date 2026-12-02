@@ -576,6 +576,22 @@ export const PI_THEME = `
   .pi-table tbody tr:last-child td { border-bottom: 0; }
   .pi-table tbody tr.pi-row:hover td { background: rgba(148, 163, 184, 0.05); }
   .pi-table tbody tr.pi-row { cursor: pointer; }
+  /* D1: the row is a click target now, so it also gets a keyboard-visible focus ring.
+     :focus-visible on a table row needs the row to be focusable, which the chevron
+     button already provides, so the ring is drawn on the row while the button holds
+     focus. Only the background and an inset ring change: nothing that affects layout. */
+  .pi-table tbody tr.pi-row:focus-within td {
+    background: rgba(148, 163, 184, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.35);
+  }
+  /* D1: the mobile card is the same click target. A pointer cursor plus a hover tint;
+     no padding, margin or border-width change, so toggling never shifts the layout. */
+  .pi-clickable { cursor: pointer; }
+  .pi-clickable:hover { border-color: rgba(148, 163, 184, 0.32); }
+  .pi-clickable:focus-within {
+    border-color: rgba(244, 63, 94, 0.35);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25);
+  }
   .pi-table-sort {
     display: inline-flex;
     align-items: center;
@@ -663,6 +679,20 @@ export const PI_THEME = `
     background: rgba(148, 163, 184, 0.06);
     font-size: 12px;
     color: var(--text-secondary);
+  }
+  /* D3: the small variant badge that keeps multi-variant cards distinguishable now
+     that the title, size and SKU are no longer repeated in the header. */
+  .pi-variant-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(148, 163, 184, 0.10);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
   }
   .pi-offers-table { width: 100%; border-collapse: collapse; }
   .pi-offers-table th {

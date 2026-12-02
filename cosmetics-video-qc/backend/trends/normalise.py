@@ -12,6 +12,7 @@ tests can pin first-seen behaviour.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
@@ -45,6 +46,70 @@ _ISO639_2_TO_1 = {
     "vie": "vi",
     "ben": "bn",
 }
+
+
+# Some TikTok captions arrive with the escape SEQUENCE as literal text: the actor
+# hands us "\\ud83d\\udd25 QUALITY YOU CAN FEEL" instead of "🔥 QUALITY YOU CAN FEEL".
+# The frontend has the same decoder (lib/trends/format.js) so rows already stored
+# are fixed without a backfill.
+_ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def decode_unicode_escapes(value: Any) -> str:
+    """Decode literal ``\\uXXXX`` escapes; leave every other backslash untouched.
+
+    Only a well-formed 4-hex-digit sequence is decoded, and a high surrogate is
+    combined with an immediately following low surrogate so an emoji becomes ONE
+    character rather than two broken code units.
+
+    An ESCAPED backslash (``\\\\``) is emitted as-is and never starts an escape: in
+    ``\\\\u0041`` the ``\\\\`` is a literal backslash, so the text stays ``\\\\u0041``
+    rather than silently becoming ``\\A``. Everything else -- ``\\n``, ``\\u12``, a lone
+    surrogate -- is returned exactly as it arrived. Never raises.
+    """
+    text = "" if value is None else str(value)
+    if "\\u" not in text and "\\\\" not in text:
+        return text
+
+    out: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        if text[index] == "\\":
+            # An escaped backslash: emit both and keep going. This is what stops
+            # "\\\\u0041" from being read as an escape sequence.
+            if text.startswith("\\\\", index):
+                out.append("\\\\")
+                index += 2
+                continue
+        match = _ESCAPE_RE.match(text, index)
+        if not match:
+            out.append(text[index])
+            index += 1
+            continue
+        code = int(match.group(1), 16)
+        next_index = match.end()
+        if 0xD800 <= code <= 0xDBFF:
+            # A high surrogate is only meaningful with its low surrogate directly
+            # after it. A lone one is left as the literal text it was.
+            low = _ESCAPE_RE.match(text, next_index)
+            if low:
+                low_code = int(low.group(1), 16)
+                if 0xDC00 <= low_code <= 0xDFFF:
+                    out.append(chr(0x10000 + ((code - 0xD800) << 10) + (low_code - 0xDC00)))
+                    index = low.end()
+                    continue
+            out.append(match.group(0))
+            index = next_index
+            continue
+        if 0xDC00 <= code <= 0xDFFF:
+            # A low surrogate with no high before it: not a pair, keep the text.
+            out.append(match.group(0))
+            index = next_index
+            continue
+        out.append(chr(code))
+        index = next_index
+    return "".join(out)
 
 
 def _text(value: Any) -> str:
@@ -169,7 +234,11 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
     author = item.get("authorMeta") if isinstance(item.get("authorMeta"), dict) else {}
     meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
 
-    creator = _text(author.get("nickName")) or _text(author.get("name")) or None
+    # Captions and display names arrive with literal \uXXXX escapes from the actor;
+    # decoding here fixes new rows, and the frontend decoder fixes the old ones.
+    creator = _text(decode_unicode_escapes(author.get("nickName"))) or _text(
+        decode_unicode_escapes(author.get("name"))
+    ) or None
     followers = _int(author.get("fans")) or None
 
     return {
@@ -184,7 +253,7 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
         "saves": _int(item.get("collectCount")),
         "length_sec": _float(meta.get("duration")),
         "posted_at": posted_at(item).isoformat() if posted_at(item) else None,
-        "caption": _text(item.get("text")) or None,
+        "caption": _text(decode_unicode_escapes(item.get("text"))) or None,
         "language": language_of(item),
         "country": _text(item.get("locationCreated")) or None,
         # Either flag marks a promoted post; both appear in real payloads.
@@ -224,6 +293,7 @@ __all__ = [
     "DEFAULT_WINDOW_DAYS",
     "MAX_VIDEO_BYTES",
     "cover_url_of",
+    "decode_unicode_escapes",
     "is_video_item",
     "language_of",
     "normalise_item",

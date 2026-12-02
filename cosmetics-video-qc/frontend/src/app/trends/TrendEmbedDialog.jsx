@@ -5,7 +5,13 @@ import { Check, Download, ExternalLink, EyeOff, Loader2, X } from "lucide-react"
 
 import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
-import { avatarHue, formatCount, formatShareRate, initialsFor } from "@/lib/trends/format.js";
+import {
+  avatarHue,
+  decodeUnicodeEscapes,
+  formatCount,
+  formatShareRate,
+  initialsFor,
+} from "@/lib/trends/format.js";
 import { ReachChip } from "./TrendCard";
 import { EMBED_STAGE_MAX_WIDTH, embedIframeStyle } from "./embedLayout";
 
@@ -47,6 +53,10 @@ export default function TrendEmbedDialog({
   const shortlisted = status === "shortlisted";
   const savingDownload = String(item.video_status || "none") === "saving";
   const disabled = busy || pending !== null;
+  // Rows stored before the ingest fix carry literal \uXXXX escapes; decoding here is
+  // what fixes them without a backfill.
+  const caption = decodeUnicodeEscapes(item.caption);
+  const creator = decodeUnicodeEscapes(item.creator_name);
 
   const ACTIONS = { shortlist: onShortlist, hide: onHide };
 
@@ -71,7 +81,7 @@ export default function TrendEmbedDialog({
         className={`${TR.modalPanel} tr-modal-panel-embed`}
         role="dialog"
         aria-modal="true"
-        aria-label={item.caption || "Trend reel"}
+        aria-label={caption || "Trend reel"}
         tabIndex={-1}
       >
         <button type="button" className={TR.modalClose} onClick={onClose} aria-label="Close">
@@ -85,7 +95,7 @@ export default function TrendEmbedDialog({
           <iframe
             className="tr-embed-iframe"
             src={embedUrl(item.video_id)}
-            title={item.caption || "TikTok reel"}
+            title={caption || "TikTok reel"}
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
             scrolling="no"
@@ -94,16 +104,16 @@ export default function TrendEmbedDialog({
           />
         </div>
         <div className={`${TR.modalSide} tr-modal-details`}>
-          <p className={TR.caption} data-lines={6}>{item.caption || "No caption"}</p>
+          <p className={TR.caption} data-lines={6}>{caption || "No caption"}</p>
           <div className={TR.creatorRow}>
             <span
               className={TR.avatar}
-              style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
+              style={{ background: `hsl(${avatarHue(creator)} 60% 32%)` }}
               aria-hidden="true"
             >
-              {initialsFor(item.creator_name)}
+              {initialsFor(creator)}
             </span>
-            <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
+            <span className={TR.creatorName}>{creator || "Unknown creator"}</span>
           </div>
           <div className={TR.chipRow}>
             <ReachChip value={item.outlier} />
@@ -174,7 +184,17 @@ export default function TrendEmbedDialog({
           ) : null}
 
           {item.link ? (
-            <a className={TR.ghostButton} href={item.link} target="_blank" rel="noreferrer noopener">
+            // A2/A4: a real button, full width under the chips and above the helper
+            // sentence. It is an anchor styled as `.tr-btn`, so `a.tr-btn` in
+            // globals.css removes the default underline in every state, not only
+            // inside `.tr-actions`.
+            <a
+              className="tr-btn tr-btn-tiktok"
+              href={item.link}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-testid="trends-popup-open-tiktok"
+            >
               <ExternalLink size={14} /> Open on TikTok
             </a>
           ) : null}

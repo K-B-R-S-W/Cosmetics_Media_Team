@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractDirtyKeyUpdates, maskConfiguredKeys, maskSavedKeyUpdates, MASKED_SECRET } from "../src/lib/settingsKeyPolicy.js";
+import { extractDirtyKeyUpdates, isAllowedKeyName, maskConfiguredKeys, maskSavedKeyUpdates, MASKED_SECRET } from "../src/lib/settingsKeyPolicy.js";
 
 test("key responses mask secrets and updates ignore unchanged masks", () => {
   const masked = maskConfiguredKeys({ GEMINI_API_KEY_VIDEO: "secret", SUPABASE_URL: "https://db.test" });
@@ -32,11 +32,25 @@ test("key updates ignore blanks and all-mask placeholders", () => {
 
 test("saved secret values are replaced in client state while public endpoints remain visible", () => {
   const current = {
-    facepp: { FACEPP_API_KEY: "secret-value", FACEPP_API_URL: "https://api.example" },
+    acrcloud: { ACRCLOUD_ACCESS_KEY: "secret-value", ACRCLOUD_HOST: "https://api.example" },
   };
   assert.deepEqual(
-    maskSavedKeyUpdates(current, new Set(["facepp.FACEPP_API_KEY", "facepp.FACEPP_API_URL"])),
-    { facepp: { FACEPP_API_KEY: MASKED_SECRET, FACEPP_API_URL: "https://api.example" } }
+    maskSavedKeyUpdates(current, new Set(["acrcloud.ACRCLOUD_ACCESS_KEY", "acrcloud.ACRCLOUD_HOST"])),
+    { acrcloud: { ACRCLOUD_ACCESS_KEY: MASKED_SECRET, ACRCLOUD_HOST: "https://api.example" } }
   );
-  assert.equal(current.facepp.FACEPP_API_KEY, "secret-value");
+  assert.equal(current.acrcloud.ACRCLOUD_ACCESS_KEY, "secret-value");
+});
+
+test("the Face++ group is gone: it is not a key group and its names are rejected", () => {
+  // C: Face++ was removed completely. A stale Settings form must not be able to
+  // save FACEPP_* keys any more, and the masked response must not offer the group.
+  const masked = maskConfiguredKeys({ FACEPP_API_KEY: "leftover" });
+  assert.equal(masked.facepp, undefined);
+  assert.deepEqual(
+    extractDirtyKeyUpdates({ facepp: { FACEPP_API_KEY: "new", FACEPP_API_URL: "https://x" } }),
+    {},
+  );
+  assert.equal(isAllowedKeyName("FACEPP_API_KEY"), false);
+  assert.equal(isAllowedKeyName("FACEPP_API_SECRET"), false);
+  assert.equal(isAllowedKeyName("FACEPP_API_URL"), false);
 });

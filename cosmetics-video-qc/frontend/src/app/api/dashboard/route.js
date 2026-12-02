@@ -88,8 +88,9 @@ export async function GET() {
       };
     });
 
-    // P13: the talent board ranks ACCOUNTS (Face++ is gone), so it is built from the public
-    // post counters plus the follower snapshots. raw_json is never selected.
+    // P13: the talent board ranks ACCOUNTS (there is no face-recognition provider),
+    // so it is built from the public post counters plus the follower snapshots.
+    // raw_json is never selected.
     let leaderboard = { rows: [], total: 0, accounts: 0, metric: "followers" };
     let presenters = [];
     let asOf = null;

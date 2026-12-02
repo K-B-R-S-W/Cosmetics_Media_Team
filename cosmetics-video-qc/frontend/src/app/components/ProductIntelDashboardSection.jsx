@@ -277,8 +277,22 @@ function BrandRow({ brand, open, onToggle }) {
           </span>
           <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{brand.brand}</span>
         </span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--text-secondary)", fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-          {rank} · {brand.our_products} of ours
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            color: "var(--text-secondary)",
+            fontSize: "11px",
+            // Wraps instead of overflowing: at 390 the rank line is the widest part
+            // of the row and used to push "of our products" off the card.
+            whiteSpace: "normal",
+            textAlign: "right",
+            minWidth: 0,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {rank} · {brand.our_products} of our products
           {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </span>
       </button>
@@ -301,8 +315,18 @@ function BrandRow({ brand, open, onToggle }) {
                   {store.is_ours ? " (us)" : ""}
                   {store.partial_scan ? " · partial scan" : ""}
                 </span>
-                <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                  {store.in_stock} in stock · {store.out_of_stock} out
+                {/* B: the counts are PRODUCTS, so the label says so. The old
+                    "143 in stock · 55 out" read as a count of stores. It wraps
+                    rather than overflowing at narrow widths. */}
+                <span
+                  style={{
+                    fontVariantNumeric: "tabular-nums",
+                    whiteSpace: "normal",
+                    textAlign: "right",
+                    minWidth: 0,
+                  }}
+                >
+                  {store.in_stock} products in stock · {store.out_of_stock} out of stock
                 </span>
               </div>
               <StockBar

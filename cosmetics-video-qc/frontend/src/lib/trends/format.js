@@ -50,7 +50,76 @@ export function reachTone(value) {
   return "muted";
 }
 
-/** The full explanation behind the Reach chip. */
+/**
+ * Some TikTok captions arrive with the escape SEQUENCE as literal text:
+ *
+ *   "\ud83d\udd25 QUALITY YOU CAN FEEL"  ->  "🔥 QUALITY YOU CAN FEEL"
+ *
+ * The backend decoder (backend/trends/normalise.py) fixes new rows; this one fixes
+ * rows ALREADY STORED, so no database backfill is needed. Both sides share the same
+ * test fixtures and must agree exactly.
+ *
+ * The rule is deliberately narrow:
+ *   * only a well-formed 4-hex-digit escape is decoded;
+ *   * a high+low surrogate pair becomes ONE character;
+ *   * a lone surrogate, `\n`, `\u12` and every other backslash are left untouched;
+ *   * an ESCAPED backslash (`\\`) is emitted as-is and never starts an escape, so
+ *     `\\u0041` stays `\\u0041` instead of silently becoming `\A`;
+ *   * it never throws: any non-string is coerced through String().
+ */
+export function decodeUnicodeEscapes(value) {
+  if (value === null || value === undefined) return "";
+  const text = String(value);
+  if (!text.includes("\\u") && !text.includes("\\\\")) return text;
+
+  const ESCAPE = /^\\u([0-9a-fA-F]{4})/;
+  let out = "";
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === "\\" && text.startsWith("\\\\", index)) {
+      // An escaped backslash: emit both and keep going.
+      out += "\\\\";
+      index += 2;
+      continue;
+    }
+    const match = ESCAPE.exec(text.slice(index, index + 6));
+    if (!match) {
+      out += text[index];
+      index += 1;
+      continue;
+    }
+    const code = parseInt(match[1], 16);
+    const nextIndex = index + 6;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      // A high surrogate is only meaningful with its low surrogate directly after.
+      const low = ESCAPE.exec(text.slice(nextIndex, nextIndex + 6));
+      if (low) {
+        const lowCode = parseInt(low[1], 16);
+        if (lowCode >= 0xdc00 && lowCode <= 0xdfff) {
+          out += String.fromCodePoint(0x10000 + ((code - 0xd800) << 10) + (lowCode - 0xdc00));
+          index = nextIndex + 6;
+          continue;
+        }
+      }
+      out += match[0];
+      index = nextIndex;
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      // A low surrogate with no high before it: not a pair, keep the text.
+      out += match[0];
+      index = nextIndex;
+      continue;
+    }
+    out += String.fromCharCode(code);
+    index = nextIndex;
+  }
+  return out;
+}
+
+/**
+ * The full explanation behind the Reach chip.
+ */
 export const REACH_TITLE =
   "Views divided by the creator's followers. Above 1× means this reel reached more people than the creator has followers.";
 

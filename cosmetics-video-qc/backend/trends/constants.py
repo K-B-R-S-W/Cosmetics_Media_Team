@@ -38,6 +38,32 @@ SCAN_HARD_TIMEOUT_SEC = 120
 # executing, even if its queue row was never closed.
 STALE_RUNNING_SCAN_GRACE_SEC = 300
 
+# ---------------------------------------------------------------- scan progress ---
+# Where each phase sits on the banner's bar. ONE mapping, mirrored by
+# frontend/src/lib/trends/constants.js (a parity test pins the pair).
+#
+# `collecting` is the only phase with a real numerator/denominator, so it is the
+# only one that moves: items/expected scaled onto 0..80 and capped, because a run
+# may legitimately return fewer than the plan's cap. `starting` has no number at
+# all and is rendered as an indeterminate bar.
+PROGRESS_COLLECTING_CEILING = 80
+PROGRESS_SCORING_PERCENT = 80
+PROGRESS_SAVING_PERCENT = 90
+PROGRESS_DONE_PERCENT = 100
+
+# The item counter is refreshed at most this often; a phase change always writes.
+PROGRESS_WRITE_INTERVAL_SEC = 3
+
+# --------------------------------------------------- start + poll (Trends only) ---
+# The Trends scan starts the actor run asynchronously and polls it, so the banner
+# can show a real count while the actor collects. These ceilings keep the whole
+# scan inside SCAN_HARD_TIMEOUT_SEC (120 s) with room for scoring and saving.
+TRENDS_POLL_INTERVAL_SEC = 3
+# How long one run may stay non-terminal before the poll gives up and aborts it.
+TRENDS_RUN_DEADLINE_SEC = 95
+# The final dataset read (after a terminal status) gets its own short ceiling.
+TRENDS_DATASET_DEADLINE_SEC = 20
+
 # The dialog labels this an estimate; the run records Apify's real usage_total_usd.
 DEFAULT_COST_PER_RESULT_USD = 0.006
 

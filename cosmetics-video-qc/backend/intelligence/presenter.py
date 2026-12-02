@@ -1,17 +1,53 @@
 """
 intelligence/presenter.py — Presenter & Talent Signature Clustering
 Master Spec v1 (§13, §15)
+
+Face identification is gone: it was the Face++ Cloud API, and removing the provider
+means there is no face-recognition mechanism left. ``PresenterSignature`` stays
+because prediction consumes it (``prediction/scorer.py``, ``prediction/what_if.py``)
+and calibration groups by ``is_new_presenter`` (``prediction/calibration.py``).
+
+That class is a plain value object, so the pipeline keeps working with the SAME
+signature a video received before this change whenever face recognition was not
+configured — which is the only state this deployment has ever run in:
+
+    cluster_id=None, is_new_presenter=False, sample_size=0,
+    confidence_spread_multiplier=1.0,
+    narrative_note="No on-camera presenter detected or face recognition unconfigured."
+
+Nothing here invents a "new presenter" or an "established presenter": the scorer
+therefore emits exactly the signals it emitted before, and calibration keeps filing
+these videos under "Established Talent", unchanged.
+
+The idempotency store (``presenter_operations`` / ``presenter_clusters``) is kept
+as-is: it is not Face++-specific, it replays a previously recorded result, and
+removing it would change the signature a legacy row produces.
 """
 from __future__ import annotations
 
 import logging
-import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from intelligence.facepp_client import FacePPClient
-
 logger = logging.getLogger("intelligence.presenter")
+
+#: The one signature a video gets when no face can be identified.
+#:
+#: This is exactly what the pipeline produced while Face++ was unconfigured, so
+#: prediction ranges, confidence and calibration grouping do not move. It is a
+#: function rather than a module constant so no caller can mutate a shared object.
+NO_PRESENTER_NOTE = "No on-camera presenter detected or face recognition unconfigured."
+
+
+def no_presenter_signature() -> "PresenterSignature":
+    """The neutral signature: no cluster, not new, neutral uncertainty."""
+    return PresenterSignature(
+        cluster_id=None,
+        is_new_presenter=False,
+        sample_size=0,
+        confidence_spread_multiplier=1.0,
+        narrative_note=NO_PRESENTER_NOTE,
+    )
 
 
 def _normalize_single_row(value: Any) -> dict[str, Any] | None:
@@ -67,18 +103,23 @@ class PresenterSignature:
 
 
 class PresenterRegistry:
-    """Manages presenter identification, 1:N clustering via Face++, and DB synchronizations."""
+    """Presenter identification, without a face-recognition provider.
+
+    ``match_or_register_presenter`` keeps the idempotency contract it had (same
+    arguments, same replay of a completed operation) and otherwise returns
+    ``no_presenter_signature()``. No registration, no FaceSet, no external call.
+    """
 
     @staticmethod
     def match_or_register_presenter(
         keyframes: list[dict] | None = None,
         visual_features: dict[str, Any] | None = None,
-        facepp_client: FacePPClient | None = None,
         idempotency_key: str | None = None,
         db: Any = None,
     ) -> PresenterSignature:
-        client = facepp_client or FacePPClient()
-        frames = keyframes or []
+        # `keyframes` and `visual_features` are accepted for call-site compatibility;
+        # no provider consumes them, so nothing reads them any more.
+        del keyframes, visual_features
 
         if db is None and idempotency_key:
             try:
@@ -142,201 +183,6 @@ class PresenterRegistry:
                     narrative_note="Presenter processing deferred because idempotency storage is unavailable.",
                 )
 
-        # If client not configured or no frames passed, return graceful fallback
-        if not client.is_configured() or not frames:
-            return PresenterSignature(
-                cluster_id=None,
-                is_new_presenter=False,
-                sample_size=0,
-                confidence_spread_multiplier=1.0,
-                narrative_note="No on-camera presenter detected or face recognition unconfigured."
-            )
-
-        # 1. Sequentially scan keyframes until first clear face detection
-        face_token = None
-        for kf in frames:
-            p = kf.get("path")
-            if p:
-                face_token = client.detect_face(p)
-                if face_token:
-                    break
-
-        # No face detected across all keyframes (product-only / voiceover)
-        if not face_token:
-            return PresenterSignature(
-                cluster_id=None,
-                is_new_presenter=False,
-                sample_size=10,
-                confidence_spread_multiplier=1.0,
-                narrative_note="No on-camera presenter detected (product-only / voiceover format)."
-            )
-
-        # 2. Ensure global FaceSet exists
-        faceset_token = client.ensure_faceset()
-        if not faceset_token:
-            return PresenterSignature(
-                cluster_id=None,
-                is_new_presenter=True,
-                sample_size=0,
-                confidence_spread_multiplier=1.45,
-                narrative_note="Presenter detected but FaceSet container unavailable."
-            )
-
-        # 3. Search 1:N against FaceSet
-        matched_user_id, confidence, thresh_1e4 = client.search_face(face_token, faceset_token)
-
-        # 4. Handle Match
-        if matched_user_id and confidence >= thresh_1e4:
-            try:
-                if db is None:
-                    from db.client import get_db
-                    db = get_db()
-                if idempotency_key:
-                    rows = db.rpc("record_presenter_match", {
-                        "p_operation_key": idempotency_key,
-                        "p_cluster_id": matched_user_id,
-                    }).execute().data or []
-                    if not rows:
-                        return PresenterSignature(
-                            cluster_id=None,
-                            is_new_presenter=False,
-                            narrative_note="Presenter match requires database reconciliation.",
-                        )
-                    row = rows[0]
-                    return PresenterSignature(
-                        cluster_id=matched_user_id,
-                        is_new_presenter=False,
-                        sample_size=int(row.get("sample_count") or 0),
-                        avg_views=int(row.get("avg_views") or 0),
-                        median_views=int(row.get("median_views") or 0),
-                        avg_engagement=float(row.get("avg_engagement") or 0.0),
-                        confidence_spread_multiplier=0.80,
-                        narrative_note=f"Known presenter ({row.get('cluster_label', matched_user_id[:8])}) with historical track record.",
-                    )
-                res = db.table("presenter_clusters").select("*").eq("id", matched_user_id).execute()
-                rows = res.data or []
-
-                if not rows:
-                    logger.warning("Face++ matched user_id %s but no corresponding presenter_clusters row exists. Falling back.", matched_user_id)
-                    return PresenterSignature(
-                        cluster_id=None,
-                        is_new_presenter=False,
-                        sample_size=0,
-                        confidence_spread_multiplier=1.0,
-                        narrative_note="Presenter match found but record missing in database."
-                    )
-
-                row = rows[0]
-                logger.warning("Presenter match without idempotency key; using atomic increment for user_id=%s", matched_user_id[:8])
-                db.table("presenter_clusters").update({
-                    "sample_count": row.get("sample_count", 0) + 1
-                }).eq("id", matched_user_id).eq("sample_count", row.get("sample_count", 0)).execute()
-                new_sample_count = (row.get("sample_count") or 0) + 1
-
-                return PresenterSignature(
-                    cluster_id=matched_user_id,
-                    is_new_presenter=False,
-                    sample_size=new_sample_count,
-                    avg_views=int(row.get("avg_views") or 0),
-                    median_views=int(row.get("median_views") or 0),
-                    avg_engagement=float(row.get("avg_engagement") or 0.0),
-                    confidence_spread_multiplier=0.80,
-                    narrative_note=f"Known presenter ({row.get('cluster_label', matched_user_id[:8])}) with historical track record."
-                )
-            except Exception as e:
-                logger.warning("Matched presenter requires database reconciliation: %s", type(e).__name__)
-                return PresenterSignature(
-                    cluster_id=None,
-                    is_new_presenter=False,
-                    sample_size=0,
-                    confidence_spread_multiplier=1.0,
-                    narrative_note="Presenter match requires database reconciliation."
-                )
-
-        # 5. Handle Unrecognized / New Presenter (Register-First Safe Ordering)
-        new_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"cosmetics-presenter:{idempotency_key}")) if idempotency_key else str(uuid.uuid4())
-        if idempotency_key:
-            try:
-                db.table("presenter_operations").upsert({
-                    "operation_key": idempotency_key,
-                    "presenter_cluster_id": new_id,
-                    "status": "pending",
-                    "sample_counted": False,
-                }, on_conflict="operation_key", ignore_duplicates=True).execute()
-                operation_result = db.table("presenter_operations").select(
-                    "presenter_cluster_id,status"
-                ).eq("operation_key", idempotency_key).maybe_single().execute()
-                operation = _single_row_data(operation_result) or {}
-                new_id = str(operation.get("presenter_cluster_id") or new_id)
-                if operation.get("status") == "completed":
-                    return PresenterSignature(
-                        cluster_id=new_id, is_new_presenter=False, sample_size=1,
-                        confidence_spread_multiplier=0.80,
-                        narrative_note="Presenter result reused from this analysis operation.",
-                    )
-            except Exception as exc:
-                if not _is_store_outage(exc):
-                    logger.exception(
-                        "Presenter registration intent failed with a non-transport error"
-                    )
-                    raise
-                logger.warning(
-                    "Failed to persist presenter registration intent: %s: %s",
-                    type(exc).__name__, exc,
-                )
-                return PresenterSignature(
-                    cluster_id=None, is_new_presenter=True, sample_size=0,
-                    confidence_spread_multiplier=1.45,
-                    narrative_note="Presenter registration deferred because its intent could not be persisted.",
-                )
-        registered = client.register_face(face_token, user_id=new_id, faceset_token=faceset_token)
-
-        if registered:
-            try:
-                if db is None:
-                    from db.client import get_db
-                    db = get_db()
-                if idempotency_key:
-                    rows = db.rpc("complete_presenter_registration", {
-                        "p_operation_key": idempotency_key,
-                        "p_cluster_id": new_id,
-                    }).execute().data or []
-                    if not rows:
-                        raise RuntimeError("Presenter registration reconciliation returned no cluster")
-                else:
-                    db.table("presenter_clusters").upsert({
-                        "id": new_id,
-                        "cluster_label": f"talent_{new_id.replace('-', '')}",
-                        "sample_count": 1,
-                        "confidence": 0.75,
-                    }, on_conflict="id", ignore_duplicates=True).execute()
-            except Exception as e:
-                logger.error("Failed to reconcile registered presenter: %s", type(e).__name__)
-                if idempotency_key:
-                    try:
-                        db.table("presenter_operations").update({
-                            "status": "recoverable_error", "error_code": "local_reconciliation_failed",
-                        }).eq("operation_key", idempotency_key).execute()
-                    except Exception:
-                        logger.exception("Failed to persist presenter reconciliation error")
-                return PresenterSignature(
-                    cluster_id=None, is_new_presenter=True, sample_size=0,
-                    confidence_spread_multiplier=1.45,
-                    narrative_note="Presenter registration requires database reconciliation.",
-                )
-
-            return PresenterSignature(
-                cluster_id=new_id,
-                is_new_presenter=True,
-                sample_size=1,
-                confidence_spread_multiplier=1.45,
-                narrative_note="New presenter with no prior track record — prediction range is wider than usual."
-            )
-
-        return PresenterSignature(
-            cluster_id=None,
-            is_new_presenter=True,
-            sample_size=0,
-            confidence_spread_multiplier=1.45,
-            narrative_note="New presenter detected (unregistered)."
-        )
+        # No face-recognition provider: exactly the answer the pipeline gave when
+        # the provider was unconfigured, so nothing downstream changes.
+        return no_presenter_signature()

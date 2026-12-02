@@ -246,6 +246,35 @@ export function titleWithoutSize(value) {
   return normaliseText(value).replace(SIZE_RE, " ");
 }
 
+/**
+ * D3: the small badge at the START of a multi-variant header line.
+ *
+ * The header used to repeat the product title, size and SKU, which read as clutter:
+ * "CeraVe SA Smoothing Cleanser 473ml CER01 Ours LKR 3,950 Unit LKR 835.10/100 ml·g".
+ * For a single-variant product all of that is now dropped.
+ *
+ * A product with MORE than one variant still needs its cards told apart, so the badge
+ * is the variant's SIZE, or - when the variant has no size - a short distinguishing
+ * label. It is null for a single-variant product, which is what removes the badge
+ * there.
+ *
+ * Pure, so both the table and the mobile card share exactly one rule.
+ */
+export function variantBadge(variant, { variantCount = 1 } = {}) {
+  if (!variant || Number(variantCount) <= 1) return null;
+  const size = variant.size || primarySize(variant.title || "");
+  if (size) return sizeLabel(size);
+  // No size: use the part of the title that is NOT the product's own title, e.g. a
+  // shade or a pack name. Falling back to the whole title would repeat the row.
+  // `normaliseText` lowercases (it is a MATCHING helper), which is wrong for a label
+  // a person reads, so the display text is only collapsed and trimmed here.
+  const label = String(variant.label || variant.variant_text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (label) return label.length > 24 ? `${label.slice(0, 23)}…` : label;
+  return null;
+}
+
 export function familyKey({ brand, title }) {
   const brandPart = brandKey(brand);
   const words = tokens(titleWithoutSize(title))

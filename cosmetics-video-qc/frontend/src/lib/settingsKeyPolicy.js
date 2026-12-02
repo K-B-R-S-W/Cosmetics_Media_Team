@@ -4,7 +4,6 @@ export const KEY_GROUPS = Object.freeze({
   // P4.1: ONE Gemini key for every video stage (the 1..5 pool is gone).
   gemini: ["GEMINI_API_KEY_VIDEO"],
   acrcloud: ["ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET"],
-  facepp: ["FACEPP_API_KEY", "FACEPP_API_SECRET", "FACEPP_API_URL"],
   rapidapi: ["RAPIDAPI_KEY"],
   youtube: ["YOUTUBE_API_KEY"],
   apify: [
@@ -41,7 +40,7 @@ export function migrateLegacyKeyNames(saved = {}) {
   return migrated;
 }
 
-const NON_SECRET = new Set(["ACRCLOUD_HOST", "FACEPP_API_URL"]);
+const NON_SECRET = new Set(["ACRCLOUD_HOST"]);
 
 export function maskSavedKeyUpdates(current, dirtyEntries) {
   const masked = Object.fromEntries(

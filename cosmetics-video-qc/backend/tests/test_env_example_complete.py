@@ -75,17 +75,18 @@ FRONTEND_DYNAMIC_NAMES = {
     "ACRCLOUD_HOST",
     "ACRCLOUD_ACCESS_KEY",
     "ACRCLOUD_ACCESS_SECRET",
-    "FACEPP_API_KEY",
-    "FACEPP_API_SECRET",
-    "FACEPP_API_URL",
     "RAPIDAPI_KEY",
     "YOUTUBE_API_KEY",
     *(
         f"APIFY_API_TOKEN_{workload}_{slot}"
-        for workload in ("INSTAGRAM", "TIKTOK", "YOUTUBE", "FACEBOOK_PAGES", "META_ADS", "TIKTOK_ADS", "RESERVE")
+        for workload in ("INSTAGRAM", "TIKTOK", "YOUTUBE", "FACEBOOK_PAGES", "META_ADS", "TIKTOK_ADS", "RESERVE", "TRENDS")
         for slot in (1, 2)
     ),
 }
+
+# Names that must NOT be documented any more. Face++ was removed completely, so a
+# reappearing FACEPP_* line in either example file means a stale reference survived.
+REMOVED_NAMES = ("FACEPP_API_KEY", "FACEPP_API_SECRET", "FACEPP_API_URL")
 
 # Deliberately not documented: the platform provides them.
 IGNORED_NAMES = {
@@ -159,6 +160,14 @@ def test_frontend_env_example_documents_every_variable_the_frontend_reads():
 def test_the_ignore_list_is_small_and_documented():
     assert set(IGNORED_NAMES) == {"NODE_ENV", "VERCEL"}
     assert all(reason for reason in IGNORED_NAMES.values())
+
+
+def test_removed_facepp_names_are_documented_nowhere():
+    """Face++ was removed completely: no example file may document it again."""
+    for path in (BACKEND_ROOT / ".env.example", FRONTEND_ROOT / ".env.example"):
+        documented = example_names(path)
+        leftovers = sorted(documented & set(REMOVED_NAMES))
+        assert not leftovers, f"{path.name} still documents {', '.join(leftovers)}"
 
 
 def test_the_examples_never_contain_a_real_looking_secret():

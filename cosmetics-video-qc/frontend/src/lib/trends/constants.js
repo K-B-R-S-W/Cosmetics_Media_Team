@@ -32,6 +32,24 @@ export const SHORTLIST_WINDOW_DAYS = 30;
 export const PLAY_RESET_DAYS = 30;
 export const HARD_CAP_DAYS = 60;
 
+/**
+ * Where each scan phase sits on the progress bar. The ONE mapping, mirrored from
+ * backend/trends/constants.py; tests/trendsConstants.test.mjs reads both files and
+ * fails on any drift.
+ *
+ * `collecting` is the only phase with a real numerator/denominator, so it is the
+ * only one that moves: items/expected scaled onto 0..80 and capped. Every other
+ * phase is a fixed band. A phase with no number at all (`starting`, or `collecting`
+ * before a count arrives) is rendered as an INDETERMINATE bar, never a fake 0%.
+ */
+export const PROGRESS_COLLECTING_CEILING = 80;
+export const PROGRESS_SCORING_PERCENT = 80;
+export const PROGRESS_SAVING_PERCENT = 90;
+export const PROGRESS_DONE_PERCENT = 100;
+
+/** How often the banner asks for the live scan's progress. */
+export const SCAN_PROGRESS_POLL_MS = 3000;
+
 export const TRENDS_VIDEO_PREFIX = "trends/videos/";
 
 /**
