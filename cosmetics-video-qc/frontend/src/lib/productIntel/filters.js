@@ -56,7 +56,6 @@ export function parsePriceFilters(params) {
     position: rawParam(params, "position"),
     stock: rawParam(params, "stock"),
     minGap: numberOrNull(rawParam(params, "minGap", "")),
-    edition: rawParam(params, "edition"),
     family: rawParam(params, "family"),
     q: rawParam(params, "q"),
     trust: rawParam(params, "trust", "strict"),
@@ -73,7 +72,9 @@ export function filterPriceRows(rows, filters) {
     // which made overlapping chips whose counts could not add up.
     if (filters.position && pricePositionClass(row) !== filters.position) return false;
     if (filters.stock && !(row.stock_states || []).includes(filters.stock)) return false;
-    if (filters.edition && !(row.editions || []).includes(filters.edition)) return false;
+    // D2: `edition` is no longer a Price Comparison filter. The row still CARRIES
+    // `editions` (the data layer and the matching logic are untouched), it is simply
+    // not offered as a filter here any more.
     if (filters.family && row.family_key !== filters.family) return false;
     if (filters.minGap !== null && (row.max_cheaper_gap_pct === null || row.max_cheaper_gap_pct < filters.minGap)) {
       return false;

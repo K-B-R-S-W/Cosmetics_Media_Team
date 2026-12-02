@@ -9,8 +9,11 @@ import pytest
 
 from agents.classifier import classify
 from agents.narrative_features import extract_narrative_features
-from intelligence.facepp_client import FacePPClient
-from intelligence.presenter import PresenterRegistry, _normalize_single_row
+from intelligence.presenter import (
+    NO_PRESENTER_NOTE,
+    PresenterRegistry,
+    _normalize_single_row,
+)
 from intelligence.similarity import (
     SimilarityEngine,
     calculate_cosine_similarity,
@@ -157,69 +160,26 @@ def test_narrative_features_extraction():
         assert "link in our bio" in res["cta_text"]
 
 
-def test_facepp_client_detect_and_search_mock():
-    client = FacePPClient(api_key="test_key", api_secret="test_secret")
+def test_presenter_registry_returns_the_neutral_signature_without_a_provider():
+    """Face++ is gone: identification returns exactly the old "unconfigured" answer.
 
-    with patch("requests.post") as mock_post:
-        # Mock detect response
-        mock_detect_resp = MagicMock()
-        mock_detect_resp.ok = True
-        mock_detect_resp.json.return_value = {
-            "faces": [{"face_token": "token_abc123"}]
-        }
+    The idempotency lookup still runs (a real db handle is passed here), so this also
+    proves the neutral path is reached after a first-time lookup, not instead of it.
+    """
+    db = MagicMock()
+    db.table().select().eq().maybe_single().execute.return_value = None
 
-        # Mock search response
-        mock_search_resp = MagicMock()
-        mock_search_resp.ok = True
-        mock_search_resp.json.return_value = {
-            "results": [{"user_id": "user_xyz", "confidence": 85.5}],
-            "thresholds": {"1e-3": 65.0, "1e-4": 74.0, "1e-5": 82.0}
-        }
+    sig = PresenterRegistry.match_or_register_presenter(
+        keyframes=[{"path": "frame1.jpg"}],
+        idempotency_key="job-no-provider",
+        db=db,
+    )
 
-        mock_post.side_effect = [mock_detect_resp, mock_search_resp]
-
-        with patch("pathlib.Path.exists", return_value=True), patch("builtins.open", MagicMock()):
-            token = client.detect_face("dummy_frame.jpg")
-            assert token == "token_abc123"
-
-            user_id, conf, thresh = client.search_face(token, "faceset_token_123")
-            assert user_id == "user_xyz"
-            assert conf == 85.5
-            assert thresh == 74.0
-            assert conf >= thresh
-
-
-def test_presenter_clustering_match_with_stats():
-    client = FacePPClient(api_key="test_key", api_secret="test_secret")
-    matched_id = str(uuid.uuid4())
-
-    with patch.object(client, "is_configured", return_value=True), \
-         patch.object(client, "detect_face", return_value="token_123"), \
-         patch.object(client, "ensure_faceset", return_value="fs_token"), \
-         patch.object(client, "search_face", return_value=(matched_id, 82.0, 74.0)):
-
-        mock_db = MagicMock()
-        mock_db.table().select().eq().execute.return_value.data = [{
-            "id": matched_id,
-            "cluster_label": "talent_main",
-            "sample_count": 8,
-            "avg_views": 42000,
-            "median_views": 38000,
-            "avg_engagement": 0.052,
-        }]
-
-        with patch("db.client.get_db", return_value=mock_db):
-            sig = PresenterRegistry.match_or_register_presenter(
-                keyframes=[{"path": "frame1.jpg"}],
-                facepp_client=client
-            )
-
-            assert sig.cluster_id == matched_id
-            assert sig.is_new_presenter is False
-            assert sig.sample_size == 9
-            assert sig.avg_views == 42000
-            assert sig.median_views == 38000
-            assert sig.confidence_spread_multiplier == 0.80
+    assert sig.cluster_id is None
+    assert sig.is_new_presenter is False
+    assert sig.sample_size == 0
+    assert sig.confidence_spread_multiplier == 1.0
+    assert sig.narrative_note == NO_PRESENTER_NOTE
 
 
 def test_presenter_single_row_response_normalizes_postgrest_variants():
@@ -228,41 +188,6 @@ def test_presenter_single_row_response_normalizes_postgrest_variants():
     assert _normalize_single_row([row]) == row
     assert _normalize_single_row([]) is None
     assert _normalize_single_row(None) is None
-
-
-def test_facepp_failures_do_not_log_provider_response_or_exception_text(tmp_path, caplog):
-    image = tmp_path / "frame.jpg"
-    image.write_bytes(b"image")
-    client = FacePPClient(api_key="test-key", api_secret="test-secret")
-    response = MagicMock(ok=False, status_code=400, text="face-token-sensitive-value\nforged-log")
-    with patch("intelligence.facepp_client.requests.post", return_value=response):
-        assert client.detect_face(image) is None
-    assert "face-token-sensitive-value" not in caplog.text
-    assert "forged-log" not in caplog.text
-
-
-def test_presenter_missing_row_guard_fallback():
-    client = FacePPClient(api_key="test_key", api_secret="test_secret")
-    matched_id = str(uuid.uuid4())
-
-    with patch.object(client, "is_configured", return_value=True), \
-         patch.object(client, "detect_face", return_value="token_123"), \
-         patch.object(client, "ensure_faceset", return_value="fs_token"), \
-         patch.object(client, "search_face", return_value=(matched_id, 80.0, 74.0)):
-
-        mock_db = MagicMock()
-        # Row missing in database (empty list)
-        mock_db.table().select().eq().execute.return_value.data = []
-
-        with patch("db.client.get_db", return_value=mock_db):
-            sig = PresenterRegistry.match_or_register_presenter(
-                keyframes=[{"path": "frame1.jpg"}],
-                facepp_client=client
-            )
-
-            # Cleanly falls back to cluster_id=None without throwing an exception
-            assert sig.cluster_id is None
-            assert sig.is_new_presenter is False
 
 
 def test_presenter_null_mapping_helper():

@@ -1,8 +1,8 @@
 /**
  * P13 — Presenter & Talent leaderboard, ranked by ACCOUNT (not by face).
  *
- * Face++ is gone and presenter identification with it, so the board ranks the accounts we
- * track from public data: every competitor name, with our own page (competitors.is_own)
+ * There is no face-recognition provider, so the board ranks the accounts we track
+ * from public data: every competitor name, with our own page (competitors.is_own)
  * flagged. One row per (account, platform) is aggregated here; the UI only formats it.
  *
  * All maths lives here so it can be unit-tested without React or a database:

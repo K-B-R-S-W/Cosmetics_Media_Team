@@ -20,7 +20,6 @@ import {
   unwrapCached,
 } from "@/lib/productIntel/api.js";
 import {
-  EDITION_LABELS,
   RECORD_STATUS,
   STOCK_LABELS,
 } from "@/lib/productIntel/constants.js";
@@ -38,7 +37,7 @@ import {
   formatNumber,
   formatUnitPrice,
 } from "@/lib/productIntel/format.js";
-import { primarySize, sizeLabel } from "@/lib/productIntel/text.js";
+import { primarySize, sizeLabel, variantBadge } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
 import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
 import SearchInput from "./SearchInput";
@@ -200,7 +199,6 @@ function OfferRow({ offer }) {
           <StockWords value={offer.stock_state} />
         </span>
       </td>
-      <td className="pi-small">{EDITION_LABELS[offer.edition_relation] || "—"}</td>
       <td className="pi-small" style={{ whiteSpace: "nowrap" }}>{formatAge(offer.observed_at)}</td>
       <td style={{ textAlign: "right" }}>
         {offer.source_url ? (
@@ -290,7 +288,6 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       position,
       stock: params.get("stock") || "",
       minGap: params.get("minGap") ? Number(params.get("minGap")) : null,
-      edition: params.get("edition") || "",
       family: params.get("family") || "",
       q: params.get("q") || "",
     });
@@ -299,7 +296,10 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
   }, [allRows, params, position, sort, dir]);
 
   const rows = local.rows || [];
-  const moreFilters = ["stock", "status", "edition", "family", "minGap"];
+  // D2: Edition is no longer part of the Price Comparison UI, so it is not a filter
+  // either. Matching logic and the data layer still carry `editions`; only this tab
+  // stopped offering it.
+  const moreFilters = ["stock", "status", "family", "minGap"];
 
   // Active filters as removable chips under the controls.
   const activeFilters = useMemo(() => {
@@ -319,8 +319,6 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
     if (stock) list.push({ key: "stock", label: `Stock: ${STOCK_LABELS[stock] || stock}`, value: stock });
     const status = params.get("status");
     if (status) list.push({ key: "status", label: `Status: ${RECORD_STATUS[status] || status}`, value: status });
-    const edition = params.get("edition");
-    if (edition) list.push({ key: "edition", label: `Edition: ${EDITION_LABELS[edition] || edition}`, value: edition });
     const family = params.get("family");
     if (family) list.push({ key: "family", label: `Family: ${familyLabel(family)}`, value: family });
     const minGap = params.get("minGap");
@@ -346,7 +344,6 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       status: "",
       position: "",
       stock: "",
-      edition: "",
       family: "",
       minGap: "",
       q: "",
@@ -524,15 +521,6 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               options={[
                 { value: "", label: "All statuses" },
                 ...Object.entries(RECORD_STATUS).map(([value, label]) => ({ value, label })),
-              ]}
-            />
-            <FilterSelect
-              label="Edition"
-              value={params.get("edition") || ""}
-              onChange={(value) => update({ edition: value })}
-              options={[
-                { value: "", label: "All editions" },
-                ...Object.entries(EDITION_LABELS).map(([value, label]) => ({ value, label })),
               ]}
             />
             <FilterSelect
@@ -786,13 +774,20 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
     <>
       {views.map((variant) => {
         const offers = variant.offers || [];
+        const badge = variantBadge(variant, { variantCount: views.length });
+        // D3: the title, size and SKU are NOT repeated. A single-variant product shows
+        // only the prices; a multi-variant one leads with a small badge so its cards
+        // stay distinguishable. The SAME head is used for the "no verified competitor
+        // offer" card, which previously showed only the product head.
         if (offers.length === 0) {
           return (
             <div className="pi-variant-card" key={variant.id}>
               <div className="pi-variant-head">
-                <strong style={{ color: "#fff" }}>{variant.title}</strong>
-                <span>{sizeLabel(variant.size)}</span>
-                {showSku(variant.sku) ? <span>{showSku(variant.sku)}</span> : null}
+                {badge ? (
+                  <span className="pi-variant-badge" data-testid={`variant-badge-${variant.id}`}>
+                    {badge}
+                  </span>
+                ) : null}
                 <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
               </div>
               <div className="pi-small" style={{ padding: "10px 12px" }}>
@@ -804,9 +799,11 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
         return (
           <div className="pi-variant-card" key={variant.id}>
             <div className="pi-variant-head">
-              <strong style={{ color: "#fff" }}>{variant.title}</strong>
-              <span>{sizeLabel(variant.size)}</span>
-              {showSku(variant.sku) ? <span>{showSku(variant.sku)}</span> : null}
+              {badge ? (
+                <span className="pi-variant-badge" data-testid={`variant-badge-${variant.id}`}>
+                  {badge}
+                </span>
+              ) : null}
               <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
               <span>Unit {formatUnitPrice(variant.unit_price_lkr)}</span>
               {variant.candidates_rejected ? (
@@ -822,7 +819,6 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
                     <th className="pi-num" style={{ textAlign: "right" }}>Price</th>
                     <th style={{ textAlign: "right" }}>Gap vs ours</th>
                     <th>Stock</th>
-                    <th>Edition</th>
                     <th>Last seen</th>
                     <th aria-label="Open listing" />
                   </tr>
@@ -841,10 +837,37 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
   );
 }
 
+/** The interactive children a row click must never swallow. */
+const NO_TOGGLE_SELECTOR = "a, button, input, select, label, textarea, [data-no-toggle]";
+
+/**
+ * D1: one decision shared by the desktop row and the mobile card.
+ *
+ * Returns true only when a click on the row should toggle the offers dropdown:
+ *   * not on an interactive child (the chevron, a link, a filter control);
+ *   * not while the user is selecting text (a drag to copy a price must not toggle).
+ */
+function shouldToggleFromEvent(event) {
+  const target = event.target;
+  if (target instanceof Element && target.closest(NO_TOGGLE_SELECTOR)) return false;
+  if (typeof window !== "undefined" && window.getSelection) {
+    const selection = window.getSelection();
+    if (selection && String(selection.toString()).trim().length > 0) return false;
+  }
+  return true;
+}
+
 function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+  // A row click toggles the offers. The chevron button stays the keyboard-accessible
+  // control with aria-expanded, and its own click is excluded by the guard above, so
+  // it can never double-toggle.
+  const onRowClick = (event) => {
+    if (!shouldToggleFromEvent(event)) return;
+    onToggle();
+  };
   return (
     <>
-      <tr className="pi-row" data-testid={`price-row-${row.id}`}>
+      <tr className="pi-row" data-testid={`price-row-${row.id}`} onClick={onRowClick}>
         <td style={{ textAlign: "center", paddingRight: 0 }}>
           <button
             type="button"
@@ -902,8 +925,14 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }
 
 /** The mobile card: the same facts, stacked, and no horizontal scroll. */
 function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+  // D1: the whole card toggles too, on the same rules as the table row. The
+  // "Show offers" button below remains the labelled, keyboard-accessible control.
+  const onCardClick = (event) => {
+    if (!shouldToggleFromEvent(event)) return;
+    onToggle();
+  };
   return (
-    <div className="pi-card" style={{ padding: 14 }}>
+    <div className="pi-card pi-clickable" style={{ padding: 14 }} onClick={onCardClick} data-testid={`price-card-${row.id}`}>
       <ProductCell row={row} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
         <div>
@@ -946,7 +975,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry 
         {open ? "Hide offers" : "Show offers"}
       </button>
       {open ? (
-        <div style={{ marginTop: 12 }} data-testid={`offers-panel-${row.id}`}>
+        <div style={{ marginTop: 12 }} data-testid={`offers-panel-${row.id}`} data-no-toggle>
           <ExpandedVariants
             row={row}
             variantViews={variantViews}

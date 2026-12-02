@@ -129,19 +129,27 @@ test("the popup stacks its buttons at phone width and shares the card's look", (
   assert.match(read(DIALOG), /className=\{`\$\{TR\.smallButton\}/);
 });
 
-test("the Shortlist tab is unchanged: it keeps its own actions and none of the popup pair", () => {
+test("the Shortlist card keeps its own actions; the saved popup now mirrors the live one", () => {
   // "Play saved" / "Open on TikTok" / "Un-shortlist" live on the Shortlist CARD, which
-  // opens TrendPlayer. Neither surface gained the popup's Shortlist/Not relevant pair.
+  // opens TrendPlayer.
   const card = read(SHORTLIST_CARD);
   assert.match(card, /Play saved/);
   assert.match(card, /Open on TikTok/);
   assert.match(card, /Un-shortlist/);
-  for (const source of [card, read(PLAYER)]) {
-    assert.equal(/trends-popup-shortlist|trends-popup-hide/.test(source), false);
-    assert.equal(/onShortlist|onHide/.test(source), false);
-  }
-  // The saved-copy player is the one that opens from that card, and still is.
-  assert.match(read(PLAYER), /data-testid="trends-video"/);
+
+  // A5 changed the rule for the POPUP: it is now at parity with the live popup, so it
+  // DOES carry the same two decisions. What must stay true is that it reuses the
+  // page's handlers instead of fetching, and that the live popup's own ids are not
+  // duplicated inside it.
+  const player = read(PLAYER);
+  assert.equal(/fetch\(["']\/api\/trends\/(shortlist|items)/.test(player), false);
+  assert.match(player, /onShortlist/);
+  assert.match(player, /onHide/);
+  assert.equal(/trends-popup-shortlist|trends-popup-hide/.test(player), false);
+  // The saved copy is still the thing it plays.
+  assert.match(player, /data-testid="trends-video"/);
+  // And it still offers Re-download, which the live popup does not.
+  assert.match(player, /data-testid="trends-popup-retry"/);
 });
 
 test("a failed action keeps the popup open and offers Retry", () => {

@@ -5,7 +5,16 @@ pool, so the cap accounting and the exact input shape live in one place.
 
 The workload is ``trends``, which resolves ``APIFY_API_TOKEN_TRENDS_1`` then ``_2``
 through the existing ``_get_tokens``. No other workload's tokens can be reached
-from here: ``_call_actor_with_failover`` is given ``WORKLOAD`` and nothing else.
+from here: the caller is given ``WORKLOAD`` and nothing else.
+
+PROGRESS (STEP A1). Trends starts the actor run asynchronously and polls it, so the
+page can show a real item count. That path lives in
+``competitors.apify_client._call_actor_with_progress`` and is used by Trends only;
+``_call_actor_with_failover`` is untouched for every competitor workload. The scan
+reports two phases through ``on_phase``:
+
+    collecting  once the run exists; then the real dataset count as it grows
+    scoring     once the items are in hand (the worker reports the rest)
 """
 
 from __future__ import annotations
@@ -20,10 +29,12 @@ from trends.constants import (
     PROXY_COUNTRY_CODE,
     SEARCH_SECTION,
     SUBTITLES_OPTION,
+    TRENDS_POLL_INTERVAL_SEC,
     VIDEO_SEARCH_DATE_FILTER,
     VIDEO_SEARCH_SORTING,
     WORKLOAD,
 )
+from trends.progress import PHASE_COLLECTING, PHASE_SCORING
 
 logger = logging.getLogger("trends.apify_scan")
 
@@ -94,26 +105,68 @@ def build_plan(
     )
 
 
-def run_scan(plan: ScanPlan, *, caller: Callable[..., list[dict]] | None = None) -> dict:
+def run_scan(
+    plan: ScanPlan,
+    *,
+    caller: Callable[..., list[dict]] | None = None,
+    on_phase: Callable[..., None] | None = None,
+    on_items: Callable[[int], None] | None = None,
+) -> dict:
     """Execute one actor run and return the items plus the cost metadata.
 
     ``caller`` exists so tests can run this path with no network and no spend. In
-    production it is ``apify_client._call_actor_with_failover`` bound to the
+    production it is ``apify_client._call_actor_with_progress`` bound to the
     ``trends`` workload.
+
+    ``on_phase(name, items=None)`` and ``on_items(count)`` are best-effort progress
+    callbacks: every exception from them is swallowed here, because a progress write
+    must never fail or slow a scan.
     """
     if not plan.seeds:
         return {"items": [], "run_meta": {"items": 0, "cost_usd": None}, "skipped": "no_seeds"}
 
+    def report_phase(phase: str, items: Any = None) -> None:
+        if on_phase is None:
+            return
+        try:
+            if items is None:
+                on_phase(phase)
+            else:
+                on_phase(phase, items=items)
+        except Exception:  # noqa: BLE001 - progress never fails a scan
+            logger.debug("Scan phase report skipped for %s", phase, exc_info=False)
+
+    def report_items(count: Any) -> None:
+        if on_items is None:
+            return
+        try:
+            on_items(count)
+        except Exception:  # noqa: BLE001 - progress never fails a scan
+            logger.debug("Scan item report skipped", exc_info=False)
+
     run_meta: dict[str, Any] = {}
+    payload = build_input(plan.seeds, results_per_seed=plan.results_per_seed)
+
     if caller is None:
-        from competitors.apify_client import _call_actor_with_failover
+        from competitors.apify_client import _call_actor_with_progress
 
-        def caller(payload: dict, meta: dict) -> list[dict]:  # type: ignore[misc]
-            return _call_actor_with_failover(WORKLOAD, ACTOR_ID, payload, meta)
+        def progress_callback(count: int) -> None:
+            # The real count from the dataset the run is writing into.
+            report_phase(PHASE_COLLECTING, items=count)
+            report_items(count)
 
-        items = caller(build_input(plan.seeds, results_per_seed=plan.results_per_seed), run_meta)
+        items = _call_actor_with_progress(
+            WORKLOAD,
+            ACTOR_ID,
+            payload,
+            run_meta,
+            poll_interval_sec=TRENDS_POLL_INTERVAL_SEC,
+            on_progress=progress_callback,
+        )
     else:
-        items = caller(build_input(plan.seeds, results_per_seed=plan.results_per_seed), run_meta)
+        items = caller(payload, run_meta)
+
+    report_phase(PHASE_SCORING)
 
     # A hard cap on rows even if the actor over-delivers.
     if len(items) > plan.results_cap:

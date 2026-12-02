@@ -18,6 +18,7 @@ import uuid
 import time as _time
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 from dotenv import load_dotenv
 from config.env_numbers import env_int
 from config.provider_settings import resolve_provider_values
@@ -389,6 +390,241 @@ def _call_actor_with_failover(
     if last_error:
         raise last_error
     return []
+
+
+def _call_actor_with_progress(
+    workload: str,
+    actor_id: str,
+    run_input: dict,
+    run_meta: dict | None = None,
+    *,
+    poll_interval_sec: float = 3.0,
+    run_deadline_sec: int | None = None,
+    dataset_deadline_sec: int | None = None,
+    on_progress: Callable[[int], None] | None = None,
+) -> list[dict]:
+    """Start an Apify run asynchronously, poll it, then read the dataset.
+
+    This exists for Trends ONLY: the banner needs a real item count while the run is
+    collecting, which a single blocking ``actor().call()`` cannot provide.
+    ``_call_actor_with_failover`` is untouched, so no competitor path changes.
+
+    Differences from ``_call_actor_with_failover`` that matter:
+
+    * ``client.actor(id).start()`` instead of ``.call()``, so the caller keeps control
+      of the wait. ``APIFY_WAIT_TIMEOUT_SEC`` (60 s) is not used at all here.
+    * The run is polled every ``poll_interval_sec`` for its status and the dataset is
+      polled for its real ``item_count``; ``on_progress`` receives that count.
+    * The final dataset read happens ONLY after a TERMINAL status
+      (SUCCEEDED / FAILED / ABORTED / TIMED-OUT). ``call(wait_duration=60)`` could
+      return a still-RUNNING run whose dataset holds partial items; this path cannot.
+    * On an exceeded deadline the Apify run is ABORTED before raising
+      ``ApifyStallError``, so a slow run stops spending instead of being abandoned.
+    * Failover uses the SAME Slot 1 -> Slot 2 token pair and the SAME error classes as
+      ``_call_actor_with_failover`` (see ``_is_failover_error``).
+
+    ``run_meta`` is filled exactly as before (slot, workload, actor_id, run_id,
+    cost_usd including the charged-event logic, elapsed_sec, items).
+    """
+    from trends.constants import TRENDS_RUN_DEADLINE_SEC
+
+    slot1, slot2 = _get_tokens(workload)
+    if not slot1 and not slot2:
+        raise ValueError(f"No Apify token configured for workload: {workload}. Check Settings -> API Keys.")
+
+    tokens_to_try = []
+    if slot1:
+        tokens_to_try.append(("Slot 1", slot1))
+    if slot2 and slot2 != slot1:
+        tokens_to_try.append(("Slot 2", slot2))
+
+    deadline = int(run_deadline_sec or TRENDS_RUN_DEADLINE_SEC)
+    dataset_deadline = int(dataset_deadline_sec or APIFY_RUN_DEADLINE_SEC)
+    interval = max(0.5, float(poll_interval_sec))
+
+    last_error = None
+    for slot_name, token in tokens_to_try:
+        run_client = None
+        try:
+            client = _get_client_for_token(token)
+            print(f"  [Apify] Starting {actor_id} ({workload} via {slot_name})...")
+            started = _time.monotonic()
+
+            # 1. Start. Bounded by its own request deadline so a stalled POST cannot
+            #    block the scan; the run itself then proceeds on Apify's side.
+            run = _run_with_deadline(
+                lambda: client.actor(actor_id).start(run_input=run_input),
+                APIFY_RUN_DEADLINE_SEC,
+                actor_id,
+                "actor-start",
+            )
+            run_id = getattr(run, "id", None) or (run.get("id") if isinstance(run, dict) else None)
+            dataset_id = getattr(run, "default_dataset_id", None) or (
+                run.get("defaultDatasetId") if isinstance(run, dict) else None
+            )
+
+            if run_meta is not None:
+                run_meta["slot"] = slot_name
+                run_meta["workload"] = workload
+                run_meta["actor_id"] = actor_id
+                run_meta["run_id"] = run_id
+
+            if not run_id or not dataset_id:
+                raise RuntimeError(f"Apify did not return a run for {actor_id}")
+
+            run_client = client.run(run_id)
+
+            # 2. Poll to a TERMINAL status. This is the guarantee the old blocking
+            #    call lacked: no dataset is read while the run is still going.
+            final = _poll_run_until_terminal(
+                client,
+                run_client,
+                dataset_id,
+                actor_id=actor_id,
+                interval=interval,
+                deadline_sec=deadline,
+                started=started,
+                on_progress=on_progress,
+            )
+
+            # 3. Terminal: record cost from the FINAL run detail (usage_total_usd can
+            #    be 0.0 at start time for pay-per-event actors, so the charged events
+            #    are preferred when larger - the same rule as the blocking path).
+            if run_meta is not None:
+                cost = getattr(final, "usage_total_usd", None)
+                if cost is None and isinstance(final, dict):
+                    cost = final.get("usageTotalUsd")
+                event_cost = _charged_event_cost(final)
+                if event_cost is not None and (cost is None or event_cost > cost):
+                    cost = event_cost
+                run_meta["cost_usd"] = cost
+                run_meta["elapsed_sec"] = round(_time.monotonic() - started, 1)
+
+            status = _run_status(final)
+            if status in ("FAILED", "ABORTED", "TIMED-OUT"):
+                # A terminal-but-unsuccessful run is a real failure: the dataset may
+                # hold a partial set that must NOT be stored as a successful scan.
+                raise RuntimeError(
+                    f"Apify run {run_id} ended {status}"
+                    + (f": {_run_status_message(final)}" if _run_status_message(final) else "")
+                )
+
+            # 4. The dataset is only read now, and finishes what the poll counted.
+            items = _run_with_deadline(
+                lambda: list(client.dataset(dataset_id).iterate_items()),
+                dataset_deadline,
+                actor_id,
+                "dataset-fetch",
+            )
+            if on_progress is not None:
+                try:
+                    on_progress(len(items))
+                except Exception:
+                    pass
+            if run_meta is not None:
+                run_meta["items"] = len(items)
+            return items
+        except Exception as e:
+            last_error = e
+            # A run that will not finish must not keep spending: abort before the
+            # failover decision, so Slot 2 does not run alongside Slot 1.
+            if run_client is not None and isinstance(e, ApifyStallError):
+                _abort_run_quietly(run_client, actor_id)
+            if (
+                _is_failover_error(e)
+                and slot_name == "Slot 1"
+                and len(tokens_to_try) > 1
+            ):
+                print(f"  [Apify Failover] Slot 1 for '{workload}' encountered {e}. Retrying seamlessly with Slot 2...")
+                continue
+            raise e
+
+    if last_error:
+        raise last_error
+    return []
+
+
+def _run_status(run) -> str:
+    value = getattr(run, "status", None)
+    if value is None and isinstance(run, dict):
+        value = run.get("status")
+    return str(value or "").upper().replace("_", "-")
+
+
+def _run_status_message(run) -> str | None:
+    value = getattr(run, "status_message", None)
+    if value is None and isinstance(run, dict):
+        value = run.get("statusMessage")
+    text = str(value or "").strip()
+    return text or None
+
+
+TERMINAL_RUN_STATUSES = ("SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT")
+
+
+def _poll_run_until_terminal(
+    client,
+    run_client,
+    dataset_id: str,
+    *,
+    actor_id: str,
+    interval: float,
+    deadline_sec: int,
+    started: float,
+    on_progress=None,
+):
+    """Poll the run until a terminal status; raise ApifyStallError past the deadline."""
+    last = None
+    while True:
+        last = _run_with_deadline(
+            lambda: run_client.get(),
+            APIFY_RUN_DEADLINE_SEC,
+            actor_id,
+            "run-poll",
+        )
+        if _run_status(last) in TERMINAL_RUN_STATUSES:
+            return last
+
+        # The REAL collected count, from the dataset the run is writing into.
+        # Best-effort: a failed statistics read must never end the poll.
+        if on_progress is not None:
+            try:
+                info = _run_with_deadline(
+                    lambda: client.dataset(dataset_id).get(),
+                    APIFY_HTTP_TIMEOUT_SEC,
+                    actor_id,
+                    "dataset-poll",
+                )
+                count = getattr(info, "item_count", None)
+                if count is None and isinstance(info, dict):
+                    count = info.get("itemCount")
+                if count is not None:
+                    on_progress(int(count))
+            except Exception:
+                pass
+
+        if _time.monotonic() - started > deadline_sec:
+            raise ApifyStallError(actor_id, "run-poll", deadline_sec)
+        _time.sleep(interval)
+
+
+def _abort_run_quietly(run_client, actor_id: str) -> None:
+    """Stop a run that will not be used. Never raises, never prints a token."""
+    try:
+        _run_with_deadline(lambda: run_client.abort(), APIFY_HTTP_TIMEOUT_SEC, actor_id, "run-abort")
+        print(f"  [Apify] Aborted the stalled run for {actor_id} so it stops spending.")
+    except Exception as exc:  # noqa: BLE001 - an abort failure is not the scan's error
+        print(f"  [Apify] Could not abort the stalled run for {actor_id}: {type(exc).__name__}")
+
+
+def _is_failover_error(error: BaseException) -> bool:
+    """The Slot 1 -> Slot 2 trigger, identical to ``_call_actor_with_failover``."""
+    status_code = getattr(error, "status_code", None) or getattr(error, "status", None)
+    err_str = str(error).lower()
+    return bool(
+        status_code in (401, 402, 403, 429)
+        or any(k in err_str for k in ("rate limit", "compute units", "usage limit", "quota", "unauthorized", "forbidden"))
+    )
 
 
 def _parse_duration_to_seconds(raw) -> int | None:

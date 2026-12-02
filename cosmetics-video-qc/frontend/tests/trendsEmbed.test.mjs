@@ -144,8 +144,11 @@ test("both players use the same stage and keep Esc, close, focus and Open on Tik
 
 test("the details are unchanged: caption, creator, chips, Open on TikTok", () => {
   for (const previous of [
-    "item.caption || \"No caption\"",
-    "initialsFor(item.creator_name)",
+    // A3: the caption/creator are DEDECODED before they are painted, so the literal
+    // expression changed from `item.caption` to the decoded `caption`. The guarantee
+    // is the same: the dialog still shows a caption, a creator, the chips and a link.
+    "caption || \"No caption\"",
+    "initialsFor(creator)",
     "<ReachChip value={item.outlier} />",
     "views</span>",
     "likes</span>",
@@ -163,6 +166,7 @@ test("the details are unchanged: caption, creator, chips, Open on TikTok", () =>
     [
       "trends-popup-error",
       "trends-popup-hide",
+      "trends-popup-open-tiktok",
       "trends-popup-retry",
       "trends-popup-saving",
       "trends-popup-shortlist",

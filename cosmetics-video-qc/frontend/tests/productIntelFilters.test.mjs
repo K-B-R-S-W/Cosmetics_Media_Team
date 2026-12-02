@@ -49,7 +49,7 @@ test("table params clamp page and page size", () => {
   assert.equal(parsePageSize("100"), 100);
 });
 
-test("price filters apply brand, store, status, position, stock, edition and gap", () => {
+test("price filters apply brand, store, status, position, stock and gap", () => {
   // CHECKPOINT 13 D15.5: `position` now selects an EXCLUSIVE class derived from
   // `gap_pct` (the cheapest available offer), so the fixture must be internally
   // consistent. The old fixture carried `positions: ["competitor_cheaper"]` with a
@@ -65,9 +65,24 @@ test("price filters apply brand, store, status, position, stock, edition and gap
   assert.equal(filterPriceRows(rows, { position: "competitor_cheaper" }).length, 1);
   assert.equal(filterPriceRows(rows, { position: "we_cheapest" }).length, 1);
   assert.equal(filterPriceRows(rows, { stock: "in_stock" }).length, 2);
-  assert.equal(filterPriceRows(rows, { edition: "same" }).length, 2);
   assert.equal(filterPriceRows(rows, { minGap: 10 }).length, 1);
   assert.equal(filterPriceRows(rows, { q: "nivea" }).length, 1);
+});
+
+test("D2: edition is no longer a price filter, but rows still carry it", () => {
+  // The Edition column, the filter and its URL param were removed from Price
+  // Comparison. The data layer keeps `editions` (matching and the Review Queue's
+  // `edition_unverified` reason are untouched), so the field is still on the row and
+  // passing an `edition` filter must simply be ignored rather than filtering.
+  const rows = [
+    row({ id: "p1", editions: ["same"] }),
+    row({ id: "p2", editions: ["not_stated"] }),
+  ];
+  assert.equal(filterPriceRows(rows, { edition: "same" }).length, 2);
+  assert.equal(filterPriceRows(rows, { edition: "not_stated" }).length, 2);
+  // ...while a real filter still works, so the change is not "filters are broken".
+  assert.equal(filterPriceRows(rows, { brand: "cerave" }).length, 2);
+  assert.equal(rows[0].editions.length, 1, "the row still carries its editions");
 });
 
 test("price sorting handles numeric and null values", () => {

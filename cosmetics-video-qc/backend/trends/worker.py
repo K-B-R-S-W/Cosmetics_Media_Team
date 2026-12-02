@@ -24,6 +24,13 @@ from trends.constants import (
 )
 from trends.covers import cache_cover
 from trends.normalise import normalise_item
+from trends.progress import (
+    PHASE_DONE,
+    PHASE_SAVING,
+    PHASE_SCORING,
+    PHASE_STARTING,
+    ScanProgress,
+)
 from trends.scoring import merge_first_seen, score_scan
 from trends.video_save import (
     delete_video_object,
@@ -131,10 +138,22 @@ def run_scan_job(
         })
         run_id = run.get("id")
 
+    # Best-effort progress: the plan's cap is the "up to N" the bar measures against.
+    # The writer swallows every error, disables itself once if migration 054 is not
+    # applied, and never writes after the run leaves "running".
+    progress = ScanProgress(db, run_id, expected=plan.results_cap)
+    progress.update(PHASE_STARTING)
+
     try:
-        result = run_scan(plan, caller=caller)
+        result = run_scan(
+            plan,
+            caller=caller,
+            on_phase=progress.update,
+        )
         raw_items = result.get("items") or []
         run_meta = result.get("run_meta") or {}
+
+        progress.update(PHASE_SCORING)
 
         scored = score_scan(
             (
@@ -150,6 +169,8 @@ def run_scan_job(
             min_views=min_views,
         )
 
+        progress.update(PHASE_SAVING)
+
         existing = repository.existing_items_by_video_id(
             db, [row["video_id"] for row in scored["items"]]
         )
@@ -157,14 +178,20 @@ def run_scan_job(
             db, scored["items"], existing, cover_store=cover_store
         )
 
-        repository.update_run(db, run_id, {
+        # The terminal phase goes into the SAME update that closes the run, so no
+        # progress write can land after the row is no longer running. The writer is
+        # then closed, and it refuses every later call.
+        final_patch = {
             "status": "succeeded",
             "finished_at": datetime.now(timezone.utc).isoformat(),
             "cost_usd": run_meta.get("cost_usd"),
             "items_found": scored["found"],
             "items_kept": scored["kept"],
             "items_excluded": scored["excluded"],
-        })
+        }
+        progress.close()
+        final_patch.update(_done_progress_patch(progress))
+        repository.update_run(db, run_id, final_patch)
         return {
             "run_id": run_id,
             "found": scored["found"],
@@ -180,16 +207,35 @@ def run_scan_job(
         # A refusal raised AFTER the claim must not leave the row running: nothing
         # else closes a running row for this run, and the page would say "Running"
         # for ever. Compare-and-set so a scan that finished first is never rewritten.
+        progress.close()
         if run_id:
             repository.fail_running_run(db, run_id, str(exc))
         raise
     except Exception as exc:  # noqa: BLE001 - record the failure, then re-raise
+        # Terminal: no progress write may follow the run leaving "running".
+        progress.close()
         repository.update_run(db, run_id, {
             "status": "failed",
             "finished_at": datetime.now(timezone.utc).isoformat(),
             "error_msg": str(exc)[:1000],
         })
         raise
+
+
+def _done_progress_patch(progress: ScanProgress) -> dict:
+    """The terminal phase for the run's closing update ({} when it is disabled).
+
+    Built as a patch rather than written through the reporter: the whole point is
+    that the last progress value travels WITH the status change, so there can be no
+    progress write after the row stops being ``running``.
+    """
+    if progress.disabled:
+        return {}
+    return {
+        "progress_phase": PHASE_DONE,
+        "progress_expected": progress.expected,
+        "progress_updated_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 def _persist_items(db: Any, items: list[dict], existing: dict[str, dict], *, cover_store=None) -> tuple[int, int]:

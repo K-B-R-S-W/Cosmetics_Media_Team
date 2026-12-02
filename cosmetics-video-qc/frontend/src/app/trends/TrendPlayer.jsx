@@ -1,12 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Clock, Download, ExternalLink, Loader2, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  Download,
+  ExternalLink,
+  EyeOff,
+  Loader2,
+  MinusCircle,
+  X,
+} from "lucide-react";
 
 import TrendCover from "./TrendCover";
+import { ReachChip } from "./TrendCard";
 import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
-import { avatarHue, formatCount, initialsFor } from "@/lib/trends/format.js";
+import {
+  avatarHue,
+  decodeUnicodeEscapes,
+  formatCount,
+  formatShareRate,
+  initialsFor,
+} from "@/lib/trends/format.js";
 
 /**
  * The Shortlist popup: our saved copy, not the TikTok embed.
@@ -18,14 +35,37 @@ import { avatarHue, formatCount, initialsFor } from "@/lib/trends/format.js";
  *   - failed  -> a calm line with Re-download and Open on TikTok;
  *   - expired -> the cover with "Video expired" and the same two actions.
  *
+ * A5: it is now at PARITY with the live popup. It carries the same chip row (Reach,
+ * views, likes, share rate - each only when the item has the number), the same
+ * Shortlist / Not relevant decisions under the chips, and the same full-width
+ * "Open on TikTok" button directly below them. The old `margin-top: auto` pin put
+ * that link at the bottom of the column, leaving an empty gap in the middle.
+ *
  * Esc, the overlay click, Tab trapping and focus restoration all come from
  * useTrendsDialog, which the page already uses for the scan confirm.
  */
-export default function TrendPlayer({ item, workerEnabled, onClose, onRetry, onExpired }) {
+export default function TrendPlayer({
+  item,
+  workerEnabled,
+  onClose,
+  onRetry,
+  onExpired,
+  onShortlist,
+  onUnshortlist,
+  onHide,
+  busy = false,
+}) {
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onClose);
   const [state, setState] = useState({ phase: "loading", url: null, message: null });
+  const [actionError, setActionError] = useState(null);
+  const [pending, setPending] = useState(null);
 
   const status = String(item.video_status || "none");
+  // Rows stored before the ingest fix carry literal \uXXXX escapes.
+  const caption = decodeUnicodeEscapes(item.caption);
+  const creator = decodeUnicodeEscapes(item.creator_name);
+  const shortlisted = String(item.status || "") === "shortlisted";
+  const disabled = busy || pending !== null;
 
   const load = useCallback(async () => {
     setState({ phase: "loading", url: null, message: null });
@@ -58,8 +98,26 @@ export default function TrendPlayer({ item, workerEnabled, onClose, onRetry, onE
     else setState({ phase: "unavailable", url: null, message: null });
   }, [status, load]);
 
+  async function run(action, fn) {
+    if (typeof fn !== "function") return;
+    setActionError(null);
+    setPending(action);
+    try {
+      await fn(item);
+    } catch (err) {
+      // The failure keeps the popup open so the same click can simply be retried.
+      setActionError({ action, message: err.message || "Could not update the reel" });
+    } finally {
+      setPending(null);
+    }
+  }
+
   const showVideo = state.phase === "playing" && state.url;
   const isExpired = state.phase === "expired" || status === "expired";
+  const shareRate = formatShareRate(item.share_rate);
+  // Retry repeats the SAME action that failed, tracked explicitly rather than
+  // guessed from the message text.
+  const ACTIONS = { shortlist: onShortlist, unshortlist: onUnshortlist, hide: onHide };
 
   return (
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
@@ -68,7 +126,7 @@ export default function TrendPlayer({ item, workerEnabled, onClose, onRetry, onE
         className={`${TR.modalPanel} tr-modal-panel-embed tr-modal-panel-video`}
         role="dialog"
         aria-modal="true"
-        aria-label={item.caption || "Saved reel"}
+        aria-label={caption || "Saved reel"}
         tabIndex={-1}
       >
         <button type="button" className={TR.modalClose} onClick={onClose} aria-label="Close">
@@ -120,44 +178,128 @@ export default function TrendPlayer({ item, workerEnabled, onClose, onRetry, onE
           )}
         </div>
 
-        <div className={TR.modalSide}>
-          <p className={TR.caption} data-lines={6} title={item.caption || ""}>
-            {item.caption || "No caption"}
+        <div className={`${TR.modalSide} tr-modal-details`}>
+          <p className={TR.caption} data-lines={6} title={caption || ""}>
+            {caption || "No caption"}
           </p>
           <div className={TR.creatorRow}>
             <span
               className={TR.avatar}
-              style={{ background: `hsl(${avatarHue(item.creator_name)} 60% 32%)` }}
+              style={{ background: `hsl(${avatarHue(creator)} 60% 32%)` }}
               aria-hidden="true"
             >
-              {initialsFor(item.creator_name)}
+              {initialsFor(creator)}
             </span>
-            <span className={TR.creatorName}>{item.creator_name || "Unknown creator"}</span>
-          </div>
-          <div className={TR.chipRow}>
-            <span className={TR.chip}>{formatCount(item.views)} views</span>
-            <span className={TR.chip}>{formatCount(item.likes)} likes</span>
+            <span className={TR.creatorName}>{creator || "Unknown creator"}</span>
           </div>
 
-          <div className="tr-actions">
-            {item.link ? (
-              <a className={TR.smallButton} href={item.link} target="_blank" rel="noreferrer noopener">
-                <ExternalLink size={13} /> Open on TikTok
-              </a>
-            ) : null}
-            {isExpired || state.phase === "error" ? (
+          {/* The same chips as the live popup. Reach and share rate appear only when
+              the item actually has the number. */}
+          <div className={TR.chipRow}>
+            <ReachChip value={item.outlier} />
+            <span className={TR.chip}>{formatCount(item.views)} views</span>
+            <span className={TR.chip}>{formatCount(item.likes)} likes</span>
+            {shareRate ? <span className={TR.chip}>{shareRate} share rate</span> : null}
+          </div>
+
+          {/* A5: the same two decisions as the live popup, same place. */}
+          <div className={TR.popupActions}>
+            {shortlisted && typeof onUnshortlist === "function" ? (
               <button
                 type="button"
                 className={TR.smallButton}
-                onClick={onRetry}
-                disabled={!workerEnabled}
-                title={workerEnabled ? undefined : "Trends saving is not switched on in this deployment yet."}
-                data-testid="trends-popup-retry"
+                onClick={() => run("unshortlist", onUnshortlist)}
+                disabled={disabled}
+                data-testid="trends-player-unshortlist"
               >
-                <Download size={13} /> Re-download
+                {pending === "unshortlist" ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <MinusCircle size={13} />
+                )}
+                Un-shortlist
               </button>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                className={`${TR.smallButton} ${shortlisted ? "" : "tr-btn-primary"}`}
+                onClick={() => run("shortlist", onShortlist)}
+                disabled={disabled || shortlisted || !workerEnabled || typeof onShortlist !== "function"}
+                title={workerEnabled ? undefined : "Trends saving is not switched on in this deployment yet."}
+                data-testid="trends-player-shortlist"
+              >
+                {pending === "shortlist" ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : shortlisted ? (
+                  <Check size={13} />
+                ) : (
+                  <Download size={13} />
+                )}
+                {shortlisted ? "Shortlisted" : "Shortlist"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={TR.smallButton}
+              onClick={() => run("hide", onHide)}
+              disabled={disabled || typeof onHide !== "function"}
+              data-testid="trends-player-hide"
+            >
+              {pending === "hide" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <EyeOff size={13} />
+              )}
+              Not relevant
+            </button>
           </div>
+
+          {isExpired || state.phase === "error" ? (
+            <button
+              type="button"
+              className={`${TR.smallButton} tr-player-retry`}
+              onClick={onRetry}
+              disabled={!workerEnabled}
+              title={workerEnabled ? undefined : "Trends saving is not switched on in this deployment yet."}
+              data-testid="trends-popup-retry"
+            >
+              <Download size={13} /> Re-download
+            </button>
+          ) : null}
+
+          {state.phase === "unavailable" && status !== "expired" ? (
+            <span className={TR.savingLine} data-testid="trends-player-saving">
+              <Loader2 size={12} className="animate-spin" /> Saving video...
+            </span>
+          ) : null}
+
+          {actionError ? (
+            <span className="tr-inline-error" role="alert" data-testid="trends-player-error">
+              {actionError.message}{" "}
+              <button
+                type="button"
+                className={TR.undoButton}
+                onClick={() => run(actionError.action, ACTIONS[actionError.action])}
+                data-testid="trends-player-retry-action"
+              >
+                Retry
+              </button>
+            </span>
+          ) : null}
+
+          {item.link ? (
+            // A5: the same enhanced full-width button as the live popup, directly
+            // under the chips. No margin-top:auto pin, so no empty gap above it.
+            <a
+              className="tr-btn tr-btn-tiktok"
+              href={item.link}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-testid="trends-player-open-tiktok"
+            >
+              <ExternalLink size={14} /> Open on TikTok
+            </a>
+          ) : null}
 
           {isExpired ? (
             <p className={TR.subtitle}>

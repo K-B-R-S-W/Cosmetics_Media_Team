@@ -18,6 +18,7 @@ import {
 import TrendsTabBar from "./TabBar";
 import TrendCard from "./TrendCard";
 import TrendEmbedDialog from "./TrendEmbedDialog";
+import ScanProgressCard from "./ScanProgressCard";
 import ShortlistCard from "./ShortlistCard";
 import TrendPlayer from "./TrendPlayer";
 import { useTrendsDialog } from "./useTrendsDialog";
@@ -34,9 +35,12 @@ import {
   SORT_KEYS,
   TRENDS_TAB_LATEST,
   TRENDS_TAB_SHORTLIST,
+  SCAN_PROGRESS_POLL_MS,
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { buildLatestView, buildShortlistView } from "@/lib/trends/list.js";
+import { decodeUnicodeEscapes } from "@/lib/trends/format.js";
+import { scanOutcome, scanProgress, elapsedSeconds } from "@/lib/trends/progress.js";
 import { trendScanBanner } from "@/lib/trends/scanBanner.js";
 
 const TABS = [
@@ -82,6 +86,11 @@ export default function TrendsPage() {
   // The live scan, from the same GET the history uses. STEP 3 shows it and lets
   // a queued scan be cancelled; nothing has been spent while it is queued.
   const [activeScan, setActiveScan] = useState(null);
+  // The latest run from the same GET, used to report a REAL outcome when the active
+  // scan disappears (A2) without a second request.
+  const [latestRun, setLatestRun] = useState(null);
+  // The one-shot outcome notice after a scan ends. Cleared on the next scan.
+  const [scanOutcomeNotice, setScanOutcomeNotice] = useState(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   // The wake outcome of the last Find New Reels, so the banner can say Starting
   // worker / Queued - worker not started with the real reason.
@@ -99,6 +108,10 @@ export default function TrendsPage() {
       if (!response.ok) return null;
       const body = await response.json().catch(() => ({}));
       setActiveScan(body.active || null);
+      // The most recent run, so the page can report its REAL outcome once the active
+      // scan disappears (A2). The history is already in the same response: no extra
+      // request, and no polling of items.
+      setLatestRun(Array.isArray(body.runs) && body.runs.length ? body.runs[0] : null);
       return body.active || null;
     } catch {
       // A failed status read leaves the last known state; it never blocks the grid.
@@ -130,19 +143,55 @@ export default function TrendsPage() {
     }
   }, [loadScanStatus]);
 
+  /**
+   * ONE items read, without touching the loading skeleton or the estimate.
+   *
+   * A2 needs exactly this at the moment a scan ends: the grid behind the banner must
+   * pick up the new reels without a manual page refresh. It is called once per scan
+   * end and never on a timer, so there is no item polling.
+   */
+  const loadItems = useCallback(async () => {
+    try {
+      const response = await fetch("/api/trends/items", { cache: "no-store" });
+      if (!response.ok) return;
+      const body = await response.json().catch(() => ({}));
+      if (Array.isArray(body.items)) setItems(body.items);
+      if (body.workerEnabled === false) setWorkerEnabled(false);
+    } catch {
+      // A failed refresh leaves the current grid in place; the user can hit Refresh.
+    }
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
 
-  // Keep the banner honest while a scan is live: queued -> running -> gone.
+  // Keep the banner honest while a scan is live: queued -> running -> collecting ->
+  // scoring -> saving -> gone, every 3 s. It is ONE light row read (the same GET the
+  // page already uses) and the interval stops the moment no scan is active.
   const activeScanId = activeScan?.id || null;
   useEffect(() => {
     if (!activeScanId) return undefined;
     const timer = setInterval(() => {
       loadScanStatus();
-    }, 5000);
+    }, SCAN_PROGRESS_POLL_MS);
     return () => clearInterval(timer);
   }, [activeScanId, loadScanStatus]);
+
+  // A2: when a scan goes from present to gone, reload the items ONCE and say what
+  // really happened. This is the only place items are fetched because of a scan; no
+  // item polling exists. The first render (no previous scan) must not fire it.
+  const previousScanRef = useRef(null);
+  useEffect(() => {
+    const current = activeScan?.id || null;
+    const previous = previousScanRef.current;
+    previousScanRef.current = current;
+    if (!previous || current) return;
+
+    // The scan this page was watching has ended: one items read, then a notice.
+    setScanOutcomeNotice(scanOutcome(latestRun));
+    loadItems();
+  }, [activeScan, latestRun, loadItems]);
 
   const latest = useMemo(
     () => buildLatestView(items, { language, minViews, maxAgeDays, sort }),
@@ -300,6 +349,8 @@ export default function TrendsPage() {
   async function runScan() {
     setConfirmOpen(false);
     setScanState({ running: true, message: null });
+    // A new scan replaces the previous outcome: the notice belongs to the last one.
+    setScanOutcomeNotice(null);
     try {
       const response = await fetch("/api/trends/scans", {
         method: "POST",
@@ -363,6 +414,19 @@ export default function TrendsPage() {
         ? "A scan is already queued or running."
         : undefined;
   const scanBanner = trendScanBanner({ active: activeScan, wake: scanWake });
+  // A1: the progress card, from the row's REAL fields only. It is null when nothing
+  // is active, which is also when the outcome notice (A2) is shown instead.
+  const progressState = scanProgress(activeScan);
+  const scanElapsed = activeScan ? elapsedSeconds(activeScan) : null;
+  // The card's headline keeps the banner's vocabulary: Queued / Starting worker /
+  // Running / "Queued - worker not started", with the collecting detail underneath
+  // whenever the worker has reported a real count.
+  const progressTitle = scanBanner
+    ? String(scanBanner.title || "").replace(/\.$/, "")
+    : progressState?.label;
+  // The banner's own sentence for the state. Used verbatim so the card never claims
+  // more than the row proves ("Queued" must not read "scanning TikTok").
+  const bannerDetail = (banner) => (banner ? String(banner.text || "") : null);
 
   return (
     <div className={TR.shell}>
@@ -404,12 +468,15 @@ export default function TrendsPage() {
         </div>
       ) : null}
 
-      {activeScan || scanBanner ? (
+      {/* A2: what really happened once the scan stopped being active. A failed or
+          cancelled run shows its own error_msg; a success shows the real kept count
+          (or "Scan finished" when the row carries none). */}
+      {!activeScan && scanOutcomeNotice ? (
         <div
           className={TR.notice}
           role="status"
-          data-testid="trends-scan-banner"
-          data-state={scanBanner?.state || "queued"}
+          data-testid="trends-scan-outcome"
+          data-tone={scanOutcomeNotice.tone}
         >
           <div
             style={{
@@ -421,21 +488,37 @@ export default function TrendsPage() {
             }}
           >
             <span>
-              <strong>{scanBanner?.title}.</strong> {scanBanner?.text}
+              <strong>{scanOutcomeNotice.title}.</strong> {scanOutcomeNotice.text}
             </span>
-            {activeScan?.status === "queued" ? (
-              <button
-                type="button"
-                className={TR.smallButton}
-                onClick={cancelScan}
-                disabled={cancelBusy}
-                data-testid="trends-cancel-scan"
-              >
-                {cancelBusy ? "Cancelling..." : "Cancel scan"}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={TR.smallButton}
+              onClick={() => setScanOutcomeNotice(null)}
+              data-testid="trends-scan-outcome-dismiss"
+            >
+              Dismiss
+            </button>
           </div>
         </div>
+      ) : null}
+
+      {activeScan ? (
+        <ScanProgressCard
+          progress={progressState}
+          // Keep the existing data-state vocabulary: queued / starting / running /
+          // not_started, so every current test keeps its meaning.
+          state={scanBanner?.state || "queued"}
+          title={progressTitle}
+          elapsedSec={scanElapsed}
+          // The banner's own sentence for this state, so a QUEUED scan never claims
+          // the worker is scanning. A running scan reports the generic line, which the
+          // card replaces with the real collected count as soon as one arrives.
+          wakeMessage={scanBanner ? bannerDetail(scanBanner) : null}
+          showBannerDetail={Boolean(scanBanner)}
+          // Cancel is offered for a QUEUED scan only: nothing has been spent yet.
+          onCancel={activeScan.status === "queued" ? cancelScan : null}
+          cancelBusy={cancelBusy}
+        />
       ) : null}
 
       {/* The undo offer for "Not relevant". Same shape as the Product Intel review
@@ -625,15 +708,25 @@ export default function TrendsPage() {
       ) : null}
 
       {playerItem ? (
+        // A5: the saved-copy popup now carries the same chips and the same
+        // Shortlist / Not relevant decisions as the live popup, through the SAME
+        // page handlers (no second implementation).
         <TrendPlayer
-          item={playerItem}
+          item={items.find((row) => row.video_id === playerItem.video_id) || playerItem}
           workerEnabled={workerEnabled}
+          busy={busyIds.has(playerItem.video_id)}
           onClose={() => setPlayerItem(null)}
           onRetry={() => {
             retryVideo(playerItem).catch(() => {});
             setPlayerItem(null);
           }}
           onExpired={(item) => mergeItem({ ...item, video_status: "expired" })}
+          onShortlist={handleShortlist}
+          onUnshortlist={unshortlist}
+          onHide={async (item) => {
+            setPlayerItem(null);
+            await handleHide(item);
+          }}
         />
       ) : null}
 
@@ -714,8 +807,8 @@ function UnshortlistDialog({ item, busy, onCancel, onConfirm }) {
         <p>
           The saved video will be deleted. The reel goes back to Latest Trends.
         </p>
-        <p className="tr-confirm-caption" title={item.caption || ""}>
-          {item.caption || "No caption"}
+        <p className="tr-confirm-caption" title={decodeUnicodeEscapes(item.caption)}>
+          {decodeUnicodeEscapes(item.caption) || "No caption"}
         </p>
         <div className="tr-confirm-actions">
           <button type="button" className={TR.ghostButton} onClick={onCancel}>Cancel</button>
