@@ -280,6 +280,7 @@ def _run(
     status: str,
     stop_after_read: bool,
     save_cursor: dict | None,
+    retrieval: dict | None = None,
 ) -> ExtractionResult:
     """Run one store job with a scripted feed read."""
 
@@ -288,7 +289,10 @@ def _run(
             kwargs["checkpoint"](save_cursor)
         if stop_after_read:
             db.tables["product_intel_scans"][0]["stop_requested_at"] = STOP_AT
-        return _page_result(is_own, start, count, status=status)
+        result = _page_result(is_own, start, count, status=status)
+        if retrieval is not None:
+            result.retrieval = dict(retrieval)
+        return result
 
     monkeypatch.setattr(worker, "PoliteHttp", lambda **_kwargs: _FakeClient())
     monkeypatch.setattr(worker.shopify, "read_feed", fake_read_feed)
@@ -573,6 +577,49 @@ def test_a_resume_over_1000_stored_products_still_completes(monkeypatch, is_own)
     assert "earlier pages were not saved" not in str(row.get("note") or "")
     assert db.tables["product_intel_feed_checkpoints"] == []
     assert db.capped_reads == 0, "the coverage read must be paginated"
+
+
+def test_a_resumed_competitor_finished_via_brightdata_completes(monkeypatch):
+    """BD pages are transport only: coverage and drift measure the same rows."""
+    db = _db(
+        False,
+        baseline_records=1801,
+        checkpoint=_checkpoint(
+            next_page=9,
+            pages_read_total=8,
+            products_read_total=1800,
+            contributing_scan_ids=["scan-0"],
+        ),
+        capped=True,
+    )
+    db.tables["product_intel_offers"] = [
+        _stored_row(False, index) for index in range(1800)
+    ]
+
+    _run(
+        monkeypatch,
+        db,
+        is_own=False,
+        start=9000,
+        count=1,
+        status="complete",
+        stop_after_read=False,
+        save_cursor={"next_page": 10, "pages_read": 1, "products_read": 1, "refused": False},
+        retrieval={
+            "pages_by_method": {"brightdata_fallback": 1},
+            "credits_reserved": 1,
+            "budget_remaining": 4499,
+            "monthly_ceiling": 4500,
+        },
+    )
+
+    row = _scan_row(db, "scan-1")
+    assert row["status"] == "complete", row
+    assert "earlier pages were not saved" not in str(row.get("note") or "")
+    assert db.tables["product_intel_feed_checkpoints"] == []
+    assert db.capped_reads == 0
+    details = db.tables["product_intel_scan_jobs"][0].get("details") or {}
+    assert details["brightdata"]["credits_reserved"] == 1
 
 
 def test_a_failed_rollback_is_logged_and_the_next_complete_resets(monkeypatch, caplog):

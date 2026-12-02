@@ -130,6 +130,121 @@ test("the page cap is stated, never hidden", () => {
   assert.match(brightDataFacts(info), /page cap reached/);
 });
 
+test("a competitor reserve outcome keeps the same summary keys and wording", () => {
+  const info = brightDataOfJob({
+    details: {
+      brightdata: {
+        pages_by_method: { direct: 0, brightdata_fallback: 2 },
+        pages: [{ page: 1, method: "brightdata_fallback" }],
+        credits_reserved: 2,
+        budget_remaining: 4498,
+        monthly_ceiling: 4500,
+        page_cap_reached: false,
+        failure_reason: "brightdata_reserve",
+        activated_by: "http_429_after_retry",
+        requests: 2,
+      },
+    },
+  });
+
+  assert.deepEqual(Object.keys(info).sort(), [
+    "activated_by",
+    "budget_remaining",
+    "credits_reserved",
+    "failure_reason",
+    "monthly_ceiling",
+    "page_cap_reached",
+    "pages",
+    "pages_by_method",
+    "requests",
+  ]);
+  assert.equal(info.failure_reason, "brightdata_reserve");
+  assert.equal(
+    brightDataFacts(info),
+    "2 pages via Bright Data · 2 credits · 4,498 of 4,500 left",
+  );
+});
+
+test("a competitor reserve failure renders through the same notice", () => {
+  render(
+    createElement(ScanStoreNotice, {
+      latest: {
+        status: "partial",
+        note: "Bright Data reserve reached; kept for our own store",
+        errors: [
+          {
+            class: "brightdata_reserve",
+            message: "Bright Data reserve reached; kept for our own store",
+          },
+        ],
+      },
+      store: {
+        id: "s1",
+        domain: "shop1.lk",
+        status: "partial",
+        brightdata: brightDataOfJob({
+          details: {
+            brightdata: {
+              pages_by_method: { direct: 0, brightdata_fallback: 2 },
+              credits_reserved: 2,
+              budget_remaining: 4498,
+              monthly_ceiling: 4500,
+              failure_reason: "brightdata_reserve",
+            },
+          },
+        }),
+      },
+      now: NOW,
+    }),
+  );
+
+  assert.match(
+    screen.getByTestId("scan-brightdata-chip").textContent,
+    /Retrieved via Bright Data fallback/,
+  );
+  assert.match(
+    screen.getByTestId("scan-brightdata-facts").textContent,
+    /2 pages via Bright Data/,
+  );
+  fireEvent.click(screen.getByText("Details"));
+  assert.match(
+    screen.getByTestId("scan-store-notice-detail").textContent,
+    /Bright Data reserve reached; kept for our own store/,
+  );
+});
+
+test("a reserve refused before any page never claims Bright Data was used", () => {
+  const { container } = render(
+    createElement(ScanStoreNotice, {
+      latest: {
+        status: "blocked",
+        error_class: "http_429",
+        note: "Bright Data reserve reached; kept for our own store",
+        errors: [
+          {
+            class: "http_429",
+            message: "blocked with HTTP 429 after 1 retries (waited 60s)",
+          },
+        ],
+      },
+      store: {
+        id: "s1",
+        domain: "shop1.lk",
+        status: "blocked",
+        brightdata: null,
+      },
+      now: NOW,
+    }),
+  );
+
+  assert.equal(container.querySelector('[data-testid="scan-brightdata-chip"]'), null);
+  fireEvent.click(screen.getByText("Details"));
+  assert.match(
+    screen.getByTestId("scan-store-notice-detail").textContent,
+    /blocked with HTTP 429/,
+  );
+});
+
 test("buildStoresView attaches the facts to the right store", () => {
   const view = buildStoresView({
     stores: [
