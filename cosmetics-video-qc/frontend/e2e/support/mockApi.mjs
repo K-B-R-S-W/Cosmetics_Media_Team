@@ -127,6 +127,14 @@ export async function installApiMocks(page, overrides = {}) {
   await page.route(/\/api\/settings(\?.*)?$/, (route) => route.fulfill(json({ competitors: [], keys: {} })));
   await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json({ recent: [], stats: {} })));
   await page.route(/\/api\/prediction(\?.*)?$/, (route) => route.fulfill(json({})));
+  // The Trends page reads its recent scans on mount. The exact GET shape of
+  // src/app/api/trends/scans/route.js: an empty history, no active run and no
+  // active source count. A spec that needs a run registers its own route later
+  // (Playwright matches in reverse registration order, so it wins).
+  await page.route(/\/api\/trends\/scans(\?.*)?$/, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill(json({ runs: [], active: null, seedCount: 0 }));
+  });
 }
 
 /**

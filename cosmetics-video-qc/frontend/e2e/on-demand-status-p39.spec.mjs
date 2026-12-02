@@ -54,15 +54,17 @@ test("on-demand standby is neutral", async ({ page }) => {
   });
 });
 
-test("on-demand queued work shows Starting until a heartbeat arrives", async ({ page }) => {
+test("on-demand queued work shows Waking until a heartbeat arrives", async ({ page }) => {
   await openCompetitors(page, health("starting", {
     queue: queue({ analysisQueued: 1, oldestQueuedAt: NOW, queuedAgeSec: 12 }),
   }), 503);
   const badge = page.getByTestId("system-status-badge");
-  await expect(badge).toHaveAttribute("data-status", "starting");
-  await expect(badge).toContainText("Starting…");
+  // displayStateOf normalises the raw `starting` display state to `waking`.
+  await expect(badge).toHaveAttribute("data-status", "waking");
+  await expect(badge).toContainText("WAKING WORKER");
+  await expect(badge).toContainText("Work is queued. Waiting for the worker heartbeat.");
   await expect(badge).not.toContainText("SYSTEM OFFLINE");
-  await shotAtAllViewports(page, "on-demand-status", "starting", async () => {
+  await shotAtAllViewports(page, "on-demand-status", "waking", async () => {
     await badge.scrollIntoViewIfNeeded();
   });
 });
@@ -95,13 +97,14 @@ test("on-demand stale queued work turns red after 90 seconds", async ({ page }) 
   });
 });
 
-test("a spawned scraper run is not shown offline", async ({ page }) => {
+test("a spawned scraper run shows the worker busy, not offline", async ({ page }) => {
   await openCompetitors(page, health("scan_running", {
     queue: queue({ scraperRunning: 1 }),
   }), 503);
   const badge = page.getByTestId("system-status-badge");
-  await expect(badge).toHaveAttribute("data-status", "scan_running");
-  await expect(badge).toContainText("SCAN RUNNING");
+  // displayStateOf normalises `scan_running` to the shared `busy` state.
+  await expect(badge).toHaveAttribute("data-status", "busy");
+  await expect(badge).toContainText("WORKER BUSY");
   await expect(badge).not.toContainText("SYSTEM OFFLINE");
   await shotAtAllViewports(page, "on-demand-status", "scan-running", async () => {
     await badge.scrollIntoViewIfNeeded();

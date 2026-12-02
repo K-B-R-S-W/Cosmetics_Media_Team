@@ -18,6 +18,32 @@ const THEMES = {
   problem: { color: "#ef4444", bg: "rgba(239, 68, 68, 0.06)", border: "1px solid rgba(239, 68, 68, 0.3)", icon: AlertTriangle, label: "SYSTEM OFFLINE" },
 };
 
+// The queue counters normalizeQueue (src/lib/healthContract.js) actually
+// returns, plus queuedAgeSec which attachOnDemand adds to the response. Literal
+// on purpose: the badge must not "remember" a counter the API never sends.
+const QUEUE_COUNTER_KEYS = [
+  "analysisQueued",
+  "analysisRunning",
+  "scraperQueued",
+  "scraperRunning",
+  "checkQueued",
+  "checkRunning",
+  "productIntelQueued",
+  "productIntelRunning",
+  "queuedTotal",
+  "runningTotal",
+  "queuedAgeSec",
+];
+
+function hasWorkEvidence(queue) {
+  // A missing queue block proves nothing, so it is not evidence.
+  if (!queue || typeof queue !== "object") return false;
+  // Numeric only: a stray "0" string must not count as queued work.
+  if (QUEUE_COUNTER_KEYS.some((key) => Number(queue[key]) > 0)) return true;
+  const oldest = String(queue.oldestQueuedAt || "");
+  return oldest !== "" && Number.isFinite(Date.parse(oldest));
+}
+
 function displayStateOf(health) {
   // F2-06: the deploy gate drains claims on purpose. Same HTTP status and reason as
   // before; only the badge says "paused" rather than "degraded".
@@ -26,8 +52,17 @@ function displayStateOf(health) {
   if (health.onDemandWorker) {
     const state = health.displayState;
     if (state === "standby" || state === "paused") return state;
-    // Red ONLY for a stale heartbeat. A fresh heartbeat with a poll-stall reason
-    // means the loop is inside a job, not that the worker is dead.
+    // Red only when the server can point at work: a queue that aged out, or
+    // work running without a heartbeat. No heartbeat AND no work evidence is
+    // the never-run / unreadable-queue case, which is neutral Standby.
+    if (state === "problem" && freshness === "absent" && !hasWorkEvidence(health.queue)) {
+      return "standby";
+    }
+    // A fresh heartbeat with work in flight is busy, not offline: the poll-stall
+    // branch in healthContract exempts a busy worker, so this is a job inside its
+    // own deadline, not a dead loop.
+    if (state === "problem" && freshness === "fresh" && health.busy) return "busy";
+    if (state === "problem") return "problem";
     if (freshness === "stale") return "problem";
     if (state === "busy" || state === "scan_running") return "busy";
     if (state === "starting" || state === "waking") return "waking";
@@ -41,7 +76,18 @@ function displayStateOf(health) {
   }
   if (health.status === "ok") return "online";
   if (health.status === "degraded") return "degraded";
-  return freshness === "stale" ? "problem" : "standby";
+  if (freshness === "stale") return "problem";
+  // An always-on worker that answers 503 error is not "standing by": the API
+  // reports poll_loop_stalled only when the loop is genuinely stalled (a busy
+  // worker is exempt server-side). Two placeholders prove nothing about the
+  // worker: the badge's own failed fetch, and the frame before the first answer.
+  if (
+    health.status === "error"
+    && !["health_pending", "health_unreachable"].includes(health.reason)
+  ) {
+    return "problem";
+  }
+  return "standby";
 }
 
 export default function SystemStatusBadge() {
@@ -49,7 +95,9 @@ export default function SystemStatusBadge() {
   const [unlockedNotice, setUnlockedNotice] = useState(false);
   const [health, setHealth] = useState({
     status: "error",
-    reason: "heartbeat_absent",
+    // Placeholder only: nothing has been asked yet. Not the API's
+    // "heartbeat_absent" reason, which is a real answer about the worker.
+    reason: "health_pending",
     worker: "offline",
     deployPaused: false,
     heartbeatFreshness: "absent",
