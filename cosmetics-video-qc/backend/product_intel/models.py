@@ -77,6 +77,10 @@ class ExtractionResult:
     # The last 429 this store answered, with its own Retry-After and timing.
     # Always the raw fact; the worker turns it into details.retry_at.
     rate_limit: dict[str, Any] | None = None
+    # How this store's pages were retrieved: per-page method, credits reserved,
+    # budget remaining, page cap and any fallback failure. Empty on every scan
+    # that made no Bright Data request.
+    retrieval: dict[str, Any] = field(default_factory=dict)
 
     @property
     def complete(self) -> bool:

@@ -20,6 +20,7 @@ import {
 } from "./text.js";
 import { gapEligibility } from "./gapRules.js";
 import { rateLimitsByStore } from "./rateLimit.js";
+import { brightDataByStore } from "./brightdata.js";
 
 /**
  * The size to show for one of our products.
@@ -1488,6 +1489,8 @@ export function buildStoresView({
   // has not elapsed. The cooldown lives on the job's details JSONB, so the row
   // carries the absolute ISO time and the raw retry facts.
   const rateLimits = rateLimitsByStore(jobs);
+  // The same JSONB column carries how each store's pages were retrieved.
+  const brightData = brightDataByStore(jobs);
   // The resume cursor per store, already shaped with the freshness window.
   const checkpointsByStore = latestFeedCheckpointsByStore(checkpoints);
   const storeRows = stores.map((store) => {
@@ -1540,6 +1543,9 @@ export function buildStoresView({
       // "Resumes from page N · X pages saved"; `rateLimit.js` decides whether it
       // is still fresh enough to show.
       feed_checkpoint: checkpoint || null,
+      // Retrieval method per page, credits spent and the budget left. Null when
+      // this store made no Bright Data request.
+      brightdata: brightData[String(store.id)] || null,
       price_parse_rate: latest?.price_parse_rate ?? null,
       duration_sec: latest?.duration_sec ?? null,
       cost_usd: Number(latest?.cost_usd || 0),

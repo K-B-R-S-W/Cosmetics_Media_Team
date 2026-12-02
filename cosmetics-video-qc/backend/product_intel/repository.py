@@ -51,7 +51,11 @@ READ_URLS = "product_intel_read_urls"
 DATA_EPOCH = "product_intel_data_epoch"
 HOST_COOLDOWNS = "product_intel_host_cooldowns"
 FEED_CHECKPOINTS = "product_intel_feed_checkpoints"
+BRIGHTDATA_USAGE = "product_intel_brightdata_usage"
+BRIGHTDATA_REQUESTS = "product_intel_brightdata_requests"
 SET_HOST_COOLDOWN_RPC = "set_product_intel_host_cooldown"
+RESERVE_BRIGHTDATA_RPC = "reserve_product_intel_brightdata_credit"
+RECORD_BRIGHTDATA_FAILURE_RPC = "record_product_intel_brightdata_failure"
 
 # Keys in the shared public.settings table. The prefix keeps Product Intel out of
 # every other feature's namespace and lets the list be edited without a deploy.
@@ -1176,6 +1180,80 @@ def delete_feed_checkpoint(
         .delete()
         .eq("store_id", store_id)
         .eq("feed_pass", feed_pass)
+        .execute()
+    )
+    return bool(rows)
+
+
+# ------------------------------------------------------ bright data budget ----
+
+
+def reserve_brightdata_credit(month_key: str, ceiling: int, *, db: Any = None) -> dict:
+    """Reserve one credit for one attempted Bright Data request.
+
+    The ceiling decision lives in the SQL function (migration 053), not here: it
+    is the only place that can check and increment under one row lock, so two
+    workers reserving at the same instant cannot both pass the ceiling.
+    """
+    month = str(month_key or "").strip()
+    cap = max(0, int(ceiling))
+    rows = _data(
+        _client(db)
+        .rpc(
+            RESERVE_BRIGHTDATA_RPC,
+            {"p_month_key": month, "p_ceiling": cap},
+        )
+        .execute()
+    )
+    row = rows[0] if rows else {}
+    try:
+        used = max(0, int(row.get("used") or 0))
+    except (TypeError, ValueError):
+        used = 0
+    return {
+        "allowed": bool(row.get("allowed")),
+        "used": used,
+        "remaining": max(0, cap - used),
+        "ceiling": cap,
+        "month_key": month,
+    }
+
+
+def record_brightdata_failure(month_key: str, *, db: Any = None) -> None:
+    """Count a reserved credit that bought no usable page. Telemetry only."""
+    _client(db).rpc(
+        RECORD_BRIGHTDATA_FAILURE_RPC,
+        {"p_month_key": str(month_key or "").strip()},
+    ).execute()
+
+
+def record_brightdata_request(entry: dict, *, db: Any = None) -> dict:
+    """Write one audit row for an attempted request."""
+    rows = _data(_client(db).table(BRIGHTDATA_REQUESTS).insert(dict(entry)).execute())
+    return rows[0] if rows else dict(entry)
+
+
+def brightdata_used_recently(
+    store_id: str,
+    *,
+    since_iso: str,
+    db: Any = None,
+) -> bool:
+    """Whether this store made a Bright Data request at or after ``since_iso``.
+
+    This is the durable "direct was blocked recently" marker: the feed cursor is
+    DELETED on a Complete scan (``delete_feed_checkpoint``), so its last_429_at
+    cannot be the only memory of why the fallback was used.
+    """
+    if not store_id or not since_iso:
+        return False
+    rows = _data(
+        _client(db)
+        .table(BRIGHTDATA_REQUESTS)
+        .select("id")
+        .eq("store_id", store_id)
+        .gte("created_at", since_iso)
+        .limit(1)
         .execute()
     )
     return bool(rows)

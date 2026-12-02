@@ -22,6 +22,8 @@ MIGRATIONS = [
     "migration_037_product_intel_spend.sql",
     # Conservative Shopify pacing: the persistent per-hostname 429 cooldown.
     "migration_051_product_intel_host_cooldowns.sql",
+    # Monthly Bright Data credit budget: usage + audit tables, atomic reserve.
+    "migration_053_product_intel_brightdata_budget.sql",
 ]
 
 DOMAINS = [

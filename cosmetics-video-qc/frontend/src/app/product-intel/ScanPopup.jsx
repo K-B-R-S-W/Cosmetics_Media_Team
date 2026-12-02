@@ -678,6 +678,15 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
                         ? ` · ${countLabel({ latest: ownStore.last_complete })}`
                         : ""}
                     </div>
+                    {/* Our own store is the only default Bright Data host, so its
+                        notice is where a fallback scan says how it read the pages. */}
+                    <ScanStoreNotice
+                      latest={ownStore.latest}
+                      rateLimit={ownStore.rate_limit}
+                      rateLimitedUntil={ownStore.rate_limited_until}
+                      store={ownStore}
+                      now={now}
+                    />
                   </div>
                   <button
                     type="button"

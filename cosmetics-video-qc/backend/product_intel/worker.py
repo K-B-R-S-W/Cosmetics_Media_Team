@@ -23,7 +23,14 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from db.client import get_db
-from product_intel import apify_fallback, events, feed_checkpoints, matching_service, queue
+from product_intel import (
+    apify_fallback,
+    brightdata_fallback,
+    events,
+    feed_checkpoints,
+    matching_service,
+    queue,
+)
 from product_intel import repository as repo
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import beautyharbour, hibeauty, watsans
@@ -397,6 +404,45 @@ def _flag_assembly_drift(
     )
 
 
+def _deferred_for_cooldown(
+    *,
+    store: StoreConfig,
+    scope: str,
+    host: str,
+    seconds: float,
+) -> ExtractionResult:
+    """Blocked at scan start, with a retry time, without spending a request.
+
+    This is deliberately NOT a Bright Data trigger: the window was opened by an
+    earlier scan and is still running, so nothing may be sent to either host.
+    The worker does not sleep on it either — the store row carries the retry
+    time and the cursor is left exactly where the last attempt put it.
+    """
+    result = ExtractionResult(
+        store_domain=store.domain,
+        route=store.extraction_route,
+        scope=scope,
+    )
+    result.status = "blocked"
+    result.http_status = 429
+    result.error_class = "http_429_cooldown"
+    result.add_error(
+        "http_429_cooldown",
+        f"host is inside a 429 cooldown of {seconds:g}s",
+    )
+    result.notes.append(f"deferred: host cooldown {seconds:g}s remaining")
+    result.rate_limit = {
+        "host": host,
+        "retry_after_sec": float(seconds),
+        "retry_at": (
+            datetime.now(timezone.utc) + timedelta(seconds=float(seconds))
+        ).isoformat(),
+        "pages_read": 0,
+        "deferred": True,
+    }
+    return result
+
+
 def dispatch_extraction(
     job: dict[str, Any],
     scan: dict[str, Any],
@@ -421,6 +467,7 @@ def dispatch_extraction(
     route = store.extraction_route
     started = time.monotonic()
     fetch_cpu_start = time.process_time()
+    fallback = None
     try:
         if route.startswith("shopify_feed"):
             country = "LK" if store.is_own or route.endswith("country_lk") else None
@@ -481,48 +528,99 @@ def dispatch_extraction(
                     db=db,
                 )
 
-            result = shopify.read_feed(
-                client,
-                store,
-                scope=scope,
-                country=country,
-                stop_requested=stop,
-                start_page=resume_from,
-                checkpoint=_save_cursor,
+            # The fallback decision is per store. Off, not allowlisted or missing
+            # credentials all mean "direct only, exactly as before".
+            plan = brightdata_fallback.plan(
+                store_id=store.id,
+                feed_pass=feed_pass,
+                host=feed_host,
+                client=client,
+                db=db,
             )
-            # Only a naturally finished catalogue clears the cursor. A block, a
-            # stop or an error leaves it exactly where it is.
-            if result.status == "complete":
-                # The finishing run read only its own pages; the catalogue is
-                # every page of every contributing run. Record that assembled
-                # total, or the scan row (and the next scan's 3% baseline) would
-                # describe a store that shrank by everything read before the block.
-                try:
-                    assembled = _assembled_record_count(
-                        store_row=store_row,
-                        previous_scan_ids=[
-                            value for value in contributing if value != scan_id_for_cursor
-                        ],
-                        current_rows=result.offers,
-                        db=db,
-                    )
-                except Exception:  # noqa: BLE001 - counting must never fail a scan
-                    logger.warning(
-                        "could not count the assembled catalogue for %s",
-                        store_row.get("domain"),
-                        exc_info=True,
-                    )
-                    assembled = int(result.records_read or 0)
-                result.records_read = assembled
-                feed_checkpoints.clear(store.id, feed_pass=feed_pass, db=db)
-                _flag_assembly_drift(
-                    result, store_row=store_row, db=db, records=assembled
+            if plan.defer_sec is not None:
+                # A cooldown an EARLIER scan opened is still running. Nothing is
+                # sent to either host and the worker does not sleep: the store
+                # ends Blocked with its retry time, cursor untouched. The marker
+                # decides what the next scan (after expiry) starts on.
+                result = _deferred_for_cooldown(
+                    store=store,
+                    scope=scope,
+                    host=feed_host,
+                    seconds=plan.defer_sec,
                 )
-            elif stored is not None:
-                result.notes.insert(
-                    0,
-                    f"resumed from page {resume_from} "
-                    f"({stored.pages_read_total} pages saved)",
+            else:
+                if plan.configured:
+                    fallback = brightdata_fallback.BrightDataTransport(
+                        store_id=store.id,
+                        scan_id=scan_id_for_cursor or None,
+                        db=db,
+                        stop_check=stop,
+                    )
+                    if plan.start_with_brightdata:
+                        # Direct was blocked (or the fallback used) within the
+                        # configured window: do not spend another 429 on it.
+                        fallback.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+                result = shopify.read_feed(
+                    client,
+                    store,
+                    scope=scope,
+                    country=country,
+                    stop_requested=stop,
+                    start_page=resume_from,
+                    checkpoint=_save_cursor,
+                    fallback=fallback,
+                    fresh_start=stored is None,
+                )
+                # Only a naturally finished catalogue clears the cursor. A block,
+                # a stop or an error leaves it exactly where it is.
+                if result.status == "complete":
+                    # The finishing run read only its own pages; the catalogue is
+                    # every page of every contributing run. Record that assembled
+                    # total, or the scan row (and the next scan's 3% baseline)
+                    # would describe a store that shrank by everything read
+                    # before the block. This rule is transport-blind: an assembly
+                    # that contains Bright Data pages is measured exactly the same.
+                    try:
+                        assembled = _assembled_record_count(
+                            store_row=store_row,
+                            previous_scan_ids=[
+                                value
+                                for value in contributing
+                                if value != scan_id_for_cursor
+                            ],
+                            current_rows=result.offers,
+                            db=db,
+                        )
+                    except Exception:  # noqa: BLE001 - counting must never fail a scan
+                        logger.warning(
+                            "could not count the assembled catalogue for %s",
+                            store_row.get("domain"),
+                            exc_info=True,
+                        )
+                        assembled = int(result.records_read or 0)
+                    result.records_read = assembled
+                    feed_checkpoints.clear(store.id, feed_pass=feed_pass, db=db)
+                    _flag_assembly_drift(
+                        result, store_row=store_row, db=db, records=assembled
+                    )
+                elif stored is not None:
+                    result.notes.insert(
+                        0,
+                        f"resumed from page {resume_from} "
+                        f"({stored.pages_read_total} pages saved)",
+                    )
+            if fallback is not None and result.retrieval.get("credits_reserved"):
+                # Honest and short: how many pages, what they cost, what is left.
+                summary = result.retrieval
+                by_method = summary.get("pages_by_method") or {}
+                bd_pages = int(by_method.get(brightdata_fallback.METHOD_BRIGHTDATA) or 0)
+                direct_pages = int(by_method.get(brightdata_fallback.METHOD_DIRECT) or 0)
+                cap = "; page cap reached" if summary.get("page_cap_reached") else ""
+                result.notes.append(
+                    f"retrieved via Bright Data fallback: {bd_pages} pages "
+                    f"({direct_pages} direct), {summary.get('credits_reserved')} credits, "
+                    f"{summary.get('budget_remaining')} of "
+                    f"{summary.get('monthly_ceiling')} left{cap}"
                 )
         elif route.startswith("woo"):
             result = woocommerce.read_store(client, store, scope=scope, stop_requested=stop)
@@ -562,7 +660,13 @@ def dispatch_extraction(
     finally:
         result_request_count = getattr(client, "requests_made", 0)
         client.close()
-    result.request_count = result_request_count
+        if fallback is not None:
+            fallback.close()
+    # The scan row's request count is the truth about requests made, whichever
+    # transport made them.
+    result.request_count = result_request_count + (
+        fallback.requests_made if fallback is not None else 0
+    )
     if client.rate_limit_events:
         result.rate_limit = dict(client.rate_limit_events[-1])
     result.duration_sec = int(time.monotonic() - started)
@@ -1300,6 +1404,11 @@ class ScanProgress:
     def note_result(self, result: ExtractionResult) -> None:
         self.progress["pages_read"] = result.pages_read
         self.progress["records_read"] = result.records_read
+        if result.retrieval:
+            # Per-store transport facts. There is still no details column on
+            # product_intel_store_scans, so the job's existing JSONB carries them,
+            # exactly as it already carries progress and the rate limit.
+            self.details["brightdata"] = dict(result.retrieval)
         rate_limit = result.rate_limit
         if rate_limit:
             self.details["rate_limit"] = {

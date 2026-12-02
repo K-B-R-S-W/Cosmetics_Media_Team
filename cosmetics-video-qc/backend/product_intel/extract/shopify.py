@@ -8,6 +8,7 @@ import re
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
+from product_intel import brightdata_fallback
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.normalise import (
     clean_text,
@@ -230,6 +231,8 @@ def read_feed(
     stop_requested: Callable[[], bool] | None = None,
     start_page: int = 1,
     checkpoint: Callable[[dict[str, Any]], None] | None = None,
+    fallback: Any = None,
+    fresh_start: bool = False,
 ) -> ExtractionResult:
     """Read products.json until a short/empty page.
 
@@ -240,6 +243,17 @@ def read_feed(
     ``checkpoint`` is called after every page that was read with the page the
     NEXT request would use. On a 429 the cursor therefore points at the refused
     page, never past it: the refused page was not read.
+
+    ``fallback`` is an optional ``brightdata_fallback.BrightDataTransport``. It
+    is used ONLY when the direct path answered 429 after the full Retry-After and
+    its single permitted retry was refused too (the transport decides, via
+    ``can_switch``), or when the caller has already marked it active. Pagination,
+    the checkpoint and the end-of-catalogue rules stay here: both transports hand
+    this loop a page of products, or a reason why they cannot.
+
+    ``fresh_start`` says this scan had no usable cursor. An empty page 1 then is
+    a feed we could not read, not a catalogue that ended: Blocked, cursor
+    untouched. (An empty later page is still the natural end.)
 
     Pacing: the feed host is put on the Shopify interval (30 s by default)
     BEFORE the first request, so robots.txt, the first products.json page, every
@@ -266,6 +280,7 @@ def read_feed(
     )
     result.status = ""
     products: list[dict] = []
+    product_ids: set[str] = set()
     page = max(1, int(start_page))
     next_url = _page_url(feed_base, page, country)
     ended = False
@@ -286,6 +301,46 @@ def read_feed(
         except Exception:  # noqa: BLE001 - a cursor must never break a scan
             logger.warning("feed checkpoint callback failed", exc_info=True)
 
+    def _extend(page_products: list[dict]) -> None:
+        """Append one page, dropping product ids already read in this pass.
+
+        Direct and fallback pages can overlap when a block lands mid-catalogue,
+        and a resumed catalogue is still one catalogue: an id is kept once.
+        Products without an id cannot be compared, so they are kept as they are.
+        """
+        for product in page_products:
+            identifier = (
+                str(product.get("id") or "") if isinstance(product, dict) else ""
+            )
+            if identifier:
+                if identifier in product_ids:
+                    continue
+                product_ids.add(identifier)
+            products.append(product)
+
+    def _on_page_read(
+        page_no: int,
+        page_products: list[dict],
+        method: str,
+        link_next: str | None,
+    ) -> tuple[bool, str | None]:
+        """Count one read page and say where the next request goes."""
+        if fallback is not None:
+            fallback.note_page(page_no, method)
+        result.pages_read += 1
+        _extend(page_products)
+        if not page_products or len(page_products) < FEED_LIMIT:
+            # The last page is a read page too. If the process dies before the
+            # Complete run clears the cursor, the next attempt starts past the
+            # catalogue and finishes instead of re-reading the final page.
+            _save_checkpoint(page_no + 1, refused=False)
+            return True, None
+        if link_next and urlsplit(link_next).netloc.lower() == urlsplit(feed_base).netloc.lower():
+            # A Link header may jump, but the cursor still records the next
+            # ordinal page: that is what a resumed scan can reconstruct.
+            return False, link_next
+        return False, _page_url(feed_base, page_no + 1, country)
+
     while next_url and page <= page_limit:
         if stop_requested and stop_requested():
             # A stop between pages leaves the stored cursor exactly where the
@@ -295,96 +350,158 @@ def read_feed(
             break
         result.pages_attempted += 1
         requested_page = page
-        response = client.fetch(next_url, cap=FEED_MAX_BYTES)
-        if response.blocked:
-            # 429 and every other block land here. A rate-limited read that had
-            # already collected pages must not be mistaken for a full scan, so
-            # it stays "blocked" and keeps what it read instead of being
-            # downgraded to "partial" like an ordinary fetch failure.
-            result.status = "blocked"
-            result.http_status = response.status
-            result.error_class = response.error_class
-            result.add_error(response.error_class or "blocked", response.error or "blocked", url=next_url)
-            # The refused page, not the one after it: nothing was read here.
-            _save_checkpoint(requested_page, refused=True)
-            if response.retry_after_sec is not None:
-                result.notes.append(
-                    f"rate limited: retry_after {response.retry_after_sec:g}s"
-                )
-            if products:
-                result.notes.append(
-                    f"kept {len(products)} products read before the block"
-                )
-            break
-        if not response.ok:
-            if response.error_class == "stopped":
-                # A stop that landed during the 30 s spacing or a cooldown wait
-                # made no request at all and must not read as a failure.
+        link_next: str | None = None
+
+        if fallback is not None and fallback.active:
+            # A stop is honoured between pages; an in-flight provider call cannot
+            # be cancelled, so a stop during one is only seen when it returns.
+            page_result = fallback.fetch_page(requested_page, next_url)
+            if page_result.failure == brightdata_fallback.REASON_STOPPED:
                 result.status = "partial"
-                result.add_error("stopped", response.error or "scan stop requested")
+                result.error_class = "stopped"
+                result.add_error("stopped", page_result.message or "scan stop requested")
                 break
-            if response.error_class == "http_429_cooldown":
-                # A saved 429 window from an earlier scan refused this request
-                # before it was sent. That is a rate limit, not a fetch failure:
-                # report it as blocked so the store is not mistaken for broken,
-                # and keep anything read before it. The cursor stays on the page
-                # that was never requested.
-                result.status = "blocked"
-                result.http_status = response.status
-                result.error_class = "http_429_cooldown"
+            if page_result.failure == brightdata_fallback.REASON_PAGE_CAP:
+                # Partial, never Complete: the catalogue is longer than the cap.
+                # The cursor already points at this unread page, so it is kept.
+                result.status = "partial"
+                result.error_class = page_result.failure
                 result.add_error(
-                    "http_429_cooldown",
-                    response.error or "host is inside a 429 cooldown",
+                    page_result.failure,
+                    page_result.message or "Bright Data page cap reached",
+                )
+                if products:
+                    result.notes.append(
+                        f"kept {len(products)} products read before the page cap"
+                    )
+                break
+            if page_result.failure:
+                # No retry and no silent direct fallback: the store is blocked
+                # with an explicit provider reason and keeps every product read.
+                result.status = "blocked"
+                result.error_class = page_result.failure
+                result.add_error(
+                    page_result.failure,
+                    page_result.message or "Bright Data fallback failed",
                     url=next_url,
                 )
                 _save_checkpoint(requested_page, refused=True)
-                if response.cooldown_wait_sec is not None:
+                if products:
                     result.notes.append(
-                        f"deferred: host cooldown {response.cooldown_wait_sec:g}s remaining"
+                        f"kept {len(products)} products read before the block"
+                    )
+                break
+            page_products = page_result.products
+            method = brightdata_fallback.METHOD_BRIGHTDATA
+        else:
+            response = client.fetch(next_url, cap=FEED_MAX_BYTES)
+            if response.blocked:
+                # The ONLY switch: a 429, the full Retry-After already honoured,
+                # and the single permitted retry refused again. Timeouts, 5xx,
+                # 403 and a cooldown deferral never match.
+                if (
+                    fallback is not None
+                    and not fallback.active
+                    and fallback.can_switch(response)
+                ):
+                    # The refused page is where the cursor points; the fallback
+                    # reads that same page, so nothing is re-paid.
+                    _save_checkpoint(requested_page, refused=True)
+                    fallback.activate(brightdata_fallback.TRIGGER_AFTER_RETRY)
+                    result.notes.append(
+                        "switching to Bright Data fallback for the refused page"
+                    )
+                    continue
+                # 429 and every other block land here. A rate-limited read that
+                # had already collected pages must not be mistaken for a full
+                # scan, so it stays "blocked" and keeps what it read instead of
+                # being downgraded to "partial" like an ordinary fetch failure.
+                result.status = "blocked"
+                result.http_status = response.status
+                result.error_class = response.error_class
+                result.add_error(response.error_class or "blocked", response.error or "blocked", url=next_url)
+                # The refused page, not the one after it: nothing was read here.
+                _save_checkpoint(requested_page, refused=True)
+                if response.retry_after_sec is not None:
+                    result.notes.append(
+                        f"rate limited: retry_after {response.retry_after_sec:g}s"
                     )
                 if products:
                     result.notes.append(
                         f"kept {len(products)} products read before the block"
                     )
                 break
-            result.status = "failed" if not products else "partial"
-            result.http_status = response.status
-            result.error_class = response.error_class
-            result.add_error(response.error_class or "fetch", response.error or "fetch failed", url=next_url)
-            break
-        try:
-            payload = json.loads(response.text)
-            page_products = payload.get("products") if isinstance(payload, dict) else None
-        except (ValueError, TypeError):
-            result.status = "failed" if not products else "partial"
-            result.error_class = "parse"
-            result.add_error("parse", "products.json was not valid JSON", url=next_url)
-            break
-        if not isinstance(page_products, list):
-            result.status = "failed" if not products else "partial"
-            result.error_class = "format"
-            result.add_error("format", "products.json has no products list", url=next_url)
+            if not response.ok:
+                if response.error_class == "stopped":
+                    # A stop that landed during the 30 s spacing or a cooldown wait
+                    # made no request at all and must not read as a failure.
+                    result.status = "partial"
+                    result.add_error("stopped", response.error or "scan stop requested")
+                    break
+                if response.error_class == "http_429_cooldown":
+                    # A saved 429 window from an earlier scan refused this request
+                    # before it was sent. That is a rate limit, not a fetch failure:
+                    # report it as blocked so the store is not mistaken for broken,
+                    # and keep anything read before it. The cursor stays on the page
+                    # that was never requested.
+                    result.status = "blocked"
+                    result.http_status = response.status
+                    result.error_class = "http_429_cooldown"
+                    result.add_error(
+                        "http_429_cooldown",
+                        response.error or "host is inside a 429 cooldown",
+                        url=next_url,
+                    )
+                    _save_checkpoint(requested_page, refused=True)
+                    if response.cooldown_wait_sec is not None:
+                        result.notes.append(
+                            f"deferred: host cooldown {response.cooldown_wait_sec:g}s remaining"
+                        )
+                    if products:
+                        result.notes.append(
+                            f"kept {len(products)} products read before the block"
+                        )
+                    break
+                result.status = "failed" if not products else "partial"
+                result.http_status = response.status
+                result.error_class = response.error_class
+                result.add_error(response.error_class or "fetch", response.error or "fetch failed", url=next_url)
+                break
+            try:
+                payload = json.loads(response.text)
+                page_products = payload.get("products") if isinstance(payload, dict) else None
+            except (ValueError, TypeError):
+                result.status = "failed" if not products else "partial"
+                result.error_class = "parse"
+                result.add_error("parse", "products.json was not valid JSON", url=next_url)
+                break
+            if not isinstance(page_products, list):
+                result.status = "failed" if not products else "partial"
+                result.error_class = "format"
+                result.add_error("format", "products.json has no products list", url=next_url)
+                break
+            link_next = _next_link(response.headers)
+            method = brightdata_fallback.METHOD_DIRECT
+
+        if not page_products and fresh_start and requested_page == 1:
+            # A fresh scan has no cursor to fall back on, so an empty page 1 is
+            # a feed we could not read, not a catalogue that ended. Nothing is
+            # saved: the next attempt must still be a fresh one.
+            result.status = "blocked"
+            result.error_class = "empty_first_page"
+            result.add_error(
+                "empty_first_page",
+                "page 1 was empty on a fresh scan",
+                url=next_url,
+            )
             break
 
-        result.pages_read += 1
-        products.extend(page_products)
-        if not page_products or len(page_products) < FEED_LIMIT:
-            ended = True
-            # The last page is a read page too. If the process dies before the
-            # Complete run clears the cursor, the next attempt starts past the
-            # catalogue and finishes instead of re-reading the final page.
-            _save_checkpoint(page + 1, refused=False)
+        ended, next_url = _on_page_read(
+            requested_page, page_products, method, link_next
+        )
+        if ended:
             break
-
-        link_next = _next_link(response.headers)
-        if link_next and urlsplit(link_next).netloc.lower() == urlsplit(feed_base).netloc.lower():
-            next_url = link_next
-            # A Link header may jump, but the cursor still records the next
-            # ordinal page: that is what a resumed scan can reconstruct.
-            page += 1
-        else:
-            page += 1
-            next_url = _page_url(feed_base, page, country)
+        page += 1
         # Every page that was read advances the cursor, so a block on the NEXT
         # page does not re-pay this one.
         _save_checkpoint(page, refused=False)
@@ -411,6 +528,9 @@ def read_feed(
     if offers:
         priced = sum(1 for row in offers if row.get("effective_price_lkr") is not None)
         result.price_parse_rate = round(priced * 100.0 / len(offers), 2)
+    if fallback is not None:
+        # Per-page transport, credits spent and the budget left, for the scan row.
+        result.retrieval = fallback.summary()
     return result
 
 
