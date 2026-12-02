@@ -41,8 +41,9 @@ const STATES = [
   },
   { name: "standby", displayState: "standby", status: 503, body: health("standby") },
   {
-    name: "starting",
-    displayState: "starting",
+    // The API's raw state is `starting`; displayStateOf renders it as `waking`.
+    name: "waking",
+    displayState: "waking",
     status: 503,
     body: health("starting", {
       queue: queue({ analysisQueued: 1, oldestQueuedAt: NOW, queuedAgeSec: 12 }),
