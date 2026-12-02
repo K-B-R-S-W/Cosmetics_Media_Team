@@ -107,6 +107,23 @@ class JobControl:
             return True
         return False
 
+    def should_abort_write(self) -> bool:
+        """Shutdown or the deadline only; a user Stop never cancels the write.
+
+        The rows of a page are already in memory when persistence starts. A
+        Stop that arrives now must not drop them while the cursor is ahead, so
+        the bounded write finishes. A shutdown or a deadline is different: the
+        machine is going away, and the cursor rollback plus the Complete-time
+        coverage check handle whatever the interruption leaves behind.
+        """
+        if SHUTDOWN.is_set():
+            self.reason = "shutdown"
+            return True
+        if time.monotonic() - self.started >= self.soft_deadline:
+            self.reason = "deadline"
+            return True
+        return False
+
 
 class ProductIntelHeartbeat:
     def __init__(self, db: Any, worker_id: str, *, interval_sec: float = 30.0):
@@ -571,38 +588,141 @@ def dispatch_extraction(
                     fallback=fallback,
                     fresh_start=stored is None,
                 )
+                result.checkpoint_resume_from = resume_from
+                pre_run_contributing = [
+                    value for value in contributing if value != scan_id_for_cursor
+                ]
+
+                def _rollback_cursor() -> bool:
+                    """Put the cursor back on the first page this run did not save.
+
+                    Restores the pre-run totals and contributing ids too, so the
+                    unsaved pages are not credited to a run that lost them.
+                    """
+                    ok = feed_checkpoints.save(
+                        store.id,
+                        feed_pass=feed_pass,
+                        next_page=resume_from,
+                        pages_read_total=base_pages_read,
+                        products_read_total=base_products_read,
+                        contributing_scan_ids=pre_run_contributing,
+                        page_size=shopify.FEED_LIMIT,
+                        feed_host=feed_host,
+                        last_429_at=previous_429_at,
+                        pages_read_before_last_429=pages_before_last_429,
+                        db=db,
+                    )
+                    if not ok:
+                        # The Complete-time coverage check is the backstop: the
+                        # cursor stays ahead, and the next Complete will see the
+                        # missing products and reset to page 1.
+                        logger.error(
+                            "could not roll back the feed cursor for %s/%s; "
+                            "the coverage check will catch it",
+                            store.domain,
+                            feed_pass,
+                        )
+                    return ok
+
+                result.checkpoint_rollback = _rollback_cursor
                 # Only a naturally finished catalogue clears the cursor. A block,
                 # a stop or an error leaves it exactly where it is.
                 if result.status == "complete":
-                    # The finishing run read only its own pages; the catalogue is
-                    # every page of every contributing run. Record that assembled
-                    # total, or the scan row (and the next scan's 3% baseline)
-                    # would describe a store that shrank by everything read
-                    # before the block. This rule is transport-blind: an assembly
-                    # that contains Bright Data pages is measured exactly the same.
-                    try:
-                        assembled = _assembled_record_count(
-                            store_row=store_row,
-                            previous_scan_ids=[
-                                value
-                                for value in contributing
-                                if value != scan_id_for_cursor
-                            ],
-                            current_rows=result.offers,
+                    # Verify the stored rows before claiming the catalogue is
+                    # whole. The cursor's products_read_total is what the pass
+                    # says it read; the stored DISTINCT product ids (earlier
+                    # contributing runs + this run's rows) are what exists.
+                    gap = False
+                    if stored is not None:
+                        cursor_row = (
+                            repo.get_feed_checkpoint(store.id, feed_pass, db=db) or {}
+                        )
+                        expected = int(cursor_row.get("products_read_total") or 0)
+                        if expected > 0:
+                            try:
+                                previous_products = repo.stored_product_ids_for_scans(
+                                    store.id,
+                                    pre_run_contributing,
+                                    is_own=store.is_own,
+                                    db=db,
+                                )
+                            except Exception:  # noqa: BLE001 - an unreadable check cannot pass
+                                logger.warning(
+                                    "could not verify the stored catalogue for %s",
+                                    store_row.get("domain"),
+                                    exc_info=True,
+                                )
+                                previous_products = set()
+                            if store.is_own:
+                                current_products = {
+                                    str(row.get("external_product_id") or "")
+                                    for row in result.own_products
+                                }
+                            else:
+                                current_products = {
+                                    str(row.get("external_product_id") or "")
+                                    for row in result.offers
+                                }
+                            actual = len(
+                                (previous_products | current_products) - {""}
+                            )
+                            # Distinct ids, never a raw row sum. The 1% slack is
+                            # for a product that moved across a page boundary and
+                            # was legitimately counted by two runs.
+                            gap = actual < expected * 0.99
+                    if gap:
+                        result.status = "partial"
+                        result.error_class = "incomplete_catalogue"
+                        result.notes.insert(
+                            0, "earlier pages were not saved; re-reading from page 1"
+                        )
+                        reset = feed_checkpoints.save(
+                            store.id,
+                            feed_pass=feed_pass,
+                            next_page=1,
+                            pages_read_total=0,
+                            products_read_total=0,
+                            contributing_scan_ids=[],
+                            page_size=shopify.FEED_LIMIT,
+                            feed_host=feed_host,
+                            last_429_at=previous_429_at,
+                            pages_read_before_last_429=pages_before_last_429,
                             db=db,
                         )
-                    except Exception:  # noqa: BLE001 - counting must never fail a scan
-                        logger.warning(
-                            "could not count the assembled catalogue for %s",
-                            store_row.get("domain"),
-                            exc_info=True,
+                        if not reset:
+                            logger.error(
+                                "could not reset the feed cursor after a coverage gap "
+                                "for %s/%s",
+                                store.domain,
+                                feed_pass,
+                            )
+                    else:
+                        # The finishing run read only its own pages; the catalogue
+                        # is every page of every contributing run. Record that
+                        # assembled total, or the scan row (and the next scan's 3%
+                        # baseline) would describe a store that shrank by
+                        # everything read before the block. This rule is
+                        # transport-blind: an assembly that contains Bright Data
+                        # pages is measured exactly the same.
+                        try:
+                            assembled = _assembled_record_count(
+                                store_row=store_row,
+                                previous_scan_ids=pre_run_contributing,
+                                current_rows=result.offers,
+                                db=db,
+                            )
+                        except Exception:  # noqa: BLE001 - counting must never fail a scan
+                            logger.warning(
+                                "could not count the assembled catalogue for %s",
+                                store_row.get("domain"),
+                                exc_info=True,
+                            )
+                            assembled = int(result.records_read or 0)
+                        result.records_read = assembled
+                        feed_checkpoints.clear(store.id, feed_pass=feed_pass, db=db)
+                        _flag_assembly_drift(
+                            result, store_row=store_row, db=db, records=assembled
                         )
-                        assembled = int(result.records_read or 0)
-                    result.records_read = assembled
-                    feed_checkpoints.clear(store.id, feed_pass=feed_pass, db=db)
-                    _flag_assembly_drift(
-                        result, store_row=store_row, db=db, records=assembled
-                    )
                 elif stored is not None:
                     result.notes.insert(
                         0,
@@ -820,11 +940,16 @@ def _persist_own_catalogue(
     observed_at: str,
     products: list[dict[str, Any]],
     db: Any,
-    stop_check: Any,
-    timings: dict[str, float],
+    write_stop_check: Any = None,
+    timings: dict[str, float] | None = None,
     known_brands: list[tuple[str, str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Persist our products and variants in chunks, preserving existing values."""
+    """Persist our products and variants in chunks, preserving existing values.
+
+    ``write_stop_check`` is shutdown/deadline only. A user Stop must not cancel
+    the write: the rows are already in memory and the cursor may be ahead.
+    """
+    timings = timings if timings is not None else {}
     started = time.perf_counter()
     cpu_started = time.process_time()
     existing_products = repo.list_own_products_for_store(store_id, db=db)
@@ -875,7 +1000,9 @@ def _persist_own_catalogue(
 
     started = time.perf_counter()
     cpu_started = time.process_time()
-    product_result = repo.upsert_own_products_bulk(product_rows, db=db, stop_check=stop_check)
+    product_result = repo.upsert_own_products_bulk(
+        product_rows, db=db, stop_check=write_stop_check
+    )
     timings["own_products_persist_sec"] = round(time.perf_counter() - started, 3)
     timings["own_products_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     if not product_result["stopped"]:
@@ -905,7 +1032,9 @@ def _persist_own_catalogue(
                 row["gtin"] = previous[1]
         started = time.perf_counter()
         cpu_started = time.process_time()
-        variant_result = repo.upsert_own_variants_bulk(variant_rows, db=db, stop_check=stop_check)
+        variant_result = repo.upsert_own_variants_bulk(
+            variant_rows, db=db, stop_check=write_stop_check
+        )
         timings["own_variants_persist_sec"] = round(time.perf_counter() - started, 3)
         timings["own_variants_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     else:
@@ -932,6 +1061,7 @@ def _persist_competitor_catalogue(
     known_brands: list[tuple[str, str, str]] | None = None,
     blocked: bool = False,
     progress: Any = None,
+    write_stop_check: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     scan_id = str(scan["id"])
@@ -988,7 +1118,11 @@ def _persist_competitor_catalogue(
 
     started = time.perf_counter()
     cpu_started = time.process_time()
-    offer_result = repo.upsert_offers_bulk(offer_rows, db=db, stop_check=stop_check)
+    # write_stop_check is shutdown/deadline only: a user Stop must not cancel a
+    # bounded write whose rows are already in memory.
+    offer_result = repo.upsert_offers_bulk(
+        offer_rows, db=db, stop_check=write_stop_check
+    )
     timings["offers_persist_sec"] = round(time.perf_counter() - started, 3)
     timings["offers_persist_cpu_sec"] = round(time.process_time() - cpu_started, 3)
     summary = {
@@ -1088,6 +1222,7 @@ def handle_result(
     db: Any,
     stop_check: Any = None,
     progress: Any = None,
+    write_stop_check: Any = None,
 ) -> dict[str, Any]:
     store_id = str(store_row["id"])
     observed_at = _now()
@@ -1131,7 +1266,7 @@ def handle_result(
             observed_at=observed_at,
             products=list(result.own_products),
             db=db,
-            stop_check=stop_check,
+            write_stop_check=write_stop_check,
             timings=timings,
             known_brands=known_brands,
         )
@@ -1149,6 +1284,7 @@ def handle_result(
             known_brands=known_brands,
             blocked=blocked,
             progress=progress,
+            write_stop_check=write_stop_check,
         )
         summary.update(competitor)
 
@@ -1253,6 +1389,7 @@ def _persist_result_with_retry(
     attempts: int = 3,
     stop_check: Any = None,
     progress: Any = None,
+    write_stop_check: Any = None,
 ) -> dict[str, Any]:
     last_error: BaseException | None = None
     for attempt in range(1, attempts + 1):
@@ -1265,6 +1402,7 @@ def _persist_result_with_retry(
                 db=db,
                 stop_check=stop_check,
                 progress=progress,
+                write_stop_check=write_stop_check,
             )
         except Exception as exc:  # noqa: BLE001 - retry only transient writes
             last_error = exc
@@ -1447,6 +1585,56 @@ class ScanProgress:
         }
 
 
+def _rollback_feed_cursor(result: ExtractionResult | None) -> None:
+    """Put the cursor back when persistence did not store the read pages.
+
+    Best effort: if the rollback itself fails, the Complete-time coverage check
+    is the backstop, so the failure is logged loudly and the scan continues to a
+    truthful terminal state.
+    """
+    rollback = getattr(result, "checkpoint_rollback", None) if result is not None else None
+    if not callable(rollback):
+        return
+    try:
+        rollback()
+    except Exception:  # noqa: BLE001 - the coverage check will catch it
+        logger.error(
+            "could not roll back the feed cursor; the coverage check will catch it",
+            exc_info=True,
+        )
+
+
+def _persistence_note(
+    result: ExtractionResult,
+    summary: dict[str, Any],
+    store_row: dict[str, Any],
+    *,
+    verb: str,
+) -> str:
+    """What was actually saved, never the old "observed rows are kept" claim."""
+    is_own = bool(store_row.get("is_own"))
+    saved = summary.get("own_products") if is_own else summary.get("offers")
+    expected = (
+        len(result.own_products) if is_own else int(result.records_read or 0)
+    )
+    page = getattr(result, "checkpoint_resume_from", None)
+    page_text = (
+        f"; the feed cursor was reset to page {page}" if page else ""
+    )
+    return f"persistence {verb} after {saved} of {expected} products{page_text}"
+
+
+def _stored_product_count(store_id: str, scan_id: str, *, is_own: bool, db: Any) -> int:
+    try:
+        return len(
+            repo.stored_product_ids_for_scans(
+                store_id, [scan_id], is_own=is_own, db=db
+            )
+        )
+    except Exception:  # noqa: BLE001 - the note must not fail the failure path
+        return 0
+
+
 def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: ProductIntelHeartbeat | None = None) -> bool:
     db = db or get_db()
     job = repo.get_scan_job(job_id, db=db)
@@ -1493,13 +1681,19 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
             db=db,
             stop_check=control.should_stop,
             progress=progress,
+            # A user Stop must not cancel the bounded row write; shutdown and the
+            # deadline still abort it, and then the cursor is rolled back.
+            write_stop_check=control.should_abort_write,
         )
         fields = _store_scan_fields(result)
         if summary.get("stopped_mid_write"):
+            _rollback_feed_cursor(result)
             if fields["status"] not in ("blocked", "failed"):
                 fields["status"] = "partial"
             fields["error_class"] = fields["error_class"] or (control.reason or "stopped")
-            fields["note"] = "Stopped during result persistence; observed rows are kept."
+            fields["note"] = _persistence_note(
+                result, summary, store_row, verb="stopped"
+            )
         repo.update_store_scan(scan_id, store_id, fields, db=db)
         summary["timings"]["total_sec"] = round(
             summary.get("timings", {}).get("fetch_sec", 0.0)
@@ -1531,6 +1725,19 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
         )
     except Exception as exc:  # noqa: BLE001 - one store never kills the worker
         logger.exception("Product Intel store scan failed: %s", store_row.get("domain"))
+        _rollback_feed_cursor(result)
+        is_own = bool(store_row.get("is_own"))
+        saved = _stored_product_count(store_id, scan_id, is_own=is_own, db=db)
+        expected = 0
+        page = None
+        if result is not None:
+            expected = (
+                len(result.own_products) if is_own else int(result.records_read or 0)
+            )
+            page = getattr(result, "checkpoint_resume_from", None)
+        note = f"persistence failed after {saved} of {expected} products"
+        if page:
+            note += f"; the feed cursor stays on page {page}"
         failure_fields = _store_scan_fields(result) if result else {}
         failure_fields.update(
             {
@@ -1538,6 +1745,7 @@ def process_job(job_id: str, worker_id: str, *, db: Any = None, heartbeat: Produ
                 "finished_at": _now(),
                 "error_class": "exception",
                 "errors": [{"class": "exception", "message": str(exc)[:500]}],
+                "note": note,
             }
         )
         repo.update_store_scan(
