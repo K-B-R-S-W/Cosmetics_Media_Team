@@ -506,7 +506,12 @@ def test_process_job_marks_the_store_job_and_parent_complete(monkeypatch):
     assert db.tables["product_intel_offers"][0]["effective_price_lkr"] == 15000
 
 
-def test_stop_during_result_persistence_keeps_rows_and_marks_partial(monkeypatch):
+def test_a_user_stop_during_result_persistence_still_writes_every_row(monkeypatch):
+    """A Stop ends the reading and the matching, never the bounded row write.
+
+    The rows are already in memory and the cursor may be on the next page; a
+    partial write would lose them for good.
+    """
     db = FakeDb(
         {
             "product_intel_stores": [_store()],
@@ -563,12 +568,15 @@ def test_stop_during_result_persistence_keeps_rows_and_marks_partial(monkeypatch
         store_row=_store(),
         result=result,
         db=db,
+        # A user Stop. write_stop_check is not passed: only shutdown/deadline
+        # may abort the write.
         stop_check=stop_after_first_chunk,
     )
-    assert summary["stopped_mid_write"] is True
-    assert summary["offers"] == 200
+    assert summary["stopped_mid_write"] is False
+    assert summary["offers"] == 450
+    assert len(db.tables["product_intel_offers"]) == 450
+    # Matching may stop, but every observed offer must be stored.
     assert summary["matches"] == 0
-    assert len(db.tables["product_intel_offers"]) == 200
     assert db.tables["product_intel_events"] == []
 
 

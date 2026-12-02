@@ -411,6 +411,8 @@ def read_feed(
                     result.notes.append(
                         "switching to Bright Data fallback for the refused page"
                     )
+                    # The provider retries the SAME page: one attempt, not two.
+                    result.pages_attempted = max(0, result.pages_attempted - 1)
                     continue
                 # 429 and every other block land here. A rate-limited read that
                 # had already collected pages must not be mistaken for a full

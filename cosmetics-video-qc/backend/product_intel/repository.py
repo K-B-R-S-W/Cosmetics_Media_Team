@@ -1233,6 +1233,40 @@ def record_brightdata_request(entry: dict, *, db: Any = None) -> dict:
     return rows[0] if rows else dict(entry)
 
 
+def stored_product_ids_for_scans(
+    store_id: str,
+    scan_ids: Iterable[str],
+    *,
+    is_own: bool,
+    db: Any = None,
+) -> set[str]:
+    """Distinct external product ids stored by any of ``scan_ids``.
+
+    Distinct ids, never a raw row sum: a product that appears on two pages (or
+    two resumed runs) is one product. For our own catalogue the last run that
+    saw a product owns its ``last_seen_scan_id``; for competitors each offer
+    carries the ``scan_id`` that wrote it.
+    """
+    wanted = [str(scan_id) for scan_id in scan_ids if scan_id]
+    if not wanted:
+        return set()
+    table = OWN_PRODUCTS if is_own else OFFERS
+    owner_column = "last_seen_scan_id" if is_own else "scan_id"
+    # select_all pages past PostgREST's 1,000-row cap and chunks a long IN list.
+    # `id` comes along because the keyset pages on it; no other column is read.
+    rows = select_all(
+        table,
+        select="id,external_product_id",
+        filters=(("store_id", [store_id]), (owner_column, wanted)),
+        db=db,
+    )
+    return {
+        str(row.get("external_product_id") or "")
+        for row in rows
+        if str(row.get("external_product_id") or "")
+    }
+
+
 def brightdata_used_recently(
     store_id: str,
     *,
@@ -1278,20 +1312,15 @@ def offers_for_scans(
     wanted = [str(scan_id) for scan_id in scan_ids if scan_id]
     if not wanted:
         return []
-    rows: list[dict] = []
-    client = _client(db)
-    for chunk in _chunks([{"id": value} for value in wanted], IN_LIST_CHUNK):
-        ids = [item["id"] for item in chunk]
-        rows.extend(
-            _data(
-                client.table(OFFERS)
-                .select("*")
-                .eq("store_id", store_id)
-                .in_("scan_id", ids)
-                .execute()
-            )
-        )
-    return rows
+    # select_all pages past PostgREST's 1,000-row cap and chunks a long scan-id
+    # list. Without this, a resumed competitor's assembled count stopped at
+    # 1,000 rows and the 3% drift rule downgraded a whole catalogue to Partial.
+    return select_all(
+        OFFERS,
+        select="*",
+        filters=(("store_id", [store_id]), ("scan_id", wanted)),
+        db=db,
+    )
 
 
 def upsert_thumbnail(record: dict, *, db: Any = None) -> dict:

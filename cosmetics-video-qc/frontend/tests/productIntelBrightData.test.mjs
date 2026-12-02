@@ -93,7 +93,7 @@ test("the facts name the pages, credits and budget left", () => {
   const info = brightDataOfJob({ details: DETAILS });
   assert.equal(
     brightDataFacts(info),
-    "6 pages · 3 direct · 6 credits · 4,494 of 4,500 left",
+    "9 pages: 3 direct, 6 via Bright Data · 6 credits · 4,494 of 4,500 left",
   );
   assert.equal(usedFallback(info), true);
 });
@@ -184,7 +184,10 @@ test("the scan notice says which fallback read the pages", () => {
   );
 
   assert.match(screen.getByTestId("scan-brightdata-chip").textContent, /Retrieved via Bright Data fallback/);
-  assert.match(screen.getByTestId("scan-brightdata-facts").textContent, /6 pages/);
+  assert.match(
+    screen.getByTestId("scan-brightdata-facts").textContent,
+    /9 pages: 3 direct, 6 via Bright Data/,
+  );
   assert.match(screen.getByTestId("scan-brightdata-facts").textContent, /4,494 of 4,500 left/);
 });
 

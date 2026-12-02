@@ -278,6 +278,8 @@ def test_a_429_after_the_permitted_retry_switches_the_same_page_to_the_provider(
     assert transport.summary()["pages_by_method"] == {METHOD_BRIGHTDATA: 1}
     assert result.retrieval["credits_reserved"] == 1
     assert result.retrieval["budget_remaining"] == 4499
+    # Page 1 was attempted directly and then retried on the provider: one page.
+    assert result.pages_attempted == 1
 
 
 def test_a_timeout_never_switches_to_the_provider():

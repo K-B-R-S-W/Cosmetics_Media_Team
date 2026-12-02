@@ -68,9 +68,17 @@ export function usedFallback(info) {
 /** Short facts for the scan row: pages, credits, budget left, cap. */
 export function brightDataFacts(info) {
   if (!usedFallback(info)) return "";
-  const parts = [plural(info.pages_by_method.brightdata_fallback, "page")];
-  if (info.pages_by_method.direct > 0) {
-    parts.push(`${formatNumber(info.pages_by_method.direct)} direct`);
+  const direct = info.pages_by_method.direct;
+  const fallback = info.pages_by_method.brightdata_fallback;
+  const parts = [];
+  if (direct > 0) {
+    // Total first, then how it was split: "4 pages: 1 direct, 3 via Bright Data".
+    parts.push(
+      `${plural(direct + fallback, "page")}: ${formatNumber(direct)} direct, `
+        + `${formatNumber(fallback)} via Bright Data`,
+    );
+  } else {
+    parts.push(`${plural(fallback, "page")} via Bright Data`);
   }
   parts.push(plural(info.credits_reserved, "credit"));
   if (info.budget_remaining !== null && info.monthly_ceiling !== null) {

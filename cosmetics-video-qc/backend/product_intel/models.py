@@ -81,6 +81,22 @@ class ExtractionResult:
     # budget remaining, page cap and any fallback failure. Empty on every scan
     # that made no Bright Data request.
     retrieval: dict[str, Any] = field(default_factory=dict)
+    # Feed-only hooks used after reading, never persisted: put the cursor back on
+    # the first page whose rows were not written, or say where that page is.
+    checkpoint_rollback: Any = None
+    checkpoint_resume_from: int | None = None
+
+    # The cursor hooks are callables/metadata for one in-process run; anything
+    # that serializes the result must not try to encode them.
+    _NON_SERIALIZED = ("checkpoint_rollback", "checkpoint_resume_from")
+
+    def as_dict(self) -> dict[str, Any]:
+        data = {
+            name: getattr(self, name) for name in self.__dataclass_fields__
+        }
+        for name in self._NON_SERIALIZED:
+            data.pop(name, None)
+        return data
 
     @property
     def complete(self) -> bool:

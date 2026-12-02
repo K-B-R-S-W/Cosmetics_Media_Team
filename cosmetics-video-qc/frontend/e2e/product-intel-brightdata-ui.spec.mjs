@@ -161,7 +161,9 @@ test("a fallback scan says so, with pages, credits and budget left", async ({ pa
   await expect(row.getByTestId("scan-brightdata-chip")).toContainText(
     "Retrieved via Bright Data fallback",
   );
-  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("6 pages");
+  await expect(row.getByTestId("scan-brightdata-facts")).toContainText(
+    "9 pages: 3 direct, 6 via Bright Data",
+  );
   await expect(row.getByTestId("scan-brightdata-facts")).toContainText("6 credits");
   await expect(row.getByTestId("scan-brightdata-facts")).toContainText("4,494 of 4,500 left");
 
