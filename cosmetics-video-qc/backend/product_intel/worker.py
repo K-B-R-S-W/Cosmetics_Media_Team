@@ -553,6 +553,7 @@ def dispatch_extraction(
                 host=feed_host,
                 client=client,
                 db=db,
+                is_own=store.is_own,
             )
             if plan.defer_sec is not None:
                 # A cooldown an EARLIER scan opened is still running. Nothing is
@@ -572,6 +573,7 @@ def dispatch_extraction(
                         scan_id=scan_id_for_cursor or None,
                         db=db,
                         stop_check=stop,
+                        is_own=store.is_own,
                     )
                     if plan.start_with_brightdata:
                         # Direct was blocked (or the fallback used) within the

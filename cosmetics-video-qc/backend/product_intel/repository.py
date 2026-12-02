@@ -1267,6 +1267,31 @@ def stored_product_ids_for_scans(
     }
 
 
+def brightdata_used_credits(month_key: str, *, db: Any = None) -> int:
+    """Credits reserved this UTC month, across every store: a read-only total.
+
+    The usage row has no store dimension, so our own store's spend counts for a
+    competitor's reserve too. A missing month row is 0.
+    """
+    month = str(month_key or "").strip()
+    if not month:
+        return 0
+    rows = _data(
+        _client(db)
+        .table(BRIGHTDATA_USAGE)
+        .select("credits_reserved")
+        .eq("month_key", month)
+        .limit(1)
+        .execute()
+    )
+    if not rows:
+        return 0
+    try:
+        return max(0, int(rows[0].get("credits_reserved") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def brightdata_used_recently(
     store_id: str,
     *,

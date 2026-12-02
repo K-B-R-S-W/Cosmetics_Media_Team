@@ -3,8 +3,10 @@
 This is a FALLBACK, not a scraper of its own:
 
   * it is off unless PRODUCT_INTEL_BRIGHTDATA_ENABLED is true;
-  * it only serves hostnames listed in PRODUCT_INTEL_BRIGHTDATA_HOSTS (default:
-    our own myshopify origin, never a competitor);
+  * it only serves our own store and the hostnames listed in
+    PRODUCT_INTEL_BRIGHTDATA_HOSTS (default: our own myshopify origin). Turning
+    on PRODUCT_INTEL_BRIGHTDATA_ALL_SHOPIFY makes every Shopify-feed competitor
+    eligible too; the HOSTS allowlist is then not consulted for them;
   * it is used only after the DIRECT path was refused with 429 twice (the full
     Retry-After honoured in between), or when the store is still inside the
     window that a blocked fallback run opened;
@@ -45,6 +47,8 @@ SCRAPE_ENDPOINT = "https://api.brightdata.com/datasets/v3/scrape"
 
 ENABLED_ENV = "PRODUCT_INTEL_BRIGHTDATA_ENABLED"
 HOSTS_ENV = "PRODUCT_INTEL_BRIGHTDATA_HOSTS"
+ALL_SHOPIFY_ENV = "PRODUCT_INTEL_BRIGHTDATA_ALL_SHOPIFY"
+COMPETITOR_RESERVE_ENV = "PRODUCT_INTEL_BRIGHTDATA_COMPETITOR_RESERVE"
 CEILING_ENV = "PRODUCT_INTEL_BRIGHTDATA_MONTHLY_CEILING"
 MAX_PAGES_ENV = "PRODUCT_INTEL_BRIGHTDATA_MAX_PAGES_PER_STORE"
 BLOCKED_HOURS_ENV = "PRODUCT_INTEL_BRIGHTDATA_DIRECT_BLOCKED_HOURS"
@@ -55,6 +59,7 @@ DATASET_ENV = "BRIGHTDATA_FETCH_DATASET_ID"
 
 DEFAULT_HOSTS = ("u71ajc-11.myshopify.com",)
 DEFAULT_CEILING = 4500
+DEFAULT_COMPETITOR_RESERVE = 500
 DEFAULT_MAX_PAGES = 40
 DEFAULT_BLOCKED_HOURS = 24.0
 DEFAULT_SPACING_SEC = 1.5
@@ -69,6 +74,7 @@ METHOD_BRIGHTDATA = "brightdata_fallback"
 
 # One explicit reason per failure mode, so a scan row never says "failed" alone.
 REASON_BUDGET = "brightdata_budget"
+REASON_RESERVE = "brightdata_reserve"
 REASON_HTTP = "brightdata_http"
 REASON_NETWORK = "brightdata_network"
 REASON_RECORDS = "brightdata_records"
@@ -122,11 +128,13 @@ class Settings:
     timeout_sec: float
     api_key: str
     dataset_id: str
+    all_shopify: bool = False
+    competitor_reserve: int = DEFAULT_COMPETITOR_RESERVE
 
     @property
     def configured(self) -> bool:
         """Enabled AND able to authenticate. A half-configured feature does nothing."""
-        return bool(self.enabled and self.hosts and self.api_key and self.dataset_id)
+        return bool(self.enabled and self.api_key and self.dataset_id)
 
 
 def settings() -> Settings:
@@ -146,7 +154,11 @@ def settings() -> Settings:
     return Settings(
         enabled=_bool_env(ENABLED_ENV, False),
         hosts=hosts,
+        all_shopify=_bool_env(ALL_SHOPIFY_ENV, False),
         ceiling=max(0, _int_env(CEILING_ENV, DEFAULT_CEILING)),
+        competitor_reserve=max(
+            0, _int_env(COMPETITOR_RESERVE_ENV, DEFAULT_COMPETITOR_RESERVE)
+        ),
         max_pages=max(1, _int_env(MAX_PAGES_ENV, DEFAULT_MAX_PAGES)),
         blocked_hours=max(0.0, _float_env(BLOCKED_HOURS_ENV, DEFAULT_BLOCKED_HOURS)),
         spacing_sec=min(SPACING_MAX_SEC, max(SPACING_MIN_SEC, spacing)),
@@ -156,10 +168,25 @@ def settings() -> Settings:
     )
 
 
-def host_allowed(host: str, config: Settings | None = None) -> bool:
+def host_allowed(
+    host: str,
+    config: Settings | None = None,
+    *,
+    is_own: bool = False,
+) -> bool:
+    """Whether this store may use the fallback at all.
+
+    Our own store is always eligible (the daily-spend guards still apply). A
+    competitor needs either the HOSTS allowlist (default) or the
+    ALL_SHOPIFY switch, which makes every Shopify-feed host eligible.
+    """
     config = config or settings()
     key = normalise_host(host)
-    return bool(key) and key in set(config.hosts)
+    if not key:
+        return False
+    if is_own or config.all_shopify:
+        return True
+    return key in set(config.hosts)
 
 
 def utc_month_key(moment: datetime | None = None) -> str:
@@ -217,6 +244,28 @@ def _stored_blocked_at(store_id: str, feed_pass: str, db: Any) -> str | None:
     return (row or {}).get("last_429_at")
 
 
+def _budget_available(
+    config: Settings,
+    db: Any,
+    moment: datetime,
+    *,
+    is_own: bool,
+) -> bool:
+    """Can a competitor spend a credit without eating the own-store reserve?
+
+    Our own store is not limited here; the atomic reservation still enforces the
+    ceiling. A competitor needs strictly more than the reserve left.
+    """
+    if is_own:
+        return True
+    try:
+        used = repo.brightdata_used_credits(utc_month_key(moment), db=db)
+    except Exception:  # noqa: BLE001 - an unreadable budget must not spend
+        logger.warning("could not read the Bright Data month total", exc_info=True)
+        return False
+    return (config.ceiling - int(used or 0)) > config.competitor_reserve
+
+
 def plan(
     *,
     store_id: str,
@@ -225,20 +274,47 @@ def plan(
     client: Any,
     db: Any = None,
     now: datetime | None = None,
+    is_own: bool = False,
 ) -> Plan:
     """Decide the first transport for this store.
 
     Order matters:
-      1. not configured / not allowlisted -> direct only, unchanged behaviour;
-      2. a cooldown already running at scan start -> defer, touch neither host;
-      3. a recent refusal or a recent fallback request -> start on Bright Data;
-      4. otherwise -> direct first and switch only after a 429 + 429 retry.
+      1. not configured / not eligible -> direct only, unchanged behaviour;
+      2. a store that just finished through the provider starts there again,
+         even while the direct host's 429 window is still open: the provider is
+         a different host, and waiting for a direct window we will not use is
+         just a deferred store;
+      3. any other cooldown already running at scan start -> defer, touch
+         neither host;
+      4. a recent refusal or a recent fallback request -> start on Bright Data;
+      5. otherwise -> direct first and switch only after a 429 + 429 retry.
     """
     config = settings()
-    if not config.configured or not host_allowed(host, config):
+    if not config.configured or not host_allowed(host, config, is_own=is_own):
         return Plan(configured=False)
 
     moment = now or datetime.now(timezone.utc)
+    blocked_at = _stored_blocked_at(store_id, feed_pass, db)
+    recent_block = within_hours(blocked_at, config.blocked_hours, now=moment)
+    recent_fallback = False
+    try:
+        recent_fallback = repo.brightdata_used_recently(
+            store_id,
+            since_iso=(moment - timedelta(hours=config.blocked_hours)).isoformat(),
+            db=db,
+        )
+    except Exception:  # noqa: BLE001 - the marker is an optimisation, not a gate
+        logger.warning("could not read the Bright Data marker", exc_info=True)
+        recent_fallback = False
+
+    can_spend = _budget_available(config, db, moment, is_own=is_own)
+    if recent_fallback and can_spend:
+        return Plan(
+            configured=True,
+            start_with_brightdata=True,
+            direct_blocked_at=str(blocked_at) if blocked_at else None,
+        )
+
     remaining = 0.0
     try:
         remaining = float(client.cooldown_remaining(host) or 0.0)
@@ -247,22 +323,9 @@ def plan(
     if remaining > 0:
         return Plan(configured=True, defer_sec=remaining)
 
-    blocked_at = _stored_blocked_at(store_id, feed_pass, db)
-    recent_block = within_hours(blocked_at, config.blocked_hours, now=moment)
-    recent_fallback = False
-    if not recent_block:
-        try:
-            recent_fallback = repo.brightdata_used_recently(
-                store_id,
-                since_iso=(moment - timedelta(hours=config.blocked_hours)).isoformat(),
-                db=db,
-            )
-        except Exception:  # noqa: BLE001 - the marker is an optimisation, not a gate
-            logger.warning("could not read the Bright Data marker", exc_info=True)
-            recent_fallback = False
     return Plan(
         configured=True,
-        start_with_brightdata=bool(recent_block or recent_fallback),
+        start_with_brightdata=bool(recent_block and can_spend),
         direct_blocked_at=str(blocked_at) if blocked_at else None,
     )
 
@@ -303,6 +366,7 @@ class BrightDataTransport:
         sleep: Callable[[float], None] | None = None,
         stop_check: Callable[[], bool] | None = None,
         month_key: Callable[[], str] | None = None,
+        is_own: bool = False,
     ):
         self.store_id = str(store_id or "")
         self.scan_id = str(scan_id or "") or None
@@ -312,6 +376,16 @@ class BrightDataTransport:
         self._sleep = sleep or time.sleep
         self._stop_check = stop_check
         self._month_key = month_key or utc_month_key
+        self.is_own = bool(is_own)
+        # A competitor may never spend into the own-store reserve. The atomic
+        # reservation receives this reduced ceiling, so two workers cannot race
+        # past it; our own store keeps the full ceiling.
+        self.reserve_cap = (
+            self.config.ceiling
+            if self.is_own
+            else max(0, self.config.ceiling - self.config.competitor_reserve)
+        )
+        self.credits_left: int | None = None
 
         self.active = False
         self.activated_by: str | None = None
@@ -347,6 +421,32 @@ class BrightDataTransport:
         self.pages.append({"page": max(1, int(page)), "method": method})
         self.pages_by_method[method] = self.pages_by_method.get(method, 0) + 1
 
+    def can_spend(self) -> bool:
+        """Whether this store may spend a credit right now.
+
+        Our own store may spend up to the ceiling; the atomic reservation is
+        the final guard. A competitor may spend only while more than the reserve
+        is left in this UTC month. The month total is shared by every store.
+        """
+        if self.is_own:
+            return True
+        try:
+            used = repo.brightdata_used_credits(self._month_key(), db=self.db)
+        except Exception:  # noqa: BLE001 - an unreadable budget must not spend
+            logger.warning("could not read the Bright Data month total", exc_info=True)
+            self.credits_left = None
+            return False
+        self.credits_left = max(0, self.config.ceiling - int(used or 0))
+        return self.credits_left > self.config.competitor_reserve
+
+    def spend_refusal_note(self) -> str:
+        """Honest wording for a store that was not allowed to start spending."""
+        if self.credits_left is None:
+            return "Bright Data budget could not be checked"
+        if self.credits_left <= 0:
+            return "Bright Data monthly budget reached"
+        return "Bright Data reserve reached; kept for our own store"
+
     def can_switch(self, response: Any) -> bool:
         """True only for the one trigger: 429, full wait honoured, retry also 429.
 
@@ -364,12 +464,16 @@ class BrightDataTransport:
 
     def summary(self) -> dict[str, Any]:
         budget = self.budget or {}
+        used = int(budget.get("used") or 0) if budget else None
         return {
             "pages_by_method": dict(self.pages_by_method),
             "pages": list(self.pages),
             "credits_reserved": int(self.credits_reserved),
-            "budget_remaining": budget.get("remaining"),
-            "monthly_ceiling": budget.get("ceiling", self.config.ceiling),
+            # The real month ceiling, not the reduced competitor cap.
+            "budget_remaining": (
+                None if used is None else max(0, self.config.ceiling - used)
+            ),
+            "monthly_ceiling": self.config.ceiling,
             "month_key": budget.get("month_key") or self._month_key(),
             "page_cap_reached": bool(self.page_cap_reached),
             "failure_reason": self.failure_reason,
@@ -410,7 +514,7 @@ class BrightDataTransport:
         month = self._month_key()
         try:
             budget = repo.reserve_brightdata_credit(
-                month, self.config.ceiling, db=self.db
+                month, self.reserve_cap, db=self.db
             )
         except Exception as exc:  # noqa: BLE001 - no reservation, no request
             self.failure_reason = REASON_BUDGET
@@ -423,19 +527,31 @@ class BrightDataTransport:
             )
         self.budget = budget
         if not budget.get("allowed"):
-            self.failure_reason = REASON_BUDGET
+            used = int(budget.get("used") or 0)
+            self.credits_left = max(0, self.config.ceiling - used)
+            reserve_hit = (
+                not self.is_own
+                and used >= self.config.ceiling - self.config.competitor_reserve
+                and used < self.config.ceiling
+            )
+            self.failure_reason = REASON_RESERVE if reserve_hit else REASON_BUDGET
             logger.warning(
-                "bright data budget exhausted used=%s ceiling=%s",
-                budget.get("used"),
-                budget.get("ceiling"),
+                "bright data budget refused used=%s ceiling=%s reason=%s",
+                used,
+                self.config.ceiling,
+                self.failure_reason,
             )
             return PageResult(
-                failure=REASON_BUDGET,
+                failure=self.failure_reason,
                 message=(
-                    f"Bright Data monthly budget exhausted "
-                    f"({budget.get('used')} of {budget.get('ceiling')} credits)"
+                    "Bright Data reserve reached; kept for our own store"
+                    if reserve_hit
+                    else f"Bright Data monthly budget exhausted "
+                    f"({used} of {self.config.ceiling} credits)"
                 ),
             )
+        used = int(budget.get("used") or 0)
+        self.credits_left = max(0, self.config.ceiling - used)
 
         self.credits_reserved += 1
         self.pages_attempted += 1

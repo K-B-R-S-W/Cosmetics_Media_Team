@@ -6,8 +6,10 @@ opens a socket, waits in real time or spends a credit.
 
 The trigger is deliberately narrow, so most of this file proves what must NOT
 happen: no switch on a timeout, a 5xx, a 403 or a cooldown; no request outside
-the allowlist; no request with the flag off; no silent direct fetch after the
-provider failed; and never a second Bright Data call for a failed one.
+the allowlist while ALL_SHOPIFY is off; no request with the enabled flag off;
+no silent direct fetch after the provider failed; and never a second Bright
+Data call for a failed one. Competitor eligibility and the own-store reserve are
+covered in test_product_intel_brightdata_competitors.py.
 """
 
 from __future__ import annotations
@@ -85,6 +87,20 @@ class Clock:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _competitor_store(**overrides) -> StoreConfig:
+    values = {
+        "is_own": False,
+        "domain": "shop.test",
+        "display_name": "Shop Test",
+        "extraction_route": "shopify_feed",
+        "base_url": "https://shop.test",
+        "feed_origin": "https://shop.test",
+        "stock_source": "feed",
+    }
+    values.update(overrides)
+    return _store(**values)
 
 
 def _store(**overrides) -> StoreConfig:
@@ -231,6 +247,9 @@ def _transport(db: FakeDb, session: FakeProviderSession, *, config=None, stop_ch
         sleep=lambda _seconds: None,
         stop_check=stop_check,
         month_key=lambda: "2026-12",
+        # These are the own-store transport tests; competitors are covered in
+        # test_product_intel_brightdata_competitors.py.
+        is_own=True,
     )
 
 
@@ -303,6 +322,31 @@ def _timeout():
     return requests.Timeout("timed out")
 
 
+def test_a_first_429_cleared_by_the_single_retry_never_switches():
+    """The trigger needs a SECOND 429; a recovered retry is not a trigger."""
+    db = _db()
+    provider = FakeProviderSession([_provider_page([_product(99)])])
+    transport = _transport(db, provider)
+    calls = {"n": 0}
+
+    def router(_url):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return FakeResponse(
+                status_code=429, body=b"", headers={"retry-after": "60"}
+            )
+        return FakeResponse(status_code=200, body=_page([_product(1)]))
+
+    result = read_feed(
+        _direct_client(router), _competitor_store(), fallback=transport
+    )
+
+    assert result.status == "complete"
+    assert transport.activated_by is None
+    assert provider.calls == []
+    assert result.pages_attempted == 1
+
+
 def test_a_5xx_never_switches_to_the_provider():
     db = _db()
     direct = _direct_client(lambda _url: FakeResponse(status_code=503, body=b"down"))
@@ -330,8 +374,11 @@ def test_a_403_never_switches_to_the_provider():
     assert result.error_class == "http_403"
 
 
-def test_a_host_outside_the_allowlist_is_never_configured(monkeypatch):
+def test_a_host_outside_the_allowlist_is_never_configured_when_all_shopify_is_off(
+    monkeypatch,
+):
     monkeypatch.setenv("PRODUCT_INTEL_BRIGHTDATA_HOSTS", "u71ajc-11.myshopify.com")
+    monkeypatch.delenv("PRODUCT_INTEL_BRIGHTDATA_ALL_SHOPIFY", raising=False)
     plan = brightdata_fallback.plan(
         store_id="store-1",
         feed_pass="plain",
@@ -340,6 +387,41 @@ def test_a_host_outside_the_allowlist_is_never_configured(monkeypatch):
         db=_db(),
     )
     assert plan.configured is False
+
+
+def test_the_all_shopify_flag_makes_every_shopify_competitor_eligible(monkeypatch):
+    monkeypatch.setenv("PRODUCT_INTEL_BRIGHTDATA_ALL_SHOPIFY", "true")
+    plan = brightdata_fallback.plan(
+        store_id="store-1",
+        feed_pass="plain",
+        host="libertystore.lk",
+        client=_FakeCooldownClient(0.0),
+        db=_db(),
+    )
+    assert plan.configured is True
+    assert plan.defer_sec is None
+
+
+def test_the_own_store_is_eligible_even_when_hosts_excludes_it(monkeypatch):
+    monkeypatch.setenv("PRODUCT_INTEL_BRIGHTDATA_HOSTS", "someone-else.lk")
+    monkeypatch.delenv("PRODUCT_INTEL_BRIGHTDATA_ALL_SHOPIFY", raising=False)
+    own = brightdata_fallback.plan(
+        store_id="store-1",
+        feed_pass="country_lk",
+        host=FEED_HOST,
+        client=_FakeCooldownClient(0.0),
+        db=_db(),
+        is_own=True,
+    )
+    competitor = brightdata_fallback.plan(
+        store_id="store-2",
+        feed_pass="plain",
+        host="libertystore.lk",
+        client=_FakeCooldownClient(0.0),
+        db=_db(),
+    )
+    assert own.configured is True
+    assert competitor.configured is False
 
 
 def test_the_flag_off_is_never_configured(monkeypatch):
@@ -601,7 +683,8 @@ def test_two_reservations_against_the_last_credit_allow_exactly_one():
     assert second["remaining"] == 0
 
 
-def test_a_budget_refusal_ends_blocked_with_the_reason_budget():
+def test_a_budget_refusal_ends_partial_with_the_reason_budget():
+    """The ceiling is a spend guard, not a broken feed: Partial, cursor kept."""
     db = _db()
     db.tables["product_intel_brightdata_usage"] = [
         {"month_key": "2026-12", "credits_reserved": 4500, "requests": 4500, "failures": 0}
@@ -618,10 +701,11 @@ def test_a_budget_refusal_ends_blocked_with_the_reason_budget():
         fresh_start=False,
     )
 
-    assert result.status == "blocked"
+    assert result.status == "partial"
     assert result.error_class == REASON_BUDGET
     assert result.retrieval["failure_reason"] == REASON_BUDGET
     assert result.retrieval["credits_reserved"] == 0
+    assert any("budget" in note.lower() for note in result.notes)
     assert provider.calls == []
 
 

@@ -375,6 +375,26 @@ def read_feed(
                         f"kept {len(products)} products read before the page cap"
                     )
                 break
+            if page_result.failure in (
+                brightdata_fallback.REASON_BUDGET,
+                brightdata_fallback.REASON_RESERVE,
+            ):
+                # A spend guard is not a broken feed: keep what was read, keep
+                # the cursor on this unread page and end Partial with the reason.
+                result.status = "partial"
+                result.error_class = page_result.failure
+                result.add_error(
+                    page_result.failure,
+                    page_result.message or "Bright Data budget reached",
+                )
+                result.notes.append(
+                    page_result.message or "Bright Data budget reached"
+                )
+                if products:
+                    result.notes.append(
+                        f"kept {len(products)} products read before the budget was reached"
+                    )
+                break
             if page_result.failure:
                 # No retry and no silent direct fallback: the store is blocked
                 # with an explicit provider reason and keeps every product read.
@@ -404,16 +424,30 @@ def read_feed(
                     and not fallback.active
                     and fallback.can_switch(response)
                 ):
-                    # The refused page is where the cursor points; the fallback
-                    # reads that same page, so nothing is re-paid.
-                    _save_checkpoint(requested_page, refused=True)
-                    fallback.activate(brightdata_fallback.TRIGGER_AFTER_RETRY)
-                    result.notes.append(
-                        "switching to Bright Data fallback for the refused page"
-                    )
-                    # The provider retries the SAME page: one attempt, not two.
-                    result.pages_attempted = max(0, result.pages_attempted - 1)
-                    continue
+                    if fallback.can_spend():
+                        # The refused page is where the cursor points; the
+                        # fallback reads that same page, so nothing is re-paid.
+                        _save_checkpoint(requested_page, refused=True)
+                        fallback.activate(brightdata_fallback.TRIGGER_AFTER_RETRY)
+                        result.notes.append(
+                            "switching to Bright Data fallback for the refused page"
+                        )
+                        if not store.is_own:
+                            logger.info(
+                                "bright data fallback: store=%s page=%d credits_left=%s",
+                                store.domain,
+                                requested_page,
+                                fallback.credits_left,
+                            )
+                        # The provider retries the SAME page: one attempt, not two.
+                        result.pages_attempted = max(0, result.pages_attempted - 1)
+                        continue
+                    # No budget for this competitor right now. Do not switch:
+                    # the direct block below is the same Rate limited outcome as
+                    # today, plus one honest note.
+                    refusal = fallback.spend_refusal_note()
+                    if refusal:
+                        result.notes.append(refusal)
                 # 429 and every other block land here. A rate-limited read that
                 # had already collected pages must not be mistaken for a full
                 # scan, so it stays "blocked" and keeps what it read instead of
