@@ -53,12 +53,18 @@ def progress_percent(
 ) -> int | None:
     """The bar's percentage for one phase, or None when it cannot be known.
 
-    ``collecting`` is the only phase with a real numerator and denominator, so it is
-    the only one that moves: ``items / expected`` scaled onto 0..PROGRESS_COLLECTING_CEILING
-    and capped, because a run may legitimately return fewer than the cap (and
-    sometimes a couple more). ``starting`` has spent nothing and counted nothing, so
-    it returns None and the page shows an indeterminate bar labelled with the real
-    state -- never a made-up 0%.
+    Two phases have a real numerator and denominator, so two bands MOVE:
+
+      * ``collecting``: ``items / expected`` scaled onto 0..PROGRESS_COLLECTING_CEILING
+        and capped, because a run may legitimately return fewer than the cap (and
+        sometimes a couple more);
+      * ``saving``: ``saved / total`` mapped across PROGRESS_SAVING_PERCENT..PROGRESS_DONE_PERCENT
+        (90..100), so the bar keeps moving instead of freezing at 90 for the whole
+        save. With no numbers it sits at the floor, which is still a true statement
+        ("saving has started, nothing written yet").
+
+    ``starting`` has spent nothing and counted nothing, so it returns None and the
+    page shows an indeterminate bar labelled with the real state -- never a made-up 0%.
 
     The bands are constants (``trends.constants``) mirrored by
     ``frontend/src/lib/trends/constants.js``; a parity test pins the two.
@@ -73,13 +79,30 @@ def progress_percent(
             return None
         scaled = round(have * PROGRESS_COLLECTING_CEILING / want)
         return max(0, min(PROGRESS_COLLECTING_CEILING, scaled))
+    if phase == PHASE_SAVING:
+        saved, total = _saving_pair(items, expected)
+        if saved is None or total is None or total <= 0:
+            return PROGRESS_SAVING_PERCENT
+        span = PROGRESS_DONE_PERCENT - PROGRESS_SAVING_PERCENT
+        mapped = PROGRESS_SAVING_PERCENT + round(saved * span / total)
+        return max(PROGRESS_SAVING_PERCENT, min(PROGRESS_DONE_PERCENT, mapped))
     if phase == PHASE_SCORING:
         return PROGRESS_SCORING_PERCENT
-    if phase == PHASE_SAVING:
-        return PROGRESS_SAVING_PERCENT
     if phase == PHASE_DONE:
         return PROGRESS_DONE_PERCENT
     return None
+
+
+def _saving_pair(items: Any, expected: Any) -> tuple[int | None, int | None]:
+    """(saved, total) as non-negative ints, or (None, None) when either is unknown."""
+    try:
+        saved = int(items)
+        total = int(expected)
+    except (TypeError, ValueError):
+        return None, None
+    if saved < 0 or total < 0:
+        return None, None
+    return saved, total
 
 
 def looks_like_missing_column(error: BaseException, column: str = "progress_phase") -> bool:
@@ -153,8 +176,20 @@ class ScanProgress:
             self._expected = None
 
     # ----------------------------------------------------------------- writes ---
-    def update(self, phase: str, *, items: Any = None, force: bool = False) -> None:
-        """Record one phase (and, while collecting, the real item count).
+    def update(
+        self,
+        phase: str,
+        *,
+        items: Any = None,
+        expected: Any = None,
+        force: bool = False,
+    ) -> None:
+        """Record one phase (and, while collecting or saving, the real item count).
+
+        ``expected`` overrides the run's stored denominator for THIS write. Collecting
+        counts against the plan's cap; saving counts against the number of reels
+        actually being saved, which is a different (smaller) number, so the bar has to
+        carry both.
 
         ``force`` is for the terminal write made inside the run's own final update,
         which must not be dropped by the throttle.
@@ -166,6 +201,7 @@ class ScanProgress:
             if clean_phase not in PHASES:
                 return
             count = _coerce_count(items)
+            denominator = _coerce_count(expected) if expected is not None else self._expected
             phase_changed = clean_phase != self._last_written[0]
             # Nothing new: the same phase with the same count is not a write.
             if not force and not phase_changed and count == self._last_written[1]:
@@ -175,7 +211,7 @@ class ScanProgress:
             if not force and not phase_changed and self._last_write_at is not None:
                 if self._clock() - self._last_write_at < self._interval:
                     return
-            if not self._write(clean_phase, count):
+            if not self._write(clean_phase, count, denominator):
                 return
             self._last_written = (clean_phase, count)
             self._last_write_at = self._clock()
@@ -186,10 +222,10 @@ class ScanProgress:
         """No further writes: the run's final row has already been written."""
         self._closed = True
 
-    def _write(self, phase: str, count: int | None) -> bool:
+    def _write(self, phase: str, count: int | None, expected: int | None = None) -> bool:
         patch: dict[str, Any] = {
             "progress_phase": phase,
-            "progress_expected": self._expected,
+            "progress_expected": expected if expected is not None else self._expected,
             "progress_updated_at": _utc_now_iso(),
         }
         if count is not None:

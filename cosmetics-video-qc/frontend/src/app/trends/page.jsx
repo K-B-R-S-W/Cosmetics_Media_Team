@@ -40,7 +40,7 @@ import {
 } from "@/lib/trends/constants.js";
 import { buildLatestView, buildShortlistView } from "@/lib/trends/list.js";
 import { decodeUnicodeEscapes } from "@/lib/trends/format.js";
-import { scanOutcome, scanProgress, elapsedSeconds } from "@/lib/trends/progress.js";
+import { scanOutcome, scanProgress, elapsedSeconds, pastHardDeadline, STALLED_SCAN_MESSAGE } from "@/lib/trends/progress.js";
 import { trendScanBanner } from "@/lib/trends/scanBanner.js";
 
 const TABS = [
@@ -418,12 +418,19 @@ export default function TrendsPage() {
   // is active, which is also when the outcome notice (A2) is shown instead.
   const progressState = scanProgress(activeScan);
   const scanElapsed = activeScan ? elapsedSeconds(activeScan) : null;
+  // A scan past the hard deadline cannot still be running (the worker is killed at
+  // it), so the card says the worker stopped instead of claiming it is scanning.
+  // Reuses the row's own timestamps: no extra request, no heartbeat read.
+  const scanStalled = pastHardDeadline(activeScan);
   // The card's headline keeps the banner's vocabulary: Queued / Starting worker /
   // Running / "Queued - worker not started", with the collecting detail underneath
-  // whenever the worker has reported a real count.
-  const progressTitle = scanBanner
-    ? String(scanBanner.title || "").replace(/\.$/, "")
-    : progressState?.label;
+  // whenever the worker has reported a real count. A STALLED scan overrides it, so the
+  // headline cannot say "Running" while the detail line says the worker stopped.
+  const progressTitle = scanStalled
+    ? "Worker stopped"
+    : scanBanner
+      ? String(scanBanner.title || "").replace(/\.$/, "")
+      : progressState?.label;
   // The banner's own sentence for the state. Used verbatim so the card never claims
   // more than the row proves ("Queued" must not read "scanning TikTok").
   const bannerDetail = (banner) => (banner ? String(banner.text || "") : null);
@@ -515,6 +522,8 @@ export default function TrendsPage() {
           // card replaces with the real collected count as soon as one arrives.
           wakeMessage={scanBanner ? bannerDetail(scanBanner) : null}
           showBannerDetail={Boolean(scanBanner)}
+          stalled={scanStalled}
+          stalledMessage={STALLED_SCAN_MESSAGE}
           // Cancel is offered for a QUEUED scan only: nothing has been spent yet.
           onCancel={activeScan.status === "queued" ? cancelScan : null}
           cancelBusy={cancelBusy}

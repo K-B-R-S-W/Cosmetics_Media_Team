@@ -54,6 +54,29 @@ PROGRESS_DONE_PERCENT = 100
 # The item counter is refreshed at most this often; a phase change always writes.
 PROGRESS_WRITE_INTERVAL_SEC = 3
 
+# --------------------------------------------------------------- saving budget ---
+# SAVING must finish before the process-level HardDeadline (SCAN_HARD_TIMEOUT_SEC).
+# Apify now returns the FULL result set, so a 120-reel save at the old ~1.2 s per
+# reel could not fit in the remaining time and the worker was SIGKILLed mid-save.
+#
+# This is a COOPERATIVE budget measured from SCAN START (not from saving start), so
+# it leaves room for collecting. When it is reached the save stops cleanly and the
+# run is closed as succeeded with the real counts plus a note; the reels that were
+# not reached are simply picked up by the next scan, because saving is idempotent by
+# video_id (see _persist_items / repository.update_item).
+#
+# 100 < 120 (SCAN_HARD_TIMEOUT_SEC) with 20 s of headroom for the final row write
+# and the closing probe. SCAN_HARD_TIMEOUT_SEC is deliberately NOT raised: parallel
+# saving (COVER_POOL_WORKERS) plus this budget is comfortably sufficient, and the
+# 420 s orphan threshold derives from it (RUNNING_SCAN_DEAD_AFTER_SEC).
+SAVING_BUDGET_SEC = 100
+
+# The bounded pool for cover download+store. Covers are network-bound (10 s
+# per-cover timeout) while the DB writes stay on the calling thread, so this is the
+# only place the scan parallelises. 6 keeps a 120-reel save well inside the budget
+# without opening dozens of TLS connections to TikTok's CDN.
+COVER_POOL_WORKERS = 6
+
 # --------------------------------------------------- start + poll (Trends only) ---
 # The Trends scan starts the actor run asynchronously and polls it, so the banner
 # can show a real count while the actor collects. These ceilings keep the whole

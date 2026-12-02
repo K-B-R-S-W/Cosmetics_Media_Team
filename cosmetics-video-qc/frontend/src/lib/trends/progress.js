@@ -22,6 +22,7 @@ import {
   PROGRESS_DONE_PERCENT,
   PROGRESS_SAVING_PERCENT,
   PROGRESS_SCORING_PERCENT,
+  SCAN_HARD_TIMEOUT_MS,
 } from "./constants.js";
 
 /** The stepper, in order. `key` is the stored phase; `label` is what a person reads. */
@@ -44,7 +45,14 @@ export const KNOWN_PHASES = new Set(SCAN_PHASES.map((phase) => phase.key));
 /**
  * The bar's percentage for one phase, or null when it cannot be known.
  *
- * Mirrors `progress_percent` in backend/trends/progress.py exactly.
+ * Two bands MOVE on real numbers, mirroring backend/trends/progress.py exactly:
+ *
+ *   collecting  items/expected scaled onto 0..PROGRESS_COLLECTING_CEILING, capped
+ *   saving      saved/total mapped across PROGRESS_SAVING_PERCENT..PROGRESS_DONE_PERCENT
+ *               (90..100), so the save no longer freezes the bar at 90
+ *
+ * `saving` with no numbers sits at the 90 floor, which is a true statement ("saving
+ * has started, nothing written yet"), not a fabricated measurement.
  */
 export function progressPercent(phase, { items = null, expected = null } = {}) {
   if (phase === "collecting") {
@@ -60,8 +68,15 @@ export function progressPercent(phase, { items = null, expected = null } = {}) {
     const scaled = Math.round((have * PROGRESS_COLLECTING_CEILING) / want);
     return Math.max(0, Math.min(PROGRESS_COLLECTING_CEILING, scaled));
   }
+  if (phase === "saving") {
+    const saved = toCount(items);
+    const total = toCount(expected);
+    if (saved === null || total === null || total <= 0) return PROGRESS_SAVING_PERCENT;
+    const span = PROGRESS_DONE_PERCENT - PROGRESS_SAVING_PERCENT;
+    const mapped = PROGRESS_SAVING_PERCENT + Math.round((saved * span) / total);
+    return Math.max(PROGRESS_SAVING_PERCENT, Math.min(PROGRESS_DONE_PERCENT, mapped));
+  }
   if (phase === "scoring") return PROGRESS_SCORING_PERCENT;
-  if (phase === "saving") return PROGRESS_SAVING_PERCENT;
   if (phase === "done") return PROGRESS_DONE_PERCENT;
   return null;
 }
@@ -109,14 +124,37 @@ export function scanProgress(active) {
     expected,
     percent,
     indeterminate: percent === null,
-    // The real words for a collecting line: "Collected 47 of up to 120 reels".
+    // The real words for the current phase.
     collectedText:
       phase === "collecting" && items !== null && expected !== null && expected > 0
         ? `Collected ${items} of up to ${expected} reels`
         : null,
+    savedText:
+      phase === "saving" && items !== null && expected !== null && expected > 0
+        ? `Saved ${items} of ${expected} reels`
+        : null,
     updatedAt: active.progress_updated_at || null,
   };
 }
+
+/**
+ * Whether this scan has outlived the worker's hard deadline.
+ *
+ * Past `SCAN_HARD_TIMEOUT_SEC` a still-"running" row cannot be executing: the process
+ * is killed at the deadline. Combined with a stale worker heartbeat, the card can say
+ * so instead of claiming the worker is scanning.
+ */
+export function pastHardDeadline(active, now = Date.now()) {
+  if (!active) return false;
+  if (String(active.status || "") !== "running") return false;
+  const started = Date.parse(String(active.started_at || active.created_at || ""));
+  if (!Number.isFinite(started)) return false;
+  return now - started > SCAN_HARD_TIMEOUT_MS;
+}
+
+/** The sentence shown when a scan outlived the deadline and its worker is gone. */
+export const STALLED_SCAN_MESSAGE =
+  "The worker stopped before finishing - this scan will be closed automatically.";
 
 /** "47 of up to 120 reels" for the collecting phase, else null. */
 export function phaseLabel(phase) {

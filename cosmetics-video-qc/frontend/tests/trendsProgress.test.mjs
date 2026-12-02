@@ -18,11 +18,17 @@ import {
   PROGRESS_SAVING_PERCENT,
   PROGRESS_SCORING_PERCENT,
   SCAN_PROGRESS_POLL_MS,
+  SAVING_BUDGET_SEC,
+  COVER_POOL_WORKERS,
+  SCAN_HARD_TIMEOUT_SEC,
+  SCAN_HARD_TIMEOUT_MS,
 } from "../src/lib/trends/constants.js";
 import {
   SCAN_PHASES,
+  STALLED_SCAN_MESSAGE,
   elapsedSeconds,
   formatElapsed,
+  pastHardDeadline,
   progressPercent,
   scanOutcome,
   scanProgress,
@@ -42,6 +48,97 @@ test("the phase bands match the backend", () => {
   assert.equal(PROGRESS_SCORING_PERCENT, backendConstant("PROGRESS_SCORING_PERCENT"));
   assert.equal(PROGRESS_SAVING_PERCENT, backendConstant("PROGRESS_SAVING_PERCENT"));
   assert.equal(PROGRESS_DONE_PERCENT, backendConstant("PROGRESS_DONE_PERCENT"));
+});
+
+test("the saving budget and cover pool match the backend, and the budget beats the hard kill", () => {
+  assert.equal(SAVING_BUDGET_SEC, backendConstant("SAVING_BUDGET_SEC"));
+  assert.equal(COVER_POOL_WORKERS, backendConstant("COVER_POOL_WORKERS"));
+  // The soft budget MUST expire before the process-level hard deadline, otherwise a
+  // normal scan is still SIGKILLed mid-save.
+  const hardTimeout = backendConstant("SCAN_HARD_TIMEOUT_SEC");
+  assert.ok(
+    SAVING_BUDGET_SEC < hardTimeout,
+    `SAVING_BUDGET_SEC (${SAVING_BUDGET_SEC}) must be below SCAN_HARD_TIMEOUT_SEC (${hardTimeout})`,
+  );
+  // A bounded pool, small enough not to open dozens of CDN connections.
+  assert.ok(COVER_POOL_WORKERS >= 2 && COVER_POOL_WORKERS <= 12);
+});
+
+test("the saving band maps saved/total across 90..100 so the bar keeps moving", () => {
+  // This is the fix for "Saving 90%" frozen for four minutes.
+  assert.equal(progressPercent("saving", { items: 0, expected: 112 }), 90);
+  assert.equal(progressPercent("saving", { items: 56, expected: 112 }), 95);
+  assert.equal(progressPercent("saving", { items: 112, expected: 112 }), 100);
+  // Capped and floored: the saving band can never leave 90..100.
+  assert.equal(progressPercent("saving", { items: 999, expected: 112 }), 100);
+  // No numbers yet: the floor is a true statement, not a fabricated measurement.
+  assert.equal(progressPercent("saving"), PROGRESS_SAVING_PERCENT);
+  assert.equal(progressPercent("saving", { items: null, expected: null }), 90);
+  assert.equal(progressPercent("saving", { items: 5, expected: 0 }), 90);
+});
+
+test("scanProgress renders the real saving count and its own text", () => {
+  const state = scanProgress({
+    id: "r1",
+    status: "running",
+    progress_phase: "saving",
+    progress_items: 47,
+    progress_expected: 112,
+  });
+  assert.equal(state.phase, "saving");
+  assert.equal(state.savedText, "Saved 47 of 112 reels");
+  // Collecting keeps its own wording; the two never mix.
+  assert.equal(state.collectedText, null);
+  assert.equal(state.percent, 90 + Math.round((47 * 10) / 112));
+});
+
+test("the progress module stays browser-safe: it must not import the server chain", () => {
+  // REGRESSION THIS PREVENTS: progress.js is imported by a CLIENT component. Importing
+  // items.js (for SCAN_HARD_TIMEOUT_MS) pulled queue.js -> wakeWorker.js ->
+  // node:child_process/fs into the browser bundle, and every Trends page failed to
+  // build with "Module not found: Can't resolve 'child_process'".
+  const source = fs.readFileSync(path.join(ROOT, "src/lib/trends/progress.js"), "utf8");
+  const imports = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
+  assert.deepEqual(
+    imports.filter((specifier) => !specifier.startsWith("./")),
+    [],
+    "progress.js must import only local, dependency-free modules",
+  );
+  for (const forbidden of ["./items.js", "./queue.js", "./jobs.js", "node:", "crypto"]) {
+    assert.equal(
+      imports.some((specifier) => specifier.includes(forbidden)),
+      false,
+      `progress.js must not import ${forbidden}`,
+    );
+  }
+  // And the constant it needs lives in constants.js, which has no imports at all.
+  const constants = fs.readFileSync(path.join(ROOT, "src/lib/trends/constants.js"), "utf8");
+  assert.equal(
+    /^\s*import\s/m.test(constants),
+    false,
+    "constants.js must stay dependency-free so a client module can import it",
+  );
+  assert.match(constants, /export const SCAN_HARD_TIMEOUT_MS/);
+});
+
+test("the hard timeout is still mirrored by the backend", () => {
+  // SCAN_HARD_TIMEOUT_MS now comes from constants.js; it must not drift either.
+  assert.equal(SCAN_HARD_TIMEOUT_SEC, backendConstant("SCAN_HARD_TIMEOUT_SEC"));
+  assert.equal(SCAN_HARD_TIMEOUT_MS, SCAN_HARD_TIMEOUT_SEC * 1000);
+});
+
+test("a scan past the hard deadline is reported as stalled, not scanning", () => {
+  const started = "2026-12-02T22:13:49Z";
+  const now = Date.parse("2026-12-02T22:17:00Z"); // 191 s later
+  const row = { id: "r1", status: "running", started_at: started, progress_phase: "saving" };
+  assert.equal(pastHardDeadline(row, now), true);
+  assert.match(STALLED_SCAN_MESSAGE, /worker stopped before finishing/i);
+  assert.match(STALLED_SCAN_MESSAGE, /closed automatically/i);
+  // Inside the deadline it is NOT stalled, whatever the phase.
+  assert.equal(pastHardDeadline(row, Date.parse("2026-12-02T22:14:30Z")), false);
+  // A queued row has not started, and a finished row is not running.
+  assert.equal(pastHardDeadline({ status: "queued", created_at: started }, now), false);
+  assert.equal(pastHardDeadline({ status: "succeeded", started_at: started }, now), false);
 });
 
 test("the poll interval is the documented 3 s", () => {

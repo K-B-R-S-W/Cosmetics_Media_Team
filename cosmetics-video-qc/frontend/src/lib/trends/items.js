@@ -156,10 +156,15 @@ export const STALE_QUEUED_SCAN_MS = 15 * 60 * 1000;
  * A Trends job is hard-killed at 120 s by the worker, so a run still "running"
  * this long after it started has no worker. Mirrors
  * backend/trends/repository.py RUNNING_SCAN_DEAD_AFTER_SEC.
+ *
+ * The numbers come from constants.js (a dependency-free module) and are re-exported
+ * here so existing importers keep working. They must NOT be defined here only: the
+ * progress card is a client module, and importing this file would pull the
+ * server-only queue/wakeWorker chain into the browser bundle.
  */
-export const SCAN_HARD_TIMEOUT_MS = 120 * 1000;
+export { SCAN_HARD_TIMEOUT_MS } from "./constants.js";
 export const STALE_RUNNING_SCAN_GRACE_MS = 300 * 1000;
-export const RUNNING_SCAN_DEAD_AFTER_MS = SCAN_HARD_TIMEOUT_MS + STALE_RUNNING_SCAN_GRACE_MS;
+export const RUNNING_SCAN_DEAD_AFTER_MS = 120 * 1000 + STALE_RUNNING_SCAN_GRACE_MS;
 
 function rowTimeMs(row, column) {
   const value = Date.parse(String(row?.[column] || ""));
