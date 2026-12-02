@@ -2,7 +2,17 @@
 
 import { useState } from "react";
 
-import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productIntel/rateLimit.js";
+import {
+  cooldownOfStore,
+  formatClock,
+  formatCountdown,
+  resumeLabel,
+} from "@/lib/productIntel/rateLimit.js";
+import {
+  brightDataFacts,
+  brightDataReason,
+  usedFallback,
+} from "@/lib/productIntel/brightdata.js";
 
 /**
  * The compact error row under one store in the Scan popup.
@@ -11,11 +21,20 @@ import { cooldownOfStore, formatClock, formatCountdown } from "@/lib/productInte
  * countdown. 403/CAPTCHA keep the red "Blocked" chip. The technical string
  * ("blocked with HTTP 429 after 2 retries (waited 40s)") is behind a 12px
  * "Details" toggle in mono, so the row never grows tall on its own.
+ *
+ * A blocked feed scan also says where the next attempt will resume, because a
+ * resume is the whole difference between "this store is stuck" and "this store
+ * is 3 pages in": the line is rendered only when a live cursor exists.
+ *
+ * A scan that read pages through the Bright Data fallback says so, with the
+ * pages, the credits it spent and the budget left. The label only appears when
+ * pages were actually retrieved: a budget refusal reserves nothing.
  */
 export default function ScanStoreNotice({
   latest = null,
   rateLimit = null,
   rateLimitedUntil = null,
+  store = null,
   now = Date.now(),
 }) {
   const [open, setOpen] = useState(false);
@@ -34,12 +53,23 @@ export default function ScanStoreNotice({
   const rateLimited = errorClass === "http_429" || Boolean(cooldown && cooldown.until > now);
   const blocked = ["http_403", "http_401", "captcha"].includes(errorClass);
   const count = errors.length;
-  if (!rateLimited && !blocked && !count) return null;
+  // Only a blocked/partial row resumes; a Complete store has no cursor at all.
+  const resume = resumeLabel(
+    { ...(store || {}), status: latest?.status || store?.status },
+    now,
+  );
+  const brightdata = store?.brightdata || null;
+  const viaFallback = usedFallback(brightdata);
+  if (!rateLimited && !blocked && !count && !resume && !viaFallback) return null;
 
+  const fallbackReason = brightDataReason(brightdata);
+  // The scan's own error message already names a provider failure; the plain
+  // reason is only the fallback for a row that has no message at all.
   const technical =
     errors[0]?.message
     || errors[0]?.error
     || latest?.note
+    || fallbackReason
     || (rateLimited ? "blocked with HTTP 429" : errorClass || "Blocked");
 
   return (
@@ -79,6 +109,21 @@ export default function ScanStoreNotice({
         >
           Blocked
         </span>
+      ) : null}
+      {viaFallback ? (
+        <span
+          className="pi-tag"
+          data-testid="scan-brightdata-chip"
+          style={{ fontSize: 11, padding: "1px 7px" }}
+        >
+          Retrieved via Bright Data fallback
+        </span>
+      ) : null}
+      {viaFallback ? (
+        <span data-testid="scan-brightdata-facts">{brightDataFacts(brightdata)}</span>
+      ) : null}
+      {resume ? (
+        <span data-testid="scan-resume-label">{resume}</span>
       ) : null}
       {!rateLimited && !blocked && count ? (
         <span>{count} error{count === 1 ? "" : "s"}</span>

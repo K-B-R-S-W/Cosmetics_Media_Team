@@ -111,10 +111,10 @@ export function estimateTrackedStore(store) {
   };
 }
 
-/** Mirrors backend/polite_http.SHOPIFY_FEED_INTERVAL_SEC. */
-export const SHOPIFY_FEED_SECONDS_PER_PAGE = 10;
+/** Mirrors backend/polite_http.SHOPIFY_FEED_INTERVAL_DEFAULT_SEC (30 s). */
+export const SHOPIFY_FEED_SECONDS_PER_PAGE = 30;
 
-export function estimateStore(store, lastScan) {
+export function estimateStore(store, lastScan, checkpoint = null) {
   if (String(store?.extraction_route || "").startsWith("shopify_feed")) {
     // Only a Complete scan knows how many pages the catalogue has. A blocked
     // run read 3 pages; using that would promise a 30 s scan for 4,000 products.
@@ -126,11 +126,18 @@ export function estimateStore(store, lastScan) {
     const pageCount = Number.isFinite(pages) && pages > 0
       ? Math.max(1, Math.round(pages))
       : Math.max(1, Math.ceil((Number.isFinite(records) && records > 0 ? records : 0) / 250));
-    const duration = pageCount * SHOPIFY_FEED_SECONDS_PER_PAGE;
+    // A resume does not read the pages already saved, so the estimate must
+    // count only what is left. Offering the full-catalogue time for a store
+    // that is 3 pages in would overstate the next attempt by that much.
+    const resumeFrom = Math.max(1, Number(checkpoint?.next_page) || 1);
+    const pagesRemaining = Math.max(1, pageCount - (resumeFrom - 1));
+    const duration = pagesRemaining * SHOPIFY_FEED_SECONDS_PER_PAGE;
     return {
       duration_sec: duration,
-      duration_source: "shopify_feed_10s_page",
+      duration_source: "shopify_feed_30s_page",
       pages_expected: pageCount,
+      pages_remaining: pagesRemaining,
+      resume_from: resumeFrom > 1 ? resumeFrom : null,
       long_scan: duration >= LONG_SCAN_SEC,
       max_records: MAX_RECORDS[store.domain] ?? null,
       cost_usd: 0,

@@ -9,6 +9,7 @@ import {
   buildReviewQueue,
   buildStoreHealth,
   buildStoresView,
+  latestFeedCheckpointsByStore,
   pickRowImage,
 } from "../src/lib/productIntel/data.js";
 
@@ -165,6 +166,37 @@ test("stores view groups latest health and scan history", () => {
   assert.equal(view.stores[1].latest.status, "complete");
   assert.equal(view.scans.length, 1);
   assert.equal(view.scans[0].stores.length, 2);
+});
+
+test("the stores view carries the newest resume cursor, and only for the store that has one", () => {
+  const checkpoints = [
+    { store_id: "s1", feed_pass: "plain", next_page: 4, pages_read_total: 3, page_size: 250, updated_at: "2026-11-30T09:00:00Z" },
+    // A later attempt on the same pass: this is the one a resume would use.
+    { store_id: "s1", feed_pass: "plain", next_page: 6, pages_read_total: 5, page_size: 250, updated_at: "2026-12-01T09:00:00Z" },
+  ];
+  const view = buildStoresView({ stores, storeHealth: health, scans: [], storeScans, checkpoints });
+  const kiki = view.stores.find((store) => store.id === "s1");
+  assert.equal(kiki.feed_checkpoint.next_page, 6);
+  assert.equal(kiki.feed_checkpoint.pages_read_total, 5);
+  // The freshness window is attached server-side because the browser cannot read
+  // PRODUCT_INTEL_FEED_CHECKPOINT_MAX_AGE_HOURS.
+  assert.equal(kiki.feed_checkpoint.max_age_hours, 24);
+  assert.equal(view.stores.find((store) => store.id === "s0").feed_checkpoint, null);
+});
+
+test("latestFeedCheckpointsByStore keeps one row per store and never a stale pass", () => {
+  const byStore = latestFeedCheckpointsByStore(
+    [
+      { store_id: "s1", feed_pass: "plain", next_page: 2, updated_at: "2026-11-30T09:00:00Z" },
+      { store_id: "s1", feed_pass: "plain", next_page: 7, updated_at: "2026-12-01T09:00:00Z" },
+      { store_id: "s2", feed_pass: "country_lk", next_page: 3, updated_at: "2026-12-01T08:00:00Z" },
+    ],
+    {},
+  );
+  assert.equal(Object.keys(byStore).length, 2);
+  assert.equal(byStore.s1.next_page, 7);
+  assert.equal(byStore.s2.feed_pass, "country_lk");
+  assert.equal(byStore.s2.max_age_hours, 24);
 });
 
 /*

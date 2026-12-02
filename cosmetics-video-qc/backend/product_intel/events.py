@@ -93,7 +93,18 @@ def build_change_events(
     status = str(result.status or "")
     scope = str(result.scope or "")
     complete_full = status == "complete" and scope == "full_catalogue"
-    can_price = status in ("complete", "partial")
+    # A blocked run is a witness too. It read those pages and wrote the values it
+    # saw, so the change it observed exists only here: by the time a later run
+    # completes, the stored row already holds the new value and the comparison
+    # finds nothing. Without this, a price cut or a sell-out seen in a blocked
+    # run is silently lost. Absence is unaffected: `complete_full` still gates
+    # missing/removed, because only a finished catalogue can say a product is gone.
+    can_price = status in ("complete", "partial", "blocked")
+    # An arrival is a positive observation: "this row was not stored and is now".
+    # A blocked run with a real baseline is as good a witness as a complete one,
+    # and it is the ONLY witness when the row arrived on a page read before the
+    # block. Absence below stays gated on `complete_full`.
+    can_report_new = complete_full or (status == "blocked" and baseline_exists)
     route_changed = any(
         row.get("extraction_route")
         and str(row.get("extraction_route")) != str(result.route)
@@ -105,7 +116,7 @@ def build_change_events(
     for key, row in new_rows.items():
         previous_row = previous.get(key)
         if previous_row is None:
-            if complete_full and baseline_exists:
+            if can_report_new and baseline_exists:
                 events.append(
                     _event(
                         store_id=store_id,

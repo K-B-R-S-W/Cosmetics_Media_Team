@@ -884,7 +884,15 @@ def test_an_offer_without_an_image_url_stores_null_and_never_a_placeholder():
     assert stored[0].get("image_url") in (None, "")
 
 
-def test_a_blocked_scan_keeps_offers_but_never_matches_or_builds_events(monkeypatch):
+def test_a_blocked_scan_keeps_offers_and_never_matches_or_reports_absence(monkeypatch):
+    """A blocked run records what it read, and nothing about what it did not.
+
+    It must NOT run matching (a partial offer set must not question existing
+    matches) and must NOT report absence: no `missing_full_scans` increment, no
+    `removed_at`, no `removed_product`. Observed price/stock changes and genuine
+    arrivals ARE reported — see test_product_intel_feed_resume.py for why losing
+    them would make a resumed catalogue drop every change seen before the block.
+    """
     db = FakeDb(
         {
             "product_intel_offers": [],
@@ -896,10 +904,9 @@ def test_a_blocked_scan_keeps_offers_but_never_matches_or_builds_events(monkeypa
     )
 
     def must_not_run(*_args, **_kwargs):
-        raise AssertionError("a blocked scan must not run matching or events")
+        raise AssertionError("a blocked scan must not run matching")
 
     monkeypatch.setattr(worker.matching_service, "build_and_persist", must_not_run)
-    monkeypatch.setattr(worker.events, "build_change_events", must_not_run)
     result = ExtractionResult(
         store_domain="shop1.lk",
         route="shopify_feed",
@@ -919,9 +926,14 @@ def test_a_blocked_scan_keeps_offers_but_never_matches_or_builds_events(monkeypa
     )
     assert summary["offers"] == 1
     assert summary["matches"] == 0
-    assert summary["events"] == 0
     assert summary["skipped_matching"] is True
     assert len(db.tables["product_intel_offers"]) == 1
+    # Absence is still gated on a Complete full catalogue, so a block reports none.
+    assert summary["missing"] == 0
+    assert db.tables["product_intel_events"] == []
+    row = db.tables["product_intel_offers"][0]
+    assert int(row.get("missing_full_scans") or 0) == 0
+    assert row.get("removed_at") is None
 
 
 def test_a_blocked_scan_with_zero_offers_reads_and_writes_nothing(monkeypatch):

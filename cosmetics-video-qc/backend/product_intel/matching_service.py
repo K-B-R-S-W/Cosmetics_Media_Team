@@ -39,18 +39,38 @@ def _stale_pending_rows(
     current: dict[tuple[str, str, str], dict[str, Any]],
     touched: set[tuple[str, str, str]],
     existing: Iterable[dict[str, Any]] | None,
+    *,
+    evaluated_offer_ids: set[str] | None = None,
+    known_offer_ids: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Pending rows whose pair this scan did not produce.
 
-    The offer is still current (it was read from the store during this scan) but
-    the final model no longer generates a candidate for the pair, which means it
-    is a below-threshold or hard-conflict pair. Reject it with the reason the
-    generator would have given, so the queue never keeps a row the rules cannot
-    settle. A person's decision and an undone decision are left alone.
+    The offer is still current but the final model no longer generates a
+    candidate for the pair, which means it is a below-threshold or hard-conflict
+    pair. Reject it with the reason the generator would have given, so the queue
+    never keeps a row the rules cannot settle. A person's decision and an undone
+    decision are left alone.
+
+    An offer that still exists but was NOT evaluated this run cannot be declared
+    stale: the model was never asked about it. Incremental matching deliberately
+    skips offers whose matching inputs did not change, and a resumed scan may
+    only re-match a subset. Only an offer that is gone from the store, or was
+    evaluated and produced no pair, may be retired. ``evaluated_offer_ids`` and
+    ``known_offer_ids`` carry that distinction; when they are omitted the
+    historical all-offers-were-evaluated behaviour is kept.
     """
     rows = []
+    known = known_offer_ids or set()
     for key, row in current.items():
         if key in touched:
+            continue
+        offer_id = str(row.get("offer_id") or "")
+        if (
+            evaluated_offer_ids is not None
+            and offer_id in known
+            and offer_id not in evaluated_offer_ids
+        ):
+            # It exists and was skipped, not lost: leave it pending.
             continue
         if str(row.get("state") or "") != "pending":
             continue
@@ -210,6 +230,8 @@ def persist_candidates(
     stop_check: Any = None,
     own_variants_by_id: dict[str, dict[str, Any]] | None = None,
     offers_by_id: dict[str, dict[str, Any]] | None = None,
+    evaluated_offer_ids: Iterable[str] | None = None,
+    known_offer_ids: Iterable[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Persist candidates with one prefetch and chunked upserts.
 
@@ -260,7 +282,19 @@ def persist_candidates(
     # hard-conflict pair that already exists is rejected by the rules (A.4/A.7);
     # a row whose pair is gone from this scan's candidate set is a product that
     # disappeared from the store, which a re-scan must not leave pending forever.
-    stale = _stale_pending_rows(current, touched_keys, existing_matches)
+    stale = _stale_pending_rows(
+        current,
+        touched_keys,
+        existing_matches,
+        evaluated_offer_ids=(
+            None
+            if evaluated_offer_ids is None
+            else {str(value) for value in evaluated_offer_ids}
+        ),
+        known_offer_ids=(
+            None if known_offer_ids is None else {str(value) for value in known_offer_ids}
+        ),
+    )
     if stale:
         merged_rows.extend(stale)
 
@@ -502,6 +536,10 @@ def build_and_persist(
         stop_check=stop_check,
         own_variants_by_id={str(row.get("id") or ""): row for row in own_list},
         offers_by_id={str(row.get("id") or ""): row for row in offer_list},
+        # Which offers this run actually asked the model about, and which still
+        # exist. An offer in both sets but not the first was skipped, not lost.
+        evaluated_offer_ids={str(row.get("id")) for row in to_match if row.get("id")},
+        known_offer_ids={str(row.get("id")) for row in offer_list if row.get("id")},
     )
     if timings is not None:
         timings["matches_persist_sec"] = round(time.perf_counter() - persist_started, 3)

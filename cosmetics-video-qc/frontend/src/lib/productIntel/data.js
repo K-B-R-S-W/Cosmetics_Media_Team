@@ -20,6 +20,7 @@ import {
 } from "./text.js";
 import { gapEligibility } from "./gapRules.js";
 import { rateLimitsByStore } from "./rateLimit.js";
+import { brightDataByStore } from "./brightdata.js";
 
 /**
  * The size to show for one of our products.
@@ -244,6 +245,61 @@ export async function loadScanJobs(supabase, limit = 500) {
     maxRows: Math.min(Math.max(1, Number(limit) || 500), 4000),
     pageSize: 1000,
   });
+}
+
+/**
+ * The resume cursors, one per (store, feed pass).
+ *
+ * A missing table (migration 052 not applied yet) is not an error: the scan
+ * simply has no cursor and starts at page 1, exactly as before this feature.
+ */
+export async function loadFeedCheckpoints(supabase) {
+  try {
+    return await fetchAll(supabase, "product_intel_feed_checkpoints", {
+      select:
+        "id,store_id,feed_pass,next_page,pages_read_total,page_size,feed_host,updated_at,last_429_at",
+      order: { column: "updated_at", ascending: false },
+      maxRows: 200,
+      pageSize: 200,
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** The freshness window, mirroring PRODUCT_INTEL_FEED_CHECKPOINT_MAX_AGE_HOURS. */
+export function feedCheckpointMaxAgeHours(env = process.env) {
+  const raw = Number(env?.PRODUCT_INTEL_FEED_CHECKPOINT_MAX_AGE_HOURS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 24;
+}
+
+/**
+ * The newest cursor per store, shaped for the UI.
+ *
+ * A store is read with exactly one feed pass at a time, so the newest row for
+ * that store is the one a resume would use. The freshness window is attached
+ * here because the browser does not read server environment variables.
+ */
+export function latestFeedCheckpointsByStore(checkpoints, env = process.env) {
+  const byStore = {};
+  for (const row of checkpoints || []) {
+    const id = String(row?.store_id || "");
+    if (!id) continue;
+    const current = byStore[id];
+    const stamp = String(row.updated_at || "");
+    if (!current || stamp >= String(current.updated_at || "")) {
+      byStore[id] = {
+        next_page: row.next_page,
+        pages_read_total: row.pages_read_total,
+        feed_pass: row.feed_pass,
+        page_size: row.page_size,
+        updated_at: row.updated_at,
+        last_429_at: row.last_429_at,
+        max_age_hours: feedCheckpointMaxAgeHours(env),
+      };
+    }
+  }
+  return byStore;
 }
 
 export async function loadOwnProducts(supabase) {
@@ -1426,16 +1482,22 @@ export function buildStoresView({
   scans = [],
   storeScans = [],
   jobs = [],
+  checkpoints = [],
 }) {
   const healthById = Object.fromEntries(storeHealth.map((row) => [String(row.store_id), row]));
   // "Scan all" and "Rescan failed or partial" must skip a store whose cooldown
   // has not elapsed. The cooldown lives on the job's details JSONB, so the row
   // carries the absolute ISO time and the raw retry facts.
   const rateLimits = rateLimitsByStore(jobs);
+  // The same JSONB column carries how each store's pages were retrieved.
+  const brightData = brightDataByStore(jobs);
+  // The resume cursor per store, already shaped with the freshness window.
+  const checkpointsByStore = latestFeedCheckpointsByStore(checkpoints);
   const storeRows = stores.map((store) => {
     const health = healthById[String(store.id)] || {};
     const latest = health.last_scan || null;
     const rateLimit = rateLimits[String(store.id)] || null;
+    const checkpoint = checkpointsByStore[String(store.id)] || null;
     return {
       id: store.id,
       domain: store.domain,
@@ -1477,6 +1539,13 @@ export function buildStoresView({
             pct: Math.round((Number(latest.records_read || 0) * 100) / Number(latest.expected_records)),
           }
         : null,
+      // The resume cursor for a blocked feed scan, so the popup can say
+      // "Resumes from page N · X pages saved"; `rateLimit.js` decides whether it
+      // is still fresh enough to show.
+      feed_checkpoint: checkpoint || null,
+      // Retrieval method per page, credits spent and the budget left. Null when
+      // this store made no Bright Data request.
+      brightdata: brightData[String(store.id)] || null,
       price_parse_rate: latest?.price_parse_rate ?? null,
       duration_sec: latest?.duration_sec ?? null,
       cost_usd: Number(latest?.cost_usd || 0),

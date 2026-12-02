@@ -3,10 +3,16 @@ import { randomUUID } from "node:crypto";
 import { onDemandWakeProvider, onDemandWorkerActive } from "../onDemandWorker.js";
 import { HEARTBEAT_STALE_MS, heartbeatTimestampMs } from "../healthContract.js";
 import { wakeWorkerSafely } from "../wakeWorker.js";
-import { buildStoreHealth, loadStoreScans, loadStores } from "./data.js";
+import {
+  buildStoreHealth,
+  latestFeedCheckpointsByStore,
+  loadFeedCheckpoints,
+  loadStoreScans,
+  loadStores,
+} from "./data.js";
 import { bumpEpoch } from "./epoch.js";
 import { estimateStore, storeDeadlines, storeScopeFor, validateScanRequest } from "./scanPlan.js";
-import { jobDetailsOf, latestJobByStore, rateLimitOfJob } from "./rateLimit.js";
+import { jobDetailsOf, latestJobByStore, checkpointOfStore, rateLimitOfJob } from "./rateLimit.js";
 
 export class ScanRequestError extends Error {
   constructor(message, status = 400) {
@@ -316,18 +322,28 @@ export async function scanProgress({ supabase, scanId, now = Date.now() }) {
 }
 
 export async function estimateScan({ supabase }) {
-  const stores = await loadStores(supabase);
-  const storeScans = await loadStoreScans(supabase);
+  const [stores, storeScans, checkpoints] = await Promise.all([
+    loadStores(supabase),
+    loadStoreScans(supabase),
+    loadFeedCheckpoints(supabase),
+  ]);
   const health = buildStoreHealth(stores, storeScans);
   const healthById = Object.fromEntries(health.map((row) => [String(row.store_id), row]));
+  const checkpointsByStore = latestFeedCheckpointsByStore(checkpoints);
   return {
     stores: stores.map((store) => {
       const healthRow = healthById[String(store.id)] || {};
       // Use the last COMPLETE full scan: a newer blocked run has only a few
-      // pages and would understate the 10 s/page estimate.
+      // pages and would understate the 30 s/page estimate.
       const estimate = estimateStore(
         store,
         healthRow.last_complete_scan || healthRow.last_scan || null,
+        // A resume reads only the pages it has not saved yet. The count comes
+        // from the store's last Complete scan, which is the only run that knows
+        // how many pages the catalogue actually has.
+        checkpointOfStore({
+          feed_checkpoint: checkpointsByStore[String(store.id)] || null,
+        }) || null,
       );
       return {
         ...store,

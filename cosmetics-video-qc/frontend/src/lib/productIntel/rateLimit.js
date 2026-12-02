@@ -94,6 +94,65 @@ export function cooldownOfStore(store) {
   };
 }
 
+/**
+ * The resume cursor a blocked store carries, or null.
+ *
+ * A blocked scan stops on a page it never read; the worker remembers that page
+ * so the next scan starts there instead of paying for pages 1..N-1 again. The
+ * row is only meaningful while the cursor is still fresh, so an expired one is
+ * reported as absent rather than as a promise the next scan cannot keep.
+ */
+export function checkpointOfStore(store, now = Date.now()) {
+  const raw = store?.feed_checkpoint || store?.checkpoint || null;
+  if (!raw) return null;
+  const nextPage = Number(raw.next_page);
+  if (!Number.isFinite(nextPage) || nextPage < 1) return null;
+  const updatedMs = Date.parse(raw.updated_at || "");
+  const maxAgeMs = Number(raw.max_age_hours) * 3600 * 1000;
+  if (Number.isFinite(updatedMs) && Number.isFinite(maxAgeMs) && maxAgeMs > 0) {
+    if (now - updatedMs > maxAgeMs) return null;
+  }
+  const pagesSaved = Number(raw.pages_read_total);
+  const pagesTotal = Number(
+    store?.last_complete?.pages_read ?? store?.progress?.pages_expected,
+  );
+  return {
+    next_page: Math.floor(nextPage),
+    pages_read_total: Number.isFinite(pagesSaved) ? Math.floor(pagesSaved) : 0,
+    pages_total: Number.isFinite(pagesTotal) && pagesTotal > 0 ? Math.floor(pagesTotal) : null,
+    updated_at: raw.updated_at || null,
+    feed_pass: raw.feed_pass || null,
+    page_size: Number.isFinite(Number(raw.page_size)) ? Number(raw.page_size) : null,
+  };
+}
+
+/**
+ * "Resumes from page 4 · 3 pages saved" for a blocked row with a live cursor.
+ *
+ * Returns null when there is no cursor or the store is not resumable, so the
+ * caller renders nothing rather than an empty promise.
+ */
+export function resumeLabel(store, now = Date.now()) {
+  const status = String(store?.status || "");
+  if (status && !["blocked", "partial"].includes(status)) return null;
+  const checkpoint = checkpointOfStore(store, now);
+  if (!checkpoint) return null;
+  const pages = checkpoint.pages_read_total;
+  return `Resumes from page ${checkpoint.next_page} · ${pages} ${pages === 1 ? "page" : "pages"} saved`;
+}
+
+/**
+ * Pages still to read on a resume. Estimates must count the remaining pages,
+ * never the whole catalogue, or a resumed store looks as expensive as a fresh one.
+ */
+export function remainingPages(store, now = Date.now()) {
+  const checkpoint = checkpointOfStore(store, now);
+  if (!checkpoint) return null;
+  const total = checkpoint.pages_total;
+  if (!total) return null;
+  return Math.max(0, total - (checkpoint.next_page - 1));
+}
+
 export function cooldownRemainingSec(store, now = Date.now()) {
   const cooldown = cooldownOfStore(store);
   if (!cooldown) return 0;
