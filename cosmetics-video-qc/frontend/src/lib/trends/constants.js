@@ -37,10 +37,12 @@ export const HARD_CAP_DAYS = 60;
  * backend/trends/constants.py; tests/trendsConstants.test.mjs reads both files and
  * fails on any drift.
  *
- * `collecting` is the only phase with a real numerator/denominator, so it is the
- * only one that moves: items/expected scaled onto 0..80 and capped. Every other
- * phase is a fixed band. A phase with no number at all (`starting`, or `collecting`
- * before a count arrives) is rendered as an INDETERMINATE bar, never a fake 0%.
+ * TWO bands move on real numbers:
+ *   collecting  items/expected scaled onto 0..80 and capped
+ *   saving      saved/total mapped across 90..100, so the bar keeps moving instead
+ *               of freezing at 90 for the whole save
+ * Every other phase is a fixed value. A phase with no number at all (`starting`, or
+ * `collecting` before a count arrives) is an INDETERMINATE bar, never a fake 0%.
  */
 export const PROGRESS_COLLECTING_CEILING = 80;
 export const PROGRESS_SCORING_PERCENT = 80;
@@ -49,6 +51,27 @@ export const PROGRESS_DONE_PERCENT = 100;
 
 /** How often the banner asks for the live scan's progress. */
 export const SCAN_PROGRESS_POLL_MS = 3000;
+
+/**
+ * The worker's cooperative saving budget, measured from SCAN START. It is below
+ * SCAN_HARD_TIMEOUT_SEC so a normal scan is never SIGKILLed mid-save; the page uses
+ * it with the hard timeout to explain a stuck worker.
+ */
+export const SAVING_BUDGET_SEC = 100;
+
+/** The bounded cover-download pool used by the saving phase. */
+export const COVER_POOL_WORKERS = 6;
+
+/**
+ * The worker's process-level hard deadline for ONE Trends job, mirrored from
+ * backend/trends/constants.py SCAN_HARD_TIMEOUT_SEC.
+ *
+ * It lives HERE (a dependency-free module) rather than in items.js because the
+ * progress card is a CLIENT module: importing items.js would pull the server-only
+ * queue/wakeWorker chain (node:child_process, fs) into the browser bundle.
+ */
+export const SCAN_HARD_TIMEOUT_SEC = 120;
+export const SCAN_HARD_TIMEOUT_MS = SCAN_HARD_TIMEOUT_SEC * 1000;
 
 export const TRENDS_VIDEO_PREFIX = "trends/videos/";
 

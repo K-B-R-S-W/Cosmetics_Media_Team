@@ -29,6 +29,8 @@ export default function ScanProgressCard({
   cancelBusy = false,
   wakeMessage = null,
   showBannerDetail = false,
+  stalled = false,
+  stalledMessage = null,
 }) {
   if (!progress) return null;
 
@@ -39,6 +41,14 @@ export default function ScanProgressCard({
   const ariaProps = determinate
     ? { "aria-valuenow": percent, "aria-valuemin": 0, "aria-valuemax": 100 }
     : { "aria-valuetext": `${progress.label}: progress not known yet` };
+  // The real measurement line for the phase: "Collected 47 of up to 120 reels" or
+  // "Saved 47 of 112 reels". Null before the worker has reported a count.
+  const measureText = progress.savedText || progress.collectedText;
+  const detail = stalled
+    ? stalledMessage
+    : showBannerDetail && wakeMessage
+      ? wakeMessage
+      : "The worker is scanning TikTok. New reels appear as soon as it finishes.";
 
   return (
     <div
@@ -91,19 +101,14 @@ export default function ScanProgressCard({
         </div>
 
         <div className="tr-progress-detail">
-          {/* The banner's own sentence for this state comes first, so a QUEUED scan
-              never claims the worker is scanning. When there is no banner state (an
-              older worker), the card falls back to its generic line. The real
-              collected count is appended as soon as the worker reports one. */}
-          <span>
-            {showBannerDetail && wakeMessage
-              ? wakeMessage
-              : "The worker is scanning TikTok. New reels appear as soon as it finishes."}
-          </span>
-          {progress.collectedText ? (
-            <span data-testid="trends-scan-collected">{progress.collectedText}</span>
+          {/* The banner's own sentence for this state, so a QUEUED scan never claims
+              the worker is scanning; a scan past the hard deadline says the worker
+              stopped. The REAL measurement line follows once one exists. */}
+          <span data-testid="trends-scan-detail">{detail}</span>
+          {measureText ? (
+            <span data-testid="trends-scan-collected">{measureText}</span>
           ) : null}
-          {determinate ? <strong>{percent}%</strong> : null}
+          {determinate ? <strong data-testid="trends-scan-percent">{percent}%</strong> : null}
         </div>
 
         {onCancel ? (

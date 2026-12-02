@@ -297,12 +297,21 @@ def fail_running_run(
     return bool(rows)
 
 
-def close_running_scan_job(db: Any, job_id: str, *, now: datetime | None = None) -> bool:
+def close_running_scan_job(
+    db: Any,
+    job_id: str,
+    *,
+    now: datetime | None = None,
+    message: str | None = None,
+) -> bool:
     """Compare-and-set a still-running Trends queue row to error.
 
     Only ever called for a run already past its hard deadline, so the row is a
     leftover. A ``queued`` row is deliberately not touched: the 15-minute queued
     rule owns that one.
+
+    ``message`` lets the hard-deadline cleanup say WHAT ran out (e.g. "Scan timed out
+    while saving"); the default stays the standing stopped-worker sentence.
     """
     from datetime import timezone
 
@@ -311,7 +320,7 @@ def close_running_scan_job(db: Any, job_id: str, *, now: datetime | None = None)
         db.table("scraper_runs")
         .update({
             "status": "error",
-            "error_msg": RUN_STOPPED_MESSAGE,
+            "error_msg": str(message or RUN_STOPPED_MESSAGE)[:1000],
             "finished_at": moment,
         })
         .eq("id", str(job_id))
@@ -322,6 +331,29 @@ def close_running_scan_job(db: Any, job_id: str, *, now: datetime | None = None)
         or []
     )
     return bool(rows)
+
+
+def close_run_and_job(
+    db: Any,
+    run_id: str,
+    job_id: str | None,
+    message: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> dict:
+    """Close ONE running scan AND its queue row, both by compare-and-set.
+
+    This is the hard-deadline cleanup: it runs in the ~3 s before the process is
+    killed, so the page learns immediately instead of waiting for the age-based
+    reaper (deadline + 300 s). Both writes are guarded on ``status = 'running'``, so a
+    scan that finished at the same moment is never overwritten.
+
+    Returns what actually changed, for the log line.
+    """
+    moment = now
+    run_closed = fail_running_run(db, run_id, message, now=moment)
+    job_closed = close_running_scan_job(db, job_id, now=moment, message=message) if job_id else False
+    return {"run_closed": run_closed, "job_closed": job_closed}
 
 
 def reap_stale_running_runs(
@@ -520,6 +552,7 @@ __all__ = [
     "active_scan_run",
     "cancel_run",
     "claim_queued_run",
+    "close_run_and_job",
     "close_running_scan_job",
     "create_run",
     "existing_items_by_video_id",

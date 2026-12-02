@@ -248,6 +248,42 @@ def trends_run_kind(run_type: Any) -> str | None:
     return value if value in TRENDS_RUN_TYPES else None
 
 
+def _trends_hard_kill_cleanup(db: Any, trend_run_id: str | None, job_id: Any):
+    """A callback that closes a hard-killed Trends scan and its queue row.
+
+    Called from HardDeadline just before SIGKILL, on a ~3 s budget. It must never
+    raise (the deadline still has to end the process) and must be honest about what
+    it closed, so the next worker's startup recovery is not fighting a stale row.
+
+    The writes are the SAME compare-and-set closers the orphan-scan work uses, so a
+    scan that finished a moment earlier is never overwritten.
+    """
+
+    def cleanup() -> None:
+        from trends import repository as trends_repository
+
+        message = "Scan timed out while saving"
+        try:
+            result = trends_repository.close_run_and_job(
+                db,
+                str(trend_run_id) if trend_run_id else "",
+                str(job_id) if job_id else None,
+                message,
+            )
+        except Exception:  # noqa: BLE001 - the process is about to die anyway
+            logger.warning("Trends hard-kill cleanup failed", exc_info=True)
+            return
+        logger.warning(
+            "Trends hard-kill cleanup for run %s: run_closed=%s job_closed=%s (%s)",
+            trend_run_id,
+            result.get("run_closed"),
+            result.get("job_closed"),
+            message,
+        )
+
+    return cleanup
+
+
 def run_scan_timeout(base_sec: float) -> float:
     """A Trends job is short; never inherit a long competitor deadline.
 
@@ -1142,8 +1178,19 @@ class WorkerService:
 
         details = job.get("details") if isinstance(job.get("details"), dict) else {}
         started_at = datetime.now(timezone.utc).isoformat()
+        # HARD-KILL CLEANUP (Trends scans only).
+        #
+        # The Trends job is hard-killed at its deadline. On Fly the Machine's restart
+        # policy is "no", so nothing restarts this process and the run row would stay
+        # "running" until the age-based reaper (deadline + 300 s) closed it, leaving the
+        # banner stuck. This callback runs in the ~3 s before the SIGKILL and closes
+        # BOTH rows by compare-and-set, so the page clears immediately.
+        cleanup = None
+        if kind == TRENDS_SCAN:
+            trend_run_id = str(details.get("trend_run_id") or "") or None
+            cleanup = _trends_hard_kill_cleanup(db, trend_run_id, run_id)
         try:
-            with HardDeadline(timeout, label=f"trends {kind} {run_id}"):
+            with HardDeadline(timeout, label=f"trends {kind} {run_id}", on_timeout=cleanup):
                 if kind == TRENDS_SCAN:
                     result = trends_worker.run_scan_job(
                         db,

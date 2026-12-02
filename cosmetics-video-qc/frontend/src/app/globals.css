@@ -1494,18 +1494,31 @@ a.tr-btn:visited {
 
 /* ---- scan progress card (A1) --------------------------------------------- */
 /* The banner is a card now: a phase stepper, a determinate bar driven by real
-   numbers, the collected line and the elapsed time. It must hold at 1440 / 1024 /
-   390 with no overflow, so everything wraps and nothing is fixed-width. */
+   numbers, the collected/saved line and the elapsed time.
+   WIDTH: the card must fill the Trends content column. `.tr-notice` is a flex row
+   that sized itself to its content, which left the card at roughly half the column;
+   `width: 100%` + `flex: 1 1 auto` + `min-width: 0` makes it span edge to edge and
+   lets the track stretch with it. No max-width: the column already bounds it. */
 .tr-progress-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
+  min-width: 0;
   padding: 14px 16px;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.02);
   font-size: 12px;
   color: var(--text-secondary);
-  min-width: 0;
+}
+/* The outer notice is the card's frame now: the card owns the padding, so the flex
+   row must not shrink it to its content. */
+.tr-notice:has(> .tr-progress-card) {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .tr-progress-head {
   display: flex;
@@ -1530,13 +1543,16 @@ a.tr-btn:visited {
   font-size: 11px;
   white-space: nowrap;
 }
-/* The stepper wraps rather than scrolling: six short words fit 390px across two
-   rows, and a scroll container would hide the current step. */
+/* The stepper spreads across the full card width. `space-between` with a wrap keeps
+   the six steps evenly distributed on desktop and lets them fall onto two tidy rows
+   on a phone, instead of clustering at the left of a wide card. */
 .tr-progress-steps {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   flex-wrap: wrap;
+  width: 100%;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1606,17 +1622,23 @@ a.tr-btn:visited {
     opacity: 0.35;
   }
 }
+/* The detail row: the state sentence and the real measurement on the left, the
+   percentage pinned right, so a full-width card reads like a status bar rather than
+   a left-clustered block. Wraps to a second line on a phone. */
 .tr-progress-detail {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
+  width: 100%;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 .tr-progress-detail strong {
+  margin-left: auto;
   color: #fff;
   font-weight: 700;
+  white-space: nowrap;
 }
 .tr-progress-actions {
   display: flex;
