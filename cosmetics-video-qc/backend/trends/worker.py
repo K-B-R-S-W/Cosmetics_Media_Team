@@ -176,7 +176,12 @@ def run_scan_job(
             "cost_usd": run_meta.get("cost_usd"),
             "estimated_cost_usd": plan.estimated_cost_usd,
         }
-    except TrendsError:
+    except TrendsError as exc:
+        # A refusal raised AFTER the claim must not leave the row running: nothing
+        # else closes a running row for this run, and the page would say "Running"
+        # for ever. Compare-and-set so a scan that finished first is never rewritten.
+        if run_id:
+            repository.fail_running_run(db, run_id, str(exc))
         raise
     except Exception as exc:  # noqa: BLE001 - record the failure, then re-raise
         repository.update_run(db, run_id, {

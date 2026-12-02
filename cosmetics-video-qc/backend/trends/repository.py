@@ -13,7 +13,11 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from trends.constants import SCAN_SCOPE_KEY
+from trends.constants import (
+    SCAN_HARD_TIMEOUT_SEC,
+    SCAN_SCOPE_KEY,
+    STALE_RUNNING_SCAN_GRACE_SEC,
+)
 
 logger = logging.getLogger("trends.repository")
 
@@ -136,6 +140,12 @@ def cancel_run(
 # A queued row this old with no live queue row is a lost enqueue, not work.
 STALE_QUEUED_SCAN_SEC = 15 * 60
 
+# A running scan that outlived the worker's own HardDeadline (120 s) by this much
+# cannot still be executing, even if its queue row was never closed.
+RUNNING_SCAN_DEAD_AFTER_SEC = SCAN_HARD_TIMEOUT_SEC + STALE_RUNNING_SCAN_GRACE_SEC
+
+RUN_STOPPED_MESSAGE = "Worker stopped before the scan finished"
+
 
 def _parse_datetime(value: Any) -> datetime | None:
     if not value:
@@ -221,6 +231,168 @@ def reap_stale_queued_runs(
             "Queued for over 15 minutes with no worker picked it up.",
             now=moment,
         ):
+            closed += 1
+    return closed
+
+
+def linked_scan_jobs(db: Any, *, limit: int = 500) -> dict[str, list[dict]]:
+    """Every ``trends_scan`` queue row, grouped by the trend run it points at.
+
+    All statuses are read, not only the live ones: a link that is already
+    ``error``/``cancelled`` is proof that its worker is gone, and that proof is
+    what lets the reaper close the run at once instead of waiting for age.
+    Rows are newest first, so the window only drops scans old enough for the age
+    rule to close anyway.
+    """
+    rows = (
+        db.table("scraper_runs")
+        .select("id,run_type,status,started_at,details")
+        .eq("run_type", "trends_scan")
+        .order("started_at", desc=True)
+        .limit(int(limit))
+        .execute()
+        .data
+        or []
+    )
+    linked: dict[str, list[dict]] = {}
+    for row in rows:
+        details = row.get("details")
+        trend_run_id = details.get("trend_run_id") if isinstance(details, dict) else None
+        if trend_run_id:
+            linked.setdefault(str(trend_run_id), []).append({
+                "id": str(row.get("id")),
+                "status": str(row.get("status") or ""),
+            })
+    return linked
+
+
+def fail_running_run(
+    db: Any,
+    run_id: str,
+    message: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Compare-and-set ONE running scan to failed. False means it was not running.
+
+    The CAS is the whole guard: a scan that finished or was cancelled first is
+    never overwritten by a reaper that read the row a moment earlier.
+    """
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table(RUNS_TABLE)
+        .update({
+            "status": "failed",
+            "finished_at": moment,
+            "error_msg": str(message or RUN_STOPPED_MESSAGE)[:1000],
+        })
+        .eq("id", str(run_id))
+        .eq("status", "running")
+        .execute()
+        .data
+        or []
+    )
+    return bool(rows)
+
+
+def close_running_scan_job(db: Any, job_id: str, *, now: datetime | None = None) -> bool:
+    """Compare-and-set a still-running Trends queue row to error.
+
+    Only ever called for a run already past its hard deadline, so the row is a
+    leftover. A ``queued`` row is deliberately not touched: the 15-minute queued
+    rule owns that one.
+    """
+    from datetime import timezone
+
+    moment = (now or datetime.now(timezone.utc)).isoformat()
+    rows = (
+        db.table("scraper_runs")
+        .update({
+            "status": "error",
+            "error_msg": RUN_STOPPED_MESSAGE,
+            "finished_at": moment,
+        })
+        .eq("id", str(job_id))
+        .eq("run_type", "trends_scan")
+        .eq("status", "running")
+        .execute()
+        .data
+        or []
+    )
+    return bool(rows)
+
+
+def reap_stale_running_runs(
+    db: Any,
+    *,
+    now: datetime | None = None,
+    max_age_sec: int = RUNNING_SCAN_DEAD_AFTER_SEC,
+) -> int:
+    """Fail running scans whose worker stopped, and close their dead queue row.
+
+    A Trends job is hard-killed at ``SCAN_HARD_TIMEOUT_SEC`` (120 s), so a run
+    that still reads ``running`` long after that cannot be executing:
+
+    * a linked queue row that is ``queued``: left alone - the 15-minute queued
+      rule owns it;
+    * every linked queue row is closed (error/cancelled/success): the worker is
+      gone, so the run is failed at once, whatever its age;
+    * a linked queue row is still ``running``: failed only once the run is older
+      than the deadline plus margin, and that queue row is closed with it. If the
+      Machine is stopped, Find New Reels is what wakes the worker, so a
+      stale-but-"live" link must not keep it disabled;
+    * no linked queue row at all (a CLI run): closed by age only. It is never
+      closed merely for having no link, because a live CLI scan has none either.
+
+    Every close is a compare-and-set on ``status="running"``, so a scan that
+    finishes at the same moment is never overwritten.
+    """
+    from datetime import timezone
+
+    moment = now or datetime.now(timezone.utc)
+    cutoff = moment - timedelta(seconds=max_age_sec)
+    running = (
+        db.table(RUNS_TABLE)
+        .select("id,status,created_at,started_at")
+        .eq("status", "running")
+        .limit(100)
+        .execute()
+        .data
+        or []
+    )
+    if not running:
+        return 0
+
+    linked = linked_scan_jobs(db)
+    closed = 0
+    for row in running:
+        run_id = str(row.get("id"))
+        links = linked.get(run_id) or []
+        statuses = {link["status"] for link in links}
+        if "queued" in statuses:
+            continue
+        started = _parse_datetime(row.get("started_at")) or _parse_datetime(row.get("created_at"))
+        too_old = started is not None and started <= cutoff
+
+        if "running" in statuses:
+            if not too_old or not fail_running_run(db, run_id, now=moment):
+                continue
+            for link in links:
+                if link["status"] == "running":
+                    close_running_scan_job(db, link["id"], now=moment)
+            closed += 1
+            continue
+
+        if links:
+            # Every link is closed, so no worker can ever finish this run.
+            if fail_running_run(db, run_id, now=moment):
+                closed += 1
+            continue
+
+        # No link at all: a CLI scan. Age is the only evidence available.
+        if too_old and fail_running_run(db, run_id, now=moment):
             closed += 1
     return closed
 
@@ -340,22 +512,29 @@ def seed_counts(db: Any) -> dict[str, dict]:
 __all__ = [
     "ITEMS_TABLE",
     "RUNS_TABLE",
+    "RUNNING_SCAN_DEAD_AFTER_SEC",
+    "RUN_STOPPED_MESSAGE",
+    "SCAN_HARD_TIMEOUT_SEC",
     "SEEDS_TABLE",
     "STALE_QUEUED_SCAN_SEC",
     "active_scan_run",
     "cancel_run",
     "claim_queued_run",
+    "close_running_scan_job",
     "create_run",
     "existing_items_by_video_id",
     "expired_videos",
+    "fail_running_run",
     "get_run",
     "insert_item",
+    "linked_scan_jobs",
     "list_items",
     "list_runs",
     "live_scan_job_ids",
     "load_active_seeds",
     "load_all_seeds",
     "reap_stale_queued_runs",
+    "reap_stale_running_runs",
     "scan_scope_key",
     "seed_counts",
     "set_seed_active",

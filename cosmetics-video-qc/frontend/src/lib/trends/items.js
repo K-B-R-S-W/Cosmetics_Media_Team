@@ -5,6 +5,8 @@
  * client so a unit test can pass a fake, and no function deletes a row.
  */
 
+import { SCRAPER_RUNS_TABLE, TRENDS_SCAN_RUN_TYPE } from "./queue.js";
+
 export const ITEMS_TABLE = "trend_items";
 export const RUNS_TABLE = "trend_runs";
 export const SEEDS_TABLE = "trend_seeds";
@@ -122,11 +124,85 @@ export async function activeScanRun(supabase, { now = Date.now() } = {}) {
     const reread = await loadActiveScanRows(supabase).catch(() => null);
     if (reread) rows = reread;
   }
-  return rows[0] || null;
+  // A running row whose worker was killed is ignored here, never closed: a GET
+  // writes nothing. The worker's startup recovery (and the stale-scraper reaper)
+  // do the actual closing; until then the page must not offer a scan that the
+  // dead run would refuse.
+  return (await withoutOrphanedRunningScans(supabase, rows, { now }))[0] || null;
 }
 
 /** A queued scan this old with no live queue row is a lost enqueue, not work. */
 export const STALE_QUEUED_SCAN_MS = 15 * 60 * 1000;
+
+/**
+ * A Trends job is hard-killed at 120 s by the worker, so a run still "running"
+ * this long after it started has no worker. Mirrors
+ * backend/trends/repository.py RUNNING_SCAN_DEAD_AFTER_SEC.
+ */
+export const SCAN_HARD_TIMEOUT_MS = 120 * 1000;
+export const STALE_RUNNING_SCAN_GRACE_MS = 300 * 1000;
+export const RUNNING_SCAN_DEAD_AFTER_MS = SCAN_HARD_TIMEOUT_MS + STALE_RUNNING_SCAN_GRACE_MS;
+
+function rowTimeMs(row, column) {
+  const value = Date.parse(String(row?.[column] || ""));
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Every trends_scan queue row, grouped by the run it points at.
+ *
+ * All statuses are read, not only the live ones: a link that already ended
+ * (error/cancelled/success) is proof that no worker can finish its run.
+ * Returns null on a failed read, because a failed read proves nothing.
+ */
+export async function linkedTrendRunJobs(supabase, { limit = 500 } = {}) {
+  const { data, error } = await supabase
+    .from(SCRAPER_RUNS_TABLE)
+    .select("id,run_type,status,started_at,details")
+    .eq("run_type", TRENDS_SCAN_RUN_TYPE)
+    .order("started_at", { ascending: false })
+    .limit(limit);
+  if (error) return null;
+  const linked = new Map();
+  for (const row of data || []) {
+    const trendRunId = row?.details?.trend_run_id;
+    if (!trendRunId) continue;
+    const key = String(trendRunId);
+    if (!linked.has(key)) linked.set(key, []);
+    linked.get(key).push({ id: String(row.id), status: String(row.status || "") });
+  }
+  return linked;
+}
+
+/**
+ * Whether a running scan can no longer be running.
+ *
+ *   - every linked queue row has ended      -> orphaned at any age;
+ *   - a linked queue row is still running    -> orphaned only past the deadline;
+ *   - a linked queue row is still queued     -> not orphaned (15-minute rule);
+ *   - no linked queue row at all (a CLI run) -> orphaned only past the deadline.
+ *
+ * A live CLI scan has no queue row either, which is why age is required there.
+ */
+export function isOrphanedRunningScan(row, linked, { now = Date.now() } = {}) {
+  if (String(row?.status || "") !== "running") return false;
+  const links = linked instanceof Map ? linked.get(String(row.id)) || [] : [];
+  const statuses = new Set(links.map((link) => String(link.status || "")));
+  if (statuses.has("queued")) return false;
+
+  const startedAt = rowTimeMs(row, "started_at") ?? rowTimeMs(row, "created_at");
+  const tooOld = startedAt !== null && startedAt + RUNNING_SCAN_DEAD_AFTER_MS <= now;
+  if (statuses.has("running")) return tooOld;
+  return links.length > 0 || tooOld;
+}
+
+/** The rows that may still be running, in order. A failed link read keeps all. */
+async function withoutOrphanedRunningScans(supabase, rows, { now = Date.now() } = {}) {
+  if (!rows.some((row) => String(row?.status || "") === "running")) return rows;
+  const linked = await linkedTrendRunJobs(supabase).catch(() => null);
+  if (!linked) return rows;
+  return rows.filter((row) => !isOrphanedRunningScan(row, linked, { now }));
+}
 
 function rowCreatedMs(row) {
   const value = Date.parse(String(row?.created_at || ""));
@@ -136,7 +212,7 @@ function rowCreatedMs(row) {
 async function loadActiveScanRows(supabase) {
   const { data, error } = await supabase
     .from(RUNS_TABLE)
-    .select("id,status,created_at")
+    .select("id,status,created_at,started_at")
     .in("status", ["queued", "running"])
     .limit(10);
   if (error) throw new Error(error.message || "Failed to check the active scan");

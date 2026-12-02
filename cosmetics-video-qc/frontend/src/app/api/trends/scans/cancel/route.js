@@ -9,11 +9,13 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * Cancel a queued Trends scan.
+ * Cancel a queued Trends scan, or a running scan whose worker stopped.
  *
- * A queued row can always be stopped: nothing has been spent. A running scan is
- * refused (409) because the actor call is already in flight; it finishes under
- * the worker's short deadline and its real cost is recorded.
+ * A queued row can always be stopped: nothing has been spent. A live running
+ * scan is refused (409) because the actor call is already in flight; it finishes
+ * under the worker's short deadline and its real cost is recorded. A running row
+ * with no live queue row behind it (or one older than the scan deadline) is a
+ * leftover from a stopped worker and can be cancelled.
  */
 export async function POST(request) {
   try {
@@ -33,7 +35,10 @@ export async function POST(request) {
     if (result.error === "not_queued") {
       return NextResponse.json(
         {
-          error: "Only a queued scan can be cancelled.",
+          error:
+            result.status === "running"
+              ? "This scan is still running, so it cannot be cancelled."
+              : "Only a queued scan can be cancelled.",
           status: result.status || "running",
         },
         { status: 409 },

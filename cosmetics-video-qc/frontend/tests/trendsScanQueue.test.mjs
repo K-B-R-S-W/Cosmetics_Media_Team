@@ -234,8 +234,17 @@ test("a duplicate active scan cancels the new run and answers 409", async () => 
 });
 
 test("an already active scan is refused before any row is written", async () => {
+  // Fresh AND linked to a live queue row: a genuinely running scan, not an orphan.
+  // Built from the real clock because the enqueue checks the live state with it.
+  const startedAt = new Date(Date.now() - 60_000).toISOString();
   const supabase = fakeSupabase({
-    activeRuns: [{ id: "old", status: "running", created_at: "2026-11-30T10:00:00Z" }],
+    activeRuns: [{ id: "live", status: "running", created_at: startedAt, started_at: startedAt }],
+  });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "running",
+    details: { trend_run_id: "live" },
   });
 
   await assert.rejects(
@@ -368,13 +377,100 @@ test("a recent queued row is not reaped and is returned as active", async () => 
   assert.equal((await activeScanRun(supabase, { now: NOW })).id, "fresh");
 });
 
-test("a running row is never reaped", async () => {
+test("a running row is never touched by the queued reaper", async () => {
   const supabase = fakeSupabase({
     activeRuns: [{ id: "live", status: "running", created_at: ago(120) }],
   });
 
   assert.equal(await reapStaleQueuedScans(supabase, { now: NOW }), 0);
-  assert.equal((await activeScanRun(supabase, { now: NOW })).id, "live");
+  assert.equal(supabase.tables.trend_runs[0].status, "running");
+});
+
+// --------------------------------------- orphaned RUNNING scan rows (GET) ---
+function runningRow({ minutesAgo = 10, id = "run-1" } = {}) {
+  const startedAt = new Date(NOW - minutesAgo * 60_000).toISOString();
+  return { id, status: "running", created_at: startedAt, started_at: startedAt };
+}
+
+test("a running scan with no queue row is ignored only past the hard timeout", async () => {
+  // A CLI scan has no queue row either, so age alone is the evidence.
+  const orphan = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 10 })] });
+  assert.equal(await activeScanRun(orphan, { now: NOW }), null);
+  assert.equal(orphan.tables.trend_runs[0].status, "running", "the GET writes nothing");
+
+  const live = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 2 })] });
+  assert.equal((await activeScanRun(live, { now: NOW })).id, "run-1");
+});
+
+test("a linked running row past the hard timeout is orphaned and ignored", async () => {
+  // The worker is hard-killed at 120 s, so a 10-minute "running" link is dead
+  // even though the 45-minute competitor-scraper rule would not touch it yet.
+  const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 10 })] });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "running",
+    details: { trend_run_id: "run-1" },
+  });
+
+  assert.equal(await activeScanRun(supabase, { now: NOW }), null);
+  assert.equal(supabase.tables.trend_runs[0].status, "running", "the GET writes nothing");
+});
+
+test("a linked running row inside the hard timeout is still active", async () => {
+  const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 2 })] });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "running",
+    details: { trend_run_id: "run-1" },
+  });
+
+  assert.equal((await activeScanRun(supabase, { now: NOW })).id, "run-1");
+});
+
+test("a linked QUEUED row keeps its run active whatever its age (15-minute rule)", async () => {
+  const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 60 })] });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "queued",
+    details: { trend_run_id: "run-1" },
+  });
+
+  assert.equal((await activeScanRun(supabase, { now: NOW })).id, "run-1");
+});
+
+test("a running row whose queue row ended is orphaned at any age", async () => {
+  const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 2 })] });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "error",
+    details: { trend_run_id: "run-1" },
+  });
+
+  assert.equal(await activeScanRun(supabase, { now: NOW }), null);
+});
+
+test("a failed queue-row read never declares a running scan gone", async () => {
+  const supabase = fakeSupabase({
+    activeRuns: [runningRow({ minutesAgo: 60 })],
+    scraperReadError: { message: "read failed" },
+  });
+
+  assert.equal((await activeScanRun(supabase, { now: NOW })).id, "run-1");
+});
+
+test("the scan start is not blocked by an orphaned running row", async () => {
+  const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 60 })] });
+  const result = await enqueueTrendScan(
+    baseArgs(supabase, { wake: async () => describeTrendWake({ started: true, provider: "fly" }) }),
+  );
+
+  assert.equal(result.run.status, "queued");
+  assert.equal(supabase.tables.scraper_runs.length, 1);
+  assert.equal(supabase.tables.trend_runs[0].status, "running", "the POST does not rewrite it");
 });
 
 test("a failed live-job read never cancels a scan", async () => {
@@ -414,14 +510,63 @@ test("a queued scan can be cancelled and its queue row is closed too", async () 
   assert.equal(supabase.tables.scraper_runs[0].error_msg, "Cancelled before the worker claimed it");
 });
 
-test("a running scan cannot be cancelled", async () => {
+test("a running scan with a live worker cannot be cancelled", async () => {
   const supabase = fakeSupabase({
-    activeRuns: [{ id: "live", status: "running", created_at: ago(1) }],
+    activeRuns: [runningRow({ minutesAgo: 2, id: "live" })],
   });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "running",
+    details: { trend_run_id: "live" },
+  });
+
   const result = await cancelQueuedTrendScan({ supabase, runId: "live", now: new Date(NOW) });
   assert.equal(result.error, "not_queued");
   assert.equal(result.status, "running");
   assert.equal(supabase.tables.trend_runs[0].status, "running");
+  assert.equal(supabase.tables.scraper_runs[0].status, "running");
+});
+
+test("a stale running scan can be cancelled and its dead queue row is closed", async () => {
+  const supabase = fakeSupabase({
+    activeRuns: [runningRow({ minutesAgo: 60, id: "stale" })],
+  });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "running",
+    details: { trend_run_id: "stale" },
+  });
+
+  const result = await cancelQueuedTrendScan({
+    supabase,
+    runId: "stale",
+    user: { email: "tester@example.com" },
+    now: new Date(NOW),
+  });
+
+  assert.equal(result.run.status, "cancelled");
+  assert.match(result.run.error_msg, /tester@example.com/);
+  assert.equal(result.jobsClosed, 1);
+  assert.equal(supabase.tables.scraper_runs[0].status, "cancelled");
+  assert.equal(supabase.tables.scraper_runs[0].error_msg, "Cancelled after the worker stopped");
+});
+
+test("a running scan whose queue row ended can be cancelled too", async () => {
+  const supabase = fakeSupabase({
+    activeRuns: [runningRow({ minutesAgo: 2, id: "stale" })],
+  });
+  supabase.tables.scraper_runs.push({
+    id: "job-1",
+    run_type: "trends_scan",
+    status: "error",
+    details: { trend_run_id: "stale" },
+  });
+
+  const result = await cancelQueuedTrendScan({ supabase, runId: "stale", now: new Date(NOW) });
+  assert.equal(result.run.status, "cancelled");
+  assert.equal(result.jobsClosed, 0, "the queue row was already closed");
 });
 
 test("cancelling an unknown scan is not found", async () => {

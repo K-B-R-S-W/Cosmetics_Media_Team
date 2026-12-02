@@ -91,13 +91,19 @@ def test_startup_recovery_closes_stale_queued_trends_scans(monkeypatch):
     service = runner.WorkerService.__new__(runner.WorkerService)
     calls = {}
 
-    def fake_reap(db):
-        calls["db"] = db
+    def fake_queued(db):
+        calls["queued_db"] = db
         return 2
 
-    monkeypatch.setattr(repository, "reap_stale_queued_runs", fake_reap)
-    assert service._recover_stale_trend_runs("db-client") == 2
-    assert calls["db"] == "db-client"
+    def fake_running(db):
+        calls["running_db"] = db
+        return 3
+
+    monkeypatch.setattr(repository, "reap_stale_queued_runs", fake_queued)
+    monkeypatch.setattr(repository, "reap_stale_running_runs", fake_running)
+    assert service._recover_stale_trend_runs("db-client") == 5
+    assert calls["queued_db"] == "db-client"
+    assert calls["running_db"] == "db-client"
 
     source = inspect.getsource(runner.WorkerService._startup_recovery)
     assert "stale trends scans" in source
