@@ -94,6 +94,9 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
         # CHECKPOINT 13 D15.1b: drops and re-adds the product_intel_snapshots
         # kind CHECK to add 'dashboard_section'. WRITTEN, NOT APPLIED.
         "migration_049_product_intel_snapshot_kind.sql",
+        # Competitor Intel Ad check cooperative stop: widens status CHECK to add
+        # 'cancelled' and adds cancel_requested. WRITTEN, NOT APPLIED.
+        "migration_056_check_run_cancel.sql",
     }
     assert reviewed_names() == expected
     assert len(REVIEWED) == len(expected)

@@ -27,6 +27,10 @@ export default function StopScanDialog({
   error = null,
   onConfirm,
   onCancel,
+  title = "Stop scan?",
+  body = "Stop the scan after the account currently being fetched? Posts already collected are kept. Requests already sent to Apify may still finish and be billed.",
+  confirmLabel = "Stop scan",
+  testIdPrefix = "stop-scan",
 }) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onCancel);
   if (!open || typeof document === "undefined") return null;
@@ -44,14 +48,14 @@ export default function StopScanDialog({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="stop-scan-title"
+        aria-labelledby={`${testIdPrefix}-title`}
         tabIndex={-1}
         style={panelStyle}
-        data-testid="stop-scan-dialog"
+        data-testid={`${testIdPrefix}-dialog`}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
-          <h2 id="stop-scan-title" style={{ fontSize: "17px", fontWeight: "800", color: "#fff" }}>
-            Stop scan?
+          <h2 id={`${testIdPrefix}-title`} style={{ fontSize: "17px", fontWeight: "800", color: "#fff" }}>
+            {title}
           </h2>
           <button
             type="button"
@@ -64,8 +68,7 @@ export default function StopScanDialog({
         </div>
 
         <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.6, marginTop: "12px" }}>
-          Stop the scan after the account currently being fetched? Posts already collected are kept.
-          Requests already sent to Apify may still finish and be billed.
+          {body}
         </p>
 
         {error && (
@@ -78,7 +81,7 @@ export default function StopScanDialog({
           <button
             type="button"
             onClick={onCancel}
-            data-testid="stop-scan-cancel"
+            data-testid={`${testIdPrefix}-cancel`}
             style={{ ...buttonBase, background: "transparent", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}
           >
             Cancel
@@ -87,7 +90,7 @@ export default function StopScanDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            data-testid="stop-scan-confirm"
+            data-testid={`${testIdPrefix}-confirm`}
             style={{
               ...buttonBase,
               background: busy ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #f59e0b, #d97706)",
@@ -95,7 +98,7 @@ export default function StopScanDialog({
               cursor: busy ? "not-allowed" : "pointer",
             }}
           >
-            {busy ? "Stopping…" : "Stop scan"}
+            {busy ? "Stopping…" : confirmLabel}
           </button>
         </div>
       </div>

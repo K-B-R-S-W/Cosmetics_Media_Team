@@ -203,13 +203,7 @@ test.describe("Part 2: Ad Intelligence Check progress live and finished cards", 
       if (route.request().method() === "GET") {
         return route.fulfill(json({
           ...CHECK_RESPONSE,
-          runs: [{
-            id: "run-live",
-            status: "queued",
-            started_at: new Date(Date.now() - 10_000).toISOString(),
-            competitor_ids: ids13,
-            per_competitor_results: [],
-          }],
+          runs: [],
         }));
       }
       return route.fulfill(json({
@@ -262,16 +256,15 @@ test.describe("Part 2: Ad Intelligence Check progress live and finished cards", 
     await page.goto("/competitors");
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
 
-    // Initial queued card from latest run on load.
+    // Start check to trigger live polling through queued -> capturing -> building -> completed.
+    await page.getByRole("button", { name: /^Check progress/i }).click();
+    await page.getByRole("button", { name: /^Start check/i }).click();
+    await page.keyboard.press("Escape");
+
     const progressCard = page.getByTestId("check-run-progress");
     await expect(progressCard).toBeVisible();
     await expect(progressCard).toHaveAttribute("data-state", "queued");
     await expect(progressCard).toHaveAttribute("data-indeterminate", "true");
-
-    // Start check to trigger live polling through capturing -> building -> completed.
-    await page.getByRole("button", { name: /^Check progress/i }).click();
-    await page.getByRole("button", { name: /^Start check/i }).click();
-    await page.keyboard.press("Escape");
 
     // Capturing 7 of 13 -> 48% and compact 3-row list with Show all.
     await expect(progressCard).toHaveAttribute("data-state", "capturing", { timeout: 10_000 });

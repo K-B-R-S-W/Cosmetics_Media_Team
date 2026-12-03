@@ -4,11 +4,11 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users, List,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
-import { formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
+import { checkButtonState, formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -152,6 +152,10 @@ export default function CompetitorIntelligencePage() {
   const [checkCooldown, setCheckCooldown] = useState(false);
   const [checkWakeFailed, setCheckWakeFailed] = useState(false);
   const [checkQueuedSince, setCheckQueuedSince] = useState(null);
+  const [checkStopDialogOpen, setCheckStopDialogOpen] = useState(false);
+  const [checkStopBusy, setCheckStopBusy] = useState(false);
+  const [checkStopError, setCheckStopError] = useState(null);
+  const [checkStopMessage, setCheckStopMessage] = useState(null);
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -687,10 +691,12 @@ export default function CompetitorIntelligencePage() {
           setConfirmOpen(true);
           return;
         }
-        if (["completed", "failed", "refused"].includes(String(json.run.status))) {
+        if (["completed", "failed", "refused", "cancelled"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
           setConfirmOpen(false);
+          setCheckStopDialogOpen(false);
+          setCheckStopMessage(null);
           if (json.reportId) {
             setCheckReportId(json.reportId);
             setLatestReport({
@@ -717,6 +723,8 @@ export default function CompetitorIntelligencePage() {
     setCheckWakeFailed(false);
     setCheckMessage("Starting the worker…");
     setCheckQueuedSince(Date.now());
+    setCheckStopMessage(null);
+    setCheckStopError(null);
     try {
       const res = await fetch("/api/competitors/check", {
         method: "POST",
@@ -756,6 +764,46 @@ export default function CompetitorIntelligencePage() {
       setCheckError(true);
       setCheckMessage(error.message);
       setConfirmOpen(true);
+    }
+  };
+
+  const openStopCheckDialog = () => {
+    setCheckStopError(null);
+    setCheckStopDialogOpen(true);
+  };
+
+  const requestStopCheck = async () => {
+    if (!checkRun?.id) return;
+    setCheckStopBusy(true);
+    setCheckStopError(null);
+    try {
+      const response = await fetch(`/api/competitors/check/${checkRun.id}/stop`, {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not stop the check");
+      setCheckStopDialogOpen(false);
+      if (data.status === "cancelled") {
+        stopPolling();
+        setChecking(false);
+        setConfirmOpen(false);
+        setCheckStopMessage(null);
+        setCheckRun((prev) => ({
+          ...(prev || {}),
+          id: checkRun.id,
+          status: "cancelled",
+          finished_at: new Date().toISOString(),
+          error_message: "Stopped before it started",
+        }));
+        setCheckMessage("The check was stopped.");
+      } else {
+        setCheckStopMessage("Stopping after the current competitors…");
+        if (!checkTimer.current) pollCheckRun(checkRun.id);
+      }
+    } catch (error) {
+      setCheckStopError(error.message || "Could not stop the check");
+    } finally {
+      setCheckStopBusy(false);
     }
   };
 
@@ -1402,25 +1450,37 @@ export default function CompetitorIntelligencePage() {
               Status as of {adAsOf ? formatLastSync(adAsOf) : "the latest capture"}. Run Check progress to refresh.
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-              <button
-                onClick={() => setConfirmOpen(true)}
-                disabled={checking || selectedCompetitorCount === 0}
-                title={selectedCompetitorCount === 0 ? "Pick at least one competitor" : undefined}
-                style={{
-                  background: checking || selectedCompetitorCount === 0
-                    ? "rgba(255,255,255,0.06)"
-                    : "linear-gradient(135deg, #0284c7, #0369a1)",
-                  border: "none",
-                  color: "#fff", padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                  display: "flex", alignItems: "center", gap: "8px",
-                  cursor: checking || selectedCompetitorCount === 0 ? "not-allowed" : "pointer",
-                  whiteSpace: "nowrap",
-                  boxShadow: checking ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
-                }}
-              >
-                <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
-                <span>{checking ? "Checking progress…" : checkButtonLabel(selection, competitorOptions)}</span>
-              </button>
+              {(() => {
+                const btn = checkButtonState(checkRun, {
+                  checking,
+                  checkError,
+                  selectedCount: selectedCompetitorCount,
+                });
+                if (!btn.visible) return null;
+                return (
+                  <button
+                    onClick={() => setConfirmOpen(true)}
+                    disabled={btn.disabled}
+                    title={btn.title}
+                    data-testid="check-progress-button"
+                    style={{
+                      background: btn.disabled
+                        ? "rgba(255,255,255,0.06)"
+                        : "linear-gradient(135deg, #0284c7, #0369a1)",
+                      border: btn.disabled ? "1px solid var(--border-subtle)" : "none",
+                      color: btn.disabled ? "var(--text-muted)" : "#fff",
+                      padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                      display: "flex", alignItems: "center", gap: "8px",
+                      cursor: btn.disabled ? "not-allowed" : "pointer",
+                      whiteSpace: "nowrap",
+                      boxShadow: btn.disabled ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{checkButtonLabel(selection, competitorOptions)}</span>
+                  </button>
+                );
+              })()}
               {(() => {
                 const persistentReport = latestReport || (checkReportId
                   ? { id: checkReportId, createdAt: checkRun?.finished_at || null }
@@ -1430,20 +1490,13 @@ export default function CompetitorIntelligencePage() {
                 return (
                   <a
                     href={`/competitors/report/${persistentReport.id}`}
+                    className="tr-btn"
                     data-testid="view-latest-report"
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
                       flexWrap: "wrap",
-                      gap: "6px",
-                      padding: "8px 14px",
-                      borderRadius: "10px",
-                      fontSize: "12px",
-                      fontWeight: "700",
                       color: "#7dd3fc",
                       background: "rgba(56, 189, 248, 0.10)",
-                      border: "1px solid rgba(56, 189, 248, 0.35)",
-                      textDecoration: "none",
+                      borderColor: "rgba(56, 189, 248, 0.35)",
                       maxWidth: "100%",
                     }}
                   >
@@ -1461,16 +1514,10 @@ export default function CompetitorIntelligencePage() {
               })()}
               <a
                 href="/competitors/reports"
+                className="tr-btn tr-btn-ghost"
                 data-testid="all-reports-link"
-                style={{
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "var(--text-secondary)",
-                  textDecoration: "none",
-                  padding: "6px 8px",
-                  whiteSpace: "nowrap",
-                }}
               >
+                <List size={14} aria-hidden="true" />
                 All reports
               </a>
             </div>
@@ -1481,6 +1528,9 @@ export default function CompetitorIntelligencePage() {
               run={checkRun}
               onDemandWorker={onDemandWorker}
               queuedSince={checkQueuedSince}
+              onRequestStop={openStopCheckDialog}
+              stopDisabled={checkStopBusy}
+              stopMessage={checkStopMessage}
             />
           ) : (checkMessage || isRecentCheckRun(checkRun)) ? (
             <CheckRunOutcomeCard
@@ -1884,6 +1934,17 @@ export default function CompetitorIntelligencePage() {
         </>
       )}
 
+      <StopScanDialog
+        open={checkStopDialogOpen}
+        busy={checkStopBusy}
+        error={checkStopError}
+        title="Stop check?"
+        body="Stop this check? Competitors already captured are kept. No report is built."
+        confirmLabel="Stop check"
+        testIdPrefix="stop-check"
+        onConfirm={requestStopCheck}
+        onCancel={() => setCheckStopDialogOpen(false)}
+      />
       <RefreshFollowersDialog
         open={profilesConfirmOpen}
         estimate={profileEstimate}

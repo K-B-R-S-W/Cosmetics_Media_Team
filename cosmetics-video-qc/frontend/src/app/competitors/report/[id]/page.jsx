@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Download, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Download, List, Sparkles } from "lucide-react";
 
 function formatValue(value, suffix = "") {
   if (value === null || value === undefined) return "not available";
@@ -99,7 +99,15 @@ export default function CompetitorReportPage({ params }) {
       <div className="glass-panel" style={{ padding: "32px" }}>
         <h1 style={{ fontSize: "18px", fontWeight: "800" }}>Report unavailable</h1>
         <p style={{ color: "var(--text-secondary)", fontSize: "13px", marginTop: "8px" }}>{error}</p>
-        <a href="/competitors/reports" style={{ color: "#38bdf8", fontSize: "13px" }}>Back to reports</a>
+        <a
+          href="/competitors/reports"
+          className="tr-btn tr-btn-ghost"
+          data-testid="reports-all"
+          style={{ marginTop: "14px" }}
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back to reports
+        </a>
       </div>
     );
   }
@@ -126,7 +134,7 @@ export default function CompetitorReportPage({ params }) {
 
   return (
     <div>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "16px", marginBottom: "22px" }}>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "16px", marginBottom: "22px" }}>
         <div>
           <h1 style={{ fontSize: "26px", fontWeight: "800", letterSpacing: "-0.4px" }}>Competitor progress report</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "13px", marginTop: "4px" }}>
@@ -136,36 +144,38 @@ export default function CompetitorReportPage({ params }) {
             {new Date(report.createdAt).toLocaleString()}
           </p>
         </div>
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <a href="/competitors/reports" style={{ fontSize: "12px", color: "var(--text-secondary)" }}>All reports</a>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+          <a
+            href="/competitors/reports"
+            className="tr-btn tr-btn-ghost"
+            data-testid="reports-all"
+          >
+            <List size={14} aria-hidden="true" />
+            All reports
+          </a>
           {/* RUN 11 / F-09: the PDF renderer needs the backend host (Python). The
               report payload says whether this deployment can do it, so the button is
               disabled with honest text instead of failing with a 503 after a click. */}
           {pdfCapability.pdfAvailable ? (
             <button
+              type="button"
               onClick={download}
               disabled={downloading}
-              style={{
-                display: "flex", alignItems: "center", gap: "6px", padding: "9px 14px", borderRadius: "10px",
-                background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
-                color: "#fff", fontSize: "12px", fontWeight: "700", cursor: downloading ? "wait" : "pointer",
-              }}
+              className="tr-btn tr-btn-ghost"
+              data-testid="report-download-pdf"
+              style={{ color: "#fff", cursor: downloading ? "wait" : "pointer" }}
             >
-              <Download size={14} /> {downloading ? "Building PDF…" : "Download PDF"}
+              <Download size={14} aria-hidden="true" /> {downloading ? "Building PDF…" : "Download PDF"}
             </button>
           ) : (
             <button
               type="button"
+              className="tr-btn tr-btn-ghost"
               data-testid="competitor-pdf-unavailable"
               disabled
               title={pdfCapability.pdfUnavailableReason}
-              style={{
-                display: "flex", alignItems: "center", gap: "6px", padding: "9px 14px", borderRadius: "10px",
-                background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)",
-                color: "var(--text-muted)", fontSize: "12px", fontWeight: "700", cursor: "not-allowed",
-              }}
             >
-              <Download size={14} /> PDF export unavailable
+              <Download size={14} aria-hidden="true" /> PDF export unavailable
             </button>
           )}
         </div>

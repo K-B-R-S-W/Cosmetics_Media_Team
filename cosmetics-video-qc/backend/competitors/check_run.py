@@ -15,10 +15,11 @@ within ``CHECK_COOLDOWN_MINUTES`` is refused unless ``force`` is set.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import logging
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -317,11 +318,65 @@ def load_competitors(db, competitor_ids: list[str]) -> list[dict]:
     return list(brands.values())
 
 
+def _check_cancelled(db, run_id: str | None) -> bool:
+    if not run_id:
+        return False
+    try:
+        rows = (
+            db.table("competitor_check_runs")
+            .select("cancel_requested,status")
+            .eq("id", run_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if not rows:
+            return False
+        row = rows[0]
+        return bool(row.get("cancel_requested")) or str(row.get("status") or "").lower() == "cancelled"
+    except Exception:
+        return False
+
+
+def _finalize_cancelled(db, run_id: str, results: list[dict]) -> dict:
+    cost = round(sum(float(item.get("cost_usd") or 0) for item in results), 6)
+    payload = {
+        "status": "cancelled",
+        "finished_at": _now().isoformat(),
+        "per_competitor_results": results,
+        "cost_usd": cost,
+        "error_message": "Stopped by the user",
+    }
+    final_status = "cancelled"
+    try:
+        db.table("competitor_check_runs").update(payload).eq("id", run_id).execute()
+    except Exception as exc:
+        logger.warning(
+            "Falling back to status='failed' for cancelled check run %s: %s",
+            run_id,
+            type(exc).__name__,
+        )
+        final_status = "failed"
+        db.table("competitor_check_runs").update({
+            **payload,
+            "status": "failed",
+        }).eq("id", run_id).execute()
+    return {
+        "run_id": run_id,
+        "status": final_status,
+        "report_id": None,
+        "cost_usd": cost,
+        "competitors": [item.get("name") for item in results],
+    }
+
+
 def capture_brands(
     db,
     brands: list[dict],
     *,
     on_done=None,
+    cancel_check=None,
     ads_per_competitor: int | None = DEFAULT_ADS_PER_COMPETITOR,
     profile_fetch=None,
     profile_budget: ProfileCostBudget | None = None,
@@ -349,42 +404,68 @@ def capture_brands(
             else DEFAULT_PROFILE_CALL_EST_COST_USD
         ),
     )
+
+    def _is_cancelled() -> bool:
+        if cancel_check is None:
+            return False
+        try:
+            return bool(cancel_check())
+        except Exception:
+            return False
+
     results: list[dict] = []
+    pending = list(brands)
+    in_flight: dict = {}
+    cancelled = _is_cancelled()
+
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL_CAPTURES) as pool:
-        futures = {
-            pool.submit(
-                capture_competitor, brand["competitor_id"], db=db,
-                ads_per_competitor=per_competitor, profile_fetch=profile_fetch,
-                profile_budget=budget,
-            ): brand
-            for brand in brands
-        }
-        for future in as_completed(futures):
-            brand = futures[future]
-            try:
-                result = future.result()
-                payload = result.to_dict()
-            except Exception as exc:
-                payload = {
-                    "capture_id": None,
-                    "competitor_name": brand.get("name"),
-                    "ads_kept": 0,
-                    "ads_dropped": 0,
-                    "snapshots": 0,
-                    "ads": [],
-                    "profiles": [],
-                    "errors": [f"{type(exc).__name__}: {exc}"],
-                }
-            payload["competitor_id"] = brand["competitor_id"]
-            payload["name"] = brand.get("name")
-            payload["cost_usd"] = round(
-                sum(float(item.get("cost_usd") or 0) for item in
-                    (payload.get("ads") or []) + (payload.get("profiles") or [])),
-                6,
-            )
-            results.append(payload)
-            if on_done is not None:
-                on_done(results)
+        while (pending and not cancelled) or in_flight:
+            while pending and not cancelled and len(in_flight) < MAX_PARALLEL_CAPTURES:
+                if _is_cancelled():
+                    cancelled = True
+                    break
+                brand = pending.pop(0)
+                future = pool.submit(
+                    capture_competitor, brand["competitor_id"], db=db,
+                    ads_per_competitor=per_competitor, profile_fetch=profile_fetch,
+                    profile_budget=budget,
+                )
+                in_flight[future] = brand
+
+            if not in_flight:
+                break
+
+            done, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
+            for future in done:
+                brand = in_flight.pop(future)
+                try:
+                    result = future.result()
+                    payload = result.to_dict()
+                except Exception as exc:
+                    payload = {
+                        "capture_id": None,
+                        "competitor_name": brand.get("name"),
+                        "ads_kept": 0,
+                        "ads_dropped": 0,
+                        "snapshots": 0,
+                        "ads": [],
+                        "profiles": [],
+                        "errors": [f"{type(exc).__name__}: {exc}"],
+                    }
+                payload["competitor_id"] = brand["competitor_id"]
+                payload["name"] = brand.get("name")
+                payload["cost_usd"] = round(
+                    sum(float(item.get("cost_usd") or 0) for item in
+                        (payload.get("ads") or []) + (payload.get("profiles") or [])),
+                    6,
+                )
+                results.append(payload)
+                if on_done is not None:
+                    on_done(results)
+                if not cancelled and _is_cancelled():
+                    cancelled = True
+                    for other in list(in_flight):
+                        other.cancel()
     return results
 
 
@@ -472,25 +553,48 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         raise RuntimeError("no competitor rows matched")
 
     try:
-        results = capture_brands(
-            db, brands,
-            ads_per_competitor=per_competitor,
+        if _check_cancelled(db, run_id):
+            return _finalize_cancelled(db, run_id, [])
+
+        capture_kwargs = {
+            "ads_per_competitor": per_competitor,
             # P29: a dropped HTTP/2 DB connection must not abort a paid capture; retry once
             # with a fresh Supabase client.
-            on_done=lambda partial: retry_db_call(
+            "on_done": lambda partial: retry_db_call(
                 lambda: db.table("competitor_check_runs").update({
                     "per_competitor_results": partial,
                 }).eq("id", run_id).execute(),
                 fresh_client=lambda: _fresh_db(),
             ),
-        )
+        }
+        sig = inspect.signature(capture_brands)
+        if "cancel_check" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            capture_kwargs["cancel_check"] = lambda: _check_cancelled(db, run_id)
+
+        results = capture_brands(db, brands, **capture_kwargs)
+        if _check_cancelled(db, run_id):
+            return _finalize_cancelled(db, run_id, results)
+
         profile_snapshots, ad_snapshots, ads_by_id = _load_snapshots(db, brands)
+
+        if _check_cancelled(db, run_id):
+            return _finalize_cancelled(db, run_id, results)
 
         # P5 STEP 3d: the TikTok ads step runs after the captures, behind a clear name,
         # and never blocks the report (a failure is recorded, not raised).
         tiktok_status = run_tiktok_ads_step(db)
+
+        if _check_cancelled(db, run_id):
+            return _finalize_cancelled(db, run_id, results)
+
         # P8: the Google Ads Transparency step, behind GOOGLE_ADS_ENABLED (default off).
         google_status = run_google_ads_step(db, competitor_ids)
+
+        if _check_cancelled(db, run_id):
+            return _finalize_cancelled(db, run_id, results)
+
         for item in results:
             item["tiktok_ads"] = tiktok_status
             item["google_ads"] = google_status

@@ -2278,3 +2278,20 @@ a.tr-btn:visited {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.cr-reports-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.cr-reports-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+.cr-reports-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.cr-btn-primary-sm {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(244, 63, 94, 0.25);
+}

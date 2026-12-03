@@ -145,7 +145,7 @@ export function checkRunProgressModel(run, { prevPercent = null } = {}) {
 
 export function checkRunOutcomeModel(run, { reportId = null, message = null, error = false } = {}) {
   const status = String(run?.status || "").toLowerCase();
-  const isTerminal = ["completed", "failed", "refused"].includes(status);
+  const isTerminal = ["completed", "failed", "refused", "cancelled"].includes(status);
 
   if (!isTerminal && !message) return null;
 
@@ -231,6 +231,19 @@ export function checkRunOutcomeModel(run, { reportId = null, message = null, err
       title = "Check failed";
       sentence = "The check failed. Open View details for the technical reason.";
     }
+  } else if (status === "cancelled") {
+    tone = "cancelled";
+    icon = "slash";
+    title = "Check stopped";
+    if (rows.length > 0 && totalCompetitors > 0) {
+      sentence = `${rows.length} of ${totalCompetitors} competitors were captured before it stopped.`;
+    } else if (rows.length > 0) {
+      sentence = `${rows.length} ${rows.length === 1 ? "competitor was" : "competitors were"} captured before it stopped.`;
+    } else if (run?.error_message === "Stopped before it started") {
+      sentence = "Stopped before it started.";
+    } else {
+      sentence = "The check was stopped before any competitor finished.";
+    }
   } else if (status === "refused") {
     tone = "cancelled";
     icon = "slash";
@@ -239,10 +252,10 @@ export function checkRunOutcomeModel(run, { reportId = null, message = null, err
   }
 
   const chips = [];
-  if (status === "completed" || adsKeptTotal > 0) {
+  if (status === "completed" || status === "cancelled" || adsKeptTotal > 0) {
     chips.push(`${adsKeptTotal} ${adsKeptTotal === 1 ? "ad" : "ads"} kept`);
   }
-  if (status === "completed" || snapshotsTotal > 0) {
+  if (status === "completed" || status === "cancelled" || snapshotsTotal > 0) {
     chips.push(`${snapshotsTotal} ${snapshotsTotal === 1 ? "snapshot" : "snapshots"}`);
   }
   if (costLabel) {
@@ -262,7 +275,7 @@ export function checkRunOutcomeModel(run, { reportId = null, message = null, err
     stepLines,
     rawError,
     costText: costLabel ? `Apify cost: ${costLabel}` : null,
-    reportId: reportId || null,
+    reportId: status === "cancelled" ? null : (reportId || null),
     hasDetails: rows.length > 0 || stepLines.length > 0 || Boolean(rawError),
   };
 }
@@ -315,13 +328,39 @@ export function formatReportFromLabel(createdAt) {
   return `from ${formatted}`;
 }
 
+export function checkButtonState(
+  run,
+  { checking = false, checkError = false, selectedCount = 0 } = {},
+) {
+  const status = String(run?.status || "").toLowerCase();
+  const activeRun = !checkError && run && ["queued", "running"].includes(status);
+
+  if (activeRun) {
+    const progress = checkRunProgressModel(run);
+    if (progress?.phase === "building") {
+      return { visible: true, disabled: true, title: "A check is still finishing" };
+    }
+    return { visible: false, disabled: true, title: null };
+  }
+
+  if (checking && !checkError) {
+    return { visible: false, disabled: true, title: null };
+  }
+
+  return {
+    visible: true,
+    disabled: selectedCount === 0,
+    title: selectedCount === 0 ? "Pick at least one competitor" : undefined,
+  };
+}
+
 export function isRecentCheckRun(
   run,
   { now = Date.now(), maxAgeMs = CHECK_OUTCOME_REHYDRATE_MAX_AGE_MS } = {},
 ) {
   if (!run || typeof run !== "object") return false;
   const status = String(run.status || "").toLowerCase();
-  if (!["completed", "failed", "refused"].includes(status)) return false;
+  if (!["completed", "failed", "refused", "cancelled"].includes(status)) return false;
   const stamp = Date.parse(String(run.finished_at || run.started_at || ""));
   if (!Number.isFinite(stamp)) return true;
   return now - stamp <= maxAgeMs;
