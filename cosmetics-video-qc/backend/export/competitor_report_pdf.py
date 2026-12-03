@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import re
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -106,7 +107,95 @@ def _font_file() -> Path:
     return font_path()
 
 
+def _format_sri_lanka_time(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return "not available"
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        sl = dt.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        return sl.strftime("%d %b %Y, %H:%M (Sri Lanka time)").lstrip("0")
+    except ValueError:
+        return text[:19]
+
+
+def _summary_kpis(competitors: list[dict], ranking: dict) -> list[tuple[str, str, str]]:
+    tracked = str(len(competitors))
+    active_nums = [
+        (c.get("ads") or {}).get("active")
+        for c in competitors
+        if isinstance((c.get("ads") or {}).get("active"), (int, float))
+    ]
+    active_val = str(int(sum(active_nums))) if active_nums else "not available"
+    new_val = (
+        str(sum(len((c.get("ads") or {}).get("new") or []) for c in competitors))
+        if competitors
+        else "not available"
+    )
+    best_pct = None
+    best_brand = "needs two captures"
+    for row in (ranking.get("rows") or []):
+        pct = (row.get("values") or {}).get("followers_growth_pct")
+        if isinstance(pct, (int, float)) and (best_pct is None or pct > best_pct):
+            best_pct = pct
+            best_brand = str(row.get("name") or "Competitor")
+    if best_pct is None:
+        for comp in competitors:
+            for data in (comp.get("followers") or {}).values():
+                pct = (data.get("change_previous") or {}).get("percent")
+                if isinstance(pct, (int, float)) and (best_pct is None or pct > best_pct):
+                    best_pct = pct
+                    best_brand = str(comp.get("name") or "Competitor")
+    growth_val = (
+        f"{'+' if best_pct >= 0 else ''}{best_pct}%"
+        if best_pct is not None
+        else "not available"
+    )
+    return [
+        ("COMPETITORS TRACKED", tracked, "in this report"),
+        ("ACTIVE ADS TOTAL", active_val, "across tracked brands"),
+        ("NEW ADS TOTAL", new_val, "since prior capture"),
+        ("BEST FOLLOWER GROWTH", growth_val, best_brand[:22]),
+    ]
+
+
+def _ensure_space(pdf: FPDF, needed_mm: float) -> None:
+    if pdf.get_y() + needed_mm > pdf.h - pdf.b_margin:
+        pdf.add_page()
+
+
+def _kpi_row(pdf: FPDF, items: list[tuple[str, str, str]]) -> None:
+    _ensure_space(pdf, 24)
+    total_w = pdf.w - pdf.l_margin - pdf.r_margin
+    gap = 4.0
+    card_w = (total_w - gap * (len(items) - 1)) / len(items)
+    top = pdf.get_y()
+    card_h = 20.0
+    for idx, (label, value, sub) in enumerate(items):
+        x = pdf.l_margin + idx * (card_w + gap)
+        pdf.set_fill_color(*_hex(COLORS["surface_sunken"]))
+        pdf.set_draw_color(*_hex(COLORS["bronze"]))
+        pdf.rect(x, top, card_w, card_h, style="FD")
+        pdf.set_xy(x + 2.5, top + 2.5)
+        pdf.set_font(PDF_FONT_FAMILY, size=6.5)
+        pdf.set_text_color(*_hex(COLORS["muted"]))
+        pdf.cell(card_w - 5, 3.5, label[:24])
+        pdf.set_xy(x + 2.5, top + 7.2)
+        pdf.set_font(PDF_FONT_FAMILY, size=11)
+        pdf.set_text_color(*_hex(COLORS["primary"]))
+        pdf.cell(card_w - 5, 5.5, value[:16])
+        pdf.set_xy(x + 2.5, top + 13.8)
+        pdf.set_font(PDF_FONT_FAMILY, size=7)
+        pdf.set_text_color(*_hex(COLORS["muted"]))
+        pdf.cell(card_w - 5, 4, sub[:24])
+    pdf.set_text_color(*_hex(COLORS["ink"]))
+    pdf.set_xy(pdf.l_margin, top + card_h + 4)
+
+
 def _heading(pdf: FPDF, text: str, *, size: int = 13) -> None:
+    _ensure_space(pdf, 18)
     pdf.ln(3)
     pdf.set_font(PDF_FONT_FAMILY, size=size)
     pdf.set_text_color(*_hex(COLORS["primary"]))
@@ -175,20 +264,34 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     pdf = _new_report_pdf()
     pdf.set_title("Cosmetics.lk competitor intelligence")
 
-    pdf.set_font(PDF_FONT_FAMILY, size=20)
+    # Cover block with Pigment Lab accent bar and Sri Lanka generated timestamp.
+    pdf.set_fill_color(*_hex(COLORS["bronze"]))
+    pdf.rect(pdf.l_margin, pdf.get_y(), pdf.w - pdf.l_margin - pdf.r_margin, 2.2, style="F")
+    pdf.ln(8)
+    pdf.set_font(PDF_FONT_FAMILY, size=22)
     pdf.set_text_color(*_hex(COLORS["primary"]))
-    pdf.multi_cell(0, 10, "Competitor Intelligence Report", new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 11, "Competitor Intelligence Report", new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(*_hex(COLORS["ink"]))
-    _muted(pdf, "Cosmetics.lk  ·  ad library and profile progress")
+    _muted(pdf, "Cosmetics.lk  ·  Ad Library & Profile Progress", size=10)
+    pdf.ln(4)
+
     first = str(facts.get("first_captured_at") or "")[:10] or "not available"
     last = str(facts.get("latest_captured_at") or "")[:10] or "not available"
-    _body(pdf, f"Period: {first} to {last}   ·   Captures compared: {facts.get('capture_count', 0)}"
-               f"   ·   Competitors: {len(competitors)}")
+    generated = _format_sri_lanka_time(report.get("created_at") or report.get("createdAt"))
+    _body(pdf, f"Period: {first} to {last}", size=10)
+    _body(pdf, f"Generated: {generated}", size=10)
+    _body(
+        pdf,
+        f"Captures compared: {facts.get('capture_count', 0)}   ·   Competitors tracked: {len(competitors)}",
+        size=10,
+    )
     if facts.get("history_state") == "baseline":
+        pdf.ln(2)
         _body(pdf, "Baseline recorded; run the check again to see progress between two captures.")
 
     pdf.add_page()
     _heading(pdf, "Executive summary", size=15)
+    _kpi_row(pdf, _summary_kpis(competitors, ranking))
     if verdict.get("overall_summary"):
         _muted(pdf, "Written by AI from the facts below. Every number in this report is computed by code.")
         _body(pdf, str(verdict["overall_summary"]), size=10)
@@ -216,21 +319,22 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     if rows:
         pdf.add_page()
         _heading(pdf, "Overall ranking", size=15)
-        columns = [("#", 10), ("Competitor", 48), ("Follower growth", 34), ("Active ads", 24),
-                   ("New ads", 20), ("Avg days running", 32)]
+        columns = [("#", 14), ("Competitor", 52), ("Follower growth", 34), ("Active ads", 24),
+                   ("New ads", 22), ("Avg days running", 34)]
         _table_header(pdf, columns)
         for index, row in enumerate(rows):
+            _ensure_space(pdf, 7)
             values = row.get("values") or {}
             growth = values.get("followers_growth_pct")
             movement = row.get("movement_label")
-            arrow = {"up": " ↑", "down": " ↓", "same": " =", "new": " new"}.get(movement, "")
+            arrow = {"up": " up", "down": " dn", "same": "", "new": " new"}.get(movement, "")
             _table_row(pdf, [
-                (f"{row.get('rank')}{arrow}", 10),
-                (str(row.get("name"))[:34], 48),
+                (f"{row.get('rank')}{arrow}", 14),
+                (str(row.get("name"))[:32], 52),
                 (_value(growth, "%") if growth is not None else "not available", 34),
                 (_value(values.get("active_ads")), 24),
-                (_value(values.get("new_ads")), 20),
-                (_value(values.get("avg_days_running_active")), 32),
+                (_value(values.get("new_ads")), 22),
+                (_value(values.get("avg_days_running_active")), 34),
             ], fill=index % 2 == 1)
         _muted(pdf, "Rank is the average of the metric ranks that have data; a competitor without "
                     "data on a metric is excluded from that metric, never ranked last.")
@@ -276,16 +380,17 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
         detail = ads.get("detail") or []
         if detail:
             _heading(pdf, "Ads", size=11)
-            columns = [("Started", 22), ("Days", 12), ("Status", 18), ("Platforms", 34),
-                       ("Ad text", 82)]
+            columns = [("Started", 24), ("Days", 14), ("Status", 18), ("Platforms", 36),
+                       ("Ad text", 88)]
             _table_header(pdf, columns)
             for index, ad in enumerate(detail[:8]):
+                _ensure_space(pdf, 7)
                 _table_row(pdf, [
-                    (str(ad.get("start_date") or "not available"), 22),
-                    (_value(ad.get("days_running")), 12),
+                    (str(ad.get("start_date") or "not available")[:12], 24),
+                    (_value(ad.get("days_running")), 14),
                     ("active" if ad.get("is_active") is not False else "stopped", 18),
-                    (_platforms(ad.get("platforms"))[:30] or "not available", 34),
-                    (latin_or_placeholder(ad.get("text_excerpt"), 70), 82),
+                    (_platforms(ad.get("platforms"))[:26] or "not available", 36),
+                    (latin_or_placeholder(ad.get("text_excerpt"), 58), 88),
                 ], fill=index % 2 == 1)
             if len(detail) > 8:
                 _muted(pdf, f"... and {len(detail) - 8} more ads (see the in-app report).")

@@ -210,3 +210,115 @@ def test_backfill_skips_existing_pdf_keys_and_supports_dry_run(monkeypatch):
     assert uploaded == ["competitor-reports/rep-new.pdf"]
     assert db.tables["competitor_reports"][0]["pdf_key"] == "competitor-reports/rep-new.pdf"
     assert db.tables["competitor_reports"][2]["pdf_key"] is None
+
+
+def test_build_competitor_report_pdf_renders_valid_multipage_pdf(tmp_path):
+    sample_report = {
+        "id": "rep-sample",
+        "created_at": "2026-12-03T09:29:00Z",
+        "facts_json": {
+            "first_captured_at": "2026-11-20T00:00:00Z",
+            "latest_captured_at": "2026-12-03T09:29:00Z",
+            "capture_count": 3,
+            "history_state": "comparable",
+            "ranking": {
+                "rows": [
+                    {
+                        "competitor_id": "c1",
+                        "name": "Spa Ceylon",
+                        "rank": 1,
+                        "movement_label": "up",
+                        "values": {
+                            "followers_growth_pct": 4.2,
+                            "active_ads": 5,
+                            "new_ads": 2,
+                            "avg_days_running_active": 38,
+                        },
+                    },
+                    {
+                        "competitor_id": "c2",
+                        "name": "Janet",
+                        "rank": 2,
+                        "movement_label": "new",
+                        "values": {
+                            "followers_growth_pct": None,
+                            "active_ads": 3,
+                            "new_ads": 1,
+                            "avg_days_running_active": 14,
+                        },
+                    },
+                ],
+                "unranked": [],
+            },
+            "competitors": [
+                {
+                    "competitor_id": "c1",
+                    "name": "Spa Ceylon",
+                    "capture_count": 3,
+                    "history_state": "comparable",
+                    "followers": {
+                        "instagram": {
+                            "latest": 120500,
+                            "previous": 115600,
+                            "change_previous": {"absolute": 4900, "percent": 4.2},
+                            "history": [
+                                {"captured_at": "2026-11-20T00:00:00Z", "followers": 110000},
+                                {"captured_at": "2026-11-27T00:00:00Z", "followers": 115600},
+                                {"captured_at": "2026-12-03T00:00:00Z", "followers": 120500},
+                            ],
+                        }
+                    },
+                    "ads": {
+                        "active": 5,
+                        "kept": 5,
+                        "new": ["a1", "a2"],
+                        "rotated_out": [],
+                        "stopped": [],
+                        "longest_running": {"days_running": 42},
+                        "platforms": ["meta"],
+                        "variants": 6,
+                        "detail": [
+                            {
+                                "ad_id": "a1",
+                                "start_date": "2026-10-22",
+                                "days_running": 42,
+                                "is_active": True,
+                                "platforms": ["meta"],
+                                "text_excerpt": "Festive glow serum bundle",
+                            },
+                            {
+                                "ad_id": "a2",
+                                "start_date": "2026-11-30",
+                                "days_running": 3,
+                                "is_active": True,
+                                "platforms": ["meta"],
+                                "text_excerpt": "අලුත් තුර්මරික් සීරම්",
+                            },
+                        ],
+                    },
+                }
+            ],
+        },
+        "verdict_json": {
+            "overall_summary": "Spa Ceylon led follower growth while keeping 5 active ads.",
+            "recommended_actions": ["Test festive bundle messaging.", "Watch Janet's new Meta launches."],
+            "per_competitor": [
+                {
+                    "competitor_id": "c1",
+                    "verdict": "Strong momentum across Instagram and Meta ads.",
+                    "strengths": ["+4.2% follower growth", "42-day evergreen creative"],
+                    "risks": ["High spend concentration on Meta"],
+                }
+            ],
+        },
+    }
+    out = tmp_path / "sample.pdf"
+    written = cr_pdf.build_competitor_report_pdf(sample_report, out)
+    data = written.read_bytes()
+    assert data.startswith(b"%PDF")
+    assert len(data) > 1000
+    import fitz
+
+    doc = fitz.open(str(written))
+    assert doc.page_count >= 4
+    doc.close()
