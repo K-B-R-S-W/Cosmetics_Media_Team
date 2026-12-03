@@ -63,6 +63,14 @@ export const SAVING_BUDGET_SEC = 100;
 export const COVER_POOL_WORKERS = 6;
 
 /**
+ * Saving is pipelined in chunks of this size (fetch a chunk's covers, write the
+ * chunk, report progress). Mirrored from the backend; the page does not act on it,
+ * but keeping it here means a drift is a parity-test failure rather than a surprise
+ * in the saving cadence.
+ */
+export const SAVE_BATCH_SIZE = 12;
+
+/**
  * The worker's process-level hard deadline for ONE Trends job, mirrored from
  * backend/trends/constants.py SCAN_HARD_TIMEOUT_SEC.
  *

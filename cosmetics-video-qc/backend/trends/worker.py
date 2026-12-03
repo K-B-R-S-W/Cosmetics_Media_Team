@@ -9,6 +9,7 @@ wake, and no spend.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -23,10 +24,11 @@ from trends.constants import (
     DEFAULT_RESULTS_PER_SEED,
     DEFAULT_SPEND_CAP_USD,
     DEFAULT_WINDOW_DAYS,
+    SAVE_BATCH_SIZE,
     SAVING_BUDGET_SEC,
     cost_per_result_usd as default_cost_per_result_usd,
 )
-from trends.covers import cache_cover
+from trends.covers import COVER_TIMEOUT_SEC, cache_cover
 from trends.normalise import normalise_item
 from trends.progress import (
     PHASE_DONE,
@@ -194,12 +196,17 @@ def run_scan_job(
         def saving_budget_spent() -> bool:
             return (time.monotonic() - started_at) >= SAVING_BUDGET_SEC
 
+        def saving_budget_remaining() -> float:
+            return max(0.0, SAVING_BUDGET_SEC - (time.monotonic() - started_at))
+
         inserted, refreshed = _persist_items(
             db,
             scored["items"],
             existing,
             cover_store=cover_store,
             deadline=saving_budget_spent,
+            # Caps each cover wait so one slow fetch cannot overrun the soft deadline.
+            remaining=saving_budget_remaining,
             on_saved=lambda done, total: progress.update(
                 PHASE_SAVING, items=done, expected=total
             ),
@@ -302,102 +309,214 @@ def _persist_items(
     *,
     cover_store=None,
     deadline: Callable[[], bool] | None = None,
+    remaining: Callable[[], float | None] | None = None,
     on_saved: Callable[[int, int], None] | None = None,
 ) -> tuple[int, int]:
-    """Write the kept items. Returns (inserted, refreshed).
+    """Write the kept items in a PIPELINED, chunked pass. Returns (inserted, refreshed).
 
     Shared by the live scan and the dataset replay so both take the identical path.
     A cover failure never fails the scan; the item is stored without a cover_key.
 
-    COVER DOWNLOADS RUN CONCURRENTLY (bounded pool), the DB WRITES DO NOT. A cover is
-    a network fetch with a 10 s ceiling, so doing them one at a time dominated the
-    scan: with the full Apify result set now returned, 120 reels at ~1.2 s each could
-    not finish inside the worker's hard deadline and the process was SIGKILLed
-    mid-save. Covers are fetched/stored by ``COVER_POOL_WORKERS`` threads first, then
-    every row is written on THIS thread, so:
+    WHY CHUNKED (and not "all covers, then all writes"):
+    the save used to fetch EVERY cover before writing the first row. With the full
+    Apify result set now returned, a slow CDN could spend 120 covers x 10 s / 6
+    workers ~= 200 s before one row existed: the soft budget could not stop the cover
+    phase, progress sat at 0 the whole time, and a hard kill lost every reel. Now each
+    chunk of ``SAVE_BATCH_SIZE`` rows is fetch -> write -> report before the next:
 
-      * no Supabase client is used from two threads at once (one client, one thread);
-      * the counters are computed in the same order from the same data, so
-        inserted/refreshed are byte-identical to the sequential version;
-      * a failed cover still yields no ``cover_key`` and never raises.
+      * ``deadline()`` is checked BEFORE each chunk's covers, so the budget stops the
+        COVER phase, not just the write loop;
+      * ``remaining()`` caps each cover wait, so one slow fetch cannot run far past the
+        soft deadline (and covers are skipped outright once the budget is gone);
+      * progress moves from the first chunk instead of jumping at the end;
+      * a kill mid-save loses at most the chunk in flight.
 
-    ``deadline()`` is an optional cooperative budget: when it returns True the save
-    stops between rows and the caller closes the run with the real counts. Anything
-    not reached is re-saved by the next scan, because a save is keyed by video_id.
+    ONE ``ThreadPoolExecutor`` is created for the whole call and reused across chunks
+    (thread start-up is not paid per chunk), then shut down in a ``finally`` with
+    ``cancel_futures=True`` so nothing outlives the call.
 
-    ``on_saved(done, total)`` is called after each written row for progress.
+    INVARIANTS, unchanged from the sequential version:
+      * covers run on pool threads, DB writes on THIS thread, in the original order -
+        so inserted/refreshed and row order are byte-identical, and no Supabase client
+        is ever used from two threads;
+      * a failed cover yields no ``cover_key`` and never raises.
+
+    ``on_saved(done, total)`` is called after each written row.
     """
     total = len(items)
     if total == 0:
         return 0, 0
 
     store_cover = cover_store or _default_cover_store
-
-    # 1. Covers, concurrently and best-effort. The returned list is index-aligned with
-    #    `items`, so the write pass below is unchanged in behaviour and order.
-    cover_keys: list[str | None] = [None] * total
+    batch_size = max(1, int(SAVE_BATCH_SIZE))
     pool_size = min(max(1, int(COVER_POOL_WORKERS)), total)
-    if pool_size > 1:
-        with ThreadPoolExecutor(max_workers=pool_size, thread_name_prefix="trend-cover") as pool:
-            futures = {
-                pool.submit(_fetch_cover_key, store_cover, row): index
-                for index, row in enumerate(items)
-            }
-            for future in as_completed(futures):
-                index = futures[future]
-                try:
-                    cover_keys[index] = future.result()
-                except Exception as exc:  # noqa: BLE001 - a cover must not fail a scan
-                    logger.warning(
-                        "Cover skipped for %s: %s",
-                        items[index].get("video_id"),
-                        type(exc).__name__,
-                    )
-    else:
-        for index, row in enumerate(items):
-            cover_keys[index] = _fetch_cover_key(store_cover, row)
 
-    # 2. Writes, on the CALLING thread, in the original order.
     inserted = 0
     refreshed = 0
     saved = 0
-    for index, row in enumerate(items):
-        if deadline is not None:
-            try:
-                if deadline():
-                    logger.warning(
-                        "Saving budget reached: saved %s of %s reels; the rest are left for the next scan",
-                        saved,
-                        total,
-                    )
-                    break
-            except Exception:  # noqa: BLE001 - a broken clock must not fail a scan
-                pass
-        row = {key: value for key, value in row.items() if key not in ("video_url", "cover_url")}
-        cover_key_value = cover_keys[index]
-        if cover_key_value:
-            row["cover_key"] = cover_key_value
 
-        current = existing.get(row["video_id"])
-        if current:
-            repository.update_item(db, row["video_id"], merge_first_seen(current, row))
-            refreshed += 1
-        else:
-            repository.insert_item(db, row)
-            inserted += 1
-        saved += 1
-        if on_saved is not None:
+    def budget_spent() -> bool:
+        if deadline is None:
+            return False
+        try:
+            return bool(deadline())
+        except Exception:  # noqa: BLE001 - a broken clock must not fail a scan
+            return False
+
+    def budget_remaining() -> float | None:
+        if remaining is None:
+            return None
+        try:
+            return float(remaining())
+        except Exception:  # noqa: BLE001 - a broken clock must not fail a scan
+            return None
+
+    def fetch_chunk(chunk: list[dict], pool: ThreadPoolExecutor | None, wait_sec: float | None) -> list[str | None]:
+        """Covers for one chunk, index-aligned. Best effort, never raises."""
+        keys: list[str | None] = [None] * len(chunk)
+        if wait_sec is not None and wait_sec <= 0:
+            # The budget is gone: do not start a fetch that cannot finish.
+            logger.warning("Cover fetch skipped for %s rows: the saving budget is spent", len(chunk))
+            return keys
+        if pool is None:
+            for index, row in enumerate(chunk):
+                keys[index] = _fetch_cover_key(store_cover, row, timeout_sec=wait_sec)
+            return keys
+        futures = {
+            # timeout_sec is keyword-only: passing it positionally raised TypeError
+            # and silently lost every cover.
+            pool.submit(_fetch_cover_key, store_cover, row, timeout_sec=wait_sec): index
+            for index, row in enumerate(chunk)
+        }
+        for future in as_completed(futures):
+            index = futures[future]
             try:
-                on_saved(saved, total)
-            except Exception:  # noqa: BLE001 - progress must never fail a scan
-                pass
+                keys[index] = future.result()
+            except Exception as exc:  # noqa: BLE001 - a cover must not fail a scan
+                logger.warning(
+                    "Cover skipped for %s: %s",
+                    chunk[index].get("video_id"),
+                    type(exc).__name__,
+                )
+        return keys
+
+    pool: ThreadPoolExecutor | None = None
+    try:
+        if pool_size > 1:
+            pool = ThreadPoolExecutor(
+                max_workers=pool_size, thread_name_prefix="trend-cover"
+            )
+
+        stop = False
+        for start in range(0, total, batch_size):
+            if stop:
+                break
+            chunk = items[start : start + batch_size]
+
+            # 1. The budget is checked BEFORE this chunk's covers, so a slow CDN is
+            #    stopped by the budget rather than by the hard kill.
+            if budget_spent():
+                logger.warning(
+                    "Saving budget reached before covers: saved %s of %s reels; "
+                    "the rest are left for the next scan",
+                    saved,
+                    total,
+                )
+                break
+
+            # 2. Covers for THIS chunk only, capped by what is left of the budget so a
+            #    single 10 s fetch cannot overrun the soft deadline by much. While the
+            #    budget still exceeds a cover's own timeout no cap is applied at all, so
+            #    the happy path pays nothing for it; at zero, covers are skipped.
+            wait_sec = budget_remaining()
+            if wait_sec is not None and wait_sec >= COVER_TIMEOUT_SEC:
+                wait_sec = None
+            cover_keys = fetch_chunk(chunk, pool, wait_sec)
+
+            # 3. Writes for THIS chunk, on the calling thread, in the original order.
+            for index, row in enumerate(chunk):
+                if budget_spent():
+                    stop = True
+                    break
+                row = {
+                    key: value for key, value in row.items()
+                    if key not in ("video_url", "cover_url")
+                }
+                cover_key_value = cover_keys[index]
+                if cover_key_value:
+                    row["cover_key"] = cover_key_value
+
+                current = existing.get(row["video_id"])
+                if current:
+                    repository.update_item(db, row["video_id"], merge_first_seen(current, row))
+                    refreshed += 1
+                else:
+                    repository.insert_item(db, row)
+                    inserted += 1
+                saved += 1
+                if on_saved is not None:
+                    try:
+                        on_saved(saved, total)
+                    except Exception:  # noqa: BLE001 - progress must never fail a scan
+                        pass
+
+            if stop:
+                logger.warning(
+                    "Saving budget reached: saved %s of %s reels; the rest are left "
+                    "for the next scan",
+                    saved,
+                    total,
+                )
+    finally:
+        if pool is not None:
+            # Nothing may outlive the call: drop queued work and let the running
+            # fetches finish on their own (each is already bounded).
+            pool.shutdown(wait=False, cancel_futures=True)
+
     return inserted, refreshed
 
 
-def _fetch_cover_key(store_cover: Callable[[str, str | None], str | None], row: dict) -> str | None:
-    """One cover, or None. Never raises: the pool relies on that."""
+def _fetch_cover_key(
+    store_cover: Callable[[str, str | None], str | None],
+    row: dict,
+    *,
+    timeout_sec: float | None = None,
+) -> str | None:
+    """One cover, or None. Never raises: the pool relies on that.
+
+    ``timeout_sec`` is the budget left for this fetch. The ``cover_store`` seam takes
+    only ``(video_id, url)``, so a cap is applied by running the store behind a short
+    wait: a store that overruns is abandoned and this row simply gets no cover. That
+    keeps the seam unchanged while making the budget authoritative.
+
+    The bounded wait is only used when a cap is actually supplied; the normal path
+    calls the store directly on the pool thread (the store already has its own 10 s
+    HTTP timeout), so no extra thread is created per cover.
+    """
     try:
-        return store_cover(row["video_id"], row.get("cover_url"))
+        if timeout_sec is None:
+            return store_cover(row["video_id"], row.get("cover_url"))
+        # A tiny minimum keeps a fast fake/store from being skipped by rounding.
+        budget = max(0.05, float(timeout_sec))
+        outcome: dict[str, Any] = {}
+
+        def work() -> None:
+            try:
+                outcome["value"] = store_cover(row["video_id"], row.get("cover_url"))
+            except BaseException as exc:  # noqa: BLE001 - re-raised below
+                outcome["error"] = exc
+
+        helper = threading.Thread(target=work, name="trend-cover-item", daemon=True)
+        helper.start()
+        helper.join(budget)
+        if helper.is_alive():
+            logger.warning(
+                "Cover skipped for %s: budget of %.1fs exhausted", row.get("video_id"), budget
+            )
+            return None
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome.get("value")
     except Exception as exc:  # noqa: BLE001 - a cover must not fail a scan
         logger.warning("Cover skipped for %s: %s", row.get("video_id"), type(exc).__name__)
         return None

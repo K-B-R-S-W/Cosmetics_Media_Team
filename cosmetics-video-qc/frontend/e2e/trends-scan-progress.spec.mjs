@@ -10,12 +10,15 @@ import { test, expect } from "@playwright/test";
  * stops being active.
  */
 
-const QUEUED = { id: "run-1", status: "queued", created_at: "2026-12-02T09:00:00Z" };
+const QUEUED = { id: "run-1", status: "queued", created_at: new Date().toISOString() };
+// A live scan's timestamps must be RELATIVE to now: a fixed past date becomes "past the
+// hard deadline" as the clock advances, and the card would (correctly) report a stalled
+// worker instead of a running one.
 const RUNNING = {
   id: "run-1",
   status: "running",
-  created_at: "2026-12-02T09:00:00Z",
-  started_at: "2026-12-02T09:00:05Z",
+  created_at: new Date(Date.now() - 10_000).toISOString(),
+  started_at: new Date(Date.now() - 10_000).toISOString(),
 };
 
 function json(route, payload, status = 200) {
