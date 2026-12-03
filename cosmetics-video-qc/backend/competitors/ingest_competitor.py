@@ -776,6 +776,7 @@ def ingest_all_active_competitors(
     batch_run_id: str | None = None,
     only_own: bool = False,
     days: int | None = None,
+    on_progress=None,
 ) -> dict:
     """Scrape every active target once.
 
@@ -827,6 +828,25 @@ def ingest_all_active_competitors(
         "skipped_targets": 0,
     }
 
+    from competitors.scan_progress import PHASE_SAVING, format_target_label
+
+    def _emit_progress(done: int, total: int, label: str) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(done, total, label)
+        except Exception:
+            pass
+
+    def _target_label(item: dict) -> str:
+        return format_target_label(item.get("name") or item.get("handle"), item.get("platform"))
+
+    if targets:
+        _emit_progress(0, len(targets), _target_label(targets[0]))
+    else:
+        _emit_progress(0, 0, "")
+
+    completed_targets = 0
     try:
         for index, target in enumerate(targets):
             if _cancel_requested(db, batch_run_id):
@@ -898,11 +918,33 @@ def ingest_all_active_competitors(
                             quota_stop = True
             finally:
                 results["per_target"].append(detail)
+                completed_targets = index + 1
+                next_label = (
+                    _target_label(targets[index + 1])
+                    if (index + 1 < len(targets) and not quota_stop)
+                    else _target_label(target)
+                )
+                _emit_progress(completed_targets, len(targets), next_label)
                 _ping_account_progress()
             if quota_stop:
                 break
 
     finally:
+        if on_progress is not None and hasattr(on_progress, "update"):
+            try:
+                on_progress.update(
+                    PHASE_SAVING,
+                    done=completed_targets,
+                    total=len(targets),
+                    force=True,
+                )
+            except Exception:
+                pass
+        if on_progress is not None and hasattr(on_progress, "mark_done"):
+            try:
+                on_progress.mark_done(done=completed_targets, total=len(targets))
+            except Exception:
+                pass
         db = get_db()
         total_added = results["posts_added"] + results["ads_added"]
         if results["cancelled"]:
@@ -1131,6 +1173,10 @@ def run_scraper_run(run_id: str) -> dict:
     details = rows[0].get("details") if isinstance(rows[0].get("details"), dict) else {}
     days = normalize_scrape_days(details.get("days"))
     include_posts = details.get("include_posts", True) is not False
+    from competitors.scan_progress import PHASE_STARTING, ScraperProgress
+
+    progress = ScraperProgress(db, run_id)
+    progress.update(PHASE_STARTING, force=True)
     try:
         result = ingest_all_active_competitors(
             n=_posts_per_account(),
@@ -1140,9 +1186,11 @@ def run_scraper_run(run_id: str) -> dict:
             worker_id=worker_id,
             batch_run_id=run_id,
             days=days,
+            on_progress=progress,
         )
         return {"claimed": True, **result}
     except Exception as exc:
+        progress.close()
         try:
             db.table("scraper_runs").update({
                 "status": "error",

@@ -1267,35 +1267,53 @@ class WorkerService:
                     capture_profiles_only,
                 )
                 from competitors.ingest_competitor import _cancel_requested
+                from competitors.scan_progress import PHASE_SAVING, PHASE_STARTING, ScraperProgress
 
+                progress = ScraperProgress(db, run_id)
+                progress.update(PHASE_STARTING, force=True)
                 profile_rows = active_profile_rows(db)
                 budget = ProfileCostBudget(
                     cap_usd=PROFILE_BATCH_COST_CAP_USD,
                     estimate_usd=PROFILE_BATCH_CALL_EST_COST_USD,
                 )
-                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
-                    statuses = capture_profiles_only(
-                        db,
-                        profile_rows,
-                        budget=budget,
-                        cancel_check=lambda: _cancel_requested(db, run_id),
-                    )
+                try:
+                    with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
+                        statuses = capture_profiles_only(
+                            db,
+                            profile_rows,
+                            budget=budget,
+                            cancel_check=lambda: _cancel_requested(db, run_id),
+                            on_progress=progress,
+                        )
+                    done_count = sum(1 for item in statuses if getattr(item, "status", None) != "skipped")
+                    progress.update(PHASE_SAVING, done=done_count, total=len(profile_rows), force=True)
+                    progress.mark_done(done=done_count, total=len(profile_rows))
+                finally:
+                    progress.close()
                 payload = _profile_payload(_profile_per_target(profile_rows, statuses), budget)
             else:
                 from competitors.ingest_competitor import ingest_all_active_competitors
+                from competitors.scan_progress import PHASE_STARTING, ScraperProgress
+
+                progress = ScraperProgress(db, run_id)
+                progress.update(PHASE_STARTING, force=True)
                 include_ads = (run_type == "competitor_ads" or run_type == "ads")
                 raw_details = job.get("details") if isinstance(job.get("details"), dict) else {}
                 include_posts = raw_details.get("include_posts", True) is not False
-                with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
-                    res = ingest_all_active_competitors(
-                        n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
-                        force=True,
-                        include_ads=include_ads,
-                        include_posts=include_posts,
-                        worker_id=self.claim_manager.worker_id,
-                        batch_run_id=run_id,
-                        days=_scrape_days_from_details(job.get("details")),
-                    )
+                try:
+                    with HardDeadline(scraper_timeout, label=f"scraper {run_id}"):
+                        res = ingest_all_active_competitors(
+                            n=int(os.getenv("COMPETITOR_POSTS_PER_ACCOUNT", "30")),
+                            force=True,
+                            include_ads=include_ads,
+                            include_posts=include_posts,
+                            worker_id=self.claim_manager.worker_id,
+                            batch_run_id=run_id,
+                            days=_scrape_days_from_details(job.get("details")),
+                            on_progress=progress,
+                        )
+                finally:
+                    progress.close()
 
                 total_added = res.get("posts_added", 0) + res.get("ads_added", 0)
                 status = "success" if not res.get("errors") else ("partial" if total_added > 0 else "error")

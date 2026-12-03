@@ -1014,6 +1014,7 @@ def capture_profiles_only(
     fetch=None,
     budget: ProfileCostBudget | None = None,
     cancel_check=None,
+    on_progress=None,
 ) -> list[PlatformStatus]:
     """Profile-only capture for a list of rows, with one shared cost ceiling.
 
@@ -1024,10 +1025,27 @@ def capture_profiles_only(
     ``cancel_check`` is the worker's Stop scan hook; when it returns true the remaining
     targets are recorded as skipped and no further actor call is made.
     """
+    from competitors.scan_progress import format_target_label
+
+    def _emit_progress(done: int, total: int, label: str) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(done, total, label)
+        except Exception:
+            pass
+
+    def _row_label(item: dict) -> str:
+        return format_target_label(item.get("name") or item.get("handle"), item.get("platform"))
+
     budget = budget or ProfileCostBudget()
     capture_id = capture_id or str(uuid.uuid4())
     now = now or datetime.now(timezone.utc).isoformat()
     statuses: list[PlatformStatus] = []
+    if rows:
+        _emit_progress(0, len(rows), _row_label(rows[0]))
+    else:
+        _emit_progress(0, 0, "")
     for index, row in enumerate(rows):
         if cancel_check is not None and cancel_check():
             for skipped_row in rows[index:]:
@@ -1053,10 +1071,17 @@ def capture_profiles_only(
             )
             logger.warning("Profile capture failed for %s/%s: %s", row.get("name"), platform, status.message)
         statuses.append(status)
-        if (
+        quota_stopped = (
             status.status == "error"
             and is_apify_quota_error(status.message or "")
-        ):
+        )
+        next_label = (
+            _row_label(rows[index + 1])
+            if (index + 1 < len(rows) and not quota_stopped)
+            else _row_label(row)
+        )
+        _emit_progress(index + 1, len(rows), next_label)
+        if quota_stopped:
             reason = status.message or "Apify quota/credit exhausted"
             for skipped_row in rows[index + 1:]:
                 platform = str(skipped_row.get("platform") or "").strip().lower()
