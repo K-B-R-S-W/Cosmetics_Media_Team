@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
-import {
-  COMPETITOR_PDF_UNAVAILABLE_TEXT,
-  competitorReportPdfAvailable,
-} from "@/lib/competitorReportPdf";
+import { competitorPdfStatus } from "@/lib/competitorReportPdf";
+import { isStorageConfigured } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -26,8 +24,10 @@ export async function GET(_request, { params }) {
     if (error) throw new Error(`competitor report lookup failed (${error.code || "unknown"})`);
     if (!data) return NextResponse.json({ error: "Report not found" }, { status: 404 });
 
-    // RUN 11 / F-09: the UI must know whether this deployment can render a PDF at all.
-    const pdfAvailable = competitorReportPdfAvailable();
+    const pdfState = competitorPdfStatus({
+      pdfKey: data.pdf_key,
+      storageConfigured: isStorageConfigured(),
+    });
     return NextResponse.json({
       id: data.id,
       createdAt: data.created_at,
@@ -35,9 +35,9 @@ export async function GET(_request, { params }) {
       model: data.model,
       factsHash: data.facts_hash,
       checkRunId: data.check_run_id,
-      hasPdf: Boolean(data.pdf_key),
-      pdfAvailable,
-      pdfUnavailableReason: pdfAvailable ? null : COMPETITOR_PDF_UNAVAILABLE_TEXT,
+      hasPdf: pdfState.hasPdf,
+      pdfAvailable: pdfState.pdfAvailable,
+      pdfUnavailableReason: pdfState.pdfUnavailableReason,
       facts: data.facts_json,
       verdict: data.verdict_json,
     });

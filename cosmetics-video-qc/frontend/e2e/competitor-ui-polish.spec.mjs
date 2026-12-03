@@ -471,7 +471,8 @@ test.describe("Part 2: Ad Intelligence Check progress live and finished cards", 
     await page.goBack();
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
     await expect(page.getByTestId("view-latest-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
-    await expect(page.getByTestId("view-latest-report-date")).toContainText("Sri Lanka time");
+    await expect(page.getByTestId("view-latest-report")).toHaveAttribute("title", /Sri Lanka time/);
+    await expect(page.getByTestId("view-latest-report-date")).toContainText("3 Dec, 14:00");
 
     await page.reload();
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();

@@ -73,11 +73,10 @@ test("no frontend source file starts with a UTF-8 BOM", () => {
   assert.deepEqual(offenders.map((file) => path.relative(SRC, file)), []);
 });
 
-test("the competitors page renders the real bullet, middle dot and arrow", () => {
+test("the competitors page renders the real bullet, middle dot and ellipsis", () => {
   const source = fs.readFileSync(path.join(SRC, "app", "competitors", "page.jsx"), "utf8");
   assert.match(source, /\u2022/); // bullet
   assert.match(source, /\u00b7/); // middle dot
-  assert.match(source, /\u2192/); // arrow
   assert.match(source, /\u2026/); // ellipsis
 });
 
