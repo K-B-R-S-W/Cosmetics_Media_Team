@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Flame,
   History,
+  Info,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -18,6 +19,8 @@ import {
 import TrendsTabBar from "./TabBar";
 import TrendCard from "./TrendCard";
 import TrendEmbedDialog from "./TrendEmbedDialog";
+import PageNotice from "./PageNotice";
+import ScanOutcomeCard from "./ScanOutcomeCard";
 import ScanProgressCard from "./ScanProgressCard";
 import ShortlistCard from "./ShortlistCard";
 import TrendPlayer from "./TrendPlayer";
@@ -479,55 +482,33 @@ export default function TrendsPage() {
       </header>
 
       {!workerEnabled ? (
-        <div className={TR.notice} role="status" data-testid="trends-worker-off">
+        <PageNotice tone="info" icon={Info} testId="trends-worker-off">
           {WORKER_OFF_MESSAGE}
-        </div>
+        </PageNotice>
       ) : null}
 
       {noSources && workerEnabled ? (
-        <div className={TR.notice} role="status" data-testid="trends-no-sources">
+        <PageNotice tone="info" icon={Info} testId="trends-no-sources">
           {NO_SOURCES_MESSAGE}
-        </div>
+        </PageNotice>
       ) : null}
 
       {scanState.message ? (
-        <div className={TR.notice} role="status" data-testid="trends-scan-notice">
+        <PageNotice tone="info" icon={Info} testId="trends-scan-notice">
           {scanState.message}
-        </div>
+        </PageNotice>
       ) : null}
 
-      {/* A2: what really happened once the scan stopped being active. A failed or
-          cancelled run shows its own error_msg; a success shows the real kept count
-          (or "Scan finished" when the row carries none). */}
+      {/* A2: what really happened once the scan stopped being active. The card maps
+          the raw worker text to one human sentence; Details keeps the technical text. */}
       {!activeScan && scanOutcomeNotice ? (
-        <div
-          className={TR.notice}
-          role="status"
-          data-testid="trends-scan-outcome"
-          data-tone={scanOutcomeNotice.tone}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <span>
-              <strong>{scanOutcomeNotice.title}.</strong> {scanOutcomeNotice.text}
-            </span>
-            <button
-              type="button"
-              className={TR.smallButton}
-              onClick={() => setScanOutcomeNotice(null)}
-              data-testid="trends-scan-outcome-dismiss"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <ScanOutcomeCard
+          outcome={scanOutcomeNotice}
+          onDismiss={() => setScanOutcomeNotice(null)}
+          // The same entry point as the Find New Reels button: confirm, then run.
+          onRetry={() => setConfirmOpen(true)}
+          retryDisabled={scanDisabled}
+        />
       ) : null}
 
       {activeScan ? (

@@ -1,7 +1,8 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Info, Loader2 } from "lucide-react";
 
+import PageNotice from "./PageNotice";
 import { TR } from "./theme";
 import { formatElapsed } from "@/lib/trends/progress.js";
 
@@ -44,11 +45,16 @@ export default function ScanProgressCard({
   // The real measurement line for the phase: "Collected 47 of up to 120 reels" or
   // "Saved 47 of 112 reels". Null before the worker has reported a count.
   const measureText = progress.savedText || progress.collectedText;
-  const detail = stalled
-    ? stalledMessage
-    : showBannerDetail && wakeMessage
-      ? wakeMessage
-      : "The worker is scanning TikTok. New reels appear as soon as it finishes.";
+  const detail = showBannerDetail && wakeMessage
+    ? wakeMessage
+    : "The worker is scanning TikTok. New reels appear as soon as it finishes.";
+  // A stalled or not-started scan is an inline notice, not a bare sentence. Both
+  // use the page's one PageNotice component so the icon and alignment cannot drift.
+  const inlineNotice = stalled
+    ? { tone: "warn", icon: AlertTriangle, text: stalledMessage }
+    : state === "not_started" && wakeMessage
+      ? { tone: "info", icon: Info, text: wakeMessage }
+      : null;
 
   return (
     <div
@@ -104,7 +110,18 @@ export default function ScanProgressCard({
           {/* The banner's own sentence for this state, so a QUEUED scan never claims
               the worker is scanning; a scan past the hard deadline says the worker
               stopped. The REAL measurement line follows once one exists. */}
-          <span data-testid="trends-scan-detail">{detail}</span>
+          {inlineNotice ? (
+            <PageNotice
+              compact
+              tone={inlineNotice.tone}
+              icon={inlineNotice.icon}
+              testId="trends-scan-detail"
+            >
+              {inlineNotice.text}
+            </PageNotice>
+          ) : (
+            <span data-testid="trends-scan-detail">{detail}</span>
+          )}
           {measureText ? (
             <span data-testid="trends-scan-collected">{measureText}</span>
           ) : null}
