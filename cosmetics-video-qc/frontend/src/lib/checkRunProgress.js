@@ -1,0 +1,290 @@
+import { formatCost, summariseRun } from "./competitorCheck.js";
+import { formatElapsed } from "./competitorProgress.js";
+import { redactSensitiveText } from "./competitorScanDetails.js";
+
+export const CHECK_CAPTURE_CEILING = 90;
+export const CHECK_DONE_PERCENT = 100;
+
+export const CHECK_RUN_PHASES = [
+  { key: "queued", label: "Queued" },
+  { key: "starting", label: "Starting worker" },
+  { key: "capturing", label: "Capturing ads" },
+  { key: "building", label: "Building report" },
+  { key: "done", label: "Done" },
+];
+
+const PHASE_INDEX = Object.fromEntries(
+  CHECK_RUN_PHASES.map((phase, index) => [phase.key, index]),
+);
+
+function toPositiveCount(value) {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.floor(num);
+}
+
+function durationSecondsFor(run) {
+  const started = Date.parse(String(run?.started_at || ""));
+  const finished = Date.parse(String(run?.finished_at || ""));
+  if (!Number.isFinite(started) || !Number.isFinite(finished)) return null;
+  const seconds = Math.max(0, Math.round((finished - started) / 1000));
+  return seconds > 0 && seconds < 86_400 ? seconds : null;
+}
+
+export function checkRunProgressPercent(phase, { checked = null, total = null } = {}, prevPercent = null) {
+  let percent = null;
+  if (phase === "capturing") {
+    const doneN = toPositiveCount(checked);
+    const totalN = toPositiveCount(total);
+    if (doneN !== null && totalN !== null && totalN > 0) {
+      const scaled = Math.round((doneN * CHECK_CAPTURE_CEILING) / totalN);
+      percent = Math.max(0, Math.min(CHECK_CAPTURE_CEILING, scaled));
+    }
+  } else if (phase === "building") {
+    percent = CHECK_CAPTURE_CEILING;
+  } else if (phase === "done") {
+    percent = CHECK_DONE_PERCENT;
+  }
+
+  if (percent !== null && typeof prevPercent === "number" && Number.isFinite(prevPercent)) {
+    const ceiling = phase === "done" ? CHECK_DONE_PERCENT : CHECK_CAPTURE_CEILING;
+    percent = Math.min(ceiling, Math.max(percent, prevPercent));
+  }
+  return percent;
+}
+
+export function extractCheckStepLines(run) {
+  const results = Array.isArray(run?.per_competitor_results) ? run.per_competitor_results : [];
+  const lines = [];
+  const seen = new Set();
+  for (const row of results) {
+    for (const source of [row?.tiktok_ads, row?.google_ads]) {
+      const sourceLines = Array.isArray(source?.lines) ? source.lines : [];
+      for (const line of sourceLines) {
+        const clean = redactSensitiveText(line);
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        lines.push(clean);
+      }
+    }
+  }
+  return lines;
+}
+
+export function checkRunProgressModel(run, { prevPercent = null } = {}) {
+  if (!run || typeof run !== "object") return null;
+  const status = String(run.status || "").toLowerCase();
+  if (!["queued", "running", "completed"].includes(status)) return null;
+
+  const total = Array.isArray(run.competitor_ids) && run.competitor_ids.length > 0
+    ? run.competitor_ids.length
+    : null;
+  const results = Array.isArray(run.per_competitor_results) ? run.per_competitor_results : [];
+  const checked = results.length;
+
+  let phase;
+  if (status === "queued") {
+    phase = "queued";
+  } else if (status === "completed") {
+    phase = "done";
+  } else if (total !== null && checked >= total) {
+    phase = "building";
+  } else if (total !== null || checked > 0) {
+    phase = "capturing";
+  } else {
+    phase = "starting";
+  }
+
+  const percent = checkRunProgressPercent(phase, { checked, total }, prevPercent);
+  const stepIndex = PHASE_INDEX[phase] ?? 0;
+
+  let title;
+  if (phase === "queued") title = "Progress check queued";
+  else if (phase === "starting") title = "Starting worker";
+  else if (phase === "capturing") title = "Capturing competitor ads";
+  else if (phase === "building") title = "Building report";
+  else title = "Check complete";
+
+  let countText = null;
+  if (total !== null) {
+    countText = `Checked ${Math.min(checked, total)} of ${total} competitors`;
+  } else if (checked > 0) {
+    countText = `Checked ${checked} ${checked === 1 ? "competitor" : "competitors"}`;
+  }
+
+  let detailText;
+  if (phase === "queued") detailText = "Waiting for the worker to start the check.";
+  else if (phase === "starting") detailText = "Worker is starting up and preparing competitor captures.";
+  else if (phase === "capturing") detailText = "Capturing active ads and snapshots per competitor.";
+  else if (phase === "building") detailText = "Running TikTok/Google checks and building the report.";
+  else detailText = "Check complete.";
+
+  return {
+    phase,
+    title,
+    label: CHECK_RUN_PHASES[stepIndex]?.label || "Working",
+    stepIndex,
+    steps: CHECK_RUN_PHASES.map((entry, index) => ({
+      key: entry.key,
+      label: entry.label,
+      state: index < stepIndex ? "done" : index === stepIndex ? "current" : "todo",
+    })),
+    checked,
+    total,
+    countText,
+    detailText,
+    percent,
+    indeterminate: percent === null,
+    rows: summariseRun(run),
+  };
+}
+
+export function checkRunOutcomeModel(run, { reportId = null, message = null, error = false } = {}) {
+  const status = String(run?.status || "").toLowerCase();
+  const isTerminal = ["completed", "failed", "refused"].includes(status);
+
+  if (!isTerminal && !message) return null;
+
+  const rawResults = Array.isArray(run?.per_competitor_results) ? run.per_competitor_results : [];
+  const rows = rawResults
+    .map((row, index) => {
+      const errors = Array.isArray(row?.errors)
+        ? row.errors.map((err) => redactSensitiveText(err)).filter(Boolean)
+        : [];
+      return {
+        id: `${row?.name || row?.competitor_name || "competitor"}-${index}`,
+        name: String(row?.name || row?.competitor_name || "Competitor").trim() || "Competitor",
+        state: errors.length > 0 ? "failed" : "done",
+        adsKept: toPositiveCount(row?.ads_kept) ?? 0,
+        drops: toPositiveCount(row?.ads_dropped) ?? 0,
+        snapshots: toPositiveCount(row?.snapshots) ?? 0,
+        errors,
+      };
+    })
+    .sort((a, b) => {
+      if (a.state !== b.state) return a.state === "failed" ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+
+  const failedCount = rows.filter((row) => row.state === "failed").length;
+  const totalCompetitors = Array.isArray(run?.competitor_ids) && run.competitor_ids.length > 0
+    ? run.competitor_ids.length
+    : rows.length;
+  const okCount = Math.max(0, rows.length - failedCount);
+  const adsKeptTotal = rows.reduce((sum, row) => sum + row.adsKept, 0);
+  const snapshotsTotal = rows.reduce((sum, row) => sum + row.snapshots, 0);
+  const stepLines = extractCheckStepLines(run);
+  const rawError = run?.error_message ? redactSensitiveText(run.error_message) : null;
+  const costAvailable = run?.cost_usd !== null && run?.cost_usd !== undefined && run?.cost_usd !== "" && Number.isFinite(Number(run?.cost_usd));
+  const costLabel = costAvailable ? formatCost(run.cost_usd) : null;
+  const durationSec = durationSecondsFor(run);
+
+  if (!isTerminal) {
+    return {
+      tone: error ? "failed" : "cancelled",
+      icon: error ? "alert" : "slash",
+      title: error ? "Check could not start" : "Check update",
+      sentence: redactSensitiveText(message),
+      chips: [],
+      rows,
+      stepLines,
+      rawError: error ? redactSensitiveText(message) : null,
+      costText: null,
+      reportId: reportId || null,
+      hasDetails: rows.length > 0 || stepLines.length > 0,
+    };
+  }
+
+  let tone = "succeeded";
+  let icon = "check";
+  let title = "Check completed";
+  let sentence = "";
+
+  if (status === "completed") {
+    if (failedCount > 0) {
+      tone = "partial";
+      icon = "clock";
+      title = "Check completed with issues";
+      sentence = `${okCount} of ${totalCompetitors || rows.length} competitors checked, ${failedCount} failed.`;
+    } else {
+      tone = "succeeded";
+      icon = "check";
+      title = "Check completed";
+      const base = totalCompetitors > 0
+        ? `Completed: ${totalCompetitors} ${totalCompetitors === 1 ? "competitor" : "competitors"} checked`
+        : "Completed";
+      sentence = costLabel ? `${base} · cost ${costLabel}` : `${base}.`;
+    }
+  } else if (status === "failed") {
+    if (run?.error_message === "interrupted") {
+      tone = "cancelled";
+      icon = "slash";
+      title = "Check interrupted";
+      sentence = "The check was interrupted.";
+    } else {
+      tone = "failed";
+      icon = "alert";
+      title = "Check failed";
+      sentence = "The check failed. Open View details for the technical reason.";
+    }
+  } else if (status === "refused") {
+    tone = "cancelled";
+    icon = "slash";
+    title = "Refused (cooldown)";
+    sentence = "Refused (cooldown)";
+  }
+
+  const chips = [];
+  if (status === "completed" || adsKeptTotal > 0) {
+    chips.push(`${adsKeptTotal} ${adsKeptTotal === 1 ? "ad" : "ads"} kept`);
+  }
+  if (status === "completed" || snapshotsTotal > 0) {
+    chips.push(`${snapshotsTotal} ${snapshotsTotal === 1 ? "snapshot" : "snapshots"}`);
+  }
+  if (costLabel) {
+    chips.push(`Cost ${costLabel}`);
+  }
+  if (durationSec !== null) {
+    chips.push(`${formatElapsed(durationSec)} elapsed`);
+  }
+
+  return {
+    tone,
+    icon,
+    title,
+    sentence,
+    chips: chips.slice(0, 4),
+    rows,
+    stepLines,
+    rawError,
+    costText: costLabel ? `Apify cost: ${costLabel}` : null,
+    reportId: reportId || null,
+    hasDetails: rows.length > 0 || stepLines.length > 0 || Boolean(rawError),
+  };
+}
+
+export function formatCheckDetailsAsText(outcome) {
+  if (!outcome) return "";
+  const lines = [outcome.title, outcome.sentence];
+  if (outcome.rows?.length) {
+    lines.push("");
+    for (const row of outcome.rows) {
+      const errSuffix = row.errors?.length ? ` - ${row.errors.join("; ")}` : "";
+      lines.push(`- ${row.name}: ${row.state} · ${row.adsKept} ads kept · ${row.snapshots} snapshots${errSuffix}`);
+    }
+  }
+  if (outcome.stepLines?.length) {
+    lines.push("");
+    for (const line of outcome.stepLines) lines.push(`- ${line}`);
+  }
+  if (outcome.rawError) {
+    lines.push("");
+    lines.push(`Error: ${outcome.rawError}`);
+  }
+  if (outcome.costText) {
+    lines.push("");
+    lines.push(outcome.costText);
+  }
+  return lines.join("\n").trim();
+}

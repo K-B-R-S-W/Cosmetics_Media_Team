@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   Ban,
@@ -248,14 +249,14 @@ export default function ScanDetailsDialog({ open, onClose, scan, outcome }) {
     }
   };
 
-  return (
+  const content = (
     <div
       onClick={onOverlayClick}
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 60,
-        background: "rgba(0,0,0,0.62)",
+        zIndex: 1000,
+        background: "rgba(0,0,0,0.68)",
         backdropFilter: "blur(2px)",
         display: "flex",
         alignItems: "center",
@@ -315,7 +316,7 @@ export default function ScanDetailsDialog({ open, onClose, scan, outcome }) {
               aria-label="Close details"
               data-testid="scan-details-close-x"
               className="tr-btn tr-btn-ghost tr-outcome-dismiss"
-              style={{ flex: "0 0 auto" }}
+              style={{ flex: "0 0 auto", width: "36px", minWidth: "36px", height: "36px" }}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -504,4 +505,6 @@ export default function ScanDetailsDialog({ open, onClose, scan, outcome }) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }
