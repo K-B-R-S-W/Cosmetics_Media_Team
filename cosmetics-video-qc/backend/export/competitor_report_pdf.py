@@ -1554,6 +1554,7 @@ def backfill_competitor_report_pdfs(
     *,
     limit: int | None = None,
     dry_run: bool = False,
+    force: bool = False,
 ) -> dict:
     from storage import s3
 
@@ -1566,32 +1567,40 @@ def backfill_competitor_report_pdfs(
         or []
     )
     rendered = 0
+    overwritten = 0
     skipped = 0
     failed = 0
-    missing = []
+    candidates = []
     for row in rows:
-        if str(row.get("pdf_key") or "").strip():
+        has_key = bool(str(row.get("pdf_key") or "").strip())
+        if has_key and not force:
             skipped += 1
         else:
-            missing.append(row)
+            candidates.append((row, has_key))
 
-    targets = missing[:limit] if limit is not None and limit >= 0 else missing
+    targets = candidates[:limit] if limit is not None and limit >= 0 else candidates
     if dry_run:
-        return {
+        summary = {
             "dry_run": True,
             "would_render": len(targets),
             "rendered": 0,
             "skipped": skipped,
             "failed": 0,
         }
+        if force:
+            summary["force"] = True
+            summary["would_overwrite"] = sum(1 for _, has_key in targets if has_key)
+        return summary
     if not s3.is_configured():
         raise RuntimeError("S3 storage is not configured")
 
-    for row in targets:
+    for row, has_key in targets:
         try:
             key = render_and_upload_competitor_report_pdf(db, row)
             if key:
                 rendered += 1
+                if has_key:
+                    overwritten += 1
             else:
                 skipped += 1
         except Exception as exc:
@@ -1602,12 +1611,16 @@ def backfill_competitor_report_pdfs(
                 type(exc).__name__,
                 exc,
             )
-    return {
+    summary = {
         "dry_run": False,
         "rendered": rendered,
         "skipped": skipped,
         "failed": failed,
     }
+    if force:
+        summary["force"] = True
+        summary["overwritten"] = overwritten
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1618,13 +1631,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report-id", help="single competitor_reports id to render")
     parser.add_argument("--out", help="output PDF path for --report-id")
     parser.add_argument("--backfill", action="store_true", help="render and upload missing PDFs to storage")
+    parser.add_argument("--force", action="store_true", help="re-render and overwrite reports that already have a pdf_key")
     parser.add_argument("--limit", type=int, default=None, help="max reports to render during --backfill")
     parser.add_argument("--dry-run", action="store_true", help="print counts only without rendering or uploading")
     args = parser.parse_args(argv)
     from db.client import get_db
 
     if args.backfill:
-        summary = backfill_competitor_report_pdfs(get_db(), limit=args.limit, dry_run=args.dry_run)
+        summary = backfill_competitor_report_pdfs(
+            get_db(),
+            limit=args.limit,
+            dry_run=args.dry_run,
+            force=args.force,
+        )
         print(json.dumps(summary))
         return 0 if summary.get("failed", 0) == 0 else 1
 
