@@ -7,7 +7,7 @@ import {
   Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
-import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost, summariseRun } from "@/lib/competitorCheck";
+import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -17,8 +17,10 @@ import CheckProgressDialog from "./CheckProgressDialog";
 import ScrapeWindowDialog from "./ScrapeWindowDialog";
 import StopScanDialog from "./StopScanDialog";
 import RefreshFollowersDialog from "./RefreshFollowersDialog";
-import ScanResultBanner from "./ScanResultBanner";
+import ScanOutcomeCardCompetitors from "./ScanOutcomeCardCompetitors";
 import CompetitorScanProgressCard from "./CompetitorScanProgressCard";
+import CheckRunProgressCard from "./CheckRunProgressCard";
+import CheckRunOutcomeCard from "./CheckRunOutcomeCard";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
@@ -147,7 +149,7 @@ export default function CompetitorIntelligencePage() {
   const [checkError, setCheckError] = useState(false);
   const [checkCooldown, setCheckCooldown] = useState(false);
   const [checkWakeFailed, setCheckWakeFailed] = useState(false);
-  const [checkProgress, setCheckProgress] = useState([]);
+  const [checkQueuedSince, setCheckQueuedSince] = useState(null);
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -661,7 +663,6 @@ export default function CompetitorIntelligencePage() {
         const json = await res.json();
         if (!res.ok || json.error) throw new Error(json.error || "Status unavailable");
         setCheckRun(json.run);
-        setCheckProgress(summariseRun(json.run));
         // P5 STEP 3d: the per-source TikTok status, straight from the stored run.
         const tiktokLines = (json.run?.per_competitor_results || [])
           .map((row) => row?.tiktok_ads?.lines)
@@ -706,7 +707,7 @@ export default function CompetitorIntelligencePage() {
     setCheckCooldown(false);
     setCheckWakeFailed(false);
     setCheckMessage("Starting the worker…");
-    setCheckProgress([]);
+    setCheckQueuedSince(Date.now());
     try {
       const res = await fetch("/api/competitors/check", {
         method: "POST",
@@ -731,10 +732,12 @@ export default function CompetitorIntelligencePage() {
         setCheckWakeFailed(Boolean(json.wakeFailed));
         throw new Error(json.error || "Failed to start the check");
       }
+      const selectedIds = selectionPayload(selection);
       setCheckRun({
         id: json.runId,
         status: "queued",
         started_at: new Date().toISOString(),
+        competitor_ids: Array.isArray(selectedIds) ? selectedIds : undefined,
       });
       setCheckMessage("Starting the worker…");
       setConfirmOpen(true);
@@ -1030,7 +1033,7 @@ export default function CompetitorIntelligencePage() {
             />
           )}
 
-          {!scanActive && <ScanResultBanner scan={scan} />}
+          {!scanActive && <ScanOutcomeCardCompetitors scan={scan} />}
 
           {/* Feed Filters */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
@@ -1403,27 +1406,20 @@ export default function CompetitorIntelligencePage() {
             </div>
           </div>
 
-          {checkMessage && (
-            <DismissibleNotice
-              kind="check"
-              testId="check-message"
+          {!checkError && checkRun && ["queued", "running"].includes(String(checkRun.status || "").toLowerCase()) ? (
+            <CheckRunProgressCard
+              run={checkRun}
+              onDemandWorker={onDemandWorker}
+              queuedSince={checkQueuedSince}
+            />
+          ) : (checkMessage || (checkRun && ["completed", "failed", "refused"].includes(String(checkRun.status || "").toLowerCase()))) ? (
+            <CheckRunOutcomeCard
+              run={checkError && checkRun && ["queued", "running"].includes(String(checkRun.status || "").toLowerCase()) ? null : checkRun}
+              reportId={checkReportId}
+              message={checkMessage}
               error={checkError}
-              dismissKey={dismissKeyFor({
-                runId: checkRun?.id,
-                finishedAt: checkRun?.finished_at,
-                message: checkMessage,
-              })}
-            >
-              {checkMessage}
-              {checkProgress.length > 0 && (
-                <ul style={{ margin: "6px 0 0 16px", padding: 0 }}>
-                  {checkProgress.map((item) => (
-                    <li key={item.name}>{item.name}: {item.state} · {item.adsKept} ads kept · {item.snapshots} snapshots</li>
-                  ))}
-                </ul>
-              )}
-            </DismissibleNotice>
-          )}
+            />
+          ) : null}
 
           {/* P5 STEP 3e: one honest line, shown with the TikTok filter. */}
           {adPlatform === "tiktok" && (

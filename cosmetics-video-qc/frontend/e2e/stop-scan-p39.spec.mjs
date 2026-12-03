@@ -83,7 +83,11 @@ test("a clean scan shows a green summary with details behind the toggle", async 
   await expect(line).toHaveAttribute("data-tone", "green");
   await expect(line).toHaveText("Scan finished: 5 new posts, 0 targets failed.");
   await page.getByTestId("scan-details-toggle").click();
-  await expect(page.getByTestId("scan-details")).toContainText("One (instagram) · 3 new posts");
+  const details = page.getByTestId("scan-details");
+  await expect(details).toContainText("One");
+  await expect(details).toContainText("Instagram");
+  await expect(details).toContainText("3 new posts");
+  await page.getByTestId("scan-details-close").click();
   await shotAtAllViewports(page, "stop-scan", "scan-clean", async () => {
     await page.getByTestId("scan-summary").scrollIntoViewIfNeeded();
   });
@@ -108,6 +112,7 @@ test("a partial scan is amber and keeps per-target messages plain", async ({ pag
   const details = page.getByTestId("scan-details");
   await expect(details).toContainText("[link]");
   await expect(details).not.toContainText("https://");
+  await page.getByTestId("scan-details-close").click();
   await shotAtAllViewports(page, "stop-scan", "scan-partial", async () => {
     await page.getByTestId("scan-summary").scrollIntoViewIfNeeded();
   });

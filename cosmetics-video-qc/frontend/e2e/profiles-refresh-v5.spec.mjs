@@ -159,6 +159,8 @@ test("Refresh followers shows the estimate, queues the run, and renders the prof
   await expect(details).toContainText("661,000 followers");
   await expect(details).toContainText("Apify cost: $0.0160");
   await expect(details).not.toContainText("http");
+  await page.getByTestId("scan-details-close").click();
+  await expect(details).toHaveCount(0);
 
   await page.getByTestId("refresh-followers").click();
   const dialog = page.getByTestId("refresh-followers-dialog");
