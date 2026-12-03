@@ -29,6 +29,7 @@ from trends.constants import (
     PROXY_COUNTRY_CODE,
     SEARCH_SECTION,
     SUBTITLES_OPTION,
+    TRENDS_DATASET_DEADLINE_SEC,
     TRENDS_POLL_INTERVAL_SEC,
     VIDEO_SEARCH_DATE_FILTER,
     VIDEO_SEARCH_SORTING,
@@ -161,6 +162,8 @@ def run_scan(
             payload,
             run_meta,
             poll_interval_sec=TRENDS_POLL_INTERVAL_SEC,
+            dataset_deadline_sec=TRENDS_DATASET_DEADLINE_SEC,
+            expected_items=plan.requested_results,
             on_progress=progress_callback,
         )
     else:

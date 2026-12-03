@@ -7,6 +7,9 @@ run type from silently reaching the competitor ingest.
 from __future__ import annotations
 
 import inspect
+from types import SimpleNamespace
+
+import pytest
 
 from trends import apify_scan, video_save
 from trends.constants import ACTOR_ID, WORKLOAD
@@ -59,6 +62,120 @@ def test_plan_reduces_the_per_seed_count_when_the_cap_is_tight():
     )
     assert plan.results_per_seed == 5
     assert plan.requested_results == 20
+
+
+class _FakeDataset:
+    def __init__(self, items):
+        self.items = list(items)
+
+    def iterate_items(self):
+        return iter(list(self.items))
+
+
+class _FakeRunClient:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def abort(self):
+        self.calls.append("abort")
+
+
+class _FakeApifyClient:
+    """The start/poll shape `_call_actor_with_progress` uses, no network."""
+
+    def __init__(self, items, calls):
+        self.items = list(items)
+        self.calls = calls
+
+    def actor(self, _actor_id):
+        return self
+
+    def start(self, run_input=None):
+        return SimpleNamespace(id="run-1", default_dataset_id="dataset-1")
+
+    def run(self, _run_id):
+        return _FakeRunClient(self.calls)
+
+    def dataset(self, _dataset_id):
+        return _FakeDataset(self.items)
+
+
+def _patch_partial_actor(monkeypatch, *, items, tokens=("slot-1", "")):
+    import competitors.apify_client as apify
+
+    clients = []
+    calls = []
+
+    def factory(token):
+        clients.append(token)
+        return _FakeApifyClient(items, calls)
+
+    def stall(*_args, **_kwargs):
+        raise apify.ApifyStallError("clockworks/tiktok-scraper", "run-poll", 150)
+
+    monkeypatch.setattr(apify, "_get_tokens", lambda _workload: tokens)
+    monkeypatch.setattr(apify, "_get_client_for_token", factory)
+    monkeypatch.setattr(apify, "_poll_run_until_terminal", stall)
+    return apify, clients, calls
+
+
+def test_a_run_deadline_keeps_the_items_already_collected(monkeypatch):
+    items = [{"id": "1"}, {"id": "2"}]
+    apify, _clients, calls = _patch_partial_actor(monkeypatch, items=items)
+    meta = {}
+
+    result = apify._call_actor_with_progress(
+        "trends",
+        "clockworks/tiktok-scraper",
+        {"searchQueries": ["a"]},
+        meta,
+        run_deadline_sec=1,
+        expected_items=4,
+    )
+
+    assert result == items
+    assert calls == ["abort"], "the stalled run is aborted before the dataset read"
+    assert meta["items"] == 2
+    assert meta["partial"] is True
+    assert meta["note"] == "Collected 2 of 4 reels before the time limit"
+
+
+def test_a_run_deadline_with_no_collected_items_still_fails(monkeypatch):
+    apify, _clients, calls = _patch_partial_actor(monkeypatch, items=[])
+    meta = {}
+
+    with pytest.raises(apify.ApifyStallError):
+        apify._call_actor_with_progress(
+            "trends",
+            "clockworks/tiktok-scraper",
+            {"searchQueries": ["a"]},
+            meta,
+            run_deadline_sec=1,
+            expected_items=4,
+        )
+
+    assert calls == ["abort"]
+    assert "partial" not in meta
+
+
+def test_a_stall_never_starts_slot_two(monkeypatch):
+    apify, clients, _calls = _patch_partial_actor(
+        monkeypatch,
+        items=[],
+        tokens=("slot-1", "slot-2"),
+    )
+
+    with pytest.raises(apify.ApifyStallError):
+        apify._call_actor_with_progress(
+            "trends",
+            "clockworks/tiktok-scraper",
+            {"searchQueries": ["a"]},
+            {},
+            run_deadline_sec=1,
+            expected_items=4,
+        )
+
+    assert clients == ["slot-1"], "a stall must not spend a second slot"
 
 
 def test_scan_and_video_use_the_trends_workload_and_actor():

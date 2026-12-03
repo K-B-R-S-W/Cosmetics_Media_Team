@@ -5,9 +5,10 @@ import { test, expect } from "@playwright/test";
  * and a card that fills the Trends content column.
  *
  * Incident context: a live scan reached SAVING with the full result set, saved covers
- * one at a time at ~1.2 s per reel, and was SIGKILLed at the 120 s hard deadline. The
- * banner then said "Saving 90%" for 4+ minutes because the bar was a fixed band and
- * the row stayed running until the 420 s orphan rule.
+ * one at a time at ~1.2 s per reel, and was SIGKILLed at the old 120 s hard deadline.
+ * The banner then said "Saving 90%" for 4+ minutes because the bar was a fixed band
+ * and the row stayed running until the old 420 s orphan rule. The budgets are now
+ * 240 s hard / 210 s saving / 540 s orphan.
  *
  * Every Trends endpoint is mocked; no Apify actor and no database is touched.
  */
@@ -93,8 +94,8 @@ test.describe("Trends saving progress", () => {
 
   test("past the hard deadline the card says the worker stopped", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    // Started 200 s ago: the process is killed at 120 s, so it cannot be scanning.
-    const longAgo = new Date(Date.now() - 200_000).toISOString();
+    // Started 300 s ago: the process is killed at 240 s, so it cannot be scanning.
+    const longAgo = new Date(Date.now() - 300_000).toISOString();
     const state = {
       active: { ...SAVING, started_at: longAgo, created_at: longAgo },
     };

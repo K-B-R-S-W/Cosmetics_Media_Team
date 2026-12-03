@@ -189,8 +189,18 @@ def test_a_running_scan_with_no_linked_queue_row_past_the_grace_is_failed():
     assert row["error_msg"] == STOPPED
 
 
+def test_the_orphan_threshold_is_hard_timeout_plus_grace():
+    """The threshold follows the constants, never a copied literal."""
+    from trends import constants
+
+    assert repository.RUNNING_SCAN_DEAD_AFTER_SEC == 540
+    assert repository.RUNNING_SCAN_DEAD_AFTER_SEC == (
+        constants.SCAN_HARD_TIMEOUT_SEC + constants.STALE_RUNNING_SCAN_GRACE_SEC
+    )
+
+
 def test_a_running_scan_inside_the_hard_timeout_is_left_alone():
-    """A 120 s scan cannot be declared dead after 2 minutes."""
+    """A 240 s scan cannot be declared dead after 2 minutes."""
     db = FakeDb()
     _running_scan(db, started_minutes_ago=2)
 
@@ -199,7 +209,7 @@ def test_a_running_scan_inside_the_hard_timeout_is_left_alone():
 
 
 def test_a_linked_running_job_past_the_hard_timeout_closes_both_rows():
-    """A Trends job is hard-killed at 120 s, so a 10-minute 'running' link is dead.
+    """A Trends job is hard-killed at 240 s, so a 10-minute 'running' link is dead.
 
     If the Machine is stopped, Find New Reels is what wakes the worker, so a
     stale-but-"live" link must not keep it disabled for the 45-minute scraper rule.

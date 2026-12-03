@@ -210,14 +210,18 @@ export function scanOutcome(run) {
     const kept = toCount(run.items_kept);
     const found = toCount(run.items_found);
     const count = kept !== null ? kept : found;
-    if (count !== null && count > 0) {
-      return {
-        tone: "ok",
-        title: "Done",
-        text: `Done - ${count} ${count === 1 ? "new reel" : "new reels"}`,
-      };
-    }
-    return { tone: "ok", title: "Done", text: "Scan finished" };
+    // A succeeded run can still carry an explanation in error_msg: a collection
+    // deadline ("Collected 97 of 120 reels before the time limit") or a saving
+    // budget stop. Show it plainly instead of hiding it behind "Done".
+    const note = String(run.error_msg || "").trim();
+    const text = count !== null && count > 0
+      ? `Done - ${count} ${count === 1 ? "new reel" : "new reels"}`
+      : "Scan finished";
+    return {
+      tone: "ok",
+      title: "Done",
+      text: note ? `${text}. ${note}` : text,
+    };
   }
 
   if (status === "failed" || status === "cancelled") {

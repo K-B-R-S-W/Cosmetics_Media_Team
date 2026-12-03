@@ -74,6 +74,25 @@ test("the outcome notice shows the run's error_msg, never a success, when it fai
   assert.equal(succeeded.tone, "ok");
 });
 
+test("a succeeded run with a partial-collection note shows the note plainly", () => {
+  const partial = scanOutcome({
+    status: "succeeded",
+    items_kept: 97,
+    error_msg: "Collected 97 of 120 reels before the time limit",
+  });
+  assert.equal(partial.tone, "ok");
+  assert.match(partial.text, /Collected 97 of 120 reels before the time limit/);
+  assert.notEqual(partial.text, "Done - 97 new reels");
+
+  // A saving-budget note in the same field is shown too, never hidden as success.
+  const saved = scanOutcome({
+    status: "succeeded",
+    items_kept: 4,
+    error_msg: "Saved 0 of 4 reels before the time limit. The rest are picked up by the next scan.",
+  });
+  assert.match(saved.text, /Saved 0 of 4 reels/);
+});
+
 test("starting a new scan clears the previous outcome", () => {
   const source = read(PAGE);
   const runScan = source.slice(source.indexOf("async function runScan"), source.indexOf("async function cancelScan"));

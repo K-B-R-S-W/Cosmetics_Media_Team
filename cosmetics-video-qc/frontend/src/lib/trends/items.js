@@ -5,6 +5,7 @@
  * client so a unit test can pass a fake, and no function deletes a row.
  */
 
+import { SCAN_HARD_TIMEOUT_MS } from "./constants.js";
 import { SCRAPER_RUNS_TABLE, TRENDS_SCAN_RUN_TYPE } from "./queue.js";
 
 export const ITEMS_TABLE = "trend_items";
@@ -153,18 +154,18 @@ export async function activeScanRun(supabase, { now = Date.now() } = {}) {
 export const STALE_QUEUED_SCAN_MS = 15 * 60 * 1000;
 
 /**
- * A Trends job is hard-killed at 120 s by the worker, so a run still "running"
- * this long after it started has no worker. Mirrors
- * backend/trends/repository.py RUNNING_SCAN_DEAD_AFTER_SEC.
+ * A Trends job is hard-killed at SCAN_HARD_TIMEOUT_SEC (240 s) by the worker, so a
+ * run still "running" this long after it started has no worker. Mirrors
+ * backend/trends/repository.py RUNNING_SCAN_DEAD_AFTER_SEC (240 + 300 = 540 s).
  *
  * The numbers come from constants.js (a dependency-free module) and are re-exported
  * here so existing importers keep working. They must NOT be defined here only: the
  * progress card is a client module, and importing this file would pull the
  * server-only queue/wakeWorker chain into the browser bundle.
  */
-export { SCAN_HARD_TIMEOUT_MS } from "./constants.js";
+export { SCAN_HARD_TIMEOUT_MS };
 export const STALE_RUNNING_SCAN_GRACE_MS = 300 * 1000;
-export const RUNNING_SCAN_DEAD_AFTER_MS = 120 * 1000 + STALE_RUNNING_SCAN_GRACE_MS;
+export const RUNNING_SCAN_DEAD_AFTER_MS = SCAN_HARD_TIMEOUT_MS + STALE_RUNNING_SCAN_GRACE_MS;
 
 function rowTimeMs(row, column) {
   const value = Date.parse(String(row?.[column] || ""));

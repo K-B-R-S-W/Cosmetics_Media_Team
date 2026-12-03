@@ -131,7 +131,7 @@ test("the hard timeout is still mirrored by the backend", () => {
 
 test("a scan past the hard deadline is reported as stalled, not scanning", () => {
   const started = "2026-12-02T22:13:49Z";
-  const now = Date.parse("2026-12-02T22:17:00Z"); // 191 s later
+  const now = Date.parse("2026-12-02T22:18:00Z"); // 251 s later, past 240 s
   const row = { id: "r1", status: "running", started_at: started, progress_phase: "saving" };
   assert.equal(pastHardDeadline(row, now), true);
   assert.match(STALLED_SCAN_MESSAGE, /worker stopped before finishing/i);

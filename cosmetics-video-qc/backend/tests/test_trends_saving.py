@@ -18,7 +18,14 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from trends.constants import COVER_POOL_WORKERS, SAVE_BATCH_SIZE, SAVING_BUDGET_SEC
+from trends.constants import (
+    COVER_POOL_WORKERS,
+    SAVE_BATCH_SIZE,
+    SAVING_BUDGET_SEC,
+    SCAN_HARD_TIMEOUT_SEC,
+    SCAN_POST_COLLECT_MARGIN_SEC,
+    TRENDS_RUN_DEADLINE_SEC,
+)
 from trends.worker import _persist_items, _partial_save_note
 
 NOW = datetime(2026, 12, 2, 22, 13, 49, tzinfo=timezone.utc)
@@ -346,9 +353,14 @@ def test_the_budget_is_measured_from_scan_start_not_saving_start():
     The constant is a SCAN-START budget, so it must leave room for collecting inside
     the hard deadline rather than adding a second full window on top of it.
     """
-    assert SAVING_BUDGET_SEC < 120  # SCAN_HARD_TIMEOUT_SEC
-    # 20 s of headroom for the final row write and the closing probe.
-    assert 120 - SAVING_BUDGET_SEC >= 15
+    assert SAVING_BUDGET_SEC == 210
+    assert SCAN_HARD_TIMEOUT_SEC == 240
+    assert SAVING_BUDGET_SEC < SCAN_HARD_TIMEOUT_SEC
+    # 30 s of explicit headroom for the final row write and the closing probe.
+    assert SCAN_POST_COLLECT_MARGIN_SEC == 30
+    assert SCAN_HARD_TIMEOUT_SEC - SAVING_BUDGET_SEC == SCAN_POST_COLLECT_MARGIN_SEC
+    # Collection (150) + dataset read (20) still fits inside the saving budget.
+    assert TRENDS_RUN_DEADLINE_SEC + 20 < SAVING_BUDGET_SEC
 
 
 # --------------------------------------------------------------------------- #
