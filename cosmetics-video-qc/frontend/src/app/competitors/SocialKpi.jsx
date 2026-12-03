@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, ExternalLink, RefreshCw, Sparkles, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, ChevronsUpDown, ExternalLink, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, kpiColumnValues, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
-import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
+import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, compareHeaderState, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
 import ForecastBars from "../components/ForecastBars";
 import KpiImportDialog from "./KpiImportDialog";
 
@@ -70,25 +70,32 @@ function CompareView({
     );
   }
 
-  const header = (key, label) => (
-    <th key={key} scope="col" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
-      {key === "rank" ? label : (
+  const header = (key, label) => {
+    if (key === "rank") {
+      return (
+        <th key={key} scope="col" className="kpi-plain-th">
+          {label}
+        </th>
+      );
+    }
+    const state = compareHeaderState(key, sortKey, sortDir);
+    const Icon = state.active ? (state.direction === "asc" ? ArrowUp : ArrowDown) : ChevronsUpDown;
+    return (
+      <th key={key} scope="col" aria-sort={state.ariaSort} className="kpi-sort-th">
         <button
           type="button"
           onClick={() => onSort(key)}
           data-testid={`compare-sort-${key}`}
-          aria-label={`Sort by ${label}${sortKey === key ? (sortDir === "desc" ? " descending" : " ascending") : ""}`}
-          style={{
-            background: "transparent", border: 0, padding: 0, cursor: "pointer",
-            color: sortKey === key ? "#fff" : "var(--text-muted)", fontSize: "11px", fontWeight: "700",
-            textDecoration: sortKey === key ? "underline" : "none",
-          }}
+          data-sort-dir={state.direction || "none"}
+          aria-label={`Sort by ${label}${state.active ? (state.direction === "desc" ? " descending" : " ascending") : ""}`}
+          className={`kpi-sort-btn${state.active ? " is-active" : ""}`}
         >
-          {label}
+          <span>{label}</span>
+          <Icon size={12} className="kpi-sort-icon" aria-hidden="true" />
         </button>
-      )}
-    </th>
-  );
+      </th>
+    );
+  };
 
   return (
     <div data-testid="compare-view">
@@ -145,7 +152,7 @@ function CompareView({
               {header("rank", "Rank")}
               {header("account", "Account")}
               {header("platform", "Platform")}
-              <th scope="col" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>Refreshed</th>
+              <th scope="col" className="kpi-plain-th">Refreshed</th>
               {header("followers", "Followers")}
               {header("subscribers", "Subscribers")}
               {header("change", "Change")}

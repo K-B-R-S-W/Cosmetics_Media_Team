@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   compareBarsByPlatform,
+  compareHeaderState,
   compareMetricValue,
   compareSortValue,
   formatMixLabel,
@@ -121,4 +122,19 @@ test("V4 followers and subscribers sort by the value that applies to the row's p
   assert.deepEqual(ranked.map((entry) => `${entry.account}:${entry.rank}`), [
     "FB Brand:3", "IG Brand:2", "YT Brand:1",
   ]);
+});
+
+test("compareHeaderState returns aria-sort and active direction", () => {
+  assert.deepEqual(compareHeaderState("followers", "followers", "desc"), {
+    active: true, direction: "desc", ariaSort: "descending",
+  });
+  assert.deepEqual(compareHeaderState("followers", "followers", "asc"), {
+    active: true, direction: "asc", ariaSort: "ascending",
+  });
+  assert.deepEqual(compareHeaderState("engagement", "followers", "desc"), {
+    active: false, direction: null, ariaSort: "none",
+  });
+  assert.deepEqual(compareHeaderState("followers", "", "desc"), {
+    active: true, direction: "desc", ariaSort: "descending",
+  });
 });

@@ -41,6 +41,13 @@ export function normalizeCompareSort(value) {
   return SORT_ALIASES[String(value ?? "").trim()] || "followers";
 }
 
+export function compareHeaderState(key, sortKey, sortDir = "desc") {
+  const active = normalizeCompareSort(sortKey) === key;
+  const direction = active ? (sortDir === "asc" ? "asc" : "desc") : null;
+  const ariaSort = !active ? "none" : direction === "asc" ? "ascending" : "descending";
+  return { active, direction, ariaSort };
+}
+
 /** The value that applies to this row's own platform (followers OR subscribers). */
 export function compareMetricValue(row) {
   return kpiColumnValues(row)[rowMetric(row)];
