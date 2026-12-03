@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from competitors import check_run
+from export import competitor_report_pdf as cr_pdf
+from storage import s3
+
+
+class _FakeResult:
+    def __init__(self, data):
+        self.data = data
+
+
+class _FakeTable:
+    def __init__(self, db, name):
+        self._db = db
+        self._name = name
+        self._op = "select"
+        self._payload = None
+        self._filters = {}
+        self._limit = None
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def eq(self, key, value):
+        self._filters[key] = value
+        return self
+
+    def order(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, n):
+        self._limit = n
+        return self
+
+    def update(self, payload):
+        self._op = "update"
+        self._payload = dict(payload)
+        return self
+
+    def insert(self, payload):
+        self._op = "insert"
+        self._payload = dict(payload)
+        return self
+
+    def execute(self):
+        rows = self._db.tables.setdefault(self._name, [])
+        if self._op == "insert":
+            row = {"id": f"rep-{len(rows) + 1}", **self._payload}
+            rows.append(row)
+            return _FakeResult([row])
+        matched = [
+            row for row in rows
+            if all(row.get(k) == v for k, v in self._filters.items())
+        ]
+        if self._op == "update":
+            for row in matched:
+                row.update(self._payload)
+            return _FakeResult(matched)
+        if self._limit is not None:
+            matched = matched[: self._limit]
+        return _FakeResult(matched)
+
+
+class _FakeDb:
+    def __init__(self, tables=None):
+        self.tables = tables or {}
+
+    def table(self, name):
+        return _FakeTable(self, name)
+
+
+def _base_db():
+    return _FakeDb({
+        "competitor_check_runs": [
+            {
+                "id": "run-1",
+                "status": "queued",
+                "competitor_ids": ["c1"],
+                "ads_per_competitor": 2,
+                "cancel_requested": False,
+            }
+        ],
+        "competitors": [{"id": "c1", "name": "Alpha", "platform": "facebook"}],
+        "competitor_reports": [],
+    })
+
+
+def _patch_check_run(monkeypatch):
+    monkeypatch.setattr(
+        check_run,
+        "capture_brands",
+        lambda _db, _brands, **_kw: [{"competitor_id": "c1", "name": "Alpha", "ads_kept": 1, "cost_usd": 0.01}],
+    )
+    monkeypatch.setattr(check_run, "_load_snapshots", lambda _db, _brands: ([], [], {}))
+    monkeypatch.setattr(check_run, "_previous_facts", lambda _db: None)
+    monkeypatch.setattr(check_run, "run_tiktok_ads_step", lambda _db: {"lines": [], "cost_usd": 0.0})
+    monkeypatch.setattr(check_run, "run_google_ads_step", lambda _db, _ids: {"lines": [], "spend_usd": 0.0})
+
+
+def test_competitor_report_prefix_is_not_covered_by_expiry_rules():
+    key = cr_pdf.competitor_report_pdf_key("rep-123")
+    assert key == "competitor-reports/rep-123.pdf"
+    for prefix in s3.EXPIRING_PREFIXES:
+        assert not key.startswith(prefix)
+
+
+def test_run_check_renders_and_uploads_pdf_and_sets_pdf_key(monkeypatch):
+    db = _base_db()
+    _patch_check_run(monkeypatch)
+    uploaded = []
+
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        cr_pdf,
+        "build_competitor_report_pdf",
+        lambda _report, out: Path(out).write_bytes(b"%PDF-1.4\n") and Path(out),
+    )
+    monkeypatch.setattr(
+        s3,
+        "upload_file",
+        lambda path, key, content_type=None: uploaded.append((Path(path).exists(), key, content_type)) or key,
+    )
+
+    out = check_run.run_check(db, "run-1", allow_ai=False)
+    assert out["report_id"] == "rep-1"
+    assert db.tables["competitor_check_runs"][0]["status"] == "completed"
+    assert db.tables["competitor_reports"][0]["pdf_key"] == "competitor-reports/rep-1.pdf"
+    assert uploaded == [(True, "competitor-reports/rep-1.pdf", "application/pdf")]
+
+
+def test_run_check_completes_with_null_pdf_key_when_renderer_raises(monkeypatch):
+    db = _base_db()
+    _patch_check_run(monkeypatch)
+
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        cr_pdf,
+        "build_competitor_report_pdf",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("font missing")),
+    )
+
+    check_run.run_check(db, "run-1", allow_ai=False)
+    assert db.tables["competitor_check_runs"][0]["status"] == "completed"
+    assert db.tables["competitor_reports"][0].get("pdf_key") is None
+
+
+def test_run_check_skips_pdf_when_storage_not_configured(monkeypatch):
+    db = _base_db()
+    _patch_check_run(monkeypatch)
+    called = {"render": False}
+
+    monkeypatch.setattr(s3, "is_configured", lambda: False)
+    monkeypatch.setattr(
+        cr_pdf,
+        "build_competitor_report_pdf",
+        lambda *_a, **_kw: called.update(render=True),
+    )
+
+    check_run.run_check(db, "run-1", allow_ai=False)
+    assert called["render"] is False
+    assert db.tables["competitor_reports"][0].get("pdf_key") is None
+
+
+def test_cancelled_run_renders_no_pdf(monkeypatch):
+    db = _base_db()
+    called = {"render": False}
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        cr_pdf,
+        "render_and_upload_competitor_report_pdf",
+        lambda *_a, **_kw: called.update(render=True),
+    )
+
+    def cancel_capture(_db, _brands, **_kw):
+        db.tables["competitor_check_runs"][0]["cancel_requested"] = True
+        return []
+
+    monkeypatch.setattr(check_run, "capture_brands", cancel_capture)
+    out = check_run.run_check(db, "run-1", allow_ai=False)
+    assert out["status"] == "cancelled"
+    assert called["render"] is False
+
+
+def test_backfill_skips_existing_pdf_keys_and_supports_dry_run(monkeypatch):
+    db = _FakeDb({
+        "competitor_reports": [
+            {"id": "rep-new", "created_at": "2026-12-03T10:00:00Z", "pdf_key": None, "facts_json": {}, "verdict_json": {}},
+            {"id": "rep-done", "created_at": "2026-12-02T10:00:00Z", "pdf_key": "competitor-reports/rep-done.pdf", "facts_json": {}, "verdict_json": {}},
+            {"id": "rep-old", "created_at": "2026-12-01T10:00:00Z", "pdf_key": None, "facts_json": {}, "verdict_json": {}},
+        ]
+    })
+
+    dry = cr_pdf.backfill_competitor_report_pdfs(db, dry_run=True)
+    assert dry == {"dry_run": True, "would_render": 2, "rendered": 0, "skipped": 1, "failed": 0}
+
+    uploaded = []
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        cr_pdf,
+        "build_competitor_report_pdf",
+        lambda _report, out: Path(out).write_bytes(b"%PDF-1.4\n") and Path(out),
+    )
+    monkeypatch.setattr(s3, "upload_file", lambda _p, key, content_type=None: uploaded.append(key) or key)
+
+    real = cr_pdf.backfill_competitor_report_pdfs(db, limit=1, dry_run=False)
+    assert real == {"dry_run": False, "rendered": 1, "skipped": 1, "failed": 0}
+    assert uploaded == ["competitor-reports/rep-new.pdf"]
+    assert db.tables["competitor_reports"][0]["pdf_key"] == "competitor-reports/rep-new.pdf"
+    assert db.tables["competitor_reports"][2]["pdf_key"] is None

@@ -628,6 +628,18 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         }).execute().data or []
         report_id = str(report[0]["id"]) if report else None
 
+        if report:
+            try:
+                from export.competitor_report_pdf import render_and_upload_competitor_report_pdf
+                render_and_upload_competitor_report_pdf(db, report[0])
+            except Exception as exc:
+                logger.warning(
+                    "Competitor report PDF upload failed for report %s: %s: %s",
+                    report_id,
+                    type(exc).__name__,
+                    exc,
+                )
+
         cost = round(
             sum(float(item.get("cost_usd") or 0) for item in results)
             + float(tiktok_status.get("cost_usd") or 0.0)

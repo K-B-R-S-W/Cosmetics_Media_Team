@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -314,15 +315,109 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     return destination
 
 
+COMPETITOR_REPORT_PDF_PREFIX = "competitor-reports"
+
+
+def competitor_report_pdf_key(report_id: str) -> str:
+    return f"{COMPETITOR_REPORT_PDF_PREFIX}/{str(report_id).strip()}.pdf"
+
+
+def render_and_upload_competitor_report_pdf(db, report: dict) -> str | None:
+    from storage import s3
+
+    report_id = str(report.get("id") or "").strip()
+    if not report_id or not s3.is_configured():
+        return None
+    key = competitor_report_pdf_key(report_id)
+    with tempfile.TemporaryDirectory(prefix="competitor-report-pdf-") as tmp:
+        out_path = Path(tmp) / f"{report_id}.pdf"
+        build_competitor_report_pdf(report, out_path)
+        s3.upload_file(out_path, key, content_type="application/pdf")
+    db.table("competitor_reports").update({"pdf_key": key}).eq("id", report_id).execute()
+    return key
+
+
+def backfill_competitor_report_pdfs(
+    db,
+    *,
+    limit: int | None = None,
+    dry_run: bool = False,
+) -> dict:
+    from storage import s3
+
+    rows = (
+        db.table("competitor_reports")
+        .select("*")
+        .order("created_at", desc=True)
+        .execute()
+        .data
+        or []
+    )
+    rendered = 0
+    skipped = 0
+    failed = 0
+    missing = []
+    for row in rows:
+        if str(row.get("pdf_key") or "").strip():
+            skipped += 1
+        else:
+            missing.append(row)
+
+    targets = missing[:limit] if limit is not None and limit >= 0 else missing
+    if dry_run:
+        return {
+            "dry_run": True,
+            "would_render": len(targets),
+            "rendered": 0,
+            "skipped": skipped,
+            "failed": 0,
+        }
+    if not s3.is_configured():
+        raise RuntimeError("S3 storage is not configured")
+
+    for row in targets:
+        try:
+            key = render_and_upload_competitor_report_pdf(db, row)
+            if key:
+                rendered += 1
+            else:
+                skipped += 1
+        except Exception as exc:
+            failed += 1
+            logger.warning(
+                "Backfill PDF failed for competitor report %s: %s: %s",
+                row.get("id"),
+                type(exc).__name__,
+                exc,
+            )
+    return {
+        "dry_run": False,
+        "rendered": rendered,
+        "skipped": skipped,
+        "failed": failed,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import json
 
     parser = argparse.ArgumentParser(prog="python -m export.competitor_report_pdf")
-    parser.add_argument("--report-id", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--report-id", help="single competitor_reports id to render")
+    parser.add_argument("--out", help="output PDF path for --report-id")
+    parser.add_argument("--backfill", action="store_true", help="render and upload missing PDFs to storage")
+    parser.add_argument("--limit", type=int, default=None, help="max reports to render during --backfill")
+    parser.add_argument("--dry-run", action="store_true", help="print counts only without rendering or uploading")
     args = parser.parse_args(argv)
     from db.client import get_db
+
+    if args.backfill:
+        summary = backfill_competitor_report_pdfs(get_db(), limit=args.limit, dry_run=args.dry_run)
+        print(json.dumps(summary))
+        return 0 if summary.get("failed", 0) == 0 else 1
+
+    if not args.report_id or not args.out:
+        parser.error("provide either --backfill or both --report-id and --out")
 
     rows = (
         get_db().table("competitor_reports").select("*").eq("id", args.report_id)

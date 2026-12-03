@@ -49,6 +49,7 @@ export default function CompetitorReportPage({ params }) {
   const [report, setReport] = useState(null);
   const [error, setError] = useState(null);
   const [downloading, setDownloading] = useState(false);
+  const [pdfError, setPdfError] = useState(null);
 
   useEffect(() => {
     Promise.resolve(params).then((value) => setReportId(value.id));
@@ -74,21 +75,21 @@ export default function CompetitorReportPage({ params }) {
 
   const download = async () => {
     setDownloading(true);
+    setPdfError(null);
     try {
-      const res = await fetch(`/api/competitors/reports/${reportId}/pdf`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "PDF generation failed");
+      const res = await fetch(`/api/competitors/reports/${reportId}/pdf`, { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.url) {
+        throw new Error(body.error || "Could not prepare the PDF");
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = url;
-      link.download = `competitor-report-${String(reportId).slice(0, 8)}.pdf`;
+      link.href = body.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      if (body.downloadName) link.download = body.downloadName;
       link.click();
-      URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err.message);
+      setPdfError(err.message || "Could not prepare the PDF");
     } finally {
       setDownloading(false);
     }
@@ -125,11 +126,9 @@ export default function CompetitorReportPage({ params }) {
   const ranking = facts.ranking || {};
   const ranked = (ranking.rows || []).filter((row) => row.rank !== null);
   const aiAvailable = Boolean(verdict.overall_summary);
-  // RUN 11 / F-09: what the API says this deployment can do. A payload without the flag
-  // is treated as "available" so an older cached response cannot disable a working button.
   const pdfCapability = {
-    pdfAvailable: report.pdfAvailable !== false,
-    pdfUnavailableReason: report.pdfUnavailableReason || "PDF export is unavailable",
+    pdfAvailable: report.pdfAvailable === true || (report.pdfAvailable === undefined && report.hasPdf !== false),
+    pdfUnavailableReason: report.pdfUnavailableReason || "No PDF was generated for this report",
   };
 
   return (
@@ -153,19 +152,16 @@ export default function CompetitorReportPage({ params }) {
             <List size={14} aria-hidden="true" />
             All reports
           </a>
-          {/* RUN 11 / F-09: the PDF renderer needs the backend host (Python). The
-              report payload says whether this deployment can do it, so the button is
-              disabled with honest text instead of failing with a 503 after a click. */}
           {pdfCapability.pdfAvailable ? (
             <button
               type="button"
               onClick={download}
               disabled={downloading}
-              className="tr-btn tr-btn-ghost"
+              className="tr-btn tr-btn-primary"
               data-testid="report-download-pdf"
-              style={{ color: "#fff", cursor: downloading ? "wait" : "pointer" }}
+              style={{ cursor: downloading ? "wait" : "pointer" }}
             >
-              <Download size={14} aria-hidden="true" /> {downloading ? "Building PDF…" : "Download PDF"}
+              <Download size={14} aria-hidden="true" /> {downloading ? "Preparing…" : "Download PDF"}
             </button>
           ) : (
             <button
@@ -175,15 +171,19 @@ export default function CompetitorReportPage({ params }) {
               disabled
               title={pdfCapability.pdfUnavailableReason}
             >
-              <Download size={14} aria-hidden="true" /> PDF export unavailable
+              <Download size={14} aria-hidden="true" /> No PDF for this report
             </button>
           )}
         </div>
       </header>
 
-      {!pdfCapability.pdfAvailable && (
-        <p data-testid="competitor-pdf-note" style={{ marginTop: "-10px", marginBottom: "18px", fontSize: "11px", color: "var(--text-muted)" }}>
-          {pdfCapability.pdfUnavailableReason}. The report is fully readable on this page.
+      {pdfError && (
+        <p
+          role="alert"
+          data-testid="report-pdf-error"
+          style={{ marginTop: "-12px", marginBottom: "16px", fontSize: "12px", color: "#fca5a5" }}
+        >
+          {pdfError}
         </p>
       )}
 

@@ -37,25 +37,30 @@ export function pdfKeyOf(reportRow) {
   return trimmed ? trimmed : null;
 }
 
-export async function buildPdfExportTarget({
-  jobId,
+export async function buildStoredPdfExportTarget({
+  id,
+  idField = "jobId",
+  missingIdError = "Missing jobId",
   loadReportRow,
+  downloadNameFor,
+  notGeneratedError = "PDF not generated for this report",
+  routeLabel = "analyze/[jobId]/report/pdf",
   presign = presignGet,
-  // Injectable so the tests never touch storage. The route uses the real HEAD.
   objectExists: checkObject = objectExists,
+  storageConfigured = isStorageConfigured,
 } = {}) {
-  if (!jobId) {
-    return { status: 400, body: { error: "Missing jobId" } };
+  if (!id) {
+    return { status: 400, body: { error: missingIdError } };
   }
-  if (!isStorageConfigured()) {
+  if (!storageConfigured()) {
     return { status: 503, body: { error: "Object storage is not configured" } };
   }
 
   let reportRow = null;
   try {
-    reportRow = await loadReportRow(jobId);
+    reportRow = await loadReportRow(id);
   } catch (err) {
-    const requestId = loggedServerError("analyze/[jobId]/report/pdf", err);
+    const requestId = loggedServerError(routeLabel, err);
     return { status: 500, body: { error: PDF_QUERY_ERROR_MESSAGE, requestId } };
   }
   if (!reportRow) {
@@ -68,17 +73,14 @@ export async function buildPdfExportTarget({
       status: 409,
       body: {
         pdfAvailable: false,
-        error: "PDF not generated for this report",
-        jobId,
+        error: notGeneratedError,
+        [idField]: id,
       },
     };
   }
 
   try {
-    const downloadName = pdfDownloadName({
-      filename: reportRow.filename,
-      createdAt: reportRow.created_at,
-    });
+    const downloadName = downloadNameFor(reportRow, id);
     // RUN 11 / F-04: verify the object before signing. A key without an object is an
     // expired PDF, not a server fault, so it answers 409 like "not generated".
     const present = await checkObject(key);
@@ -89,7 +91,7 @@ export async function buildPdfExportTarget({
           pdfAvailable: false,
           expired: true,
           error: PDF_EXPIRED_MESSAGE,
-          jobId,
+          [idField]: id,
         },
       };
     }
@@ -100,7 +102,7 @@ export async function buildPdfExportTarget({
       status: 200,
       body: {
         pdfAvailable: true,
-        jobId,
+        [idField]: id,
         key,
         downloadName,
         url,
@@ -108,10 +110,33 @@ export async function buildPdfExportTarget({
       },
     };
   } catch (err) {
-    const requestId = loggedServerError("analyze/[jobId]/report/pdf presign", err);
+    const requestId = loggedServerError(`${routeLabel} presign`, err);
     return {
       status: 502,
       body: { pdfAvailable: false, error: PDF_STORAGE_ERROR_MESSAGE, requestId },
     };
   }
+}
+
+export async function buildPdfExportTarget({
+  jobId,
+  loadReportRow,
+  presign = presignGet,
+  // Injectable so the tests never touch storage. The route uses the real HEAD.
+  objectExists: checkObject = objectExists,
+} = {}) {
+  return buildStoredPdfExportTarget({
+    id: jobId,
+    idField: "jobId",
+    missingIdError: "Missing jobId",
+    loadReportRow,
+    downloadNameFor: (reportRow) => pdfDownloadName({
+      filename: reportRow.filename,
+      createdAt: reportRow.created_at,
+    }),
+    notGeneratedError: "PDF not generated for this report",
+    routeLabel: "analyze/[jobId]/report/pdf",
+    presign,
+    objectExists: checkObject,
+  });
 }
