@@ -4,11 +4,11 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users, List,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users, List, ArrowRight,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
-import { checkButtonState, formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
+import { checkButtonState, formatReportShortDate, isRecentCheckRun } from "@/lib/checkRunProgress";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -1449,7 +1449,7 @@ export default function CompetitorIntelligencePage() {
             >
               Status as of {adAsOf ? formatLastSync(adAsOf) : "the latest capture"}. Run Check progress to refresh.
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+            <div className="cr-ad-toolbar" data-testid="ad-action-toolbar">
               {(() => {
                 const btn = checkButtonState(checkRun, {
                   checking,
@@ -1459,67 +1459,59 @@ export default function CompetitorIntelligencePage() {
                 if (!btn.visible) return null;
                 return (
                   <button
+                    type="button"
                     onClick={() => setConfirmOpen(true)}
                     disabled={btn.disabled}
                     title={btn.title}
                     data-testid="check-progress-button"
-                    style={{
-                      background: btn.disabled
-                        ? "rgba(255,255,255,0.06)"
-                        : "linear-gradient(135deg, #0284c7, #0369a1)",
-                      border: btn.disabled ? "1px solid var(--border-subtle)" : "none",
-                      color: btn.disabled ? "var(--text-muted)" : "#fff",
-                      padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                      display: "flex", alignItems: "center", gap: "8px",
-                      cursor: btn.disabled ? "not-allowed" : "pointer",
-                      whiteSpace: "nowrap",
-                      boxShadow: btn.disabled ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
-                    }}
+                    className="cr-toolbar-btn cr-toolbar-btn-primary"
                   >
-                    <RefreshCw size={14} />
+                    <RefreshCw size={14} aria-hidden="true" />
                     <span>{checkButtonLabel(selection, competitorOptions)}</span>
                   </button>
                 );
               })()}
-              {(() => {
-                const persistentReport = latestReport || (checkReportId
-                  ? { id: checkReportId, createdAt: checkRun?.finished_at || null }
-                  : null);
-                if (!persistentReport?.id) return null;
-                const fromLabel = formatReportFromLabel(persistentReport.createdAt);
-                return (
-                  <a
-                    href={`/competitors/report/${persistentReport.id}`}
-                    className="tr-btn"
-                    data-testid="view-latest-report"
-                    style={{
-                      flexWrap: "wrap",
-                      color: "#7dd3fc",
-                      background: "rgba(56, 189, 248, 0.10)",
-                      borderColor: "rgba(56, 189, 248, 0.35)",
-                      maxWidth: "100%",
-                    }}
-                  >
-                    <span>View latest report →</span>
-                    {fromLabel && (
-                      <span
-                        data-testid="view-latest-report-date"
-                        style={{ fontSize: "11px", fontWeight: "500", color: "var(--text-muted)" }}
-                      >
-                        {fromLabel}
-                      </span>
-                    )}
-                  </a>
-                );
-              })()}
-              <a
-                href="/competitors/reports"
-                className="tr-btn tr-btn-ghost"
-                data-testid="all-reports-link"
-              >
-                <List size={14} aria-hidden="true" />
-                All reports
-              </a>
+              <div className="cr-ad-toolbar-right">
+                {(() => {
+                  const persistentReport = latestReport || (checkReportId
+                    ? { id: checkReportId, createdAt: checkRun?.finished_at || null }
+                    : null);
+                  if (!persistentReport?.id) return null;
+                  const shortDate = formatReportShortDate(persistentReport.createdAt);
+                  const fullDate = persistentReport.createdAt ? formatLastSync(persistentReport.createdAt) : null;
+                  const fullLabel = fullDate && fullDate !== "Not run yet"
+                    ? `Latest report from ${fullDate}`
+                    : "Latest report";
+                  return (
+                    <a
+                      href={`/competitors/report/${persistentReport.id}`}
+                      className="cr-toolbar-btn cr-toolbar-btn-secondary"
+                      data-testid="view-latest-report"
+                      title={fullLabel}
+                      aria-label={fullLabel}
+                    >
+                      <span>Latest report</span>
+                      {shortDate && (
+                        <span
+                          className="cr-toolbar-date-pill"
+                          data-testid="view-latest-report-date"
+                        >
+                          {shortDate}
+                        </span>
+                      )}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                  );
+                })()}
+                <a
+                  href="/competitors/reports"
+                  className="cr-toolbar-btn cr-toolbar-btn-ghost"
+                  data-testid="all-reports-link"
+                >
+                  <List size={14} aria-hidden="true" />
+                  <span>All reports</span>
+                </a>
+              </div>
             </div>
           </div>
 
