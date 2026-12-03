@@ -1,6 +1,9 @@
 import { formatCost, summariseRun } from "./competitorCheck.js";
+import { formatLastSync } from "./competitorPosts.js";
 import { formatElapsed } from "./competitorProgress.js";
 import { redactSensitiveText } from "./competitorScanDetails.js";
+
+export const CHECK_OUTCOME_REHYDRATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export const CHECK_CAPTURE_CEILING = 90;
 export const CHECK_DONE_PERCENT = 100;
@@ -262,6 +265,66 @@ export function checkRunOutcomeModel(run, { reportId = null, message = null, err
     reportId: reportId || null,
     hasDetails: rows.length > 0 || stepLines.length > 0 || Boolean(rawError),
   };
+}
+
+export function attachReportsToCheckRuns(runs = [], reports = []) {
+  const safeRuns = Array.isArray(runs) ? runs : [];
+  const safeReports = Array.isArray(reports) ? reports : [];
+  const newestByRun = new Map();
+  for (const row of safeReports) {
+    if (!row?.id || !row?.check_run_id) continue;
+    const existing = newestByRun.get(row.check_run_id);
+    if (!existing) {
+      newestByRun.set(row.check_run_id, row);
+      continue;
+    }
+    const existingTs = Date.parse(String(existing.created_at || ""));
+    const candidateTs = Date.parse(String(row.created_at || ""));
+    if (Number.isFinite(candidateTs) && (!Number.isFinite(existingTs) || candidateTs > existingTs)) {
+      newestByRun.set(row.check_run_id, row);
+    }
+  }
+
+  const enrichedRuns = safeRuns.map((run) => {
+    const report = run?.id ? newestByRun.get(run.id) || null : null;
+    return {
+      ...run,
+      reportId: report?.id ?? null,
+      reportStatus: report?.status ?? null,
+      reportCreatedAt: report?.created_at ?? null,
+    };
+  });
+
+  const latestWithReport = enrichedRuns.find((run) => run.reportId);
+  const latestReport = latestWithReport
+    ? {
+      id: latestWithReport.reportId,
+      status: latestWithReport.reportStatus,
+      createdAt: latestWithReport.reportCreatedAt || latestWithReport.finished_at || latestWithReport.started_at || null,
+      checkRunId: latestWithReport.id,
+    }
+    : null;
+
+  return { runs: enrichedRuns, latestReport };
+}
+
+export function formatReportFromLabel(createdAt) {
+  if (!createdAt) return null;
+  const formatted = formatLastSync(createdAt);
+  if (!formatted || formatted === "Not run yet") return null;
+  return `from ${formatted}`;
+}
+
+export function isRecentCheckRun(
+  run,
+  { now = Date.now(), maxAgeMs = CHECK_OUTCOME_REHYDRATE_MAX_AGE_MS } = {},
+) {
+  if (!run || typeof run !== "object") return false;
+  const status = String(run.status || "").toLowerCase();
+  if (!["completed", "failed", "refused"].includes(status)) return false;
+  const stamp = Date.parse(String(run.finished_at || run.started_at || ""));
+  if (!Number.isFinite(stamp)) return true;
+  return now - stamp <= maxAgeMs;
 }
 
 export function formatCheckDetailsAsText(outcome) {
