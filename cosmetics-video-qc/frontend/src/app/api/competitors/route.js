@@ -28,6 +28,10 @@ import {
 import { selectInChunks } from "@/lib/supabaseChunk";
 import { POST_SORT_COLUMNS, fetchOrderedPostPage } from "@/lib/postPageQuery";
 import { createServerTiming } from "@/lib/serverTiming";
+import {
+  DEFAULT_SCRAPER_HARD_TIMEOUT_SEC,
+  pastScraperHardDeadline,
+} from "@/lib/competitorProgress";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,6 +41,44 @@ export const maxDuration = 60;
 const PLATFORMS = ["instagram", "tiktok", "youtube", "facebook"];
 const ORGANIC_RUN_TYPES = ["competitor", "competitor_posts"];
 const SCAN_RUN_TYPES = [...ORGANIC_RUN_TYPES, "competitor_profiles"];
+const SCAN_BASE_COLUMNS = "id,status,started_at,finished_at,error_msg,details,run_type,source,posts_added";
+const SCAN_PROGRESS_COLUMNS = `${SCAN_BASE_COLUMNS},progress_phase,progress_done,progress_total,progress_label,progress_updated_at`;
+
+let scraperProgressColumnsAvailable = true;
+
+function looksLikeMissingProgressColumn(error) {
+  const text = String(error?.message || error || "");
+  if (!/progress_/i.test(text)) return false;
+  return /does not exist|pgrst204|pgrs204|could not find the|schema cache|42703|undefined column/i.test(text);
+}
+
+function resolveScraperHardTimeoutSec(env = process.env) {
+  const raw = env.WORKER_SCRAPER_HARD_TIMEOUT_SEC ?? env.SCRAPER_TIMEOUT_SEC;
+  const parsed = Number.parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_SCRAPER_HARD_TIMEOUT_SEC;
+}
+
+async function fetchLatestScanRow(supabase) {
+  const columns = scraperProgressColumnsAvailable ? SCAN_PROGRESS_COLUMNS : SCAN_BASE_COLUMNS;
+  const res = await supabase
+    .from("scraper_runs")
+    .select(columns)
+    .eq("platform", "all")
+    .in("run_type", SCAN_RUN_TYPES)
+    .order("started_at", { ascending: false })
+    .limit(1);
+  if (res?.error && scraperProgressColumnsAvailable && looksLikeMissingProgressColumn(res.error)) {
+    scraperProgressColumnsAvailable = false;
+    return supabase
+      .from("scraper_runs")
+      .select(SCAN_BASE_COLUMNS)
+      .eq("platform", "all")
+      .in("run_type", SCAN_RUN_TYPES)
+      .order("started_at", { ascending: false })
+      .limit(1);
+  }
+  return res;
+}
 
 /** P7: the YouTube tab must say which of the two inputs is missing. */
 function youtubeInputs() {
@@ -170,13 +212,7 @@ export async function GET(request) {
           .not("finished_at", "is", null)
           .order("finished_at", { ascending: false })
           .limit(1),
-        supabase
-          .from("scraper_runs")
-          .select("id,status,started_at,finished_at,error_msg,details,run_type,source,posts_added")
-          .eq("platform", "all")
-          .in("run_type", SCAN_RUN_TYPES)
-          .order("started_at", { ascending: false })
-          .limit(1),
+        fetchLatestScanRow(supabase),
       ])).catch(() => null),
     ]);
     const schedule = scheduleResult.status;
@@ -320,6 +356,11 @@ export async function GET(request) {
 
     const scanDetails = scanDetailsOf(scanRow);
     const onDemandWorker = onDemandWorkerActive(process.env);
+    const hardTimeoutSec = resolveScraperHardTimeoutSec(process.env);
+    let workerStalled = false;
+    if (scanRow && pastScraperHardDeadline(scanRow, Date.now(), hardTimeoutSec)) {
+      workerStalled = !(await hasFreshWorkerHeartbeat(supabase));
+    }
 
     const response = NextResponse.json({
       status: scraperStatus,
@@ -344,16 +385,20 @@ export async function GET(request) {
         postsAdded: Number(scanRow?.posts_added) || 0,
         costUsd: Number.isFinite(Number(scanDetails.cost_usd)) ? Number(scanDetails.cost_usd) : null,
         stoppedReason: scanDetails.stopped_reason || null,
-        cancelled: scanDetails.cancelled === true,
-        skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
-          ? Number(scanDetails.skipped_targets)
-          : null,
         cancelled: Boolean(scanDetails.cancelled),
         cancelRequested: Boolean(scanDetails.cancel_requested),
-        stoppedReason: scanDetails.stopped_reason || null,
         skippedTargets: Number.isFinite(Number(scanDetails.skipped_targets))
           ? Number(scanDetails.skipped_targets)
           : null,
+        hardTimeoutSec,
+        workerStalled,
+        progress: {
+          phase: scanRow?.progress_phase ?? null,
+          done: scanRow?.progress_done ?? null,
+          total: scanRow?.progress_total ?? null,
+          label: scanRow?.progress_label ?? null,
+          updatedAt: scanRow?.progress_updated_at ?? null,
+        },
       },
       // P19: the true total for the platform tab and the slice that was returned.
       ownBrands,
