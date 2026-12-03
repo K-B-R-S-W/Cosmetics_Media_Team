@@ -54,6 +54,12 @@ const IMPORT_RE = /(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g;
 const ALLOWED_RELATIVE_OUTSIDE = new Set([
   path.join(ROOT, "src", "lib", "runScope.js"),
   path.join(ROOT, "src", "lib", "wakeWorker.js"),
+  // The stale Trends re-wake is the SAME guard Analyzer / Competitor Intel /
+  // Product Intel use. Reimplementing the attempt store, the stale rule or the
+  // heartbeat read inside Trends would let the three drift.
+  path.join(ROOT, "src", "lib", "staleQueueWake.js"),
+  path.join(ROOT, "src", "lib", "wakeAttemptStore.js"),
+  path.join(ROOT, "src", "lib", "workerHeartbeat.js"),
 ]);
 
 function walk(dir) {

@@ -102,17 +102,35 @@ export default function TrendsPage() {
   // change the sighted user would have to read.
   const [announcement, setAnnouncement] = useState("");
 
-  const loadScanStatus = useCallback(async () => {
+  // The active id the current wake belongs to. It lets a reload pick up the
+  // stale re-wake outcome, while the POST response is not overwritten by the
+  // immediate GET that follows it.
+  const activeScanIdRef = useRef(null);
+
+  const loadScanStatus = useCallback(async ({ preserveWake = false } = {}) => {
     try {
       const response = await fetch("/api/trends/scans", { cache: "no-store" });
       if (!response.ok) return null;
       const body = await response.json().catch(() => ({}));
-      setActiveScan(body.active || null);
+      const active = body.active || null;
+      setActiveScan(active);
+      const nextId = active?.id || null;
+      if (preserveWake) {
+        activeScanIdRef.current = nextId;
+        if (body.wake) setScanWake(body.wake);
+      } else if (nextId !== activeScanIdRef.current) {
+        // A different scan (or none) owns the banner now: drop the previous wake.
+        activeScanIdRef.current = nextId;
+        setScanWake(body.wake || null);
+      } else if (body.wake) {
+        // The same queued scan has now been re-woken (or hit the attempt limit).
+        setScanWake(body.wake);
+      }
       // The most recent run, so the page can report its REAL outcome once the active
       // scan disappears (A2). The history is already in the same response: no extra
       // request, and no polling of items.
       setLatestRun(Array.isArray(body.runs) && body.runs.length ? body.runs[0] : null);
-      return body.active || null;
+      return active;
     } catch {
       // A failed status read leaves the last known state; it never blocks the grid.
       return null;
@@ -374,7 +392,9 @@ export default function TrendsPage() {
       // The REAL wake outcome: started / already running / disabled / failed.
       setScanWake(body.wake || null);
       setScanState({ running: false, message: null });
-      await loadScanStatus();
+      // Keep the POST's wake reason: the fresh queued row is not stale yet, so
+      // the immediate GET correctly returns wake=null and must not erase it.
+      await loadScanStatus({ preserveWake: true });
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not start the scan" });
     }
@@ -393,6 +413,7 @@ export default function TrendsPage() {
       if (!response.ok) throw new Error(body.error || "Could not cancel the scan");
       setScanState({ running: false, message: "Scan cancelled." });
       setScanWake(null);
+      activeScanIdRef.current = null;
       setActiveScan(null);
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not cancel the scan" });

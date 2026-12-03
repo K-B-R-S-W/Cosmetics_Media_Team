@@ -26,7 +26,13 @@ export function trendScanBanner({ active = null, wake = null } = {}) {
   }
 
   const wakeBlocked =
-    wake && (wake.enabled === false || wake.reason === "disabled" || wake.reason === "failed");
+    wake
+    && (
+      wake.enabled === false
+      || wake.reason === "disabled"
+      || wake.reason === "failed"
+      || wake.reason === "wake_limit_reached"
+    );
   if (wakeBlocked) {
     return {
       state: "not_started",
