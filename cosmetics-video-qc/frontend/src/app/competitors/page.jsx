@@ -17,7 +17,7 @@ import CheckProgressDialog from "./CheckProgressDialog";
 import ScrapeWindowDialog from "./ScrapeWindowDialog";
 import StopScanDialog from "./StopScanDialog";
 import RefreshFollowersDialog from "./RefreshFollowersDialog";
-import ScanResultBanner from "./ScanResultBanner";
+import ScanOutcomeCardCompetitors from "./ScanOutcomeCardCompetitors";
 import CompetitorScanProgressCard from "./CompetitorScanProgressCard";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
@@ -1030,7 +1030,7 @@ export default function CompetitorIntelligencePage() {
             />
           )}
 
-          {!scanActive && <ScanResultBanner scan={scan} />}
+          {!scanActive && <ScanOutcomeCardCompetitors scan={scan} />}
 
           {/* Feed Filters */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
