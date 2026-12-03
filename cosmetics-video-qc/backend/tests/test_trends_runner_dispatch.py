@@ -61,13 +61,13 @@ def test_trends_branch_never_calls_competitor_ingest():
 
 
 def test_trends_runs_are_short_and_do_not_inherit_the_competitor_deadline():
-    assert runner.run_scan_timeout(3600) == 120.0
+    assert runner.run_scan_timeout(3600) == 240.0
     assert runner.run_scan_timeout(45) == 45.0
 
 
 def test_trends_timeout_is_capped_even_when_config_is_huge():
-    for value in (1, 119, 120, 121, 99999):
-        assert runner.run_scan_timeout(value) <= 120.0
+    for value in (1, 239, 240, 241, 99999):
+        assert runner.run_scan_timeout(value) <= 240.0
 
 
 def test_the_runner_passes_the_adopted_trend_run_id_to_the_scan():

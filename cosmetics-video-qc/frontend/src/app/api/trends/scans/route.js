@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 
 import { internalError } from "@/lib/apiError";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { activeScanRun, listRuns, listSeeds } from "@/lib/trends/items.js";
+import { rewakeStaleTrendScan } from "@/lib/trends/staleWake.js";
 import {
   DEFAULT_RESULTS_CAP,
   DEFAULT_RESULTS_PER_SEED,
@@ -27,10 +29,24 @@ export async function GET() {
       listSeeds(supabase),
       activeScanRun(supabase),
     ]);
+    // A queued scan whose one enqueue-time wake failed stays queued for ever
+    // without this. Only a queued row is considered; running/finished rows cost
+    // nothing. Every failure is swallowed inside the helper.
+    const wake = active
+      ? await rewakeStaleTrendScan({
+        supabase,
+        active,
+        // No wake when either side of the switch is off: an on-demand provider
+        // that cannot start, or a deployment whose worker does not know the
+        // Trends run types yet.
+        enabled: onDemandWorkerActive(process.env) && trendsWorkerEnabled(),
+      })
+      : null;
     return NextResponse.json({
       runs,
       active,
       seedCount: seeds.filter((seed) => seed.is_active).length,
+      wake,
     });
   } catch (error) {
     return internalError(error, { route: "trends/scans" });

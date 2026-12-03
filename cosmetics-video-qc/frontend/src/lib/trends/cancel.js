@@ -5,7 +5,7 @@
  * is normally refused (409) because the actor call is already in flight and
  * cancelling it would leave a paid run whose result nobody records. The one
  * exception is a run whose worker is gone - no live `scraper_runs` row behind
- * it, or a "running" link older than the 120 s Trends deadline plus margin. That
+ * it, or a "running" link older than the 240 s Trends deadline plus margin. That
  * row is a leftover from a Machine stop or a deploy, so it can be cancelled.
  *
  * Cancelling does two things: the trend_runs row becomes `cancelled` with a

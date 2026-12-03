@@ -225,10 +225,16 @@ def run_scan_job(
             "items_kept": scored["kept"],
             "items_excluded": scored["excluded"],
         }
+        # No new column: error_msg is written by the failed/cancelled paths too, so
+        # a success that stopped early can explain itself in the same field. A
+        # collection deadline note and a saving-budget note are both kept.
+        notes = []
+        if run_meta.get("note"):
+            notes.append(str(run_meta["note"]))
         if incomplete:
-            # No new column: error_msg is written by the failed/cancelled paths too, so
-            # a success that stopped early can explain itself in the same field.
-            final_patch["error_msg"] = _partial_save_note(saved_count, save_total)
+            notes.append(_partial_save_note(saved_count, save_total))
+        if notes:
+            final_patch["error_msg"] = " ".join(notes)
         progress.close()
         final_patch.update(_done_progress_patch(progress, expected=save_total or None))
         repository.update_run(db, run_id, final_patch)
@@ -243,6 +249,7 @@ def run_scan_job(
             "saved": saved_count,
             "saved_total": save_total,
             "stopped_early": incomplete,
+            "partial": bool(run_meta.get("partial")),
             "note": final_patch.get("error_msg"),
             "cost_usd": run_meta.get("cost_usd"),
             "estimated_cost_usd": plan.estimated_cost_usd,

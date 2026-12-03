@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { internalError } from "@/lib/apiError";
+import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { listItems, updateItem } from "@/lib/trends/items.js";
@@ -8,6 +9,7 @@ import { withCoverUrls, withCoverUrl } from "@/lib/trends/covers.js";
 import { normalizeNote } from "@/lib/trends/format.js";
 import { FORMAT_TAGS } from "@/lib/trends/constants.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
+import { rewakeStaleTrendVideoSaves } from "@/lib/trends/staleWake.js";
 import { presignGet } from "@/lib/s3Server";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +36,19 @@ export async function GET(request) {
       status: ALLOWED_STATUS.has(String(status || "")) ? status : undefined,
       limit: Number(searchParams.get("limit")) || 200,
     });
+    // A video save is also woken only once, at shortlist/retry time. If that
+    // Fly start failed, the card stays "Saving..." for ever. Only the rows the
+    // page is actually waiting on are considered, and every failure is swallowed.
+    const savingIds = rows
+      .filter((row) => String(row.video_status || "") === "saving")
+      .map((row) => row.video_id);
+    if (savingIds.length) {
+      await rewakeStaleTrendVideoSaves({
+        supabase,
+        videoIds: savingIds,
+        enabled: trendsWorkerEnabled() && onDemandWorkerActive(process.env),
+      });
+    }
     const items = await withCoverUrls(rows, COVERS);
     // The page reads workerEnabled to disable scan/shortlist/retry with a plain
     // message instead of offering an action this deployment cannot run yet.

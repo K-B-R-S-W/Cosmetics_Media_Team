@@ -109,7 +109,7 @@ test("the page disables scan, shortlist and retry while the worker is off", asyn
   );
   assert.match(page, /disabled=\{scanDisabled\}/);
   assert.match(page, /disabled=\{busyIds\.has\(item\.video_id\) \|\| shortlisted \|\| !workerEnabled\}/);
-  assert.match(page, /data-testid="trends-worker-off"/);
+  assert.match(page, /<PageNotice[\s\S]{0,120}testId="trends-worker-off"/);
   assert.match(page, /WORKER_OFF_MESSAGE/);
 
   // Re-download lives on the Shortlist card now and is gated the same way.
@@ -120,8 +120,14 @@ test("the page disables scan, shortlist and retry while the worker is off", asyn
 test("no Trends action throws while the worker is off: the message is rendered", async () => {
   const fs = await import("node:fs");
   const page = fs.readFileSync(new URL("../src/app/trends/page.jsx", import.meta.url), "utf8");
-  // The calm explanation is a module constant rendered in a status region, never an
-  // Error or an alert, so a worker-off deployment has no error state.
-  assert.match(page, /role="status"[\s\S]{0,200}trends-worker-off/);
+  // The calm explanation is a module constant rendered through PageNotice, whose
+  // default role is status, never an Error or an alert.
+  const notice = fs.readFileSync(
+    new URL("../src/app/trends/PageNotice.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /<PageNotice[\s\S]{0,120}testId="trends-worker-off"/);
+  assert.match(notice, /role = "status"/);
+  assert.match(notice, /role=\{role\}/);
   assert.equal(/throw new Error\(WORKER_OFF_MESSAGE\)/.test(page), false);
 });

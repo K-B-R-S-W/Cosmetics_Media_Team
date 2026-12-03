@@ -72,6 +72,18 @@ export async function insertTrendJob(
  */
 export function describeTrendWake(result = {}) {
   const provider = result.provider || "off";
+  // A thrown/refused wake must keep its real reason even when the provider is
+  // unknown or off: the enqueue response is the only place the operator sees it.
+  if (result.error) {
+    return {
+      enabled: true,
+      provider,
+      started: false,
+      already_running: false,
+      reason: "failed",
+      message: String(result.error),
+    };
+  }
   if (provider === "off") {
     return {
       enabled: false,
@@ -81,16 +93,6 @@ export function describeTrendWake(result = {}) {
       reason: "disabled",
       message:
         "Automatic start-up is off, so the scan waits for a worker to be started by hand.",
-    };
-  }
-  if (result.error) {
-    return {
-      enabled: true,
-      provider,
-      started: false,
-      already_running: false,
-      reason: "failed",
-      message: String(result.error),
     };
   }
   if (result.started && result.alreadyStarted) {

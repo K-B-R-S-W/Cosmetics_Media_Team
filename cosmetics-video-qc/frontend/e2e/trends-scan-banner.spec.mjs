@@ -140,6 +140,10 @@ test("a disabled wake says why, and Cancel clears the queued scan", async ({ pag
   await expect(banner).toContainText("Queued - worker not started");
   await expect(banner).toContainText("Automatic start-up is off");
   await expect(banner).toContainText("Nothing is lost");
+  // The not-started sentence uses the page's shared notice treatment, not a bare span.
+  const detail = page.getByTestId("trends-scan-detail");
+  await expect(detail).toHaveClass(/tr-page-notice/);
+  await expect(detail.locator("svg")).toBeVisible();
 
   await page.getByTestId("trends-cancel-scan").click();
   await expect.poll(() => state.cancelRequests).toEqual([{ runId: "run-1" }]);

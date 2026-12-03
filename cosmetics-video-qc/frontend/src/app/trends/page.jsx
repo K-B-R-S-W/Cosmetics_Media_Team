@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Flame,
   History,
+  Info,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -18,6 +19,8 @@ import {
 import TrendsTabBar from "./TabBar";
 import TrendCard from "./TrendCard";
 import TrendEmbedDialog from "./TrendEmbedDialog";
+import PageNotice from "./PageNotice";
+import ScanOutcomeCard from "./ScanOutcomeCard";
 import ScanProgressCard from "./ScanProgressCard";
 import ShortlistCard from "./ShortlistCard";
 import TrendPlayer from "./TrendPlayer";
@@ -102,17 +105,35 @@ export default function TrendsPage() {
   // change the sighted user would have to read.
   const [announcement, setAnnouncement] = useState("");
 
-  const loadScanStatus = useCallback(async () => {
+  // The active id the current wake belongs to. It lets a reload pick up the
+  // stale re-wake outcome, while the POST response is not overwritten by the
+  // immediate GET that follows it.
+  const activeScanIdRef = useRef(null);
+
+  const loadScanStatus = useCallback(async ({ preserveWake = false } = {}) => {
     try {
       const response = await fetch("/api/trends/scans", { cache: "no-store" });
       if (!response.ok) return null;
       const body = await response.json().catch(() => ({}));
-      setActiveScan(body.active || null);
+      const active = body.active || null;
+      setActiveScan(active);
+      const nextId = active?.id || null;
+      if (preserveWake) {
+        activeScanIdRef.current = nextId;
+        if (body.wake) setScanWake(body.wake);
+      } else if (nextId !== activeScanIdRef.current) {
+        // A different scan (or none) owns the banner now: drop the previous wake.
+        activeScanIdRef.current = nextId;
+        setScanWake(body.wake || null);
+      } else if (body.wake) {
+        // The same queued scan has now been re-woken (or hit the attempt limit).
+        setScanWake(body.wake);
+      }
       // The most recent run, so the page can report its REAL outcome once the active
       // scan disappears (A2). The history is already in the same response: no extra
       // request, and no polling of items.
       setLatestRun(Array.isArray(body.runs) && body.runs.length ? body.runs[0] : null);
-      return body.active || null;
+      return active;
     } catch {
       // A failed status read leaves the last known state; it never blocks the grid.
       return null;
@@ -374,7 +395,9 @@ export default function TrendsPage() {
       // The REAL wake outcome: started / already running / disabled / failed.
       setScanWake(body.wake || null);
       setScanState({ running: false, message: null });
-      await loadScanStatus();
+      // Keep the POST's wake reason: the fresh queued row is not stale yet, so
+      // the immediate GET correctly returns wake=null and must not erase it.
+      await loadScanStatus({ preserveWake: true });
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not start the scan" });
     }
@@ -393,6 +416,7 @@ export default function TrendsPage() {
       if (!response.ok) throw new Error(body.error || "Could not cancel the scan");
       setScanState({ running: false, message: "Scan cancelled." });
       setScanWake(null);
+      activeScanIdRef.current = null;
       setActiveScan(null);
     } catch (err) {
       setScanState({ running: false, message: err.message || "Could not cancel the scan" });
@@ -458,55 +482,33 @@ export default function TrendsPage() {
       </header>
 
       {!workerEnabled ? (
-        <div className={TR.notice} role="status" data-testid="trends-worker-off">
+        <PageNotice tone="info" icon={Info} testId="trends-worker-off">
           {WORKER_OFF_MESSAGE}
-        </div>
+        </PageNotice>
       ) : null}
 
       {noSources && workerEnabled ? (
-        <div className={TR.notice} role="status" data-testid="trends-no-sources">
+        <PageNotice tone="info" icon={Info} testId="trends-no-sources">
           {NO_SOURCES_MESSAGE}
-        </div>
+        </PageNotice>
       ) : null}
 
       {scanState.message ? (
-        <div className={TR.notice} role="status" data-testid="trends-scan-notice">
+        <PageNotice tone="info" icon={Info} testId="trends-scan-notice">
           {scanState.message}
-        </div>
+        </PageNotice>
       ) : null}
 
-      {/* A2: what really happened once the scan stopped being active. A failed or
-          cancelled run shows its own error_msg; a success shows the real kept count
-          (or "Scan finished" when the row carries none). */}
+      {/* A2: what really happened once the scan stopped being active. The card maps
+          the raw worker text to one human sentence; Details keeps the technical text. */}
       {!activeScan && scanOutcomeNotice ? (
-        <div
-          className={TR.notice}
-          role="status"
-          data-testid="trends-scan-outcome"
-          data-tone={scanOutcomeNotice.tone}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <span>
-              <strong>{scanOutcomeNotice.title}.</strong> {scanOutcomeNotice.text}
-            </span>
-            <button
-              type="button"
-              className={TR.smallButton}
-              onClick={() => setScanOutcomeNotice(null)}
-              data-testid="trends-scan-outcome-dismiss"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <ScanOutcomeCard
+          outcome={scanOutcomeNotice}
+          onDismiss={() => setScanOutcomeNotice(null)}
+          // The same entry point as the Find New Reels button: confirm, then run.
+          onRetry={() => setConfirmOpen(true)}
+          retryDisabled={scanDisabled}
+        />
       ) : null}
 
       {activeScan ? (

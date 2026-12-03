@@ -53,11 +53,35 @@ export const PROGRESS_DONE_PERCENT = 100;
 export const SCAN_PROGRESS_POLL_MS = 3000;
 
 /**
+ * The worker's process-level hard deadline for ONE Trends job, mirrored from
+ * backend/trends/constants.py SCAN_HARD_TIMEOUT_SEC.
+ *
+ * It lives HERE (a dependency-free module) rather than in items.js because the
+ * progress card is a CLIENT module: importing items.js would pull the server-only
+ * queue/wakeWorker chain (node:child_process, fs) into the browser bundle.
+ *
+ * 240 s is the ONE hard ceiling. The other budgets are derived against it:
+ * collect up to 150 s, dataset read 20 s, save until 210 s from scan start, and
+ * the last 30 s are the close-out margin.
+ */
+export const SCAN_HARD_TIMEOUT_SEC = 240;
+export const SCAN_HARD_TIMEOUT_MS = SCAN_HARD_TIMEOUT_SEC * 1000;
+
+/** The actor run deadline: collection gives up and keeps what it has at 150 s. */
+export const TRENDS_RUN_DEADLINE_SEC = 150;
+
+/** The final (or partial-after-deadline) dataset read gets 20 s. */
+export const TRENDS_DATASET_DEADLINE_SEC = 20;
+
+/**
  * The worker's cooperative saving budget, measured from SCAN START. It is below
  * SCAN_HARD_TIMEOUT_SEC so a normal scan is never SIGKILLed mid-save; the page uses
  * it with the hard timeout to explain a stuck worker.
  */
-export const SAVING_BUDGET_SEC = 100;
+export const SAVING_BUDGET_SEC = 210;
+
+/** The explicit close-out margin: 240 - 210 = 30 s. */
+export const SCAN_POST_COLLECT_MARGIN_SEC = SCAN_HARD_TIMEOUT_SEC - SAVING_BUDGET_SEC;
 
 /** The bounded cover-download pool used by the saving phase. */
 export const COVER_POOL_WORKERS = 6;
@@ -69,17 +93,6 @@ export const COVER_POOL_WORKERS = 6;
  * in the saving cadence.
  */
 export const SAVE_BATCH_SIZE = 12;
-
-/**
- * The worker's process-level hard deadline for ONE Trends job, mirrored from
- * backend/trends/constants.py SCAN_HARD_TIMEOUT_SEC.
- *
- * It lives HERE (a dependency-free module) rather than in items.js because the
- * progress card is a CLIENT module: importing items.js would pull the server-only
- * queue/wakeWorker chain (node:child_process, fs) into the browser bundle.
- */
-export const SCAN_HARD_TIMEOUT_SEC = 120;
-export const SCAN_HARD_TIMEOUT_MS = SCAN_HARD_TIMEOUT_SEC * 1000;
 
 export const TRENDS_VIDEO_PREFIX = "trends/videos/";
 

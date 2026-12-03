@@ -131,7 +131,7 @@ test("the hard timeout is still mirrored by the backend", () => {
 
 test("a scan past the hard deadline is reported as stalled, not scanning", () => {
   const started = "2026-12-02T22:13:49Z";
-  const now = Date.parse("2026-12-02T22:17:00Z"); // 191 s later
+  const now = Date.parse("2026-12-02T22:18:00Z"); // 251 s later, past 240 s
   const row = { id: "r1", status: "running", started_at: started, progress_phase: "saving" };
   assert.equal(pastHardDeadline(row, now), true);
   assert.match(STALLED_SCAN_MESSAGE, /worker stopped before finishing/i);
@@ -260,34 +260,38 @@ test("elapsed time is measured from the row and formatted", () => {
 
 test("a success reports the REAL kept count, and says 'Scan finished' without one", () => {
   const withCount = scanOutcome({ status: "succeeded", items_kept: 12 });
-  assert.equal(withCount.text, "Done - 12 new reels");
-  assert.equal(withCount.tone, "ok");
+  assert.equal(withCount.sentence, "12 new reels are in Latest Trends.");
+  assert.equal(withCount.tone, "succeeded");
+  assert.equal(withCount.title, "Scan complete");
 
   const singular = scanOutcome({ status: "succeeded", items_kept: 1 });
-  assert.equal(singular.text, "Done - 1 new reel");
+  assert.equal(singular.sentence, "1 new reel is in Latest Trends.");
 
   // The row keeps `items_kept` even when nothing new was inserted, so the count is
   // the honest one. No known number at all -> the plain sentence, never "0 new".
   const zero = scanOutcome({ status: "succeeded", items_kept: 0 });
-  assert.equal(zero.text, "Scan finished");
+  assert.equal(zero.sentence, "The scan finished with no new reels.");
 
   const unknown = scanOutcome({ status: "succeeded" });
-  assert.equal(unknown.text, "Scan finished");
-  assert.equal(unknown.tone, "ok");
+  assert.equal(unknown.sentence, "Scan finished.");
+  assert.equal(unknown.tone, "succeeded");
 });
 
-test("a failed or cancelled scan shows its own error_msg instead of a success", () => {
+test("a failed or cancelled scan maps to human copy and keeps the raw reason", () => {
   const failed = scanOutcome({ status: "failed", error_msg: "Apify run ended TIMED-OUT" });
-  assert.equal(failed.tone, "warn");
+  assert.equal(failed.tone, "failed");
   assert.equal(failed.title, "Scan failed");
-  assert.match(failed.text, /TIMED-OUT/);
+  assert.match(failed.sentence, /TikTok took too long/);
+  assert.equal(failed.raw, "Apify run ended TIMED-OUT");
 
   const cancelled = scanOutcome({ status: "cancelled", error_msg: "The scan was cancelled by the owner." });
+  assert.equal(cancelled.tone, "cancelled");
   assert.equal(cancelled.title, "Scan cancelled");
-  assert.match(cancelled.text, /owner/);
+  assert.equal(cancelled.sentence, "The scan was cancelled before it finished.");
+  assert.match(cancelled.raw, /owner/);
 
   // A failed run with no message still says something true.
-  assert.equal(scanOutcome({ status: "failed" }).text, "The scan did not finish.");
+  assert.match(scanOutcome({ status: "failed" }).sentence, /did not finish/);
 
   // A still-running row has no outcome to report.
   assert.equal(scanOutcome({ status: "running" }), null);

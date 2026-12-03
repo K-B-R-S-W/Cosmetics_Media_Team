@@ -401,6 +401,7 @@ def _call_actor_with_progress(
     poll_interval_sec: float = 3.0,
     run_deadline_sec: int | None = None,
     dataset_deadline_sec: int | None = None,
+    expected_items: int | None = None,
     on_progress: Callable[[int], None] | None = None,
 ) -> list[dict]:
     """Start an Apify run asynchronously, poll it, then read the dataset.
@@ -418,8 +419,11 @@ def _call_actor_with_progress(
     * The final dataset read happens ONLY after a TERMINAL status
       (SUCCEEDED / FAILED / ABORTED / TIMED-OUT). ``call(wait_duration=60)`` could
       return a still-RUNNING run whose dataset holds partial items; this path cannot.
-    * On an exceeded deadline the Apify run is ABORTED before raising
-      ``ApifyStallError``, so a slow run stops spending instead of being abandoned.
+    * On an exceeded deadline the Apify run is ABORTED, then the items already
+      written into its dataset are read. A partial set is returned with
+      ``run_meta["partial"] = True`` and a note; ``ApifyStallError`` is raised only
+      when nothing was collected, so a slow run never spends forever and never
+      discards paid results.
     * Failover uses the SAME Slot 1 -> Slot 2 token pair and the SAME error classes as
       ``_call_actor_with_failover`` (see ``_is_failover_error``).
 
@@ -444,7 +448,9 @@ def _call_actor_with_progress(
 
     last_error = None
     for slot_name, token in tokens_to_try:
+        client = None
         run_client = None
+        dataset_id = None
         try:
             client = _get_client_for_token(token)
             print(f"  [Apify] Starting {actor_id} ({workload} via {slot_name})...")
@@ -527,9 +533,45 @@ def _call_actor_with_progress(
         except Exception as e:
             last_error = e
             # A run that will not finish must not keep spending: abort before the
-            # failover decision, so Slot 2 does not run alongside Slot 1.
-            if run_client is not None and isinstance(e, ApifyStallError):
-                _abort_run_quietly(run_client, actor_id)
+            # failover decision, so Slot 2 does not run alongside Slot 1. Then keep
+            # whatever the abort left in the dataset. Those items were paid for and
+            # a 120-reel scan can easily have collected most of them before the
+            # deadline; only a genuinely empty dataset is a stall.
+            if isinstance(e, ApifyStallError):
+                if run_client is not None:
+                    _abort_run_quietly(run_client, actor_id)
+                if client is not None and dataset_id:
+                    try:
+                        items = _run_with_deadline(
+                            lambda: list(client.dataset(dataset_id).iterate_items()),
+                            dataset_deadline,
+                            actor_id,
+                            "dataset-partial",
+                        )
+                    except Exception:  # noqa: BLE001 - the stall is the real error
+                        items = []
+                    if items:
+                        expected = int(expected_items or len(items))
+                        if on_progress is not None:
+                            try:
+                                on_progress(len(items))
+                            except Exception:
+                                pass
+                        if run_meta is not None:
+                            run_meta["items"] = len(items)
+                            run_meta["partial"] = True
+                            run_meta["note"] = (
+                                f"Collected {len(items)} of {expected} reels "
+                                "before the time limit"
+                            )
+                        logger.warning(
+                            "Apify run for %s hit its deadline; kept %d of %d "
+                            "collected items",
+                            actor_id,
+                            len(items),
+                            expected,
+                        )
+                        return items
             if (
                 _is_failover_error(e)
                 and slot_name == "Slot 1"

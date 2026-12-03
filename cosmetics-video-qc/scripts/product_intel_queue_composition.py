@@ -10,12 +10,12 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(BACKEND / ".env")
 
-from product_intel import repository as repo
-from product_intel.auto_rules import _score
+from product_intel import repository as repo  # noqa: E402
+from product_intel.auto_rules import _score  # noqa: E402
 
 BUCKETS = ("lt_0.40", "0.40_0.55", "0.55_0.75", "0.75_0.86", "gte_0.86", "unknown")
 

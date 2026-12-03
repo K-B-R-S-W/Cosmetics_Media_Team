@@ -1471,7 +1471,7 @@ class WorkerService:
         * a queued ``trend_runs`` row with no live ``scraper_runs`` row is a lost
           enqueue; after 15 minutes it must not keep blocking the next scan;
         * a running row whose worker was killed (a Machine stop, a deploy, the
-          120 s HardDeadline) is failed here, and a still-running queue row older
+          240 s HardDeadline) is failed here, and a still-running queue row older
           than the deadline is closed with it.
         """
         from trends.repository import reap_stale_queued_runs, reap_stale_running_runs

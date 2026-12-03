@@ -32,7 +32,12 @@ DEFAULT_SPEND_CAP_USD = 1.0
 # `run_scan_timeout`). A scan killed at this point leaves its trend_runs row
 # "running" unless something closes it, so the stale-run rule below measures
 # from the same number instead of repeating it.
-SCAN_HARD_TIMEOUT_SEC = 120
+#
+# 240 s is the ONE hard ceiling. The three budgets below are derived against it
+# and a normal 120-reel scan fits: collect up to 150 s, read the dataset for up
+# to 20 s, score, then save until 210 s from scan start. The last 30 s are the
+# explicit close-out margin (final row write + closing probe).
+SCAN_HARD_TIMEOUT_SEC = 240
 
 # A running scan that outlived that deadline by this much cannot still be
 # executing, even if its queue row was never closed.
@@ -56,20 +61,22 @@ PROGRESS_WRITE_INTERVAL_SEC = 3
 
 # --------------------------------------------------------------- saving budget ---
 # SAVING must finish before the process-level HardDeadline (SCAN_HARD_TIMEOUT_SEC).
-# Apify now returns the FULL result set, so a 120-reel save at the old ~1.2 s per
-# reel could not fit in the remaining time and the worker was SIGKILLed mid-save.
+# The previous 95/100/120 set could not fit a normal 120-reel scan: collection
+# alone consumed the 95 s run deadline and the whole scan was failed, discarding
+# the items already collected.
 #
 # This is a COOPERATIVE budget measured from SCAN START (not from saving start), so
 # it leaves room for collecting. When it is reached the save stops cleanly and the
 # run is closed as succeeded with the real counts plus a note; the reels that were
 # not reached are simply picked up by the next scan, because saving is idempotent by
 # video_id (see _persist_items / repository.update_item).
-#
-# 100 < 120 (SCAN_HARD_TIMEOUT_SEC) with 20 s of headroom for the final row write
-# and the closing probe. SCAN_HARD_TIMEOUT_SEC is deliberately NOT raised: parallel
-# saving (COVER_POOL_WORKERS) plus this budget is comfortably sufficient, and the
-# 420 s orphan threshold derives from it (RUNNING_SCAN_DEAD_AFTER_SEC).
-SAVING_BUDGET_SEC = 100
+SAVING_BUDGET_SEC = 210
+
+# The explicit close-out margin: the time between the end of the saving budget
+# and the process HardDeadline. It covers the final trend_runs write and the
+# pre-SIGKILL closing probe. This is the ONE derived relation in the set:
+#   210 + 30 == 240.
+SCAN_POST_COLLECT_MARGIN_SEC = SCAN_HARD_TIMEOUT_SEC - SAVING_BUDGET_SEC
 
 # The bounded pool for cover download+store. Covers are network-bound (10 s
 # per-cover timeout) while the DB writes stay on the calling thread, so this is the
@@ -92,12 +99,20 @@ SAVE_BATCH_SIZE = 12
 # --------------------------------------------------- start + poll (Trends only) ---
 # The Trends scan starts the actor run asynchronously and polls it, so the banner
 # can show a real count while the actor collects. These ceilings keep the whole
-# scan inside SCAN_HARD_TIMEOUT_SEC (120 s) with room for scoring and saving.
+# scan inside SCAN_HARD_TIMEOUT_SEC (240 s) with room for scoring and saving.
 TRENDS_POLL_INTERVAL_SEC = 3
-# How long one run may stay non-terminal before the poll gives up and aborts it.
-TRENDS_RUN_DEADLINE_SEC = 95
-# The final dataset read (after a terminal status) gets its own short ceiling.
+# How long one run may stay non-terminal before the poll aborts it and keeps the
+# items already written. 150 s + the 20 s dataset read leaves 40 s of the 210 s
+# saving budget for the save itself when collection runs to its limit.
+TRENDS_RUN_DEADLINE_SEC = 150
+# The final dataset read (after a terminal status, or after a deadline abort)
+# gets its own short ceiling.
 TRENDS_DATASET_DEADLINE_SEC = 20
+# Margin maths (all from scan start):
+#   collect 150 + dataset 20 = 170
+#   saving budget 210          -> at least 40 s of saving remains
+#   hard timeout 240 - 210     -> 30 s close-out margin
+#   orphan threshold 240 + 300 = 540 s (RUNNING_SCAN_DEAD_AFTER_SEC)
 
 # The dialog labels this an estimate; the run records Apify's real usage_total_usd.
 DEFAULT_COST_PER_RESULT_USD = 0.006

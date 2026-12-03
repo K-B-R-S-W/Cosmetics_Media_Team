@@ -179,7 +179,11 @@ test("A2: the grid reloads exactly once and reports the real outcome", async ({ 
 
   const outcome = page.getByTestId("trends-scan-outcome");
   await expect(outcome).toBeVisible({ timeout: 15000 });
-  await expect(outcome).toContainText("Done - 1 new reel");
+  await expect(outcome.getByTestId("trends-scan-outcome-title")).toHaveText("Scan complete");
+  await expect(outcome.getByTestId("trends-scan-outcome-sentence")).toHaveText(
+    "1 new reel is in Latest Trends.",
+  );
+  await expect(outcome).toHaveAttribute("data-tone", "succeeded");
   // The new reel appeared WITHOUT a manual refresh.
   await expect(page.getByTestId("trend-card-7700000000000000001")).toBeVisible();
   // Exactly one extra items read: it is not polling the grid.
@@ -206,9 +210,16 @@ test("A2: a failed run shows its error_msg, not a success", async ({ page }) => 
 
   const outcome = page.getByTestId("trends-scan-outcome");
   await expect(outcome).toBeVisible({ timeout: 15000 });
-  await expect(outcome).toContainText("TIMED-OUT");
+  await expect(outcome).toHaveAttribute("data-tone", "failed");
+  await expect(outcome).toHaveAttribute("role", "alert");
+  await expect(outcome.getByTestId("trends-scan-outcome-sentence")).toContainText(
+    /TikTok took too long to answer/,
+  );
   await expect(outcome).not.toContainText(/new reel/);
-  await expect(outcome).toHaveAttribute("data-tone", "warn");
+  // The technical text lives behind Details, never in the headline sentence.
+  await expect(outcome.getByTestId("trends-scan-outcome-sentence")).not.toContainText("TIMED-OUT");
+  await outcome.getByTestId("trends-scan-outcome-details").click();
+  await expect(outcome.getByTestId("trends-scan-outcome-raw")).toContainText("TIMED-OUT");
 });
 
 test("the progress card holds at 1440 / 1024 / 390 with no horizontal overflow", async ({ page }) => {

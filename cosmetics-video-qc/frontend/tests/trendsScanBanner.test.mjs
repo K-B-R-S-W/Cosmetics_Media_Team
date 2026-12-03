@@ -49,6 +49,21 @@ test("a queued scan with a failed wake shows the real reason", () => {
   assert.match(banner.text, /Nothing is lost/);
 });
 
+test("an exhausted wake limit shows WAKE_LIMIT_MESSAGE in the banner", () => {
+  const banner = trendScanBanner({
+    active: queued,
+    wake: {
+      enabled: true,
+      reason: "wake_limit_reached",
+      message: "The worker did not start after 3 attempts. Check the Fly machine, then re-queue the work.",
+    },
+  });
+  assert.equal(banner.state, "not_started");
+  assert.equal(banner.tone, "warn");
+  assert.match(banner.text, /did not start after 3 attempts/);
+  assert.match(banner.text, /Nothing is lost/);
+});
+
 test("a queued scan with an accepted wake is Starting worker", () => {
   const banner = trendScanBanner({
     active: queued,

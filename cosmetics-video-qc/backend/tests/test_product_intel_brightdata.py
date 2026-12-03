@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -33,6 +33,10 @@ from product_intel.brightdata_fallback import (
     REASON_PAGE_HTML,
     REASON_RECORD_ERROR,
     REASON_RECORDS,
+    REASON_SNAPSHOT_EMPTY,
+    REASON_SNAPSHOT_FAILED,
+    REASON_SNAPSHOT_TIMEOUT,
+    REASON_STOPPED,
     BrightDataTransport,
 )
 from product_intel.extract import shopify
@@ -164,6 +168,14 @@ def _direct_client(router, *, clock: Clock | None = None, stop_check=None, coold
 class PostResponse:
     status_code: int
     text: str = ""
+    headers: dict = field(default_factory=dict)
+
+
+@dataclass
+class GetResponse:
+    status_code: int
+    text: str = ""
+    headers: dict = field(default_factory=dict)
 
 
 class FakeProviderSession:
@@ -185,6 +197,30 @@ class FakeProviderSession:
 
     def close(self):
         self.closed = True
+
+
+class FakeSnapshotSession(FakeProviderSession):
+    """A provider session with the 202 progress/snapshot GETs scripted."""
+
+    def __init__(self, *, post_answers: list, progress_answers: list, snapshot_answers: list | None = None):
+        super().__init__(post_answers)
+        self.progress_answers = list(progress_answers)
+        self.snapshot_answers = list(snapshot_answers or [])
+        self.gets: list[dict] = []
+
+    def get(self, url, **kwargs):
+        self.gets.append({"url": url, **kwargs})
+        answers = (
+            self.progress_answers
+            if "/progress/" in str(url)
+            else self.snapshot_answers
+        )
+        if not answers:
+            raise AssertionError("unexpected provider GET")
+        value = answers.pop(0)
+        if isinstance(value, Exception):
+            raise value
+        return value
 
 
 def _provider_page(products: list[dict]) -> PostResponse:
@@ -237,16 +273,26 @@ def _db() -> FakeDb:
     return db
 
 
-def _transport(db: FakeDb, session: FakeProviderSession, *, config=None, stop_check=None):
+def _transport(
+    db: FakeDb,
+    session: FakeProviderSession,
+    *,
+    config=None,
+    stop_check=None,
+    clock: Clock | None = None,
+    deadline_remaining=None,
+):
     return BrightDataTransport(
         store_id="store-1",
         scan_id="scan-1",
         db=db,
         config=config or brightdata_fallback.settings(),
         session=session,
-        sleep=lambda _seconds: None,
+        sleep=clock.sleep if clock else (lambda _seconds: None),
+        clock=clock.monotonic if clock else None,
         stop_check=stop_check,
         month_key=lambda: "2026-12",
+        deadline_remaining=deadline_remaining,
         # These are the own-store transport tests; competitors are covered in
         # test_product_intel_brightdata_competitors.py.
         is_own=True,
@@ -299,6 +345,199 @@ def test_a_429_after_the_permitted_retry_switches_the_same_page_to_the_provider(
     assert result.retrieval["budget_remaining"] == 4499
     # Page 1 was attempted directly and then retried on the provider: one page.
     assert result.pages_attempted == 1
+
+
+def _snapshot_records(products: list[dict]) -> GetResponse:
+    return GetResponse(
+        200,
+        json.dumps([{"page_html": json.dumps({"products": products})}]),
+    )
+
+
+def _run_202(transport, *, country="LK", checkpoint=None, stop_check=None):
+    return read_feed(
+        _direct_client(lambda _url: None),
+        _store(),
+        country=country,
+        checkpoint=checkpoint,
+        stop_requested=stop_check,
+        fallback=transport,
+        fresh_start=False,
+    )
+
+
+def test_a_202_is_polled_to_ready_and_parsed_like_a_200():
+    db = _db()
+    clock = Clock()
+    provider = FakeSnapshotSession(
+        post_answers=[
+            PostResponse(
+                202,
+                json.dumps({"snapshot_id": "snap-1"}),
+                {"retry-after": "1"},
+            )
+        ],
+        progress_answers=[
+            GetResponse(200, json.dumps({"status": "running"}), {"retry-after": "1"}),
+            GetResponse(200, json.dumps({"status": "ready"})),
+        ],
+        snapshot_answers=[_snapshot_records([_product(1)])],
+    )
+    transport = _transport(
+        db,
+        provider,
+        clock=clock,
+        deadline_remaining=lambda: 300,
+    )
+    transport.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+
+    result = _run_202(transport)
+
+    assert result.status == "complete"
+    assert result.records_read == 1
+    assert transport.credits_reserved == 1
+    # One page = one credit, already reserved before the 202. The progress and
+    # snapshot GETs must not reserve another.
+    usage = db.tables["product_intel_brightdata_usage"][0]
+    assert usage["credits_reserved"] == 1
+    assert usage["requests"] == 1
+    # The retry-after header was honoured.
+    assert clock.sleeps == [1.0]
+    # Three GETs: running, ready, snapshot download.
+    assert len(provider.gets) == 3
+    assert "/progress/snap-1" in provider.gets[0]["url"]
+    assert "/snapshot/snap-1" in provider.gets[2]["url"]
+    assert provider.gets[2]["params"] == {"format": "json"}
+
+
+def test_a_202_that_reports_failed_is_a_distinct_failure():
+    db = _db()
+    provider = FakeSnapshotSession(
+        post_answers=[
+            PostResponse(202, json.dumps({"snapshot_id": "snap-2"})),
+        ],
+        progress_answers=[GetResponse(200, json.dumps({"status": "failed"}))],
+    )
+    transport = _transport(db, provider, clock=Clock(), deadline_remaining=lambda: 300)
+    transport.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+
+    result = _run_202(transport)
+
+    assert result.status == "blocked"
+    assert result.error_class == REASON_SNAPSHOT_FAILED
+    assert transport.failure_reason == REASON_SNAPSHOT_FAILED
+    assert db.tables["product_intel_brightdata_usage"][0]["failures"] == 1
+    assert transport.credits_reserved == 1
+
+
+def test_a_202_that_times_out_is_partial_and_keeps_the_checkpoint(monkeypatch):
+    """The wait is bounded; the store ends Partial and resumes on this page."""
+    monkeypatch.setattr(brightdata_fallback, "SNAPSHOT_POLL_MAX_WAIT_SEC", 5.0)
+    db = _db()
+    clock = Clock(start=100.0)
+    provider = FakeSnapshotSession(
+        post_answers=[
+            PostResponse(202, json.dumps({"snapshot_id": "snap-3"})),
+        ],
+        progress_answers=[
+            GetResponse(200, json.dumps({"status": "running"}), {"retry-after": "10"}),
+            GetResponse(200, json.dumps({"status": "running"}), {"retry-after": "10"}),
+        ],
+    )
+    transport = _transport(
+        db,
+        provider,
+        clock=clock,
+        deadline_remaining=lambda: 300,
+    )
+    transport.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+    saves: list[dict] = []
+
+    result = _run_202(transport, checkpoint=saves.append)
+
+    assert result.status == "partial"
+    assert result.error_class == REASON_SNAPSHOT_TIMEOUT
+    assert transport.failure_reason == REASON_SNAPSHOT_TIMEOUT
+    # The checkpoint points at the page the snapshot never delivered.
+    assert saves and saves[-1]["next_page"] == 1
+    assert saves[-1]["refused"] is True
+    # The wait never ran past the 5 s page cap, let alone the hard deadline.
+    assert clock.now - 100.0 == pytest.approx(5.0)
+    assert db.tables["product_intel_brightdata_usage"][0]["failures"] == 1
+    assert transport.credits_reserved == 1
+
+
+def test_the_snapshot_wait_keeps_a_margin_before_the_soft_deadline():
+    db = _db()
+    provider = FakeSnapshotSession(
+        post_answers=[],
+        progress_answers=[],
+    )
+    # 10 s left of the soft deadline is inside the 15 s margin: no wait at all.
+    transport = _transport(
+        db,
+        provider,
+        clock=Clock(),
+        deadline_remaining=lambda: 10,
+    )
+    assert transport._snapshot_wait_budget() == 0.0
+
+    later = _transport(
+        db,
+        provider,
+        clock=Clock(),
+        deadline_remaining=lambda: 50,
+    )
+    assert later._snapshot_wait_budget() == 35.0
+
+
+def test_a_stop_during_snapshot_polling_is_honoured():
+    db = _db()
+    provider = FakeSnapshotSession(
+        post_answers=[
+            PostResponse(202, json.dumps({"snapshot_id": "snap-4"})),
+        ],
+        progress_answers=[
+            GetResponse(200, json.dumps({"status": "running"}), {"retry-after": "1"}),
+        ],
+    )
+    transport = _transport(
+        db,
+        provider,
+        clock=Clock(),
+        deadline_remaining=lambda: 300,
+        stop_check=lambda: len(provider.gets) >= 1,
+    )
+    transport.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+
+    result = _run_202(
+        transport,
+        stop_check=lambda: len(provider.gets) >= 1,
+    )
+
+    assert result.status == "partial"
+    assert result.error_class == "stopped"
+    assert transport.failure_reason == REASON_STOPPED
+    assert transport.credits_reserved == 1
+
+
+def test_a_202_with_an_empty_snapshot_is_its_own_failure():
+    db = _db()
+    provider = FakeSnapshotSession(
+        post_answers=[
+            PostResponse(202, json.dumps({"snapshot_id": "snap-5"})),
+        ],
+        progress_answers=[GetResponse(200, json.dumps({"status": "ready"}))],
+        snapshot_answers=[GetResponse(200, "[]")],
+    )
+    transport = _transport(db, provider, clock=Clock(), deadline_remaining=lambda: 300)
+    transport.activate(brightdata_fallback.TRIGGER_RECENT_BLOCK)
+
+    result = _run_202(transport)
+
+    assert result.status == "blocked"
+    assert result.error_class == REASON_SNAPSHOT_EMPTY
+    assert db.tables["product_intel_brightdata_usage"][0]["failures"] == 1
 
 
 def test_a_timeout_never_switches_to_the_provider():

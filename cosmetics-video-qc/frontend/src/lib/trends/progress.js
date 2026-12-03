@@ -195,41 +195,173 @@ export function formatElapsed(seconds) {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+const OUTCOME_RAW_LIMIT = 1200;
+
+const FAILED_SENTENCES = [
+  {
+    pattern: /apify call stalled|phase=run-poll|apify run .*timed[- ]?out|actor=.*tiktok/i,
+    sentence:
+      "TikTok took too long to answer, so no reels were saved. Try again in a few minutes.",
+  },
+  {
+    pattern: /remaining usage.*(?:isn'?t|is not) enough|not enough.*(?:usage|credit)|out of credit|credit exhausted|quota/i,
+    sentence: "The Apify account is out of credit. Top it up, then try again.",
+  },
+  {
+    pattern: /worker stopped before (?:the scan )?finish/i,
+    sentence: "The worker stopped before it could finish.",
+  },
+  {
+    pattern: /scan timed out while saving|timed out while saving/i,
+    sentence: "The scan ran out of time while saving. The reels already saved are kept.",
+  },
+  {
+    pattern: /\bwake\b|worker did not start|automatic start-up is off|fly (?:api|start)/i,
+    sentence: "The worker did not start.",
+  },
+];
+
+const GENERIC_FAILED_SENTENCE =
+  "The scan did not finish. Try again, or open Details for the technical reason.";
+
 /**
- * The one-line outcome after a scan stops being active.
+ * The outcome card model for a finished scan.
  *
- * A failed/cancelled run shows its real `error_msg`; a success shows the real kept
- * count when the row carries one, and "Scan finished" when it does not. No number is
- * ever invented.
+ * Pure, total and safe: it never throws and never returns a token/key in `raw`.
+ * `tone` is one of succeeded / partial / failed / cancelled; the component maps it
+ * to an icon and role. The human sentence is the only text a person must read; the
+ * raw technical text is kept separately for the Details disclosure.
  */
 export function scanOutcome(run) {
-  if (!run) return null;
+  if (!run || typeof run !== "object") return null;
+  try {
+    return buildScanOutcome(run);
+  } catch {
+    return {
+      tone: "failed",
+      title: "Scan finished",
+      sentence: "The scan finished, but its result could not be read.",
+      raw: null,
+      chips: [],
+      canRetry: false,
+      icon: "alert",
+    };
+  }
+}
+
+function buildScanOutcome(run) {
   const status = String(run.status || "").toLowerCase();
+  const raw = safeOutcomeText(run.error_msg);
 
   if (status === "succeeded" || status === "partial") {
-    const kept = toCount(run.items_kept);
-    const found = toCount(run.items_found);
-    const count = kept !== null ? kept : found;
-    if (count !== null && count > 0) {
-      return {
-        tone: "ok",
-        title: "Done",
-        text: `Done - ${count} ${count === 1 ? "new reel" : "new reels"}`,
-      };
-    }
-    return { tone: "ok", title: "Done", text: "Scan finished" };
+    return succeededOutcome(run, status, raw);
   }
 
-  if (status === "failed" || status === "cancelled") {
-    const message = String(run.error_msg || "").trim();
+  if (status === "cancelled") {
     return {
-      tone: "warn",
-      title: status === "cancelled" ? "Scan cancelled" : "Scan failed",
-      text: message || (status === "cancelled" ? "The scan was cancelled." : "The scan did not finish."),
+      tone: "cancelled",
+      title: "Scan cancelled",
+      sentence: "The scan was cancelled before it finished.",
+      raw: raw || null,
+      chips: [],
+      canRetry: true,
+      icon: "slash",
+    };
+  }
+
+  if (status === "failed") {
+    return {
+      tone: "failed",
+      title: "Scan failed",
+      sentence: failureSentence(raw),
+      raw: raw || null,
+      chips: [],
+      canRetry: true,
+      icon: "alert",
     };
   }
 
   return null;
+}
+
+function succeededOutcome(run, status, note) {
+  const kept = toCount(run.items_kept);
+  const found = toCount(run.items_found);
+  const count = kept !== null ? kept : found;
+  const collected = note.match(/Collected\s+(\d+)\s+of\s+(\d+)\s+reels/i);
+  const saved = note.match(/Saved\s+(\d+)\s+of\s+(\d+)\s+reels/i);
+  const partial = status === "partial" || Boolean(collected) || Boolean(saved);
+
+  const chips = [];
+  if (count !== null) chips.push(`${count} new`);
+  if (count !== null && found !== null && found > count) chips.push(`${found} found`);
+  if (collected) {
+    chips.push(`${collected[1]} collected`);
+    if (Number(collected[2]) > Number(collected[1])) chips.push(`${collected[2]} planned`);
+  }
+  if (saved) {
+    chips.push(`${saved[1]} saved`);
+    if (Number(saved[2]) > Number(saved[1])) chips.push(`${saved[2]} planned`);
+  }
+  const duration = outcomeDurationSec(run);
+  if (duration !== null) chips.push(`${formatElapsed(duration)} elapsed`);
+
+  let sentence;
+  if (partial) {
+    sentence = note
+      ? "The rest are picked up by the next scan."
+      : "The scan finished part of its work. The rest is picked up by the next scan.";
+  } else if (count !== null && count > 0) {
+    sentence = `${count} new ${count === 1 ? "reel is" : "reels are"} in Latest Trends.`;
+  } else if (count === 0) {
+    sentence = "The scan finished with no new reels.";
+  } else {
+    sentence = "Scan finished.";
+  }
+
+  return {
+    tone: partial ? "partial" : "succeeded",
+    title: partial ? "Partly finished" : "Scan complete",
+    sentence,
+    raw: note || null,
+    chips: [...new Set(chips)].slice(0, 4),
+    canRetry: false,
+    icon: partial ? "clock" : "check",
+  };
+}
+
+function failureSentence(raw) {
+  if (!raw) return GENERIC_FAILED_SENTENCE;
+  const match = FAILED_SENTENCES.find((entry) => entry.pattern.test(raw));
+  return match ? match.sentence : GENERIC_FAILED_SENTENCE;
+}
+
+function outcomeDurationSec(run) {
+  const started = Date.parse(String(run.started_at || run.created_at || ""));
+  const finished = Date.parse(String(run.finished_at || ""));
+  if (!Number.isFinite(started) || !Number.isFinite(finished)) return null;
+  const seconds = Math.max(0, Math.round((finished - started) / 1000));
+  return seconds > 0 && seconds < 86_400 ? seconds : null;
+}
+
+/** A safe, bounded copy of a raw error: no credentials, no unbounded text. */
+function safeOutcomeText(value) {
+  let text;
+  try {
+    text = typeof value === "string" ? value : String(value ?? "");
+  } catch {
+    return "";
+  }
+  text = text
+    .trim()
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    .replace(
+      /\b([A-Za-z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*)\s*[:=]\s*[^\s,;]+/gi,
+      "$1=[redacted]",
+    )
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "sk-[redacted]");
+  if (text.length <= OUTCOME_RAW_LIMIT) return text;
+  return `${text.slice(0, OUTCOME_RAW_LIMIT - 1).trimEnd()}…`;
 }
 
 function toCount(value) {

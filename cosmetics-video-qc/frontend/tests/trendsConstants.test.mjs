@@ -14,7 +14,12 @@ import {
   DEFAULT_WINDOW_DAYS,
   HARD_CAP_DAYS,
   PLAY_RESET_DAYS,
+  SAVING_BUDGET_SEC,
+  SCAN_HARD_TIMEOUT_SEC,
+  SCAN_POST_COLLECT_MARGIN_SEC,
   SHORTLIST_WINDOW_DAYS,
+  TRENDS_DATASET_DEADLINE_SEC,
+  TRENDS_RUN_DEADLINE_SEC,
   estimatedScanCost,
 } from "../src/lib/trends/constants.js";
 import { RUNNING_SCAN_DEAD_AFTER_MS } from "../src/lib/trends/items.js";
@@ -55,6 +60,24 @@ test("the stale-running rule matches the backend", () => {
   const hardTimeout = backendConstant("SCAN_HARD_TIMEOUT_SEC");
   const grace = backendConstant("STALE_RUNNING_SCAN_GRACE_SEC");
   assert.equal(RUNNING_SCAN_DEAD_AFTER_MS, (hardTimeout + grace) * 1000);
+  assert.equal(RUNNING_SCAN_DEAD_AFTER_MS, 540_000);
+});
+
+test("the scan budgets are one derived set, matching the backend", () => {
+  assert.equal(SCAN_HARD_TIMEOUT_SEC, backendConstant("SCAN_HARD_TIMEOUT_SEC"));
+  assert.equal(TRENDS_RUN_DEADLINE_SEC, backendConstant("TRENDS_RUN_DEADLINE_SEC"));
+  assert.equal(TRENDS_DATASET_DEADLINE_SEC, backendConstant("TRENDS_DATASET_DEADLINE_SEC"));
+  assert.equal(SAVING_BUDGET_SEC, backendConstant("SAVING_BUDGET_SEC"));
+
+  // The Python side defines the margin as SCAN_HARD_TIMEOUT_SEC - SAVING_BUDGET_SEC,
+  // so both sides must resolve to the same 30 s and the same relations.
+  const hardTimeout = backendConstant("SCAN_HARD_TIMEOUT_SEC");
+  const savingBudget = backendConstant("SAVING_BUDGET_SEC");
+  assert.equal(SCAN_POST_COLLECT_MARGIN_SEC, hardTimeout - savingBudget);
+  assert.equal(SCAN_POST_COLLECT_MARGIN_SEC, 30);
+  assert.equal(SAVING_BUDGET_SEC, 210);
+  assert.ok(TRENDS_RUN_DEADLINE_SEC + TRENDS_DATASET_DEADLINE_SEC < SAVING_BUDGET_SEC);
+  assert.ok(SAVING_BUDGET_SEC < SCAN_HARD_TIMEOUT_SEC);
 });
 
 test("a scan with no sources estimates exactly $0, never NaN", () => {

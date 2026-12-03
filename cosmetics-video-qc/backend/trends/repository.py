@@ -140,7 +140,7 @@ def cancel_run(
 # A queued row this old with no live queue row is a lost enqueue, not work.
 STALE_QUEUED_SCAN_SEC = 15 * 60
 
-# A running scan that outlived the worker's own HardDeadline (120 s) by this much
+# A running scan that outlived the worker's own HardDeadline (240 s) by this much
 # cannot still be executing, even if its queue row was never closed.
 RUNNING_SCAN_DEAD_AFTER_SEC = SCAN_HARD_TIMEOUT_SEC + STALE_RUNNING_SCAN_GRACE_SEC
 
@@ -364,7 +364,7 @@ def reap_stale_running_runs(
 ) -> int:
     """Fail running scans whose worker stopped, and close their dead queue row.
 
-    A Trends job is hard-killed at ``SCAN_HARD_TIMEOUT_SEC`` (120 s), so a run
+    A Trends job is hard-killed at ``SCAN_HARD_TIMEOUT_SEC`` (240 s), so a run
     that still reads ``running`` long after that cannot be executing:
 
     * a linked queue row that is ``queued``: left alone - the 15-minute queued

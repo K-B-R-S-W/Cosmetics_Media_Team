@@ -91,6 +91,10 @@ class JobControl:
         except Exception:  # noqa: BLE001 - keep the last known state
             logger.warning("could not refresh Product Intel job control", exc_info=True)
 
+    def remaining_sec(self) -> float:
+        """Seconds left before the job's soft deadline (never negative)."""
+        return max(0.0, float(self.soft_deadline) - (time.monotonic() - self.started))
+
     def should_stop(self) -> bool:
         if SHUTDOWN.is_set():
             self.reason = "shutdown"
@@ -573,6 +577,10 @@ def dispatch_extraction(
                         scan_id=scan_id_for_cursor or None,
                         db=db,
                         stop_check=stop,
+                        # A 202 snapshot poll is bounded by the job's own soft
+                        # deadline (written by runner.product_intel_job_deadlines),
+                        # with a margin left for the cursor write and Partial close.
+                        deadline_remaining=control.remaining_sec,
                         is_own=store.is_own,
                     )
                     if plan.start_with_brightdata:

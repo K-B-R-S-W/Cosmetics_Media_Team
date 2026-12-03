@@ -304,6 +304,10 @@ test("the wake mapping covers started, already running, failed and off", () => {
   );
   assert.equal(describeTrendWake({ started: false, provider: "local", reason: "busy" }).reason, "failed");
   assert.equal(describeTrendWake({ provider: "off" }).reason, "disabled");
+  // A thrown wake can arrive with no provider; its real reason must survive.
+  const thrown = describeTrendWake({ error: "Fly start failed (HTTP 500)" });
+  assert.equal(thrown.reason, "failed");
+  assert.match(thrown.message, /HTTP 500/);
 });
 
 test("a video save gets its own job row and a per-video scope key", async () => {
@@ -403,7 +407,7 @@ test("a running scan with no queue row is ignored only past the hard timeout", a
 });
 
 test("a linked running row past the hard timeout is orphaned and ignored", async () => {
-  // The worker is hard-killed at 120 s, so a 10-minute "running" link is dead
+  // The worker is hard-killed at 240 s, so a 10-minute "running" link is dead
   // even though the 45-minute competitor-scraper rule would not touch it yet.
   const supabase = fakeSupabase({ activeRuns: [runningRow({ minutesAgo: 10 })] });
   supabase.tables.scraper_runs.push({

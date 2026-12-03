@@ -155,6 +155,43 @@ def test_a_queued_web_run_is_adopted_instead_of_refused():
     assert row["started_at"] == NOW.isoformat()
 
 
+def test_a_partial_collection_closes_succeeded_with_the_note_and_real_counts():
+    """A deadline that kept items is a success, not a lost scan.
+
+    The caller seam fills run_meta exactly as the Apify deadline path does; the
+    only thing under test here is that run_scan_job keeps the note and the real
+    counters on a succeeded row.
+    """
+    db = FakeDb()
+    _seed(db)
+    _queued_scan(db)
+
+    def caller(_payload, meta):
+        meta["partial"] = True
+        meta["note"] = "Collected 2 of 4 reels before the time limit"
+        return [_raw_item("v1", 50_000), _raw_item("v2", 60_000)]
+
+    result = run_scan_job(
+        db,
+        trend_run_id="web-1",
+        results_per_seed=2,
+        results_cap=4,
+        spend_cap_usd=0.30,
+        cost_per_result_usd=0.0,
+        caller=caller,
+        cover_store=lambda video_id, url: None,
+        now=NOW,
+    )
+
+    row = db.tables["trend_runs"][0]
+    assert row["status"] == "succeeded"
+    assert row["items_found"] == 2
+    assert row["items_kept"] == 2
+    assert row["error_msg"] == "Collected 2 of 4 reels before the time limit"
+    assert result["partial"] is True
+    assert result["note"] == row["error_msg"]
+
+
 def test_the_second_scan_check_ignores_the_adopted_row():
     db = FakeDb()
     _queued_scan(db)
