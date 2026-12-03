@@ -43,9 +43,10 @@ test.describe("P20 forecast tooltips", () => {
     await actual.hover();
     const tooltip = page.getByTestId("forecast-tooltip");
     await expect(tooltip).toBeVisible();
-    await expect(tooltip).toContainText("November 2026 · Actual");
-    await expect(page.getByTestId("forecast-tooltip-value")).toHaveText("1,400");
-    await expect(page.getByTestId("forecast-tooltip-diff")).toHaveText("-100 vs forecast");
+    await expect(tooltip).toContainText("November 2026");
+    await expect(tooltip).toContainText("Actual");
+    await expect(page.getByTestId("forecast-tooltip-value")).toHaveText("1.4K (1,400)");
+    await expect(page.getByTestId("forecast-tooltip-diff")).toContainText("-100 vs forecast");
 
     await page.screenshot({ path: "test-results/screens/p20/tooltip-1366x900.png", animations: "disabled" });
 
@@ -60,8 +61,8 @@ test.describe("P20 forecast tooltips", () => {
     await page.getByTestId("forecast-bar-target").last().hover();
     const tooltip = page.getByTestId("forecast-tooltip");
     await expect(tooltip).toContainText("Forecast");
-    await expect(page.getByTestId("forecast-tooltip-value")).toHaveText("1,500");
-    await expect(page.getByTestId("forecast-tooltip-diff")).toHaveText("the forecast");
+    await expect(page.getByTestId("forecast-tooltip-value")).toHaveText("1.5K (1,500)");
+    await expect(page.getByTestId("forecast-tooltip-diff")).toContainText("93% of forecast");
   });
 
   test("tap at 390 opens the tooltip and the screenshots cover all widths", async ({ page }) => {

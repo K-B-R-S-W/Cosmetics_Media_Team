@@ -456,7 +456,7 @@ export default function SocialKpi({ accounts = [] }) {
                       {row.platformLabel}
                     </span>
                   </div>
-                  <ForecastBars entries={entries} label={row.metric} />
+                  <ForecastBars entries={entries} label={row.metric} account={row.account} platformLabel={row.platformLabel} />
                 </div>
               ))}
             </div>
