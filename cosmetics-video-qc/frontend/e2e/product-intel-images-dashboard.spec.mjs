@@ -229,7 +229,7 @@ for (const viewport of [
 
     // Expand a brand row and confirm the stock bars render.
     await section.getByRole("button", { name: /loreal/i }).click();
-    await expect(section).toContainText("190 in stock");
+    await expect(section).toContainText("190 products in stock");
 
     const audit = await page.evaluate(() => {
       const node = document.querySelector('[data-testid="pi-dashboard-section"]');

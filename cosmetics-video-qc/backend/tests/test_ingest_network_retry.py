@@ -10,6 +10,9 @@ from competitors import ingest_competitor as ing
 def _patches(fetch):
     return [
         patch("competitors.apify_client.fetch_competitor_posts", side_effect=fetch),
+        # ingest_competitor imports this inside the function; without the patch the
+        # test makes a real paid profile call and depends on the live account balance.
+        patch("competitors.apify_client.fetch_instagram_profile_stats", return_value=None),
         patch("scrapers.config.is_own_account", return_value=False),
         patch.object(ing, "get_db", return_value=MagicMock()),
         patch.object(ing, "_insert_posts_with_history", return_value=0),
@@ -55,6 +58,7 @@ def test_one_failed_target_does_not_stop_the_next_and_is_named_in_the_summary():
     patches = [
         patch.object(ing, "_active_targets", return_value=targets),
         patch("competitors.apify_client.fetch_competitor_posts", side_effect=fetch),
+        patch("competitors.apify_client.fetch_instagram_profile_stats", return_value=None),
         patch("scrapers.config.is_own_account", return_value=False),
         patch.object(ing, "get_db", return_value=MagicMock()),
         patch.object(ing, "_insert_posts_with_history", return_value=0),

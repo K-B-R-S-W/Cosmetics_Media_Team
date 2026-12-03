@@ -1,5 +1,7 @@
 target-version = "py311"
-extend-exclude = ["backend/data/scratch"]
+# Probe scripts live under backend/data/scratch and are not production code.
+# Both forms make the exclusion work from the repo root and from backend/.
+extend-exclude = ["backend/data/scratch", "**/data/scratch/**"]
 
 [lint]
 select = ["E4", "E7", "E9", "F"]

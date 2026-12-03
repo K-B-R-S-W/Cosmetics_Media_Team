@@ -5,9 +5,9 @@ from collections import Counter
 
 BACKEND = os.path.join(os.path.dirname(__file__), "..", "backend")
 sys.path.insert(0, BACKEND)
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
 load_dotenv(os.path.join(BACKEND, ".env"))
-from db.init_db import _connect, _direct_dsn
+from db.init_db import _connect, _direct_dsn  # noqa: E402
 
 
 def main() -> int:
