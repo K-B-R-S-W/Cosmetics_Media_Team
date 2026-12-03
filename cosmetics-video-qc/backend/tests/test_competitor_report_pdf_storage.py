@@ -212,6 +212,55 @@ def test_backfill_skips_existing_pdf_keys_and_supports_dry_run(monkeypatch):
     assert db.tables["competitor_reports"][2]["pdf_key"] is None
 
 
+def test_backfill_force_overwrites_existing_pdf_keys_and_reports_dry_run(monkeypatch, capsys):
+    db = _FakeDb({
+        "competitor_reports": [
+            {"id": "rep-new", "created_at": "2026-12-03T10:00:00Z", "pdf_key": None, "facts_json": {}, "verdict_json": {}},
+            {"id": "rep-done", "created_at": "2026-12-02T10:00:00Z", "pdf_key": "competitor-reports/rep-done.pdf", "facts_json": {}, "verdict_json": {}},
+        ]
+    })
+
+    dry = cr_pdf.backfill_competitor_report_pdfs(db, dry_run=True, force=True)
+    assert dry == {
+        "dry_run": True,
+        "force": True,
+        "would_render": 2,
+        "would_overwrite": 1,
+        "rendered": 0,
+        "skipped": 0,
+        "failed": 0,
+    }
+
+    uploaded = []
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(
+        cr_pdf,
+        "build_competitor_report_pdf",
+        lambda _report, out: Path(out).write_bytes(b"%PDF-1.4\n") and Path(out),
+    )
+    monkeypatch.setattr(s3, "upload_file", lambda _p, key, content_type=None: uploaded.append(key) or key)
+
+    real = cr_pdf.backfill_competitor_report_pdfs(db, dry_run=False, force=True)
+    assert real == {
+        "dry_run": False,
+        "force": True,
+        "rendered": 2,
+        "overwritten": 1,
+        "skipped": 0,
+        "failed": 0,
+    }
+    assert uploaded == ["competitor-reports/rep-new.pdf", "competitor-reports/rep-done.pdf"]
+
+    import db.client as db_client
+
+    monkeypatch.setattr(db_client, "get_db", lambda: db)
+    rc = cr_pdf.main(["--backfill", "--force", "--dry-run"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert '"force": true' in out
+    assert '"would_overwrite": 2' in out
+
+
 def test_build_competitor_report_pdf_renders_valid_multipage_pdf(tmp_path):
     sample_report = {
         "id": "rep-sample",
@@ -317,8 +366,8 @@ def test_build_competitor_report_pdf_renders_valid_multipage_pdf(tmp_path):
     data = written.read_bytes()
     assert data.startswith(b"%PDF")
     assert len(data) > 1000
-    import fitz
+    import pymupdf
 
-    doc = fitz.open(str(written))
+    doc = pymupdf.open(str(written))
     assert doc.page_count >= 4
     doc.close()
