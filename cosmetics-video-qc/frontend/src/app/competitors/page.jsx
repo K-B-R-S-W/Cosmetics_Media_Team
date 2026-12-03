@@ -18,6 +18,7 @@ import ScrapeWindowDialog from "./ScrapeWindowDialog";
 import StopScanDialog from "./StopScanDialog";
 import RefreshFollowersDialog from "./RefreshFollowersDialog";
 import ScanResultBanner from "./ScanResultBanner";
+import CompetitorScanProgressCard from "./CompetitorScanProgressCard";
 import AdDetailsDialog from "./AdDetailsDialog";
 import { DEFAULT_SCRAPE_WINDOW_DAYS } from "@/lib/scrapeWindow";
 import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
@@ -481,6 +482,20 @@ export default function CompetitorIntelligencePage() {
       fetchCompetitorAds(adPlatform, adStatus);
     }
   }, [activeTab, adPlatform, adStatus, scope]);
+
+  const wasScanActiveRef = useRef(false);
+  const isMonitorActive = ["RUNNING", "QUEUED"].includes(String(scraperStatus.status || "").toUpperCase());
+
+  useEffect(() => {
+    if (wasScanActiveRef.current && !isMonitorActive) {
+      fetchOrganicCounts();
+      if (activeTab !== "organic") {
+        fetchCompetitorData(platform);
+      }
+    }
+    wasScanActiveRef.current = isMonitorActive;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMonitorActive]);
 
   useEffect(() => {
     const pollInterval = ["RUNNING", "QUEUED"].includes(scraperStatus.status) ? 4000 : 12000;
@@ -989,23 +1004,30 @@ export default function CompetitorIntelligencePage() {
             </DismissibleNotice>
           )}
 
-          <StartingNote
-            enabled={onDemandWorker}
-            queued={scraperStatus.status === "QUEUED"}
-            since={queuedSince}
-          />
-
-          {stopMessage && scanActive && (
-            <div
-              data-testid="stop-scan-state"
-              style={{
-                marginBottom: "16px", padding: "10px 14px", borderRadius: "8px",
-                background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.35)",
-                color: "#fcd34d", fontSize: "12px", fontWeight: "600",
-              }}
-            >
-              {stopMessage}
-            </div>
+          {isMonitorActive ? (
+            <CompetitorScanProgressCard
+              scan={
+                scan && ["queued", "running"].includes(String(scan.status || "").toLowerCase())
+                  ? scan
+                  : {
+                    status: String(scraperStatus.status || "").toLowerCase(),
+                    startedAt: queuedSince,
+                    runType: scan?.runType || null,
+                    cancelRequested: Boolean(scan?.cancelRequested),
+                    progress: scan?.progress || null,
+                    workerStalled: Boolean(scan?.workerStalled),
+                  }
+              }
+              onDemandWorker={onDemandWorker}
+              queuedSince={queuedSince}
+              stopMessage={stopMessage}
+            />
+          ) : (
+            <StartingNote
+              enabled={onDemandWorker}
+              queued={scraperStatus.status === "QUEUED"}
+              since={queuedSince}
+            />
           )}
 
           {!scanActive && <ScanResultBanner scan={scan} />}
