@@ -9,8 +9,15 @@ import { test, expect } from "@playwright/test";
  * this spec. The page is the real one.
  */
 
-const QUEUED = { id: "run-1", status: "queued", created_at: "2026-11-30T10:00:00Z" };
-const RUNNING = { id: "run-1", status: "running", created_at: "2026-11-30T10:00:00Z" };
+// Timestamps are RELATIVE to now: a fixed past date would eventually make the run look
+// past its hard deadline, and the card would report a stalled worker instead.
+const QUEUED = { id: "run-1", status: "queued", created_at: new Date().toISOString() };
+const RUNNING = {
+  id: "run-1",
+  status: "running",
+  created_at: new Date(Date.now() - 10_000).toISOString(),
+  started_at: new Date(Date.now() - 10_000).toISOString(),
+};
 
 function json(route, payload, status = 200) {
   return route.fulfill({

@@ -20,6 +20,7 @@ import {
   SCAN_PROGRESS_POLL_MS,
   SAVING_BUDGET_SEC,
   COVER_POOL_WORKERS,
+  SAVE_BATCH_SIZE,
   SCAN_HARD_TIMEOUT_SEC,
   SCAN_HARD_TIMEOUT_MS,
 } from "../src/lib/trends/constants.js";
@@ -53,6 +54,7 @@ test("the phase bands match the backend", () => {
 test("the saving budget and cover pool match the backend, and the budget beats the hard kill", () => {
   assert.equal(SAVING_BUDGET_SEC, backendConstant("SAVING_BUDGET_SEC"));
   assert.equal(COVER_POOL_WORKERS, backendConstant("COVER_POOL_WORKERS"));
+  assert.equal(SAVE_BATCH_SIZE, backendConstant("SAVE_BATCH_SIZE"));
   // The soft budget MUST expire before the process-level hard deadline, otherwise a
   // normal scan is still SIGKILLed mid-save.
   const hardTimeout = backendConstant("SCAN_HARD_TIMEOUT_SEC");

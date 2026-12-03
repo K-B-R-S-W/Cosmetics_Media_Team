@@ -77,6 +77,18 @@ SAVING_BUDGET_SEC = 100
 # without opening dozens of TLS connections to TikTok's CDN.
 COVER_POOL_WORKERS = 6
 
+# Saving is PIPELINED in chunks of this size: fetch a chunk's covers, write that
+# chunk, report progress, then the next chunk.
+#
+# Chunking is what makes the two guarantees above real:
+#   * the soft budget can stop the COVER phase - with 120 covers at a 10 s timeout
+#     over 6 workers a slow CDN could spend ~200 s before a single row was written;
+#   * progress moves from the first chunk instead of sitting at 0 for the whole
+#     cover phase;
+#   * a hard kill during the cover phase loses at most one chunk, not every reel.
+# 12 == two full pool rounds (6 workers x 2), so a chunk keeps the pool busy.
+SAVE_BATCH_SIZE = 12
+
 # --------------------------------------------------- start + poll (Trends only) ---
 # The Trends scan starts the actor run asynchronously and polls it, so the banner
 # can show a real count while the actor collects. These ceilings keep the whole

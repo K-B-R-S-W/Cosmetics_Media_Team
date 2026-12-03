@@ -18,7 +18,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from trends.constants import COVER_POOL_WORKERS, SAVING_BUDGET_SEC
+from trends.constants import COVER_POOL_WORKERS, SAVE_BATCH_SIZE, SAVING_BUDGET_SEC
 from trends.worker import _persist_items, _partial_save_note
 
 NOW = datetime(2026, 12, 2, 22, 13, 49, tzinfo=timezone.utc)
@@ -151,9 +151,12 @@ class SlowCoverStore:
         self.lock = threading.Lock()
         self.in_flight = 0
         self.max_in_flight = 0
+        self.started_at: float | None = None
 
     def __call__(self, video_id: str, url: str | None) -> str | None:
         with self.lock:
+            if self.started_at is None:
+                self.started_at = time.monotonic()
             self.calls.append(video_id)
             self.in_flight += 1
             self.max_in_flight = max(self.max_in_flight, self.in_flight)
@@ -349,8 +352,229 @@ def test_the_budget_is_measured_from_scan_start_not_saving_start():
 
 
 # --------------------------------------------------------------------------- #
-# 5. The whole scan: a budget stop closes the run successfully, with a note   #
+# 6. The PIPELINE: chunked fetch -> write -> report                            #
 # --------------------------------------------------------------------------- #
+# The flaw these pin: "all covers, then all writes" meant the budget could not stop
+# the cover phase, progress stayed 0 for the whole fetch, and a kill during covers
+# lost every reel.
+def test_wall_time_is_still_far_below_sequential_with_the_incident_delay():
+    """(a) A slow cover, as in the incident, with a readable size.
+
+    24 reels x 0.25 s sequential = 6.0 s. Chunked at 6 workers it is 4 rounds of 6,
+    ~1.0 s. The delay is scaled down from the incident's 1.2 s so the unit test stays
+    fast; the RATIO is what is asserted, and 1.2 s is measured for real by
+    scratchpad/measure_saving.py.
+    """
+    items = [_row(index) for index in range(24)]
+    db = FakeDb()
+    store = SlowCoverStore(0.25)
+
+    started = time.monotonic()
+    inserted, _ = _persist_items(db, items, {}, cover_store=store)
+    elapsed = time.monotonic() - started
+
+    sequential = 24 * store.delay
+    assert inserted == 24
+    assert elapsed < sequential * 0.6, (
+        f"took {elapsed:.2f}s against a {sequential:.2f}s sequential baseline"
+    )
+    assert store.max_in_flight > 1
+    assert store.max_in_flight <= COVER_POOL_WORKERS
+
+
+def test_the_deadline_stops_BETWEEN_CHUNKS_and_later_covers_are_never_fetched():
+    """(b) The whole point of chunking: the budget stops the COVER phase.
+
+    With a deadline that trips after the first chunk is written:
+      * the save stops there;
+      * the rows already written REALLY are in the table;
+      * the counts equal the rows written;
+      * covers for the later chunks are never fetched at all.
+    """
+    total = 40
+    items = [_row(index) for index in range(total)]
+    db = FakeDb()
+    store = SlowCoverStore(0.01)  # fast, so only the deadline can stop it
+    written_at_stop: list[int] = []
+
+    def deadline() -> bool:
+        # Trips once the first chunk (SAVE_BATCH_SIZE rows) has been written.
+        return len(db.tables["trend_items"]) >= SAVE_BATCH_SIZE
+
+    def on_saved(done, want):
+        assert want == total
+        if done >= SAVE_BATCH_SIZE:
+            written_at_stop.append(done)
+
+    inserted, refreshed = _persist_items(
+        db, items, {}, cover_store=store, deadline=deadline, on_saved=on_saved
+    )
+
+    # It stopped after one chunk, and those rows exist for real.
+    assert inserted == SAVE_BATCH_SIZE
+    assert refreshed == 0
+    assert len(db.tables["trend_items"]) == SAVE_BATCH_SIZE
+    assert written_at_stop
+    # Counts equal the rows actually written.
+    assert inserted + refreshed == len(db.tables["trend_items"])
+    # Covers for the LATER chunks were never fetched. This is the regression: with
+    # "all covers first" every one of the 40 would already have been fetched.
+    assert len(store.calls) <= SAVE_BATCH_SIZE, (
+        f"fetched {len(store.calls)} covers; only the first chunk should have been"
+    )
+    fetched = set(store.calls)
+    assert not any(f"v{index:03d}" in fetched for index in range(total - 1, SAVE_BATCH_SIZE - 1, -1))
+
+
+def test_a_spent_budget_skips_covers_entirely_and_writes_nothing():
+    """The budget checked BEFORE a chunk means no cover is even started."""
+    items = [_row(index) for index in range(24)]
+    db = FakeDb()
+    store = SlowCoverStore(0.0)
+
+    inserted, refreshed = _persist_items(
+        db, items, {}, cover_store=store, deadline=lambda: True
+    )
+
+    assert (inserted, refreshed) == (0, 0)
+    assert db.tables["trend_items"] == []
+    assert store.calls == [], "no cover may be fetched once the budget is gone"
+
+
+def test_progress_is_reported_long_before_all_covers_finish():
+    """(c) on_saved fires during the save, not after every cover is done.
+
+    This is what keeps the bar moving instead of sitting at 90% and jumping. Asserted
+    with timestamps: the first report must land well before the last cover returns.
+    """
+    total = 48  # four chunks of 12
+    items = [_row(index) for index in range(total)]
+    db = FakeDb()
+    store = SlowCoverStore(0.05)
+    reports: list[tuple[float, int]] = []
+    done_at: list[float] = []
+
+    started = time.monotonic()
+
+    def on_saved(done, want):
+        assert want == total
+        reports.append((time.monotonic(), done))
+
+    _persist_items(db, items, {}, cover_store=store, on_saved=on_saved)
+    done_at.append(time.monotonic())
+
+    assert len(reports) == total, "every row reports"
+    # Monotonic 1..N, never a jump from 0 to N.
+    assert [done for _, done in reports] == list(range(1, total + 1))
+
+    first_at = reports[0][0]
+    last_cover_expected = store.started_at + (total / COVER_POOL_WORKERS) * store.delay
+    # The FIRST report happens after the first chunk's covers, far earlier than the
+    # whole cover phase. A "fetch everything, then write" version cannot pass this.
+    assert first_at < last_cover_expected - 0.05, (
+        f"first report at +{first_at - started:.2f}s, "
+        f"whole cover phase ends near +{last_cover_expected - started:.2f}s"
+    )
+    # And the first report is well inside the run, not at its very end.
+    assert first_at - started < (done_at[0] - started) * 0.6
+
+
+def test_a_cover_failure_loses_only_that_rows_key():
+    """(d) One failing cover must not cost the row, the chunk or its neighbours."""
+    items = [_row(index) for index in range(24)]
+    db = FakeDb()
+    # v005 fails, and it is in the FIRST chunk; v018 is in the second.
+    store = SlowCoverStore(0.0, fail_for={"v005", "v018"})
+
+    inserted, _ = _persist_items(db, items, {}, cover_store=store)
+
+    assert inserted == 24, "every row is still written"
+    rows = {row["video_id"]: row for row in db.tables["trend_items"]}
+    assert "cover_key" not in rows["v005"]
+    assert "cover_key" not in rows["v018"]
+    # The neighbours in the same chunk keep theirs.
+    assert rows["v004"]["cover_key"] == "trends/covers/v004.jpg"
+    assert rows["v006"]["cover_key"] == "trends/covers/v006.jpg"
+
+
+def test_a_cover_that_overruns_its_budget_is_abandoned_not_awaited():
+    """A cover slower than the remaining budget is skipped, not waited for.
+
+    This is what stops one 10 s fetch from running past the soft deadline.
+    """
+    items = [_row(index) for index in range(4)]
+    db = FakeDb()
+
+    def glacial(video_id, url):
+        time.sleep(5)
+        return f"trends/covers/{video_id}.jpg"
+
+    started = time.monotonic()
+    inserted, _ = _persist_items(
+        db, items, {}, cover_store=glacial, remaining=lambda: 0.15
+    )
+    elapsed = time.monotonic() - started
+
+    assert inserted == 4, "the rows are still written"
+    assert all("cover_key" not in row for row in db.tables["trend_items"])
+    assert elapsed < 2.0, f"the per-cover budget must cap the wait, took {elapsed:.2f}s"
+
+
+def test_an_exhausted_remaining_budget_skips_the_cover_without_waiting():
+    items = [_row(index) for index in range(4)]
+    db = FakeDb()
+    store = SlowCoverStore(0.0)
+
+    inserted, _ = _persist_items(
+        db, items, {}, cover_store=store, remaining=lambda: 0.0
+    )
+    assert inserted == 4
+    assert store.calls == [], "a spent budget must not start a cover fetch"
+    assert all("cover_key" not in row for row in db.tables["trend_items"])
+
+
+def test_the_pipelined_path_is_still_idempotent():
+    """(e) A re-save refreshes in place: 0 inserted, N refreshed, no duplicates."""
+    items = [_row(index) for index in range(24)]
+    db = FakeDb()
+    store = SlowCoverStore(0.0)
+
+    assert _persist_items(db, items, {}, cover_store=store) == (24, 0)
+    assert len(db.tables["trend_items"]) == 24
+
+    existing = {row["video_id"]: dict(row) for row in db.tables["trend_items"]}
+    assert _persist_items(db, items, existing, cover_store=store) == (0, 24)
+    assert len(db.tables["trend_items"]) == 24
+    # first_seen_at survives the refresh.
+    assert db.tables["trend_items"][0]["first_seen_at"] == NOW.isoformat()
+
+
+def test_the_counters_and_order_match_the_sequential_version_across_chunks():
+    """inserted/refreshed and write order must not change with chunking."""
+    total = 30  # 2.5 chunks, so a partial trailing chunk is covered
+    items = [_row(index) for index in range(total)]
+    existing = {
+        # One existing row in the first chunk, one in the second, one in the third.
+        "v002": {"video_id": "v002", "first_seen_at": "2026-11-01T00:00:00+00:00", "status": "new"},
+        "v015": {"video_id": "v015", "first_seen_at": "2026-11-01T00:00:00+00:00", "status": "new"},
+        "v028": {"video_id": "v028", "first_seen_at": "2026-11-01T00:00:00+00:00", "status": "new"},
+    }
+    db = FakeDb()
+    for row in existing.values():
+        db.tables["trend_items"].append(dict(row))
+
+    inserted, refreshed = _persist_items(
+        db, items, existing, cover_store=SlowCoverStore(0.0)
+    )
+
+    assert (inserted, refreshed) == (27, 3)
+    # Inserts happen on the calling thread in the original order, chunk after chunk.
+    assert db.insert_order == [
+        f"v{index:03d}" for index in range(total) if index not in (2, 15, 28)
+    ]
+
+
+
 def test_a_budget_stop_closes_the_run_as_succeeded_with_the_real_counts(monkeypatch):
     """End to end through run_scan_job with a fake db and a fake actor.
 
