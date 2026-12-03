@@ -174,7 +174,7 @@ test.describe("Part 1: finished scan outcome card and grouped details popup", ()
     await page.getByTestId("scan-details-tab-all").click();
     await expect(page.getByTestId("scan-details-collapsed-toggle")).toContainText("1 profile with no new posts");
     await page.keyboard.press("Escape");
-    await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));
+    await assertNoErrors(errors);
   });
 });
 
@@ -374,6 +374,146 @@ test.describe("Part 2: Ad Intelligence Check progress live and finished cards", 
     await expect(page.getByTestId("check-details-raw-error")).toContainText("Bearer [redacted]");
     await expect(page.getByTestId("check-details-raw-error")).toContainText("[link]");
     await page.keyboard.press("Escape");
+    await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));
+  });
+
+  test("persistent View latest report button survives navigation, reload, active check, dismiss and 390px wrap", async ({ page }) => {
+    const errors = watchErrors(page);
+    const recentFinished = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const recentCreated = "2026-12-03T08:30:00Z";
+    const completedRun = {
+      id: "run-persisted",
+      status: "completed",
+      started_at: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
+      finished_at: recentFinished,
+      cost_usd: 0.0412,
+      competitor_ids: ["a", "b"],
+      per_competitor_results: [
+        { name: "Spa Ceylon", ads_kept: 3, snapshots: 6, errors: [] },
+        { name: "Janet", ads_kept: 2, snapshots: 4, errors: [] },
+      ],
+      reportId: "rep-persisted",
+      reportStatus: "ready",
+      reportCreatedAt: recentCreated,
+    };
+
+    let checkMode = "empty";
+    await installApiMocks(page, {
+      report: {
+        report: {
+          id: "rep-persisted",
+          created_at: recentCreated,
+          status: "ready",
+          model: "gpt-test",
+          facts: { competitors: [] },
+          markdown: "## Summary\nTest report",
+        },
+      },
+    });
+    await page.route("**/api/competitors/check", (route) => {
+      if (route.request().method() === "POST") {
+        return route.fulfill(json({ runId: "run-persisted", status: "queued" }));
+      }
+      if (checkMode === "empty") {
+        return route.fulfill(json({ ...CHECK_RESPONSE, runs: [], reportId: null, latestReport: null }));
+      }
+      if (checkMode === "running-over-old") {
+        return route.fulfill(json({
+          ...CHECK_RESPONSE,
+          runs: [
+            {
+              id: "run-new-active",
+              status: "running",
+              started_at: new Date(Date.now() - 30_000).toISOString(),
+              competitor_ids: ["a", "b"],
+              per_competitor_results: [{ name: "Spa Ceylon", ads_kept: 1, snapshots: 2, errors: [] }],
+              reportId: null,
+            },
+            completedRun,
+          ],
+          reportId: null,
+          latestReport: { id: "rep-persisted", status: "ready", createdAt: recentCreated, checkRunId: "run-persisted" },
+        }));
+      }
+      if (checkMode === "stale") {
+        const oldFinished = new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString();
+        return route.fulfill(json({
+          ...CHECK_RESPONSE,
+          runs: [{ ...completedRun, id: "run-old", finished_at: oldFinished, started_at: oldFinished }],
+          reportId: "rep-persisted",
+          latestReport: { id: "rep-persisted", status: "ready", createdAt: recentCreated, checkRunId: "run-old" },
+        }));
+      }
+      return route.fulfill(json({
+        ...CHECK_RESPONSE,
+        runs: [completedRun],
+        reportId: "rep-persisted",
+        latestReport: { id: "rep-persisted", status: "ready", createdAt: recentCreated, checkRunId: "run-persisted" },
+      }));
+    });
+    await page.route("**/api/competitors/check/run-persisted", (route) => route.fulfill(json({
+      run: completedRun,
+      reportId: "rep-persisted",
+      reportStatus: "ready",
+    })));
+
+    // (c) No report yet -> button hidden; All reports link visible.
+    await page.goto("/competitors");
+    await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
+    await expect(page.getByTestId("view-latest-report")).toHaveCount(0);
+    await expect(page.getByTestId("all-reports-link")).toHaveAttribute("href", "/competitors/reports");
+
+    // (a) Run completes -> persistent button and outcome card View report both show.
+    checkMode = "completed";
+    await page.getByRole("button", { name: /^Check progress/i }).click();
+    await page.getByRole("button", { name: /^Start check/i }).click();
+    const reportBtn = page.getByTestId("view-latest-report");
+    await expect(reportBtn).toBeVisible({ timeout: 10_000 });
+    await expect(reportBtn).toHaveAttribute("href", "/competitors/report/rep-persisted");
+    await expect(page.getByTestId("check-outcome-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+
+    // (b) Navigate to report page and come back via goBack AND full reload.
+    await reportBtn.click();
+    await expect(page).toHaveURL(/\/competitors\/report\/rep-persisted/);
+    await page.goBack();
+    await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
+    await expect(page.getByTestId("view-latest-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+    await expect(page.getByTestId("view-latest-report-date")).toContainText("Sri Lanka time");
+
+    await page.reload();
+    await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
+    await expect(page.getByTestId("view-latest-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+    await expect(page.getByTestId("check-outcome-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+
+    // (f) Screenshots at 1440 / 820 / 390 with zero horizontal overflow.
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.getByTestId("view-latest-report").scrollIntoViewIfNeeded();
+      await shot(page, "persistent-report", `controls-${vp.name}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      expect(overflow).toBe(false);
+    }
+
+    // (e) Dismiss outcome card -> persistent button remains.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId("check-outcome-dismiss").click();
+    await expect(page.getByTestId("check-message")).toHaveCount(0);
+    await expect(page.getByTestId("view-latest-report")).toBeVisible();
+
+    // (d) New check running -> button still points at the previous completed report.
+    checkMode = "running-over-old";
+    await page.reload();
+    await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
+    await expect(page.getByTestId("check-run-progress")).toBeVisible();
+    await expect(page.getByTestId("view-latest-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+
+    // Stale (>24h) run does not auto-show outcome card, but persistent button still shows.
+    checkMode = "stale";
+    await page.reload();
+    await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
+    await expect(page.getByTestId("check-message")).toHaveCount(0);
+    await expect(page.getByTestId("view-latest-report")).toHaveAttribute("href", "/competitors/report/rep-persisted");
+
     await assertNoErrors(errors.filter((message) => !/status of 404/i.test(message)));
   });
 });

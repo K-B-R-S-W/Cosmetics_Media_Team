@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
+import { formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -145,6 +146,7 @@ export default function CompetitorIntelligencePage() {
   const [checkOptions, setCheckOptions] = useState([]);
   const [checkRun, setCheckRun] = useState(null);
   const [checkReportId, setCheckReportId] = useState(null);
+  const [latestReport, setLatestReport] = useState(null);
   const [checkMessage, setCheckMessage] = useState(null);
   const [checkError, setCheckError] = useState(false);
   const [checkCooldown, setCheckCooldown] = useState(false);
@@ -689,7 +691,14 @@ export default function CompetitorIntelligencePage() {
           stopPolling();
           setChecking(false);
           setConfirmOpen(false);
-          if (json.reportId) setCheckReportId(json.reportId);
+          if (json.reportId) {
+            setCheckReportId(json.reportId);
+            setLatestReport({
+              id: json.reportId,
+              createdAt: json.run?.finished_at || new Date().toISOString(),
+              status: json.reportStatus || null,
+            });
+          }
           await fetchCompetitorAds(adPlatform, adStatus);
         }
       } catch (error) {
@@ -760,8 +769,25 @@ export default function CompetitorIntelligencePage() {
         const res = await fetch("/api/competitors/check", { cache: "no-store" });
         const json = await res.json();
         setCheckOptions(json.competitors || []);
-        const latest = (json.runs || [])[0];
-        if (latest) setCheckRun(latest);
+        const runs = json.runs || [];
+        const latest = runs[0] || null;
+        if (latest) {
+          setCheckRun(latest);
+          if (String(latest.status || "").toLowerCase() === "completed" && latest.reportId) {
+            setCheckReportId(latest.reportId);
+          }
+        }
+        const fallbackReportRun = runs.find((run) => run?.reportId);
+        const resolvedReport = json.latestReport || (fallbackReportRun
+          ? {
+            id: fallbackReportRun.reportId,
+            createdAt: fallbackReportRun.reportCreatedAt || fallbackReportRun.finished_at || fallbackReportRun.started_at || null,
+            status: fallbackReportRun.reportStatus || null,
+          }
+          : (json.reportId
+            ? { id: json.reportId, createdAt: latest?.finished_at || latest?.started_at || null, status: null }
+            : null));
+        if (resolvedReport?.id) setLatestReport(resolvedReport);
       } catch (_) {}
     };
     loadOptions();
@@ -1376,14 +1402,6 @@ export default function CompetitorIntelligencePage() {
               Status as of {adAsOf ? formatLastSync(adAsOf) : "the latest capture"}. Run Check progress to refresh.
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-              {checkReportId && (
-                <a
-                  href={`/competitors/report/${checkReportId}`}
-                  style={{ fontSize: "12px", fontWeight: "700", color: "#38bdf8", textDecoration: "none" }}
-                >
-                  View report →
-                </a>
-              )}
               <button
                 onClick={() => setConfirmOpen(true)}
                 disabled={checking || selectedCompetitorCount === 0}
@@ -1403,6 +1421,58 @@ export default function CompetitorIntelligencePage() {
                 <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
                 <span>{checking ? "Checking progress…" : checkButtonLabel(selection, competitorOptions)}</span>
               </button>
+              {(() => {
+                const persistentReport = latestReport || (checkReportId
+                  ? { id: checkReportId, createdAt: checkRun?.finished_at || null }
+                  : null);
+                if (!persistentReport?.id) return null;
+                const fromLabel = formatReportFromLabel(persistentReport.createdAt);
+                return (
+                  <a
+                    href={`/competitors/report/${persistentReport.id}`}
+                    data-testid="view-latest-report"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "6px",
+                      padding: "8px 14px",
+                      borderRadius: "10px",
+                      fontSize: "12px",
+                      fontWeight: "700",
+                      color: "#7dd3fc",
+                      background: "rgba(56, 189, 248, 0.10)",
+                      border: "1px solid rgba(56, 189, 248, 0.35)",
+                      textDecoration: "none",
+                      maxWidth: "100%",
+                    }}
+                  >
+                    <span>View latest report →</span>
+                    {fromLabel && (
+                      <span
+                        data-testid="view-latest-report-date"
+                        style={{ fontSize: "11px", fontWeight: "500", color: "var(--text-muted)" }}
+                      >
+                        {fromLabel}
+                      </span>
+                    )}
+                  </a>
+                );
+              })()}
+              <a
+                href="/competitors/reports"
+                data-testid="all-reports-link"
+                style={{
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  color: "var(--text-secondary)",
+                  textDecoration: "none",
+                  padding: "6px 8px",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                All reports
+              </a>
             </div>
           </div>
 
@@ -1412,10 +1482,10 @@ export default function CompetitorIntelligencePage() {
               onDemandWorker={onDemandWorker}
               queuedSince={checkQueuedSince}
             />
-          ) : (checkMessage || (checkRun && ["completed", "failed", "refused"].includes(String(checkRun.status || "").toLowerCase()))) ? (
+          ) : (checkMessage || isRecentCheckRun(checkRun)) ? (
             <CheckRunOutcomeCard
               run={checkError && checkRun && ["queued", "running"].includes(String(checkRun.status || "").toLowerCase()) ? null : checkRun}
-              reportId={checkReportId}
+              reportId={checkReportId || (String(checkRun?.status || "").toLowerCase() === "completed" ? checkRun?.reportId || null : null)}
               message={checkMessage}
               error={checkError}
             />

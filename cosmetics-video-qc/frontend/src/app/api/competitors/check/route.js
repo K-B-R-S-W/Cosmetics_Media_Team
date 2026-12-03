@@ -16,6 +16,7 @@ import {
   MIN_ADS_PER_COMPETITOR,
   isAdsPerCompetitorValid,
 } from "@/lib/adsPerCompetitor";
+import { attachReportsToCheckRuns } from "@/lib/checkRunProgress";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -32,10 +33,24 @@ export async function GET() {
       supabase.from("competitors").select("id,name,platform,is_active").eq("is_active", true),
     ]);
     if (error) throw new Error(`Failed to load check runs: ${error.message}`);
+    const rawRuns = data || [];
+    const runIds = rawRuns.map((row) => row.id).filter(Boolean);
+    let reportRows = [];
+    if (runIds.length) {
+      const { data: reports } = await supabase
+        .from("competitor_reports")
+        .select("id,status,created_at,check_run_id")
+        .in("check_run_id", runIds)
+        .order("created_at", { ascending: false });
+      reportRows = reports || [];
+    }
+    const { runs, latestReport } = attachReportsToCheckRuns(rawRuns, reportRows);
     const options = [...new Map((competitors || []).map((row) => [row.name, row])).values()]
       .map((row) => ({ id: row.id, name: row.name }));
     return NextResponse.json({
-      runs: data || [],
+      runs,
+      reportId: runs[0]?.reportId ?? null,
+      latestReport,
       competitors: options,
       cooldownMinutes: CHECK_COOLDOWN_MINUTES,
       defaultAdsPerCompetitor: DEFAULT_ADS_PER_COMPETITOR,

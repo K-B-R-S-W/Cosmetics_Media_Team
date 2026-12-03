@@ -4,11 +4,14 @@ import test from "node:test";
 import {
   CHECK_CAPTURE_CEILING,
   CHECK_DONE_PERCENT,
+  attachReportsToCheckRuns,
   checkRunOutcomeModel,
   checkRunProgressModel,
   checkRunProgressPercent,
   extractCheckStepLines,
   formatCheckDetailsAsText,
+  formatReportFromLabel,
+  isRecentCheckRun,
 } from "../src/lib/checkRunProgress.js";
 
 test("checkRunProgressPercent enforces 90% cap, unknown total indeterminate, and monotonicity", () => {
@@ -155,4 +158,59 @@ test("checkRunOutcomeModel covers clean, partial, failed, interrupted, refused a
   assert.match(text, /TikTok: 2 ads/);
   assert.match(text, /Apify cost: \$0\.0442/);
   assert.deepEqual(extractCheckStepLines(null), []);
+});
+
+test("attachReportsToCheckRuns maps latest run, no report, and non-latest run reports", () => {
+  const runs = [
+    { id: "run-2", status: "completed", started_at: "2026-12-03T10:00:00Z", finished_at: "2026-12-03T10:02:00Z" },
+    { id: "run-1", status: "completed", started_at: "2026-12-02T10:00:00Z", finished_at: "2026-12-02T10:02:00Z" },
+  ];
+
+  // Latest run has two reports -> picks newest by created_at.
+  const withLatest = attachReportsToCheckRuns(runs, [
+    { id: "rep-old", status: "ready", created_at: "2026-12-03T10:01:00Z", check_run_id: "run-2" },
+    { id: "rep-new", status: "ready", created_at: "2026-12-03T10:02:00Z", check_run_id: "run-2" },
+  ]);
+  assert.equal(withLatest.runs[0].reportId, "rep-new");
+  assert.equal(withLatest.runs[1].reportId, null);
+  assert.equal(withLatest.latestReport.id, "rep-new");
+  assert.equal(withLatest.latestReport.checkRunId, "run-2");
+
+  // No reports at all -> null everywhere.
+  const none = attachReportsToCheckRuns(runs, []);
+  assert.equal(none.runs[0].reportId, null);
+  assert.equal(none.latestReport, null);
+
+  // Report exists only for a non-latest run (e.g. latest is still running).
+  const runningRuns = [
+    { id: "run-3", status: "running", started_at: "2026-12-03T11:00:00Z" },
+    { id: "run-2", status: "completed", started_at: "2026-12-03T10:00:00Z", finished_at: "2026-12-03T10:02:00Z" },
+  ];
+  const nonLatest = attachReportsToCheckRuns(runningRuns, [
+    { id: "rep-prev", status: "ready", created_at: "2026-12-03T10:02:00Z", check_run_id: "run-2" },
+  ]);
+  assert.equal(nonLatest.runs[0].reportId, null);
+  assert.equal(nonLatest.runs[1].reportId, "rep-prev");
+  assert.equal(nonLatest.latestReport.id, "rep-prev");
+});
+
+test("formatReportFromLabel formats Sri Lanka time and isRecentCheckRun enforces 24h cutoff", () => {
+  assert.equal(formatReportFromLabel(null), null);
+  assert.equal(formatReportFromLabel("not-a-date"), null);
+  const label = formatReportFromLabel("2026-11-05T14:19:00Z");
+  assert.equal(label, "from 5 Nov 2026, 19:49 (Sri Lanka time)");
+
+  const now = Date.parse("2026-12-03T12:00:00Z");
+  assert.equal(
+    isRecentCheckRun({ status: "completed", finished_at: "2026-12-03T10:00:00Z" }, { now }),
+    true,
+  );
+  assert.equal(
+    isRecentCheckRun({ status: "completed", finished_at: "2026-12-02T11:59:00Z" }, { now }),
+    false,
+  );
+  assert.equal(
+    isRecentCheckRun({ status: "running", started_at: "2026-12-03T11:59:00Z" }, { now }),
+    false,
+  );
 });
