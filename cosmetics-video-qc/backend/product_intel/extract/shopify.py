@@ -375,6 +375,26 @@ def read_feed(
                         f"kept {len(products)} products read before the page cap"
                     )
                 break
+            if page_result.failure == brightdata_fallback.REASON_SNAPSHOT_TIMEOUT:
+                # The provider took the page synchronously (202) and its snapshot
+                # did not become ready before the page/job budget. That is a
+                # deadline, not a broken feed: keep what was read, point the
+                # cursor at this unread page and end Partial so the next scan
+                # resumes exactly here. The transport stopped well before the
+                # hard deadline, so the checkpoint write has time to land.
+                result.status = "partial"
+                result.error_class = page_result.failure
+                result.add_error(
+                    page_result.failure,
+                    page_result.message or "Bright Data snapshot timed out",
+                    url=next_url,
+                )
+                _save_checkpoint(requested_page, refused=True)
+                if products:
+                    result.notes.append(
+                        f"kept {len(products)} products read before the snapshot deadline"
+                    )
+                break
             if page_result.failure in (
                 brightdata_fallback.REASON_BUDGET,
                 brightdata_fallback.REASON_RESERVE,

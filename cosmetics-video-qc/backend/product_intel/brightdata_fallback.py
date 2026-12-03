@@ -44,6 +44,19 @@ from product_intel.polite_http import SHOPIFY_FEED_MAX_RETRIES, normalise_host
 logger = logging.getLogger(__name__)
 
 SCRAPE_ENDPOINT = "https://api.brightdata.com/datasets/v3/scrape"
+PROGRESS_ENDPOINT = "https://api.brightdata.com/datasets/v3/progress/{snapshot_id}"
+SNAPSHOT_ENDPOINT = "https://api.brightdata.com/datasets/v3/snapshot/{snapshot_id}"
+
+# A 202 means the scrape went async. The documented answer carries a retry-after
+# of about 10 s; poll that long by default, and never wait longer than this page's
+# own cap. 90 s is far inside every Product Intel job deadline (the smallest is
+# 2400 s soft / 3000 s hard in runner.product_intel_job_deadlines).
+DEFAULT_SNAPSHOT_POLL_SEC = 10.0
+SNAPSHOT_POLL_MAX_WAIT_SEC = 90.0
+# Leave this much of the job's soft deadline untouched when a poll wait is
+# bounded. The store can then still persist its checkpoint and finish Partial
+# instead of being hard-killed mid-write.
+SNAPSHOT_DEADLINE_MARGIN_SEC = 15.0
 
 ENABLED_ENV = "PRODUCT_INTEL_BRIGHTDATA_ENABLED"
 HOSTS_ENV = "PRODUCT_INTEL_BRIGHTDATA_HOSTS"
@@ -84,6 +97,11 @@ REASON_JSON = "brightdata_json"
 REASON_FORMAT = "brightdata_format"
 REASON_PAGE_CAP = "brightdata_page_cap"
 REASON_STOPPED = "brightdata_stopped"
+# A 202 that never becomes a usable snapshot is its own failure mode, never a
+# generic HTTP error and never a silent retry.
+REASON_SNAPSHOT_TIMEOUT = "brightdata_snapshot_timeout"
+REASON_SNAPSHOT_FAILED = "brightdata_snapshot_failed"
+REASON_SNAPSHOT_EMPTY = "brightdata_snapshot_empty"
 
 TRIGGER_AFTER_RETRY = "http_429_after_retry"
 TRIGGER_RECENT_BLOCK = "direct_blocked_within_window"
@@ -364,8 +382,10 @@ class BrightDataTransport:
         config: Settings | None = None,
         session: Any = None,
         sleep: Callable[[float], None] | None = None,
+        clock: Callable[[], float] | None = None,
         stop_check: Callable[[], bool] | None = None,
         month_key: Callable[[], str] | None = None,
+        deadline_remaining: Callable[[], float | None] | None = None,
         is_own: bool = False,
     ):
         self.store_id = str(store_id or "")
@@ -374,8 +394,12 @@ class BrightDataTransport:
         self.config = config or settings()
         self.session = session or self._new_session()
         self._sleep = sleep or time.sleep
+        self._clock = clock or time.monotonic
         self._stop_check = stop_check
         self._month_key = month_key or utc_month_key
+        # The caller's remaining soft deadline. The snapshot wait is bounded by
+        # this AND the per-page cap, so it can never eat the hard deadline.
+        self._deadline_remaining = deadline_remaining
         self.is_own = bool(is_own)
         # A competitor may never spend into the own-store reserve. The atomic
         # reservation receives this reduced ceiling, so two workers cannot race
@@ -556,10 +580,13 @@ class BrightDataTransport:
         self.credits_reserved += 1
         self.pages_attempted += 1
         self.requests_made += 1
-        self._last_request_at = time.monotonic()
+        self._last_request_at = self._clock()
         result = self._request_page(page, url)
         self._audit(page, month, result)
         return result
+
+    def _auth_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.config.api_key}"}
 
     def _request_page(self, page: int, url: str) -> PageResult:
         params = {
@@ -576,7 +603,7 @@ class BrightDataTransport:
                 SCRAPE_ENDPOINT,
                 params=params,
                 json={"input": [entry]},
-                headers={"Authorization": f"Bearer {self.config.api_key}"},
+                headers=self._auth_headers(),
                 timeout=self.config.timeout_sec,
             )
         except requests.RequestException as exc:
@@ -591,21 +618,201 @@ class BrightDataTransport:
             )
 
         status = int(getattr(response, "status_code", 0) or 0)
+        if status == 202:
+            # The scrape did not finish inside Bright Data's one-minute window.
+            # The page is not a failure: poll its snapshot, then parse it with
+            # exactly the same code as the synchronous 200 response.
+            return self._fetch_snapshot(page, response)
         if status != 200:
             return self._failed(
                 REASON_HTTP, f"Bright Data answered HTTP {status}"
             )
+        return self._parse_records(page, getattr(response, "text", "") or "")
+
+    def _fetch_snapshot(self, page: int, response: Any) -> PageResult:
         try:
             payload = json.loads(getattr(response, "text", "") or "")
+        except (TypeError, ValueError):
+            return self._failed(
+                REASON_RECORDS, "Bright Data 202 response was not JSON"
+            )
+        snapshot_id = ""
+        if isinstance(payload, dict):
+            snapshot_id = str(
+                payload.get("snapshot_id") or payload.get("snapshotId") or ""
+            ).strip()
+        if not snapshot_id:
+            return self._failed(
+                REASON_SNAPSHOT_FAILED,
+                "Bright Data accepted the page but returned no snapshot id",
+            )
+        return self._poll_snapshot(page, snapshot_id)
+
+    def _snapshot_wait_budget(self) -> float:
+        """Seconds this page may wait, inside BOTH the cap and the job deadline."""
+        budget = float(SNAPSHOT_POLL_MAX_WAIT_SEC)
+        if self._deadline_remaining is None:
+            return budget
+        try:
+            remaining = float(self._deadline_remaining())
+        except Exception:  # noqa: BLE001 - a broken clock must not spend forever
+            return 0.0
+        available = remaining - SNAPSHOT_DEADLINE_MARGIN_SEC
+        return max(0.0, min(budget, available))
+
+    def _retry_after(self, response: Any) -> float:
+        headers = getattr(response, "headers", None) or {}
+        try:
+            raw = headers.get("retry-after") or headers.get("Retry-After")
+        except Exception:  # noqa: BLE001 - a broken header map uses the default
+            raw = None
+        try:
+            value = float(str(raw).strip())
+        except (TypeError, ValueError):
+            return DEFAULT_SNAPSHOT_POLL_SEC
+        return max(0.1, value) if value > 0 else DEFAULT_SNAPSHOT_POLL_SEC
+
+    def _snapshot_state(self, response: Any) -> str:
+        try:
+            payload = json.loads(getattr(response, "text", "") or "")
+        except (TypeError, ValueError):
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        return str(payload.get("status") or payload.get("state") or "").strip().lower()
+
+    def _poll_snapshot(self, page: int, snapshot_id: str) -> PageResult:
+        budget = self._snapshot_wait_budget()
+        if budget <= 0:
+            return self._failed(
+                REASON_SNAPSHOT_TIMEOUT,
+                "Bright Data snapshot had no time left inside the job deadline",
+            )
+        deadline = self._clock() + budget
+
+        while True:
+            if self._stop_check and self._stop_check():
+                return self._failed(
+                    REASON_STOPPED,
+                    "scan stop requested while waiting for a Bright Data snapshot",
+                )
+            remaining = deadline - self._clock()
+            if remaining <= 0:
+                return self._failed(
+                    REASON_SNAPSHOT_TIMEOUT,
+                    "Bright Data snapshot was not ready before the page deadline",
+                )
+            # A single GET must not spend the job's close-out margin either.
+            request_timeout = max(0.1, min(self.config.timeout_sec, remaining))
+            try:
+                response = self.session.get(
+                    PROGRESS_ENDPOINT.format(snapshot_id=snapshot_id),
+                    headers=self._auth_headers(),
+                    timeout=request_timeout,
+                )
+            except requests.RequestException as exc:
+                return self._failed(
+                    REASON_NETWORK,
+                    f"Bright Data progress request failed ({type(exc).__name__})",
+                )
+            except Exception as exc:  # noqa: BLE001 - transport boundary
+                return self._failed(
+                    REASON_NETWORK,
+                    f"Bright Data progress request failed ({type(exc).__name__})",
+                )
+
+            status = int(getattr(response, "status_code", 0) or 0)
+            if status != 200:
+                return self._failed(
+                    REASON_HTTP, f"Bright Data progress answered HTTP {status}"
+                )
+
+            state = self._snapshot_state(response)
+            if state == "ready":
+                return self._download_snapshot(page, snapshot_id, deadline)
+            if state in ("failed", "error", "cancelled", "canceled"):
+                return self._failed(
+                    REASON_SNAPSHOT_FAILED,
+                    f"Bright Data snapshot ended {state}",
+                )
+            if not state:
+                return self._failed(
+                    REASON_JSON, "Bright Data progress response had no status"
+                )
+
+            remaining = deadline - self._clock()
+            if remaining <= 0:
+                return self._failed(
+                    REASON_SNAPSHOT_TIMEOUT,
+                    "Bright Data snapshot was not ready before the page deadline",
+                )
+            self._sleep(min(self._retry_after(response), remaining))
+
+    def _download_snapshot(
+        self, page: int, snapshot_id: str, deadline: float
+    ) -> PageResult:
+        remaining = deadline - self._clock()
+        if remaining <= 0:
+            return self._failed(
+                REASON_SNAPSHOT_TIMEOUT,
+                "Bright Data snapshot had no time left to download",
+            )
+        try:
+            response = self.session.get(
+                SNAPSHOT_ENDPOINT.format(snapshot_id=snapshot_id),
+                params={"format": "json"},
+                headers=self._auth_headers(),
+                timeout=max(0.1, min(self.config.timeout_sec, remaining)),
+            )
+        except requests.RequestException as exc:
+            return self._failed(
+                REASON_NETWORK,
+                f"Bright Data snapshot download failed ({type(exc).__name__})",
+            )
+        except Exception as exc:  # noqa: BLE001 - transport boundary
+            return self._failed(
+                REASON_NETWORK,
+                f"Bright Data snapshot download failed ({type(exc).__name__})",
+            )
+
+        status = int(getattr(response, "status_code", 0) or 0)
+        if status != 200:
+            return self._failed(
+                REASON_HTTP,
+                f"Bright Data snapshot download answered HTTP {status}",
+            )
+        return self._parse_records(
+            page,
+            getattr(response, "text", "") or "",
+            empty_reason=REASON_SNAPSHOT_EMPTY,
+            empty_message="Bright Data snapshot returned no records",
+        )
+
+    def _parse_records(
+        self,
+        page: int,
+        text: str,
+        *,
+        empty_reason: str = REASON_RECORDS,
+        empty_message: str | None = None,
+    ) -> PageResult:
+        try:
+            payload = json.loads(text)
         except (TypeError, ValueError):
             return self._failed(
                 REASON_RECORDS, "Bright Data response was not JSON"
             )
         records = payload if isinstance(payload, list) else None
-        if not records or len(records) != 1:
+        if not records:
+            return self._failed(
+                empty_reason,
+                empty_message
+                or f"Bright Data returned {0 if not records else len(records)} records, expected 1",
+            )
+        if len(records) != 1:
             return self._failed(
                 REASON_RECORDS,
-                f"Bright Data returned {0 if not records else len(records)} records, expected 1",
+                f"Bright Data returned {len(records)} records, expected 1",
             )
         record = records[0]
         if not isinstance(record, dict):
