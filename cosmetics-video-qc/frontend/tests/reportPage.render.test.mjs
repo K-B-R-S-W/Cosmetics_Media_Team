@@ -66,7 +66,7 @@ test("the past-reports list renders every saved report", async () => {
   await waitFor(() => assert.ok(screen.getByText(/Competitor reports/i)));
   assert.ok(screen.getByText(/included/i));
   assert.ok(screen.getByText(/unavailable/i));
-  assert.equal(screen.getAllByText(/Open →/i).length, 2);
+  assert.equal(screen.getAllByText(/Open report/i).length, 2);
   assertNoUndefinedErrors();
 });
 

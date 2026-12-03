@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
   Heart, MessageCircle, Share2, Eye, Play, Sparkles, CheckCircle2,
-  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users,
+  Tv, Megaphone, Video, Layers, Calendar, DollarSign, Target, ShieldCheck, BarChart3, Square, Users, List,
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
@@ -1490,20 +1490,13 @@ export default function CompetitorIntelligencePage() {
                 return (
                   <a
                     href={`/competitors/report/${persistentReport.id}`}
+                    className="tr-btn"
                     data-testid="view-latest-report"
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
                       flexWrap: "wrap",
-                      gap: "6px",
-                      padding: "8px 14px",
-                      borderRadius: "10px",
-                      fontSize: "12px",
-                      fontWeight: "700",
                       color: "#7dd3fc",
                       background: "rgba(56, 189, 248, 0.10)",
-                      border: "1px solid rgba(56, 189, 248, 0.35)",
-                      textDecoration: "none",
+                      borderColor: "rgba(56, 189, 248, 0.35)",
                       maxWidth: "100%",
                     }}
                   >
@@ -1521,16 +1514,10 @@ export default function CompetitorIntelligencePage() {
               })()}
               <a
                 href="/competitors/reports"
+                className="tr-btn tr-btn-ghost"
                 data-testid="all-reports-link"
-                style={{
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "var(--text-secondary)",
-                  textDecoration: "none",
-                  padding: "6px 8px",
-                  whiteSpace: "nowrap",
-                }}
               >
+                <List size={14} aria-hidden="true" />
                 All reports
               </a>
             </div>
