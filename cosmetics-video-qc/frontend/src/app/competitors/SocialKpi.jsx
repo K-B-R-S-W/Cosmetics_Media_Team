@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, RefreshCw, Sparkles, Upload } from "lucide-react";
+import { BarChart3, ExternalLink, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, kpiColumnValues, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
@@ -559,7 +559,19 @@ export default function SocialKpi({ accounts = [] }) {
                   <div key={`${post.platform}-${post.postId}`} style={{ padding: "12px 14px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
                       <span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{post.platform}</span>
-                      {post.url && <a href={post.url} target="_blank" rel="noreferrer" style={{ fontSize: "10px", color: "#fda4af", fontWeight: "700" }}>Open</a>}
+                      {post.url && (
+                        <a
+                          href={post.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open post on ${post.row?.platformLabel || post.platform}`}
+                          data-testid="kpi-boost-open"
+                          className="tr-btn tr-btn-ghost tr-btn-sm kpi-boost-open"
+                        >
+                          <ExternalLink size={12} aria-hidden="true" />
+                          <span>Open post</span>
+                        </a>
+                      )}
                     </div>
                     <p title={post.caption || ""} style={{ marginTop: "7px", fontSize: "12px", fontWeight: "600", color: "#fff", lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                       {post.caption || "Untitled post"}
