@@ -315,6 +315,32 @@ export function formatReportFromLabel(createdAt) {
   return `from ${formatted}`;
 }
 
+export function checkButtonState(
+  run,
+  { checking = false, checkError = false, selectedCount = 0 } = {},
+) {
+  const status = String(run?.status || "").toLowerCase();
+  const activeRun = !checkError && run && ["queued", "running"].includes(status);
+
+  if (activeRun) {
+    const progress = checkRunProgressModel(run);
+    if (progress?.phase === "building") {
+      return { visible: true, disabled: true, title: "A check is still finishing" };
+    }
+    return { visible: false, disabled: true, title: null };
+  }
+
+  if (checking && !checkError) {
+    return { visible: false, disabled: true, title: null };
+  }
+
+  return {
+    visible: true,
+    disabled: selectedCount === 0,
+    title: selectedCount === 0 ? "Pick at least one competitor" : undefined,
+  };
+}
+
 export function isRecentCheckRun(
   run,
   { now = Date.now(), maxAgeMs = CHECK_OUTCOME_REHYDRATE_MAX_AGE_MS } = {},

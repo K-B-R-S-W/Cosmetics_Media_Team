@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { rankCtas } from "@/lib/ctaMetrics";
 import { CHECK_COOLDOWN_MINUTES, CHECK_START_TIMEOUT_MS, checkRunStatusMessage, cooldownMessage, formatCost } from "@/lib/competitorCheck";
-import { formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
+import { checkButtonState, formatReportFromLabel, isRecentCheckRun } from "@/lib/checkRunProgress";
 import {
   DEFAULT_ADS_PER_COMPETITOR,
   rememberedAdsPerCompetitor,
@@ -1402,25 +1402,37 @@ export default function CompetitorIntelligencePage() {
               Status as of {adAsOf ? formatLastSync(adAsOf) : "the latest capture"}. Run Check progress to refresh.
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-              <button
-                onClick={() => setConfirmOpen(true)}
-                disabled={checking || selectedCompetitorCount === 0}
-                title={selectedCompetitorCount === 0 ? "Pick at least one competitor" : undefined}
-                style={{
-                  background: checking || selectedCompetitorCount === 0
-                    ? "rgba(255,255,255,0.06)"
-                    : "linear-gradient(135deg, #0284c7, #0369a1)",
-                  border: "none",
-                  color: "#fff", padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                  display: "flex", alignItems: "center", gap: "8px",
-                  cursor: checking || selectedCompetitorCount === 0 ? "not-allowed" : "pointer",
-                  whiteSpace: "nowrap",
-                  boxShadow: checking ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
-                }}
-              >
-                <RefreshCw size={14} className={checking ? "animate-spin" : ""} />
-                <span>{checking ? "Checking progress…" : checkButtonLabel(selection, competitorOptions)}</span>
-              </button>
+              {(() => {
+                const btn = checkButtonState(checkRun, {
+                  checking,
+                  checkError,
+                  selectedCount: selectedCompetitorCount,
+                });
+                if (!btn.visible) return null;
+                return (
+                  <button
+                    onClick={() => setConfirmOpen(true)}
+                    disabled={btn.disabled}
+                    title={btn.title}
+                    data-testid="check-progress-button"
+                    style={{
+                      background: btn.disabled
+                        ? "rgba(255,255,255,0.06)"
+                        : "linear-gradient(135deg, #0284c7, #0369a1)",
+                      border: btn.disabled ? "1px solid var(--border-subtle)" : "none",
+                      color: btn.disabled ? "var(--text-muted)" : "#fff",
+                      padding: "9px 16px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
+                      display: "flex", alignItems: "center", gap: "8px",
+                      cursor: btn.disabled ? "not-allowed" : "pointer",
+                      whiteSpace: "nowrap",
+                      boxShadow: btn.disabled ? "none" : "0 4px 14px rgba(2, 132, 199, 0.35)"
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{checkButtonLabel(selection, competitorOptions)}</span>
+                  </button>
+                );
+              })()}
               {(() => {
                 const persistentReport = latestReport || (checkReportId
                   ? { id: checkReportId, createdAt: checkRun?.finished_at || null }

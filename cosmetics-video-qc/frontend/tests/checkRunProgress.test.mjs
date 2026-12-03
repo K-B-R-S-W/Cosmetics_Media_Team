@@ -5,6 +5,7 @@ import {
   CHECK_CAPTURE_CEILING,
   CHECK_DONE_PERCENT,
   attachReportsToCheckRuns,
+  checkButtonState,
   checkRunOutcomeModel,
   checkRunProgressModel,
   checkRunProgressPercent,
@@ -212,5 +213,40 @@ test("formatReportFromLabel formats Sri Lanka time and isRecentCheckRun enforces
   assert.equal(
     isRecentCheckRun({ status: "running", started_at: "2026-12-03T11:59:00Z" }, { now }),
     false,
+  );
+});
+
+test("checkButtonState hides button during queued/starting/capturing, disables at building, enables at terminal", () => {
+  assert.deepEqual(
+    checkButtonState({ id: "r1", status: "queued", competitor_ids: ["a", "b"], per_competitor_results: [] }, { selectedCount: 2 }),
+    { visible: false, disabled: true, title: null },
+  );
+  assert.deepEqual(
+    checkButtonState({ id: "r1", status: "running", competitor_ids: [], per_competitor_results: [] }, { selectedCount: 2 }),
+    { visible: false, disabled: true, title: null },
+  );
+  assert.deepEqual(
+    checkButtonState(
+      { id: "r1", status: "running", competitor_ids: ["a", "b"], per_competitor_results: [{ name: "A" }] },
+      { selectedCount: 2 },
+    ),
+    { visible: false, disabled: true, title: null },
+  );
+  assert.deepEqual(
+    checkButtonState(
+      { id: "r1", status: "running", competitor_ids: ["a", "b"], per_competitor_results: [{ name: "A" }, { name: "B" }] },
+      { selectedCount: 2 },
+    ),
+    { visible: true, disabled: true, title: "A check is still finishing" },
+  );
+  for (const terminal of ["completed", "failed", "refused", "cancelled"]) {
+    assert.deepEqual(
+      checkButtonState({ id: "r1", status: terminal }, { selectedCount: 2 }),
+      { visible: true, disabled: false, title: undefined },
+    );
+  }
+  assert.deepEqual(
+    checkButtonState(null, { selectedCount: 0 }),
+    { visible: true, disabled: true, title: "Pick at least one competitor" },
   );
 });
