@@ -131,6 +131,17 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
             "owner applies it, and the paired _down.sql is never executed by the runner"
         ),
     ),
+    ReviewedMigration(
+        name="migration_056_check_run_cancel.sql",
+        checksum="422cafd46b0bb11825186c6f5eec97abb0c2c49afe4aa4fc5748e1feaf586edf",
+        reason="DROP, ADD CONSTRAINT",
+        why_safe=(
+            "widens competitor_check_runs.status CHECK to add 'cancelled' by dropping and re-adding the "
+            "constraint by name, and adds cancel_requested BOOLEAN NOT NULL DEFAULT FALSE. Strictly "
+            "additive and idempotent; no existing row is rewritten or rejected. WRITTEN, NOT APPLIED; "
+            "the owner applies it."
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take

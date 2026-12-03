@@ -152,6 +152,10 @@ export default function CompetitorIntelligencePage() {
   const [checkCooldown, setCheckCooldown] = useState(false);
   const [checkWakeFailed, setCheckWakeFailed] = useState(false);
   const [checkQueuedSince, setCheckQueuedSince] = useState(null);
+  const [checkStopDialogOpen, setCheckStopDialogOpen] = useState(false);
+  const [checkStopBusy, setCheckStopBusy] = useState(false);
+  const [checkStopError, setCheckStopError] = useState(null);
+  const [checkStopMessage, setCheckStopMessage] = useState(null);
   // P4.1 A2 follow-up: how many ads per competitor, chosen in the confirm popup.
   const [adsPerCompetitor, setAdsPerCompetitor] = useState(DEFAULT_ADS_PER_COMPETITOR);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -687,10 +691,12 @@ export default function CompetitorIntelligencePage() {
           setConfirmOpen(true);
           return;
         }
-        if (["completed", "failed", "refused"].includes(String(json.run.status))) {
+        if (["completed", "failed", "refused", "cancelled"].includes(String(json.run.status))) {
           stopPolling();
           setChecking(false);
           setConfirmOpen(false);
+          setCheckStopDialogOpen(false);
+          setCheckStopMessage(null);
           if (json.reportId) {
             setCheckReportId(json.reportId);
             setLatestReport({
@@ -717,6 +723,8 @@ export default function CompetitorIntelligencePage() {
     setCheckWakeFailed(false);
     setCheckMessage("Starting the worker…");
     setCheckQueuedSince(Date.now());
+    setCheckStopMessage(null);
+    setCheckStopError(null);
     try {
       const res = await fetch("/api/competitors/check", {
         method: "POST",
@@ -756,6 +764,46 @@ export default function CompetitorIntelligencePage() {
       setCheckError(true);
       setCheckMessage(error.message);
       setConfirmOpen(true);
+    }
+  };
+
+  const openStopCheckDialog = () => {
+    setCheckStopError(null);
+    setCheckStopDialogOpen(true);
+  };
+
+  const requestStopCheck = async () => {
+    if (!checkRun?.id) return;
+    setCheckStopBusy(true);
+    setCheckStopError(null);
+    try {
+      const response = await fetch(`/api/competitors/check/${checkRun.id}/stop`, {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not stop the check");
+      setCheckStopDialogOpen(false);
+      if (data.status === "cancelled") {
+        stopPolling();
+        setChecking(false);
+        setConfirmOpen(false);
+        setCheckStopMessage(null);
+        setCheckRun((prev) => ({
+          ...(prev || {}),
+          id: checkRun.id,
+          status: "cancelled",
+          finished_at: new Date().toISOString(),
+          error_message: "Stopped before it started",
+        }));
+        setCheckMessage("The check was stopped.");
+      } else {
+        setCheckStopMessage("Stopping after the current competitors…");
+        if (!checkTimer.current) pollCheckRun(checkRun.id);
+      }
+    } catch (error) {
+      setCheckStopError(error.message || "Could not stop the check");
+    } finally {
+      setCheckStopBusy(false);
     }
   };
 
@@ -1493,6 +1541,9 @@ export default function CompetitorIntelligencePage() {
               run={checkRun}
               onDemandWorker={onDemandWorker}
               queuedSince={checkQueuedSince}
+              onRequestStop={openStopCheckDialog}
+              stopDisabled={checkStopBusy}
+              stopMessage={checkStopMessage}
             />
           ) : (checkMessage || isRecentCheckRun(checkRun)) ? (
             <CheckRunOutcomeCard
@@ -1896,6 +1947,17 @@ export default function CompetitorIntelligencePage() {
         </>
       )}
 
+      <StopScanDialog
+        open={checkStopDialogOpen}
+        busy={checkStopBusy}
+        error={checkStopError}
+        title="Stop check?"
+        body="Stop this check? Competitors already captured are kept. No report is built."
+        confirmLabel="Stop check"
+        testIdPrefix="stop-check"
+        onConfirm={requestStopCheck}
+        onCancel={() => setCheckStopDialogOpen(false)}
+      />
       <RefreshFollowersDialog
         open={profilesConfirmOpen}
         estimate={profileEstimate}

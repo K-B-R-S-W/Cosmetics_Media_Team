@@ -14,6 +14,8 @@ import {
   formatReportFromLabel,
   isRecentCheckRun,
 } from "../src/lib/checkRunProgress.js";
+import { checkRunBlocksCooldown, checkRunStatusMessage, checkStatusLabel } from "../src/lib/competitorCheck.js";
+import { stopCheckRunHandler } from "../src/lib/checkRunStop.js";
 
 test("checkRunProgressPercent enforces 90% cap, unknown total indeterminate, and monotonicity", () => {
   assert.equal(checkRunProgressPercent("queued"), null);
@@ -249,4 +251,112 @@ test("checkButtonState hides button during queued/starting/capturing, disables a
     checkButtonState(null, { selectedCount: 0 }),
     { visible: true, disabled: true, title: "Pick at least one competitor" },
   );
+});
+
+test("cancelled status helpers, cooldown ignore, and outcome model have no View report action", () => {
+  assert.equal(checkRunStatusMessage({ status: "cancelled" }), "The check was stopped.");
+  assert.equal(checkStatusLabel({ status: "cancelled" }), "Stopped");
+  assert.equal(
+    checkRunBlocksCooldown({ status: "cancelled", started_at: new Date().toISOString() }),
+    false,
+  );
+
+  const outcome = checkRunOutcomeModel(
+    {
+      id: "r-stop",
+      status: "cancelled",
+      started_at: "2026-12-03T10:00:00Z",
+      finished_at: "2026-12-03T10:01:12Z",
+      cost_usd: 0.018,
+      competitor_ids: Array.from({ length: 17 }, (_, i) => `c${i}`),
+      per_competitor_results: Array.from({ length: 7 }, (_, i) => ({
+        name: `Brand ${i + 1}`,
+        ads_kept: 1,
+        snapshots: 2,
+        errors: [],
+      })),
+    },
+    { reportId: "should-be-ignored" },
+  );
+  assert.equal(outcome.tone, "cancelled");
+  assert.equal(outcome.icon, "slash");
+  assert.equal(outcome.title, "Check stopped");
+  assert.equal(outcome.sentence, "7 of 17 competitors were captured before it stopped.");
+  assert.equal(outcome.reportId, null);
+  assert.deepEqual(outcome.chips, ["7 ads kept", "14 snapshots", "Cost $0.0180", "1:12 elapsed"]);
+  assert.equal(outcome.hasDetails, true);
+});
+
+function makeFakeSupabase({ row = null, updateData = null, updateError = null } = {}) {
+  return {
+    from() {
+      const chain = {
+        _op: "select",
+        select() { return this; },
+        eq() { return this; },
+        limit() { return Promise.resolve({ data: row ? [row] : [], error: null }); },
+        update() {
+          this._op = "update";
+          return {
+            eq() { return this; },
+            select() {
+              return Promise.resolve({
+                data: updateError ? null : (updateData ?? (row ? [{ id: row.id, status: "cancelled" }] : [])),
+                error: updateError,
+              });
+            },
+          };
+        },
+      };
+      return chain;
+    },
+  };
+}
+
+test("stopCheckRunHandler handles queued, running, terminal 409, and missing migration 056", async () => {
+  const validId = "11111111-1111-4111-8111-111111111111";
+  const user = { id: "u1" };
+
+  const badId = await stopCheckRunHandler({ runId: "not-a-uuid", user, supabase: makeFakeSupabase() });
+  assert.equal(badId.status, 400);
+
+  const noUser = await stopCheckRunHandler({ runId: validId, user: null, supabase: makeFakeSupabase() });
+  assert.equal(noUser.status, 401);
+
+  const queued = await stopCheckRunHandler({
+    runId: validId,
+    user,
+    supabase: makeFakeSupabase({ row: { id: validId, status: "queued" } }),
+  });
+  assert.equal(queued.status, 200);
+  assert.equal(queued.body.status, "cancelled");
+
+  const running = await stopCheckRunHandler({
+    runId: validId,
+    user,
+    supabase: makeFakeSupabase({
+      row: { id: validId, status: "running" },
+      updateData: [{ id: validId, status: "running" }],
+    }),
+  });
+  assert.equal(running.status, 200);
+  assert.equal(running.body.cancelRequested, true);
+
+  const terminal = await stopCheckRunHandler({
+    runId: validId,
+    user,
+    supabase: makeFakeSupabase({ row: { id: validId, status: "completed" } }),
+  });
+  assert.equal(terminal.status, 409);
+
+  const missingMig = await stopCheckRunHandler({
+    runId: validId,
+    user,
+    supabase: makeFakeSupabase({
+      row: { id: validId, status: "running" },
+      updateError: { message: 'column "cancel_requested" of relation "competitor_check_runs" does not exist' },
+    }),
+  });
+  assert.equal(missingMig.status, 503);
+  assert.equal(missingMig.body.error, "Stop needs migration 056");
 });

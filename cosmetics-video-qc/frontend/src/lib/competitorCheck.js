@@ -47,6 +47,7 @@ export function checkRunStatusMessage(run) {
   if (status === "queued") return "Starting the worker…";
   if (status === "running") return "Running the check…";
   if (status === "completed") return "Completed";
+  if (status === "cancelled") return "The check was stopped.";
   if (status === "failed") {
     return run.error_message === "interrupted" ? "The check was interrupted." : "The check failed.";
   }
@@ -61,6 +62,7 @@ export function checkStatusLabel(run) {
   if (status === "queued") return "Queued";
   if (status === "running") return "Running";
   if (status === "completed") return "Completed";
+  if (status === "cancelled") return "Stopped";
   if (status === "refused") return "Refused (cooldown)";
   if (status === "failed") return run.error_message ? `Failed: ${run.error_message}` : "Failed";
   return status || "Unknown";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Info } from "lucide-react";
+import { ChevronDown, ChevronRight, Info, Square } from "lucide-react";
 
 import { checkRunProgressModel } from "@/lib/checkRunProgress";
 import { elapsedSeconds, formatElapsed } from "@/lib/competitorProgress";
@@ -14,6 +14,9 @@ export default function CheckRunProgressCard({
   run,
   onDemandWorker = false,
   queuedSince = null,
+  onRequestStop = null,
+  stopDisabled = false,
+  stopMessage = null,
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [showAllRows, setShowAllRows] = useState(false);
@@ -56,7 +59,14 @@ export default function CheckRunProgressCard({
     now,
   });
 
-  const detailContent = showStarting ? (
+  const detailContent = stopMessage ? (
+    <span
+      data-testid="stop-check-state"
+      style={{ color: "#fcd34d", fontWeight: 600 }}
+    >
+      {stopMessage}
+    </span>
+  ) : showStarting ? (
     <span
       data-testid="check-starting-note"
       style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#93c5fd" }}
@@ -89,6 +99,35 @@ export default function CheckRunProgressCard({
       countText={progress.countText}
       countTestId="check-progress-count"
     >
+      {onRequestStop && (
+        <div className="tr-progress-actions">
+          <button
+            type="button"
+            onClick={onRequestStop}
+            disabled={stopDisabled || Boolean(stopMessage)}
+            data-testid="stop-check-button"
+            style={{
+              background: stopDisabled || stopMessage
+                ? "rgba(255,255,255,0.06)"
+                : "rgba(245, 158, 11, 0.14)",
+              border: "1px solid rgba(245, 158, 11, 0.45)",
+              color: stopDisabled || stopMessage ? "var(--text-muted)" : "#fcd34d",
+              padding: "6px 12px",
+              borderRadius: "8px",
+              fontSize: "11px",
+              fontWeight: "700",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              cursor: stopDisabled || stopMessage ? "not-allowed" : "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <Square size={12} aria-hidden="true" />
+            <span>{stopMessage ? "Stopping…" : "Stop check"}</span>
+          </button>
+        </div>
+      )}
       {allRows.length > 0 && (
         <div
           data-testid="check-progress-rows"
