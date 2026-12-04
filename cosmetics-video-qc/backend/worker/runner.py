@@ -217,6 +217,17 @@ def _path_basename(val: str) -> str:
     return posixpath.basename(stripped)
 
 
+def _local_video_filename(video_id: str, filename: Any) -> str:
+    raw = str(filename or "")
+    base = raw.replace("\\", "/").rsplit("/", 1)[-1]
+    raw_stem, raw_suffix = posixpath.splitext(base)
+    suffix = raw_suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,8}", raw_suffix) else ".mp4"
+    stem = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "_", raw_stem)
+    stem = re.sub(r"\s+", " ", stem).strip(" ._-")
+    stem = stem.encode("utf-8")[:80].decode("utf-8", errors="ignore").strip(" ._-")
+    return f"{video_id}_{stem}{suffix}" if stem else f"{video_id}{suffix}"
+
+
 def _sanitize_paths_recursive(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _sanitize_paths_recursive(v) for k, v in data.items()}
@@ -625,9 +636,30 @@ class WorkerService:
                         time.sleep(0.5 * (2 ** attempt))
             raise RuntimeError(f"Failed to save {label} after 3 attempts") from last_error
 
+        existing_filename = None
+        try:
+            existing_rows = (
+                db.table("videos")
+                .select("filename")
+                .eq("id", video_id)
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            candidate = (
+                existing_rows[0].get("filename")
+                if existing_rows and isinstance(existing_rows[0], dict)
+                else None
+            )
+            if isinstance(candidate, str) and candidate.strip():
+                existing_filename = candidate
+        except Exception:
+            existing_filename = None
+
         write(lambda: db.table("videos").upsert({
                 "id": video_id,
-                "filename": video_path.name,
+                "filename": existing_filename or video_path.name,
                 "file_path": str(video_path.resolve()),
             }, on_conflict="id"), "video")
 
@@ -1147,9 +1179,7 @@ class WorkerService:
 
             downloads_dir = Path(os.getenv("WORKER_DATA_DIR", str(Path(_backend_root) / "data"))) / "downloads"
             downloads_dir.mkdir(parents=True, exist_ok=True)
-            filename = video_row.get("filename") or f"{video_id}.mp4"
-            safe_fn = filename.replace("/", "_").replace("\\", "_")
-            target_path = downloads_dir / f"{video_id}_{safe_fn}"
+            target_path = downloads_dir / _local_video_filename(video_id, video_row.get("filename"))
 
             if target_path.exists() and target_path.stat().st_size > 0:
                 return target_path
@@ -1165,6 +1195,9 @@ class WorkerService:
                     return target_path
             except Exception as e:
                 logger.error("Failed to download video from object storage: %s", e)
+                raise RuntimeError(
+                    f"Could not download the video from object storage ({type(e).__name__}: {e})"
+                ) from e
 
         return None
 
