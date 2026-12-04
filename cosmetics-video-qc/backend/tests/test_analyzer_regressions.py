@@ -173,7 +173,7 @@ def test_ocr_stall_on_sheet_2_keeps_sheet_1_as_degraded(monkeypatch, tmp_path):
     assert "time budget ran out" not in messages
 
 
-def test_ocr_one_stall_then_success_is_measured_in_two_calls(monkeypatch, tmp_path):
+def test_ocr_one_stall_splits_to_two_pairs_and_is_measured_in_three_calls(monkeypatch, tmp_path):
     frames = [_make_frame(tmp_path, i) for i in range(4)]
     _wire_ocr(monkeypatch, frames)
     calls = {"n": 0}
@@ -181,13 +181,13 @@ def test_ocr_one_stall_then_success_is_measured_in_two_calls(monkeypatch, tmp_pa
     def flaky_sheet(_sheet, placements, *_a, **_k):
         calls["n"] += 1
         if calls["n"] == 1:
-            raise OcrCallTimeout("the sheet with frames [0, 1, 2, 3] did not answer within 45 s")
+            raise OcrCallTimeout("the sheet with frames [0, 1, 2, 3] did not answer within 90 s")
         return _sheet_facts(placements, "t")
 
     monkeypatch.setattr(ocr_facts, "_read_sheet", flaky_sheet)
     result = extract_ocr_facts(_dummy_video(tmp_path), model="gemini-3.1-pro-preview")
 
-    assert calls["n"] == 2
+    assert calls["n"] == 3
     assert result["status"] == "measured"
     assert result["frames_read"] == 4
     assert len(result["texts"]) == 4

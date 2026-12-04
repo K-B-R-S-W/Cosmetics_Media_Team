@@ -37,7 +37,13 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw
 
-from agents.base import call_gemini, prompt_version, resolve_model
+from agents.base import (
+    GeminiExhaustedError,
+    call_gemini,
+    prompt_version,
+    resolve_model,
+)
+from config.api_keys import MissingProviderKeyError
 from config.env_numbers import env_float, env_int
 from preprocessor.qc_checks import FFMPEG_BIN, _run, probe_media
 
@@ -76,7 +82,6 @@ MAX_WORKERS = 5
 # intact. Both are env-overridable.
 OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 90000, minimum=1)
 OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 2400.0, minimum=1.0)
-OCR_SHEET_ATTEMPTS = env_int("OCR_SHEET_ATTEMPTS", 2, minimum=1)
 # Frame extraction is a separate, cheap 60 s operation; it must not borrow the
 # whole analysis budget.
 STILLS_TIMEOUT_SEC = env_float("OCR_STILLS_TIMEOUT_SEC", 60.0, minimum=1.0)
@@ -281,6 +286,8 @@ def _empty_result(model: str, prompt_hash: str) -> dict[str, Any]:
     return {
         "status": "unavailable",
         "frames": [],
+        "frames_failed": [],
+        "ocr_sheet_log": [],
         "texts": [],
         "watermarks": [],
         "warnings": [],
@@ -866,6 +873,8 @@ def extract_ocr_facts(
                              "thinking_tokens": 0, "total_tokens": 0}
     timing: dict[str, float] = {"lock_wait_sec": 0.0, "api_sec": 0.0,
                                 "retry_sec": 0.0, "attempts": 0}
+    sheet_log: list[dict[str, Any]] = []
+    frames_failed: list[dict[str, Any]] = []
     tmp_dir: tempfile.TemporaryDirectory | None = None
     try:
         media = probe_media(path)
@@ -890,6 +899,8 @@ def extract_ocr_facts(
         frames_read: list[int] = []
         budget_hit = False
         last_error: Exception | None = None
+        fatal_error: Exception | None = None
+        stop_reason: str | None = None
         # RUN 5g: the per-job dollar ceiling is enforced per SHEET, using the same
         # date-aware estimate_cost the ledger uses, so an OCR run can never spend
         # past OCR_MAX_COST_USD even if a model or price changes.
@@ -897,109 +908,187 @@ def extract_ocr_facts(
         spent_usd = 0.0
         prev_usage = {"input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
 
-        # RUN 5c / Step 2: one Gemini call reads one 2x2 sheet, so 24 frames take
-        # 6 calls. Calls are SEQUENTIAL (no parallelism), and a completed sheet is
-        # merged as it finishes so a later stop never discards paid work.
-        sheets = [
-            frames[offset:offset + CELLS_PER_SHEET]
-            for offset in range(0, len(frames), CELLS_PER_SHEET)
-        ]
-        for sheet_frames in sheets:
+        def _record_sheet_log(
+            frame_ids: list[int],
+            timestamps: list[float],
+            attempt: int,
+            seconds: float,
+            output_tokens: int | None,
+            outcome: str,
+        ) -> None:
+            entry = {
+                "frames": frame_ids,
+                "timestamps": timestamps,
+                "attempt": attempt,
+                "seconds": seconds,
+                "output_tokens": output_tokens,
+                "outcome": outcome,
+            }
+            sheet_log.append(entry)
+            logger.info(
+                "OCR sheet call: frames=%s timestamps=%s attempt=%d seconds=%.3f "
+                "output_tokens=%s outcome=%s",
+                frame_ids, timestamps, attempt, seconds, output_tokens, outcome,
+            )
+
+        def _read_chunk(chunk: list[dict[str, Any]], attempt: int = 1) -> int:
+            nonlocal budget_hit, cost_cap_hit, last_error, fatal_error, stop_reason
+            nonlocal spent_usd, prev_usage
+            if stop_reason is not None:
+                return 0
             if time.perf_counter() - budget_started >= OCR_TOTAL_BUDGET_SEC:
                 budget_hit = True
                 last_error = OcrBudgetExceeded(
                     f"the {OCR_TOTAL_BUDGET_SEC:.0f} s budget ran out after "
                     f"{len(frames_read)} of {len(frames)} frames"
                 )
-                break
+                stop_reason = "budget"
+                return 0
             if spent_usd >= OCR_MAX_COST_USD:
                 cost_cap_hit = True
                 last_error = OcrBudgetExceeded(
                     f"the ${OCR_MAX_COST_USD:.2f} cost cap was reached after "
                     f"{len(frames_read)} of {len(frames)} frames"
                 )
-                break
-            indexed = []
-            for frame in sheet_frames:
-                item = dict(frame)
-                item["frame_index"] = frames.index(frame)
-                indexed.append(item)
-            sheet, placements = build_contact_sheet(indexed)
-            by_cell: dict[int, dict[str, Any]] | None = None
-            sheet_error: Exception | None = None
-            for attempt in range(1, OCR_SHEET_ATTEMPTS + 1):
-                try:
-                    by_cell = _read_sheet(
-                        sheet, placements, prompt_text, model_name, width, height,
-                        usage, level, timing,
-                    )
-                    break
-                except OcrCallTimeout as exc:
-                    sheet_error = exc
-                    if attempt < OCR_SHEET_ATTEMPTS and (
-                        time.perf_counter() - budget_started < OCR_TOTAL_BUDGET_SEC
-                    ):
-                        logger.warning(
-                            "OCR sheet attempt %d/%d timed out (%s); retrying",
-                            attempt, OCR_SHEET_ATTEMPTS, exc,
-                        )
-                        continue
-                    logger.warning(
-                        "OCR sheet attempt %d/%d timed out (%s); stopping",
-                        attempt, OCR_SHEET_ATTEMPTS, exc,
-                    )
-                    break
-                except OcrUnavailable as exc:
-                    sheet_error = exc
-                    break
-            if by_cell is None:
+                stop_reason = "cost_cap"
+                return 0
+
+            sheet, placements = build_contact_sheet(chunk)
+            chunk_ids = [p["frame_index"] for p in placements]
+            chunk_ts = [frames[p["frame_index"]]["timestamp_sec"] for p in placements]
+            call_started = time.perf_counter()
+            try:
+                by_cell = _read_sheet(
+                    sheet, placements, prompt_text, model_name, width, height,
+                    usage, level, timing,
+                )
+            except OcrInvalidShape:
+                _record_sheet_log(
+                    chunk_ids, chunk_ts, attempt,
+                    round(time.perf_counter() - call_started, 3),
+                    None, "error:OcrInvalidShape",
+                )
+                raise
+            except OcrBudgetExceeded as exc:
+                _record_sheet_log(
+                    chunk_ids, chunk_ts, attempt,
+                    round(time.perf_counter() - call_started, 3),
+                    None, f"error:{type(exc).__name__}",
+                )
                 budget_hit = True
-                last_error = sheet_error
-                break
+                last_error = exc
+                stop_reason = "budget"
+                return 0
+            except (GeminiExhaustedError, MissingProviderKeyError) as exc:
+                _record_sheet_log(
+                    chunk_ids, chunk_ts, attempt,
+                    round(time.perf_counter() - call_started, 3),
+                    None, f"error:{type(exc).__name__}",
+                )
+                fatal_error = exc
+                last_error = exc
+                stop_reason = "fatal"
+                return 0
+            except Exception as exc:
+                outcome = (
+                    "timeout" if isinstance(exc, OcrCallTimeout)
+                    else f"error:{type(exc).__name__}"
+                )
+                _record_sheet_log(
+                    chunk_ids, chunk_ts, attempt,
+                    round(time.perf_counter() - call_started, 3),
+                    None, outcome,
+                )
+                last_error = exc
+                if len(chunk) > 1:
+                    mid = (len(chunk) + 1) // 2
+                    left_read = _read_chunk(chunk[:mid], attempt=1)
+                    right_read = _read_chunk(chunk[mid:], attempt=1)
+                    return left_read + right_read
+                if attempt == 1:
+                    return _read_chunk(chunk, attempt=2)
+                frames_failed.append({
+                    "index": chunk[0]["frame_index"],
+                    "timestamp_sec": chunk[0]["timestamp_sec"],
+                })
+                return 0
+
+            call_sec = round(time.perf_counter() - call_started, 3)
             # RUN 5g: charge this sheet from the token DELTA, through the date-aware
             # estimator, so the cap is real money and not a call count.
             delta_in = usage["input_tokens"] - prev_usage["input_tokens"]
-            delta_out = (
-                (usage["output_tokens"] - prev_usage["output_tokens"])
-                + (usage["thinking_tokens"] - prev_usage["thinking_tokens"])
-            )
+            delta_out_only = usage["output_tokens"] - prev_usage["output_tokens"]
+            delta_thinking = usage["thinking_tokens"] - prev_usage["thinking_tokens"]
+            delta_out = delta_out_only + delta_thinking
             prev_usage = {
                 "input_tokens": usage["input_tokens"],
                 "output_tokens": usage["output_tokens"],
                 "thinking_tokens": usage["thinking_tokens"],
             }
             spent_usd += estimate_cost(model_name, delta_in, delta_out) or 0.0
+            _record_sheet_log(
+                chunk_ids, chunk_ts, attempt, call_sec, delta_out_only, "ok",
+            )
+
             # Merge only the cells the model answered, attributing each text to the
             # frame that cell holds.
             answered = 0
             for placement in placements:
+                frame_idx = placement["frame_index"]
+                frame = frames[frame_idx]
                 facts = by_cell.get(placement["cell_index"])
                 if facts is None:
+                    frames_failed.append({
+                        "index": frame_idx,
+                        "timestamp_sec": frame["timestamp_sec"],
+                    })
                     continue
-                frame = frames[placement["frame_index"]]
                 answered += 1
                 for key in ("texts", "watermarks"):
                     for entry in facts[key]:
-                        entry["frame_index"] = placement["frame_index"]
+                        entry["frame_index"] = frame_idx
                         entry["timestamp_sec"] = frame["timestamp_sec"]
                         entry["span_sec"] = frame["span_sec"]
                         (texts if key == "texts" else watermarks).append(entry)
-                frames_read.append(placement["frame_index"])
-            if answered < len(placements):
-                # An unanswered cell inside a sheet is a partial read, not a crash.
-                budget_hit = True
-                last_error = OcrInvalidShape(
-                    f"the sheet answered {answered} of {len(placements)} cells"
-                )
+                frames_read.append(frame_idx)
+            return answered
+
+        indexed_frames = [
+            {**frame, "frame_index": idx}
+            for idx, frame in enumerate(frames)
+        ]
+        sheets = [
+            indexed_frames[offset:offset + CELLS_PER_SHEET]
+            for offset in range(0, len(indexed_frames), CELLS_PER_SHEET)
+        ]
+        consecutive_zero_chunks = 0
+        for sheet_frames in sheets:
+            if stop_reason is not None:
                 break
+            chunk_read = _read_chunk(sheet_frames, attempt=1)
+            if stop_reason is not None:
+                break
+            if chunk_read == 0:
+                consecutive_zero_chunks += 1
+                if consecutive_zero_chunks >= 3:
+                    stop_reason = "breaker"
+                    last_error = OcrUnavailable(
+                        "3 consecutive chunks read 0 frames"
+                    )
+                    break
+            else:
+                consecutive_zero_chunks = 0
+
         read_count = len(frames_read)
         total_count = len(frames)
         if read_count == 0:
             # Nothing usable: stay unavailable, but name the reason precisely.
+            if fatal_error is not None:
+                raise fatal_error
             if last_error is not None:
                 raise last_error
             raise OcrUnavailable("no frame could be read")
-        stopped_early = budget_hit or cost_cap_hit
+        stopped_early = stop_reason is not None or budget_hit or cost_cap_hit
         result.update({
             # Partial coverage is `degraded`, never a silent `measured`.
             "status": "measured" if not stopped_early and read_count == total_count else "degraded",
@@ -1013,6 +1102,8 @@ def extract_ocr_facts(
                  "span_sec": frames[index]["span_sec"]}
                 for index in frames_read
             ],
+            "frames_failed": frames_failed,
+            "ocr_sheet_log": sheet_log,
             "texts": texts,
             "watermarks": watermarks,
         })
@@ -1031,10 +1122,26 @@ def extract_ocr_facts(
                     f"(the {OCR_TOTAL_BUDGET_SEC:.0f} s time budget ran out); "
                     "the text checks use only the frames that were read."
                 )
+            elif fatal_error is not None:
+                message = (
+                    f"The on-screen text sensor read {read_count} of {total_count} frames "
+                    f"before it stopped ({type(fatal_error).__name__}: {fatal_error}); "
+                    "the text checks use only the frames that were read."
+                )
+            elif frames_failed:
+                ts_parts = ", ".join(
+                    f"~{item['timestamp_sec']:.1f} s" for item in frames_failed[:10]
+                )
+                extra = f" (+{len(frames_failed) - 10} more)" if len(frames_failed) > 10 else ""
+                message = (
+                    f"The on-screen text sensor read {read_count} of {total_count} frames; "
+                    f"could not read frames at {ts_parts}{extra}; "
+                    "the text checks use only the frames that were read."
+                )
             else:
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"before it stopped ({last_error or 'budget'}); "
+                    f"before it stopped ({last_error or 'partial'}); "
                     "the text checks use only the frames that were read."
                 )
             result["warnings"].append(_warning(FAILURE_WARNING, message))
@@ -1064,6 +1171,8 @@ def extract_ocr_facts(
     finally:
         if tmp_dir is not None:
             tmp_dir.cleanup()
+    result["frames_failed"] = frames_failed
+    result["ocr_sheet_log"] = sheet_log
     result["seconds"] = round(time.perf_counter() - started, 2)
     result["tokens_in"] = usage["input_tokens"]
     result["tokens_out"] = usage["output_tokens"]
