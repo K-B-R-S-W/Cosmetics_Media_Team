@@ -813,18 +813,36 @@ export const PI_THEME = `
     grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
-    min-height: 56px;
-    padding: 8px 10px;
-    border-radius: 9px;
+    min-height: 58px;
+    padding: 10px 12px;
+    border-radius: 10px;
     border: 1px solid transparent;
     cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
   }
+  .pi-scan-row[data-disabled="true"] { cursor: default; }
   .pi-scan-row:hover { background: rgba(148, 163, 184, 0.06); }
   .pi-scan-row[data-selected="true"] {
-    background: rgba(168, 85, 247, 0.10);
-    border-color: rgba(168, 85, 247, 0.35);
+    background: rgba(148, 163, 184, 0.08);
+    border-color: rgba(148, 163, 184, 0.24);
+    box-shadow: inset 3px 0 0 #a855f7;
   }
   .pi-scan-row:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pi-scan-meta {
+    margin-top: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pi-scan-meta > span:not(:last-child)::after {
+    content: "·";
+    margin: 0 8px;
+    opacity: 0.55;
+  }
   /* The custom checkbox: a real button with aria-checked, so it carries the app
    * style instead of the browser's native white box. */
   .pi-checkbox {
@@ -844,6 +862,31 @@ export const PI_THEME = `
   .pi-checkbox[aria-checked="true"] {
     background: linear-gradient(135deg, #a855f7, #9333ea);
     border-color: transparent;
+  }
+  .pi-checkbox:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .pi-shell button.pi-details-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(148, 163, 184, 0.06);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pi-shell button.pi-details-button:hover {
+    color: #fff;
+    border-color: rgba(148, 163, 184, 0.48);
+    background: rgba(148, 163, 184, 0.14);
   }
   .pi-scan-row-actions { display: flex; align-items: center; gap: 4px; }
   .pi-icon-action {
@@ -890,8 +933,18 @@ export const PI_THEME = `
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
     overflow: hidden;
   }
-  .pi-scan-dialog-header { padding: 20px 20px 12px; flex: 0 0 auto; }
-  .pi-scan-dialog-body { padding: 0 20px 16px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .pi-scan-dialog-header {
+    padding: 20px 20px 14px;
+    flex: 0 0 auto;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .pi-scan-dialog-body {
+    padding: 14px 20px 18px;
+    scroll-padding-top: 14px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
   .pi-scan-dialog-footer {
     flex: 0 0 auto;
     display: flex;

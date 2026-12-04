@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 import {
   cooldownOfStore,
@@ -9,10 +10,10 @@ import {
   resumeLabel,
 } from "@/lib/productIntel/rateLimit.js";
 import {
-  brightDataFacts,
   brightDataReason,
   usedFallback,
 } from "@/lib/productIntel/brightdata.js";
+import { brightDataSummary } from "./scanPopupHelpers";
 
 /**
  * The compact error row under one store in the Scan popup.
@@ -116,11 +117,11 @@ export default function ScanStoreNotice({
           data-testid="scan-brightdata-chip"
           style={{ fontSize: 11, padding: "1px 7px" }}
         >
-          Retrieved via Bright Data fallback
+          Via Bright Data
         </span>
       ) : null}
       {viaFallback ? (
-        <span data-testid="scan-brightdata-facts">{brightDataFacts(brightdata)}</span>
+        <span data-testid="scan-brightdata-facts">{brightDataSummary(brightdata)}</span>
       ) : null}
       {resume ? (
         <span data-testid="scan-resume-label">{resume}</span>
@@ -130,15 +131,19 @@ export default function ScanStoreNotice({
       ) : null}
       <button
         type="button"
-        className="pi-link-button"
+        className="pi-details-button"
         aria-expanded={open}
+        aria-label={store?.domain ? `Details for ${store.domain}` : "Details"}
         onClick={(event) => {
           event.stopPropagation();
           setOpen((value) => !value);
         }}
-        style={{ fontSize: 12 }}
       >
-        Details
+        <span>Details</span>
+        <ChevronDown
+          size={12}
+          style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 150ms ease" }}
+        />
       </button>
       {open ? (
         <div

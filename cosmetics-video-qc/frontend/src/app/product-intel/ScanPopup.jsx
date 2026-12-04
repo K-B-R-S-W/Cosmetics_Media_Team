@@ -3,13 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
+  Clock,
   ExternalLink,
+  Minus,
   PlayCircle,
   RotateCw,
   Search as SearchIcon,
   Square,
   X,
+  XCircle,
 } from "lucide-react";
 
 import { useDialogBehaviour } from "@/app/competitors/useDialogBehaviour";
@@ -137,8 +142,19 @@ function storeBadge(row, scanStore, now = Date.now(), stopRequested = false) {
   return { label: STORE_STATUS[status] || status || "Not checked", tone: "neutral" };
 }
 
+function BadgeIcon({ badge }) {
+  if (badge.tone === "green") return <CheckCircle2 size={11} aria-hidden="true" />;
+  if (badge.tone === "red") return <XCircle size={11} aria-hidden="true" />;
+  if (badge.tone === "amber") {
+    if (badge.label === "Rate limited") return <Clock size={11} aria-hidden="true" />;
+    return <AlertTriangle size={11} aria-hidden="true" />;
+  }
+  if (badge.label === "Queued") return <Clock size={11} aria-hidden="true" />;
+  return <Minus size={11} aria-hidden="true" />;
+}
+
 /** The custom checkbox. A button, not a native input, so the style is ours. */
-function Checkbox({ checked, onToggle, label, testId }) {
+function Checkbox({ checked, onToggle, label, testId, disabled = false }) {
   return (
     <button
       type="button"
@@ -146,9 +162,10 @@ function Checkbox({ checked, onToggle, label, testId }) {
       aria-checked={checked}
       aria-label={label}
       data-testid={testId}
+      disabled={disabled}
       onClick={(event) => {
         event.stopPropagation();
-        onToggle();
+        if (!disabled) onToggle();
       }}
       className="pi-checkbox"
     >
@@ -495,47 +512,37 @@ export default function ScanPopup({
             : store.latest?.duration_sec || plannedSec || 0),
         );
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
+    const isQueuedOnly = String(scanStore?.status || "") === "queued" && !Number(scanStore?.records_read || 0);
     const isSelected = selected.has(id);
+    const countText = countLabel({ latest: store.latest, lastComplete: store.last_complete });
+    const hideQueuedZero = isQueuedOnly && /^0\b/i.test(countText);
     return (
       <div
         key={id}
         className="pi-scan-row"
         data-selected={isSelected ? "true" : "false"}
+        data-disabled={running ? "true" : "false"}
         data-testid={`scan-row-${store.domain}`}
-        onClick={() => toggle(id)}
+        onClick={() => {
+          if (!running) toggle(id);
+        }}
       >
         <Checkbox
           checked={isSelected}
           onToggle={() => toggle(id)}
           label={`Select ${store.domain}`}
           testId={`scan-check-${store.domain}`}
+          disabled={running}
         />
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ color: "#fff", fontWeight: 600, fontSize: 14 }}>{store.domain}</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 999,
-                  background:
-                    badge.tone === "green"
-                      ? "#6ee7b7"
-                      : badge.tone === "amber"
-                        ? "#fcd34d"
-                        : badge.tone === "red"
-                          ? "#fca5a5"
-                          : "#94a3b8",
-                }}
-              />
-              <span
-                className={`pi-tag ${STATUS_TONE_CLASS[badge.tone] || ""}`}
-                style={{ fontSize: 10, padding: "1px 7px" }}
-              >
-                {badge.label}
-              </span>
+            <span
+              className={`pi-tag ${STATUS_TONE_CLASS[badge.tone] || ""}`}
+              style={{ fontSize: 11, padding: "2px 8px" }}
+            >
+              <BadgeIcon badge={badge} />
+              <span>{badge.label}</span>
             </span>
             {scanStore?.status === "running" ? (
               <span className="pi-small" style={{ color: "var(--text-secondary)" }}>
@@ -543,18 +550,17 @@ export default function ScanPopup({
               </span>
             ) : null}
           </div>
-          <div className="pi-small" style={{ marginTop: 2, display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div className="pi-scan-meta">
             <span>{lastScanLabel(store.latest)}</span>
-            <span>{rowMode}</span>
-            <span data-testid={`scan-count-${store.domain}`}>
-              {countLabel({ latest: store.latest, lastComplete: store.last_complete })}
-            </span>
+            {!hideQueuedZero ? (
+              <span data-testid={`scan-count-${store.domain}`}>{countText}</span>
+            ) : null}
             {estimateSec > 0 ? (
               <span
                 title={
                   mode === "tracked"
                     ? "Tracked estimate from the measured tracked refresh"
-                    : "Estimated full scan duration"
+                    : `Estimated ${rowMode.toLowerCase()} scan duration`
                 }
               >
                 est. {formatDuration(estimateSec)}
@@ -562,8 +568,8 @@ export default function ScanPopup({
               </span>
             ) : null}
             {tracked > 0 ? (
-              <span title="Tracked refresh reads only offers with a verified match">
-                {formatNumber(tracked)} tracked URLs, tracked from verified matches only
+              <span title="Tracked from verified matches only">
+                {formatNumber(tracked)} tracked URLs
               </span>
             ) : null}
           </div>

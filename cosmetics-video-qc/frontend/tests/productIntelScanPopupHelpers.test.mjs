@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { footerStateFor } from "../src/app/product-intel/scanPopupHelpers.js";
+import { brightDataSummary, footerStateFor } from "../src/app/product-intel/scanPopupHelpers.js";
 
 test("footerStateFor returns running state with Stop scan as the primary action", () => {
   const running = footerStateFor({ running: true, stopRequested: false });
@@ -28,4 +28,24 @@ test("footerStateFor returns idle state with counts and disabled reasons", () =>
   assert.equal(selected.clearDisabled, false);
   assert.equal(selected.scanSelectedDisabled, false);
   assert.equal(selected.rescanFailedDisabled, true);
+});
+
+test("brightDataSummary formats a concise single line without credits-left noise", () => {
+  assert.equal(
+    brightDataSummary({
+      pages_by_method: { direct: 2, brightdata_fallback: 14 },
+      credits_reserved: 14,
+      budget_remaining: 4462,
+      monthly_ceiling: 4500,
+    }),
+    "14 of 16 pages via fallback · 14 credits used",
+  );
+  assert.equal(
+    brightDataSummary({
+      pages_by_method: { direct: 0, brightdata_fallback: 5 },
+      credits_reserved: 5,
+    }),
+    "5 pages via fallback · 5 credits used",
+  );
+  assert.equal(brightDataSummary({ pages_by_method: { direct: 3, brightdata_fallback: 0 } }), "");
 });
