@@ -2103,10 +2103,20 @@ def _contact_issue(
     entry: dict[str, Any], track: dict[str, Any], kind: str, shown: str, compared: str,
 ) -> QCIssue:
     """One contact_mismatch issue (kept separate so both paths read the same)."""
-    allowed = "one of the approved numbers" if kind == "phone" else "an approved website"
+    if kind == "phone":
+        issue_entry = {**entry, "severity": "recommended"}
+        description = (
+            f'Phone number not in the approved list - confirm it is an official number '
+            f'(phone "{shown}" at {_seconds(track["first_ts"])}).'
+        )
+    else:
+        issue_entry = entry
+        description = (
+            f'The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
+        )
     return _candidate(
-        "contact_mismatch", entry,
-        f'The {kind} "{shown}" at {_seconds(track["first_ts"])} is not {allowed}.',
+        "contact_mismatch", issue_entry,
+        description,
         {
             "raw_text": track["dominant"],
             "kind": kind,

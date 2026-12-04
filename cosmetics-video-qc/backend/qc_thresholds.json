@@ -7,7 +7,7 @@
   "allowed_contacts": {
     "comment": "P5 TEXT Part 2. The only contacts and editing-app names an on-screen text may carry. Phones are stored in the project's normal local format (0XXXXXXXXX); +94/0 and spaces/dashes are normalised before comparing. A check whose list is empty stays disabled and says so in the report notes.",
     "websites": ["cosmetics.lk"],
-    "phones": ["0112818191", "0766268658"],
+    "phones": ["0112818191", "0766268658", "0772561579"],
     "watermark_names": ["capcut", "tiktok", "inshot", "kinemaster", "vn", "canva", "created with"],
     "own_watermark_texts": ["Cosmetics.lk", "The Ultimate Beauty Mantra"]
   },

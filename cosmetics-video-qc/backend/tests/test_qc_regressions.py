@@ -151,3 +151,52 @@ def test_catalogue_titles_and_severities(raw_text, catalogue, expected_title, ex
     assert issues[0].evidence["values"]["catalogue"] == catalogue
     assert issues[0].title == expected_title
     assert issues[0].severity == expected_severity
+
+
+@pytest.mark.parametrize("shown", [
+    "0772561579",
+    "077 256 1579",
+    "077-256-1579",
+    "+94 77 256 1579",
+    "+94772561579",
+    "wa.me/94772561579",
+])
+def test_new_allowed_phone_formats_pass(shown):
+    config = qc_checks.load_thresholds()
+    ocr = {
+        "status": "measured",
+        "frames": [
+            {"index": 1, "timestamp_sec": 1.0, "span_sec": 0.5},
+            {"index": 2, "timestamp_sec": 1.5, "span_sec": 0.5},
+        ],
+        "texts": [
+            {
+                "raw_text": shown,
+                "box_2d": [0.4, 0.2, 0.5, 0.8],
+                "language": "en",
+                "legibility": "clear",
+                "clipped_by_edge": False,
+                "edge_contact": False,
+                "text_kind": "overlay",
+                "timestamp_sec": 1.0,
+                "span_sec": 0.5,
+                "frame_index": 1,
+            },
+            {
+                "raw_text": shown,
+                "box_2d": [0.4, 0.2, 0.5, 0.8],
+                "language": "en",
+                "legibility": "clear",
+                "clipped_by_edge": False,
+                "edge_contact": False,
+                "text_kind": "overlay",
+                "timestamp_sec": 1.5,
+                "span_sec": 0.5,
+                "frame_index": 2,
+            },
+        ],
+        "watermarks": [],
+    }
+    ctx = qc_checks._Context("fixture.mp4", {"ocr": ocr}, config)
+    assert qc_checks.check_contact_mismatch(ctx) == []
+
