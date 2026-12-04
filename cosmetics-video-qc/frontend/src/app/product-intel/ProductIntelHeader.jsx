@@ -95,6 +95,7 @@ export const CARD_STYLE = {
 const STATE_COLOURS = {
   idle: "#6ee7b7",
   scanning: "#38bdf8",
+  stopping: "#fcd34d",
   attention: "#fcd34d",
 };
 
@@ -164,7 +165,13 @@ export default function ProductIntelHeader({
   subtitle = "Competitor prices, brand presence and price changes, verified product by product.",
 }) {
   const stateLabel =
-    state === "scanning" ? "Scanning" : state === "attention" ? "Needs attention" : "Idle";
+    state === "stopping"
+      ? "Stopping…"
+      : state === "scanning"
+        ? "Scanning"
+        : state === "attention"
+          ? "Needs attention"
+          : "Idle";
   const dot = STATE_COLOURS[state] || STATE_COLOURS.idle;
 
   const lastCompetitorValue = lastCompetitorScan

@@ -71,7 +71,9 @@ export function fallbackScanIdFromStores(stores = []) {
  * @param {number|null} args.attention   stores needing attention, null = unknown
  */
 export function headerState({ scan = null, trackedId = null, attention = null } = {}) {
-  if (trackedId && scanIsLive(scan)) return "scanning";
+  if (trackedId && scanIsLive(scan)) {
+    return scan?.stop_requested_at ? "stopping" : "scanning";
+  }
   const needsAttention = Number.isFinite(Number(attention)) && Number(attention) > 0;
   return needsAttention ? "attention" : "idle";
 }

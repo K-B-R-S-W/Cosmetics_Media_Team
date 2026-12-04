@@ -13,7 +13,7 @@ import {
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
-import { headerState, liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
+import { headerState, liveScanFromScans, liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
 import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
 import { summariseScan } from "@/lib/productIntel/scanPlan.js";
 import { scanResultBanner } from "@/lib/productIntel/scanUi.js";
@@ -165,11 +165,15 @@ export default function ProductIntelPage() {
       // show Queued / Starting / Running without starting anything twice. The id
       // is kept even after the one-time resume, because the Scan popup needs the
       // same live parent (a newer Partial store row must not hide it).
+      const serverLiveScan = liveScanFromScans(data.scans);
       const serverLiveScanId = liveScanIdFrom(data.scans);
       setLiveScanId(serverLiveScanId);
       if (serverLiveScanId && !resumedScanRef.current) {
         resumedScanRef.current = true;
         setScanId(serverLiveScanId);
+        if (serverLiveScan) {
+          setLiveScan((current) => current || { scan: serverLiveScan, stores: [], worker: null, jobs: [] });
+        }
       }
       setLastLoadedAt(Date.now());
       setLoadError(null);
@@ -283,9 +287,22 @@ export default function ProductIntelPage() {
     }
   }
 
-  function handleComplete() {
+  function handleComplete(data) {
+    if (data?.scan && !["queued", "running"].includes(String(data.scan.status || ""))) {
+      setBackground(data);
+      setResultDetailsOpen(false);
+      setLiveScan(null);
+      setLiveScanId(null);
+      setScanId(null);
+    }
     setRefreshKey((value) => value + 1);
     loadLastScan();
+  }
+
+  function handleScanUpdate(data) {
+    if (data?.scan) {
+      setLiveScan(data);
+    }
   }
 
   const tabProps = {
@@ -482,6 +499,7 @@ export default function ProductIntelPage() {
         onClose={() => setScanOpen(false)}
         onStart={handleStart}
         onComplete={handleComplete}
+        onScanUpdate={handleScanUpdate}
         lastScan={lastScan}
         liveScanId={liveScanId}
       />

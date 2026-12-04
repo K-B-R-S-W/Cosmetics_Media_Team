@@ -218,8 +218,14 @@ export function progressPercent(storeRows = []) {
 
 export function summariseScan(scan, storeRows = []) {
   const totals = scanTotals(storeRows);
-  const failed = (totals.counts.failed || 0) + (totals.counts.blocked || 0);
+  const failed = storeRows.filter(
+    (row) => ["failed", "blocked"].includes(String(row.status || ""))
+      && String(row.error_class || "") !== "stopped",
+  ).length;
   const complete = totals.counts.complete || 0;
+  const stopped = String(scan?.status || "") === "stopped"
+    || Boolean(scan?.stop_requested_at)
+    || storeRows.some((row) => String(row.error_class || "") === "stopped");
   if (!totals.total) return { tone: "neutral", text: "No stores selected." };
   if (failed && failed === totals.total) {
     return {
@@ -235,6 +241,14 @@ export function summariseScan(scan, storeRows = []) {
   }
   if (complete === totals.total) {
     return { tone: "green", text: `${plural(complete, "store")} completed.` };
+  }
+  if (stopped) {
+    return {
+      tone: "neutral",
+      text: complete > 0
+        ? `Scan stopped. ${plural(complete, "store")} completed.`
+        : "Scan stopped. Products already read are kept.",
+    };
   }
   return { tone: "neutral", text: `${totals.finished} of ${totals.total} stores finished.` };
 }

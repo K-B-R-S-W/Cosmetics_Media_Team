@@ -57,8 +57,9 @@ export default function StopProductScanDialog({ open, busy = false, error = null
           </button>
         </div>
         <p style={{ marginTop: 12, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-          The store currently being read finishes as Partial. Products already observed are kept.
-          Queued stores are marked Partial and are not started.
+          The store currently being read finishes as Partial. Rows already read are saved before
+          the store stops, so products already observed are kept. Queued stores are marked Partial
+          and are not started.
         </p>
         {error && (
           <p role="alert" style={{ marginTop: 10, fontSize: 12, color: "#fca5a5" }}>
