@@ -35,7 +35,7 @@ def _frame(tmp_path: Path) -> dict:
 
 def test_the_budgets_are_bounded_and_sane():
     assert OCR_REQUEST_TIMEOUT_MS <= 90_000
-    assert OCR_TOTAL_BUDGET_SEC <= 2400
+    assert OCR_TOTAL_BUDGET_SEC <= 1200
     assert OCR_TOTAL_BUDGET_SEC >= 120, "but must still allow useful coverage"
 
 
@@ -108,3 +108,18 @@ def test_stills_extraction_has_its_own_short_timeout(monkeypatch):
 def test_the_join_timeout_covers_budget_and_in_flight_request():
     expected = OCR_TOTAL_BUDGET_SEC + OCR_REQUEST_TIMEOUT_MS / 1000.0 + 30.0
     assert ocr_facts.OCR_TIMEOUT_SEC == expected
+
+
+def test_ocr_timeout_fits_inside_worker_job_hard_timeout(monkeypatch):
+    from worker.runtime_config import RuntimeConfig
+
+    for var in (
+        "WORKER_JOB_HARD_TIMEOUT_SEC",
+        "VIDEO_JOB_TIMEOUT_SEC",
+        "WORKER_RECLAIM_AFTER_SEC",
+        "JOB_STALE_AFTER_SEC",
+        "WORKER_RECLAIM_SAFETY_MARGIN_SEC",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    default_hard_timeout = RuntimeConfig.from_env().job_hard_timeout_sec
+    assert ocr_facts.OCR_TIMEOUT_SEC + 300 < default_hard_timeout
