@@ -351,6 +351,13 @@ def degraded_stage_keys(report: dict[str, Any]) -> list[str]:
                 continue
             # Same order as reportMapping.js: agent || stage || name.
             add_warning(warning.get("agent") or warning.get("stage") or warning.get("name"))
+    ocr = artifacts.get("ocr")
+    if isinstance(ocr, dict):
+        ocr_status = str(ocr.get("status") or "").strip().lower()
+        planned = int(ocr.get("frames_planned") or 0)
+        read = int(ocr.get("frames_read") or 0)
+        if ocr_status == "degraded" or (planned > 0 and read < planned):
+            found.add("ocr")
     return [stage for stage in DEGRADED_STAGES if stage in found]
 
 
@@ -471,13 +478,40 @@ def unavailable_check_count(report: dict[str, Any]) -> int | None:
     return count if count > 0 else None
 
 
-def degraded_sentence(keys: list[str], unavailable: int | None = None) -> str:
+def _ocr_partial_reason(report: dict[str, Any]) -> str | None:
+    artifacts = report.get("artifacts") if isinstance(report.get("artifacts"), dict) else {}
+    ocr = artifacts.get("ocr")
+    if not isinstance(ocr, dict):
+        return None
+    status = str(ocr.get("status") or "").strip().lower()
+    planned = int(ocr.get("frames_planned") or 0)
+    read = int(ocr.get("frames_read") or 0)
+    if (status == "degraded" or (planned > 0 and read < planned)) and read > 0 and planned > 0:
+        return f"On-screen text checked on {read} of {planned} frames"
+    return None
+
+
+def degraded_sentence(
+    keys: list[str],
+    unavailable: int | None = None,
+    ocr_reason: str | None = None,
+) -> str:
     """One sentence for the degraded page, matching the Analyzer's wording."""
     if unavailable:
-        return (
+        base = (
             f"{unavailable} check{'s' if unavailable != 1 else ''} did not run, "
             "so this report may be incomplete."
         )
+        return f"{base} {ocr_reason}." if ocr_reason else base
+    if ocr_reason:
+        other_areas = degraded_area_labels([k for k in keys if k != "ocr"])
+        if not other_areas:
+            return f"{ocr_reason}, so this report may be incomplete."
+        if len(other_areas) == 1:
+            joined = other_areas[0]
+        else:
+            joined = f"{', '.join(other_areas[:-1])} and {other_areas[-1]}"
+        return f"{joined[0].upper()}{joined[1:]} could not be checked and {ocr_reason.lower()}, so this report may be incomplete."
     areas = degraded_area_labels(keys)
     if not areas:
         return "Some checks did not finish, so this report may be incomplete."
@@ -602,7 +636,11 @@ def build_pdf_sections(
         sections.append({
             "kind": "degraded",
             "heading": "Some checks could not run",
-            "sentence": degraded_sentence(degraded_keys, unavailable_check_count(report)),
+            "sentence": degraded_sentence(
+                degraded_keys,
+                unavailable_check_count(report),
+                ocr_reason=_ocr_partial_reason(report),
+            ),
             "areas": degraded_area_labels(degraded_keys),
             # RUN 5 / Step 7: name the checks, not just the count.
             "check_names": unavailable_names,
