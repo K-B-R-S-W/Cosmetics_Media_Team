@@ -76,6 +76,7 @@ MAX_WORKERS = 5
 # intact. Both are env-overridable.
 OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 45000, minimum=1)
 OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 240.0, minimum=1.0)
+OCR_SHEET_ATTEMPTS = env_int("OCR_SHEET_ATTEMPTS", 2, minimum=1)
 # Frame extraction is a separate, cheap 60 s operation; it must not borrow the
 # whole analysis budget.
 STILLS_TIMEOUT_SEC = env_float("OCR_STILLS_TIMEOUT_SEC", 60.0, minimum=1.0)
@@ -654,17 +655,26 @@ def _read_sheet(
     Fails closed: a missing or out-of-range cell_index means the answer cannot be
     attributed to a frame, so OcrInvalidShape is raised.
     """
-    payload = call_gemini(
-        prompt,
-        images=[sheet],
-        model_name=model,
-        stage=STAGE,
-        response_schema=OCR_SHEET_SCHEMA,
-        usage_out=usage,
-        thinking_level=thinking_level,
-        timing_out=timing_out,
-        timeout_ms=OCR_REQUEST_TIMEOUT_MS,
-    )
+    try:
+        payload = call_gemini(
+            prompt,
+            images=[sheet],
+            model_name=model,
+            stage=STAGE,
+            response_schema=OCR_SHEET_SCHEMA,
+            usage_out=usage,
+            thinking_level=thinking_level,
+            timing_out=timing_out,
+            timeout_ms=OCR_REQUEST_TIMEOUT_MS,
+        )
+    except Exception as exc:
+        if type(exc).__name__ == "GeminiStallError":
+            ids = ", ".join(str(p.get("frame_index")) for p in placements)
+            raise OcrCallTimeout(
+                f"the sheet with frames [{ids}] did not answer within "
+                f"{OCR_REQUEST_TIMEOUT_MS / 1000:.0f} s"
+            ) from exc
+        raise
     if not isinstance(payload, dict):
         raise OcrInvalidShape("the sheet answer is not an object")
     # A sheet answer may be {"texts": [...], "watermarks": [...]} with a cell_index on
@@ -909,18 +919,37 @@ def extract_ocr_facts(
                 item["frame_index"] = frames.index(frame)
                 indexed.append(item)
             sheet, placements = build_contact_sheet(indexed)
-            try:
-                by_cell = _read_sheet(
-                    sheet, placements, prompt_text, model_name, width, height,
-                    usage, level, timing,
-                )
-            except OcrUnavailable as exc:
+            by_cell: dict[int, dict[str, Any]] | None = None
+            sheet_error: Exception | None = None
+            for attempt in range(1, OCR_SHEET_ATTEMPTS + 1):
+                try:
+                    by_cell = _read_sheet(
+                        sheet, placements, prompt_text, model_name, width, height,
+                        usage, level, timing,
+                    )
+                    break
+                except OcrCallTimeout as exc:
+                    sheet_error = exc
+                    if attempt < OCR_SHEET_ATTEMPTS and (
+                        time.perf_counter() - budget_started < OCR_TOTAL_BUDGET_SEC
+                    ):
+                        logger.warning(
+                            "OCR sheet attempt %d/%d timed out (%s); retrying",
+                            attempt, OCR_SHEET_ATTEMPTS, exc,
+                        )
+                        continue
+                    logger.warning(
+                        "OCR sheet attempt %d/%d timed out (%s); stopping",
+                        attempt, OCR_SHEET_ATTEMPTS, exc,
+                    )
+                    break
+                except OcrUnavailable as exc:
+                    sheet_error = exc
+                    break
+            if by_cell is None:
                 budget_hit = True
-                last_error = exc
+                last_error = sheet_error
                 break
-            except OcrInvalidShape:
-                # A malformed sheet answer is a hard failure for the sensor.
-                raise
             # RUN 5g: charge this sheet from the token DELTA, through the date-aware
             # estimator, so the cap is real money and not a call count.
             delta_in = usage["input_tokens"] - prev_usage["input_tokens"]
@@ -990,7 +1019,7 @@ def extract_ocr_facts(
                     f"(cost cap ${OCR_MAX_COST_USD:.2f} reached); "
                     "the text checks use only the frames that were read."
                 )
-            elif budget_hit:
+            elif isinstance(last_error, OcrBudgetExceeded):
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
                     f"(the {OCR_TOTAL_BUDGET_SEC:.0f} s time budget ran out); "
@@ -999,7 +1028,7 @@ def extract_ocr_facts(
             else:
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"before it stopped ({type(last_error).__name__ if last_error else 'budget'}); "
+                    f"before it stopped ({last_error or 'budget'}); "
                     "the text checks use only the frames that were read."
                 )
             result["warnings"].append(_warning(FAILURE_WARNING, message))
