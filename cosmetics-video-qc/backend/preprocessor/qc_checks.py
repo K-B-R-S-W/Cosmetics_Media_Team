@@ -1445,13 +1445,27 @@ def build_overlays(
     ``dominant`` reading is the MOST COMMON EXACT reading, never a similar variant.
     A track is ``persistent`` with 2+ kept frames or 1.0 s or more on screen.
     """
+    failed_ts = sorted(
+        float(item["timestamp_sec"])
+        for item in (facts.get("frames_failed") or [])
+        if isinstance(item, dict) and item.get("timestamp_sec") is not None
+    )
     tracks: list[dict[str, Any]] = []
     for observation in _observations(facts, key):
         placed = False
         for track in reversed(tracks):
             last = track["observations"][-1]
             gap = observation["timestamp_sec"] - last["timestamp_sec"]
-            if gap < 0 or gap > max(last["span_sec"], observation["span_sec"]) + 1e-6:
+            stride = max(last["span_sec"], observation["span_sec"])
+            failed_between = (
+                sum(
+                    1 for ts in failed_ts
+                    if last["timestamp_sec"] < ts < observation["timestamp_sec"]
+                )
+                if failed_ts
+                else 0
+            )
+            if gap < 0 or gap > stride * (1 + failed_between) + 1e-6:
                 continue
             if _box_iou(last["box_2d"], observation["box_2d"]) < TRACK_IOU:
                 continue
