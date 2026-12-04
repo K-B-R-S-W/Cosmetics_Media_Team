@@ -710,8 +710,82 @@ def test_stale_recovery_fails_the_job_store_and_parent():
     )
     assert worker.recover_stale_jobs(db=db, stale_after_sec=60) == 1
     assert db.tables["product_intel_scan_jobs"][0]["status"] == "failed"
+    assert db.tables["product_intel_scan_jobs"][0]["error_class"] == "stale"
     assert db.tables["product_intel_store_scans"][0]["status"] == "failed"
+    assert db.tables["product_intel_store_scans"][0]["error_class"] == "stale"
+    assert db.tables["product_intel_store_scans"][0]["errors"][0]["message"] == "Product Intel worker heartbeat expired"
     assert db.tables["product_intel_scans"][0]["status"] == "failed"
+
+
+def test_stale_recovery_honours_stop_request_and_leaves_cursor():
+    old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    stop_at = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    db = FakeDb(
+        {
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1",
+                    "scan_id": "scan-1",
+                    "store_id": "s1",
+                    "status": "running",
+                    "worker_id": "dead",
+                    "started_at": old,
+                    "heartbeat_at": old,
+                }
+            ],
+            "product_intel_scans": [_scan("scan-1", status="running", stop_requested_at=stop_at)],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "running", "scope": "full_catalogue"}
+            ],
+            "product_intel_feed_checkpoints": [
+                {"id": "cp1", "store_id": "s1", "next_page": 4, "scan_id": "scan-1"}
+            ],
+        }
+    )
+    assert worker.recover_stale_jobs(db=db, stale_after_sec=60) == 1
+    job = db.tables["product_intel_scan_jobs"][0]
+    store = db.tables["product_intel_store_scans"][0]
+    parent = db.tables["product_intel_scans"][0]
+    assert job["status"] == "stopped"
+    assert job["error_class"] == "stopped"
+    assert store["status"] == "partial"
+    assert store["error_class"] == "stopped"
+    assert store["note"] == "Stopped by user; the worker went offline"
+    assert parent["status"] == "stopped"
+    assert db.tables["product_intel_feed_checkpoints"][0]["next_page"] == 4
+
+
+def test_stale_recovery_does_not_overwrite_concurrent_finish(monkeypatch):
+    old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    stop_at = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    stale_snapshot = {
+        "id": "j1",
+        "scan_id": "scan-1",
+        "store_id": "s1",
+        "status": "running",
+        "worker_id": "live-worker",
+        "started_at": old,
+        "heartbeat_at": old,
+    }
+    db = FakeDb(
+        {
+            "product_intel_scan_jobs": [
+                {
+                    **stale_snapshot,
+                    "status": "complete",
+                }
+            ],
+            "product_intel_scans": [_scan("scan-1", status="complete", stop_requested_at=stop_at)],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "complete", "scope": "full_catalogue"}
+            ],
+        }
+    )
+    monkeypatch.setattr(worker.repo, "list_stale_running_jobs", lambda cutoff, db=None: [stale_snapshot])
+    assert worker.recover_stale_jobs(db=db, stale_after_sec=60) == 0
+    assert db.tables["product_intel_scan_jobs"][0]["status"] == "complete"
+    assert db.tables["product_intel_store_scans"][0]["status"] == "complete"
+    assert db.tables["product_intel_scans"][0]["status"] == "complete"
 
 
 def test_paid_fallback_refuses_at_the_default_zero_cap():
