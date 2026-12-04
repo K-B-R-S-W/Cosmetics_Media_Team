@@ -222,6 +222,5 @@ def test_read_sheet_translates_gemini_stall_error_to_ocr_call_timeout(monkeypatc
         _read_sheet(sheet, placements, "prompt", "gemini-3.1-pro-preview", 64, 64, {})
 
     msg = str(exc_info.value)
-    assert "0" in msg
-    assert "1" in msg
+    assert "[0, 1]" in msg
     assert "did not answer" in msg
