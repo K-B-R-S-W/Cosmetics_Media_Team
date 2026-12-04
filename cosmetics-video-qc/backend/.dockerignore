@@ -18,6 +18,8 @@ tests/
 # Docker evaluates these in order and the last matching pattern wins.
 data/*
 !data/text_common_words.txt
+!data/english_words.txt
+!data/LICENSES.md
 downloads/
 eval/ground_truth/
 docs/

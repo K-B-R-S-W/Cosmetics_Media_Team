@@ -11,6 +11,13 @@
     "watermark_names": ["capcut", "tiktok", "inshot", "kinemaster", "vn", "canva", "created with"],
     "own_watermark_texts": ["Cosmetics.lk", "The Ultimate Beauty Mantra"]
   },
+  "approved_phrases": [
+    "The Ultimate Beauty Mantra",
+    "Premium Cosmetics and Personal Care Products",
+    "#1 Online Store for Premium Cosmetics and Personal Care Products",
+    "Cosmetics.lk",
+    "www.cosmetics.lk"
+  ],
   "removed_checks": {
     "brightness_flicker": "Removed (P5 ISSUES fix): the candidate detector fired 17 times on the four clean videos, so it was never trustworthy."
   },

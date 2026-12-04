@@ -188,10 +188,10 @@ def test_same_texts_at_different_positions_are_still_flagged(tmp_path):
     facts = {
         "status": "measured",
         "texts": [
-            _text_obs("Cosmetics", 2.0, box=(0.1, 0.1, 0.2, 0.5)),
-            _text_obs("Cosmetics", 2.5, box=(0.1, 0.1, 0.2, 0.5)),
-            _text_obs("Cosmetics", 8.0, box=(0.7, 0.3, 0.8, 0.7)),
-            _text_obs("Cosmetics", 8.5, box=(0.7, 0.3, 0.8, 0.7)),
+            _text_obs("Cosmetcs.lk", 2.0, box=(0.1, 0.1, 0.2, 0.5)),
+            _text_obs("Cosmetcs.lk", 2.5, box=(0.1, 0.1, 0.2, 0.5)),
+            _text_obs("Cosmetcs.lk", 8.0, box=(0.7, 0.3, 0.8, 0.7)),
+            _text_obs("Cosmetcs.lk", 8.5, box=(0.7, 0.3, 0.8, 0.7)),
         ],
         "watermarks": [],
     }
@@ -210,8 +210,8 @@ def test_only_two_sightings_at_same_position_are_still_flagged(tmp_path):
     facts = {
         "status": "measured",
         "texts": [
-            _text_obs("Cosmetics", 6.0, box=wm_box),
-            _text_obs("Cosmetics", 6.5, box=wm_box),
+            _text_obs("Cosmetcs.lk", 6.0, box=wm_box),
+            _text_obs("Cosmetcs.lk", 6.5, box=wm_box),
         ],
         "watermarks": [],
     }
@@ -278,12 +278,12 @@ def test_empty_own_watermark_texts_preserves_existing_behaviour(tmp_path):
     facts = {
         "status": "measured",
         "texts": [
-            _text_obs("Cosmetics", 6.0, box=wm_box),
-            _text_obs("Cosmetics", 6.5, box=wm_box),
-            _text_obs("The Ultimate Beauty", 6.0, box=wm_box),
-            _text_obs("The Ultimate Beauty", 6.5, box=wm_box),
-            _text_obs("Cosmetics", 16.0, box=wm_box),
-            _text_obs("Cosmetics", 16.5, box=wm_box),
+            _text_obs("Cosmetcs.lk", 6.0, box=wm_box),
+            _text_obs("Cosmetcs.lk", 6.5, box=wm_box),
+            _text_obs("Intimat Beauty", 6.0, box=wm_box),
+            _text_obs("Intimat Beauty", 6.5, box=wm_box),
+            _text_obs("Cosmetcs.lk", 16.0, box=wm_box),
+            _text_obs("Cosmetcs.lk", 16.5, box=wm_box),
         ],
         "watermarks": [],
     }

@@ -575,6 +575,11 @@ class _Context:
         self._media: dict[str, Any] | None = None
         self._overlays: dict[str, list[dict[str, Any]]] = {}
         self._own_watermark_info: dict[str, Any] | None = None
+        self.suppression_counts: dict[str, int] = {
+            "dictionary": 0,
+            "approved_phrase": 0,
+            "fragment": 0,
+        }
 
     @property
     def media(self) -> dict[str, Any]:
@@ -1101,6 +1106,13 @@ CHECK_FUNCTIONS = {
 BRAND_CATALOG_PATH = BACKEND_ROOT / "brand_catalog.txt"
 TERM_CATALOG_PATH = BACKEND_ROOT / "term_catalog.txt"
 COMMON_WORDS_PATH = BACKEND_ROOT / "data" / "text_common_words.txt"
+ENGLISH_WORDS_PATH = BACKEND_ROOT / "data" / "english_words.txt"
+
+BRAND_SPELLING_TITLE = "Brand name misspelled"
+TERM_SPELLING_TITLE = "Ingredient or product term misspelled"
+
+_DOMAIN_ENTRY_RE = re.compile(r"^([a-z0-9-]+)((?:\.[a-z]{2,})+)$", re.IGNORECASE)
+_LEGIBILITY_RANK = {"clear": 2, "partial": 1, "unreadable": 0}
 
 # A track needs 2 kept frames or this much time on screen: one sighting never fires.
 TRACK_MIN_FRAMES = 2
@@ -1114,6 +1126,7 @@ SUFFIXES = ("ing", "ed", "es", "er", "ly", "s")
 
 _CATALOGUE_CACHE: dict[tuple[str, str], list[dict[str, Any]]] = {}
 _COMMON_WORDS_CACHE: frozenset[str] | None = None
+_ENGLISH_WORDS_CACHE: frozenset[str] | None = None
 
 
 def normalise_for_match(value: Any) -> str:
@@ -1140,23 +1153,36 @@ def _letters_only(text: str) -> str:
 
 
 def _edit_distance(left: str, right: str, limit: int | None = None) -> int:
-    """Levenshtein distance; ``limit`` stops early when the answer cannot be lower."""
+    """Damerau-Levenshtein (OSA) distance; ``limit`` stops early when the answer cannot be lower."""
     if left == right:
         return 0
     if limit is not None and abs(len(left) - len(right)) > limit:
         return limit + 1
+    prev_prev: list[int] | None = None
     previous = list(range(len(right) + 1))
     for row, left_char in enumerate(left, start=1):
         current = [row]
         best = row
         for column, right_char in enumerate(right, start=1):
             cost = 0 if left_char == right_char else 1
-            value = min(previous[column] + 1, current[column - 1] + 1,
-                        previous[column - 1] + cost)
+            value = min(
+                previous[column] + 1,
+                current[column - 1] + 1,
+                previous[column - 1] + cost,
+            )
+            if (
+                prev_prev is not None
+                and row > 1
+                and column > 1
+                and left_char == right[column - 2]
+                and left[row - 2] == right_char
+            ):
+                value = min(value, prev_prev[column - 2] + 1)
             current.append(value)
             best = min(best, value)
-        if limit is not None and best > limit:
+        if limit is not None and best > limit and min(previous) > limit:
             return limit + 1
+        prev_prev = previous
         previous = current
     return previous[-1]
 
@@ -1278,6 +1304,12 @@ def run_qc_checks(
     )
     result["seconds"] = round(time.perf_counter() - started, 3)
     logger.info(
+        "QC text suppressions: dictionary=%d approved_phrase=%d fragment=%d",
+        context.suppression_counts["dictionary"],
+        context.suppression_counts["approved_phrase"],
+        context.suppression_counts["fragment"],
+    )
+    logger.info(
         "QC checks: candidates=%d warnings=%d seconds=%.2f",
         len(candidates), len(result["warnings"]), result["seconds"],
     )
@@ -1308,10 +1340,27 @@ def load_catalogue(path: str | Path | None, catalogue: str) -> list[dict[str, An
         normalised = normalise_for_match(entry)
         if not normalised:
             continue
+        variants = [value for value in (normalise_for_match(p) for p in parts[1:]) if value]
+        domain_core: str | None = None
+        domain_match = _DOMAIN_ENTRY_RE.match(entry.strip())
+        if domain_match:
+            core = normalise_for_match(domain_match.group(1))
+            tld = domain_match.group(2).lstrip(".").replace(".", " ").lower()
+            if core:
+                domain_core = core
+                for alias in (
+                    f"{core} {tld}",
+                    f"www{normalised}",
+                    f"www {core} {tld}",
+                ):
+                    norm_alias = normalise_for_match(alias)
+                    if norm_alias and norm_alias != normalised and norm_alias not in variants:
+                        variants.append(norm_alias)
         entries.append({
             "entry": entry,
             "catalogue": catalogue,
-            "variants": [value for value in (normalise_for_match(p) for p in parts[1:]) if value],
+            "variants": variants,
+            "domain_core": domain_core,
             "normalised": normalised,
             "words": len(normalised.split()),
             "letters": len(_letters_only(normalised)),
@@ -1348,27 +1397,53 @@ def common_words() -> frozenset[str]:
     return _COMMON_WORDS_CACHE
 
 
+def english_words() -> frozenset[str]:
+    global _ENGLISH_WORDS_CACHE
+    if _ENGLISH_WORDS_CACHE is None:
+        try:
+            text = ENGLISH_WORDS_PATH.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        _ENGLISH_WORDS_CACHE = frozenset(
+            line.strip().lower() for line in text.splitlines() if line.strip()
+        )
+    return _ENGLISH_WORDS_CACHE
+
+
+def is_dictionary_word(word: Any) -> bool:
+    token = normalise_for_match(word)
+    if not token or " " in token:
+        return False
+    return (
+        token in english_words()
+        or token in common_words()
+        or _strip_suffix(token) in common_words()
+    )
+
+
 def is_common_phrase(window: str) -> bool:
     """True when the ON-SCREEN window is an ordinary English word or phrase."""
     words = normalise_for_match(window).split()
     if not words:
         return False
-    return all(
-        word in common_words() or _strip_suffix(word) in common_words()
-        for word in words
-    )
+    return all(is_dictionary_word(word) for word in words)
 
 
 def fuzzy_limit(letters: int) -> int:
     """Edit-distance budget by the entry's letter count (under 6: exact only)."""
-    if letters >= 8:
+    if letters >= 10:
         return 2
     if letters >= 6:
         return 1
     return 0
 
 
-def match_window(window: str, entry: dict[str, Any]) -> dict[str, Any] | None:
+def match_window(
+    window: str,
+    entry: dict[str, Any],
+    *,
+    suppressed: dict[str, int] | None = None,
+) -> dict[str, Any] | None:
     """Compare one on-screen window with one catalogue entry.
 
     Returns ``{"kind": "exact"|"fuzzy", "distance": int}`` for a match, else None.
@@ -1383,6 +1458,8 @@ def match_window(window: str, entry: dict[str, Any]) -> dict[str, Any] | None:
     squeezed = normalised.replace(" ", "")
     if any(squeezed == candidate.replace(" ", "") for candidate in candidates):
         return {"kind": "exact", "distance": 0}
+    if entry.get("domain_core") and normalised == entry["domain_core"]:
+        return None
     # The entry plus or minus one common suffix is fine ("Brightens" vs "Brighten",
     # "ceramide" vs "Ceramides"): every single-suffix stem is compared.
     window_stems = _stem_variants(normalised)
@@ -1391,6 +1468,11 @@ def match_window(window: str, entry: dict[str, Any]) -> dict[str, Any] | None:
             return {"kind": "exact", "distance": 0}
     limit = fuzzy_limit(int(entry["letters"]))
     if not limit:
+        return None
+    tokens = normalised.split()
+    if tokens and all(is_dictionary_word(token) for token in tokens):
+        if suppressed is not None and _edit_distance(normalised, target, limit=limit) <= limit:
+            suppressed["dictionary"] = suppressed.get("dictionary", 0) + 1
         return None
     distance = _edit_distance(normalised, target, limit=limit)
     if distance <= limit:
@@ -1430,12 +1512,36 @@ def _distance_from_edge(box: tuple[float, ...]) -> float:
     return min(box[0], box[1], 1.0 - box[2], 1.0 - box[3])
 
 
+def _boxes_overlap(left: tuple[float, ...], right: tuple[float, ...]) -> bool:
+    return min(left[2], right[2]) > max(left[0], right[0]) and min(left[3], right[3]) > max(left[1], right[1])
+
+
+def _is_strict_fragment(short: str, long: str) -> bool:
+    if not short or not long or len(short) >= len(long):
+        return False
+    if short in long:
+        return True
+    if len(short) < max(3, len(long) // 2):
+        return False
+    it = iter(long)
+    return all(ch in it for ch in short)
+
+
+def _legibility_score(value: Any) -> int:
+    key = str(value or "").strip().lower()
+    if not key:
+        return 2
+    return _LEGIBILITY_RANK.get(key, 1)
+
+
 def _texts_are_similar(left: str, right: str, distance: int = TRACK_TEXT_DISTANCE) -> bool:
     """Same reading, or one edit-distance budget apart (Garnnier / Garnnler)."""
     if left == right:
         return True
     if not left or not right:
         return False
+    if _is_strict_fragment(left, right) or _is_strict_fragment(right, left):
+        return True
     if abs(len(left) - len(right)) > distance:
         return False
     return _edit_distance(left, right, limit=distance) <= distance
@@ -1525,21 +1631,53 @@ def build_overlays(
 
     for track in tracks:
         observations = track["observations"]
-        counts: dict[str, int] = {}
+        non_fragments: list[dict[str, Any]] = []
+        fragments_discarded = 0
         for observation in observations:
-            counts[observation["raw_text"]] = counts.get(observation["raw_text"], 0) + 1
-        # The MOST COMMON EXACT reading; a tie goes to the one seen first.
-        dominant, best = "", -1
-        for raw_text, count in counts.items():
-            if count > best:
-                dominant, best = raw_text, count
-        dominant_observation = next(o for o in observations if o["raw_text"] == dominant)
+            is_frag = any(
+                other is not observation
+                and _boxes_overlap(observation["box_2d"], other["box_2d"])
+                and _is_strict_fragment(observation["normalised"], other["normalised"])
+                for other in observations
+            )
+            if is_frag:
+                fragments_discarded += 1
+            else:
+                non_fragments.append(observation)
+        candidates = non_fragments or observations
+
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for observation in candidates:
+            grouped.setdefault(observation["raw_text"], []).append(observation)
+
+        dominant = max(
+            grouped,
+            key=lambda raw: (
+                len(grouped[raw]),
+                max(_legibility_score(o["legibility"]) for o in grouped[raw]),
+                len(raw),
+                max(o["timestamp_sec"] for o in grouped[raw]),
+            ),
+        )
+        dominant_obs_list = grouped[dominant]
+        dominant_observation = max(
+            dominant_obs_list,
+            key=lambda o: (_legibility_score(o["legibility"]), o["timestamp_sec"]),
+        )
+        best_legibility_rank = max(_legibility_score(o["legibility"]) for o in dominant_obs_list)
+        all_clipped = all(bool(o["clipped_by_edge"]) for o in dominant_obs_list)
+        dominant_support = len(dominant_obs_list)
+        unconfirmed = best_legibility_rank < 2 or all_clipped or dominant_support < 2
         first_ts = observations[0]["timestamp_sec"]
         last_ts = observations[-1]["timestamp_sec"]
         track.update({
             "dominant": dominant,
             "dominant_normalised": dominant_observation["normalised"],
             "dominant_box": dominant_observation["box_2d"],
+            "dominant_support": dominant_support,
+            "dominant_legibility_rank": best_legibility_rank,
+            "unconfirmed": unconfirmed,
+            "fragments_discarded": fragments_discarded,
             "first_ts": first_ts,
             "last_ts": last_ts,
             "end_ts": round(last_ts + observations[-1]["span_sec"], 3),
@@ -1769,6 +1907,35 @@ def check_text_cutoff(context: "_Context") -> list[QCIssue]:
     return issues
 
 
+def _approved_phrase_words(config: dict[str, Any] | None) -> list[list[str]]:
+    raw = (config or {}).get("approved_phrases") if isinstance(config, dict) else None
+    phrases: list[list[str]] = []
+    for item in raw if isinstance(raw, list) else []:
+        words = normalise_for_match(item).split()
+        if words:
+            phrases.append(words)
+    return phrases
+
+
+def _approved_exempt_indices(words: list[str], phrases: list[list[str]]) -> set[int]:
+    if not words or not phrases:
+        return set()
+    exempt: set[int] = set()
+    n = len(words)
+    for phrase in phrases:
+        m = len(phrase)
+        if m <= n:
+            for start in range(0, n - m + 1):
+                if words[start:start + m] == phrase:
+                    exempt.update(range(start, start + m))
+        if n >= 2 and n < m:
+            for start in range(0, m - n + 1):
+                if phrase[start:start + n] == words:
+                    exempt.update(range(0, n))
+                    break
+    return exempt
+
+
 def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
     """ONE matcher over two catalogues: brand (must_fix) and term (recommended).
 
@@ -1785,34 +1952,56 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
     _require_ocr(context)
     issues: list[QCIssue] = []
     seen: set[tuple[Any, ...]] = set()
-    catalogues = (("brand", brand, "must_fix"), ("term", term, "recommended"))
+    approved_phrases = _approved_phrase_words(context.config)
+    catalogues = (
+        ("brand", brand, "must_fix", BRAND_SPELLING_TITLE),
+        ("term", term, "recommended", TERM_SPELLING_TITLE),
+    )
     for track in context.text_overlays_without_own_watermark():
+        context.suppression_counts["fragment"] += int(track.get("fragments_discarded") or 0)
         if not track["persistent"]:
             continue
         dominant = track["dominant"]
         words = track["dominant_normalised"].split()
         if not words:
             continue
-        for catalogue, entries, severity in catalogues:
+        exempt_indices = _approved_exempt_indices(words, approved_phrases)
+        unconfirmed = bool(track.get("unconfirmed"))
+        for catalogue, entries, base_severity, issue_title in catalogues:
             for item in entries:
                 width = max(1, int(item["words"]))
                 if width > len(words):
                     continue
                 for start in range(0, len(words) - width + 1):
                     window = " ".join(words[start:start + width])
-                    match = match_window(window, item)
+                    match = match_window(window, item, suppressed=context.suppression_counts)
                     if not match or match["kind"] != "fuzzy":
                         continue
+                    if all(idx in exempt_indices for idx in range(start, start + width)):
+                        context.suppression_counts["approved_phrase"] += 1
+                        continue
                     if is_common_phrase(window):
+                        context.suppression_counts["dictionary"] += 1
                         continue  # the guard looks at the ON-SCREEN window only
                     key = (track["first_ts"], item["entry"], catalogue, window)
                     if key in seen:
                         continue
                     seen.add(key)
+                    severity = "recommended" if unconfirmed else base_severity
+                    if unconfirmed:
+                        description = (
+                            f'Text "{dominant}" at {_seconds(track["first_ts"])} looks like '
+                            f'a misspelling of "{item["entry"]}" (could not confirm the full text).'
+                        )
+                    else:
+                        description = (
+                            f'Text "{dominant}" at {_seconds(track["first_ts"])} looks like '
+                            f'a misspelling of "{item["entry"]}".'
+                        )
                     issues.append(_candidate(
-                        "spelling_catalog", {**entry, "severity": severity},
-                        f'Text "{dominant}" at {_seconds(track["first_ts"])} looks like '
-                        f'a misspelling of "{item["entry"]}".',
+                        "spelling_catalog",
+                        {**entry, "severity": severity},
+                        description,
                         {
                             "raw_text": dominant,
                             "dominant_reading": dominant,
@@ -1821,10 +2010,12 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                             "distance": match["distance"],
                             "window": window,
                             "normalised_window": window,
+                            "unconfirmed": unconfirmed,
                             "start_sec": round(track["first_ts"], 3),
                             "end_sec": round(track["end_ts"], 3),
                             "box_2d": list(track["dominant_box"]),
                         },
+                        title=issue_title,
                         category="text",
                         timestamp_start=round(track["first_ts"], 3),
                         timestamp_end=round(track["end_ts"], 3),
