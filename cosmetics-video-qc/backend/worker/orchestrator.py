@@ -312,6 +312,7 @@ class _StageAudit:
         self.prompts: dict[str, list[str]] = {}
         self.seconds: dict[str, float] = {}
         self.success: dict[str, bool] = {}
+        self.degraded: set[str] = set()
         # P5 TEXT Part 2: a background sensor calls Gemini from its own thread, so
         # the stage it belongs to is kept per thread (never the main thread's).
         self._local = threading.local()
@@ -396,9 +397,15 @@ class _StageAudit:
         if stage:
             self.prompts.setdefault(stage, []).append(str(prompt or ""))
 
-    def finish(self, stage: str, seconds: float, success: bool) -> None:
+    def finish(
+        self, stage: str, seconds: float, success: bool, *, degraded: bool = False,
+    ) -> None:
         self.seconds[stage] = float(seconds or 0.0)
         self.success[stage] = bool(success)
+        if degraded:
+            self.degraded.add(stage)
+        else:
+            self.degraded.discard(stage)
         self.current = None
 
     def to_dict(
@@ -410,7 +417,7 @@ class _StageAudit:
         stages: dict[str, dict[str, Any]] = {}
         for stage in self.order:
             prompts = self.prompts.get(stage) or []
-            degraded = any(
+            degraded = stage in self.degraded or any(
                 str(warning.get("stage") or "") == stage and _is_degrading_warning(warning)
                 for warning in (warnings or [])
             )
@@ -1062,8 +1069,14 @@ class AnalysisOrchestrator:
             for warning in ocr_result.get("warnings") or []:
                 job_artifacts.setdefault("warnings", []).append(warning)
             ocr_seconds = float(getattr(ocr_task, "seconds", 0.0) or 0.0)
+            ocr_status = str(ocr_result.get("status") or "")
             audit.start("ocr")
-            audit.finish("ocr", ocr_seconds, ocr_result.get("status") == "measured")
+            audit.finish(
+                "ocr",
+                ocr_seconds,
+                ocr_status in ("measured", "degraded"),
+                degraded=(ocr_status == "degraded"),
+            )
             logger.info(
                 "Job %s: on-screen text status=%s frames=%d texts=%d seconds=%.1f cost_usd=%s",
                 ctx.job_id, ocr_result.get("status"), len(ocr_result.get("frames") or []),

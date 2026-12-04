@@ -33,7 +33,12 @@ from config.api_keys import GEMINI_KEY
 from config.env_numbers import env_int
 
 _GEMINI_LOCK = threading.Lock()
+_OCR_GEMINI_SEMAPHORE = threading.BoundedSemaphore(env_int("OCR_PARALLEL", 3, minimum=1))
 logger = logging.getLogger("agents.base")
+
+
+def _gemini_gate(stage: str | None):
+    return _OCR_GEMINI_SEMAPHORE if stage == "ocr" else _GEMINI_LOCK
 
 DEFAULT_MODEL = "gemini-3.1-pro-preview"
 # The one endpoint every analysis call uses. Recorded in the run audit so a stage
@@ -508,7 +513,7 @@ def call_gemini(
         timing_out.setdefault("retry_sec", 0.0)
         timing_out.setdefault("attempts", 0)
     waited_from = time.perf_counter()
-    with _GEMINI_LOCK:  # keep Gemini calls sequential per spec 02
+    with _gemini_gate(stage):  # keep non-OCR Gemini calls sequential per spec 02
         if timing_out is not None:
             timing_out["lock_wait_sec"] = round(
                 timing_out.get("lock_wait_sec", 0.0) + time.perf_counter() - waited_from, 3,

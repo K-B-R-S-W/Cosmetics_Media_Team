@@ -1513,9 +1513,14 @@ URL_TLDS = ("com", "lk", "net", "org", "io", "co", "me", "app", "store", "shop",
 def _require_ocr(context: "_Context") -> dict[str, Any]:
     """The OCR facts, or CheckUnavailable so the check is skipped (never guessed)."""
     facts = context.ocr_facts()
-    if str(facts.get("status") or "") != "measured":
-        raise CheckUnavailable("no on-screen text facts (the OCR sensor did not run)")
-    return facts
+    status = str(facts.get("status") or "")
+    if status == "measured":
+        return facts
+    if status == "degraded":
+        read_count = int(facts.get("frames_read") or len(facts.get("frames") or []))
+        if read_count >= 1:
+            return facts
+    raise CheckUnavailable("no on-screen text facts (the OCR sensor did not run)")
 
 
 def _allowed_contacts(context: "_Context") -> dict[str, Any]:
