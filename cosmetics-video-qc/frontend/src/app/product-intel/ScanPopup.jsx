@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   ExternalLink,
   Minus,
@@ -390,11 +391,11 @@ export default function ScanPopup({
     ? slowScanCopy({ mode: pendingSlowStart.mode, store: pendingSlowStart.store })
     : null;
 
-  const trackedNotes = useMemo(
+  const trackedStores = useMemo(
     () =>
       competitors
         .filter((store) => Number(store.tracked_urls || 0) > 0)
-        .map((store) => `${store.domain} (${formatNumber(store.tracked_urls)} URLs)`),
+        .map((store) => ({ domain: store.domain, count: Number(store.tracked_urls || 0) })),
     [competitors],
   );
 
@@ -826,10 +827,14 @@ export default function ScanPopup({
 
               <div className="pi-scan-list" style={{ marginTop: 8 }}>
                 {loading && stores.length === 0 ? (
-                  <div className="pi-small" style={{ padding: 16 }}>Loading stores…</div>
+                  <div className="pi-scan-skeletons" aria-label="Loading stores">
+                    {[0, 1, 2, 3].map((item) => (
+                      <div key={item} className="pi-scan-skeleton" />
+                    ))}
+                  </div>
                 ) : null}
                 {!loading && visibleCompetitors.length === 0 ? (
-                  <div className="pi-small" style={{ padding: 16 }} data-testid="scan-list-empty">
+                  <div className="pi-scan-empty" data-testid="scan-list-empty">
                     No store matches this filter.
                   </div>
                 ) : null}
@@ -837,65 +842,61 @@ export default function ScanPopup({
               </div>
             </section>
 
-            <section style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <div className="pi-chip-row" role="group" aria-label="Scan mode">
-                {Object.entries(MODE_LABELS).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
+            <section className="pi-scope-grid" style={{ marginTop: 16 }}>
+              <div className="pi-scope-block">
+                <div className="pi-field-label">Scan type</div>
+                <div className="pi-chip-row" role="group" aria-label="Scan type">
+                  {Object.entries(MODE_LABELS).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={mode === value}
+                      onClick={() => setMode(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="pi-small" style={{ marginTop: 6 }}>
+                  {mode === "tracked"
+                    ? "Reads only product URLs that already have a verified match."
+                    : "Reads every product page available in each selected store."}
+                </div>
               </div>
               {mode !== "tracked" &&
               estimate?.stores?.find((store) => store.domain === "watsans.lk")?.brand_scope_available ? (
-                <div className="pi-chip-row" role="group" aria-label="Watsons scope">
-                  <button
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={scope === "brand_scoped"}
-                    onClick={() => setScope("brand_scoped")}
-                  >
-                    Our brands only
-                  </button>
-                  <button
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={scope === "full_catalogue"}
-                    onClick={() => setScope("full_catalogue")}
-                  >
-                    All brands
-                  </button>
+                <div className="pi-scope-block">
+                  <div className="pi-field-label">Brands</div>
+                  <div className="pi-chip-row" role="group" aria-label="Brands">
+                    <button
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={scope === "brand_scoped"}
+                      onClick={() => setScope("brand_scoped")}
+                    >
+                      Our brands only
+                    </button>
+                    <button
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={scope === "full_catalogue"}
+                      onClick={() => setScope("full_catalogue")}
+                    >
+                      All brands
+                    </button>
+                  </div>
+                  <div className="pi-small" style={{ marginTop: 6 }}>
+                    {scope === "brand_scoped"
+                      ? "Limits Watsans to brands in our catalogue."
+                      : "Reads all brands listed on Watsans."}
+                  </div>
                 </div>
               ) : null}
             </section>
 
-            {trackedNotes.length > 0 ? (
-              <div className="pi-small" style={{ marginTop: 8 }}>
-                Tracked refresh reads {trackedNotes.join(", ")} — tracked from verified matches only.
-              </div>
-            ) : null}
-
-            {failedStores.length > 0 ? (
-              <div className="pi-small" style={{ marginTop: 8 }}>
-                Rescan only the failed or partial stores:{" "}
-                <button
-                  type="button"
-                  className="pi-link-button"
-                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
-                  disabled={busy}
-                >
-                  Rescan {failedStores.length}
-                </button>
-              </div>
-            ) : null}
-
             {error ? (
-              <div className="pi-notice pi-notice-error" style={{ marginTop: 10 }} role="alert">
+              <div className="pi-notice pi-notice-error" style={{ marginTop: 12 }} role="alert">
                 {error}
               </div>
             ) : null}
@@ -903,7 +904,7 @@ export default function ScanPopup({
             {cooldownNotice ? (
               <div
                 className="pi-notice pi-notice-warn"
-                style={{ marginTop: 10, fontSize: 12 }}
+                style={{ marginTop: 12, fontSize: 12 }}
                 role="status"
                 data-testid="scan-cooldown-notice"
               >
@@ -911,53 +912,74 @@ export default function ScanPopup({
               </div>
             ) : null}
 
-            <details style={{ marginTop: 14 }} open={false}>
-              <summary className="pi-label" style={{ cursor: "pointer" }}>
-                Recent scans (last 10)
-              </summary>
-              <div style={{ marginTop: 6 }}>
-                {recent.length === 0 ? (
-                  <div className="pi-small">No scans yet.</div>
-                ) : (
-                  recent.map((latest) => (
-                    <div
-                      key={`${latest.id}-${latest.finished_at}`}
-                      className="pi-small"
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        padding: "5px 0",
-                        borderBottom: "1px solid rgba(148,163,184,0.08)",
-                      }}
-                    >
-                      <span>{formatDateTime(latest.finished_at || latest.created_at)}</span>
-                      <span>{MODE_LABELS[latest.mode] || latest.mode || "Full catalogue"}</span>
-                      <span>{STORE_STATUS[latest.status] || latest.status}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </details>
+            <div className="pi-scan-bottom-group">
+              {trackedStores.length > 0 ? (
+                <details className="pi-disclosure">
+                  <summary className="pi-disclosure-summary" data-testid="scan-tracked-disclosure">
+                    <span>What will be scanned ({trackedStores.length} tracked stores)</span>
+                    <ChevronDown size={13} className="pi-disclosure-chevron" />
+                  </summary>
+                  <div className="pi-tracked-list">
+                    {trackedStores.map((item) => (
+                      <div key={item.domain} className="pi-tracked-item">
+                        <span style={{ color: "var(--text-primary)" }}>{item.domain}</span>
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {formatNumber(item.count)} URLs
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
 
-            <div className="pi-small" style={{ marginTop: 12 }}>
-              Closing leaves the worker running; results appear as each store finishes.{" "}
-              <a
-                href="/product-intel?tab=changes"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onClose();
-                }}
-                style={{ marginLeft: 4, color: "var(--accent)", display: "inline-flex", alignItems: "center", gap: 3 }}
-              >
-                See price changes <ExternalLink size={10} />
-              </a>
-            </div>
-            {estimate?.first_scan ? (
-              <div className="pi-small" style={{ marginTop: 6 }}>
-                Estimates come from test runs, not yet measured here.
+              <details className="pi-disclosure" open={false}>
+                <summary className="pi-disclosure-summary" data-testid="scan-recent-disclosure">
+                  <span>Recent scans ({recent.length})</span>
+                  <ChevronDown size={13} className="pi-disclosure-chevron" />
+                </summary>
+                <div style={{ marginTop: 8 }}>
+                  {recent.length === 0 ? (
+                    <div className="pi-small">No scans yet.</div>
+                  ) : (
+                    recent.map((latest) => (
+                      <div
+                        key={`${latest.id}-${latest.finished_at}`}
+                        className="pi-small"
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          padding: "6px 0",
+                          borderBottom: "1px solid rgba(148,163,184,0.08)",
+                        }}
+                      >
+                        <span>{formatDateTime(latest.finished_at || latest.created_at)}</span>
+                        <span>{MODE_LABELS[latest.mode] || latest.mode || "Full catalogue"}</span>
+                        <span>{STORE_STATUS[latest.status] || latest.status}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </details>
+
+              <div className="pi-scan-helper-line">
+                <span className="pi-small">
+                  Closing leaves the worker running; results appear as each store finishes.
+                  {estimate?.first_scan ? " Estimates come from test runs, not yet measured here." : ""}
+                </span>
+                <a
+                  href="/product-intel?tab=changes"
+                  className="pi-details-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onClose();
+                  }}
+                >
+                  <span>See price changes</span>
+                  <ExternalLink size={11} />
+                </a>
               </div>
-            ) : null}
+            </div>
           </div>
 
           {/* Opaque footer with a top border. `.pi-scan-dialog-body` carries the
