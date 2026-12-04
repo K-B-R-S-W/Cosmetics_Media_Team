@@ -850,18 +850,32 @@ export const PI_THEME = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
-    border: 1px solid var(--border-subtle);
-    background: transparent;
-    color: var(--text-secondary);
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    background: rgba(148, 163, 184, 0.08);
+    color: #e2e8f0;
     cursor: pointer;
     padding: 0;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
   }
-  .pi-icon-action:hover:not(:disabled) { color: #fff; border-color: rgba(148, 163, 184, 0.45); }
-  .pi-icon-action:disabled { opacity: 0.35; cursor: not-allowed; }
-  .pi-icon-action[data-tone="stop"] { color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+  .pi-icon-action:hover:not(:disabled) {
+    color: #fff;
+    background: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.55);
+  }
+  .pi-icon-action:disabled {
+    opacity: 0.45;
+    border-color: rgba(148, 163, 184, 0.22);
+    background: rgba(148, 163, 184, 0.04);
+    cursor: not-allowed;
+  }
+  .pi-icon-action[data-tone="stop"] {
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.48);
+    background: rgba(245, 158, 11, 0.10);
+  }
 
   /* The dialog: header and footer fixed, the middle scrolls, and the footer is
    * OPAQUE so rows can never show through it. */
@@ -885,11 +899,30 @@ export const PI_THEME = `
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    padding: 12px 20px;
-    border-top: 1px solid var(--border-subtle);
+    padding: 14px 20px;
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
     /* Opaque, not a gradient: the previous footer let row text show through. */
     background: rgba(11, 14, 20, 0.995);
     backdrop-filter: blur(8px);
+  }
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-primary,
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-secondary,
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-ghost,
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-warn {
+    min-height: 44px;
+    height: auto;
+    padding: 0 16px;
+  }
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-warn {
+    border-color: transparent;
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #111827;
+    font-weight: 700;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.28);
+  }
+  .pi-shell .pi-scan-dialog-footer button.pi-btn-warn:hover:not(:disabled) {
+    filter: brightness(1.06);
+    background: linear-gradient(135deg, #f59e0b, #d97706);
   }
   /* Our own catalogue sits above the competitors and has no checkbox. */
   .pi-own-row {

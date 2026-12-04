@@ -39,6 +39,7 @@ import { fallbackScanIdFromStores } from "@/lib/productIntel/liveScan.js";
 import { cooldownOfStore, cooldownSkipMessage, splitCoolingStores } from "@/lib/productIntel/rateLimit.js";
 import { countLabel } from "@/lib/productIntel/scanUi.js";
 import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
+import { footerStateFor } from "./scanPopupHelpers";
 import ScanProgressCard from "./ScanProgressCard";
 import ScanStoreNotice from "./ScanStoreNotice";
 import StopProductScanDialog from "./StopProductScanDialog";
@@ -350,6 +351,19 @@ export default function ScanPopup({
       ),
     [competitors],
   );
+  const footerState = useMemo(
+    () =>
+      footerStateFor({
+        running,
+        stopRequested,
+        stopping,
+        busy,
+        selectedCount: selected.size,
+        competitorCount: competitors.length,
+        failedCount: failedStores.length,
+      }),
+    [running, stopRequested, stopping, busy, selected.size, competitors.length, failedStores.length],
+  );
 
   // The watsans confirmation is shown for every start path, so it is attached
   // to the ONE request function rather than to each button. Continue sends the
@@ -585,12 +599,12 @@ export default function ScanPopup({
                 event.stopPropagation();
                 requestStart([id]);
               }}
-              disabled={busy || rowRunning}
+              disabled={busy || rowRunning || running}
               aria-label={`Scan ${store.domain} now`}
-              title="Scan this store now"
+              title={running || rowRunning ? "A scan is running" : "Rescan this store"}
               data-testid={`scan-one-${store.domain}`}
             >
-              <RotateCw size={12} />
+              <RotateCw size={13} />
             </button>
           )}
         </div>
@@ -735,11 +749,11 @@ export default function ScanPopup({
                     type="button"
                     className="pi-icon-action"
                     onClick={() => requestStart([String(ownStore.id)])}
-                    disabled={busy}
+                    disabled={busy || running}
                     aria-label={`Scan ${ownStore.domain} now`}
-                    title="Scan our catalogue now"
+                    title={running ? "A scan is running" : "Rescan this store"}
                   >
-                    <RotateCw size={12} />
+                    <RotateCw size={13} />
                   </button>
                 </div>
               ) : (
@@ -943,65 +957,80 @@ export default function ScanPopup({
           {/* Opaque footer with a top border. `.pi-scan-dialog-body` carries the
               bottom padding, so nothing hides underneath it. */}
           <div data-testid="scan-footer" className="pi-scan-dialog-footer">
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              {/* Left: the selection count, then the quiet clear. */}
-              <span className="pi-small" style={{ marginRight: 2, fontVariantNumeric: "tabular-nums" }}>
-                {formatNumber(selected.size)} selected
-              </span>
-              <button
-                type="button"
-                className="pi-btn-ghost"
-                onClick={() => setSelected(new Set())}
-                disabled={selected.size === 0}
-                data-testid="scan-clear"
-              >
-                Clear
-              </button>
-              {running ? (
-                <button
-                  type="button"
-                  className="pi-btn-warn"
-                  disabled={stopping || stopRequested}
-                  onClick={() => setStopOpen(true)}
-                  data-testid="scan-footer-stop"
-                  style={stopping || stopRequested ? { opacity: 0.6, cursor: "not-allowed" } : undefined}
-                >
-                  <Square size={11} /> {stopRequested ? "Stopping…" : "Stop"}
-                </button>
-              ) : null}
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="pi-btn-primary"
-                onClick={() => requestStart([...selected])}
-                disabled={busy || selected.size === 0}
-                data-testid="product-scan-start"
-              >
-                <PlayCircle size={15} />
-                <span>{busy ? "Starting…" : `Scan selected (${selected.size})`}</span>
-              </button>
-              <button
-                type="button"
-                className="pi-btn-secondary"
-                onClick={() => requestStart(competitors.map((store) => String(store.id)))}
-                disabled={busy || competitors.length === 0}
-                data-testid="scan-all"
-              >
-                Scan all
-              </button>
-              {failedStores.length > 0 ? (
-                <button
-                  type="button"
-                  className="pi-btn-secondary"
-                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
-                  disabled={busy}
-                  data-testid="scan-rescan-failed"
-                >
-                  Rescan failed or partial
-                </button>
-              ) : null}
-            </div>
+            {footerState.mode === "running" ? (
+              <>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="pi-muted" data-testid="scan-footer-reason">
+                    {footerState.reason}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="pi-btn-warn"
+                    disabled={footerState.stopDisabled}
+                    onClick={() => setStopOpen(true)}
+                    data-testid="scan-footer-stop"
+                    title={footerState.stopTitle}
+                  >
+                    <Square size={12} /> {footerState.stopLabel}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="pi-small" style={{ marginRight: 2, fontVariantNumeric: "tabular-nums" }}>
+                    {formatNumber(selected.size)} selected
+                  </span>
+                  <button
+                    type="button"
+                    className="pi-btn-ghost"
+                    onClick={() => setSelected(new Set())}
+                    disabled={selected.size === 0}
+                    title={footerState.clearTitle}
+                    data-testid="scan-clear"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  {failedStores.length > 0 ? (
+                    <button
+                      type="button"
+                      className="pi-btn-secondary"
+                      onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
+                      disabled={footerState.rescanFailedDisabled}
+                      title={footerState.rescanFailedTitle}
+                      data-testid="scan-rescan-failed"
+                    >
+                      {footerState.rescanFailedLabel}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="pi-btn-secondary"
+                    onClick={() => requestStart(competitors.map((store) => String(store.id)))}
+                    disabled={footerState.scanAllDisabled}
+                    title={footerState.scanAllTitle}
+                    data-testid="scan-all"
+                  >
+                    Scan all
+                  </button>
+                  <button
+                    type="button"
+                    className="pi-btn-primary"
+                    onClick={() => requestStart([...selected])}
+                    disabled={footerState.scanSelectedDisabled}
+                    title={footerState.scanSelectedTitle}
+                    data-testid="product-scan-start"
+                  >
+                    <PlayCircle size={15} />
+                    <span>{busy ? "Starting…" : `Scan selected (${selected.size})`}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
