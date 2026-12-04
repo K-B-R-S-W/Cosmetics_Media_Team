@@ -574,6 +574,7 @@ class _Context:
         self.config = config
         self._media: dict[str, Any] | None = None
         self._overlays: dict[str, list[dict[str, Any]]] = {}
+        self._own_watermark_info: dict[str, Any] | None = None
 
     @property
     def media(self) -> dict[str, Any]:
@@ -623,6 +624,46 @@ class _Context:
         if key not in self._overlays:
             self._overlays[key] = build_overlays(self.ocr_facts(), key)
         return self._overlays[key]
+
+    def own_watermark_info(self) -> dict[str, Any]:
+        if self._own_watermark_info is None:
+            contacts = self.config.get("allowed_contacts")
+            raw_lines = contacts.get("own_watermark_texts") if isinstance(contacts, dict) else None
+            lines = [str(item).strip() for item in (raw_lines or []) if str(item or "").strip()]
+            facts = self.ocr_facts()
+            duration: float | None = None
+            if lines and facts.get("texts"):
+                try:
+                    duration = self.duration
+                except Exception:
+                    duration = None
+            info = _detect_own_watermark(facts, lines, duration)
+            skip_keys = info["skip_keys"]
+            if skip_keys:
+                filtered_texts = [
+                    entry for entry in (facts.get("texts") or [])
+                    if not isinstance(entry, dict) or _obs_identity(entry) not in skip_keys
+                ]
+                tracks = build_overlays({**facts, "texts": filtered_texts}, "texts")
+                skipped = info["skipped"]
+                logger.info(
+                    "QC own-watermark suppression: skipped=%d lines=%s timestamps=%s texts=%s",
+                    skipped["count"],
+                    skipped["matched_lines"],
+                    skipped["timestamps"],
+                    skipped["texts"],
+                )
+            else:
+                tracks = self.overlays("texts")
+            info["tracks"] = tracks
+            self._own_watermark_info = info
+        return self._own_watermark_info
+
+    def text_overlays_without_own_watermark(self) -> list[dict[str, Any]]:
+        return self.own_watermark_info()["tracks"]
+
+    def own_watermark_skipped(self) -> dict[str, Any]:
+        return self.own_watermark_info()["skipped"]
 
 
 def _overlap(start: float, end: float, low: float, high: float) -> float:
@@ -1230,6 +1271,11 @@ def run_qc_checks(
         candidates.extend(found)
 
     result["candidates"] = candidates
+    result["own_watermark_skipped"] = (
+        context._own_watermark_info["skipped"]
+        if context._own_watermark_info is not None
+        else {"count": 0, "timestamps": [], "texts": [], "matched_lines": [], "items": []}
+    )
     result["seconds"] = round(time.perf_counter() - started, 3)
     logger.info(
         "QC checks: candidates=%d warnings=%d seconds=%.2f",
@@ -1561,6 +1607,126 @@ def _transition_windows(context: "_Context") -> list[tuple[float, float]]:
     return windows
 
 
+OWN_WATERMARK_IOU = 0.5
+OWN_WATERMARK_MIN_SIGHTINGS = 3
+OWN_WATERMARK_MAX_SPAN_SEC = 5.0
+OWN_WATERMARK_MIN_DURATION_FRACTION = 0.25
+
+
+def _obs_identity(obs: dict[str, Any]) -> tuple[Any, ...]:
+    box = obs.get("box_2d")
+    box_tuple = tuple(float(value) for value in box) if isinstance(box, (list, tuple)) and len(box) == 4 else ()
+    return (
+        obs.get("frame_index"),
+        float(obs.get("timestamp_sec") or 0.0),
+        str(obs.get("raw_text") or obs.get("name") or ""),
+        box_tuple,
+    )
+
+
+def _configured_line_words(line: str) -> list[str]:
+    words: list[str] = []
+    seen: set[str] = set()
+    for variant in (normalise_for_match(line), normalise_for_match(line.replace(".", " "))):
+        for word in variant.split():
+            if word and word not in seen:
+                seen.add(word)
+                words.append(word)
+    return words
+
+
+def _word_matches_target(word: str, target: str) -> bool:
+    if word == target:
+        return True
+    limit = fuzzy_limit(len(_letters_only(target)))
+    if not limit:
+        return False
+    return _edit_distance(word, target, limit=limit) <= limit
+
+
+def _match_own_watermark_line(
+    normalised: str,
+    configured_lines: list[tuple[str, list[str]]],
+) -> str | None:
+    obs_words = normalised.split()
+    if not obs_words:
+        return None
+    for raw_line, line_words in configured_lines:
+        if all(any(_word_matches_target(word, target) for target in line_words) for word in obs_words):
+            return raw_line
+    return None
+
+
+def _detect_own_watermark(
+    facts: dict[str, Any],
+    own_watermark_texts: list[str],
+    duration: float | None,
+) -> dict[str, Any]:
+    empty_skipped = {
+        "count": 0,
+        "timestamps": [],
+        "texts": [],
+        "matched_lines": [],
+        "items": [],
+    }
+    if not own_watermark_texts:
+        return {"skip_keys": set(), "skipped": empty_skipped}
+
+    configured = [
+        (line, words)
+        for line in own_watermark_texts
+        for words in (_configured_line_words(line),)
+        if words
+    ]
+    if not configured:
+        return {"skip_keys": set(), "skipped": empty_skipped}
+
+    candidates: list[tuple[dict[str, Any], str]] = []
+    for obs in _observations(facts, "texts"):
+        matched_line = _match_own_watermark_line(obs["normalised"], configured)
+        if matched_line is not None:
+            candidates.append((obs, matched_line))
+
+    if len(candidates) < OWN_WATERMARK_MIN_SIGHTINGS:
+        return {"skip_keys": set(), "skipped": empty_skipped}
+
+    min_span = (
+        min(OWN_WATERMARK_MAX_SPAN_SEC, float(duration) * OWN_WATERMARK_MIN_DURATION_FRACTION)
+        if duration and duration > 0
+        else OWN_WATERMARK_MAX_SPAN_SEC
+    )
+    skip_keys: set[tuple[Any, ...]] = set()
+    skipped_items: list[dict[str, Any]] = []
+    for obs, matched_line in candidates:
+        group = [
+            other
+            for other, _line in candidates
+            if _box_iou(obs["box_2d"], other["box_2d"]) >= OWN_WATERMARK_IOU
+        ]
+        if len(group) < OWN_WATERMARK_MIN_SIGHTINGS:
+            continue
+        span = max(item["timestamp_sec"] for item in group) - min(item["timestamp_sec"] for item in group)
+        if span + 1e-6 < min_span:
+            continue
+        skip_keys.add(_obs_identity(obs))
+        skipped_items.append({
+            "timestamp_sec": obs["timestamp_sec"],
+            "text": obs["raw_text"],
+            "matched_line": matched_line,
+        })
+
+    return {
+        "skip_keys": skip_keys,
+        "skipped": {
+            "count": len(skipped_items),
+            "timestamps": [item["timestamp_sec"] for item in skipped_items],
+            "texts": [item["text"] for item in skipped_items],
+            "matched_lines": sorted({item["matched_line"] for item in skipped_items}),
+            "items": skipped_items,
+        },
+    }
+
+
 def _in_transition(context: "_Context", timestamp: float) -> bool:
     return any(start - 0.5 <= timestamp <= end + 0.5
                for start, end in _transition_windows(context))
@@ -1572,7 +1738,7 @@ def check_text_cutoff(context: "_Context") -> list[QCIssue]:
     edge = _number(_thresholds(entry), "edge_fraction", EDGE_FRACTION_DEFAULT)
     _require_ocr(context)
     issues: list[QCIssue] = []
-    for track in context.overlays("texts"):
+    for track in context.text_overlays_without_own_watermark():
         if not track["persistent"]:
             continue
         observation = next(
@@ -1620,7 +1786,7 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
     issues: list[QCIssue] = []
     seen: set[tuple[Any, ...]] = set()
     catalogues = (("brand", brand, "must_fix"), ("term", term, "recommended"))
-    for track in context.overlays("texts"):
+    for track in context.text_overlays_without_own_watermark():
         if not track["persistent"]:
             continue
         dominant = track["dominant"]

@@ -1637,6 +1637,7 @@ class AnalysisOrchestrator:
             "candidate_count": len(result.get("candidates") or []),
             "dropped_count": gate["dropped_count"],
             "checks": result.get("checks") or {},
+            "own_watermark_skipped": result.get("own_watermark_skipped"),
             "seconds": result.get("seconds"),
         }
 
