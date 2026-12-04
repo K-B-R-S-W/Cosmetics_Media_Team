@@ -31,6 +31,7 @@ import ScanPopup from "./ScanPopup";
 import Skeleton from "./Skeleton";
 import TabBar from "./TabBar";
 import { PI_THEME } from "./piTheme";
+import { friendlyScanError } from "./scanPopupHelpers";
 import usePrefetchScheduler from "./usePrefetchScheduler";
 
 function readParams() {
@@ -441,6 +442,7 @@ export default function ProductIntelPage() {
               ? [
                   {
                     label: resultRetryDisabled ? resultBanner.retryLabel : "Retry",
+                    primary: true,
                     disabled: resultRetryDisabled,
                     onClick: () => {
                       handleStart({
@@ -464,17 +466,26 @@ export default function ProductIntelPage() {
           ]}
         >
           {resultDetailsOpen && resultBanner.technical ? (
-            <div
-              data-testid="scan-result-detail"
-              style={{
-                marginTop: 4,
-                fontSize: 12,
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                color: "var(--text-muted)",
-                overflowWrap: "anywhere",
-              }}
-            >
-              {resultBanner.technical}
+            <div data-testid="scan-result-detail" style={{ marginTop: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--text-primary)", lineHeight: 1.5 }}>
+                {friendlyScanError({ message: resultBanner.technical })}
+              </div>
+              <details className="pi-disclosure" style={{ marginTop: 6 }}>
+                <summary className="pi-disclosure-summary" style={{ fontSize: 11 }}>
+                  Technical details
+                </summary>
+                <div
+                  style={{
+                    marginTop: 4,
+                    fontSize: 11,
+                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                    color: "var(--text-muted)",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {resultBanner.technical}
+                </div>
+              </details>
             </div>
           ) : null}
         </ProductIntelBanner>

@@ -888,6 +888,64 @@ export const PI_THEME = `
     border-color: rgba(148, 163, 184, 0.48);
     background: rgba(148, 163, 184, 0.14);
   }
+  .pi-details-panel {
+    flex-basis: 100%;
+    margin-top: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.20);
+    background: rgba(8, 10, 15, 0.78);
+    color: var(--text-secondary);
+    white-space: normal;
+  }
+  .pi-details-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pi-details-summary {
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-primary);
+  }
+  .pi-details-facts {
+    margin: 10px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px 14px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .pi-details-fact dt {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  .pi-details-fact dd {
+    margin: 2px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .pi-details-tech {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.06);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
   .pi-scan-row-actions { display: flex; align-items: center; gap: 4px; }
   .pi-icon-action {
     display: inline-flex;
@@ -1248,6 +1306,7 @@ export const PI_THEME = `
   }
   .pi-store-chip { white-space: nowrap; }
   .pi-banner { font-family: var(--font-sans); }
+  .pi-banner button.pi-btn-primary,
   .pi-banner button.pi-btn-secondary,
   .pi-banner button.pi-btn-ghost { height: 28px; padding: 0 10px; font-size: 11px; }
 

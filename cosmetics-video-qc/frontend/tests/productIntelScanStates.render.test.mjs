@@ -96,10 +96,10 @@ test("the popup error row is a compact rate-limit chip with Details behind a tog
   assert.match(screen.getByTestId("scan-rate-limited-chip").textContent, /Rate limited · retry at/);
   assert.match(screen.getByTestId("scan-rate-limited-chip").textContent, /1:00/);
   assert.equal(screen.queryByTestId("scan-store-notice-detail"), null);
-  fireEvent.click(screen.getByRole("button", { name: "Details" }));
-  assert.equal(
+  fireEvent.click(screen.getByRole("button", { name: /Details/i }));
+  assert.match(
     screen.getByTestId("scan-store-notice-detail").textContent,
-    "blocked with HTTP 429 after 2 retries (waited 40s)",
+    /blocked with HTTP 429 after 2 retries \(waited 40s\)/,
   );
   assert.ok(container.textContent.includes("Rate limited"));
 });

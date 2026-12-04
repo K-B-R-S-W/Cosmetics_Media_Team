@@ -94,7 +94,13 @@ export default function ProductIntelBanner({
           <button
             key={action.label}
             type="button"
-            className={action.secondary ? "pi-btn-ghost" : "pi-btn-secondary"}
+            className={
+              action.primary
+                ? "pi-btn-primary"
+                : action.secondary
+                  ? "pi-btn-ghost"
+                  : "pi-btn-secondary"
+            }
             disabled={Boolean(action.disabled)}
             onClick={action.onClick}
             title={action.title || action.label}
