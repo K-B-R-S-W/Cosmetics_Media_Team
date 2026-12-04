@@ -200,11 +200,11 @@ test("a competitor reserve failure renders through the same notice", () => {
 
   assert.match(
     screen.getByTestId("scan-brightdata-chip").textContent,
-    /Retrieved via Bright Data fallback/,
+    /Via Bright Data/,
   );
   assert.match(
     screen.getByTestId("scan-brightdata-facts").textContent,
-    /2 pages via Bright Data/,
+    /2 pages via fallback · 2 credits used/,
   );
   fireEvent.click(screen.getByText("Details"));
   assert.match(
@@ -298,12 +298,11 @@ test("the scan notice says which fallback read the pages", () => {
     }),
   );
 
-  assert.match(screen.getByTestId("scan-brightdata-chip").textContent, /Retrieved via Bright Data fallback/);
+  assert.match(screen.getByTestId("scan-brightdata-chip").textContent, /Via Bright Data/);
   assert.match(
     screen.getByTestId("scan-brightdata-facts").textContent,
-    /9 pages: 3 direct, 6 via Bright Data/,
+    /6 of 9 pages via fallback · 6 credits used/,
   );
-  assert.match(screen.getByTestId("scan-brightdata-facts").textContent, /4,494 of 4,500 left/);
 });
 
 test("a store that made no fallback request shows no bright data row", () => {

@@ -3,13 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
   ExternalLink,
+  Minus,
   PlayCircle,
   RotateCw,
   Search as SearchIcon,
   Square,
   X,
+  XCircle,
 } from "lucide-react";
 
 import { useDialogBehaviour } from "@/app/competitors/useDialogBehaviour";
@@ -39,6 +45,7 @@ import { fallbackScanIdFromStores } from "@/lib/productIntel/liveScan.js";
 import { cooldownOfStore, cooldownSkipMessage, splitCoolingStores } from "@/lib/productIntel/rateLimit.js";
 import { countLabel } from "@/lib/productIntel/scanUi.js";
 import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
+import { footerStateFor } from "./scanPopupHelpers";
 import ScanProgressCard from "./ScanProgressCard";
 import ScanStoreNotice from "./ScanStoreNotice";
 import StopProductScanDialog from "./StopProductScanDialog";
@@ -136,8 +143,19 @@ function storeBadge(row, scanStore, now = Date.now(), stopRequested = false) {
   return { label: STORE_STATUS[status] || status || "Not checked", tone: "neutral" };
 }
 
+function BadgeIcon({ badge }) {
+  if (badge.tone === "green") return <CheckCircle2 size={11} aria-hidden="true" />;
+  if (badge.tone === "red") return <XCircle size={11} aria-hidden="true" />;
+  if (badge.tone === "amber") {
+    if (badge.label === "Rate limited") return <Clock size={11} aria-hidden="true" />;
+    return <AlertTriangle size={11} aria-hidden="true" />;
+  }
+  if (badge.label === "Queued") return <Clock size={11} aria-hidden="true" />;
+  return <Minus size={11} aria-hidden="true" />;
+}
+
 /** The custom checkbox. A button, not a native input, so the style is ours. */
-function Checkbox({ checked, onToggle, label, testId }) {
+function Checkbox({ checked, onToggle, label, testId, disabled = false }) {
   return (
     <button
       type="button"
@@ -145,9 +163,10 @@ function Checkbox({ checked, onToggle, label, testId }) {
       aria-checked={checked}
       aria-label={label}
       data-testid={testId}
+      disabled={disabled}
       onClick={(event) => {
         event.stopPropagation();
-        onToggle();
+        if (!disabled) onToggle();
       }}
       className="pi-checkbox"
     >
@@ -350,6 +369,19 @@ export default function ScanPopup({
       ),
     [competitors],
   );
+  const footerState = useMemo(
+    () =>
+      footerStateFor({
+        running,
+        stopRequested,
+        stopping,
+        busy,
+        selectedCount: selected.size,
+        competitorCount: competitors.length,
+        failedCount: failedStores.length,
+      }),
+    [running, stopRequested, stopping, busy, selected.size, competitors.length, failedStores.length],
+  );
 
   // The watsans confirmation is shown for every start path, so it is attached
   // to the ONE request function rather than to each button. Continue sends the
@@ -359,11 +391,11 @@ export default function ScanPopup({
     ? slowScanCopy({ mode: pendingSlowStart.mode, store: pendingSlowStart.store })
     : null;
 
-  const trackedNotes = useMemo(
+  const trackedStores = useMemo(
     () =>
       competitors
         .filter((store) => Number(store.tracked_urls || 0) > 0)
-        .map((store) => `${store.domain} (${formatNumber(store.tracked_urls)} URLs)`),
+        .map((store) => ({ domain: store.domain, count: Number(store.tracked_urls || 0) })),
     [competitors],
   );
 
@@ -481,47 +513,37 @@ export default function ScanPopup({
             : store.latest?.duration_sec || plannedSec || 0),
         );
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
+    const isQueuedOnly = String(scanStore?.status || "") === "queued" && !Number(scanStore?.records_read || 0);
     const isSelected = selected.has(id);
+    const countText = countLabel({ latest: store.latest, lastComplete: store.last_complete });
+    const hideQueuedZero = isQueuedOnly && /^0\b/i.test(countText);
     return (
       <div
         key={id}
         className="pi-scan-row"
         data-selected={isSelected ? "true" : "false"}
+        data-disabled={running ? "true" : "false"}
         data-testid={`scan-row-${store.domain}`}
-        onClick={() => toggle(id)}
+        onClick={() => {
+          if (!running) toggle(id);
+        }}
       >
         <Checkbox
           checked={isSelected}
           onToggle={() => toggle(id)}
           label={`Select ${store.domain}`}
           testId={`scan-check-${store.domain}`}
+          disabled={running}
         />
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ color: "#fff", fontWeight: 600, fontSize: 14 }}>{store.domain}</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 999,
-                  background:
-                    badge.tone === "green"
-                      ? "#6ee7b7"
-                      : badge.tone === "amber"
-                        ? "#fcd34d"
-                        : badge.tone === "red"
-                          ? "#fca5a5"
-                          : "#94a3b8",
-                }}
-              />
-              <span
-                className={`pi-tag ${STATUS_TONE_CLASS[badge.tone] || ""}`}
-                style={{ fontSize: 10, padding: "1px 7px" }}
-              >
-                {badge.label}
-              </span>
+            <span
+              className={`pi-tag ${STATUS_TONE_CLASS[badge.tone] || ""}`}
+              style={{ fontSize: 11, padding: "2px 8px" }}
+            >
+              <BadgeIcon badge={badge} />
+              <span>{badge.label}</span>
             </span>
             {scanStore?.status === "running" ? (
               <span className="pi-small" style={{ color: "var(--text-secondary)" }}>
@@ -529,18 +551,17 @@ export default function ScanPopup({
               </span>
             ) : null}
           </div>
-          <div className="pi-small" style={{ marginTop: 2, display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div className="pi-scan-meta">
             <span>{lastScanLabel(store.latest)}</span>
-            <span>{rowMode}</span>
-            <span data-testid={`scan-count-${store.domain}`}>
-              {countLabel({ latest: store.latest, lastComplete: store.last_complete })}
-            </span>
+            {!hideQueuedZero ? (
+              <span data-testid={`scan-count-${store.domain}`}>{countText}</span>
+            ) : null}
             {estimateSec > 0 ? (
               <span
                 title={
                   mode === "tracked"
                     ? "Tracked estimate from the measured tracked refresh"
-                    : "Estimated full scan duration"
+                    : `Estimated ${rowMode.toLowerCase()} scan duration`
                 }
               >
                 est. {formatDuration(estimateSec)}
@@ -548,8 +569,8 @@ export default function ScanPopup({
               </span>
             ) : null}
             {tracked > 0 ? (
-              <span title="Tracked refresh reads only offers with a verified match">
-                {formatNumber(tracked)} tracked URLs, tracked from verified matches only
+              <span title="Tracked from verified matches only">
+                {formatNumber(tracked)} tracked URLs
               </span>
             ) : null}
           </div>
@@ -585,12 +606,12 @@ export default function ScanPopup({
                 event.stopPropagation();
                 requestStart([id]);
               }}
-              disabled={busy || rowRunning}
+              disabled={busy || rowRunning || running}
               aria-label={`Scan ${store.domain} now`}
-              title="Scan this store now"
+              title={running || rowRunning ? "A scan is running" : "Rescan this store"}
               data-testid={`scan-one-${store.domain}`}
             >
-              <RotateCw size={12} />
+              <RotateCw size={13} />
             </button>
           )}
         </div>
@@ -637,11 +658,15 @@ export default function ScanPopup({
           <div className="pi-scan-dialog-header">
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
               <div style={{ minWidth: 0 }}>
-                <h2 id="product-scan-title" style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>
+                <h2 id="product-scan-title" style={{ fontSize: 18, fontWeight: 700, color: "#fff", margin: 0 }}>
                   Scan stores
                 </h2>
-                <p style={{ marginTop: 4, fontSize: 12, color: "var(--text-secondary)" }}>
-                  Free extraction only. Nothing starts until you press Scan.
+                <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>
+                  {running
+                    ? (stopRequested
+                        ? "Stopping the active scan. Products already read are kept."
+                        : "Scan in progress. Results update as each store finishes.")
+                    : "Free extraction only. Nothing starts until you press Scan."}
                 </p>
               </div>
               {/* The ONE close control. The footer has no second X or Done. */}
@@ -651,20 +676,39 @@ export default function ScanPopup({
                 aria-label="Close"
                 title="Close"
                 data-testid="scan-close"
-                style={{ ...secondaryButton, width: 30, height: 30, padding: 0, flexShrink: 0 }}
+                style={{ ...secondaryButton, width: 32, height: 32, padding: 0, flexShrink: 0 }}
               >
                 <X size={14} />
               </button>
             </div>
 
-            <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
-              <span className="pi-tag">{competitors.length} competitors</span>
-              <span className="pi-tag pi-tag-ok">{completeCount} complete</span>
-              {attentionCount > 0 ? (
-                <span className="pi-tag pi-tag-warn">{attentionCount} need attention</span>
-              ) : null}
-              <span className="pi-tag">oldest scan {oldestScanLabel}</span>
-            </div>
+            {running ? (
+              <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
+                <span className={`pi-tag ${stopRequested ? "pi-tag-warn" : "pi-tag-live"}`}>
+                  {(() => {
+                    const liveStores = liveProgress?.stores || [];
+                    const finished = liveStores.filter(
+                      (row) => !["queued", "running"].includes(String(row?.status || "")),
+                    ).length;
+                    const prefix = stopRequested ? "Stopping…" : "Scanning";
+                    return liveStores.length
+                      ? `${prefix}, ${finished} of ${liveStores.length} stores finished`
+                      : `${prefix}…`;
+                  })()}
+                </span>
+              </div>
+            ) : (
+              <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
+                <span className="pi-tag">{competitors.length} {competitors.length === 1 ? "competitor" : "competitors"}</span>
+                <span className="pi-tag pi-tag-ok">{completeCount} complete</span>
+                {attentionCount > 0 ? (
+                  <span className="pi-tag pi-tag-warn">
+                    {attentionCount} {attentionCount === 1 ? "needs" : "need"} attention
+                  </span>
+                ) : null}
+                <span className="pi-tag">oldest scan {oldestScanLabel}</span>
+              </div>
+            )}
           </div>
 
           <div className="pi-scan-dialog-body">
@@ -712,11 +756,11 @@ export default function ScanPopup({
                     type="button"
                     className="pi-icon-action"
                     onClick={() => requestStart([String(ownStore.id)])}
-                    disabled={busy}
+                    disabled={busy || running}
                     aria-label={`Scan ${ownStore.domain} now`}
-                    title="Scan our catalogue now"
+                    title={running ? "A scan is running" : "Rescan this store"}
                   >
-                    <RotateCw size={12} />
+                    <RotateCw size={13} />
                   </button>
                 </div>
               ) : (
@@ -783,10 +827,14 @@ export default function ScanPopup({
 
               <div className="pi-scan-list" style={{ marginTop: 8 }}>
                 {loading && stores.length === 0 ? (
-                  <div className="pi-small" style={{ padding: 16 }}>Loading stores…</div>
+                  <div className="pi-scan-skeletons" aria-label="Loading stores">
+                    {[0, 1, 2, 3].map((item) => (
+                      <div key={item} className="pi-scan-skeleton" />
+                    ))}
+                  </div>
                 ) : null}
                 {!loading && visibleCompetitors.length === 0 ? (
-                  <div className="pi-small" style={{ padding: 16 }} data-testid="scan-list-empty">
+                  <div className="pi-scan-empty" data-testid="scan-list-empty">
                     No store matches this filter.
                   </div>
                 ) : null}
@@ -794,65 +842,61 @@ export default function ScanPopup({
               </div>
             </section>
 
-            <section style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <div className="pi-chip-row" role="group" aria-label="Scan mode">
-                {Object.entries(MODE_LABELS).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
+            <section className="pi-scope-grid" style={{ marginTop: 16 }}>
+              <div className="pi-scope-block">
+                <div className="pi-field-label">Scan type</div>
+                <div className="pi-chip-row" role="group" aria-label="Scan type">
+                  {Object.entries(MODE_LABELS).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={mode === value}
+                      onClick={() => setMode(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="pi-small" style={{ marginTop: 6 }}>
+                  {mode === "tracked"
+                    ? "Reads only product URLs that already have a verified match."
+                    : "Reads every product page available in each selected store."}
+                </div>
               </div>
               {mode !== "tracked" &&
               estimate?.stores?.find((store) => store.domain === "watsans.lk")?.brand_scope_available ? (
-                <div className="pi-chip-row" role="group" aria-label="Watsons scope">
-                  <button
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={scope === "brand_scoped"}
-                    onClick={() => setScope("brand_scoped")}
-                  >
-                    Our brands only
-                  </button>
-                  <button
-                    type="button"
-                    className="pi-segment"
-                    aria-pressed={scope === "full_catalogue"}
-                    onClick={() => setScope("full_catalogue")}
-                  >
-                    All brands
-                  </button>
+                <div className="pi-scope-block">
+                  <div className="pi-field-label">Brands</div>
+                  <div className="pi-chip-row" role="group" aria-label="Brands">
+                    <button
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={scope === "brand_scoped"}
+                      onClick={() => setScope("brand_scoped")}
+                    >
+                      Our brands only
+                    </button>
+                    <button
+                      type="button"
+                      className="pi-segment"
+                      aria-pressed={scope === "full_catalogue"}
+                      onClick={() => setScope("full_catalogue")}
+                    >
+                      All brands
+                    </button>
+                  </div>
+                  <div className="pi-small" style={{ marginTop: 6 }}>
+                    {scope === "brand_scoped"
+                      ? "Limits Watsans to brands in our catalogue."
+                      : "Reads all brands listed on Watsans."}
+                  </div>
                 </div>
               ) : null}
             </section>
 
-            {trackedNotes.length > 0 ? (
-              <div className="pi-small" style={{ marginTop: 8 }}>
-                Tracked refresh reads {trackedNotes.join(", ")} — tracked from verified matches only.
-              </div>
-            ) : null}
-
-            {failedStores.length > 0 ? (
-              <div className="pi-small" style={{ marginTop: 8 }}>
-                Rescan only the failed or partial stores:{" "}
-                <button
-                  type="button"
-                  className="pi-link-button"
-                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
-                  disabled={busy}
-                >
-                  Rescan {failedStores.length}
-                </button>
-              </div>
-            ) : null}
-
             {error ? (
-              <div className="pi-notice pi-notice-error" style={{ marginTop: 10 }} role="alert">
+              <div className="pi-notice pi-notice-error" style={{ marginTop: 12 }} role="alert">
                 {error}
               </div>
             ) : null}
@@ -860,7 +904,7 @@ export default function ScanPopup({
             {cooldownNotice ? (
               <div
                 className="pi-notice pi-notice-warn"
-                style={{ marginTop: 10, fontSize: 12 }}
+                style={{ marginTop: 12, fontSize: 12 }}
                 role="status"
                 data-testid="scan-cooldown-notice"
               >
@@ -868,117 +912,153 @@ export default function ScanPopup({
               </div>
             ) : null}
 
-            <details style={{ marginTop: 14 }} open={false}>
-              <summary className="pi-label" style={{ cursor: "pointer" }}>
-                Recent scans (last 10)
-              </summary>
-              <div style={{ marginTop: 6 }}>
-                {recent.length === 0 ? (
-                  <div className="pi-small">No scans yet.</div>
-                ) : (
-                  recent.map((latest) => (
-                    <div
-                      key={`${latest.id}-${latest.finished_at}`}
-                      className="pi-small"
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        padding: "5px 0",
-                        borderBottom: "1px solid rgba(148,163,184,0.08)",
-                      }}
-                    >
-                      <span>{formatDateTime(latest.finished_at || latest.created_at)}</span>
-                      <span>{MODE_LABELS[latest.mode] || latest.mode || "Full catalogue"}</span>
-                      <span>{STORE_STATUS[latest.status] || latest.status}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </details>
+            <div className="pi-scan-bottom-group">
+              {trackedStores.length > 0 ? (
+                <details className="pi-disclosure">
+                  <summary className="pi-disclosure-summary" data-testid="scan-tracked-disclosure">
+                    <span>What will be scanned ({trackedStores.length} tracked stores)</span>
+                    <ChevronDown size={13} className="pi-disclosure-chevron" />
+                  </summary>
+                  <div className="pi-tracked-list">
+                    {trackedStores.map((item) => (
+                      <div key={item.domain} className="pi-tracked-item">
+                        <span style={{ color: "var(--text-primary)" }}>{item.domain}</span>
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {formatNumber(item.count)} URLs
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
 
-            <div className="pi-small" style={{ marginTop: 12 }}>
-              Closing leaves the worker running; results appear as each store finishes.{" "}
-              <a
-                href="/product-intel?tab=changes"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onClose();
-                }}
-                style={{ marginLeft: 4, color: "var(--accent)", display: "inline-flex", alignItems: "center", gap: 3 }}
-              >
-                See price changes <ExternalLink size={10} />
-              </a>
-            </div>
-            {estimate?.first_scan ? (
-              <div className="pi-small" style={{ marginTop: 6 }}>
-                Estimates come from test runs, not yet measured here.
+              <details className="pi-disclosure" open={false}>
+                <summary className="pi-disclosure-summary" data-testid="scan-recent-disclosure">
+                  <span>Recent scans ({recent.length})</span>
+                  <ChevronDown size={13} className="pi-disclosure-chevron" />
+                </summary>
+                <div style={{ marginTop: 8 }}>
+                  {recent.length === 0 ? (
+                    <div className="pi-small">No scans yet.</div>
+                  ) : (
+                    recent.map((latest) => (
+                      <div
+                        key={`${latest.id}-${latest.finished_at}`}
+                        className="pi-small"
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          padding: "6px 0",
+                          borderBottom: "1px solid rgba(148,163,184,0.08)",
+                        }}
+                      >
+                        <span>{formatDateTime(latest.finished_at || latest.created_at)}</span>
+                        <span>{MODE_LABELS[latest.mode] || latest.mode || "Full catalogue"}</span>
+                        <span>{STORE_STATUS[latest.status] || latest.status}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </details>
+
+              <div className="pi-scan-helper-line">
+                <span className="pi-small">
+                  Closing leaves the worker running; results appear as each store finishes.
+                  {estimate?.first_scan ? " Estimates come from test runs, not yet measured here." : ""}
+                </span>
+                <a
+                  href="/product-intel?tab=changes"
+                  className="pi-details-link"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onClose();
+                  }}
+                >
+                  <span>See price changes</span>
+                  <ExternalLink size={11} />
+                </a>
               </div>
-            ) : null}
+            </div>
           </div>
 
           {/* Opaque footer with a top border. `.pi-scan-dialog-body` carries the
               bottom padding, so nothing hides underneath it. */}
           <div data-testid="scan-footer" className="pi-scan-dialog-footer">
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              {/* Left: the selection count, then the quiet clear. */}
-              <span className="pi-small" style={{ marginRight: 2, fontVariantNumeric: "tabular-nums" }}>
-                {formatNumber(selected.size)} selected
-              </span>
-              <button
-                type="button"
-                className="pi-btn-ghost"
-                onClick={() => setSelected(new Set())}
-                disabled={selected.size === 0}
-                data-testid="scan-clear"
-              >
-                Clear
-              </button>
-              {running ? (
-                <button
-                  type="button"
-                  className="pi-btn-warn"
-                  disabled={stopping || stopRequested}
-                  onClick={() => setStopOpen(true)}
-                  data-testid="scan-footer-stop"
-                  style={stopping || stopRequested ? { opacity: 0.6, cursor: "not-allowed" } : undefined}
-                >
-                  <Square size={11} /> {stopRequested ? "Stopping…" : "Stop"}
-                </button>
-              ) : null}
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="pi-btn-primary"
-                onClick={() => requestStart([...selected])}
-                disabled={busy || selected.size === 0}
-                data-testid="product-scan-start"
-              >
-                <PlayCircle size={15} />
-                <span>{busy ? "Starting…" : `Scan selected (${selected.size})`}</span>
-              </button>
-              <button
-                type="button"
-                className="pi-btn-secondary"
-                onClick={() => requestStart(competitors.map((store) => String(store.id)))}
-                disabled={busy || competitors.length === 0}
-                data-testid="scan-all"
-              >
-                Scan all
-              </button>
-              {failedStores.length > 0 ? (
-                <button
-                  type="button"
-                  className="pi-btn-secondary"
-                  onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
-                  disabled={busy}
-                  data-testid="scan-rescan-failed"
-                >
-                  Rescan failed or partial
-                </button>
-              ) : null}
-            </div>
+            {footerState.mode === "running" ? (
+              <>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="pi-muted" data-testid="scan-footer-reason">
+                    {footerState.reason}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="pi-btn-warn"
+                    disabled={footerState.stopDisabled}
+                    onClick={() => setStopOpen(true)}
+                    data-testid="scan-footer-stop"
+                    title={footerState.stopTitle}
+                  >
+                    <Square size={12} /> {footerState.stopLabel}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="pi-small" style={{ marginRight: 2, fontVariantNumeric: "tabular-nums" }}>
+                    {formatNumber(selected.size)} selected
+                  </span>
+                  <button
+                    type="button"
+                    className="pi-btn-ghost"
+                    onClick={() => setSelected(new Set())}
+                    disabled={selected.size === 0}
+                    title={footerState.clearTitle}
+                    data-testid="scan-clear"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  {failedStores.length > 0 ? (
+                    <button
+                      type="button"
+                      className="pi-btn-secondary"
+                      onClick={() => requestStart(failedStores.map((store) => String(store.id)))}
+                      disabled={footerState.rescanFailedDisabled}
+                      title={footerState.rescanFailedTitle}
+                      data-testid="scan-rescan-failed"
+                    >
+                      {footerState.rescanFailedLabel}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="pi-btn-secondary"
+                    onClick={() => requestStart(competitors.map((store) => String(store.id)))}
+                    disabled={footerState.scanAllDisabled}
+                    title={footerState.scanAllTitle}
+                    data-testid="scan-all"
+                  >
+                    Scan all
+                  </button>
+                  <button
+                    type="button"
+                    className="pi-btn-primary"
+                    onClick={() => requestStart([...selected])}
+                    disabled={footerState.scanSelectedDisabled}
+                    title={footerState.scanSelectedTitle}
+                    data-testid="product-scan-start"
+                  >
+                    <PlayCircle size={15} />
+                    <span>{busy ? "Starting…" : `Scan selected (${selected.size})`}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
