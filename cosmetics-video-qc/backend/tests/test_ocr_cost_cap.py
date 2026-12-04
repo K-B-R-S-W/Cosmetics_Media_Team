@@ -67,16 +67,16 @@ def _facts(placements):
 # --------------------------------------------------------------------------- #
 # defaults
 # --------------------------------------------------------------------------- #
-def test_the_frame_default_is_40():
-    assert OCR_MAX_FRAMES == 40
+def test_the_frame_default_is_200():
+    assert OCR_MAX_FRAMES == 200
 
 
-def test_the_cost_cap_default_is_fifty_cents():
-    assert OCR_MAX_COST_USD_DEFAULT == 0.50
+def test_the_cost_cap_default_is_two_dollars():
+    assert OCR_MAX_COST_USD_DEFAULT == 2.00
 
 
-def test_the_budget_default_is_unchanged():
-    assert ocr_facts.OCR_TOTAL_BUDGET_SEC == 240.0
+def test_the_budget_default_is_2400():
+    assert ocr_facts.OCR_TOTAL_BUDGET_SEC == 2400.0
 
 
 # --------------------------------------------------------------------------- #

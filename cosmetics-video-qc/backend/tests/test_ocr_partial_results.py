@@ -49,11 +49,10 @@ def _video(tmp_path):
     return video
 
 
-def test_the_cap_is_40_by_default():
-    # RUN 5g: 40 frames, measured at a 1.28 s sampling stride for ~$0.32 / 169 s.
-    assert OCR_MAX_FRAMES == 40
-    assert ocr_settings()["max_frames"] == 40
-    assert (OCR_MAX_FRAMES + 3) // 4 == 10, "ten 2x2 sheets"
+def test_the_cap_is_200_by_default():
+    assert OCR_MAX_FRAMES == 200
+    assert ocr_settings()["max_frames"] == 200
+    assert (OCR_MAX_FRAMES + 3) // 4 == 50
 
 
 def _sheet_facts(placements, label="line"):

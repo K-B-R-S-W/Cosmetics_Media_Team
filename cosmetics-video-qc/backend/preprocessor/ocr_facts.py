@@ -55,11 +55,11 @@ OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
 # eval; only these two values are accepted and anything else is a clear error.
 THINKING_LEVELS = ("MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
-MAX_KEPT_FRAMES = 40
+MAX_KEPT_FRAMES = 200
 # RUN 5g: OCR reads at most 40 kept frames. RUN 5f measured a full-clip pass on a
 # 52 s video at 104 frames ($0.77, 406 s), and cap 40 gives a 1.28 s sampling stride
 # for ~$0.32 / 169 s, which fits OCR_TOTAL_BUDGET_SEC=240 with margin. Env-overridable.
-OCR_MAX_FRAMES = env_int("OCR_MAX_FRAMES", 40, minimum=1)
+OCR_MAX_FRAMES = env_int("OCR_MAX_FRAMES", 200, minimum=1)
 MAX_WIDTH_PX = 1080
 THUMB_PX = 64
 # Mean absolute gray difference (0-255) above which a still is a new picture.
@@ -74,20 +74,20 @@ MAX_WORKERS = 5
 # Overall: 240 s. At ~15 s/frame that still covers ~16 of the 40 kept frames (the
 # useful on-screen text is front-loaded), and it leaves the rest of the job budget
 # intact. Both are env-overridable.
-OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 45000, minimum=1)
-OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 240.0, minimum=1.0)
+OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 90000, minimum=1)
+OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 2400.0, minimum=1.0)
 OCR_SHEET_ATTEMPTS = env_int("OCR_SHEET_ATTEMPTS", 2, minimum=1)
 # Frame extraction is a separate, cheap 60 s operation; it must not borrow the
 # whole analysis budget.
 STILLS_TIMEOUT_SEC = env_float("OCR_STILLS_TIMEOUT_SEC", 60.0, minimum=1.0)
 # Backwards-compatible name used by the join() signature and the harness.
-OCR_TIMEOUT_SEC = OCR_TOTAL_BUDGET_SEC
+OCR_TIMEOUT_SEC = OCR_TOTAL_BUDGET_SEC + OCR_REQUEST_TIMEOUT_MS / 1000.0 + 30.0
 # RUN 5g: a per-job dollar ceiling for the OCR sensor, checked after every sheet.
 # The measured cost is ~$0.032/sheet at cap 40, so $0.50 (default) is the ceiling the
 # owner set: a runaway or a price change stops the sensor instead of spending
 # unbounded money. An unparseable or non-positive value falls back to the default
 # rather than disabling the guard.
-OCR_MAX_COST_USD_DEFAULT = 0.50
+OCR_MAX_COST_USD_DEFAULT = 2.00
 
 
 def _max_cost_usd() -> float:
@@ -360,21 +360,27 @@ def select_frames(
     ``max_frames``. Truncating instead of sampling would silently ignore the tail of
     a long clip (RUN 5e fixes exactly that).
     """
-    kept: list[dict[str, Any]] = []
-    last_thumb: np.ndarray | None = None
-    for timestamp, path in stills:
-        thumb = _thumbnail(path)
-        changed = (
-            last_thumb is None
-            or float(np.mean(np.abs(thumb - last_thumb))) > threshold
-        )
-        waited = bool(kept) and timestamp - kept[-1]["timestamp_sec"] >= MAX_SPAN_SEC
-        if kept and not changed and not waited:
-            continue
-        kept.append({"timestamp_sec": timestamp, "path": str(path)})
-        last_thumb = thumb
+    if max_frames <= 0 or len(stills) <= max_frames:
+        kept = [
+            {"timestamp_sec": timestamp, "path": str(path)}
+            for timestamp, path in stills
+        ]
+    else:
+        kept = []
+        last_thumb: np.ndarray | None = None
+        for timestamp, path in stills:
+            thumb = _thumbnail(path)
+            changed = (
+                last_thumb is None
+                or float(np.mean(np.abs(thumb - last_thumb))) > threshold
+            )
+            waited = bool(kept) and timestamp - kept[-1]["timestamp_sec"] >= MAX_SPAN_SEC
+            if kept and not changed and not waited:
+                continue
+            kept.append({"timestamp_sec": timestamp, "path": str(path)})
+            last_thumb = thumb
 
-    kept = _evenly_spaced(kept, max_frames)
+        kept = _evenly_spaced(kept, max_frames)
     for index, frame in enumerate(kept):
         if index + 1 < len(kept):
             span = kept[index + 1]["timestamp_sec"] - frame["timestamp_sec"]

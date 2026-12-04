@@ -27,8 +27,8 @@ IMPORT_TIME_READS = [
     ("CLASSIFIER_CONFIDENCE_THRESHOLD", "agents.classifier", 0.70),
     ("APIFY_HTTP_TIMEOUT_SEC", "competitors.apify_client", 60),
     ("APIFY_MAX_RETRIES", "competitors.apify_client", 3),
-    ("OCR_MAX_FRAMES", "preprocessor.ocr_facts", 40),
-    ("OCR_TOTAL_BUDGET_SEC", "preprocessor.ocr_facts", 240),
+    ("OCR_MAX_FRAMES", "preprocessor.ocr_facts", 200),
+    ("OCR_TOTAL_BUDGET_SEC", "preprocessor.ocr_facts", 2400),
     ("SCENE_THRESHOLD", "preprocessor.scene_detect", 27.0),
     ("SCRAPER_DELAY_MIN_SEC", "scrapers.config", 10),
     # RUN 15 / F2-11: the four reads that were still bare int()/float() calls.

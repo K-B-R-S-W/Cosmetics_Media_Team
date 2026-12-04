@@ -39,24 +39,22 @@ def _stub_video(tmp_path: Path) -> Path:
 # --------------------------------------------------------------------------- #
 # frames, de-duplication and spans
 # --------------------------------------------------------------------------- #
-def test_identical_stills_are_dropped_and_the_span_covers_them(tmp_path):
+def test_stills_within_cap_are_all_kept_with_spans(tmp_path):
     stills = _stills(tmp_path, [10, 10, 10, 10, 10, 10])  # 0.0 .. 2.5 s, no change
 
     kept = ocr_facts.select_frames(stills, duration=3.0)
 
-    # One kept frame at 0.0 s, then the 2 s "waited" rule keeps the frame at 2.0 s.
+    assert [frame["timestamp_sec"] for frame in kept] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
+    assert [frame["span_sec"] for frame in kept] == [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+
+
+def test_identical_stills_are_deduped_only_above_cap(tmp_path):
+    stills = _stills(tmp_path, [10, 10, 10, 10, 10, 10])
+
+    kept = ocr_facts.select_frames(stills, duration=3.0, max_frames=4)
+
     assert [frame["timestamp_sec"] for frame in kept] == [0.0, 2.0]
     assert kept[0]["span_sec"] == 2.0
-    assert kept[1]["span_sec"] == 1.0  # 3.0 s duration - 2.0 s
-
-
-def test_a_changed_picture_is_kept_with_a_short_span(tmp_path):
-    stills = _stills(tmp_path, [10, 10, 200, 200])
-
-    kept = ocr_facts.select_frames(stills, duration=2.0)
-
-    assert [frame["timestamp_sec"] for frame in kept] == [0.0, 1.0]
-    assert kept[0]["span_sec"] == 1.0
     assert kept[1]["span_sec"] == 1.0
 
 

@@ -227,10 +227,9 @@ def test_a_valid_sheet_answer_carries_the_box_through(tmp_path, monkeypatch):
     assert box[3] == pytest.approx(0.5, abs=1e-3)
 
 
-def test_the_frame_cap_divides_into_ten_sheets():
-    # RUN 5g raised the default to 40 -> ten 2x2 sheets.
-    assert OCR_MAX_FRAMES == 40
-    assert OCR_MAX_FRAMES / CELLS_PER_SHEET == 10
+def test_the_frame_cap_divides_into_fifty_sheets():
+    assert OCR_MAX_FRAMES == 200
+    assert OCR_MAX_FRAMES / CELLS_PER_SHEET == 50
 
 
 def test_normalise_box_accepts_a_thousand_scale():
