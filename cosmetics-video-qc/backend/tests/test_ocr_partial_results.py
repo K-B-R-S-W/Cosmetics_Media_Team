@@ -73,6 +73,7 @@ def _sheet_facts(placements, label="line"):
 def test_a_budget_expiry_keeps_everything_already_read(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(6)]
     _wire(monkeypatch, tmp_path, frames)
+    monkeypatch.setattr(ocr_facts, "OCR_PARALLEL", 1)
 
     calls = {"n": 0}
 
@@ -116,6 +117,7 @@ def test_a_timeout_mid_run_also_keeps_partial_results(monkeypatch, tmp_path):
     # 8 frames = two sheets, so the second call can time out after the first lands.
     frames = [_frame(tmp_path, i) for i in range(8)]
     _wire(monkeypatch, tmp_path, frames)
+    monkeypatch.setattr(ocr_facts, "OCR_PARALLEL", 1)
 
     calls = {"n": 0}
 

@@ -104,6 +104,7 @@ def test_an_unset_value_uses_the_default(monkeypatch):
 def test_the_cap_stops_mid_run_and_keeps_completed_sheets(monkeypatch, tmp_path):
     frames = [_frame(tmp_path, i) for i in range(16)]   # 4 sheets
     _wire(monkeypatch, tmp_path, frames)
+    monkeypatch.setattr(ocr_facts, "OCR_PARALLEL", 1)
     monkeypatch.setattr(ocr_facts, "OCR_MAX_COST_USD", 0.05)
 
     calls = {"n": 0}
@@ -148,6 +149,7 @@ def test_the_cap_is_checked_before_the_next_sheet_is_paid(monkeypatch, tmp_path)
     """Exactly at the cap, the next sheet must not be requested."""
     frames = [_frame(tmp_path, i) for i in range(12)]   # 3 sheets
     _wire(monkeypatch, tmp_path, frames)
+    monkeypatch.setattr(ocr_facts, "OCR_PARALLEL", 1)
     monkeypatch.setattr(ocr_facts, "OCR_MAX_COST_USD", 0.04)
 
     calls = {"n": 0}
