@@ -637,11 +637,15 @@ export default function ScanPopup({
           <div className="pi-scan-dialog-header">
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
               <div style={{ minWidth: 0 }}>
-                <h2 id="product-scan-title" style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>
+                <h2 id="product-scan-title" style={{ fontSize: 18, fontWeight: 700, color: "#fff", margin: 0 }}>
                   Scan stores
                 </h2>
-                <p style={{ marginTop: 4, fontSize: 12, color: "var(--text-secondary)" }}>
-                  Free extraction only. Nothing starts until you press Scan.
+                <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>
+                  {running
+                    ? (stopRequested
+                        ? "Stopping the active scan. Products already read are kept."
+                        : "Scan in progress. Results update as each store finishes.")
+                    : "Free extraction only. Nothing starts until you press Scan."}
                 </p>
               </div>
               {/* The ONE close control. The footer has no second X or Done. */}
@@ -651,20 +655,39 @@ export default function ScanPopup({
                 aria-label="Close"
                 title="Close"
                 data-testid="scan-close"
-                style={{ ...secondaryButton, width: 30, height: 30, padding: 0, flexShrink: 0 }}
+                style={{ ...secondaryButton, width: 32, height: 32, padding: 0, flexShrink: 0 }}
               >
                 <X size={14} />
               </button>
             </div>
 
-            <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
-              <span className="pi-tag">{competitors.length} competitors</span>
-              <span className="pi-tag pi-tag-ok">{completeCount} complete</span>
-              {attentionCount > 0 ? (
-                <span className="pi-tag pi-tag-warn">{attentionCount} need attention</span>
-              ) : null}
-              <span className="pi-tag">oldest scan {oldestScanLabel}</span>
-            </div>
+            {running ? (
+              <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
+                <span className={`pi-tag ${stopRequested ? "pi-tag-warn" : "pi-tag-live"}`}>
+                  {(() => {
+                    const liveStores = liveProgress?.stores || [];
+                    const finished = liveStores.filter(
+                      (row) => !["queued", "running"].includes(String(row?.status || "")),
+                    ).length;
+                    const prefix = stopRequested ? "Stopping…" : "Scanning";
+                    return liveStores.length
+                      ? `${prefix}, ${finished} of ${liveStores.length} stores finished`
+                      : `${prefix}…`;
+                  })()}
+                </span>
+              </div>
+            ) : (
+              <div className="pi-chip-row" style={{ marginTop: 12 }} data-testid="scan-summary">
+                <span className="pi-tag">{competitors.length} {competitors.length === 1 ? "competitor" : "competitors"}</span>
+                <span className="pi-tag pi-tag-ok">{completeCount} complete</span>
+                {attentionCount > 0 ? (
+                  <span className="pi-tag pi-tag-warn">
+                    {attentionCount} {attentionCount === 1 ? "needs" : "need"} attention
+                  </span>
+                ) : null}
+                <span className="pi-tag">oldest scan {oldestScanLabel}</span>
+              </div>
+            )}
           </div>
 
           <div className="pi-scan-dialog-body">

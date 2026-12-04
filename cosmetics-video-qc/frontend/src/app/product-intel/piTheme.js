@@ -760,6 +760,45 @@ export const PI_THEME = `
   .pi-tag-ok { border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
   .pi-tag-warn { border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
   .pi-tag-bad { border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+  .pi-tag-live { border-color: rgba(56, 189, 248, 0.40); background: rgba(56, 189, 248, 0.10); color: #7dd3fc; }
+
+  .pi-progress-overall-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .pi-progress-overall-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #34d399;
+    transition: width 220ms ease;
+  }
+  .pi-progress-current {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(8, 10, 15, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .pi-disclosure {
+    border-radius: 8px;
+  }
+  .pi-disclosure-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 4px 2px;
+    user-select: none;
+  }
+  .pi-disclosure-summary::-webkit-details-marker { display: none; }
+  .pi-disclosure-summary:hover { color: #fff; }
+  .pi-disclosure-chevron { transition: transform 150ms ease; }
+  .pi-disclosure[open] .pi-disclosure-chevron { transform: rotate(180deg); }
 
   .pi-price-cards,
   .pi-changes-cards,
