@@ -85,7 +85,8 @@ OCR_PARALLEL = env_int("OCR_PARALLEL", 3, minimum=1)
 # useful on-screen text is front-loaded), and it leaves the rest of the job budget
 # intact. Both are env-overridable.
 OCR_REQUEST_TIMEOUT_MS = env_int("GEMINI_OCR_REQUEST_TIMEOUT_MS", 90000, minimum=1)
-OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 2400.0, minimum=1.0)
+# 1200 s keeps OCR_TIMEOUT_SEC (1320 s) + 300 s margin inside the 1800 s worker job hard timeout.
+OCR_TOTAL_BUDGET_SEC = env_float("OCR_TOTAL_BUDGET_SEC", 1200.0, minimum=1.0)
 # Frame extraction is a separate, cheap 60 s operation; it must not borrow the
 # whole analysis budget.
 STILLS_TIMEOUT_SEC = env_float("OCR_STILLS_TIMEOUT_SEC", 60.0, minimum=1.0)
