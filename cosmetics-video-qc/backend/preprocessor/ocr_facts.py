@@ -65,9 +65,8 @@ OCR_THINKING_ENV = "GEMINI_OCR_THINKING_LEVEL"
 THINKING_LEVELS = ("MEDIUM", "HIGH")
 STILLS_PER_SECOND = 2.0
 MAX_KEPT_FRAMES = 200
-# RUN 5g: OCR reads at most 40 kept frames. RUN 5f measured a full-clip pass on a
-# 52 s video at 104 frames ($0.77, 406 s), and cap 40 gives a 1.28 s sampling stride
-# for ~$0.32 / 169 s, which fits OCR_TOTAL_BUDGET_SEC=240 with margin. Env-overridable.
+# Phase 1: OCR reads at most 200 kept frames (keeps every still up to 100 s at 2 fps)
+# within OCR_TOTAL_BUDGET_SEC=1200 s. Env-overridable.
 OCR_MAX_FRAMES = env_int("OCR_MAX_FRAMES", 200, minimum=1)
 MAX_WIDTH_PX = 1080
 THUMB_PX = 64
