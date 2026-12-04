@@ -179,11 +179,20 @@ export async function enqueueScan({ supabase, userId, storeIds, mode, scope }) {
   };
 }
 
-export async function stopScan({ supabase, scanId, userId }) {
-  const now = new Date().toISOString();
+const STOP_OFFLINE_NOTE = "Stopped by user; the worker went offline";
+
+export function isJobHeartbeatStale(job, now = Date.now()) {
+  const raw = job?.heartbeat_at || job?.started_at || "";
+  const at = Date.parse(raw);
+  if (!Number.isFinite(at)) return false;
+  return now - at > HEARTBEAT_STALE_MS;
+}
+
+export async function stopScan({ supabase, scanId, userId, now = Date.now() }) {
+  const nowIso = new Date(now).toISOString();
   const { data: scan, error } = await supabase
     .from("product_intel_scans")
-    .update({ stop_requested_at: now, stop_requested_by: userId || null, updated_at: now })
+    .update({ stop_requested_at: nowIso, stop_requested_by: userId || null, updated_at: nowIso })
     .eq("id", scanId)
     .in("status", ["queued", "running"])
     .select("*");
@@ -204,8 +213,8 @@ export async function stopScan({ supabase, scanId, userId }) {
         status: "stopped",
         error_class: "stopped",
         error_message: "Stopped before the worker claimed this store",
-        finished_at: now,
-        updated_at: now,
+        finished_at: nowIso,
+        updated_at: nowIso,
       })
       .eq("scan_id", scanId)
       .eq("status", "queued");
@@ -214,17 +223,53 @@ export async function stopScan({ supabase, scanId, userId }) {
       .update({
         status: "partial",
         note: "Stopped before the worker claimed this store",
-        finished_at: now,
-        updated_at: now,
+        finished_at: nowIso,
+        updated_at: nowIso,
       })
       .eq("scan_id", scanId)
       .eq("status", "queued");
   }
-  await supabase
+  const { data: runningJobs } = await supabase
     .from("product_intel_scan_jobs")
-    .update({ cancel_requested: true, updated_at: now })
+    .update({ cancel_requested: true, updated_at: nowIso })
     .eq("scan_id", scanId)
-    .eq("status", "running");
+    .eq("status", "running")
+    .select("id,store_id,heartbeat_at,started_at");
+  if (runningJobs?.length) {
+    const worker = await readSharedWorker(supabase, now);
+    const workerAlive = worker?.heartbeat_fresh === true;
+    if (!workerAlive) {
+      for (const job of runningJobs) {
+        if (!isJobHeartbeatStale(job, now)) continue;
+        const { data: closedRows } = await supabase
+          .from("product_intel_scan_jobs")
+          .update({
+            status: "stopped",
+            error_class: "stopped",
+            error_message: STOP_OFFLINE_NOTE,
+            finished_at: nowIso,
+            updated_at: nowIso,
+          })
+          .eq("id", job.id)
+          .eq("status", "running")
+          .select("id");
+        if (closedRows?.length) {
+          await supabase
+            .from("product_intel_store_scans")
+            .update({
+              status: "partial",
+              error_class: "stopped",
+              note: STOP_OFFLINE_NOTE,
+              finished_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("scan_id", scanId)
+            .eq("store_id", job.store_id)
+            .eq("status", "running");
+        }
+      }
+    }
+  }
   const finalScan = await finaliseScan(supabase, scanId);
   // A stop can change store rows with no worker finishing the scan, so bump.
   await bumpEpoch(supabase, "scan_stop");
