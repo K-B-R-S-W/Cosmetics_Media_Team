@@ -1,0 +1,23 @@
+{
+  "name": "end_card_cosmetics_lk",
+  "description": "End-card texts 'Premium Cosmetics and Personal Care', 'Cosmetics.lk', and 'www.cosmetics.lk' produce no brand or contact findings.",
+  "duration_sec": 18.0,
+  "checks": ["spelling_catalog", "contact_mismatch"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 30, "timestamp_sec": 15.0, "span_sec": 0.5},
+      {"index": 31, "timestamp_sec": 15.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "Premium Cosmetics and Personal Care", "box_2d": [0.30, 0.12, 0.38, 0.88], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.0, "span_sec": 0.5, "frame_index": 30},
+      {"raw_text": "Premium Cosmetics and Personal Care", "box_2d": [0.30, 0.12, 0.38, 0.88], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.5, "span_sec": 0.5, "frame_index": 31},
+      {"raw_text": "Cosmetics.lk", "box_2d": [0.42, 0.25, 0.50, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.0, "span_sec": 0.5, "frame_index": 30},
+      {"raw_text": "Cosmetics.lk", "box_2d": [0.42, 0.25, 0.50, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.5, "span_sec": 0.5, "frame_index": 31},
+      {"raw_text": "www.cosmetics.lk", "box_2d": [0.54, 0.22, 0.62, 0.78], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.0, "span_sec": 0.5, "frame_index": 30},
+      {"raw_text": "www.cosmetics.lk", "box_2d": [0.54, 0.22, 0.62, 0.78], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 15.5, "span_sec": 0.5, "frame_index": 31}
+    ],
+    "watermarks": []
+  },
+  "expected": []
+}

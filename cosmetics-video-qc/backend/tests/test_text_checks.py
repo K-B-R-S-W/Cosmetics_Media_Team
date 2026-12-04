@@ -137,6 +137,7 @@ def test_a_term_misspelling_fires_recommended_even_though_the_entry_is_english(c
 
     assert len(issues) == 1
     assert issues[0].severity == "RECOMMENDED"
+    assert issues[0].title == "Ingredient or product term misspelled"
     assert issues[0].evidence["values"]["catalogue"] == "term"
     assert issues[0].evidence["values"]["matched_entry"] == "Rosehip"
 

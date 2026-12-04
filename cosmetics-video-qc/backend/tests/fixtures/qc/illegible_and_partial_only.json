@@ -1,0 +1,38 @@
+{
+  "name": "illegible_and_partial_only",
+  "description": "Genuinely illegible or partial-only readings never raise MUST_FIX; at most RECOMMENDED (CHECK) noting full text could not be confirmed.",
+  "duration_sec": 15.0,
+  "checks": ["spelling_catalog"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 2, "timestamp_sec": 1.0, "span_sec": 0.5},
+      {"index": 3, "timestamp_sec": 1.5, "span_sec": 0.5},
+      {"index": 6, "timestamp_sec": 3.0, "span_sec": 0.5},
+      {"index": 7, "timestamp_sec": 3.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "Simpel", "box_2d": [0.25, 0.25, 0.33, 0.75], "language": "en", "legibility": "unreadable", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.0, "span_sec": 0.5, "frame_index": 2},
+      {"raw_text": "Simpel", "box_2d": [0.25, 0.25, 0.33, 0.75], "language": "en", "legibility": "unreadable", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.5, "span_sec": 0.5, "frame_index": 3},
+      {"raw_text": "Garnnier", "box_2d": [0.55, 0.005, 0.63, 0.45], "language": "en", "legibility": "partial", "clipped_by_edge": true, "edge_contact": true, "text_kind": "overlay", "timestamp_sec": 3.0, "span_sec": 0.5, "frame_index": 6},
+      {"raw_text": "Garnnier", "box_2d": [0.55, 0.005, 0.63, 0.45], "language": "en", "legibility": "partial", "clipped_by_edge": true, "edge_contact": true, "text_kind": "overlay", "timestamp_sec": 3.5, "span_sec": 0.5, "frame_index": 7}
+    ],
+    "watermarks": []
+  },
+  "expected": [
+    {
+      "check_id": "spelling_catalog",
+      "severity": "RECOMMENDED",
+      "title": "Brand name misspelled",
+      "matched_entry": "Simple",
+      "description_contains": "could not confirm the full text"
+    },
+    {
+      "check_id": "spelling_catalog",
+      "severity": "RECOMMENDED",
+      "title": "Brand name misspelled",
+      "matched_entry": "Garnier",
+      "description_contains": "could not confirm the full text"
+    }
+  ]
+}
