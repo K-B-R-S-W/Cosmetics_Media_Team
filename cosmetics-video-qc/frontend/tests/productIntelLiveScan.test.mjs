@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   fallbackScanIdFromStores,
+  headerState,
   liveScanFromScans,
   liveScanIdFrom,
 } from "../src/lib/productIntel/liveScan.js";
@@ -180,4 +181,23 @@ test("the existing terminal outcomes are unchanged", async () => {
     storeRows: [{ status: "partial" }],
   });
   assert.equal((await finaliseScan(partial, "scan-live")).status, "partial");
+});
+
+test("headerState returns stopping when a live scan has stop_requested_at", () => {
+  assert.equal(
+    headerState({
+      scan: { id: "scan-1", status: "running", stop_requested_at: "2026-12-04T10:00:00Z" },
+      trackedId: "scan-1",
+      attention: 0,
+    }),
+    "stopping",
+  );
+  assert.equal(
+    headerState({
+      scan: { id: "scan-1", status: "running", stop_requested_at: null },
+      trackedId: "scan-1",
+      attention: 0,
+    }),
+    "scanning",
+  );
 });

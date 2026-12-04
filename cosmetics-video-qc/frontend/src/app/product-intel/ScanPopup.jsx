@@ -99,7 +99,7 @@ function lastScanLabel(latest) {
 }
 
 /** Map a store row to the Scan popup's single status badge. */
-function storeBadge(row, scanStore, now = Date.now()) {
+function storeBadge(row, scanStore, now = Date.now(), stopRequested = false) {
   const cooldown = cooldownOfStore(row);
   if (cooldown && cooldown.until > now) {
     return { label: "Rate limited", tone: "amber" };
@@ -107,16 +107,25 @@ function storeBadge(row, scanStore, now = Date.now()) {
   if (scanStore) {
     const status = String(scanStore.status || "");
     if (["queued", "running"].includes(status)) {
+      if (stopRequested && status === "running") {
+        return { label: "Stopping…", tone: "amber" };
+      }
       return {
         label: status === "running" ? "Scanning" : "Queued",
         tone: status === "running" ? "amber" : "neutral",
       };
+    }
+    if (status === "stopped" || (status === "partial" && String(scanStore.error_class || "") === "stopped")) {
+      return { label: "Stopped", tone: "amber" };
     }
   }
   const latest = row.latest;
   if (!latest) return { label: "Never scanned", tone: "neutral" };
   const status = String(latest.status || "");
   if (status === "complete") return { label: "Complete", tone: "green" };
+  if (status === "partial" && String(latest.error_class || "") === "stopped") {
+    return { label: "Stopped", tone: "amber" };
+  }
   if (status === "partial") return { label: "Partial", tone: "amber" };
   if (status === "failed" || status === "blocked") {
     return { label: status === "failed" ? "Error" : "Blocked", tone: "red" };
@@ -147,7 +156,14 @@ function Checkbox({ checked, onToggle, label, testId }) {
   );
 }
 
-export default function ScanPopup({ open, onClose, onStart, onComplete, liveScanId = null }) {
+export default function ScanPopup({
+  open,
+  onClose,
+  onStart,
+  onComplete,
+  onScanUpdate,
+  liveScanId = null,
+}) {
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onClose);
   const [stores, setStores] = useState([]);
   const [estimate, setEstimate] = useState(null);
@@ -325,6 +341,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   const running =
     Boolean(activeScanId) &&
     (!progressMatches || scanIsActive(progress?.scan, progress?.stores || []));
+  const stopRequested = Boolean(running && liveProgress?.scan?.stop_requested_at);
 
   const failedStores = useMemo(
     () =>
@@ -429,6 +446,8 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
           dismissedScanRef.current = String(activeScanId);
           setActiveScanId(null);
           onComplete?.(data);
+        } else {
+          onScanUpdate?.(data);
         }
       }
       load();
@@ -442,7 +461,7 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
   function storeRow(store) {
     const id = String(store.id);
     const scanStore = progressById[id];
-    const badge = storeBadge(store, scanStore, now);
+    const badge = storeBadge(store, scanStore, now, stopRequested);
     const tracked = Number(store.tracked_urls || 0);
     const rowMode = scanStore?.mode === "tracked" ? "Tracked" : "Full catalogue";
     const noticeRow =
@@ -548,12 +567,13 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
               type="button"
               className="pi-icon-action"
               data-tone="stop"
+              disabled={stopping || stopRequested}
               onClick={(event) => {
                 event.stopPropagation();
                 setStopOpen(true);
               }}
-              aria-label={`Stop the scan for ${store.domain}`}
-              title="Stop this scan"
+              aria-label={stopRequested ? `Stopping the scan for ${store.domain}` : `Stop the scan for ${store.domain}`}
+              title={stopRequested ? "Stopping…" : "Stop this scan"}
             >
               <Square size={11} />
             </button>
@@ -918,10 +938,12 @@ export default function ScanPopup({ open, onClose, onStart, onComplete, liveScan
                 <button
                   type="button"
                   className="pi-btn-warn"
+                  disabled={stopping || stopRequested}
                   onClick={() => setStopOpen(true)}
                   data-testid="scan-footer-stop"
+                  style={stopping || stopRequested ? { opacity: 0.6, cursor: "not-allowed" } : undefined}
                 >
-                  <Square size={11} /> Stop
+                  <Square size={11} /> {stopRequested ? "Stopping…" : "Stop"}
                 </button>
               ) : null}
             </div>

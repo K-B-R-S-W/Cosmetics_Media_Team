@@ -175,3 +175,56 @@ test("a clean scan and a partial scan have their own variants", () => {
   assert.equal(partial.tone, "partial");
   assert.equal(partial.title, "The scan finished with gaps");
 });
+
+test("a stopped scan shows Stopped and never raises the failure banner", () => {
+  const stopped = scanResultBanner(
+    { status: "stopped", stop_requested_at: "2026-12-01T09:59:00.000Z" },
+    [
+      { domain: "a.lk", status: "complete" },
+      { domain: "b.lk", status: "partial", error_class: "stopped" },
+    ],
+    NOW,
+  );
+  assert.equal(stopped.tone, "partial");
+  assert.equal(stopped.title, "Scan stopped");
+  assert.doesNotMatch(stopped.title, /couldn't be scanned/i);
+
+  const stoppedOnly = scanResultBanner(
+    { status: "stopped", stop_requested_at: "2026-12-01T09:59:00.000Z" },
+    [{ domain: "b.lk", status: "partial", error_class: "stopped" }],
+    NOW,
+  );
+  assert.equal(stoppedOnly.tone, "partial");
+  assert.equal(stoppedOnly.title, "Scan stopped");
+  assert.equal(stoppedOnly.detail, "Stopped by user. Products already read are kept.");
+});
+
+test("progressViewModel shows Stopping while stop_requested_at is set", () => {
+  const live = progressViewModel(
+    {
+      scan: { status: "running", stop_requested_at: "2026-12-01T09:59:30.000Z" },
+      stores: [{ status: "running", domain: "libertystore.lk" }],
+      worker: { heartbeat_fresh: true },
+    },
+    NOW,
+  );
+  assert.equal(live.stopping, true);
+  assert.equal(live.phase, "stopping");
+  assert.equal(live.text, "Finishing the current store. Products already read are kept.");
+  assert.equal(live.chips[0].label, "Stopping…");
+
+  const offline = progressViewModel(
+    {
+      scan: { status: "running", stop_requested_at: "2026-12-01T09:59:30.000Z" },
+      stores: [{ status: "running", domain: "libertystore.lk" }],
+      worker: { heartbeat_fresh: false },
+    },
+    NOW,
+  );
+  assert.equal(offline.stopping, true);
+  assert.equal(offline.workerOffline, true);
+  assert.equal(
+    offline.text,
+    "Worker is offline. The scan will close when it is back or after the heartbeat expires.",
+  );
+});

@@ -709,19 +709,28 @@ def list_stale_running_jobs(cutoff_iso: str, *, db: Any = None) -> list[dict]:
     return stale
 
 
-def close_stale_job(job: dict, *, db: Any = None) -> bool:
+def close_stale_job(job: dict, *, stopped: bool = False, db: Any = None) -> bool:
+    payload = (
+        {
+            "status": "stopped",
+            "error_class": "stopped",
+            "error_message": "Stopped by user; the worker went offline",
+            "finished_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }
+        if stopped
+        else {
+            "status": "failed",
+            "error_class": "stale",
+            "error_message": "Confirmed dead or timed-out Product Intel worker",
+            "finished_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }
+    )
     rows = _data(
         _client(db)
         .table(JOBS)
-        .update(
-            {
-                "status": "failed",
-                "error_class": "stale",
-                "error_message": "Confirmed dead or timed-out Product Intel worker",
-                "finished_at": _now_iso(),
-                "updated_at": _now_iso(),
-            }
-        )
+        .update(payload)
         .eq("id", job["id"])
         .eq("status", "running")
         .execute()

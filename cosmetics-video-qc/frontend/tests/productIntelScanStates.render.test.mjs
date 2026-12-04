@@ -18,6 +18,7 @@ const { render, screen, fireEvent, waitFor, cleanup } = await import("@testing-l
 const ProductIntelBanner = (await import("../src/app/product-intel/ProductIntelBanner.jsx")).default;
 const ScanProgressCard = (await import("../src/app/product-intel/ScanProgressCard.jsx")).default;
 const ScanStoreNotice = (await import("../src/app/product-intel/ScanStoreNotice.jsx")).default;
+const StopProductScanDialog = (await import("../src/app/product-intel/StopProductScanDialog.jsx")).default;
 const SystemStatusBadge = (await import("../src/app/components/SystemStatusBadge.jsx")).default;
 
 const NOW = Date.parse("2026-12-01T10:00:00.000Z");
@@ -184,6 +185,51 @@ test("the waiting card says when it resumes, and the chip counts down", () => {
     "Waiting out a rate limit · resuming in 0:42",
   );
   assert.equal(screen.getByTestId("scan-chip-libertystore.lk").getAttribute("data-tone"), "rate");
+});
+
+test("the stopping progress card shows Stopping and the offline note when worker is offline", () => {
+  const { rerender } = render(
+    createElement(ScanProgressCard, {
+      now: NOW,
+      payload: {
+        scan: { status: "running", stop_requested_at: "2026-12-01T09:59:30.000Z" },
+        stores: [{ status: "running", domain: "libertystore.lk" }],
+        worker: { heartbeat_fresh: true },
+      },
+    }),
+  );
+  assert.equal(screen.getByTestId("scan-progress").getAttribute("data-phase"), "stopping");
+  assert.equal(
+    screen.getByTestId("scan-status-line").textContent,
+    "Finishing the current store. Products already read are kept.",
+  );
+
+  rerender(
+    createElement(ScanProgressCard, {
+      now: NOW,
+      payload: {
+        scan: { status: "running", stop_requested_at: "2026-12-01T09:59:30.000Z" },
+        stores: [{ status: "running", domain: "libertystore.lk" }],
+        worker: { heartbeat_fresh: false },
+      },
+    }),
+  );
+  assert.equal(
+    screen.getByTestId("scan-status-line").textContent,
+    "Worker is offline. The scan will close when it is back or after the heartbeat expires.",
+  );
+});
+
+test("the stop confirmation dialog notes that rows already read are saved before stopping", () => {
+  render(
+    createElement(StopProductScanDialog, {
+      open: true,
+      onConfirm: () => {},
+      onCancel: () => {},
+    }),
+  );
+  const dialog = screen.getByTestId("stop-product-scan-dialog");
+  assert.match(dialog.textContent, /Rows already read are saved before the store stops/);
 });
 
 test("the sidebar pill is neutral for standby, amber for waking and green for busy", async () => {

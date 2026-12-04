@@ -161,3 +161,30 @@ test("a store row still active keeps the banner even if the parent scan looks fi
   });
   assert.equal(banner.state, "running");
 });
+
+test("stop_requested_at shows Stopping while the scan is active with a live worker", () => {
+  const banner = scanBannerState({
+    scan: { ...runningScan, stop_requested_at: "2026-12-04T10:00:00.000Z" },
+    stores: [{ status: "running", domain: "libertystore.lk" }],
+    worker: { heartbeat_fresh: true, running_job_kind: "product_intel" },
+  });
+  assert.equal(banner.state, "stopping");
+  assert.equal(banner.tone, "warn");
+  assert.equal(banner.title, "Stopping…");
+  assert.equal(banner.text, "Finishing the current store. Products already read are kept.");
+});
+
+test("stop_requested_at with an offline worker explains the heartbeat expiry", () => {
+  const banner = scanBannerState({
+    scan: { ...runningScan, stop_requested_at: "2026-12-04T10:00:00.000Z" },
+    stores: [{ status: "running", domain: "libertystore.lk" }],
+    worker: { heartbeat_fresh: false, running_job_kind: null },
+  });
+  assert.equal(banner.state, "stopping");
+  assert.equal(banner.tone, "warn");
+  assert.equal(banner.title, "Stopping…");
+  assert.equal(
+    banner.text,
+    "Worker is offline. The scan will close when it is back or after the heartbeat expires.",
+  );
+});

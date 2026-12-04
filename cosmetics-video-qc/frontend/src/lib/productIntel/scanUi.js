@@ -17,6 +17,7 @@ export const PHASE_LABELS = {
   waiting_rate_limit: "Waiting out a rate limit",
   matching: "Matching products",
   saving: "Saving results",
+  stopping: "Stopping…",
   done: "Done",
 };
 
@@ -72,6 +73,9 @@ export function storeChip(store, now = Date.now()) {
   if (status === "complete") return { label: "Done", tone: "green" };
   if (status === "running") return { label: "Running", tone: "amber" };
   if (status === "queued") return { label: "Queued", tone: "neutral" };
+  if (status === "stopped" || (status === "partial" && String(store?.error_class || "") === "stopped")) {
+    return { label: "Stopped", tone: "amber" };
+  }
   if (status === "partial") return { label: "Partial", tone: "amber" };
   if (status === "blocked") return { label: "Blocked", tone: "red" };
   if (status === "failed") return { label: "Failed", tone: "red" };
@@ -106,6 +110,7 @@ export function phaseText(phase, progress, now = Date.now()) {
 export function progressViewModel(payload, now = Date.now()) {
   const scan = payload?.scan || null;
   const stores = payload?.stores || [];
+  const worker = payload?.worker || null;
   const running = stores.find((row) => String(row.status) === "running") || null;
   const queued = stores.find((row) => String(row.status) === "queued") || null;
   const waiting =
@@ -114,10 +119,15 @@ export function progressViewModel(payload, now = Date.now()) {
       return cooldown && cooldown.until > now;
     }) || null;
   const active = running || queued || null;
+  const stopping = Boolean(scan?.stop_requested_at)
+    && (Boolean(active) || ["queued", "running"].includes(String(scan?.status || "")));
+  const workerOffline = Boolean(worker) && worker.heartbeat_fresh !== true;
   const progress = active?.progress || null;
-  const phase = waiting
-    ? "waiting_rate_limit"
-    : progress?.phase || (running ? "reading_catalogue" : queued ? "waking" : "done");
+  const phase = stopping
+    ? "stopping"
+    : waiting
+      ? "waiting_rate_limit"
+      : progress?.phase || (running ? "reading_catalogue" : queued ? "waking" : "done");
   const waitProgress = waiting
     ? {
         ...(waiting.progress || {}),
@@ -134,17 +144,32 @@ export function progressViewModel(payload, now = Date.now()) {
   const elapsedSec = startedAt
     ? Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000))
     : null;
-  const chips = stores.map((store) => ({
-    store_id: String(store.store_id || store.id || ""),
-    domain: store.domain || "",
-    ...storeChip(store, now),
-  }));
-  const finished = chips.filter((chip) => ["green", "amber", "red"].includes(chip.tone)).length;
+  const chips = stores.map((store) => {
+    const baseChip = storeChip(store, now);
+    const chip = stopping && String(store?.status || "") === "running"
+      ? { ...baseChip, label: "Stopping…" }
+      : baseChip;
+    return {
+      store_id: String(store.store_id || store.id || ""),
+      domain: store.domain || "",
+      ...chip,
+    };
+  });
+  const finished = stores.filter(
+    (store) => !["queued", "running"].includes(String(store?.status || "")),
+  ).length;
+  const text = stopping
+    ? (workerOffline
+        ? "Worker is offline. The scan will close when it is back or after the heartbeat expires."
+        : "Finishing the current store. Products already read are kept.")
+    : phaseText(phase, waiting ? waitProgress : progress, now);
 
   return {
     store: active?.domain || null,
     phase,
-    text: phaseText(phase, waiting ? waitProgress : progress, now),
+    stopping,
+    workerOffline,
+    text,
     waitingUntil: waiting?.rate_limited_until || null,
     determinate,
     percent,
@@ -178,14 +203,21 @@ function expectedFor(store) {
  * "libertystore.lk is rate limiting us" instead of a generic all-stores line.
  * Grammatically correct singular/plural comes from `plural()`.
  */
+function isStoppedStore(row) {
+  return String(row?.status || "") === "stopped" || String(row?.error_class || "") === "stopped";
+}
+
 export function scanResultBanner(scan, stores = [], now = Date.now()) {
   const rows = stores || [];
   const total = rows.length;
   if (!total) return null;
   const complete = rows.filter((row) => String(row.status) === "complete").length;
-  const failed = rows.filter((row) =>
-    ["failed", "blocked"].includes(String(row.status || "")),
+  const failed = rows.filter(
+    (row) => ["failed", "blocked"].includes(String(row.status || "")) && !isStoppedStore(row),
   );
+  const stopped = String(scan?.status || "") === "stopped"
+    || Boolean(scan?.stop_requested_at)
+    || rows.some(isStoppedStore);
   const rateLimited = failed.filter((row) => {
     const cooldown = cooldownOfStore(row);
     return (
@@ -243,6 +275,21 @@ export function scanResultBanner(scan, stores = [], now = Date.now()) {
       tone: "success",
       title: total === 1 ? "The store was scanned" : "All stores were scanned",
       detail: `${plural(total, "store")} completed in this scan.`,
+      retryAt: null,
+      retryLabel: null,
+      technical: null,
+      storeIds: [],
+    };
+  }
+
+  if (stopped) {
+    const detail = complete > 0
+      ? `${plural(complete, "store")} completed before the scan stopped. Products already read are kept.`
+      : "Stopped by user. Products already read are kept.";
+    return {
+      tone: "partial",
+      title: "Scan stopped",
+      detail,
       retryAt: null,
       retryLabel: null,
       technical: null,

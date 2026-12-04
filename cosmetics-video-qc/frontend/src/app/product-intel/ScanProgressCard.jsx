@@ -31,7 +31,7 @@ export default function ScanProgressCard({ payload, now = Date.now() }) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
         <span style={{ fontSize: 13, fontWeight: 700, color: "#fff", minWidth: 0 }}>
-          {model.store || "Preparing the scan"}
+          {model.stopping ? "Stopping…" : model.store || "Preparing the scan"}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
           {model.elapsedSec != null ? (

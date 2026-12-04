@@ -73,6 +73,19 @@ export function scanBannerState({
     (row) => String(row.status || "") === "running",
   ) || null;
 
+  if (scan?.stop_requested_at) {
+    const workerOffline = Boolean(worker) && !fresh;
+    return {
+      state: "stopping",
+      tone: "warn",
+      title: "Stopping…",
+      text: workerOffline
+        ? "Worker is offline. The scan will close when it is back or after the heartbeat expires."
+        : "Finishing the current store. Products already read are kept.",
+      store: runningStore?.domain || null,
+    };
+  }
+
   const waiting = waitingStoreOf(stores, now);
   if (waiting) {
     return {

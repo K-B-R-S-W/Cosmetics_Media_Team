@@ -1802,20 +1802,32 @@ def recover_stale_jobs(*, db: Any = None, stale_after_sec: int | None = None) ->
     cutoff = (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat()
     closed = 0
     for job in repo.list_stale_running_jobs(cutoff, db=db):
-        if not repo.close_stale_job(job, db=db):
-            continue
         scan_id = str(job.get("scan_id") or "")
         store_id = str(job.get("store_id") or "")
+        parent = repo.get_scan(scan_id, db=db) if scan_id else None
+        stopped = bool(parent and parent.get("stop_requested_at"))
+        if not repo.close_stale_job(job, stopped=stopped, db=db):
+            continue
         if scan_id and store_id:
-            repo.update_store_scan(
-                scan_id,
-                store_id,
+            store_fields = (
                 {
+                    "status": "partial",
+                    "finished_at": _now(),
+                    "error_class": "stopped",
+                    "note": "Stopped by user; the worker went offline",
+                }
+                if stopped
+                else {
                     "status": "failed",
                     "finished_at": _now(),
                     "error_class": "stale",
                     "errors": [{"class": "stale", "message": "Product Intel worker heartbeat expired"}],
-                },
+                }
+            )
+            repo.update_store_scan(
+                scan_id,
+                store_id,
+                store_fields,
                 db=db,
             )
             repo.finalize_scan(scan_id, db=db)
