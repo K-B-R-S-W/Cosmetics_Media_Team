@@ -1,0 +1,24 @@
+{
+  "name": "clipped_overlay",
+  "description": "A genuinely clipped overlay touching the frame edge for >=2 frames raises text_cutoff MUST_FIX.",
+  "duration_sec": 12.0,
+  "checks": ["text_cutoff"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 4, "timestamp_sec": 2.0, "span_sec": 0.5},
+      {"index": 5, "timestamp_sec": 2.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "SALE NOW", "box_2d": [0.40, 0.94, 0.50, 1.0], "language": "en", "legibility": "clear", "clipped_by_edge": true, "edge_contact": true, "text_kind": "overlay", "timestamp_sec": 2.0, "span_sec": 0.5, "frame_index": 4},
+      {"raw_text": "SALE NOW", "box_2d": [0.40, 0.94, 0.50, 1.0], "language": "en", "legibility": "clear", "clipped_by_edge": true, "edge_contact": true, "text_kind": "overlay", "timestamp_sec": 2.5, "span_sec": 0.5, "frame_index": 5}
+    ],
+    "watermarks": []
+  },
+  "expected": [
+    {
+      "check_id": "text_cutoff",
+      "severity": "MUST_FIX"
+    }
+  ]
+}

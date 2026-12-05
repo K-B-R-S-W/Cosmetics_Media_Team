@@ -47,7 +47,10 @@ NOT_MEASURED = "not measured"
 # --------------------------------------------------------------------------- #
 WINDOW_SEC = 1.0
 WINDOW_COUNT = 10
+QUALITY_WINDOW_COUNT_ENV = "QUALITY_WINDOW_COUNT"
 PROBE_TIMEOUT_SEC = 60
+THRESHOLDS_PATH = Path(__file__).resolve().parent.parent / "qc_thresholds.json"
+DEFAULT_CALIBRATED_SHARPNESS_MIN_WIDTH = 1000
 
 # --------------------------------------------------------------------------- #
 # 1. bitrate
@@ -76,12 +79,14 @@ BLOCK_FAIR_MAX = 1.15
 # rule exists because a 1-second dip is a transition or a hand passing the
 # lens, not soft footage.
 # --------------------------------------------------------------------------- #
-SHARPNESS_MIN_WIDTH = 1000
+SHARPNESS_MIN_WIDTH = 480
+SHARPNESS_ANALYSIS_WIDTH = 1080
+SHARPNESS_ANALYSIS_WIDTH_ENV = "SHARPNESS_ANALYSIS_WIDTH"
 SHARPNESS_SAMPLES_PER_SEC = 2
 SOFT_LAPLACIAN_THRESHOLD = 50.0
 SOFT_RUN_MIN_SECONDS = 3
-SOFT_COVERAGE_POOR = 0.70
-SOFT_COVERAGE_FAIR = 0.25
+SOFT_COVERAGE_POOR = 0.355
+SOFT_COVERAGE_FAIR = 0.20
 
 # --------------------------------------------------------------------------- #
 # 4. noise: grey-level std-dev of the flattest 25% of 16x16 blocks.
@@ -166,8 +171,9 @@ def _row(
     value: float | None = None,
     rating: str | None = None,
     detail: str = NOT_MEASURED,
+    window_values: list[float] | None = None,
 ) -> dict[str, Any]:
-    return {
+    row: dict[str, Any] = {
         "id": metric_id,
         "label": label,
         "value": value,
@@ -175,13 +181,83 @@ def _row(
         "rating": rating,
         "detail": detail,
     }
+    if window_values is not None:
+        row["window_values"] = window_values
+    return row
+
+
+def _configured_window_count() -> int:
+    raw = (os.getenv(QUALITY_WINDOW_COUNT_ENV) or "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    return WINDOW_COUNT
+
+
+def _sharpness_analysis_width() -> int:
+    raw = (os.getenv(SHARPNESS_ANALYSIS_WIDTH_ENV) or "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        val = ((data.get("quality") or {}).get("sharpness") or {}).get("analysis_width")
+        if val is not None and int(val) > 0:
+            return int(val)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return SHARPNESS_ANALYSIS_WIDTH
+
+
+def _sharpness_coverage_cuts() -> tuple[float, float]:
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        cfg = (data.get("quality") or {}).get("sharpness") or {}
+        poor = float(cfg.get("poor_min_coverage", SOFT_COVERAGE_POOR))
+        fair = float(cfg.get("fair_min_coverage", SOFT_COVERAGE_FAIR))
+        if math.isfinite(poor) and math.isfinite(fair):
+            return poor, fair
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return SOFT_COVERAGE_POOR, SOFT_COVERAGE_FAIR
+
+
+def _sharpness_width_is_calibrated(width: int) -> bool:
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        spec = (data.get("quality") or {}).get("calibrated_sharpness_widths")
+    except (OSError, ValueError, AttributeError):
+        spec = None
+    if isinstance(spec, dict):
+        min_w = spec.get("min_width")
+        if min_w is not None:
+            try:
+                if width >= int(min_w):
+                    return True
+            except (TypeError, ValueError):
+                pass
+        widths = spec.get("widths")
+        if isinstance(widths, list):
+            return width in widths
+        return False
+    if isinstance(spec, list):
+        return width in spec
+    return width >= DEFAULT_CALIBRATED_SHARPNESS_MIN_WIDTH
 
 
 def _windows(duration: float) -> list[tuple[float, float]]:
-    """10 evenly spaced 1-second windows, fewer for a short video."""
+    """Evenly spaced 1-second windows (default 10), fewer for a short video."""
     if duration <= 0:
         return []
-    count = min(WINDOW_COUNT, max(1, int(math.floor(duration))))
+    count = min(_configured_window_count(), max(1, int(math.floor(duration))))
     if count == 1:
         return [(0.0, min(WINDOW_SEC, duration))]
     step = max((duration - WINDOW_SEC) / (count - 1), 0.0)
@@ -410,22 +486,31 @@ def _scan_video(
 
 
 def _sharpness_samples(video_path: str | Path, info: dict[str, Any]) -> dict[int, list[float]]:
-    """Two grey frames per second over the WHOLE video, at native resolution.
+    """Two grey frames per second over the WHOLE video, scaled to analysis width.
 
     ffmpeg's ``fps`` filter picks the frame nearest each 0.5 s step; that is the
     sampling the soft-run cuts were calibrated on (OpenCV's frame-at-or-after
     pick lands on a different frame and moves the blur heavy clip by 6 seconds).
     Returns {second: [Laplacian variance, ...]}.
     """
-    width, height = int(info["width"] or 0), int(info["height"] or 0)
-    if width <= 0 or height <= 0:
+    src_w, src_h = int(info["width"] or 0), int(info["height"] or 0)
+    if src_w <= 0 or src_h <= 0:
         return {}
+    target_w = _sharpness_analysis_width()
+    if src_w == target_w:
+        target_h = src_h
+        vf_filter = f"fps={SHARPNESS_SAMPLES_PER_SEC}"
+    else:
+        target_h = max(2, int(round(src_h * target_w / src_w)))
+        if target_h % 2 == 1:
+            target_h += 1
+        vf_filter = f"fps={SHARPNESS_SAMPLES_PER_SEC},scale={target_w}:{target_h}"
     command = [
         FFMPEG_BIN, "-v", "error", "-i", str(video_path),
-        "-vf", f"fps={SHARPNESS_SAMPLES_PER_SEC}",
+        "-vf", vf_filter,
         "-pix_fmt", "gray", "-f", "rawvideo", "-",
     ]
-    frame_bytes = width * height
+    frame_bytes = target_w * target_h
     samples: dict[int, list[float]] = {}
     process = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -437,7 +522,7 @@ def _sharpness_samples(video_path: str | Path, info: dict[str, Any]) -> dict[int
             buffer = process.stdout.read(frame_bytes)
             if len(buffer) < frame_bytes:
                 break
-            frame = np.frombuffer(buffer, dtype=np.uint8).reshape(height, width)
+            frame = np.frombuffer(buffer, dtype=np.uint8).reshape(target_h, target_w)
             samples.setdefault(index // SHARPNESS_SAMPLES_PER_SEC, []).append(
                 float(cv2.Laplacian(frame, cv2.CV_32F).var())
             )
@@ -471,10 +556,14 @@ def _bitrate_metric(info: dict[str, Any]) -> dict[str, Any]:
         f"{info['bit_rate'] / 1_000_000:.2f} Mbps at {info['width']}x{info['height']}"
         f" @ {info['fps']:.2f} fps"
     )
-    return _row("bitrate", "Bitrate", "bppf", round(value, 5), rating, detail)
+    return _row(
+        "bitrate", "Bitrate", "bppf", round(value, 5), rating, detail,
+        window_values=[round(value, 5)],
+    )
 
 
 def _compression_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
+    per_window = [round(float(w.block_ratio), 4) for w in scan.windows if w.block_ratio is not None]
     ratio = _median([window.block_ratio for window in scan.windows])
     if ratio is None:
         return _row("compression", "Compression artifacts", "x")
@@ -488,7 +577,10 @@ def _compression_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"block edges are {ratio:.3f}x the rest of the frame"
         f" (median over {len(scan.windows)} windows)"
     )
-    return _row("compression", "Compression artifacts", "x", round(ratio, 3), rating, detail)
+    return _row(
+        "compression", "Compression artifacts", "x", round(ratio, 3), rating, detail,
+        window_values=per_window,
+    )
 
 
 def _soft_runs(samples: dict[int, list[float]]) -> tuple[dict[int, float], list[list[int]]]:
@@ -515,35 +607,58 @@ def _soft_runs(samples: dict[int, list[float]]) -> tuple[dict[int, float], list[
 
 
 def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, Any]) -> dict[str, Any]:
-    if info["width"] < SHARPNESS_MIN_WIDTH:
+    src_width = int(info["width"] or 0)
+    if src_width < SHARPNESS_MIN_WIDTH:
         return _row(
             "sharpness", "Sharpness", "of the video",
-            detail=f"resolution too low to rate ({info['width']} px wide)",
+            detail=f"resolution too low to rate ({src_width} px wide)",
         )
     if not samples:
         return _row("sharpness", "Sharpness", "of the video")
     duration = float(info["duration"] or 0.0)
-    _per_second, runs = _soft_runs(samples)
+    per_second, runs = _soft_runs(samples)
     counted = sum(len(run) for run in runs)
     coverage = counted / duration if duration > 0 else 0.0
     longest = max((len(run) for run in runs), default=0)
+    per_sec_values = [round(val, 2) for _sec, val in sorted(per_second.items())]
+    analysis_width = _sharpness_analysis_width()
 
-    if coverage >= SOFT_COVERAGE_POOR:
+    if not _sharpness_width_is_calibrated(src_width):
+        row = _row(
+            "sharpness", "Sharpness", "of the video",
+            round(coverage, 3),
+            "Not rated",
+            f"measured at {src_width} px; rating not calibrated for this width yet",
+            window_values=per_sec_values,
+        )
+        row["source_width"] = src_width
+        row["analysis_width"] = analysis_width
+        return row
+
+    poor_cut, fair_cut = _sharpness_coverage_cuts()
+    if coverage >= poor_cut:
         rating, phrase = "Poor", "soft for most of the video"
-    elif coverage >= SOFT_COVERAGE_FAIR:
+    elif coverage >= fair_cut:
         rating, phrase = "Fair", "some soft stretches"
     else:
         rating, phrase = "Excellent", "no sustained soft stretch"
 
+    scale_note = f" (rated after scaling from {src_width} px)" if src_width < analysis_width else ""
     if runs:
         ranges = ", ".join(f"{run[0]}-{run[-1] + 1} s" for run in runs)
-        detail = f"longest soft run {longest} s; soft {ranges}; {phrase}"
+        detail = f"longest soft run {longest} s; soft {ranges}; {phrase}{scale_note}"
     else:
         detail = (
             f"no soft run of {SOFT_RUN_MIN_SECONDS} s or longer in"
-            f" {duration:.0f} s; {phrase}"
+            f" {duration:.0f} s; {phrase}{scale_note}"
         )
-    return _row("sharpness", "Sharpness", "of the video", round(coverage, 3), rating, detail)
+    row = _row(
+        "sharpness", "Sharpness", "of the video", round(coverage, 3), rating, detail,
+        window_values=per_sec_values,
+    )
+    row["source_width"] = src_width
+    row["analysis_width"] = analysis_width
+    return row
 
 
 def _noise_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
@@ -561,12 +676,17 @@ def _noise_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"flat areas vary by {value:.2f} grey levels"
         f" (median over {len(scan.windows)} windows)"
     )
-    return _row("noise", "Noise", "grey levels", round(value, 2), rating, detail)
+    return _row(
+        "noise", "Noise", "grey levels", round(value, 2), rating, detail,
+        window_values=[round(float(v), 3) for v in per_window if v is not None],
+    )
 
 
 def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
-    blown = _median([_median(window.blown) for window in scan.windows])
-    crushed = _median([_median(window.crushed) for window in scan.windows])
+    blown_per_window = [_median(window.blown) for window in scan.windows]
+    crushed_per_window = [_median(window.crushed) for window in scan.windows]
+    blown = _median(blown_per_window)
+    crushed = _median(crushed_per_window)
     if blown is None or crushed is None:
         return _row("exposure", "Exposure", "%")
     worst = max(blown, crushed)
@@ -580,7 +700,15 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
         f" (median window)"
     )
-    return _row("exposure", "Exposure", "%", round(worst, 2), rating, detail)
+    window_worst = [
+        round(max(float(b), float(c)), 3)
+        for b, c in zip(blown_per_window, crushed_per_window)
+        if b is not None and c is not None
+    ]
+    return _row(
+        "exposure", "Exposure", "%", round(worst, 2), rating, detail,
+        window_values=window_worst,
+    )
 
 
 def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
@@ -621,7 +749,12 @@ def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"{repeats} of {pairs} frame pairs are repeats"
         f" in {moving} moving window(s)"
     )
-    row = _row("frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail)
+    row = _row(
+        "frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail,
+        window_values=[
+            round(w["repeats"] / w["pairs"], 4) for w in moving_windows if w["pairs"]
+        ],
+    )
     row["moving_windows"] = moving_windows
     return row
 
@@ -642,7 +775,8 @@ def _window_shake(window: _WindowSamples, fps: float) -> float | None:
 
 
 def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
-    value = _median([_window_shake(window, scan.fps) for window in scan.windows])
+    per_window = [_window_shake(window, scan.fps) for window in scan.windows]
+    value = _median(per_window)
     if value is None:
         return _row("camera_shake", "Camera shake", "%")
     # Measured only: no calibrated cut yet, so there is no rating badge.
@@ -651,7 +785,10 @@ def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"90th percentile residual is {pixels:.2f} px"
         f" at {SHAKE_WIDTH} px width (median over windows)"
     )
-    return _row("camera_shake", "Camera shake", "%", round(value, 2), None, detail)
+    return _row(
+        "camera_shake", "Camera shake", "%", round(value, 2), None, detail,
+        window_values=[round(float(v), 3) for v in per_window if v is not None],
+    )
 
 
 # --------------------------------------------------------------------------- #

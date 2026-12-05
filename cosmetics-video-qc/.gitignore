@@ -56,3 +56,8 @@ backend/data/scratch/
 # Redirect artifacts generally: a bare "CUsers..." name at any depth.
 CUsers*
 **/CUsers*
+# Calibration videos (keep labels.csv trackable)
+calibration/videos/*
+!calibration/videos/labels.csv
+backend/calibration/videos/*
+!backend/calibration/videos/labels.csv

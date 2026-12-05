@@ -125,11 +125,16 @@ def test_a_brand_misspelling_fires_must_fix(config):
     assert values["distance"] == 1
 
 
-def test_an_eight_letter_entry_allows_distance_two(config):
-    issues = run(qc_checks.check_spelling_catalog, facts(twice("Flfwlass")), config)
+def test_a_ten_letter_entry_allows_distance_two(config):
+    issues = run(qc_checks.check_spelling_catalog, facts(twice("Estee Laudxr")), config)
+    assert [issue.evidence["values"]["distance"] for issue in issues] == [1]
+    assert issues[0].evidence["values"]["matched_entry"] == "Estée Lauder"
 
-    assert [issue.evidence["values"]["distance"] for issue in issues] == [2]
-    assert issues[0].evidence["values"]["matched_entry"] == "Flawless"
+    issues2 = run(qc_checks.check_spelling_catalog, facts(twice("Estee Lxudxr")), config)
+    assert [issue.evidence["values"]["distance"] for issue in issues2] == [2]
+    assert issues2[0].evidence["values"]["matched_entry"] == "Estée Lauder"
+
+    assert run(qc_checks.check_spelling_catalog, facts(twice("Flfwlass")), config) == []
 
 
 def test_a_term_misspelling_fires_recommended_even_though_the_entry_is_english(config):
@@ -137,6 +142,7 @@ def test_a_term_misspelling_fires_recommended_even_though_the_entry_is_english(c
 
     assert len(issues) == 1
     assert issues[0].severity == "RECOMMENDED"
+    assert issues[0].title == "Ingredient or product term misspelled"
     assert issues[0].evidence["values"]["catalogue"] == "term"
     assert issues[0].evidence["values"]["matched_entry"] == "Rosehip"
 
@@ -158,6 +164,10 @@ def test_these_readings_never_fire(config, reading):
 def test_a_short_entry_is_never_fuzzy_matched(config):
     # AHC has 3 letters (exact only); a near miss must not fire.
     assert run(qc_checks.check_spelling_catalog, facts(twice("Ahx")), config) == []
+    assert qc_checks.fuzzy_limit(4) == 0
+    assert qc_checks.fuzzy_limit(5) == 1
+    assert qc_checks.fuzzy_limit(6) == 1
+    assert qc_checks.fuzzy_limit(10) == 2
 
 
 def test_a_plural_entry_accepts_the_singular_on_screen(config):
@@ -351,7 +361,7 @@ def test_scene_text_on_a_product_box_does_not_fire_the_spelling_check(config):
 
 
 def test_overlay_text_still_fires_the_spelling_check(config):
-    overlay = facts(twice("Flfwlass", kind="overlay"))
+    overlay = facts(twice("Flawlass", kind="overlay"))
 
     issues = run(qc_checks.check_spelling_catalog, overlay, config)
 

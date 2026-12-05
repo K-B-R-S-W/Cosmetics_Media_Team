@@ -15,6 +15,7 @@ from typing import Any
 AI_SUGGESTION_LABEL = "AI suggestion"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
 MAX_SUGGESTIONS_PER_REVIEWER = 5
+MAX_SUGGESTIONS_PER_VIDEO = 5
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
 DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30
 # Two reviewers can describe the same defect in almost the same words. Titles
@@ -52,6 +53,10 @@ NEVER_RAISE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"|\blink\s+in\s+bio\b|\bswipe\s+up\b|\bclick\s+here\b",
         re.IGNORECASE,
     )),
+    ("logo", re.compile(
+        r"\blogo\b",
+        re.IGNORECASE,
+    )),
     ("product_covered_by_overlay", re.compile(
         r"(?:product|logo|label|packshot|bottle|tube|jar)[^.]{0,80}"
         r"(?:cover(?:ed|s|ing)?|obscur(?:ed|es|ing)|hid(?:den|es|ing)|block(?:ed|s|ing)|behind)"
@@ -67,7 +72,7 @@ NEVER_RAISE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.IGNORECASE,
     )),
     ("transcript_event", re.compile(
-        r"\btranscript\b|\b(?:voice[-\s]?over|voiceover|narration|narrator|spoken|says|said|dialogue)\b",
+        r"\b(?:transcrib(?:e|ed|es|ing)|transcription|transcript\s+event)\b",
         re.IGNORECASE,
     )),
     ("camera_move", re.compile(
@@ -76,7 +81,42 @@ NEVER_RAISE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"|\bhandheld\b|\bcamera\s+shake\b",
         re.IGNORECASE,
     )),
+    ("deterministic_duplicate", re.compile(
+        r"\b(?:misspell(?:ed|ing)?|spelling\s+(?:error|mistake|issue)|typo)\b"
+        r"|\b(?:phone|contact)\s+number\b"
+        r"|-?\d+(?:\.\d+)?\s*(?:lufs|dbtp)\b|\bintegrated\s+loudness\b|\btrue\s+peak\b",
+        re.IGNORECASE,
+    )),
 )
+
+_ACTION_VERBS: frozenset[str] = frozenset({
+    "add", "adjust", "align", "avoid", "balance", "boost", "brighten", "bring",
+    "center", "centre", "change", "clarify", "clean", "clear", "clip", "compress",
+    "confirm", "contrast", "correct", "crop", "cut", "darken", "decrease", "delay",
+    "dim", "drop", "duck", "edit", "enlarge", "ensure", "extend", "fade", "fix",
+    "focus", "frame", "give", "hide", "highlight", "hold", "improve", "increase",
+    "insert", "keep", "level", "lift", "lighten", "limit", "lower", "make",
+    "match", "move", "mute", "normalise", "normalize", "open", "outline", "pace",
+    "pause", "place", "position", "pull", "push", "qualify", "raise", "rebalance",
+    "recenter", "recentre", "reduce", "reframe", "remove", "rephrase", "replace",
+    "reposition", "rerecord", "resize", "reword", "rewrite", "rotate", "scale",
+    "separate", "set", "sharpen", "shift", "shorten", "show", "shrink", "simplify",
+    "slow", "smooth", "soften", "space", "speed", "stabilise", "stabilize", "start",
+    "steady", "stop", "strengthen", "style", "swap", "sync", "tighten", "tone",
+    "trim", "turn", "unclutter", "update", "use", "verify", "widen",
+})
+
+
+def is_actionable_title(value: Any) -> bool:
+    tokens = _normalise_title(value).split()
+    if len(tokens) < 2:
+        return False
+    first = tokens[0]
+    if first in _ACTION_VERBS:
+        return True
+    if first in ("do", "dont", "don", "please", "re") and len(tokens) >= 2 and tokens[1] in _ACTION_VERBS:
+        return True
+    return False
 
 
 def never_raise_reason(text: Any) -> str | None:
@@ -174,6 +214,8 @@ def is_duplicate_suggestion(first: dict[str, Any], second: dict[str, Any]) -> bo
 def dedupe_ai_suggestions(
     items: Any,
     dropped: dict[str, dict[str, int]] | None = None,
+    *,
+    max_items: int = MAX_SUGGESTIONS_PER_VIDEO,
 ) -> list[dict[str, Any]]:
     """Merge the same suggestion reported by more than one reviewer.
 
@@ -211,6 +253,26 @@ def dedupe_ai_suggestions(
         if dropped is not None:
             reviewer_totals = dropped.setdefault(reviewer, {})
             reviewer_totals["duplicate"] = reviewer_totals.get("duplicate", 0) + 1
+
+    if max_items is not None and len(kept) > max_items:
+        scored = sorted(
+            range(len(kept)),
+            key=lambda idx: (
+                -len(kept[idx].get("also_flagged_by") or []),
+                rank.get(str(kept[idx].get("agent") or ""), len(rank)),
+                idx,
+            ),
+        )
+        keep_indices = set(scored[:max_items])
+        trimmed: list[dict[str, Any]] = []
+        for idx, item in enumerate(kept):
+            if idx in keep_indices:
+                trimmed.append(item)
+            elif dropped is not None:
+                reviewer = str(item.get("agent") or "ai")
+                reviewer_totals = dropped.setdefault(reviewer, {})
+                reviewer_totals["over_limit"] = reviewer_totals.get("over_limit", 0) + 1
+        kept = trimmed
     return kept
 
 
@@ -243,11 +305,14 @@ def build_ai_suggestions_with_drops(
         if not evidence:
             drop("no_evidence")
             continue
-        title = str(finding.get("title") or "AI suggestion").strip() or "AI suggestion"
+        title = str(finding.get("title") or "").strip()
         description = _text(finding.get("description")) or ""
         forbidden = never_raise_reason(" ".join((title, description, evidence)))
         if forbidden:
             drop(forbidden)
+            continue
+        if not is_actionable_title(title):
+            drop("not_actionable")
             continue
         if len(out) >= MAX_SUGGESTIONS_PER_REVIEWER:
             drop("over_limit")

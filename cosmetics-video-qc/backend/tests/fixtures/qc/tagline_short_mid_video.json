@@ -1,0 +1,25 @@
+{
+  "name": "tagline_short_mid_video",
+  "description": "'The Ultimate Beauty Mantra' at any duration (0.5 s single sighting or 2 s mid-video) produces no finding.",
+  "duration_sec": 25.0,
+  "checks": ["spelling_catalog"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 10, "timestamp_sec": 5.0, "span_sec": 0.5},
+      {"index": 20, "timestamp_sec": 10.0, "span_sec": 0.5},
+      {"index": 21, "timestamp_sec": 10.5, "span_sec": 0.5},
+      {"index": 22, "timestamp_sec": 11.0, "span_sec": 0.5},
+      {"index": 23, "timestamp_sec": 11.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "The Ultimate Beauty Mantra", "box_2d": [0.45, 0.15, 0.53, 0.85], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 5.0, "span_sec": 0.5, "frame_index": 10},
+      {"raw_text": "The Ultimate Beauty Mantra", "box_2d": [0.70, 0.15, 0.78, 0.85], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 10.0, "span_sec": 0.5, "frame_index": 20},
+      {"raw_text": "The Ultimate Beauty Mantra", "box_2d": [0.70, 0.15, 0.78, 0.85], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 10.5, "span_sec": 0.5, "frame_index": 21},
+      {"raw_text": "The Ultimate Beauty Mantra", "box_2d": [0.70, 0.15, 0.78, 0.85], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 11.0, "span_sec": 0.5, "frame_index": 22},
+      {"raw_text": "The Ultimate Beauty Mantra", "box_2d": [0.70, 0.15, 0.78, 0.85], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 11.5, "span_sec": 0.5, "frame_index": 23}
+    ],
+    "watermarks": []
+  },
+  "expected": []
+}

@@ -53,7 +53,7 @@ def _artifacts(state: str) -> dict:
     }
 
 
-def _finding(title: str = "Lighting is uneven") -> dict:
+def _finding(title: str = "Brighten uneven lighting") -> dict:
     return {
         "title": title,
         "description": "The presenter is half in shadow from 2s to 4s.",
@@ -66,17 +66,17 @@ def _finding(title: str = "Lighting is uneven") -> dict:
 
 def test_a_suggestion_without_a_timestamp_or_evidence_is_dropped():
     findings = [
-        {"title": "no timestamp", "description": "seen somewhere"},
-        {"title": "no evidence", "description": "", "timestamp_start_sec": 1.0},
-        {"title": "valid", "description": "the logo is missing at 3s", "timestamp_start_sec": 3.0},
+        {"title": "Brighten dark frame", "description": "seen somewhere"},
+        {"title": "Brighten dark frame", "description": "", "timestamp_start_sec": 1.0},
+        {"title": "Brighten presenter face", "description": "the face is dark at 3s", "timestamp_start_sec": 3.0},
     ]
 
     suggestions = build_ai_suggestions(findings, agent="visual", model="mock-model")
 
-    assert [row["title"] for row in suggestions] == ["valid"]
+    assert [row["title"] for row in suggestions] == ["Brighten presenter face"]
     assert suggestions[0]["measured"] is False
     assert suggestions[0]["label"] == AI_SUGGESTION_LABEL
-    assert suggestions[0]["evidence"] == "the logo is missing at 3s"
+    assert suggestions[0]["evidence"] == "the face is dark at 3s"
     assert suggestions[0]["timestamp_start_sec"] == 3.0
 
 
@@ -92,8 +92,8 @@ def test_suggestions_never_change_the_counts_or_verdict():
     assert "ai_suggestions" not in off_artifacts
 
     on_artifacts = _artifacts("on")
-    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Audio note")]}), \
-         patch("worker.orchestrator.review_brand", return_value={"findings": [_finding("Brand note")]}), \
+    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Lower background music")]}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": [_finding("Hold product packshot")]}), \
          patch("worker.orchestrator.load_rules", return_value={}):
         on_report = orchestrator._run_qc_judge(ctx, on_artifacts)
 
@@ -104,7 +104,7 @@ def test_suggestions_never_change_the_counts_or_verdict():
 
     suggestions = on_artifacts["ai_suggestions"]["items"]
     # dedupe_ai_suggestions() orders the kept copies visual, brand, audio.
-    assert [row["title"] for row in suggestions] == ["Brand note", "Audio note"]
+    assert [row["title"] for row in suggestions] == ["Hold product packshot", "Lower background music"]
     assert all(row["measured"] is False for row in suggestions)
 
 
@@ -153,7 +153,7 @@ def test_the_saved_report_carries_suggestions_separately():
     orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
     ctx = _ctx()
     artifacts = _artifacts("on")
-    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Audio note")]}), \
+    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Lower background music")]}), \
          patch("worker.orchestrator.review_brand", return_value={"findings": []}), \
          patch("worker.orchestrator.load_rules", return_value={}):
         orchestrator._run_qc_judge(ctx, artifacts)
@@ -164,7 +164,7 @@ def test_the_saved_report_carries_suggestions_separately():
     assert report["verdict"] == "READY"
     assert report["must_fix_count"] == 0
     assert report["check_count"] == 0
-    assert report["ai_suggestions"]["items"][0]["title"] == "Audio note"
+    assert report["ai_suggestions"]["items"][0]["title"] == "Lower background music"
     assert report["ai_suggestions"]["items"][0]["measured"] is False
 
 
@@ -216,7 +216,7 @@ def test_the_orchestrator_drops_forbidden_suggestions_for_every_finder():
 
 def test_an_allowed_suggestion_still_survives():
     finding = {
-        "title": "Face is half in shadow",
+        "title": "Brighten presenter face",
         "description": "The left side of the face is dark from 2s to 4s.",
         "evidence": "The left side of the face is dark at 2.0s.",
         "timestamp_start_sec": 2.0,
@@ -227,7 +227,7 @@ def test_an_allowed_suggestion_still_survives():
 
 def _valid_finding(index: int) -> dict:
     return {
-        "title": f"Shadow {index}",
+        "title": f"Brighten shot {index}",
         "description": f"The face is dark at {index}.0s.",
         "evidence": f"The face is dark at {index}.0s.",
         "timestamp_start_sec": float(index),
@@ -250,7 +250,7 @@ def test_at_most_five_valid_suggestions_are_kept_in_model_order():
     )
 
     assert len(suggestions) == MAX_SUGGESTIONS_PER_REVIEWER == 5
-    assert [row["title"] for row in suggestions] == [f"Shadow {n}" for n in range(1, 6)]
+    assert [row["title"] for row in suggestions] == [f"Brighten shot {n}" for n in range(1, 6)]
     assert [row["id"] for row in suggestions] == [f"ai-visual-{n}" for n in range(1, 6)]
 
 
@@ -268,7 +268,7 @@ def test_ids_are_sequential_after_filtering_with_no_gaps():
 
     suggestions = build_ai_suggestions(findings, agent="visual")
 
-    assert [row["title"] for row in suggestions] == ["Shadow 2", "Shadow 4", "Shadow 7"]
+    assert [row["title"] for row in suggestions] == ["Brighten shot 2", "Brighten shot 4", "Brighten shot 7"]
     assert [row["id"] for row in suggestions] == ["ai-visual-1", "ai-visual-2", "ai-visual-3"]
 
 
@@ -398,16 +398,16 @@ def test_finalize_dedupes_and_records_the_merged_reviewer():
     orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
     artifacts = _artifacts("on")
     orchestrator._record_ai_suggestions(artifacts, "visual", [{
-        "title": "Missing brand logo",
-        "description": "No brand logo is visible anywhere.",
-        "evidence": "No brand logo is visible anywhere.",
+        "title": "Hold product packshot",
+        "description": "The product disappears too quickly.",
+        "evidence": "The product disappears too quickly at 0.0s.",
         "timestamp_start_sec": 0.0,
         "timestamp_end_sec": 51.0,
     }])
     orchestrator._record_ai_suggestions(artifacts, "brand", [{
-        "title": "Missing Brand Logo",
-        "description": "No brand logo is visible anywhere.",
-        "evidence": "No brand logo is visible anywhere.",
+        "title": "Hold Product Packshot",
+        "description": "The product disappears too quickly.",
+        "evidence": "The product disappears too quickly at 0.0s.",
         "timestamp_start_sec": 0.0,
         "timestamp_end_sec": 51.0,
     }])
@@ -431,9 +431,9 @@ def test_dedupe_never_changes_counts_verdict_or_the_lock():
 
     on_artifacts = _artifacts("on")
     duplicate = {
-        "title": "Missing brand logo",
-        "description": "No brand logo is visible anywhere.",
-        "evidence": "No brand logo is visible anywhere.",
+        "title": "Hold product packshot",
+        "description": "The product disappears too quickly.",
+        "evidence": "The product disappears too quickly at 0.0s.",
         "timestamp_start_sec": 0.0,
         "timestamp_end_sec": 51.0,
     }
@@ -489,8 +489,8 @@ def _drop_mix() -> list[dict]:
          "evidence": "The product bottle is covered by a text overlay", "timestamp_start_sec": 1.0},
         {"title": "Best solution", "description": "best solution", "evidence": "best solution",
          "timestamp_start_sec": 1.0},
-        {"title": "Transcript", "description": "The transcript says hello",
-         "evidence": "The transcript says hello", "timestamp_start_sec": 1.0},
+        {"title": "Transcript", "description": "The transcription splits early",
+         "evidence": "The transcription splits early", "timestamp_start_sec": 1.0},
         {"title": "Camera", "description": "A camera pan happens",
          "evidence": "A camera pan happens", "timestamp_start_sec": 1.0},
     ]
@@ -625,11 +625,10 @@ def test_the_prompts_also_forbid_each_category():
     prompts = Path(__file__).resolve().parents[1] / "prompts"
     for name in ("visual_prompt.txt", "brand_prompt.txt", "audio_prompt.txt"):
         source = (prompts / name).read_text(encoding="utf-8")
-        assert "Never raise" in source, name
-        for phrase in ("Price", "CTA", "covered by an overlay", "Best solution",
-                       "Transcript events", "Camera moves"):
-            assert phrase in source, (name, phrase)
+        assert "imperative" in source.lower(), name
         assert "evidence" in source, name
+        for forbidden in ("price", "cta", "logo"):
+            assert forbidden not in source.lower(), (name, forbidden)
 
 
 # --------------------------------------------------------------------------- #
@@ -796,7 +795,7 @@ def test_the_finder_cap_is_soft_so_later_finders_skip(monkeypatch):
     assert report["must_fix_count"] == 0
     assert report["check_count"] == 0
     assert report["prediction_status"] == "UNLOCKED"
-    assert artifacts["ai_suggestions"]["items"][0]["title"] == "Shadow 1"
+    assert artifacts["ai_suggestions"]["items"][0]["title"] == "Brighten shot 1"
     assert "cost cap reached" in artifacts["ai_suggestions"]["note"]
     assert artifacts["ai_suggestions"]["status"] == "partial"
     assert all(_is_degrading_warning(warning) is False for warning in artifacts["warnings"])
@@ -991,8 +990,8 @@ def test_toggle_on_with_mocked_finders_keeps_the_same_counts_and_verdict():
 
     on_artifacts = _artifacts("on")
     on_artifacts["issues"] = {"items": [issue], "checks": {"resolution": "measured"}}
-    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Audio note")]}), \
-         patch("worker.orchestrator.review_brand", return_value={"findings": [_finding("Brand note")]}), \
+    with patch("worker.orchestrator.review_audio", return_value={"findings": [_finding("Lower background music")]}), \
+         patch("worker.orchestrator.review_brand", return_value={"findings": [_finding("Hold product packshot")]}), \
          patch("worker.orchestrator.load_rules", return_value={}):
         on_report = orchestrator._run_qc_judge(_ctx(), on_artifacts)
 

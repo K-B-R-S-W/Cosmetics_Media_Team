@@ -48,7 +48,7 @@ def test_every_listed_check_has_the_documented_defaults():
         "aspect_ratio": ("must_fix", {"expected_aspect_ratios": ["9:16"], "tolerance": 0.02}),
         "resolution": ("recommended", {"min_width": 720}),
         "stream_length_mismatch": ("recommended", {"max_diff_sec": 0.5}),
-        "sustained_soft": ("recommended", {"min_coverage": 0.70}),
+        "sustained_soft": ("recommended", {"min_coverage": 0.355}),
         "stutter": ("recommended", {"max_repeat_fraction": 0.15,
                                     "ignore_head_sec": 3.0, "ignore_tail_sec": 3.0}),
     }

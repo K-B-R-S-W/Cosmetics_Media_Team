@@ -4,13 +4,32 @@
   "intro_ignore_sec": 1.0,
   "outro_ignore_sec": 3.0,
   "audio_required": false,
+  "quality": {
+    "calibrated_sharpness_widths": {
+      "min_width": 480
+    },
+    "sharpness": {
+      "analysis_width": 1080,
+      "min_source_width": 480,
+      "poor_min_coverage": 0.355,
+      "fair_min_coverage": 0.20,
+      "comment": "PROVISIONAL: few sharp clips, only one native 720 px clip. Calibrated on 18 clips (3 sharp, 10 acceptable, 5 soft; 13 at 1080 px, 4 at 576 px, 1 at 720 px) scaled to 1080 px width: highest non-soft 0.311, lowest soft 0.399, margin 0.088, LOO 18/18."
+    }
+  },
   "allowed_contacts": {
     "comment": "P5 TEXT Part 2. The only contacts and editing-app names an on-screen text may carry. Phones are stored in the project's normal local format (0XXXXXXXXX); +94/0 and spaces/dashes are normalised before comparing. A check whose list is empty stays disabled and says so in the report notes.",
     "websites": ["cosmetics.lk"],
-    "phones": ["0112818191", "0766268658"],
+    "phones": ["0112818191", "0766268658", "0772561579"],
     "watermark_names": ["capcut", "tiktok", "inshot", "kinemaster", "vn", "canva", "created with"],
     "own_watermark_texts": ["Cosmetics.lk", "The Ultimate Beauty Mantra"]
   },
+  "approved_phrases": [
+    "The Ultimate Beauty Mantra",
+    "Premium Cosmetics and Personal Care Products",
+    "#1 Online Store for Premium Cosmetics and Personal Care Products",
+    "Cosmetics.lk",
+    "www.cosmetics.lk"
+  ],
   "removed_checks": {
     "brightness_flicker": "Removed (P5 ISSUES fix): the candidate detector fired 17 times on the four clean videos, so it was never trustworthy."
   },
@@ -102,7 +121,7 @@
       "severity": "recommended",
       "title": "Check focus",
       "thresholds": {
-        "min_coverage": 0.70
+        "min_coverage": 0.355
       }
     },
     "stutter": {
@@ -220,6 +239,51 @@
       "comment": "Disabled: needs platform numbers from the user (empty zones).",
       "thresholds": {
         "zones": []
+      }
+    },
+    "bitrate_low": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Video bitrate is low",
+      "comment": "PROVISIONAL: 4 of 6 flagged clips matched labels on 16 clips",
+      "thresholds": {
+        "poor_max_bppf": 0.028
+      }
+    },
+    "compression_artifacts": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Compression artifacts detected",
+      "comment": "Disabled: compression poor labels are already covered by bitrate and the block-edge metric does not track labels.",
+      "thresholds": {
+        "poor_min_ratio": 1.15
+      }
+    },
+    "noise_high": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Video noise is high",
+      "comment": "Disabled: noise has no poor examples in the calibration set yet.",
+      "thresholds": {
+        "poor_min_grey_levels": 3.0
+      }
+    },
+    "exposure_clipping": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Exposure clipping detected",
+      "comment": "Disabled: exposure flagged a bright-backdrop clip (white walls) that was labelled balanced.",
+      "thresholds": {
+        "poor_min_pct": 5.0
+      }
+    },
+    "frame_repeats": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Repeated frames detected",
+      "comment": "Disabled: frame_rate has no poor examples in the calibration set yet.",
+      "thresholds": {
+        "poor_min_pct": 15.0
       }
     }
   }

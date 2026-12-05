@@ -1,0 +1,25 @@
+{
+  "name": "animated_in_niacinamide",
+  "description": "Animated-in fragment 'iacinamide 10%' followed by full 'Niacinamide 10%' (both majority and equal-count tie) produces no finding.",
+  "duration_sec": 15.0,
+  "checks": ["spelling_catalog"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 3, "timestamp_sec": 1.5, "span_sec": 0.5},
+      {"index": 4, "timestamp_sec": 2.0, "span_sec": 0.5},
+      {"index": 5, "timestamp_sec": 2.5, "span_sec": 0.5},
+      {"index": 12, "timestamp_sec": 6.0, "span_sec": 0.5},
+      {"index": 13, "timestamp_sec": 6.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "iacinamide 10%", "box_2d": [0.40, 0.20, 0.50, 0.78], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.5, "span_sec": 0.5, "frame_index": 3},
+      {"raw_text": "Niacinamide 10%", "box_2d": [0.40, 0.18, 0.50, 0.80], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 2.0, "span_sec": 0.5, "frame_index": 4},
+      {"raw_text": "Niacinamide 10%", "box_2d": [0.40, 0.18, 0.50, 0.80], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 2.5, "span_sec": 0.5, "frame_index": 5},
+      {"raw_text": "iacinamide 10%", "box_2d": [0.60, 0.20, 0.70, 0.78], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 6.0, "span_sec": 0.5, "frame_index": 12},
+      {"raw_text": "Niacinamide 10%", "box_2d": [0.60, 0.18, 0.70, 0.80], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 6.5, "span_sec": 0.5, "frame_index": 13}
+    ],
+    "watermarks": []
+  },
+  "expected": []
+}
