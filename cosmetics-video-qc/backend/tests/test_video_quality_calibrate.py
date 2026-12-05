@@ -85,6 +85,36 @@ def test_calibrate_directory_handles_small_dataset_and_writes_report(tmp_path):
     assert "LOW CONFIDENCE" in report
     assert "Camera Shake Summary" in report
     assert "Label warnings: 1" in report
+    assert "False positives:" in report
+    assert "False negatives:" in report
+    assert "Sharpness Measures at 1080 Analysis Width" in report
+    assert "Sharpness 3-Measure Comparison at 1080 Width" in report
+    assert "LOO accuracy=" in report
+
+
+def test_evaluate_sharpness_separation_margin_and_loo():
+    pts = [
+        ("c1.mp4", 0.0, False),
+        ("c2.mp4", 0.20, False),
+        ("c3.mp4", 0.25, False),
+        ("c4.mp4", 0.45, True),
+        ("c5.mp4", 0.50, True),
+        ("c6.mp4", 0.80, True),
+    ]
+    res = qc.evaluate_sharpness_separation(pts, higher_is_softer=True)
+    assert res["highest_non_soft"] == 0.25
+    assert res["lowest_soft"] == 0.45
+    assert res["margin"] == 0.2
+    assert res["midpoint"] == 0.35
+    assert res["loo_correct"] == 6
+    assert res["loo_total"] == 6
+    assert res["loo_accuracy"] == 1.0
+
+
+def test_parse_widths_supports_repeatable_and_csv():
+    assert qc._parse_widths(None) == (720, 1080)
+    assert qc._parse_widths(["720", "1080"]) == (720, 1080)
+    assert qc._parse_widths(["576,1080"]) == (576, 1080)
 
 
 def test_synthetic_mode_runs_and_reports_checks(tmp_path):
