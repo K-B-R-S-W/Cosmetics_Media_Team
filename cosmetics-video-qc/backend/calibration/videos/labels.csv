@@ -1,0 +1,19 @@
+file,sharpness,noise,exposure,bitrate,compression,framerate
+clip01.mp4,soft,low,balanced,poor,acceptable,acceptable
+clip02.mp4,acceptable,low,balanced,acceptable,acceptable,good
+clip03.mp4,soft,low,slightly overexposed,poor,acceptable,acceptable
+clip04.mp4,sharp,low,balanced,good,good,acceptable
+clip05.mp4,soft,low,balanced,acceptable,acceptable,good
+clip06.mp4,acceptable,low,balanced,good,good,good
+clip07.mp4,acceptable,low,balanced,good,good,good
+clip08.mp4,acceptable,low,balanced,acceptable,good,acceptable
+clip09.mp4,sharp,low,balanced,poor,acceptable,good
+clip10.mp4,acceptable,low,balanced,acceptable,good,good
+clip11.mp4,acceptable,low,balanced,acceptable,acceptable,acceptable
+clip12.mp4,acceptable,low,balanced,acceptable,good,good
+clip13.mp4,soft,low,balanced,good,acceptable,good
+clip14.mp4,sharp,low,balanced,acceptable,good,good
+clip15.mp4,acceptable,low,balanced,poor,poor,acceptable
+clip16.mp4,acceptable,low,balanced,poor,poor,good
+clip17.mp4,acceptable,low,balanced,acceptable,acceptable,good
+clip18.mp4,soft,low,balanced,poor,acceptable,good
