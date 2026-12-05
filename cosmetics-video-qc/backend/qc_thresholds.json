@@ -242,10 +242,10 @@
       }
     },
     "bitrate_low": {
-      "enabled": false,
+      "enabled": true,
       "severity": "recommended",
       "title": "Video bitrate is low",
-      "comment": "enable after calibration/report.md review",
+      "comment": "PROVISIONAL: 4 of 6 flagged clips matched labels on 16 clips",
       "thresholds": {
         "poor_max_bppf": 0.028
       }
@@ -254,7 +254,7 @@
       "enabled": false,
       "severity": "recommended",
       "title": "Compression artifacts detected",
-      "comment": "enable after calibration/report.md review",
+      "comment": "Disabled: compression poor labels are already covered by bitrate and the block-edge metric does not track labels.",
       "thresholds": {
         "poor_min_ratio": 1.15
       }
@@ -263,7 +263,7 @@
       "enabled": false,
       "severity": "recommended",
       "title": "Video noise is high",
-      "comment": "enable after calibration/report.md review",
+      "comment": "Disabled: noise has no poor examples in the calibration set yet.",
       "thresholds": {
         "poor_min_grey_levels": 3.0
       }
@@ -272,7 +272,7 @@
       "enabled": false,
       "severity": "recommended",
       "title": "Exposure clipping detected",
-      "comment": "enable after calibration/report.md review",
+      "comment": "Disabled: exposure flagged a bright-backdrop clip (white walls) that was labelled balanced.",
       "thresholds": {
         "poor_min_pct": 5.0
       }
@@ -281,7 +281,7 @@
       "enabled": false,
       "severity": "recommended",
       "title": "Repeated frames detected",
-      "comment": "enable after calibration/report.md review",
+      "comment": "Disabled: frame_rate has no poor examples in the calibration set yet.",
       "thresholds": {
         "poor_min_pct": 15.0
       }

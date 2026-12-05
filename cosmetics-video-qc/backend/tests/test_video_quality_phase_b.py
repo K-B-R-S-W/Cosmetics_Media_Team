@@ -166,13 +166,24 @@ QUALITY_FINDING_CHECKS = (
 )
 
 
-def test_five_quality_checks_are_disabled_by_default_with_comment():
+def test_bitrate_low_enabled_and_other_four_quality_checks_disabled_with_reasons():
     config = qc_checks.load_thresholds()
-    for check_id, _metric_id, _val, _snippet in QUALITY_FINDING_CHECKS:
+    br = config["checks"]["bitrate_low"]
+    assert br["enabled"] is True
+    assert br["severity"] == "recommended"
+    assert br["thresholds"]["poor_max_bppf"] == 0.028
+    assert br["comment"] == "PROVISIONAL: 4 of 6 flagged clips matched labels on 16 clips"
+
+    for check_id, keyword in (
+        ("compression_artifacts", "bitrate"),
+        ("exposure_clipping", "white walls"),
+        ("noise_high", "no poor examples"),
+        ("frame_repeats", "no poor examples"),
+    ):
         entry = config["checks"][check_id]
         assert entry["enabled"] is False
         assert entry["severity"] == "recommended"
-        assert entry["comment"] == "enable after calibration/report.md review"
+        assert keyword in entry["comment"].lower()
 
 
 @pytest.mark.parametrize("check_id,metric_id,value,snippet", QUALITY_FINDING_CHECKS)
