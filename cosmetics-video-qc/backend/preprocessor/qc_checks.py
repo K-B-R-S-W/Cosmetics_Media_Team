@@ -968,9 +968,9 @@ def check_resolution(context: _Context) -> list[QCIssue]:
 # 7-9. quality-derived checks (reuse artifacts.quality: no recompute)
 # --------------------------------------------------------------------------- #
 def check_sustained_soft(context: _Context) -> list[QCIssue]:
-    """Soft-footage coverage at or above 70% (the existing sharpness measurement)."""
+    """Soft-footage coverage at or above the configured poor limit."""
     entry = context.entry("sustained_soft")
-    min_coverage = _number(_thresholds(entry), "min_coverage", 0.70)
+    min_coverage = _number(_thresholds(entry), "min_coverage", 0.355)
     metric = context.quality_metric("sharpness")
     if metric is None:
         raise CheckUnavailable("the sharpness measurement is missing")
@@ -984,13 +984,27 @@ def check_sustained_soft(context: _Context) -> list[QCIssue]:
         )
     if coverage < min_coverage:
         return []
+    src_width = metric.get("source_width")
+    if src_width is None:
+        src_width = ((context.artifacts.get("quality") or {}).get("resolution") or {}).get("width")
+    analysis_width = int(metric.get("analysis_width") or 1080)
+    try:
+        src_w_int = int(src_width) if src_width is not None else None
+    except (TypeError, ValueError):
+        src_w_int = None
+    scale_clause = (
+        f" (rated after scaling from {src_w_int} px)"
+        if src_w_int is not None and src_w_int < analysis_width
+        else ""
+    )
     return [_candidate(
         "sustained_soft", entry,
-        f"The picture is soft for {coverage * 100:.0f}% of the video, "
-        f"at or above the {min_coverage * 100:.0f}% limit.",
+        f"The picture is soft for {coverage * 100:.0f}% of the video{scale_clause}, "
+        f"at or above the {min_coverage * 100:.1f}% limit.",
         {
             "soft_coverage": round(coverage, 3),
             "min_coverage": min_coverage,
+            "source_width": src_w_int,
             "detail": str(metric.get("detail") or ""),
         },
     )]

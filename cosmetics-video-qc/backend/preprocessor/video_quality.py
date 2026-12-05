@@ -79,12 +79,14 @@ BLOCK_FAIR_MAX = 1.15
 # rule exists because a 1-second dip is a transition or a hand passing the
 # lens, not soft footage.
 # --------------------------------------------------------------------------- #
-SHARPNESS_MIN_WIDTH = 720
+SHARPNESS_MIN_WIDTH = 480
+SHARPNESS_ANALYSIS_WIDTH = 1080
+SHARPNESS_ANALYSIS_WIDTH_ENV = "SHARPNESS_ANALYSIS_WIDTH"
 SHARPNESS_SAMPLES_PER_SEC = 2
 SOFT_LAPLACIAN_THRESHOLD = 50.0
 SOFT_RUN_MIN_SECONDS = 3
-SOFT_COVERAGE_POOR = 0.70
-SOFT_COVERAGE_FAIR = 0.25
+SOFT_COVERAGE_POOR = 0.355
+SOFT_COVERAGE_FAIR = 0.20
 
 # --------------------------------------------------------------------------- #
 # 4. noise: grey-level std-dev of the flattest 25% of 16x16 blocks.
@@ -194,6 +196,38 @@ def _configured_window_count() -> int:
         except ValueError:
             pass
     return WINDOW_COUNT
+
+
+def _sharpness_analysis_width() -> int:
+    raw = (os.getenv(SHARPNESS_ANALYSIS_WIDTH_ENV) or "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        val = ((data.get("quality") or {}).get("sharpness") or {}).get("analysis_width")
+        if val is not None and int(val) > 0:
+            return int(val)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return SHARPNESS_ANALYSIS_WIDTH
+
+
+def _sharpness_coverage_cuts() -> tuple[float, float]:
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        cfg = (data.get("quality") or {}).get("sharpness") or {}
+        poor = float(cfg.get("poor_min_coverage", SOFT_COVERAGE_POOR))
+        fair = float(cfg.get("fair_min_coverage", SOFT_COVERAGE_FAIR))
+        if math.isfinite(poor) and math.isfinite(fair):
+            return poor, fair
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return SOFT_COVERAGE_POOR, SOFT_COVERAGE_FAIR
 
 
 def _sharpness_width_is_calibrated(width: int) -> bool:
@@ -452,22 +486,31 @@ def _scan_video(
 
 
 def _sharpness_samples(video_path: str | Path, info: dict[str, Any]) -> dict[int, list[float]]:
-    """Two grey frames per second over the WHOLE video, at native resolution.
+    """Two grey frames per second over the WHOLE video, scaled to analysis width.
 
     ffmpeg's ``fps`` filter picks the frame nearest each 0.5 s step; that is the
     sampling the soft-run cuts were calibrated on (OpenCV's frame-at-or-after
     pick lands on a different frame and moves the blur heavy clip by 6 seconds).
     Returns {second: [Laplacian variance, ...]}.
     """
-    width, height = int(info["width"] or 0), int(info["height"] or 0)
-    if width <= 0 or height <= 0:
+    src_w, src_h = int(info["width"] or 0), int(info["height"] or 0)
+    if src_w <= 0 or src_h <= 0:
         return {}
+    target_w = _sharpness_analysis_width()
+    if src_w == target_w:
+        target_h = src_h
+        vf_filter = f"fps={SHARPNESS_SAMPLES_PER_SEC}"
+    else:
+        target_h = max(2, int(round(src_h * target_w / src_w)))
+        if target_h % 2 == 1:
+            target_h += 1
+        vf_filter = f"fps={SHARPNESS_SAMPLES_PER_SEC},scale={target_w}:{target_h}"
     command = [
         FFMPEG_BIN, "-v", "error", "-i", str(video_path),
-        "-vf", f"fps={SHARPNESS_SAMPLES_PER_SEC}",
+        "-vf", vf_filter,
         "-pix_fmt", "gray", "-f", "rawvideo", "-",
     ]
-    frame_bytes = width * height
+    frame_bytes = target_w * target_h
     samples: dict[int, list[float]] = {}
     process = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -479,7 +522,7 @@ def _sharpness_samples(video_path: str | Path, info: dict[str, Any]) -> dict[int
             buffer = process.stdout.read(frame_bytes)
             if len(buffer) < frame_bytes:
                 break
-            frame = np.frombuffer(buffer, dtype=np.uint8).reshape(height, width)
+            frame = np.frombuffer(buffer, dtype=np.uint8).reshape(target_h, target_w)
             samples.setdefault(index // SHARPNESS_SAMPLES_PER_SEC, []).append(
                 float(cv2.Laplacian(frame, cv2.CV_32F).var())
             )
@@ -564,10 +607,11 @@ def _soft_runs(samples: dict[int, list[float]]) -> tuple[dict[int, float], list[
 
 
 def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, Any]) -> dict[str, Any]:
-    if info["width"] < SHARPNESS_MIN_WIDTH:
+    src_width = int(info["width"] or 0)
+    if src_width < SHARPNESS_MIN_WIDTH:
         return _row(
             "sharpness", "Sharpness", "of the video",
-            detail=f"resolution too low to rate ({info['width']} px wide)",
+            detail=f"resolution too low to rate ({src_width} px wide)",
         )
     if not samples:
         return _row("sharpness", "Sharpness", "of the video")
@@ -577,35 +621,44 @@ def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, An
     coverage = counted / duration if duration > 0 else 0.0
     longest = max((len(run) for run in runs), default=0)
     per_sec_values = [round(val, 2) for _sec, val in sorted(per_second.items())]
+    analysis_width = _sharpness_analysis_width()
 
-    if not _sharpness_width_is_calibrated(int(info["width"])):
-        return _row(
+    if not _sharpness_width_is_calibrated(src_width):
+        row = _row(
             "sharpness", "Sharpness", "of the video",
             round(coverage, 3),
             "Not rated",
-            f"measured at {info['width']} px; rating not calibrated for this width yet",
+            f"measured at {src_width} px; rating not calibrated for this width yet",
             window_values=per_sec_values,
         )
+        row["source_width"] = src_width
+        row["analysis_width"] = analysis_width
+        return row
 
-    if coverage >= SOFT_COVERAGE_POOR:
+    poor_cut, fair_cut = _sharpness_coverage_cuts()
+    if coverage >= poor_cut:
         rating, phrase = "Poor", "soft for most of the video"
-    elif coverage >= SOFT_COVERAGE_FAIR:
+    elif coverage >= fair_cut:
         rating, phrase = "Fair", "some soft stretches"
     else:
         rating, phrase = "Excellent", "no sustained soft stretch"
 
+    scale_note = f" (rated after scaling from {src_width} px)" if src_width < analysis_width else ""
     if runs:
         ranges = ", ".join(f"{run[0]}-{run[-1] + 1} s" for run in runs)
-        detail = f"longest soft run {longest} s; soft {ranges}; {phrase}"
+        detail = f"longest soft run {longest} s; soft {ranges}; {phrase}{scale_note}"
     else:
         detail = (
             f"no soft run of {SOFT_RUN_MIN_SECONDS} s or longer in"
-            f" {duration:.0f} s; {phrase}"
+            f" {duration:.0f} s; {phrase}{scale_note}"
         )
-    return _row(
+    row = _row(
         "sharpness", "Sharpness", "of the video", round(coverage, 3), rating, detail,
         window_values=per_sec_values,
     )
+    row["source_width"] = src_width
+    row["analysis_width"] = analysis_width
+    return row
 
 
 def _noise_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:

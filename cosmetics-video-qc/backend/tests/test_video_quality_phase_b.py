@@ -9,17 +9,16 @@ from preprocessor import qc_checks, video_quality as vq
 from tests.media_tools_guard import require_binary
 
 
-def _make_clip(path: Path, *, duration: int = 4, size: str = "720x1280") -> Path:
+def _make_clip(path: Path, *, duration: int = 4, size: str = "720x1280", vf: str | None = None) -> Path:
     ffmpeg = require_binary("FFMPEG_PATH", vq.FFMPEG_BIN)
-    done = subprocess.run(
-        [
-            ffmpeg, "-hide_banner", "-y",
-            "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=24:duration={duration}",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
-            "-pix_fmt", "yuv420p", str(path),
-        ],
-        capture_output=True, text=True,
-    )
+    cmd = [
+        ffmpeg, "-hide_banner", "-y",
+        "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=24:duration={duration}",
+    ]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", str(path)]
+    done = subprocess.run(cmd, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-400:]
     return path
 
@@ -28,20 +27,82 @@ def _metric(result: dict, metric_id: str) -> dict:
     return next(row for row in result["metrics"] if row["id"] == metric_id)
 
 
-def test_720_wide_clip_measures_sharpness_as_not_rated_and_includes_window_values(tmp_path):
-    clip = _make_clip(tmp_path / "clip_720.mp4", duration=4, size="720x1280")
-    result = vq.measure_quality(clip)
-    sharp = _metric(result, "sharpness")
+@pytest.mark.parametrize("size,expected_width", [
+    ("576x1024", 576),
+    ("720x1280", 720),
+    ("1080x1920", 1080),
+])
+def test_576_720_1080_clips_measure_sharpness_and_blur_rates_worse(tmp_path, size, expected_width):
+    sharp_clip = _make_clip(tmp_path / f"sharp_{expected_width}.mp4", duration=5, size=size)
+    blur_clip = _make_clip(tmp_path / f"blur_{expected_width}.mp4", duration=5, size=size, vf="gblur=sigma=8")
+
+    sharp_res = vq.measure_quality(sharp_clip)
+    blur_res = vq.measure_quality(blur_clip)
+    sharp = _metric(sharp_res, "sharpness")
+    blurred = _metric(blur_res, "sharpness")
 
     assert sharp["value"] is not None
-    assert sharp["rating"] == "Not rated"
-    assert sharp["detail"] == "measured at 720 px; rating not calibrated for this width yet"
+    assert sharp["rating"] in ("Excellent", "Fair", "Poor")
+    assert sharp["source_width"] == expected_width
     assert isinstance(sharp.get("window_values"), list) and len(sharp["window_values"]) >= 1
+    assert blurred["value"] is not None
+    assert blurred["value"] > sharp["value"]
+    assert blurred["rating"] == "Poor"
+    if expected_width < 1080:
+        assert f"rated after scaling from {expected_width} px" in blurred["detail"]
 
-    for mid in ("bitrate", "compression", "noise", "exposure", "frame_rate"):
-        row = _metric(result, mid)
-        if row["value"] is not None:
-            assert isinstance(row.get("window_values"), list) and len(row["window_values"]) >= 1
+
+def test_uncalibrated_width_returns_not_rated(monkeypatch):
+    monkeypatch.setattr(vq, "_sharpness_width_is_calibrated", lambda _w: False)
+    samples = {0: [10.0], 1: [10.0], 2: [10.0], 3: [10.0]}
+    row = vq._sharpness_metric(samples, {"width": 720, "duration": 4.0})
+    assert row["value"] == 1.0
+    assert row["rating"] == "Not rated"
+    assert row["detail"] == "measured at 720 px; rating not calibrated for this width yet"
+
+
+@pytest.mark.parametrize("soft_secs,total_secs,expected_rating", [
+    (0, 20.0, "Excellent"),
+    (3, 20.0, "Excellent"),   # 0.15 < 0.20
+    (4, 20.0, "Fair"),        # 0.20 >= 0.20
+    (7, 20.0, "Fair"),        # 0.35 < 0.355
+    (8, 20.0, "Poor"),        # 0.40 >= 0.355
+])
+def test_sharpness_poor_and_fair_boundaries(soft_secs, total_secs, expected_rating):
+    samples = {
+        sec: [10.0 if sec < soft_secs else 200.0]
+        for sec in range(int(total_secs))
+    }
+    row = vq._sharpness_metric(samples, {"width": 1080, "duration": total_secs})
+    assert row["rating"] == expected_rating
+
+
+def test_sustained_soft_uses_new_cutoff_and_mentions_upscaled_source_width():
+    config = qc_checks.load_thresholds()
+    artifacts = {
+        "quality": {
+            "resolution": {"width": 576, "height": 1024, "fps": 24.0},
+            "metrics": [
+                {
+                    "id": "sharpness",
+                    "label": "Sharpness",
+                    "value": 0.486,
+                    "unit": "of the video",
+                    "rating": "Poor",
+                    "source_width": 576,
+                    "analysis_width": 1080,
+                    "detail": "longest soft run 7 s (rated after scaling from 576 px)",
+                }
+            ],
+        }
+    }
+    ctx = qc_checks._Context("clip.mp4", artifacts, config)
+    issues = qc_checks.check_sustained_soft(ctx)
+
+    assert len(issues) == 1
+    assert issues[0].severity == "RECOMMENDED"
+    assert "rated after scaling from 576 px" in issues[0].description
+    assert "35.5%" in issues[0].description
 
 
 def test_quality_window_count_env_var(monkeypatch):

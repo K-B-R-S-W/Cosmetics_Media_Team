@@ -112,9 +112,14 @@ def measure_sharpness_stats_at_width(
     target_h = max(2, int(round(src_h * target_width / src_w)))
     if target_h % 2 == 1:
         target_h += 1
+    vf_filter = (
+        f"fps={vq.SHARPNESS_SAMPLES_PER_SEC}"
+        if target_width == src_w and target_h == src_h
+        else f"fps={vq.SHARPNESS_SAMPLES_PER_SEC},scale={target_width}:{target_h}"
+    )
     command = [
-        vq.FFMPEG_BIN, "-v", "error", "-i", str(video_path),
-        "-vf", f"scale={target_width}:{target_h},fps={vq.SHARPNESS_SAMPLES_PER_SEC}",
+        vq.FFMPEG_BIN, "-v", "error", "-threads", "1", "-i", str(video_path),
+        "-vf", vf_filter,
         "-pix_fmt", "gray", "-f", "rawvideo", "-",
     ]
     frame_bytes = target_width * target_h

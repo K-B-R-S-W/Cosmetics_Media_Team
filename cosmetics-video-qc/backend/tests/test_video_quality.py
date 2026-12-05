@@ -209,10 +209,10 @@ def test_f_a_jittering_crop_has_more_camera_shake_than_a_steady_crop(short_clip)
 
 
 # --------------------------------------------------------------------------- #
-# (g) below 1000 px wide there is no sharpness rating
+# (g) below 480 px wide there is no sharpness rating
 # --------------------------------------------------------------------------- #
 def test_g_a_narrow_clip_is_not_rated_for_sharpness(tmp_path):
-    narrow = _source(tmp_path, "narrow_640.mp4", 6, size="640x640")
+    narrow = _source(tmp_path, "narrow_320.mp4", 6, size="320x320")
 
     row = _metric(measure_quality(narrow), "sharpness")
 

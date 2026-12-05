@@ -6,7 +6,14 @@
   "audio_required": false,
   "quality": {
     "calibrated_sharpness_widths": {
-      "min_width": 1000
+      "min_width": 480
+    },
+    "sharpness": {
+      "analysis_width": 1080,
+      "min_source_width": 480,
+      "poor_min_coverage": 0.355,
+      "fair_min_coverage": 0.20,
+      "comment": "PROVISIONAL: few sharp clips, only one native 720 px clip. Calibrated on 18 clips (3 sharp, 10 acceptable, 5 soft; 13 at 1080 px, 4 at 576 px, 1 at 720 px) scaled to 1080 px width: highest non-soft 0.311, lowest soft 0.399, margin 0.088, LOO 18/18."
     }
   },
   "allowed_contacts": {
@@ -114,7 +121,7 @@
       "severity": "recommended",
       "title": "Check focus",
       "thresholds": {
-        "min_coverage": 0.70
+        "min_coverage": 0.355
       }
     },
     "stutter": {
