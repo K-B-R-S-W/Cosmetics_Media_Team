@@ -140,9 +140,18 @@ def test_the_alias_map_matches_the_call_sites():
     assert PIPELINE_TO_USAGE_STAGE["classification"] == ("vision",)
     assert PIPELINE_TO_USAGE_STAGE["vision_events"] == ("events",)
     assert PIPELINE_TO_USAGE_STAGE["speech_music"] == ("transcribe",)
-    assert PIPELINE_TO_USAGE_STAGE["ocr"] == ("ocr",)
+    # Sinhala proofreading runs in the OCR background thread and is reported under the OCR row.
+    assert PIPELINE_TO_USAGE_STAGE["ocr"] == ("ocr", "sinhala_proofread")
     assert "narrative" in PIPELINE_TO_USAGE_STAGE["intelligence"]
     assert "intelligence" in PIPELINE_TO_USAGE_STAGE["intelligence"]
+
+
+def test_ocr_and_sinhala_proofread_stage_constants_are_mapped_under_ocr():
+    from preprocessor import ocr_facts, sinhala_proofread
+
+    ocr_stages = PIPELINE_TO_USAGE_STAGE["ocr"]
+    assert ocr_facts.STAGE in ocr_stages
+    assert sinhala_proofread.STAGE in ocr_stages
 
 
 def test_the_embedding_call_is_labelled_intelligence():
