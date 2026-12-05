@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -174,41 +175,37 @@ def _best_threshold(
     return best_out
 
 
+def _run_stability_one(args: tuple[Path, int]) -> tuple[int, float, dict[str, Any]]:
+    clip, count = args
+    cv2.setNumThreads(1)
+    os.environ["QUALITY_WINDOW_COUNT"] = str(count)
+    vq.WINDOW_COUNT = count
+    started = time.perf_counter()
+    row = vq.measure_quality(clip)
+    return count, round(time.perf_counter() - started, 3), row
+
+
 def _run_window_stability(clips: list[Path], counts: tuple[int, ...] = (10, 20, 30)) -> dict[str, Any]:
-    sample_clips = clips[:3]
-    old_env = os.environ.get("QUALITY_WINDOW_COUNT")
-    old_const = vq.WINDOW_COUNT
-    per_count_results: dict[int, list[dict[str, Any]]] = {}
+    sample_clip = min(clips, key=lambda c: float(vq._probe(c).get("duration") or 9999.0))
+    per_count_results: dict[int, dict[str, Any]] = {}
     per_count_seconds: dict[int, float] = {}
-    try:
-        for count in counts:
-            os.environ["QUALITY_WINDOW_COUNT"] = str(count)
-            vq.WINDOW_COUNT = count
-            started = time.perf_counter()
-            rows = [vq.measure_quality(clip) for clip in sample_clips]
-            per_count_seconds[count] = round(time.perf_counter() - started, 3)
-            per_count_results[count] = rows
-    finally:
-        vq.WINDOW_COUNT = old_const
-        if old_env is None:
-            os.environ.pop("QUALITY_WINDOW_COUNT", None)
-        else:
-            os.environ["QUALITY_WINDOW_COUNT"] = old_env
+    with ProcessPoolExecutor(max_workers=min(3, len(counts))) as pool:
+        for count, sec, row in pool.map(_run_stability_one, [(sample_clip, c) for c in counts]):
+            per_count_seconds[count] = sec
+            per_count_results[count] = row
 
     drift: dict[str, dict[str, float | None]] = {}
-    base_rows = per_count_results[counts[0]]
+    base_row = _metric_map(per_count_results[counts[0]])
     for metric_id, _label, _unit in vq.METRIC_DEFINITIONS:
         drift[metric_id] = {}
+        v0 = base_row[metric_id]["value"]
         for count in counts[1:]:
-            diffs: list[float] = []
-            for base_r, cur_r in zip(base_rows, per_count_results[count]):
-                v0 = _metric_map(base_r)[metric_id]["value"]
-                v1 = _metric_map(cur_r)[metric_id]["value"]
-                if v0 is not None and v1 is not None:
-                    diffs.append(abs(float(v1) - float(v0)))
-            drift[metric_id][f"{counts[0]}_vs_{count}"] = round(max(diffs), 4) if diffs else None
+            v1 = _metric_map(per_count_results[count])[metric_id]["value"]
+            drift[metric_id][f"{counts[0]}_vs_{count}"] = (
+                round(abs(float(v1) - float(v0)), 4) if (v0 is not None and v1 is not None) else None
+            )
     return {
-        "clips_tested": [c.name for c in sample_clips],
+        "clips_tested": [sample_clip.name],
         "seconds": per_count_seconds,
         "max_drift": drift,
     }
@@ -267,6 +264,29 @@ def run_synthetic_checks(video_path: Path) -> list[str]:
     return lines
 
 
+def _measure_clip_record(clip_and_labels: tuple[Path, dict[str, str | None]]) -> dict[str, Any]:
+    cv2.setNumThreads(1)
+    clip, clip_labels = clip_and_labels
+    info = vq._probe(clip)
+    result = vq.measure_quality(clip)
+    duration = float(info.get("duration") or 0.0)
+    width = int(info.get("width") or 0)
+    m = _metric_map(result)
+    s720 = m["sharpness"]["value"] if (width == 720 and m["sharpness"]["value"] is not None) else measure_sharpness_at_width(clip, 720, duration)
+    s1080 = m["sharpness"]["value"] if (width == 1080 and m["sharpness"]["value"] is not None) else measure_sharpness_at_width(clip, 1080, duration)
+    return {
+        "file": clip.name,
+        "path": clip,
+        "width": width,
+        "height": int(info.get("height") or 0),
+        "duration": round(duration, 1),
+        "metrics": m,
+        "sharpness_720": s720,
+        "sharpness_1080": s1080,
+        "labels": clip_labels,
+    }
+
+
 def calibrate_directory(
     calibration_dir: Path,
     labels_path: Path | None = None,
@@ -286,24 +306,13 @@ def calibrate_directory(
         if p.is_file() and p.suffix.lower() in VIDEO_EXTENSIONS
     )
 
-    records: list[dict[str, Any]] = []
-    for clip in clips:
-        info = vq._probe(clip)
-        result = vq.measure_quality(clip)
-        duration = float(info.get("duration") or 0.0)
-        s720 = measure_sharpness_at_width(clip, 720, duration)
-        s1080 = measure_sharpness_at_width(clip, 1080, duration)
-        records.append({
-            "file": clip.name,
-            "path": clip,
-            "width": int(info.get("width") or 0),
-            "height": int(info.get("height") or 0),
-            "duration": round(duration, 1),
-            "metrics": _metric_map(result),
-            "sharpness_720": s720,
-            "sharpness_1080": s1080,
-            "labels": labels.get(clip.name, {}),
-        })
+    work_items = [(clip, labels.get(clip.name, {})) for clip in clips]
+    workers = max(1, min(8, len(work_items), os.cpu_count() or 2))
+    if workers > 1 and len(work_items) >= 4:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            records = list(pool.map(_measure_clip_record, work_items))
+    else:
+        records = [_measure_clip_record(item) for item in work_items]
 
     lines: list[str] = ["# Technical Quality Calibration Report", ""]
     lines.append(f"- Clips measured: {len(records)}")
