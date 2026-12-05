@@ -1947,142 +1947,159 @@ class AnalysisOrchestrator:
         })
 
     def _run_intelligence_layer(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
-        sha256 = ""
         try:
-            if Path(ctx.video_path).exists():
-                sha256 = SimilarityEngine.compute_sha256(ctx.video_path)
-        except Exception as e:
-            logger.warning("Hash computation skipped or failed: %s", e)
-
-        keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
-        transcript_text = artifacts.get("audio", {}).get("transcript", "")
-        class_res = artifacts.get("classification", {})
-
-        presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
-        video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
-        narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text, video=video)
-        _record_agent_warnings(
-            artifacts, "narrative", "intelligence", narrative.get("warnings"),
-            "The narrative extraction response had an unusable shape; no features were used.",
-        )
-
-        content_type = class_res.get("content_type", "product")
-        product_cat = class_res.get("product_category", "general")
-        creative_fmt = class_res.get("creative_format", "ugc_review")
-
-        candidate_features = {
-            "content_type": content_type,
-            "product_category": product_cat,
-            "creative_format": creative_fmt,
-            "hook_pattern": narrative.get("hook_pattern", "other"),
-            "hook_summary": narrative.get("hook_summary", ""),
-            "cta_type": narrative.get("cta_type", "none"),
-            "cta_text": narrative.get("cta_text", ""),
-            "topic": product_cat,
-            "presenter_cluster_id": presenter_sig.cluster_id,
-        }
-
-        candidate_embedding = None
-        try:
-            semantic_text = f"{class_res.get('reasoning', '')} {transcript_text} {narrative.get('hook_summary', '')}".strip()
-            if semantic_text:
-                candidate_embedding = call_gemini_embedding(semantic_text, output_dimensionality=768)
-        except Exception as e:
-            logger.warning("Embedding generation failed: %s", e)
-
-        historical_posts = []
-        historical_embeddings = {}
-        try:
-            from db.client import get_db
-            db = get_db()
-            cf_res = db.table("content_features").select("post_id, post_type, features, novelty_score, presenter_cluster_id, created_at").order("created_at", desc=True).limit(50).execute()
-            for r in (cf_res.data or []):
-                historical_posts.append({
-                    "id": str(r.get("post_id")),
-                    "post_id": str(r.get("post_id")),
-                    "post_type": r.get("post_type", "analyzed_video"),
-                    "features": r.get("features", {}),
-                    "presenter_cluster_id": r.get("presenter_cluster_id"),
-                })
-
-            emb_res = db.table("content_embeddings").select("post_id, embedding").order("created_at", desc=True).limit(50).execute()
-            for er in (emb_res.data or []):
-                pid = str(er.get("post_id"))
-                emb_val = er.get("embedding")
-                if emb_val:
-                    if isinstance(emb_val, str):
-                        try:
-                            import json
-                            emb_val = json.loads(emb_val)
-                        except Exception:
-                            pass
-                    if isinstance(emb_val, list):
-                        historical_embeddings[pid] = [float(x) for x in emb_val]
-        except Exception as e:
-            logger.warning("Failed to query historical intelligence from Supabase: %s", e)
-
-        novelty_result = SimilarityEngine.evaluate_novelty(
-            candidate_features=candidate_features,
-            candidate_embedding=candidate_embedding,
-            historical_posts=historical_posts,
-            historical_embeddings=historical_embeddings,
-            sha256_hash=sha256,
-            candidate_post_id=ctx.video_id,
-        )
-
-        presenter_cluster_uuid = None
-        if presenter_sig and presenter_sig.cluster_id:
+            sha256 = ""
             try:
-                uuid.UUID(str(presenter_sig.cluster_id))
-                presenter_cluster_uuid = str(presenter_sig.cluster_id)
-            except (ValueError, TypeError):
-                presenter_cluster_uuid = None
+                if Path(ctx.video_path).exists():
+                    sha256 = SimilarityEngine.compute_sha256(ctx.video_path)
+            except Exception as e:
+                logger.warning("Hash computation skipped or failed: %s", e)
 
-        try:
-            from db.client import get_db
-            db = get_db()
-            feature_row = {
-                "post_id": str(ctx.video_id),
-                "post_type": "analyzed_video",
-                "content_sha256": sha256 or None,
-                "presenter_cluster_id": presenter_cluster_uuid,
-                "features": candidate_features,
-                "novelty_score": novelty_result.novelty_score,
-                "repetition_risk": novelty_result.repetition_risk,
+            keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+            transcript_text = artifacts.get("audio", {}).get("transcript", "")
+            class_res = artifacts.get("classification", {})
+
+            t0 = time.perf_counter()
+            presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
+            logger.info("Intelligence sub-step presenter: %.2fs", time.perf_counter() - t0)
+
+            t0 = time.perf_counter()
+            video = video_part(ctx.video_ref) if ctx.video_ref is not None else None
+            narrative = extract_narrative_features(keyframes=keyframes, transcript=transcript_text, video=video)
+            _record_agent_warnings(
+                artifacts, "narrative", "intelligence", narrative.get("warnings"),
+                "The narrative extraction response had an unusable shape; no features were used.",
+            )
+            logger.info("Intelligence sub-step narrative extraction: %.2fs", time.perf_counter() - t0)
+
+            content_type = class_res.get("content_type", "product")
+            product_cat = class_res.get("product_category", "general")
+            creative_fmt = class_res.get("creative_format", "ugc_review")
+
+            candidate_features = {
+                "content_type": content_type,
+                "product_category": product_cat,
+                "creative_format": creative_fmt,
+                "hook_pattern": narrative.get("hook_pattern", "other"),
+                "hook_summary": narrative.get("hook_summary", ""),
+                "cta_type": narrative.get("cta_type", "none"),
+                "cta_text": narrative.get("cta_text", ""),
+                "topic": product_cat,
+                "presenter_cluster_id": presenter_sig.cluster_id,
             }
-            existing_features = db.table("content_features").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").limit(1).execute().data or []
-            if existing_features:
-                db.table("content_features").update(feature_row).eq("id", existing_features[0]["id"]).execute()
-            else:
-                db.table("content_features").insert(feature_row).execute()
 
-            if candidate_embedding:
-                embedding_row = {
+            t0 = time.perf_counter()
+            candidate_embedding = None
+            try:
+                semantic_text = f"{class_res.get('reasoning', '')} {transcript_text} {narrative.get('hook_summary', '')}".strip()
+                if semantic_text:
+                    candidate_embedding = call_gemini_embedding(semantic_text, output_dimensionality=768)
+            except Exception as e:
+                logger.warning("Embedding generation failed: %s", e)
+            logger.info("Intelligence sub-step embedding: %.2fs", time.perf_counter() - t0)
+
+            t0 = time.perf_counter()
+            historical_posts = []
+            historical_embeddings = {}
+            try:
+                from db.client import get_db
+                db = get_db()
+                cf_res = db.table("content_features").select("post_id, post_type, features, novelty_score, presenter_cluster_id, created_at").order("created_at", desc=True).limit(50).execute()
+                for r in (cf_res.data or []):
+                    historical_posts.append({
+                        "id": str(r.get("post_id")),
+                        "post_id": str(r.get("post_id")),
+                        "post_type": r.get("post_type", "analyzed_video"),
+                        "features": r.get("features", {}),
+                        "presenter_cluster_id": r.get("presenter_cluster_id"),
+                    })
+
+                emb_res = db.table("content_embeddings").select("post_id, embedding").order("created_at", desc=True).limit(50).execute()
+                for er in (emb_res.data or []):
+                    pid = str(er.get("post_id"))
+                    emb_val = er.get("embedding")
+                    if emb_val:
+                        if isinstance(emb_val, str):
+                            try:
+                                import json
+                                emb_val = json.loads(emb_val)
+                            except Exception:
+                                pass
+                        if isinstance(emb_val, list):
+                            historical_embeddings[pid] = [float(x) for x in emb_val]
+            except Exception as e:
+                logger.warning("Failed to query historical intelligence from Supabase: %s", e)
+            logger.info("Intelligence sub-step historical query: %.2fs", time.perf_counter() - t0)
+
+            t0 = time.perf_counter()
+            novelty_result = SimilarityEngine.evaluate_novelty(
+                candidate_features=candidate_features,
+                candidate_embedding=candidate_embedding,
+                historical_posts=historical_posts,
+                historical_embeddings=historical_embeddings,
+                sha256_hash=sha256,
+                candidate_post_id=ctx.video_id,
+            )
+            logger.info("Intelligence sub-step novelty: %.2fs", time.perf_counter() - t0)
+
+            presenter_cluster_uuid = None
+            if presenter_sig and presenter_sig.cluster_id:
+                try:
+                    uuid.UUID(str(presenter_sig.cluster_id))
+                    presenter_cluster_uuid = str(presenter_sig.cluster_id)
+                except (ValueError, TypeError):
+                    presenter_cluster_uuid = None
+
+            t0 = time.perf_counter()
+            try:
+                from db.client import get_db
+                db = get_db()
+                feature_row = {
                     "post_id": str(ctx.video_id),
                     "post_type": "analyzed_video",
-                    "embedding_type": "semantic_text",
-                    "embedding": candidate_embedding,
+                    "content_sha256": sha256 or None,
+                    "presenter_cluster_id": presenter_cluster_uuid,
+                    "features": candidate_features,
+                    "novelty_score": novelty_result.novelty_score,
+                    "repetition_risk": novelty_result.repetition_risk,
                 }
-                existing_embedding = db.table("content_embeddings").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").eq("embedding_type", "semantic_text").limit(1).execute().data or []
-                if existing_embedding:
-                    db.table("content_embeddings").update(embedding_row).eq("id", existing_embedding[0]["id"]).execute()
+                existing_features = db.table("content_features").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").limit(1).execute().data or []
+                if existing_features:
+                    db.table("content_features").update(feature_row).eq("id", existing_features[0]["id"]).execute()
                 else:
-                    db.table("content_embeddings").insert(embedding_row).execute()
-        except Exception as e:
-            logger.warning("Failed to persist content intelligence to Supabase: %s", e)
+                    db.table("content_features").insert(feature_row).execute()
 
-        return {
-            "sha256": sha256,
-            "novelty_score": novelty_result.novelty_score,
-            "repetition_risk": novelty_result.repetition_risk,
-            "novelty_result": novelty_result,
-            "presenter_signature": presenter_sig,
-            "presenter_cluster": presenter_sig.cluster_id,
-            "is_new_presenter": presenter_sig.is_new_presenter,
-            "confidence_spread_multiplier": presenter_sig.confidence_spread_multiplier,
-            "narrative_features": narrative,
-            "features": candidate_features,
-        }
+                if candidate_embedding:
+                    embedding_row = {
+                        "post_id": str(ctx.video_id),
+                        "post_type": "analyzed_video",
+                        "embedding_type": "semantic_text",
+                        "embedding": candidate_embedding,
+                    }
+                    existing_embedding = db.table("content_embeddings").select("id").eq("post_id", str(ctx.video_id)).eq("post_type", "analyzed_video").eq("embedding_type", "semantic_text").limit(1).execute().data or []
+                    if existing_embedding:
+                        db.table("content_embeddings").update(embedding_row).eq("id", existing_embedding[0]["id"]).execute()
+                    else:
+                        db.table("content_embeddings").insert(embedding_row).execute()
+            except Exception as e:
+                logger.warning("Failed to persist content intelligence to Supabase: %s", e)
+            logger.info("Intelligence sub-step persist: %.2fs", time.perf_counter() - t0)
+
+            return {
+                "sha256": sha256,
+                "novelty_score": novelty_result.novelty_score,
+                "repetition_risk": novelty_result.repetition_risk,
+                "novelty_result": novelty_result,
+                "presenter_signature": presenter_sig,
+                "presenter_cluster": presenter_sig.cluster_id,
+                "is_new_presenter": presenter_sig.is_new_presenter,
+                "confidence_spread_multiplier": presenter_sig.confidence_spread_multiplier,
+                "narrative_features": narrative,
+                "features": candidate_features,
+            }
+        except Exception:
+            logger.exception("Intelligence stage failed for job %s", ctx.job_id)
+            raise
 
     def _run_prediction_engine(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         classification = artifacts.get("classification", {})

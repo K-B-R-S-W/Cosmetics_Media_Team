@@ -488,5 +488,53 @@
     "expectedLabel": "Checks suggested",
     "expectedNoteContains": null,
     "expectedChecksDidNotRun": 0
+  },
+  {
+    "name": "intelligence_failure_only",
+    "report": {
+      "full_report_json": {
+        "status": "degraded",
+        "artifacts": {
+          "checks": {
+            "silence": "measured",
+            "resolution": "measured",
+            "sustained_soft": "measured",
+            "spelling_catalog": "measured"
+          },
+          "findings": {
+            "items": [],
+            "checks": {
+              "silence": "measured",
+              "resolution": "measured",
+              "sustained_soft": "measured",
+              "spelling_catalog": "measured"
+            },
+            "verdict": "READY"
+          },
+          "audit": {
+            "stages": {
+              "ocr": { "status": "completed" },
+              "qc_checks": { "status": "completed" },
+              "intelligence": { "status": "degraded" }
+            }
+          },
+          "warnings": [
+            {
+              "agent": "intelligence",
+              "stage": "intelligence",
+              "warning_type": "intelligence_failure",
+              "message": "Competitive context could not be built: RuntimeError: embedding timeout"
+            }
+          ],
+          "report": {
+            "status": "degraded"
+          }
+        }
+      },
+      "status": "degraded"
+    },
+    "expectedLabel": "Passed",
+    "expectedNoteContains": null,
+    "expectedChecksDidNotRun": 0
   }
 ]

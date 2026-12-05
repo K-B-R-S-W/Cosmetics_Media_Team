@@ -159,11 +159,13 @@ def test_a_failed_intelligence_stage_degrades_the_job():
     assert "intelligence" in result["artifacts"]["failed_stages"]
 
 
-def test_a_failed_intelligence_stage_is_never_a_clean_passed_report():
+def test_a_failed_intelligence_stage_keeps_findings_verdict_and_records_warning():
     result = _run_with("intelligence")
     sections = build_pdf_sections(_full_report(result), status=result["status"])
     label = next(section for section in sections if section["kind"] == "result")["label"]
-    assert label != "Passed"
+    assert label == "Passed"
+    assert not any(section["kind"] == "degraded" for section in sections)
+    assert "intelligence_failure" in _warning_types(result["artifacts"])
 
 
 # --------------------------------------------------------------------------- #

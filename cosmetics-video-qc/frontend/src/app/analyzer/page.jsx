@@ -21,7 +21,7 @@ import { proposedSlot, renderNarrativeMarkdown, formatSriLanka } from "@/lib/for
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
 import { handleUnauthorized } from "@/lib/sessionFetch";
-import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
+import { AI_SUGGESTION_LABEL, NO_ISSUES_TEXT, shouldShowCtaVerdict, shouldShowAiFindersOffNote, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, intelligenceWarningMessages, classificationIncomplete, verdictTone, visibleIssues } from "@/lib/reportMapping";
 
 // P3.4: rating -> existing badge class. A metric with no rating gets a neutral
 // pill; a metric with no value says it was not measured.
@@ -786,6 +786,7 @@ export default function AnalyzerPage() {
   const unavailableNames = unavailableCheckNames(reportData);
   // RUN 5n / Step 3: and say why, from the worker's stored warning.
   const unavailableReasons = unavailableCheckReasons(reportData);
+  const intelligenceNotes = intelligenceWarningMessages(reportData);
   // Step 5: a stage that did not run must say so, never show "0 events".
   const eventsStatus = String(reportData?.videoEventsStatus || "").toLowerCase();
   const eventsNotAnalysed = eventsStatus === "skipped"
@@ -1821,6 +1822,17 @@ export default function AnalyzerPage() {
               <span>{reportData.aiSuggestions.note}</span>
             </div>
           )}
+
+          {intelligenceNotes.map((msg, idx) => (
+            <div key={idx} data-testid="intelligence-warning-note" style={{
+              display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px", marginBottom: "16px",
+              borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+              color: "var(--text-secondary)", fontSize: "12px",
+            }}>
+              <AlertCircle size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              <span>{msg}</span>
+            </div>
+          ))}
 
           {reportData.aiSuggestions?.items?.length > 0 && (
             <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "24px", marginBottom: REPORT_CARD_GAP }}>

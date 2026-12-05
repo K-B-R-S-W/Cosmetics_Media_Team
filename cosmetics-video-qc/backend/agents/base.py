@@ -573,28 +573,29 @@ def call_gemini(
 
             except Exception as e:
                 msg = str(e)
+                log_stage = _stage_name(usage_stage if usage_stage is not None else stage)
                 if _is_quota_exhausted(e):
                     # P21: 402 / 429 RESOURCE_EXHAUSTED cannot be fixed by retrying. Fail
                     # once with a clear type so a caption batch stops instead of spending
                     # the next minute turning every row into a fake "other" label.
                     logger.warning(
-                        "Gemini quota/auth exhausted (%s, http_status=%s, model=%s); not retrying",
-                        type(e).__name__, http_status(e), model_name,
+                        "Gemini quota/auth exhausted (stage=%s, attempt=%d/%d, %s, http_status=%s, model=%s); not retrying",
+                        log_stage, attempt + 1, attempts, type(e).__name__, http_status(e), model_name,
                     )
                     raise QuotaExhausted(model_name, http_status(e)) from e
                 if isinstance(e, GeminiStallError):
                     # P18: a stalled call is not a transient blip; three 60 s hangs in a row
                     # would freeze a 20-post account for 3 minutes. Fail fast so the caller
                     # records the failure (and the post stays saved, unclassified).
-                    logger.warning("Gemini call stalled (%s, model=%s); not retrying", type(e).__name__, model_name)
+                    logger.warning("Gemini call stalled (stage=%s, %s, model=%s); not retrying", log_stage, type(e).__name__, model_name)
                     raise
                 if schema is not None and _looks_like_schema_rejection(msg):
                     # P5 TEXT Part 2: the model does not take this schema; ask for
                     # plain JSON instead (the prompt still demands JSON only).
                     logger.warning(
-                        "Gemini rejected the response_schema (%s, http_status=%s, model=%s); "
+                        "Gemini rejected the response_schema (stage=%s, %s, http_status=%s, model=%s); "
                         "falling back to a JSON-only prompt",
-                        type(e).__name__, http_status(e), model_name,
+                        log_stage, type(e).__name__, http_status(e), model_name,
                     )
                     schema = None
                     continue
@@ -603,9 +604,9 @@ def call_gemini(
                 if _looks_like_daily_quota_error(msg):
                     has_quota_error = True
                     logger.warning(
-                        "Gemini daily quota exhausted (%s, http_status=%s, attempt=%d/%d, "
+                        "Gemini daily quota exhausted (stage=%s, %s, http_status=%s, attempt=%d/%d, "
                         "key=%s); backoff=%.1fs",
-                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        log_stage, type(e).__name__, http_status(e), attempt + 1, attempts,
                         GEMINI_KEY.variable, _retry_backoff(attempt),
                     )
                     GEMINI_KEY.mark_daily_exhausted(key)
@@ -613,17 +614,17 @@ def call_gemini(
                 elif _looks_like_rate_limit(msg):
                     has_quota_error = True
                     logger.warning(
-                        "Gemini rate limited (%s, http_status=%s, attempt=%d/%d, key=%s); "
+                        "Gemini rate limited (stage=%s, %s, http_status=%s, attempt=%d/%d, key=%s); "
                         "backoff=%.1fs",
-                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        log_stage, type(e).__name__, http_status(e), attempt + 1, attempts,
                         GEMINI_KEY.variable, _retry_backoff(attempt),
                     )
                     GEMINI_KEY.mark_rate_limited(key)
                     _sleep(_retry_backoff(attempt), timing_out)
                 elif _is_retryable(e):
                     logger.warning(
-                        "Gemini transient error (%s, http_status=%s, attempt=%d/%d); backoff=%.1fs",
-                        type(e).__name__, http_status(e), attempt + 1, attempts,
+                        "Gemini transient error (stage=%s, %s, http_status=%s, attempt=%d/%d); backoff=%.1fs",
+                        log_stage, type(e).__name__, http_status(e), attempt + 1, attempts,
                         _retry_backoff(attempt),
                     )
                     _sleep(_retry_backoff(attempt), timing_out)
