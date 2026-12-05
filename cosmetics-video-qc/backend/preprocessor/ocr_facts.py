@@ -853,6 +853,32 @@ def _is_rate_limit_or_quota(exc: BaseException) -> bool:
     )
 
 
+# Blank-frame luma thresholds (0-255 greyscale) used only when the OCR model
+# omits a cell from an otherwise valid contact-sheet response:
+# - Near-uniform frames (solid fade/title-less colour cards) have std-dev <= 6.0;
+#   any readable overlay text introduces high-contrast edges with std-dev >> 6.
+# - Near-black frames (fade to black with mild H.264/JPEG noise) have mean <= 12.0
+#   and std-dev <= 8.0; bright text on black raises std-dev well above 8.0.
+BLANK_FRAME_MAX_MEAN_LUMA = 12.0
+BLANK_FRAME_UNIFORM_MAX_STD_LUMA = 6.0
+BLANK_FRAME_BLACK_MAX_STD_LUMA = 8.0
+
+
+def _is_blank_still(still_path: str | Path) -> bool:
+    try:
+        with Image.open(still_path) as img:
+            arr = np.asarray(img.convert("L"), dtype=np.float32)
+    except Exception:
+        return False
+    if arr.size == 0:
+        return False
+    mean_luma = float(arr.mean())
+    std_luma = float(arr.std())
+    if std_luma <= BLANK_FRAME_UNIFORM_MAX_STD_LUMA:
+        return True
+    return mean_luma <= BLANK_FRAME_MAX_MEAN_LUMA and std_luma <= BLANK_FRAME_BLACK_MAX_STD_LUMA
+
+
 def extract_ocr_facts(
     video_path: str | Path,
     *,
@@ -927,6 +953,8 @@ def extract_ocr_facts(
         state_lock = threading.Lock()
         frame_results: dict[int, dict[str, Any]] = {}
         frames_failed_map: dict[int, dict[str, Any]] = {}
+        reasked_frames: set[int] = set()
+        omitted_frames: set[int] = set()
 
         def _record_sheet_log(
             frame_ids: list[int],
@@ -1024,8 +1052,8 @@ def extract_ocr_facts(
         ]
         workers = max(1, int(OCR_PARALLEL))
         drop_to_sequential = False
-        pending: deque[tuple[int, list[dict[str, Any]], int]] = deque(
-            (idx, sheet_frames, 1) for idx, sheet_frames in enumerate(sheets)
+        pending: deque[tuple[int, list[dict[str, Any]], int, bool]] = deque(
+            (idx, sheet_frames, 1, False) for idx, sheet_frames in enumerate(sheets)
         )
         top_chunk_pending = {idx: 1 for idx in range(len(sheets))}
         top_chunk_reads = {idx: 0 for idx in range(len(sheets))}
@@ -1038,6 +1066,7 @@ def extract_ocr_facts(
             attempt: int,
             res: dict[str, Any],
             *,
+            is_reask: bool = False,
             allow_enqueue: bool = True,
         ) -> None:
             nonlocal budget_hit, last_error, fatal_error, stop_reason
@@ -1063,30 +1092,80 @@ def extract_ocr_facts(
                     res["seconds"], delta_out_only, "ok",
                 )
                 by_cell = res["by_cell"]
-                for placement in res["placements"]:
-                    frame_idx = placement["frame_index"]
-                    frame = frames[frame_idx]
-                    facts = by_cell.get(placement["cell_index"])
-                    if facts is None:
+                placements = res["placements"]
+                all_omitted = not any(
+                    by_cell.get(p["cell_index"]) is not None for p in placements
+                )
+                if not is_reask and len(placements) > 1 and all_omitted:
+                    for placement in placements:
+                        frame_idx = placement["frame_index"]
+                        frame = frames[frame_idx]
                         frames_failed_map[frame_idx] = {
                             "index": frame_idx,
                             "timestamp_sec": frame["timestamp_sec"],
                         }
-                        continue
-                    frame_texts: list[dict[str, Any]] = []
-                    frame_marks: list[dict[str, Any]] = []
-                    for key in ("texts", "watermarks"):
-                        for entry in facts[key]:
-                            entry["frame_index"] = frame_idx
-                            entry["timestamp_sec"] = frame["timestamp_sec"]
-                            entry["span_sec"] = frame["span_sec"]
-                            (frame_texts if key == "texts" else frame_marks).append(entry)
-                    frame_results[frame_idx] = {
-                        "texts": frame_texts,
-                        "watermarks": frame_marks,
-                    }
-                    top_chunk_reads[top_idx] += 1
-                top_chunk_pending[top_idx] -= 1
+                    top_chunk_pending[top_idx] -= 1
+                else:
+                    for placement in placements:
+                        frame_idx = placement["frame_index"]
+                        frame = frames[frame_idx]
+                        facts = by_cell.get(placement["cell_index"])
+                        if is_reask:
+                            if facts is not None and (facts["texts"] or facts["watermarks"]):
+                                frame_texts: list[dict[str, Any]] = []
+                                frame_marks: list[dict[str, Any]] = []
+                                for key in ("texts", "watermarks"):
+                                    for entry in facts[key]:
+                                        entry["frame_index"] = frame_idx
+                                        entry["timestamp_sec"] = frame["timestamp_sec"]
+                                        entry["span_sec"] = frame["span_sec"]
+                                        (frame_texts if key == "texts" else frame_marks).append(entry)
+                                frame_results[frame_idx] = {
+                                    "texts": frame_texts,
+                                    "watermarks": frame_marks,
+                                }
+                            else:
+                                frame_results[frame_idx] = {
+                                    "texts": [],
+                                    "watermarks": [],
+                                    "confirmed_empty": True,
+                                }
+                            frames_failed_map.pop(frame_idx, None)
+                            top_chunk_reads[top_idx] += 1
+                            continue
+                        if facts is None:
+                            omitted_frames.add(frame_idx)
+                            if _is_blank_still(frame["path"]):
+                                frame_results[frame_idx] = {
+                                    "texts": [],
+                                    "watermarks": [],
+                                    "blank_frame": True,
+                                }
+                                top_chunk_reads[top_idx] += 1
+                            elif allow_enqueue and stop_reason is None and frame_idx not in reasked_frames:
+                                reasked_frames.add(frame_idx)
+                                pending.append((top_idx, [indexed_frames[frame_idx]], 1, True))
+                                top_chunk_pending[top_idx] += 1
+                            else:
+                                frames_failed_map[frame_idx] = {
+                                    "index": frame_idx,
+                                    "timestamp_sec": frame["timestamp_sec"],
+                                }
+                            continue
+                        frame_texts = []
+                        frame_marks = []
+                        for key in ("texts", "watermarks"):
+                            for entry in facts[key]:
+                                entry["frame_index"] = frame_idx
+                                entry["timestamp_sec"] = frame["timestamp_sec"]
+                                entry["span_sec"] = frame["span_sec"]
+                                (frame_texts if key == "texts" else frame_marks).append(entry)
+                        frame_results[frame_idx] = {
+                            "texts": frame_texts,
+                            "watermarks": frame_marks,
+                        }
+                        top_chunk_reads[top_idx] += 1
+                    top_chunk_pending[top_idx] -= 1
             else:
                 exc = res["exc"]
                 if not drop_to_sequential and workers > 1 and _is_rate_limit_or_quota(exc):
@@ -1132,15 +1211,15 @@ def extract_ocr_facts(
                     res["seconds"], None, outcome,
                 )
                 last_error = exc
-                if allow_enqueue and stop_reason is None:
+                if not is_reask and allow_enqueue and stop_reason is None:
                     if len(chunk) > 1:
                         mid = (len(chunk) + 1) // 2
-                        pending.appendleft((top_idx, chunk[mid:], 1))
-                        pending.appendleft((top_idx, chunk[:mid], 1))
+                        pending.appendleft((top_idx, chunk[mid:], 1, False))
+                        pending.appendleft((top_idx, chunk[:mid], 1, False))
                         top_chunk_pending[top_idx] += 1
                         return
                     if attempt == 1:
-                        pending.appendleft((top_idx, chunk, 2))
+                        pending.appendleft((top_idx, chunk, 2, False))
                         return
                 if len(chunk) == 1:
                     frames_failed_map[chunk[0]["frame_index"]] = {
@@ -1171,11 +1250,11 @@ def extract_ocr_facts(
             while pending and stop_reason is None:
                 if not _check_pre_submit():
                     break
-                top_idx, chunk, attempt = pending.popleft()
+                top_idx, chunk, attempt, is_reask = pending.popleft()
                 res = _run_one_call(chunk, attempt)
-                _handle_result(top_idx, chunk, attempt, res)
+                _handle_result(top_idx, chunk, attempt, res, is_reask=is_reask)
         else:
-            in_flight: dict[Any, tuple[int, list[dict[str, Any]], int]] = {}
+            in_flight: dict[Any, tuple[int, list[dict[str, Any]], int, bool]] = {}
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ocr-pool") as executor:
                 try:
                     while (pending or in_flight) and stop_reason is None:
@@ -1183,27 +1262,37 @@ def extract_ocr_facts(
                         while pending and len(in_flight) < max_in_flight and stop_reason is None:
                             if not _check_pre_submit():
                                 break
-                            top_idx, chunk, attempt = pending.popleft()
+                            top_idx, chunk, attempt, is_reask = pending.popleft()
                             fut = executor.submit(_run_one_call, chunk, attempt)
-                            in_flight[fut] = (top_idx, chunk, attempt)
+                            in_flight[fut] = (top_idx, chunk, attempt, is_reask)
                         if not in_flight:
                             break
                         done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
                         for fut in done:
-                            top_idx, chunk, attempt = in_flight.pop(fut)
-                            _handle_result(top_idx, chunk, attempt, fut.result())
+                            top_idx, chunk, attempt, is_reask = in_flight.pop(fut)
+                            _handle_result(top_idx, chunk, attempt, fut.result(), is_reask=is_reask)
                     while in_flight:
                         done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
                         for fut in done:
-                            top_idx, chunk, attempt = in_flight.pop(fut)
+                            top_idx, chunk, attempt, is_reask = in_flight.pop(fut)
                             _handle_result(
                                 top_idx, chunk, attempt, fut.result(),
+                                is_reask=is_reask,
                                 allow_enqueue=False,
                             )
                 except OcrInvalidShape:
                     for fut in in_flight:
                         fut.cancel()
                     raise
+
+        for _top_idx, chunk, _attempt, is_reask in pending:
+            if is_reask and len(chunk) == 1:
+                f_idx = chunk[0]["frame_index"]
+                if f_idx not in frame_results and f_idx not in frames_failed_map:
+                    frames_failed_map[f_idx] = {
+                        "index": f_idx,
+                        "timestamp_sec": chunk[0]["timestamp_sec"],
+                    }
 
         frames_read = sorted(frame_results.keys())
         for frame_idx in frames_read:
@@ -1215,6 +1304,9 @@ def extract_ocr_facts(
 
         read_count = len(frames_read)
         total_count = len(frames)
+        blank_count = sum(1 for idx in frames_read if frame_results[idx].get("blank_frame"))
+        confirmed_empty_count = sum(1 for idx in frames_read if frame_results[idx].get("confirmed_empty"))
+        omitted_count = len(omitted_frames)
         if read_count == 0:
             # Nothing usable: stay unavailable, but name the reason precisely.
             if fatal_error is not None:
@@ -1223,43 +1315,66 @@ def extract_ocr_facts(
                 raise last_error
             raise OcrUnavailable("no frame could be read")
         stopped_early = stop_reason is not None or budget_hit or cost_cap_hit
+        frame_rows: list[dict[str, Any]] = []
+        for index in frames_read:
+            row = {
+                "index": index,
+                "timestamp_sec": frames[index]["timestamp_sec"],
+                "span_sec": frames[index]["span_sec"],
+            }
+            if frame_results[index].get("blank_frame"):
+                row["blank_frame"] = True
+            if frame_results[index].get("confirmed_empty"):
+                row["confirmed_empty"] = True
+            frame_rows.append(row)
         result.update({
             # Partial coverage is `degraded`, never a silent `measured`.
             "status": "measured" if not stopped_early and read_count == total_count else "degraded",
             "frames_read": read_count,
             "frames_planned": total_count,
+            "frames_omitted": omitted_count,
+            "frames_blank": blank_count,
+            "frames_confirmed_empty": confirmed_empty_count,
             "partial": stopped_early or read_count < total_count,
             "cost_cap_usd": OCR_MAX_COST_USD,
             "cost_spent_usd": round(spent_usd, 6),
-            "frames": [
-                {"index": index, "timestamp_sec": frames[index]["timestamp_sec"],
-                 "span_sec": frames[index]["span_sec"]}
-                for index in frames_read
-            ],
+            "frames": frame_rows,
             "frames_failed": frames_failed,
             "ocr_sheet_log": sheet_log,
             "texts": texts,
             "watermarks": watermarks,
         })
         if result["partial"]:
+            extra_notes: list[str] = []
+            if omitted_count:
+                extra_notes.append(
+                    f"omitted={omitted_count} blank={blank_count} confirmed_empty={confirmed_empty_count}"
+                )
+            if frames_failed:
+                ts_parts = ", ".join(
+                    f"~{item['timestamp_sec']:.1f} s" for item in frames_failed[:10]
+                )
+                more = f" (+{len(frames_failed) - 10} more)" if len(frames_failed) > 10 else ""
+                extra_notes.append(f"failed at {ts_parts}{more}")
+            detail_suffix = f" ({'; '.join(extra_notes)})" if extra_notes else ""
             if cost_cap_hit:
                 # Name the money limit explicitly: an operator needs to know whether
                 # the sensor ran out of time or out of budget.
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"(cost cap ${OCR_MAX_COST_USD:.2f} reached); "
+                    f"(cost cap ${OCR_MAX_COST_USD:.2f} reached){detail_suffix}; "
                     "the text checks use only the frames that were read."
                 )
             elif isinstance(last_error, OcrBudgetExceeded):
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"(the {OCR_TOTAL_BUDGET_SEC:.0f} s time budget ran out); "
+                    f"(the {OCR_TOTAL_BUDGET_SEC:.0f} s time budget ran out){detail_suffix}; "
                     "the text checks use only the frames that were read."
                 )
             elif fatal_error is not None:
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"before it stopped ({type(fatal_error).__name__}: {fatal_error}); "
+                    f"before it stopped ({type(fatal_error).__name__}: {fatal_error}){detail_suffix}; "
                     "the text checks use only the frames that were read."
                 )
             elif frames_failed:
@@ -1267,15 +1382,20 @@ def extract_ocr_facts(
                     f"~{item['timestamp_sec']:.1f} s" for item in frames_failed[:10]
                 )
                 extra = f" (+{len(frames_failed) - 10} more)" if len(frames_failed) > 10 else ""
+                omitted_clause = (
+                    f" (omitted={omitted_count}, blank={blank_count}, confirmed_empty={confirmed_empty_count})"
+                    if omitted_count
+                    else ""
+                )
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames; "
-                    f"could not read frames at {ts_parts}{extra}; "
+                    f"could not read frames at {ts_parts}{extra}{omitted_clause}; "
                     "the text checks use only the frames that were read."
                 )
             else:
                 message = (
                     f"The on-screen text sensor read {read_count} of {total_count} frames "
-                    f"before it stopped ({last_error or 'partial'}); "
+                    f"before it stopped ({last_error or 'partial'}){detail_suffix}; "
                     "the text checks use only the frames that were read."
                 )
             result["warnings"].append(_warning(FAILURE_WARNING, message))

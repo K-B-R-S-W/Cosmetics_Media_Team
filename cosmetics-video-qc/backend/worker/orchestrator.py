@@ -1077,10 +1077,23 @@ class AnalysisOrchestrator:
                 ocr_status in ("measured", "degraded"),
                 degraded=(ocr_status == "degraded"),
             )
+            failed_ts = [
+                round(float(item["timestamp_sec"]), 1)
+                for item in (ocr_result.get("frames_failed") or [])
+                if isinstance(item, dict) and item.get("timestamp_sec") is not None
+            ]
             logger.info(
-                "Job %s: on-screen text status=%s frames=%d texts=%d seconds=%.1f cost_usd=%s",
-                ctx.job_id, ocr_result.get("status"), len(ocr_result.get("frames") or []),
-                len(ocr_result.get("texts") or []), ocr_seconds, ocr_result.get("cost_usd"),
+                "Job %s: on-screen text status=%s frames=%d texts=%d omitted=%d blank=%d confirmed_empty=%d failed_ts=%s seconds=%.1f cost_usd=%s",
+                ctx.job_id,
+                ocr_result.get("status"),
+                len(ocr_result.get("frames") or []),
+                len(ocr_result.get("texts") or []),
+                int(ocr_result.get("frames_omitted") or 0),
+                int(ocr_result.get("frames_blank") or 0),
+                int(ocr_result.get("frames_confirmed_empty") or 0),
+                failed_ts,
+                ocr_seconds,
+                ocr_result.get("cost_usd"),
             )
         job_artifacts["ocr"] = ocr_result
 
