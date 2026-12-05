@@ -47,7 +47,10 @@ NOT_MEASURED = "not measured"
 # --------------------------------------------------------------------------- #
 WINDOW_SEC = 1.0
 WINDOW_COUNT = 10
+QUALITY_WINDOW_COUNT_ENV = "QUALITY_WINDOW_COUNT"
 PROBE_TIMEOUT_SEC = 60
+THRESHOLDS_PATH = Path(__file__).resolve().parent.parent / "qc_thresholds.json"
+DEFAULT_CALIBRATED_SHARPNESS_MIN_WIDTH = 1000
 
 # --------------------------------------------------------------------------- #
 # 1. bitrate
@@ -76,7 +79,7 @@ BLOCK_FAIR_MAX = 1.15
 # rule exists because a 1-second dip is a transition or a hand passing the
 # lens, not soft footage.
 # --------------------------------------------------------------------------- #
-SHARPNESS_MIN_WIDTH = 1000
+SHARPNESS_MIN_WIDTH = 720
 SHARPNESS_SAMPLES_PER_SEC = 2
 SOFT_LAPLACIAN_THRESHOLD = 50.0
 SOFT_RUN_MIN_SECONDS = 3
@@ -166,8 +169,9 @@ def _row(
     value: float | None = None,
     rating: str | None = None,
     detail: str = NOT_MEASURED,
+    window_values: list[float] | None = None,
 ) -> dict[str, Any]:
-    return {
+    row: dict[str, Any] = {
         "id": metric_id,
         "label": label,
         "value": value,
@@ -175,13 +179,51 @@ def _row(
         "rating": rating,
         "detail": detail,
     }
+    if window_values is not None:
+        row["window_values"] = window_values
+    return row
+
+
+def _configured_window_count() -> int:
+    raw = (os.getenv(QUALITY_WINDOW_COUNT_ENV) or "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    return WINDOW_COUNT
+
+
+def _sharpness_width_is_calibrated(width: int) -> bool:
+    try:
+        data = json.loads(THRESHOLDS_PATH.read_text(encoding="utf-8"))
+        spec = (data.get("quality") or {}).get("calibrated_sharpness_widths")
+    except (OSError, ValueError, AttributeError):
+        spec = None
+    if isinstance(spec, dict):
+        min_w = spec.get("min_width")
+        if min_w is not None:
+            try:
+                if width >= int(min_w):
+                    return True
+            except (TypeError, ValueError):
+                pass
+        widths = spec.get("widths")
+        if isinstance(widths, list):
+            return width in widths
+        return False
+    if isinstance(spec, list):
+        return width in spec
+    return width >= DEFAULT_CALIBRATED_SHARPNESS_MIN_WIDTH
 
 
 def _windows(duration: float) -> list[tuple[float, float]]:
-    """10 evenly spaced 1-second windows, fewer for a short video."""
+    """Evenly spaced 1-second windows (default 10), fewer for a short video."""
     if duration <= 0:
         return []
-    count = min(WINDOW_COUNT, max(1, int(math.floor(duration))))
+    count = min(_configured_window_count(), max(1, int(math.floor(duration))))
     if count == 1:
         return [(0.0, min(WINDOW_SEC, duration))]
     step = max((duration - WINDOW_SEC) / (count - 1), 0.0)
@@ -471,10 +513,14 @@ def _bitrate_metric(info: dict[str, Any]) -> dict[str, Any]:
         f"{info['bit_rate'] / 1_000_000:.2f} Mbps at {info['width']}x{info['height']}"
         f" @ {info['fps']:.2f} fps"
     )
-    return _row("bitrate", "Bitrate", "bppf", round(value, 5), rating, detail)
+    return _row(
+        "bitrate", "Bitrate", "bppf", round(value, 5), rating, detail,
+        window_values=[round(value, 5)],
+    )
 
 
 def _compression_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
+    per_window = [round(float(w.block_ratio), 4) for w in scan.windows if w.block_ratio is not None]
     ratio = _median([window.block_ratio for window in scan.windows])
     if ratio is None:
         return _row("compression", "Compression artifacts", "x")
@@ -488,7 +534,10 @@ def _compression_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"block edges are {ratio:.3f}x the rest of the frame"
         f" (median over {len(scan.windows)} windows)"
     )
-    return _row("compression", "Compression artifacts", "x", round(ratio, 3), rating, detail)
+    return _row(
+        "compression", "Compression artifacts", "x", round(ratio, 3), rating, detail,
+        window_values=per_window,
+    )
 
 
 def _soft_runs(samples: dict[int, list[float]]) -> tuple[dict[int, float], list[list[int]]]:
@@ -523,10 +572,20 @@ def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, An
     if not samples:
         return _row("sharpness", "Sharpness", "of the video")
     duration = float(info["duration"] or 0.0)
-    _per_second, runs = _soft_runs(samples)
+    per_second, runs = _soft_runs(samples)
     counted = sum(len(run) for run in runs)
     coverage = counted / duration if duration > 0 else 0.0
     longest = max((len(run) for run in runs), default=0)
+    per_sec_values = [round(val, 2) for _sec, val in sorted(per_second.items())]
+
+    if not _sharpness_width_is_calibrated(int(info["width"])):
+        return _row(
+            "sharpness", "Sharpness", "of the video",
+            round(coverage, 3),
+            "Not rated",
+            f"measured at {info['width']} px; rating not calibrated for this width yet",
+            window_values=per_sec_values,
+        )
 
     if coverage >= SOFT_COVERAGE_POOR:
         rating, phrase = "Poor", "soft for most of the video"
@@ -543,7 +602,10 @@ def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, An
             f"no soft run of {SOFT_RUN_MIN_SECONDS} s or longer in"
             f" {duration:.0f} s; {phrase}"
         )
-    return _row("sharpness", "Sharpness", "of the video", round(coverage, 3), rating, detail)
+    return _row(
+        "sharpness", "Sharpness", "of the video", round(coverage, 3), rating, detail,
+        window_values=per_sec_values,
+    )
 
 
 def _noise_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
@@ -561,12 +623,17 @@ def _noise_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"flat areas vary by {value:.2f} grey levels"
         f" (median over {len(scan.windows)} windows)"
     )
-    return _row("noise", "Noise", "grey levels", round(value, 2), rating, detail)
+    return _row(
+        "noise", "Noise", "grey levels", round(value, 2), rating, detail,
+        window_values=[round(float(v), 3) for v in per_window if v is not None],
+    )
 
 
 def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
-    blown = _median([_median(window.blown) for window in scan.windows])
-    crushed = _median([_median(window.crushed) for window in scan.windows])
+    blown_per_window = [_median(window.blown) for window in scan.windows]
+    crushed_per_window = [_median(window.crushed) for window in scan.windows]
+    blown = _median(blown_per_window)
+    crushed = _median(crushed_per_window)
     if blown is None or crushed is None:
         return _row("exposure", "Exposure", "%")
     worst = max(blown, crushed)
@@ -580,7 +647,15 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
         f" (median window)"
     )
-    return _row("exposure", "Exposure", "%", round(worst, 2), rating, detail)
+    window_worst = [
+        round(max(float(b), float(c)), 3)
+        for b, c in zip(blown_per_window, crushed_per_window)
+        if b is not None and c is not None
+    ]
+    return _row(
+        "exposure", "Exposure", "%", round(worst, 2), rating, detail,
+        window_values=window_worst,
+    )
 
 
 def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
@@ -621,7 +696,12 @@ def _frame_rate_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"{repeats} of {pairs} frame pairs are repeats"
         f" in {moving} moving window(s)"
     )
-    row = _row("frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail)
+    row = _row(
+        "frame_rate", "Frame rate", "of the pairs", round(value, 3), rating, detail,
+        window_values=[
+            round(w["repeats"] / w["pairs"], 4) for w in moving_windows if w["pairs"]
+        ],
+    )
     row["moving_windows"] = moving_windows
     return row
 
@@ -642,7 +722,8 @@ def _window_shake(window: _WindowSamples, fps: float) -> float | None:
 
 
 def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
-    value = _median([_window_shake(window, scan.fps) for window in scan.windows])
+    per_window = [_window_shake(window, scan.fps) for window in scan.windows]
+    value = _median(per_window)
     if value is None:
         return _row("camera_shake", "Camera shake", "%")
     # Measured only: no calibrated cut yet, so there is no rating badge.
@@ -651,7 +732,10 @@ def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"90th percentile residual is {pixels:.2f} px"
         f" at {SHAKE_WIDTH} px width (median over windows)"
     )
-    return _row("camera_shake", "Camera shake", "%", round(value, 2), None, detail)
+    return _row(
+        "camera_shake", "Camera shake", "%", round(value, 2), None, detail,
+        window_values=[round(float(v), 3) for v in per_window if v is not None],
+    )
 
 
 # --------------------------------------------------------------------------- #

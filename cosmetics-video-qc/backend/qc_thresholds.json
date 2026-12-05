@@ -4,6 +4,11 @@
   "intro_ignore_sec": 1.0,
   "outro_ignore_sec": 3.0,
   "audio_required": false,
+  "quality": {
+    "calibrated_sharpness_widths": {
+      "min_width": 1000
+    }
+  },
   "allowed_contacts": {
     "comment": "P5 TEXT Part 2. The only contacts and editing-app names an on-screen text may carry. Phones are stored in the project's normal local format (0XXXXXXXXX); +94/0 and spaces/dashes are normalised before comparing. A check whose list is empty stays disabled and says so in the report notes.",
     "websites": ["cosmetics.lk"],

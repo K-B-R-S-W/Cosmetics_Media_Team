@@ -969,6 +969,8 @@ def check_sustained_soft(context: _Context) -> list[QCIssue]:
     metric = context.quality_metric("sharpness")
     if metric is None:
         raise CheckUnavailable("the sharpness measurement is missing")
+    if str(metric.get("rating") or "").strip().lower() == "not rated":
+        return []
     coverage = _to_float(metric.get("value"))
     if coverage is None:
         raise CheckUnavailable(
