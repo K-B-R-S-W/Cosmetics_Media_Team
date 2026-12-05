@@ -30,6 +30,12 @@
     "Cosmetics.lk",
     "www.cosmetics.lk"
   ],
+  "scene_text": {
+    "min_sightings": 3,
+    "min_box_height": 0.03,
+    "min_box_area": 0.002,
+    "max_findings": 3
+  },
   "removed_checks": {
     "brightness_flicker": "Removed (P5 ISSUES fix): the candidate detector fired 17 times on the four clean videos, so it was never trustworthy."
   },

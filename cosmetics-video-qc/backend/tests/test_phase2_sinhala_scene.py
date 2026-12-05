@@ -249,3 +249,74 @@ def test_sinhala_proofread_caps_at_five_and_skips_partial_legibility():
     assert len(issues) == 5
     assert all(i.severity == "RECOMMENDED" for i in issues)
 
+
+def test_scene_brand_typo_three_sightings_is_check_and_fewer_is_nothing():
+    one = [_obs("Garnnier", 1.0, frame=1, kind="scene")]
+    two = [_obs("Garnnier", 1.0, frame=1, kind="scene"), _obs("Garnnier", 1.5, frame=2, kind="scene")]
+    three = two + [_obs("Garnnier", 2.0, frame=3, kind="scene")]
+
+    assert _run_check(qc_checks.check_spelling_catalog, one) == []
+    assert _run_check(qc_checks.check_spelling_catalog, two) == []
+
+    issues = _run_check(qc_checks.check_spelling_catalog, three)
+    assert len(issues) == 1
+    assert issues[0].severity == "RECOMMENDED"
+    assert "In-footage text" in issues[0].description
+    assert issues[0].evidence["values"]["matched_entry"] == "Garnier"
+    assert issues[0].evidence["values"]["text_kind"] == "scene"
+
+
+def test_scene_tiny_box_and_partial_legibility_are_ignored():
+    tiny = [
+        _obs("Garnnier", 1.0, frame=1, kind="scene", box=(0.40, 0.40, 0.41, 0.45)),
+        _obs("Garnnier", 1.5, frame=2, kind="scene", box=(0.40, 0.40, 0.41, 0.45)),
+        _obs("Garnnier", 2.0, frame=3, kind="scene", box=(0.40, 0.40, 0.41, 0.45)),
+    ]
+    partial = [
+        _obs("Garnnier", 1.0, frame=1, kind="scene", legibility="partial"),
+        _obs("Garnnier", 1.5, frame=2, kind="scene", legibility="partial"),
+        _obs("Garnnier", 2.0, frame=3, kind="scene", legibility="partial"),
+    ]
+    assert _run_check(qc_checks.check_spelling_catalog, tiny) == []
+    assert _run_check(qc_checks.check_spelling_catalog, partial) == []
+
+
+def test_scene_clean_packaging_text_produces_nothing():
+    clean = [
+        _obs("CeraVe Hydrating Foaming Oil Cleanser", 1.0, frame=1, kind="scene"),
+        _obs("CeraVe Hydrating Foaming Oil Cleanser", 1.5, frame=2, kind="scene"),
+        _obs("CeraVe Hydrating Foaming Oil Cleanser", 2.0, frame=3, kind="scene"),
+    ]
+    assert _run_check(qc_checks.check_spelling_catalog, clean) == []
+
+
+def test_scene_sri_lankan_phone_flagged_as_check_and_foreign_ignored():
+    lk_phone = [
+        _obs("Call 071 999 8888", 1.0, frame=1, kind="scene"),
+        _obs("Call 071 999 8888", 1.5, frame=2, kind="scene"),
+        _obs("Call 071 999 8888", 2.0, frame=3, kind="scene"),
+    ]
+    issues = _run_check(qc_checks.check_contact_mismatch, lk_phone)
+    assert len(issues) == 1
+    assert issues[0].severity == "RECOMMENDED"
+    assert "In-footage text" in issues[0].description
+
+    foreign = [
+        _obs("Batch 1234567890 +1 555 234 5678 cerave.com", 4.0, frame=4, kind="scene"),
+        _obs("Batch 1234567890 +1 555 234 5678 cerave.com", 4.5, frame=5, kind="scene"),
+        _obs("Batch 1234567890 +1 555 234 5678 cerave.com", 5.0, frame=6, kind="scene"),
+    ]
+    assert _run_check(qc_checks.check_contact_mismatch, foreign) == []
+
+
+def test_scene_findings_capped_at_three_per_video():
+    texts = []
+    for idx, word in enumerate(("Garnnier", "Simpel", "Intimat", "Cosmetcs.lk")):
+        y0 = 0.1 + idx * 0.2
+        for step in range(3):
+            texts.append(_obs(word, float(idx * 3 + step * 0.5), frame=idx * 3 + step, kind="scene", box=(y0, 0.2, y0 + 0.08, 0.8)))
+    issues = _run_check(qc_checks.check_spelling_catalog, texts)
+    assert len(issues) == 3
+    assert all(i.severity == "RECOMMENDED" for i in issues)
+
+

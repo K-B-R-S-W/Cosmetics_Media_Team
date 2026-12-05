@@ -604,7 +604,9 @@ class _Context:
         self.config = config
         self._media: dict[str, Any] | None = None
         self._overlays: dict[str, list[dict[str, Any]]] = {}
+        self._scene_tracks: list[dict[str, Any]] | None = None
         self._own_watermark_info: dict[str, Any] | None = None
+        self.scene_findings_emitted: int = 0
         self.suppression_counts: dict[str, int] = {
             "dictionary": 0,
             "approved_phrase": 0,
@@ -659,6 +661,15 @@ class _Context:
         if key not in self._overlays:
             self._overlays[key] = build_overlays(self.ocr_facts(), key)
         return self._overlays[key]
+
+    def scene_tracks(self) -> list[dict[str, Any]]:
+        if self._scene_tracks is None:
+            self._scene_tracks = build_overlays(self.ocr_facts(), "texts", text_kind="scene")
+        return self._scene_tracks
+
+    def scene_text_config(self) -> dict[str, Any]:
+        cfg = self.config.get("scene_text")
+        return cfg if isinstance(cfg, dict) else {}
 
     def own_watermark_info(self) -> dict[str, Any]:
         if self._own_watermark_info is None:
@@ -2100,6 +2111,40 @@ def _approved_exempt_indices(words: list[str], phrases: list[list[str]]) -> set[
     return exempt
 
 
+SCENE_MIN_SIGHTINGS_DEFAULT = 3
+SCENE_MIN_BOX_HEIGHT_DEFAULT = 0.03
+SCENE_MIN_BOX_AREA_DEFAULT = 0.002
+SCENE_MAX_FINDINGS_DEFAULT = 3
+_LK_PHONE_PREFIX_RE = re.compile(r"^\s*(?:\+?94|0094|0)\d")
+
+
+def _scene_track_qualifies(track: dict[str, Any], scene_cfg: dict[str, Any]) -> bool:
+    min_sightings = int(_number(scene_cfg, "min_sightings", SCENE_MIN_SIGHTINGS_DEFAULT))
+    min_height = _number(scene_cfg, "min_box_height", SCENE_MIN_BOX_HEIGHT_DEFAULT)
+    min_area = _number(scene_cfg, "min_box_area", SCENE_MIN_BOX_AREA_DEFAULT)
+    if int(track.get("dominant_support") or 0) < min_sightings:
+        return False
+    if int(track.get("dominant_legibility_rank") or 0) < 2:
+        return False
+    box = track.get("dominant_box")
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return False
+    height = max(0.0, float(box[2]) - float(box[0]))
+    width = max(0.0, float(box[3]) - float(box[1]))
+    return height >= min_height and (height * width) >= min_area
+
+
+def _is_sri_lankan_phone(raw_shown: str, normalised: str) -> bool:
+    if not _LK_PHONE_PREFIX_RE.match(str(raw_shown or "")):
+        return False
+    return len(normalised) == 10 and normalised.startswith("0")
+
+
+def _is_cosmetics_lk_style_url(site: str) -> bool:
+    host = str(site or "").strip().lower()
+    return host.endswith(".lk") or "cosmetics" in host
+
+
 def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
     """ONE matcher over two catalogues: brand (must_fix) and term (recommended).
 
@@ -2176,6 +2221,67 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                             "window": window,
                             "normalised_window": window,
                             "unconfirmed": unconfirmed,
+                            "start_sec": round(track["first_ts"], 3),
+                            "end_sec": round(track["end_ts"], 3),
+                            "box_2d": list(track["dominant_box"]),
+                        },
+                        title=issue_title,
+                        category="text",
+                        timestamp_start=round(track["first_ts"], 3),
+                        timestamp_end=round(track["end_ts"], 3),
+                    ))
+
+    scene_cfg = context.scene_text_config()
+    scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
+    for track in context.scene_tracks():
+        if context.scene_findings_emitted >= scene_cap:
+            break
+        if not _scene_track_qualifies(track, scene_cfg):
+            continue
+        dominant = track["dominant"]
+        words = track["dominant_normalised"].split()
+        if not words:
+            continue
+        exempt_indices = _approved_exempt_indices(words, approved_phrases)
+        for catalogue, entries, _base_severity, issue_title in catalogues:
+            for item in entries:
+                if context.scene_findings_emitted >= scene_cap:
+                    break
+                width = max(1, int(item["words"]))
+                if width > len(words):
+                    continue
+                for start in range(0, len(words) - width + 1):
+                    if context.scene_findings_emitted >= scene_cap:
+                        break
+                    window = " ".join(words[start:start + width])
+                    match = match_window(window, item, suppressed=context.suppression_counts)
+                    if not match or match["kind"] != "fuzzy":
+                        continue
+                    if all(idx in exempt_indices for idx in range(start, start + width)):
+                        context.suppression_counts["approved_phrase"] += 1
+                        continue
+                    if is_common_phrase(window):
+                        context.suppression_counts["dictionary"] += 1
+                        continue
+                    key = ("scene", track["first_ts"], item["entry"], catalogue, window)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    context.scene_findings_emitted += 1
+                    issues.append(_candidate(
+                        "spelling_catalog",
+                        {**entry, "severity": "recommended"},
+                        f'In-footage text "{dominant}" at {_seconds(track["first_ts"])} looks like '
+                        f'a misspelling of "{item["entry"]}".',
+                        {
+                            "raw_text": dominant,
+                            "dominant_reading": dominant,
+                            "matched_entry": item["entry"],
+                            "catalogue": catalogue,
+                            "distance": match["distance"],
+                            "window": window,
+                            "normalised_window": window,
+                            "text_kind": "scene",
                             "start_sec": round(track["first_ts"], 3),
                             "end_sec": round(track["end_ts"], 3),
                             "box_2d": list(track["dominant_box"]),
@@ -2263,36 +2369,92 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
             if not 9 <= len(phone) <= 12 or not allowed_phones or phone in allowed_phones:
                 continue
             issues.append(_contact_issue(entry, track, "phone", match.group(0).strip(), phone))
+
+    scene_cfg = context.scene_text_config()
+    scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
+    for track in context.scene_tracks():
+        if context.scene_findings_emitted >= scene_cap:
+            break
+        if not _scene_track_qualifies(track, scene_cfg):
+            continue
+        reading = track.get("dominant_latin_text", track["dominant"])
+        if not reading:
+            continue
+        spans = []
+        for match in URL_PATTERN.finditer(reading):
+            if context.scene_findings_emitted >= scene_cap:
+                break
+            url = match.group(0)
+            spans.append(match.span())
+            number = _whatsapp_number(url)
+            if number is not None:
+                if not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
+                    continue
+                if not allowed_phones or number in allowed_phones:
+                    continue
+                context.scene_findings_emitted += 1
+                issues.append(_contact_issue(entry, track, "phone", url, number, is_scene=True))
+            else:
+                site = normalise_website(url)
+                if not _is_cosmetics_lk_style_url(site):
+                    continue
+                if not allowed_sites or site in allowed_sites:
+                    continue
+                context.scene_findings_emitted += 1
+                issues.append(_contact_issue(entry, track, "website", url, site, is_scene=True))
+        for match in PHONE_PATTERN.finditer(reading):
+            if context.scene_findings_emitted >= scene_cap:
+                break
+            if any(start <= match.start() < end for start, end in spans):
+                continue
+            shown = match.group(0).strip()
+            phone = normalise_phone(shown)
+            if not _is_sri_lankan_phone(shown, phone):
+                continue
+            if not allowed_phones or phone in allowed_phones:
+                continue
+            context.scene_findings_emitted += 1
+            issues.append(_contact_issue(entry, track, "phone", shown, phone, is_scene=True))
     return issues
 
 
 def _contact_issue(
-    entry: dict[str, Any], track: dict[str, Any], kind: str, shown: str, compared: str,
+    entry: dict[str, Any],
+    track: dict[str, Any],
+    kind: str,
+    shown: str,
+    compared: str,
+    *,
+    is_scene: bool = False,
 ) -> QCIssue:
     """One contact_mismatch issue (kept separate so both paths read the same)."""
+    prefix = "In-footage text " if is_scene else ""
     if kind == "phone":
         issue_entry = {**entry, "severity": "recommended"}
         description = (
-            f'Phone number not in the approved list - confirm it is an official number '
+            f'{prefix}Phone number not in the approved list - confirm it is an official number '
             f'(phone "{shown}" at {_seconds(track["first_ts"])}).'
         )
     else:
-        issue_entry = entry
+        issue_entry = {**entry, "severity": "recommended"} if is_scene else entry
         description = (
-            f'The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
+            f'{prefix}The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
         )
+    values = {
+        "raw_text": track["dominant"],
+        "kind": kind,
+        "value": compared,
+        "shown": shown,
+        "start_sec": round(track["first_ts"], 3),
+        "end_sec": round(track["end_ts"], 3),
+        "box_2d": list(track["dominant_box"]),
+    }
+    if is_scene:
+        values["text_kind"] = "scene"
     return _candidate(
         "contact_mismatch", issue_entry,
         description,
-        {
-            "raw_text": track["dominant"],
-            "kind": kind,
-            "value": compared,
-            "shown": shown,
-            "start_sec": round(track["first_ts"], 3),
-            "end_sec": round(track["end_ts"], 3),
-            "box_2d": list(track["dominant_box"]),
-        },
+        values,
         category="text",
         timestamp_start=round(track["first_ts"], 3),
         timestamp_end=round(track["end_ts"], 3),
