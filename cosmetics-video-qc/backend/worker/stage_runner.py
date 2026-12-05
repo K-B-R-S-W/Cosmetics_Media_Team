@@ -48,9 +48,10 @@ class StageRunner:
         except Exception as e:
             duration = round(time.time() - start_time, 3)
             logger.exception("!!! Stage %s failed after %.2fs: %s", stage_name, duration, e)
+            detail = f"{type(e).__name__}: {e}" if str(e).strip() else type(e).__name__
             return StageResult(
                 stage_name=stage_name,
                 success=False,
                 duration_sec=duration,
-                error_message=str(e)
+                error_message=detail,
             )
