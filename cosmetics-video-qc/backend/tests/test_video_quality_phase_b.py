@@ -94,3 +94,66 @@ def test_sustained_soft_still_raises_unavailable_on_true_failure():
     ctx = qc_checks._Context("clip.mp4", artifacts, config)
     with pytest.raises(qc_checks.CheckUnavailable):
         qc_checks.check_sustained_soft(ctx)
+
+
+QUALITY_FINDING_CHECKS = (
+    ("bitrate_low", "bitrate", 0.021, "0.021 bppf"),
+    ("compression_artifacts", "compression", 1.24, "1.240x"),
+    ("noise_high", "noise", 4.2, "4.20 grey levels"),
+    ("exposure_clipping", "exposure", 8.5, "8.50%"),
+    ("frame_repeats", "frame_rate", 0.22, "22.0%"),
+)
+
+
+def test_five_quality_checks_are_disabled_by_default_with_comment():
+    config = qc_checks.load_thresholds()
+    for check_id, _metric_id, _val, _snippet in QUALITY_FINDING_CHECKS:
+        entry = config["checks"][check_id]
+        assert entry["enabled"] is False
+        assert entry["severity"] == "recommended"
+        assert entry["comment"] == "enable after calibration/report.md review"
+
+
+@pytest.mark.parametrize("check_id,metric_id,value,snippet", QUALITY_FINDING_CHECKS)
+def test_quality_check_enabled_poor_fires_one_check_with_value(check_id, metric_id, value, snippet):
+    config = qc_checks.load_thresholds()
+    config["checks"][check_id]["enabled"] = True
+    artifacts = {
+        "quality": {
+            "metrics": [
+                {"id": metric_id, "value": value, "rating": "Poor", "detail": "poor sample"}
+            ]
+        }
+    }
+    ctx = qc_checks._Context("clip.mp4", artifacts, config)
+    issues = qc_checks.CHECK_FUNCTIONS[check_id](ctx)
+
+    assert len(issues) == 1
+    assert issues[0].check_id == check_id
+    assert issues[0].severity == "RECOMMENDED"
+    assert snippet in issues[0].description
+
+
+@pytest.mark.parametrize("check_id,metric_id,value,_snippet", QUALITY_FINDING_CHECKS)
+@pytest.mark.parametrize("rating", ["Not rated", "Good", "Fair", "Excellent", None, "not measured"])
+def test_quality_check_not_rated_or_non_poor_fires_nothing(check_id, metric_id, value, _snippet, rating):
+    config = qc_checks.load_thresholds()
+    config["checks"][check_id]["enabled"] = True
+    artifacts = {
+        "quality": {
+            "metrics": [
+                {"id": metric_id, "value": value, "rating": rating, "detail": "sample"}
+            ]
+        }
+    }
+    ctx = qc_checks._Context("clip.mp4", artifacts, config)
+    assert qc_checks.CHECK_FUNCTIONS[check_id](ctx) == []
+
+
+@pytest.mark.parametrize("check_id,_metric_id,_value,_snippet", QUALITY_FINDING_CHECKS)
+def test_quality_check_partial_run_missing_metric_fires_nothing(check_id, _metric_id, _value, _snippet):
+    config = qc_checks.load_thresholds()
+    config["checks"][check_id]["enabled"] = True
+    ctx = qc_checks._Context("clip.mp4", {"quality": {"metrics": []}}, config)
+    assert qc_checks.CHECK_FUNCTIONS[check_id](ctx) == []
+

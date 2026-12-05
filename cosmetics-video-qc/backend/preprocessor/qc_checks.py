@@ -84,6 +84,11 @@ CHECK_ORDER = (
     "resolution",
     "sustained_soft",
     "stutter",
+    "bitrate_low",
+    "compression_artifacts",
+    "noise_high",
+    "exposure_clipping",
+    "frame_repeats",
     "duration_limit",
     # P5 TEXT Part 2 (on-screen text).
     "text_cutoff",
@@ -1087,6 +1092,95 @@ def check_duration_limit(context: _Context, platforms: list[str] | None = None) 
     return issues
 
 
+def _poor_quality_metric(context: _Context, metric_id: str) -> tuple[dict[str, Any], float] | None:
+    metric = context.quality_metric(metric_id)
+    if metric is None:
+        return None
+    rating = str(metric.get("rating") or "").strip().lower()
+    if rating != "poor":
+        return None
+    value = _to_float(metric.get("value"))
+    if value is None:
+        return None
+    return metric, value
+
+
+def check_bitrate_low(context: _Context) -> list[QCIssue]:
+    entry = context.entry("bitrate_low")
+    found = _poor_quality_metric(context, "bitrate")
+    if found is None:
+        return []
+    metric, value = found
+    limit = _number(_thresholds(entry), "poor_max_bppf", 0.028)
+    return [_candidate(
+        "bitrate_low",
+        {**entry, "severity": "recommended"},
+        f"Bitrate {value:.3f} bppf is below the {limit:.3f} poor limit.",
+        {"value": round(value, 5), "unit": "bppf", "limit": limit, "detail": str(metric.get("detail") or "")},
+    )]
+
+
+def check_compression_artifacts(context: _Context) -> list[QCIssue]:
+    entry = context.entry("compression_artifacts")
+    found = _poor_quality_metric(context, "compression")
+    if found is None:
+        return []
+    metric, value = found
+    limit = _number(_thresholds(entry), "poor_min_ratio", 1.15)
+    return [_candidate(
+        "compression_artifacts",
+        {**entry, "severity": "recommended"},
+        f"Compression block-edge ratio {value:.3f}x is above the {limit:.2f}x poor limit.",
+        {"value": round(value, 3), "unit": "x", "limit": limit, "detail": str(metric.get("detail") or "")},
+    )]
+
+
+def check_noise_high(context: _Context) -> list[QCIssue]:
+    entry = context.entry("noise_high")
+    found = _poor_quality_metric(context, "noise")
+    if found is None:
+        return []
+    metric, value = found
+    limit = _number(_thresholds(entry), "poor_min_grey_levels", 3.0)
+    return [_candidate(
+        "noise_high",
+        {**entry, "severity": "recommended"},
+        f"Noise {value:.2f} grey levels is above the {limit:.1f} grey levels poor limit.",
+        {"value": round(value, 2), "unit": "grey levels", "limit": limit, "detail": str(metric.get("detail") or "")},
+    )]
+
+
+def check_exposure_clipping(context: _Context) -> list[QCIssue]:
+    entry = context.entry("exposure_clipping")
+    found = _poor_quality_metric(context, "exposure")
+    if found is None:
+        return []
+    metric, value = found
+    limit = _number(_thresholds(entry), "poor_min_pct", 5.0)
+    return [_candidate(
+        "exposure_clipping",
+        {**entry, "severity": "recommended"},
+        f"Exposure clipping {value:.2f}% is above the {limit:.1f}% poor limit.",
+        {"value": round(value, 2), "unit": "%", "limit": limit, "detail": str(metric.get("detail") or "")},
+    )]
+
+
+def check_frame_repeats(context: _Context) -> list[QCIssue]:
+    entry = context.entry("frame_repeats")
+    found = _poor_quality_metric(context, "frame_rate")
+    if found is None:
+        return []
+    metric, value = found
+    limit = _number(_thresholds(entry), "poor_min_pct", 15.0)
+    pct = value * 100.0
+    return [_candidate(
+        "frame_repeats",
+        {**entry, "severity": "recommended"},
+        f"Repeated frames {pct:.1f}% of pairs is above the {limit:.0f}% poor limit.",
+        {"value": round(value, 4), "percent": round(pct, 2), "unit": "%", "limit": limit, "detail": str(metric.get("detail") or "")},
+    )]
+
+
 CHECK_FUNCTIONS = {
     "hard_clipping": check_hard_clipping,
     "true_peak_headroom": check_true_peak_headroom,
@@ -1099,6 +1193,11 @@ CHECK_FUNCTIONS = {
     "resolution": check_resolution,
     "sustained_soft": check_sustained_soft,
     "stutter": check_stutter,
+    "bitrate_low": check_bitrate_low,
+    "compression_artifacts": check_compression_artifacts,
+    "noise_high": check_noise_high,
+    "exposure_clipping": check_exposure_clipping,
+    "frame_repeats": check_frame_repeats,
     "duration_limit": check_duration_limit,
 }
 

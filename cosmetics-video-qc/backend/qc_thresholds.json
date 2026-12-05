@@ -233,6 +233,51 @@
       "thresholds": {
         "zones": []
       }
+    },
+    "bitrate_low": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Video bitrate is low",
+      "comment": "enable after calibration/report.md review",
+      "thresholds": {
+        "poor_max_bppf": 0.028
+      }
+    },
+    "compression_artifacts": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Compression artifacts detected",
+      "comment": "enable after calibration/report.md review",
+      "thresholds": {
+        "poor_min_ratio": 1.15
+      }
+    },
+    "noise_high": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Video noise is high",
+      "comment": "enable after calibration/report.md review",
+      "thresholds": {
+        "poor_min_grey_levels": 3.0
+      }
+    },
+    "exposure_clipping": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Exposure clipping detected",
+      "comment": "enable after calibration/report.md review",
+      "thresholds": {
+        "poor_min_pct": 5.0
+      }
+    },
+    "frame_repeats": {
+      "enabled": false,
+      "severity": "recommended",
+      "title": "Repeated frames detected",
+      "comment": "enable after calibration/report.md review",
+      "thresholds": {
+        "poor_min_pct": 15.0
+      }
     }
   }
 }
