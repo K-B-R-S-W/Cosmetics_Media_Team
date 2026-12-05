@@ -1,0 +1,31 @@
+{
+  "name": "short_brand_typos",
+  "description": "5-letter brand typos ('Acens'->Acnes, 'Antu'->Cantu) raise RECOMMENDED (CHECK), never MUST_FIX; 6+ letter brand typo ('Simpel') still raises MUST_FIX.",
+  "duration_sec": 15.0,
+  "checks": ["spelling_catalog"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 2, "timestamp_sec": 1.0, "span_sec": 0.5},
+      {"index": 3, "timestamp_sec": 1.5, "span_sec": 0.5},
+      {"index": 6, "timestamp_sec": 3.0, "span_sec": 0.5},
+      {"index": 7, "timestamp_sec": 3.5, "span_sec": 0.5},
+      {"index": 10, "timestamp_sec": 5.0, "span_sec": 0.5},
+      {"index": 11, "timestamp_sec": 5.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "Acens", "box_2d": [0.20, 0.25, 0.28, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.0, "span_sec": 0.5, "frame_index": 2},
+      {"raw_text": "Acens", "box_2d": [0.20, 0.25, 0.28, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.5, "span_sec": 0.5, "frame_index": 3},
+      {"raw_text": "Antu", "box_2d": [0.40, 0.25, 0.48, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 3.0, "span_sec": 0.5, "frame_index": 6},
+      {"raw_text": "Antu", "box_2d": [0.40, 0.25, 0.48, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 3.5, "span_sec": 0.5, "frame_index": 7},
+      {"raw_text": "Simpel", "box_2d": [0.60, 0.25, 0.68, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 5.0, "span_sec": 0.5, "frame_index": 10},
+      {"raw_text": "Simpel", "box_2d": [0.60, 0.25, 0.68, 0.75], "language": "en", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 5.5, "span_sec": 0.5, "frame_index": 11}
+    ],
+    "watermarks": []
+  },
+  "expected": [
+    {"check_id": "spelling_catalog", "severity": "RECOMMENDED", "title": "Brand name misspelled", "matched_entry": "Acnes"},
+    {"check_id": "spelling_catalog", "severity": "RECOMMENDED", "title": "Brand name misspelled", "matched_entry": "Cantu"},
+    {"check_id": "spelling_catalog", "severity": "MUST_FIX", "title": "Brand name misspelled", "matched_entry": "Simple"}
+  ]
+}

@@ -200,3 +200,74 @@ def test_new_allowed_phone_formats_pass(shown):
     ctx = qc_checks._Context("fixture.mp4", {"ocr": ocr}, config)
     assert qc_checks.check_contact_mismatch(ctx) == []
 
+
+def test_five_letter_brand_typos_are_recommended_and_six_plus_stay_fix():
+    fixture = _load_fixture("short_brand_typos.json")
+    issues = _run_fixture(fixture)
+    by_entry = {issue.evidence["values"]["matched_entry"]: issue for issue in issues}
+
+    assert set(by_entry) == {"Acnes", "Cantu", "Simple"}
+    assert by_entry["Acnes"].severity == "RECOMMENDED"
+    assert by_entry["Cantu"].severity == "RECOMMENDED"
+    assert by_entry["Simple"].severity == "MUST_FIX"
+
+
+def test_hella_slang_is_at_most_check_never_fix():
+    config = qc_checks.load_thresholds()
+    ocr = {
+        "status": "measured",
+        "frames": [
+            {"index": 1, "timestamp_sec": 1.0, "span_sec": 0.5},
+            {"index": 2, "timestamp_sec": 1.5, "span_sec": 0.5},
+        ],
+        "texts": [
+            {
+                "raw_text": "hella",
+                "box_2d": [0.4, 0.2, 0.5, 0.8],
+                "language": "en",
+                "legibility": "clear",
+                "clipped_by_edge": False,
+                "edge_contact": False,
+                "text_kind": "overlay",
+                "timestamp_sec": 1.0,
+                "span_sec": 0.5,
+                "frame_index": 1,
+            },
+            {
+                "raw_text": "hella",
+                "box_2d": [0.4, 0.2, 0.5, 0.8],
+                "language": "en",
+                "legibility": "clear",
+                "clipped_by_edge": False,
+                "edge_contact": False,
+                "text_kind": "overlay",
+                "timestamp_sec": 1.5,
+                "span_sec": 0.5,
+                "frame_index": 2,
+            },
+        ],
+        "watermarks": [],
+    }
+    ctx = qc_checks._Context("fixture.mp4", {"ocr": ocr}, config)
+    issues = qc_checks.check_spelling_catalog(ctx)
+    assert all(issue.severity != "MUST_FIX" for issue in issues)
+
+
+def test_two_hundred_english_words_produce_zero_fix_findings():
+    config = qc_checks.load_thresholds()
+    all_words = sorted(qc_checks.english_words())
+    assert len(all_words) >= 100_000
+    step = max(1, len(all_words) // 200)
+    sample = [w for w in all_words[::step][:200] if len(w) >= 4]
+    for required in ("simply", "something", "pimple", "farming", "ceramics"):
+        if required not in sample:
+            sample.append(required)
+
+    brand, term = qc_checks.load_catalogues(config)
+    for word in sample:
+        for entry in (*brand, *term):
+            matched = qc_checks.match_window(word, entry)
+            if matched and matched["kind"] == "fuzzy":
+                pytest.fail(f"English word {word!r} fuzzy-matched {entry['entry']!r}")
+
+

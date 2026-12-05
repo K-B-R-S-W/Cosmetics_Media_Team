@@ -164,6 +164,10 @@ def test_these_readings_never_fire(config, reading):
 def test_a_short_entry_is_never_fuzzy_matched(config):
     # AHC has 3 letters (exact only); a near miss must not fire.
     assert run(qc_checks.check_spelling_catalog, facts(twice("Ahx")), config) == []
+    assert qc_checks.fuzzy_limit(4) == 0
+    assert qc_checks.fuzzy_limit(5) == 1
+    assert qc_checks.fuzzy_limit(6) == 1
+    assert qc_checks.fuzzy_limit(10) == 2
 
 
 def test_a_plural_entry_accepts_the_singular_on_screen(config):

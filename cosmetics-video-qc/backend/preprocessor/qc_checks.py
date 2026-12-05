@@ -1430,10 +1430,10 @@ def is_common_phrase(window: str) -> bool:
 
 
 def fuzzy_limit(letters: int) -> int:
-    """Edit-distance budget by the entry's letter count (under 6: exact only)."""
+    """Edit-distance budget by the entry's letter count (under 5: exact only)."""
     if letters >= 10:
         return 2
-    if letters >= 6:
+    if letters >= 5:
         return 1
     return 0
 
@@ -1987,7 +1987,8 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                     if key in seen:
                         continue
                     seen.add(key)
-                    severity = "recommended" if unconfirmed else base_severity
+                    short_entry = int(item["letters"]) <= 5
+                    severity = "recommended" if (unconfirmed or short_entry) else base_severity
                     if unconfirmed:
                         description = (
                             f'Text "{dominant}" at {_seconds(track["first_ts"])} looks like '
