@@ -93,6 +93,7 @@ CHECK_ORDER = (
     # P5 TEXT Part 2 (on-screen text).
     "text_cutoff",
     "spelling_catalog",
+    "sinhala_spelling",
     "contact_mismatch",
     "watermark",
     "text_too_small",
@@ -2372,6 +2373,66 @@ def text_height_distribution(facts: dict[str, Any] | None) -> list[float]:
     return sorted(heights)
 
 
+def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
+    entry = context.entry("sinhala_spelling")
+    max_findings = int(_number(_thresholds(entry), "max_findings", 5))
+    payload = context.artifacts.get("sinhala_proofread")
+    if not isinstance(payload, dict):
+        payload = context.ocr_facts().get("sinhala_proofread")
+    if not isinstance(payload, dict):
+        return []
+    if str(payload.get("status") or "").lower() != "measured":
+        return []
+    items = payload.get("items")
+    if not isinstance(items, list) or not items:
+        return []
+    issues: list[QCIssue] = []
+    for item in items[:max_findings]:
+        if not isinstance(item, dict):
+            continue
+        line = str(item.get("line") or item.get("raw_text") or "").strip()
+        suspected = str(item.get("suspected_word") or "").strip()
+        correction = str(item.get("suggested_correction") or "").strip()
+        if not line or not suspected:
+            continue
+        first_ts = _to_float(item.get("first_ts"))
+        end_ts = _to_float(item.get("end_ts"))
+        if correction:
+            desc = (
+                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+                f'"{suspected}" (likely "{correction}") [AI-checked].'
+            )
+        else:
+            desc = (
+                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+                f'"{suspected}" [AI-checked].'
+            )
+        issues.append(_candidate(
+            "sinhala_spelling",
+            {**entry, "severity": "recommended"},
+            desc,
+            {
+                "raw_text": str(item.get("raw_text") or line),
+                "line": line,
+                "suspected_word": suspected,
+                "suggested_correction": correction,
+                "reason": str(item.get("reason") or ""),
+                "confidence": _to_float(item.get("confidence")),
+                "ai_checked": True,
+                "source_label": "AI-checked",
+                "start_sec": round(first_ts, 3) if first_ts is not None else None,
+                "end_sec": round(end_ts, 3) if end_ts is not None else None,
+                "box_2d": list(item.get("box_2d") or []),
+            },
+            title=str(entry.get("title") or "Possible Sinhala spelling issue"),
+            category="text",
+            timestamp_start=round(first_ts, 3) if first_ts is not None else None,
+            timestamp_end=round(end_ts, 3) if end_ts is not None else None,
+            allow_non_latin=True,
+        ))
+    return issues
+
+
 def check_text_too_small(context: "_Context") -> list[QCIssue]:
     """MEASURE ONLY (enabled=false): no threshold is claimed from four videos."""
     context.entry("text_too_small")
@@ -2394,6 +2455,7 @@ def check_safe_zone(context: "_Context") -> list[QCIssue]:
 CHECK_FUNCTIONS.update({
     "text_cutoff": check_text_cutoff,
     "spelling_catalog": check_spelling_catalog,
+    "sinhala_spelling": check_sinhala_spelling,
     "contact_mismatch": check_contact_mismatch,
     "watermark": check_watermark,
     "text_too_small": check_text_too_small,

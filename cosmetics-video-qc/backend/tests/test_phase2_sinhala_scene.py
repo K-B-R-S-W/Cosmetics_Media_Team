@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from preprocessor import qc_checks
+from unittest.mock import patch
+
+from export import export_pdf
+from preprocessor import qc_checks, sinhala_proofread
 
 
 def _obs(
@@ -110,3 +113,139 @@ def test_mixed_sinhala_animated_fragment_discarded_and_zwj_normalised():
     assert tracks[0]["dominant_support"] == 2
     assert "Niacinamide 10%" in tracks[0]["dominant"]
     assert _run_check(qc_checks.check_spelling_catalog, texts) == []
+
+
+def test_sinhala_proofread_both_runs_agree_creates_one_check():
+    line = "සමේ ලප නැති කර්න්න"
+    ocr = _ocr([_obs(line, 2.0, frame=1), _obs(line, 2.5, frame=2)])
+    mock_resp = {
+        "results": [{
+            "line": line,
+            "is_misspelled": True,
+            "suspected_word": "කර්න්න",
+            "suggested_correction": "කරන්න",
+            "reason": "Extra halant on ra",
+            "confidence": 0.92,
+        }]
+    }
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=[mock_resp, mock_resp]) as mocked:
+        proof = sinhala_proofread.proofread_sinhala_overlays(ocr)
+    assert mocked.call_count == 2
+    assert proof["status"] == "measured"
+    assert len(proof["items"]) == 1
+
+    issues = _run_check(
+        qc_checks.check_sinhala_spelling,
+        ocr["texts"],
+        artifacts_extra={"sinhala_proofread": proof},
+    )
+    assert len(issues) == 1
+    assert issues[0].check_id == "sinhala_spelling"
+    assert issues[0].severity == "RECOMMENDED"
+    assert issues[0].title == "Possible Sinhala spelling issue"
+    assert "කර්න්න" in issues[0].description
+    assert "කරන්න" in issues[0].description
+    assert "AI-checked" in issues[0].description
+
+
+def test_sinhala_proofread_disagreement_produces_no_finding():
+    line = "සමේ ලප නැති කර්න්න"
+    ocr = _ocr([_obs(line, 2.0, frame=1), _obs(line, 2.5, frame=2)])
+    run1 = {
+        "results": [{
+            "line": line,
+            "is_misspelled": True,
+            "suspected_word": "කර්න්න",
+            "suggested_correction": "කරන්න",
+            "reason": "typo",
+            "confidence": 0.9,
+        }]
+    }
+    run2 = {"results": [{"line": line, "is_misspelled": False, "suspected_word": "", "suggested_correction": "", "reason": "", "confidence": 0.1}]}
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=[run1, run2]):
+        proof = sinhala_proofread.proofread_sinhala_overlays(ocr)
+    assert proof["status"] == "measured"
+    assert proof["items"] == []
+    assert _run_check(qc_checks.check_sinhala_spelling, ocr["texts"], artifacts_extra={"sinhala_proofread": proof}) == []
+
+
+def test_sinhala_proofread_both_clean_produces_nothing():
+    line = "නැති කරන්න"
+    ocr = _ocr([_obs(line, 2.0, frame=1), _obs(line, 2.5, frame=2)])
+    clean = {"results": [{"line": line, "is_misspelled": False, "suspected_word": "", "suggested_correction": "", "reason": "", "confidence": 0.0}]}
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=[clean, clean]):
+        proof = sinhala_proofread.proofread_sinhala_overlays(ocr)
+    assert proof["items"] == []
+    assert _run_check(qc_checks.check_sinhala_spelling, ocr["texts"], artifacts_extra={"sinhala_proofread": proof}) == []
+
+
+def test_sinhala_proofread_failure_warns_without_incomplete_review():
+    line = "අඩු කරන්න"
+    ocr = _ocr([_obs(line, 2.0, frame=1), _obs(line, 2.5, frame=2)])
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=RuntimeError("gemini down")):
+        proof = sinhala_proofread.proofread_sinhala_overlays(ocr)
+
+    assert proof["status"] == "failed"
+    assert proof["warning"]["warning_type"] == "sinhala_proofread_failure"
+    assert "RuntimeError: gemini down" in proof["warning"]["message"]
+    assert _run_check(qc_checks.check_sinhala_spelling, ocr["texts"], artifacts_extra={"sinhala_proofread": proof}) == []
+
+    report = {
+        "status": "completed",
+        "artifacts": {
+            "checks": {"sinhala_spelling": "measured", "spelling_catalog": "measured"},
+            "findings": {"items": [], "verdict": "READY"},
+            "warnings": [proof["warning"]],
+        },
+    }
+    sections = export_pdf.build_pdf_sections(report, status="completed")
+    result = next(s for s in sections if s["kind"] == "result")
+    assert result["label"] == "Passed"
+    assert not any(s["kind"] == "degraded" for s in sections)
+
+
+def test_production_sinhala_strings_pass_nfc_zwj_normalisation_unchanged():
+    for sample in ("නැති කරන්න", "අඩු කරන්න"):
+        assert qc_checks.normalise_sinhala(sample) == sample
+        assert qc_checks.normalise_sinhala(sample.replace(" ", "\u200d ")) == sample
+
+
+def test_sinhala_proofread_caps_at_five_and_skips_partial_legibility():
+    texts = []
+    for idx in range(7):
+        line = f"සිංහල වැරදි වචන{idx}"
+        texts.append(_obs(line, float(idx * 3 + 1), frame=idx * 2 + 1, box=(0.1 * idx % 0.7, 0.2, 0.1 * idx % 0.7 + 0.08, 0.8)))
+        texts.append(_obs(line, float(idx * 3 + 1.5), frame=idx * 2 + 2, box=(0.1 * idx % 0.7, 0.2, 0.1 * idx % 0.7 + 0.08, 0.8)))
+    partial_line = "අපැහැදිලි වචනය"
+    texts.append(_obs(partial_line, 30.0, frame=90, legibility="partial"))
+    texts.append(_obs(partial_line, 30.5, frame=91, legibility="partial"))
+
+    ocr = _ocr(texts)
+    captured_prompts: list[str] = []
+
+    def fake_gemini(prompt, **_kw):
+        captured_prompts.append(prompt)
+        return {
+            "results": [
+                {
+                    "line": f"සිංහල වැරදි වචන{idx}",
+                    "is_misspelled": True,
+                    "suspected_word": f"වචන{idx}",
+                    "suggested_correction": f"වචනය{idx}",
+                    "reason": "typo",
+                    "confidence": 0.9 - idx * 0.01,
+                }
+                for idx in range(7)
+            ]
+        }
+
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=fake_gemini):
+        proof = sinhala_proofread.proofread_sinhala_overlays(ocr)
+
+    assert len(captured_prompts) == 2
+    assert partial_line not in captured_prompts[0]
+    assert len(proof["items"]) == 5
+    issues = _run_check(qc_checks.check_sinhala_spelling, ocr["texts"], artifacts_extra={"sinhala_proofread": proof})
+    assert len(issues) == 5
+    assert all(i.severity == "RECOMMENDED" for i in issues)
+

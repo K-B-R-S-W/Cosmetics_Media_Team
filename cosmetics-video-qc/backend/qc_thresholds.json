@@ -209,6 +209,16 @@
       "comment": "P5 TEXT Part 2. ONE matcher over two lists: backend/brand_catalog.txt (must_fix) and backend/term_catalog.txt (recommended). Disabled while both catalogues are empty. The severity in the entry is the brand default; the term catalogue is always recommended.",
       "thresholds": {}
     },
+    "sinhala_spelling": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Possible Sinhala spelling issue",
+      "comment": "Phase 2. AI-checked Sinhala overlay proofreading (dual-run agreement via Gemini 3.1 Pro). Always RECOMMENDED (CHECK), never MUST_FIX.",
+      "thresholds": {
+        "max_lines": 40,
+        "max_findings": 5
+      }
+    },
     "contact_mismatch": {
       "enabled": true,
       "severity": "must_fix",
