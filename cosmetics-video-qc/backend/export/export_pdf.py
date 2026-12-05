@@ -614,7 +614,23 @@ def build_pdf_sections(
     # Step 7: unavailable CHECKS also make the review incomplete, even when no
     # stage is degraded (the 5-unavailable-checks case).
     unavailable_names = unavailable_check_labels(report)
-    degraded = report_status == "degraded" or bool(degraded_keys) or bool(unavailable_names)
+    checks_map = artifacts.get("checks")
+    if not isinstance(checks_map, dict):
+        findings_block = artifacts.get("findings")
+        checks_map = findings_block.get("checks") if isinstance(findings_block, dict) else None
+    audit_block = artifacts.get("audit")
+    audit_stages = audit_block.get("stages") if isinstance(audit_block, dict) else None
+    warnings_list = artifacts.get("warnings")
+    has_detail = (
+        (isinstance(checks_map, dict) and bool(checks_map))
+        or (isinstance(audit_stages, (dict, list)) and bool(audit_stages))
+        or (isinstance(warnings_list, list) and bool(warnings_list))
+    )
+    degraded = (
+        bool(degraded_keys)
+        or bool(unavailable_names)
+        or (report_status == "degraded" and not has_detail)
+    )
     findings = _finding_items(artifacts)
     cards = _issue_cards(findings)
     fix_count = sum(1 for card in cards if card["severity"] == "FIX")

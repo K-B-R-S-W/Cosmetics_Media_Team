@@ -345,14 +345,33 @@ export function degradedStageKeys(report) {
 // is taken from there when that map exists. Disabled checks are not "did not run".
 export function unavailableCheckCount(report) {
   const checks = report?.checks;
-  if (checks && typeof checks === "object") {
+  const hasChecks = Boolean(checks && typeof checks === "object" && Object.keys(checks).length > 0);
+  if (hasChecks) {
     const unavailable = Object.values(checks)
       .filter((state) => String(state || "").toLowerCase() === "unavailable");
     if (unavailable.length > 0) return unavailable.length;
   }
   const keys = degradedStageKeys(report);
   if (keys.length > 0) return keys.length;
+  const hasStages = Array.isArray(report?.runAudit?.stages) && report.runAudit.stages.length > 0;
+  const hasWarnings = Array.isArray(report?.warnings) && report.warnings.length > 0;
+  if (hasChecks || hasStages || hasWarnings) return 0;
   return String(report?.status || "").toLowerCase() === "degraded" ? 1 : 0;
+}
+
+export function intelligenceWarningMessages(report) {
+  const warnings = Array.isArray(report?.warnings) ? report.warnings : [];
+  const messages = [];
+  for (const row of warnings) {
+    if (!row || typeof row !== "object") continue;
+    const isIntel =
+      String(row.warning_type || "").toLowerCase() === "intelligence_failure"
+      || normalizeStage(row.stage || row.agent) === "intelligence";
+    if (!isIntel) continue;
+    const text = String(row.message || "").trim();
+    if (text && !messages.includes(text)) messages.push(text);
+  }
+  return messages;
 }
 
 export function degradedStageCount(report) {

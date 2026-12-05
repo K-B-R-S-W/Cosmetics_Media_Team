@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  checksDidNotRunNote,
   classificationIncomplete,
   degradedStageCount,
+  intelligenceWarningMessages,
   verdictDisplayForReport,
 } from "../src/lib/reportMapping.js";
 
@@ -76,4 +78,73 @@ test("classification is incomplete on a failed stage, a warning or zero confiden
     }),
     false,
   );
+});
+
+test("intelligence_failure only with status degraded does not trigger Incomplete review or banner", () => {
+  const report = {
+    status: "degraded",
+    verdict: "READY",
+    mustFixCount: 0,
+    checks: {
+      silence: "measured",
+      resolution: "measured",
+      sustained_soft: "measured",
+      spelling_catalog: "measured",
+    },
+    runAudit: {
+      stages: [
+        { stage: "ocr", status: "completed" },
+        { stage: "qc_checks", status: "completed" },
+        { stage: "intelligence", status: "degraded" },
+      ],
+    },
+    warnings: [
+      {
+        agent: "intelligence",
+        stage: "intelligence",
+        warning_type: "intelligence_failure",
+        message: "Competitive context could not be built: RuntimeError: timeout",
+      },
+    ],
+  };
+
+  assert.equal(degradedStageCount(report), 0);
+  assert.equal(checksDidNotRunNote(report), null);
+  const view = verdictDisplayForReport(report);
+  assert.equal(view.label, "Passed");
+  assert.equal(view.incomplete, false);
+  assert.deepEqual(intelligenceWarningMessages(report), [
+    "Competitive context could not be built: RuntimeError: timeout",
+  ]);
+});
+
+test("a real unavailable check still yields Incomplete review and names the check", () => {
+  const report = {
+    status: "completed",
+    verdict: "READY",
+    mustFixCount: 0,
+    checks: {
+      silence: "measured",
+      sustained_soft: "unavailable",
+    },
+    warnings: [],
+  };
+
+  assert.equal(degradedStageCount(report), 1);
+  assert.equal(checksDidNotRunNote(report), "1 check did not run (Sustained soft focus)");
+  assert.equal(verdictDisplayForReport(report).label, "Incomplete review");
+});
+
+test("ocr degraded still yields Incomplete review even when checks are measured", () => {
+  const report = {
+    status: "degraded",
+    verdict: "READY",
+    mustFixCount: 0,
+    checks: { silence: "measured" },
+    runAudit: { stages: [{ stage: "ocr", status: "degraded" }] },
+    warnings: [],
+  };
+
+  assert.equal(degradedStageCount(report), 1);
+  assert.equal(verdictDisplayForReport(report).label, "Incomplete review");
 });
