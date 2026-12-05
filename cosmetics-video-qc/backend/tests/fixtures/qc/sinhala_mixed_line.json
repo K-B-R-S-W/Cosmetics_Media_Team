@@ -1,0 +1,35 @@
+{
+  "name": "sinhala_mixed_line",
+  "description": "Mixed Sinhala+Latin lines check Latin/digit tokens (brand typo -> MUST_FIX, allowed phone -> pass, unknown phone -> RECOMMENDED); pure Sinhala produces no brand/contact finding.",
+  "duration_sec": 15.0,
+  "checks": ["spelling_catalog", "contact_mismatch"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 1, "timestamp_sec": 1.0, "span_sec": 0.5},
+      {"index": 2, "timestamp_sec": 1.5, "span_sec": 0.5},
+      {"index": 5, "timestamp_sec": 3.0, "span_sec": 0.5},
+      {"index": 6, "timestamp_sec": 3.5, "span_sec": 0.5},
+      {"index": 9, "timestamp_sec": 5.0, "span_sec": 0.5},
+      {"index": 10, "timestamp_sec": 5.5, "span_sec": 0.5},
+      {"index": 13, "timestamp_sec": 7.0, "span_sec": 0.5},
+      {"index": 14, "timestamp_sec": 7.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "අදම ඇණවුම් කරන්න Cosmetcs.lk", "box_2d": [0.20, 0.15, 0.28, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.0, "span_sec": 0.5, "frame_index": 1},
+      {"raw_text": "අදම ඇණවුම් කරන්න Cosmetcs.lk", "box_2d": [0.20, 0.15, 0.28, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 1.5, "span_sec": 0.5, "frame_index": 2},
+      {"raw_text": "අමතන්න 077 256 1579", "box_2d": [0.35, 0.15, 0.43, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 3.0, "span_sec": 0.5, "frame_index": 5},
+      {"raw_text": "අමතන්න 077 256 1579", "box_2d": [0.35, 0.15, 0.43, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 3.5, "span_sec": 0.5, "frame_index": 6},
+      {"raw_text": "අමතන්න 071 999 8888", "box_2d": [0.50, 0.15, 0.58, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 5.0, "span_sec": 0.5, "frame_index": 9},
+      {"raw_text": "අමතන්න 071 999 8888", "box_2d": [0.50, 0.15, 0.58, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 5.5, "span_sec": 0.5, "frame_index": 10},
+      {"raw_text": "සමේ ලප නැති කරන්න", "box_2d": [0.65, 0.15, 0.73, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 7.0, "span_sec": 0.5, "frame_index": 13},
+      {"raw_text": "සමේ ලප නැති කරන්න", "box_2d": [0.65, 0.15, 0.73, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 7.5, "span_sec": 0.5, "frame_index": 14}
+    ],
+    "watermarks": []
+  },
+  "expected": [
+    {"check_id": "spelling_catalog", "severity": "MUST_FIX", "title": "Brand name misspelled", "matched_entry": "Cosmetics.lk"},
+    {"check_id": "contact_mismatch", "severity": "MUST_FIX", "description_contains": "cosmetcs.lk"},
+    {"check_id": "contact_mismatch", "severity": "RECOMMENDED", "description_contains": "Phone number not in the approved list"}
+  ]
+}
