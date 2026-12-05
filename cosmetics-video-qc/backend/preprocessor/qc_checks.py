@@ -282,6 +282,27 @@ def latin_only(text: Any) -> str:
     return "".join(pieces)
 
 
+_SINHALA_RE = re.compile(r"[\u0D80-\u0DFF]")
+_ZWJ_ZWNJ_RE = re.compile(r"[\u200C\u200D]")
+_NON_LATIN_RUN_RE = re.compile(r"[^\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+")
+
+
+def has_sinhala(text: Any) -> bool:
+    return bool(_SINHALA_RE.search(str(text or "")))
+
+
+def normalise_sinhala(text: Any) -> str:
+    cleaned = unicodedata.normalize("NFC", str(text or ""))
+    cleaned = _ZWJ_ZWNJ_RE.sub("", cleaned)
+    return " ".join(cleaned.split())
+
+
+def extract_latin_tokens(text: Any) -> str:
+    raw = str(text or "")
+    cleaned = _NON_LATIN_RUN_RE.sub(" ", raw)
+    return " ".join(cleaned.split())
+
+
 def has_non_latin(text: Any) -> bool:
     return any(not _is_latin(character) for character in str(text or ""))
 
@@ -299,16 +320,19 @@ def _candidate(
     category: str = "visual",
     timestamp_start: float | None = None,
     timestamp_end: float | None = None,
+    allow_non_latin: bool = False,
 ) -> QCIssue:
     severity = str(entry.get("severity") or "recommended").strip().upper()
     if severity not in ("MUST_FIX", "RECOMMENDED"):
         severity = "RECOMMENDED"
+    raw_title = str(title or entry.get("title") or check_id)
+    raw_desc = " ".join(str(description).split())
     return QCIssue(
         check_id=check_id,
-        title=latin_only(title or entry.get("title") or check_id),
+        title=raw_title if allow_non_latin else latin_only(raw_title),
         severity=severity,
         category=category,
-        description=latin_only(" ".join(str(description).split())),
+        description=raw_desc if allow_non_latin else latin_only(raw_desc),
         evidence={"status": "measured", "values": values},
         timestamp_start=timestamp_start,
         timestamp_end=timestamp_end,
@@ -1662,17 +1686,25 @@ def _texts_are_similar(left: str, right: str, distance: int = TRACK_TEXT_DISTANC
     return _edit_distance(left, right, limit=distance) <= distance
 
 
-def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, Any]]:
-    """Normalised observations, newest last. Non-Latin text is ignored here."""
+def _observations(
+    facts: dict[str, Any],
+    key: str = "texts",
+    *,
+    text_kind: str = "overlay",
+) -> list[dict[str, Any]]:
+    """Normalised observations, newest last."""
     found: list[dict[str, Any]] = []
     for entry in facts.get(key) or []:
         if not isinstance(entry, dict):
             continue
         raw_text = str(entry.get("raw_text") or entry.get("name") or "")
-        if not raw_text.strip() or has_non_latin(raw_text):
-            continue  # every check ignores non-Latin text
-        if key == "texts" and str(entry.get("text_kind") or "scene").lower() != "overlay":
-            continue  # scene text (signs, packaging) is evidence only, never an issue
+        if not raw_text.strip():
+            continue
+        is_si = has_sinhala(raw_text)
+        if not is_si and has_non_latin(raw_text):
+            continue
+        if key == "texts" and str(entry.get("text_kind") or "scene").lower() != text_kind:
+            continue
         box = entry.get("box_2d")
         if not isinstance(box, (list, tuple)) or len(box) != 4:
             continue
@@ -1681,9 +1713,17 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
         # text itself still reaches the spelling and contact checks via the raw facts.
         if entry.get("box_unreliable"):
             continue
+        latin_text = extract_latin_tokens(raw_text) if is_si else raw_text
+        latin_norm = normalise_for_match(latin_text)
+        si_norm = normalise_sinhala(raw_text) if is_si else ""
+        track_text = si_norm.lower() if is_si else latin_norm
         found.append({
             "raw_text": raw_text,
-            "normalised": normalise_for_match(raw_text),
+            "normalised": latin_norm,
+            "latin_text": latin_text,
+            "sinhala_normalised": si_norm,
+            "has_sinhala": is_si,
+            "track_text": track_text,
             "box_2d": tuple(float(value) for value in box),
             # RUN 5i: derive edge contact from the BOX. The model's own flag was false
             # on every saved observation, so trusting it made text_cutoff unreachable.
@@ -1704,7 +1744,10 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
 
 
 def build_overlays(
-    facts: dict[str, Any], key: str = "texts",
+    facts: dict[str, Any],
+    key: str = "texts",
+    *,
+    text_kind: str = "overlay",
 ) -> list[dict[str, Any]]:
     """Group observations into overlay tracks (IoU + one-span gap + similar text).
 
@@ -1718,7 +1761,7 @@ def build_overlays(
         if isinstance(item, dict) and item.get("timestamp_sec") is not None
     )
     tracks: list[dict[str, Any]] = []
-    for observation in _observations(facts, key):
+    for observation in _observations(facts, key, text_kind=text_kind):
         placed = False
         for track in reversed(tracks):
             last = track["observations"][-1]
@@ -1736,7 +1779,7 @@ def build_overlays(
                 continue
             if _box_iou(last["box_2d"], observation["box_2d"]) < TRACK_IOU:
                 continue
-            if not _texts_are_similar(last["normalised"], observation["normalised"]):
+            if not _texts_are_similar(last["track_text"], observation["track_text"]):
                 continue
             track["observations"].append(observation)
             placed = True
@@ -1752,7 +1795,7 @@ def build_overlays(
             is_frag = any(
                 other is not observation
                 and _boxes_overlap(observation["box_2d"], other["box_2d"])
-                and _is_strict_fragment(observation["normalised"], other["normalised"])
+                and _is_strict_fragment(observation["track_text"], other["track_text"])
                 for other in observations
             )
             if is_frag:
@@ -1763,22 +1806,24 @@ def build_overlays(
 
         grouped: dict[str, list[dict[str, Any]]] = {}
         for observation in candidates:
-            grouped.setdefault(observation["raw_text"], []).append(observation)
+            group_key = observation["sinhala_normalised"] if observation["has_sinhala"] else observation["raw_text"]
+            grouped.setdefault(group_key, []).append(observation)
 
-        dominant = max(
+        dominant_key = max(
             grouped,
-            key=lambda raw: (
-                len(grouped[raw]),
-                max(_legibility_score(o["legibility"]) for o in grouped[raw]),
-                len(raw),
-                max(o["timestamp_sec"] for o in grouped[raw]),
+            key=lambda key_text: (
+                len(grouped[key_text]),
+                max(_legibility_score(o["legibility"]) for o in grouped[key_text]),
+                len(key_text),
+                max(o["timestamp_sec"] for o in grouped[key_text]),
             ),
         )
-        dominant_obs_list = grouped[dominant]
+        dominant_obs_list = grouped[dominant_key]
         dominant_observation = max(
             dominant_obs_list,
             key=lambda o: (_legibility_score(o["legibility"]), o["timestamp_sec"]),
         )
+        dominant = dominant_observation["raw_text"]
         best_legibility_rank = max(_legibility_score(o["legibility"]) for o in dominant_obs_list)
         all_clipped = all(bool(o["clipped_by_edge"]) for o in dominant_obs_list)
         dominant_support = len(dominant_obs_list)
@@ -1788,6 +1833,9 @@ def build_overlays(
         track.update({
             "dominant": dominant,
             "dominant_normalised": dominant_observation["normalised"],
+            "dominant_latin_text": dominant_observation["latin_text"],
+            "dominant_sinhala_normalised": dominant_observation["sinhala_normalised"],
+            "has_sinhala": dominant_observation["has_sinhala"],
             "dominant_box": dominant_observation["box_2d"],
             "dominant_support": dominant_support,
             "dominant_legibility_rank": best_legibility_rank,
@@ -2189,7 +2237,9 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
     for track in context.overlays("texts"):
         if not track["persistent"]:
             continue
-        reading = track["dominant"]
+        reading = track.get("dominant_latin_text", track["dominant"])
+        if not reading:
+            continue
         spans: list[tuple[int, int]] = []
         for match in URL_PATTERN.finditer(reading):
             url = match.group(0)
