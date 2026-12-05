@@ -1466,6 +1466,16 @@ class OcrFactsTask:
             self.result = extract_ocr_facts(
                 self.video_path, model=self.model, thinking_level=self.thinking_level,
             )
+            if (
+                isinstance(self.result, dict)
+                and self.result.get("status") in ("measured", "degraded")
+                and self.result.get("texts")
+            ):
+                from preprocessor import qc_checks as _qc
+                from preprocessor.sinhala_proofread import proofread_sinhala_overlays
+
+                if _qc.is_enabled("sinhala_spelling"):
+                    self.result["sinhala_proofread"] = proofread_sinhala_overlays(self.result)
         except Exception as exc:  # noqa: BLE001 - the task never kills the job
             self.error = f"{type(exc).__name__}: {exc}"
             logger.warning("On-screen text (OCR) sensor failed: %s", self.error)

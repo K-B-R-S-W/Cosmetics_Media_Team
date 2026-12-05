@@ -1,0 +1,45 @@
+{
+  "name": "sinhala_proofread_mocked",
+  "description": "Precomputed dual-run Sinhala proofreading result raises one RECOMMENDED CHECK with exact Sinhala quote and AI-checked label.",
+  "duration_sec": 12.0,
+  "checks": ["sinhala_spelling"],
+  "ocr": {
+    "status": "measured",
+    "frames": [
+      {"index": 1, "timestamp_sec": 2.0, "span_sec": 0.5},
+      {"index": 2, "timestamp_sec": 2.5, "span_sec": 0.5}
+    ],
+    "texts": [
+      {"raw_text": "සමේ ලප නැති කර්න්න", "box_2d": [0.40, 0.15, 0.48, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 2.0, "span_sec": 0.5, "frame_index": 1},
+      {"raw_text": "සමේ ලප නැති කර්න්න", "box_2d": [0.40, 0.15, 0.48, 0.85], "language": "si", "legibility": "clear", "clipped_by_edge": false, "edge_contact": false, "text_kind": "overlay", "timestamp_sec": 2.5, "span_sec": 0.5, "frame_index": 2}
+    ],
+    "watermarks": []
+  },
+  "sinhala_proofread": {
+    "status": "measured",
+    "model": "gemini-3.1-pro-preview",
+    "lines_checked": 1,
+    "items": [
+      {
+        "line": "සමේ ලප නැති කර්න්න",
+        "raw_text": "සමේ ලප නැති කර්න්න",
+        "suspected_word": "කර්න්න",
+        "suggested_correction": "කරන්න",
+        "reason": "Extra halant on ra",
+        "confidence": 0.92,
+        "first_ts": 2.0,
+        "end_ts": 3.0,
+        "box_2d": [0.4, 0.15, 0.48, 0.85]
+      }
+    ],
+    "warning": null
+  },
+  "expected": [
+    {
+      "check_id": "sinhala_spelling",
+      "severity": "RECOMMENDED",
+      "title": "Possible Sinhala spelling issue",
+      "description_contains": "AI-checked"
+    }
+  ]
+}

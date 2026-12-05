@@ -279,7 +279,7 @@ PIPELINE_TO_USAGE_STAGE: dict[str, tuple[str, ...]] = {
     "vision_events": ("events",),
     "speech_music": ("transcribe",),
     "intelligence": ("narrative", "intelligence"),
-    "ocr": ("ocr",),
+    "ocr": ("ocr", "sinhala_proofread"),
     # RUN 6: each AI finder records its own ledger stage, so Run details names
     # that finder's model instead of attributing it to the vision stage.
     "visual_review": ("visual_review",),
@@ -1068,6 +1068,11 @@ class AnalysisOrchestrator:
                 }]}
             for warning in ocr_result.get("warnings") or []:
                 job_artifacts.setdefault("warnings", []).append(warning)
+            si_proof = ocr_result.get("sinhala_proofread")
+            if isinstance(si_proof, dict):
+                job_artifacts["sinhala_proofread"] = si_proof
+                if isinstance(si_proof.get("warning"), dict):
+                    job_artifacts.setdefault("warnings", []).append(si_proof["warning"])
             ocr_seconds = float(getattr(ocr_task, "seconds", 0.0) or 0.0)
             ocr_status = str(ocr_result.get("status") or "")
             audit.start("ocr")

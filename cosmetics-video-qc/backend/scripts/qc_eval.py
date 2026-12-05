@@ -47,10 +47,12 @@ def _format_expected(item: dict[str, Any]) -> str:
 
 def evaluate_fixture(path: Path, config: dict[str, Any]) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    artifacts = {
+    artifacts: dict[str, Any] = {
         "ocr": data["ocr"],
         "preprocessor": {"duration_sec": data.get("duration_sec", 20.0)},
     }
+    if isinstance(data.get("sinhala_proofread"), dict):
+        artifacts["sinhala_proofread"] = data["sinhala_proofread"]
     context = qc_checks._Context("eval.mp4", artifacts, config)
     actual: list[qc_checks.QCIssue] = []
     for check_id in data.get("checks") or DEFAULT_CHECKS:

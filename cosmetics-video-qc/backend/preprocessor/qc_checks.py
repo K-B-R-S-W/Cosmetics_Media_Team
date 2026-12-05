@@ -93,6 +93,7 @@ CHECK_ORDER = (
     # P5 TEXT Part 2 (on-screen text).
     "text_cutoff",
     "spelling_catalog",
+    "sinhala_spelling",
     "contact_mismatch",
     "watermark",
     "text_too_small",
@@ -282,6 +283,27 @@ def latin_only(text: Any) -> str:
     return "".join(pieces)
 
 
+_SINHALA_RE = re.compile(r"[\u0D80-\u0DFF]")
+_ZWJ_ZWNJ_RE = re.compile(r"[\u200C\u200D]")
+_NON_LATIN_RUN_RE = re.compile(r"[^\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+")
+
+
+def has_sinhala(text: Any) -> bool:
+    return bool(_SINHALA_RE.search(str(text or "")))
+
+
+def normalise_sinhala(text: Any) -> str:
+    cleaned = unicodedata.normalize("NFC", str(text or ""))
+    cleaned = _ZWJ_ZWNJ_RE.sub("", cleaned)
+    return " ".join(cleaned.split())
+
+
+def extract_latin_tokens(text: Any) -> str:
+    raw = str(text or "")
+    cleaned = _NON_LATIN_RUN_RE.sub(" ", raw)
+    return " ".join(cleaned.split())
+
+
 def has_non_latin(text: Any) -> bool:
     return any(not _is_latin(character) for character in str(text or ""))
 
@@ -299,16 +321,19 @@ def _candidate(
     category: str = "visual",
     timestamp_start: float | None = None,
     timestamp_end: float | None = None,
+    allow_non_latin: bool = False,
 ) -> QCIssue:
     severity = str(entry.get("severity") or "recommended").strip().upper()
     if severity not in ("MUST_FIX", "RECOMMENDED"):
         severity = "RECOMMENDED"
+    raw_title = str(title or entry.get("title") or check_id)
+    raw_desc = " ".join(str(description).split())
     return QCIssue(
         check_id=check_id,
-        title=latin_only(title or entry.get("title") or check_id),
+        title=raw_title if allow_non_latin else latin_only(raw_title),
         severity=severity,
         category=category,
-        description=latin_only(" ".join(str(description).split())),
+        description=raw_desc if allow_non_latin else latin_only(raw_desc),
         evidence={"status": "measured", "values": values},
         timestamp_start=timestamp_start,
         timestamp_end=timestamp_end,
@@ -579,7 +604,9 @@ class _Context:
         self.config = config
         self._media: dict[str, Any] | None = None
         self._overlays: dict[str, list[dict[str, Any]]] = {}
+        self._scene_tracks: list[dict[str, Any]] | None = None
         self._own_watermark_info: dict[str, Any] | None = None
+        self.scene_findings_emitted: int = 0
         self.suppression_counts: dict[str, int] = {
             "dictionary": 0,
             "approved_phrase": 0,
@@ -634,6 +661,15 @@ class _Context:
         if key not in self._overlays:
             self._overlays[key] = build_overlays(self.ocr_facts(), key)
         return self._overlays[key]
+
+    def scene_tracks(self) -> list[dict[str, Any]]:
+        if self._scene_tracks is None:
+            self._scene_tracks = build_overlays(self.ocr_facts(), "texts", text_kind="scene")
+        return self._scene_tracks
+
+    def scene_text_config(self) -> dict[str, Any]:
+        cfg = self.config.get("scene_text")
+        return cfg if isinstance(cfg, dict) else {}
 
     def own_watermark_info(self) -> dict[str, Any]:
         if self._own_watermark_info is None:
@@ -1662,17 +1698,25 @@ def _texts_are_similar(left: str, right: str, distance: int = TRACK_TEXT_DISTANC
     return _edit_distance(left, right, limit=distance) <= distance
 
 
-def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, Any]]:
-    """Normalised observations, newest last. Non-Latin text is ignored here."""
+def _observations(
+    facts: dict[str, Any],
+    key: str = "texts",
+    *,
+    text_kind: str = "overlay",
+) -> list[dict[str, Any]]:
+    """Normalised observations, newest last."""
     found: list[dict[str, Any]] = []
     for entry in facts.get(key) or []:
         if not isinstance(entry, dict):
             continue
         raw_text = str(entry.get("raw_text") or entry.get("name") or "")
-        if not raw_text.strip() or has_non_latin(raw_text):
-            continue  # every check ignores non-Latin text
-        if key == "texts" and str(entry.get("text_kind") or "scene").lower() != "overlay":
-            continue  # scene text (signs, packaging) is evidence only, never an issue
+        if not raw_text.strip():
+            continue
+        is_si = has_sinhala(raw_text)
+        if not is_si and has_non_latin(raw_text):
+            continue
+        if key == "texts" and str(entry.get("text_kind") or "scene").lower() != text_kind:
+            continue
         box = entry.get("box_2d")
         if not isinstance(box, (list, tuple)) or len(box) != 4:
             continue
@@ -1681,9 +1725,17 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
         # text itself still reaches the spelling and contact checks via the raw facts.
         if entry.get("box_unreliable"):
             continue
+        latin_text = extract_latin_tokens(raw_text) if is_si else raw_text
+        latin_norm = normalise_for_match(latin_text)
+        si_norm = normalise_sinhala(raw_text) if is_si else ""
+        track_text = si_norm.lower() if is_si else latin_norm
         found.append({
             "raw_text": raw_text,
-            "normalised": normalise_for_match(raw_text),
+            "normalised": latin_norm,
+            "latin_text": latin_text,
+            "sinhala_normalised": si_norm,
+            "has_sinhala": is_si,
+            "track_text": track_text,
             "box_2d": tuple(float(value) for value in box),
             # RUN 5i: derive edge contact from the BOX. The model's own flag was false
             # on every saved observation, so trusting it made text_cutoff unreachable.
@@ -1704,7 +1756,10 @@ def _observations(facts: dict[str, Any], key: str = "texts") -> list[dict[str, A
 
 
 def build_overlays(
-    facts: dict[str, Any], key: str = "texts",
+    facts: dict[str, Any],
+    key: str = "texts",
+    *,
+    text_kind: str = "overlay",
 ) -> list[dict[str, Any]]:
     """Group observations into overlay tracks (IoU + one-span gap + similar text).
 
@@ -1718,7 +1773,7 @@ def build_overlays(
         if isinstance(item, dict) and item.get("timestamp_sec") is not None
     )
     tracks: list[dict[str, Any]] = []
-    for observation in _observations(facts, key):
+    for observation in _observations(facts, key, text_kind=text_kind):
         placed = False
         for track in reversed(tracks):
             last = track["observations"][-1]
@@ -1736,7 +1791,7 @@ def build_overlays(
                 continue
             if _box_iou(last["box_2d"], observation["box_2d"]) < TRACK_IOU:
                 continue
-            if not _texts_are_similar(last["normalised"], observation["normalised"]):
+            if not _texts_are_similar(last["track_text"], observation["track_text"]):
                 continue
             track["observations"].append(observation)
             placed = True
@@ -1752,7 +1807,7 @@ def build_overlays(
             is_frag = any(
                 other is not observation
                 and _boxes_overlap(observation["box_2d"], other["box_2d"])
-                and _is_strict_fragment(observation["normalised"], other["normalised"])
+                and _is_strict_fragment(observation["track_text"], other["track_text"])
                 for other in observations
             )
             if is_frag:
@@ -1763,22 +1818,24 @@ def build_overlays(
 
         grouped: dict[str, list[dict[str, Any]]] = {}
         for observation in candidates:
-            grouped.setdefault(observation["raw_text"], []).append(observation)
+            group_key = observation["sinhala_normalised"] if observation["has_sinhala"] else observation["raw_text"]
+            grouped.setdefault(group_key, []).append(observation)
 
-        dominant = max(
+        dominant_key = max(
             grouped,
-            key=lambda raw: (
-                len(grouped[raw]),
-                max(_legibility_score(o["legibility"]) for o in grouped[raw]),
-                len(raw),
-                max(o["timestamp_sec"] for o in grouped[raw]),
+            key=lambda key_text: (
+                len(grouped[key_text]),
+                max(_legibility_score(o["legibility"]) for o in grouped[key_text]),
+                len(key_text),
+                max(o["timestamp_sec"] for o in grouped[key_text]),
             ),
         )
-        dominant_obs_list = grouped[dominant]
+        dominant_obs_list = grouped[dominant_key]
         dominant_observation = max(
             dominant_obs_list,
             key=lambda o: (_legibility_score(o["legibility"]), o["timestamp_sec"]),
         )
+        dominant = dominant_observation["raw_text"]
         best_legibility_rank = max(_legibility_score(o["legibility"]) for o in dominant_obs_list)
         all_clipped = all(bool(o["clipped_by_edge"]) for o in dominant_obs_list)
         dominant_support = len(dominant_obs_list)
@@ -1788,6 +1845,9 @@ def build_overlays(
         track.update({
             "dominant": dominant,
             "dominant_normalised": dominant_observation["normalised"],
+            "dominant_latin_text": dominant_observation["latin_text"],
+            "dominant_sinhala_normalised": dominant_observation["sinhala_normalised"],
+            "has_sinhala": dominant_observation["has_sinhala"],
             "dominant_box": dominant_observation["box_2d"],
             "dominant_support": dominant_support,
             "dominant_legibility_rank": best_legibility_rank,
@@ -2051,6 +2111,40 @@ def _approved_exempt_indices(words: list[str], phrases: list[list[str]]) -> set[
     return exempt
 
 
+SCENE_MIN_SIGHTINGS_DEFAULT = 3
+SCENE_MIN_BOX_HEIGHT_DEFAULT = 0.03
+SCENE_MIN_BOX_AREA_DEFAULT = 0.002
+SCENE_MAX_FINDINGS_DEFAULT = 3
+_LK_PHONE_PREFIX_RE = re.compile(r"^\s*(?:\+?94|0094|0)\d")
+
+
+def _scene_track_qualifies(track: dict[str, Any], scene_cfg: dict[str, Any]) -> bool:
+    min_sightings = int(_number(scene_cfg, "min_sightings", SCENE_MIN_SIGHTINGS_DEFAULT))
+    min_height = _number(scene_cfg, "min_box_height", SCENE_MIN_BOX_HEIGHT_DEFAULT)
+    min_area = _number(scene_cfg, "min_box_area", SCENE_MIN_BOX_AREA_DEFAULT)
+    if int(track.get("dominant_support") or 0) < min_sightings:
+        return False
+    if int(track.get("dominant_legibility_rank") or 0) < 2:
+        return False
+    box = track.get("dominant_box")
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return False
+    height = max(0.0, float(box[2]) - float(box[0]))
+    width = max(0.0, float(box[3]) - float(box[1]))
+    return height >= min_height and (height * width) >= min_area
+
+
+def _is_sri_lankan_phone(raw_shown: str, normalised: str) -> bool:
+    if not _LK_PHONE_PREFIX_RE.match(str(raw_shown or "")):
+        return False
+    return len(normalised) == 10 and normalised.startswith("0")
+
+
+def _is_cosmetics_lk_style_url(site: str) -> bool:
+    host = str(site or "").strip().lower()
+    return host.endswith(".lk") or "cosmetics" in host
+
+
 def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
     """ONE matcher over two catalogues: brand (must_fix) and term (recommended).
 
@@ -2136,6 +2230,67 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                         timestamp_start=round(track["first_ts"], 3),
                         timestamp_end=round(track["end_ts"], 3),
                     ))
+
+    scene_cfg = context.scene_text_config()
+    scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
+    for track in context.scene_tracks():
+        if context.scene_findings_emitted >= scene_cap:
+            break
+        if not _scene_track_qualifies(track, scene_cfg):
+            continue
+        dominant = track["dominant"]
+        words = track["dominant_normalised"].split()
+        if not words:
+            continue
+        exempt_indices = _approved_exempt_indices(words, approved_phrases)
+        for catalogue, entries, _base_severity, issue_title in catalogues:
+            for item in entries:
+                if context.scene_findings_emitted >= scene_cap:
+                    break
+                width = max(1, int(item["words"]))
+                if width > len(words):
+                    continue
+                for start in range(0, len(words) - width + 1):
+                    if context.scene_findings_emitted >= scene_cap:
+                        break
+                    window = " ".join(words[start:start + width])
+                    match = match_window(window, item, suppressed=context.suppression_counts)
+                    if not match or match["kind"] != "fuzzy":
+                        continue
+                    if all(idx in exempt_indices for idx in range(start, start + width)):
+                        context.suppression_counts["approved_phrase"] += 1
+                        continue
+                    if is_common_phrase(window):
+                        context.suppression_counts["dictionary"] += 1
+                        continue
+                    key = ("scene", track["first_ts"], item["entry"], catalogue, window)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    context.scene_findings_emitted += 1
+                    issues.append(_candidate(
+                        "spelling_catalog",
+                        {**entry, "severity": "recommended"},
+                        f'In-footage text "{dominant}" at {_seconds(track["first_ts"])} looks like '
+                        f'a misspelling of "{item["entry"]}".',
+                        {
+                            "raw_text": dominant,
+                            "dominant_reading": dominant,
+                            "matched_entry": item["entry"],
+                            "catalogue": catalogue,
+                            "distance": match["distance"],
+                            "window": window,
+                            "normalised_window": window,
+                            "text_kind": "scene",
+                            "start_sec": round(track["first_ts"], 3),
+                            "end_sec": round(track["end_ts"], 3),
+                            "box_2d": list(track["dominant_box"]),
+                        },
+                        title=issue_title,
+                        category="text",
+                        timestamp_start=round(track["first_ts"], 3),
+                        timestamp_end=round(track["end_ts"], 3),
+                    ))
     return issues
 
 
@@ -2189,7 +2344,9 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
     for track in context.overlays("texts"):
         if not track["persistent"]:
             continue
-        reading = track["dominant"]
+        reading = track.get("dominant_latin_text", track["dominant"])
+        if not reading:
+            continue
         spans: list[tuple[int, int]] = []
         for match in URL_PATTERN.finditer(reading):
             url = match.group(0)
@@ -2212,36 +2369,92 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
             if not 9 <= len(phone) <= 12 or not allowed_phones or phone in allowed_phones:
                 continue
             issues.append(_contact_issue(entry, track, "phone", match.group(0).strip(), phone))
+
+    scene_cfg = context.scene_text_config()
+    scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
+    for track in context.scene_tracks():
+        if context.scene_findings_emitted >= scene_cap:
+            break
+        if not _scene_track_qualifies(track, scene_cfg):
+            continue
+        reading = track.get("dominant_latin_text", track["dominant"])
+        if not reading:
+            continue
+        spans = []
+        for match in URL_PATTERN.finditer(reading):
+            if context.scene_findings_emitted >= scene_cap:
+                break
+            url = match.group(0)
+            spans.append(match.span())
+            number = _whatsapp_number(url)
+            if number is not None:
+                if not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
+                    continue
+                if not allowed_phones or number in allowed_phones:
+                    continue
+                context.scene_findings_emitted += 1
+                issues.append(_contact_issue(entry, track, "phone", url, number, is_scene=True))
+            else:
+                site = normalise_website(url)
+                if not _is_cosmetics_lk_style_url(site):
+                    continue
+                if not allowed_sites or site in allowed_sites:
+                    continue
+                context.scene_findings_emitted += 1
+                issues.append(_contact_issue(entry, track, "website", url, site, is_scene=True))
+        for match in PHONE_PATTERN.finditer(reading):
+            if context.scene_findings_emitted >= scene_cap:
+                break
+            if any(start <= match.start() < end for start, end in spans):
+                continue
+            shown = match.group(0).strip()
+            phone = normalise_phone(shown)
+            if not _is_sri_lankan_phone(shown, phone):
+                continue
+            if not allowed_phones or phone in allowed_phones:
+                continue
+            context.scene_findings_emitted += 1
+            issues.append(_contact_issue(entry, track, "phone", shown, phone, is_scene=True))
     return issues
 
 
 def _contact_issue(
-    entry: dict[str, Any], track: dict[str, Any], kind: str, shown: str, compared: str,
+    entry: dict[str, Any],
+    track: dict[str, Any],
+    kind: str,
+    shown: str,
+    compared: str,
+    *,
+    is_scene: bool = False,
 ) -> QCIssue:
     """One contact_mismatch issue (kept separate so both paths read the same)."""
+    prefix = "In-footage text " if is_scene else ""
     if kind == "phone":
         issue_entry = {**entry, "severity": "recommended"}
         description = (
-            f'Phone number not in the approved list - confirm it is an official number '
+            f'{prefix}Phone number not in the approved list - confirm it is an official number '
             f'(phone "{shown}" at {_seconds(track["first_ts"])}).'
         )
     else:
-        issue_entry = entry
+        issue_entry = {**entry, "severity": "recommended"} if is_scene else entry
         description = (
-            f'The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
+            f'{prefix}The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
         )
+    values = {
+        "raw_text": track["dominant"],
+        "kind": kind,
+        "value": compared,
+        "shown": shown,
+        "start_sec": round(track["first_ts"], 3),
+        "end_sec": round(track["end_ts"], 3),
+        "box_2d": list(track["dominant_box"]),
+    }
+    if is_scene:
+        values["text_kind"] = "scene"
     return _candidate(
         "contact_mismatch", issue_entry,
         description,
-        {
-            "raw_text": track["dominant"],
-            "kind": kind,
-            "value": compared,
-            "shown": shown,
-            "start_sec": round(track["first_ts"], 3),
-            "end_sec": round(track["end_ts"], 3),
-            "box_2d": list(track["dominant_box"]),
-        },
+        values,
         category="text",
         timestamp_start=round(track["first_ts"], 3),
         timestamp_end=round(track["end_ts"], 3),
@@ -2322,6 +2535,66 @@ def text_height_distribution(facts: dict[str, Any] | None) -> list[float]:
     return sorted(heights)
 
 
+def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
+    entry = context.entry("sinhala_spelling")
+    max_findings = int(_number(_thresholds(entry), "max_findings", 5))
+    payload = context.artifacts.get("sinhala_proofread")
+    if not isinstance(payload, dict):
+        payload = context.ocr_facts().get("sinhala_proofread")
+    if not isinstance(payload, dict):
+        return []
+    if str(payload.get("status") or "").lower() != "measured":
+        return []
+    items = payload.get("items")
+    if not isinstance(items, list) or not items:
+        return []
+    issues: list[QCIssue] = []
+    for item in items[:max_findings]:
+        if not isinstance(item, dict):
+            continue
+        line = str(item.get("line") or item.get("raw_text") or "").strip()
+        suspected = str(item.get("suspected_word") or "").strip()
+        correction = str(item.get("suggested_correction") or "").strip()
+        if not line or not suspected:
+            continue
+        first_ts = _to_float(item.get("first_ts"))
+        end_ts = _to_float(item.get("end_ts"))
+        if correction:
+            desc = (
+                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+                f'"{suspected}" (likely "{correction}") [AI-checked].'
+            )
+        else:
+            desc = (
+                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+                f'"{suspected}" [AI-checked].'
+            )
+        issues.append(_candidate(
+            "sinhala_spelling",
+            {**entry, "severity": "recommended"},
+            desc,
+            {
+                "raw_text": str(item.get("raw_text") or line),
+                "line": line,
+                "suspected_word": suspected,
+                "suggested_correction": correction,
+                "reason": str(item.get("reason") or ""),
+                "confidence": _to_float(item.get("confidence")),
+                "ai_checked": True,
+                "source_label": "AI-checked",
+                "start_sec": round(first_ts, 3) if first_ts is not None else None,
+                "end_sec": round(end_ts, 3) if end_ts is not None else None,
+                "box_2d": list(item.get("box_2d") or []),
+            },
+            title=str(entry.get("title") or "Possible Sinhala spelling issue"),
+            category="text",
+            timestamp_start=round(first_ts, 3) if first_ts is not None else None,
+            timestamp_end=round(end_ts, 3) if end_ts is not None else None,
+            allow_non_latin=True,
+        ))
+    return issues
+
+
 def check_text_too_small(context: "_Context") -> list[QCIssue]:
     """MEASURE ONLY (enabled=false): no threshold is claimed from four videos."""
     context.entry("text_too_small")
@@ -2344,6 +2617,7 @@ def check_safe_zone(context: "_Context") -> list[QCIssue]:
 CHECK_FUNCTIONS.update({
     "text_cutoff": check_text_cutoff,
     "spelling_catalog": check_spelling_catalog,
+    "sinhala_spelling": check_sinhala_spelling,
     "contact_mismatch": check_contact_mismatch,
     "watermark": check_watermark,
     "text_too_small": check_text_too_small,
