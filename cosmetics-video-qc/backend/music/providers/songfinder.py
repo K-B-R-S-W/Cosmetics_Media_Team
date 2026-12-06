@@ -18,6 +18,7 @@ logger = logging.getLogger("music.songfinder")
 SONGFINDER_HOST = "songfinder-file-recognition.p.rapidapi.com"
 SONGFINDER_PATH = "/api/rapidapi/recognize/file"
 SONGFINDER_URL = f"https://{SONGFINDER_HOST}{SONGFINDER_PATH}?startTime=0"
+SONGFINDER_USER_AGENT = "cosmetics-video-qc/1.0"
 
 
 def _extract_non_empty_str(value: Any) -> str | None:
@@ -50,11 +51,28 @@ def _extract_artist(container: dict[str, Any]) -> str | None:
 
 
 def _extract_track_fields(data: dict[str, Any]) -> tuple[str | None, str | None]:
-    candidates = [
+    candidates: list[dict[str, Any]] = [
         container
         for container in (data.get("track"), data.get("result"), data.get("data"), data)
         if isinstance(container, dict)
     ]
+    list_parents = [
+        parent
+        for parent in (data, data.get("data"), data.get("result"))
+        if isinstance(parent, dict)
+    ]
+    first_list_item: dict[str, Any] | None = None
+    for parent in list_parents:
+        for list_key in ("matches", "tracks", "results"):
+            items = parent.get(list_key)
+            if isinstance(items, list) and items and isinstance(items[0], dict):
+                first_list_item = items[0]
+                break
+        if first_list_item is not None:
+            break
+    if first_list_item is not None:
+        candidates.append(first_list_item)
+
     for container in candidates:
         title = _extract_non_empty_str(container.get("title")) or _extract_non_empty_str(
             container.get("name")
@@ -98,6 +116,7 @@ class SongFinderProvider:
                     "x-rapidapi-key": self.api_key,
                     "x-rapidapi-host": SONGFINDER_HOST,
                     "Content-Type": f"multipart/form-data; boundary={boundary}",
+                    "User-Agent": SONGFINDER_USER_AGENT,
                 },
                 method="POST",
             )
@@ -123,11 +142,7 @@ class SongFinderProvider:
                     raw_response=data,
                 )
 
-            if data.get("success") is True and not data.get("noMatch"):
-                logger.warning(
-                    "SongFinder returned success without recognizable title: %s",
-                    raw_text[:500],
-                )
+            logger.warning("SongFinder returned an unrecognized reply: %s", raw_text[:500])
             return None
         except urllib.error.HTTPError as e:
             try:
