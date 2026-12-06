@@ -617,4 +617,79 @@ def test_detect_and_group_clip_exposes_aligned_per_detection_data_and_bit_identi
     assert np.array_equal(p["embedding"], expected)
 
 
+def test_build_track_embedding_default_top_k_frontality_trimmed_and_determinism(monkeypatch):
+    monkeypatch.delenv("PRESENTER_EMBEDDING_METHOD", raising=False)
+    assert pf.presenter_embedding_method() == "mean_all"
+    # Evaluation-only method is never activated in production env
+    monkeypatch.setenv("PRESENTER_EMBEDDING_METHOD", "two_centroids")
+    assert pf.presenter_embedding_method() == "mean_all"
+
+    # Frontality monotonicity in yaw, roll, pitch
+    f_ideal = pf.detection_frontality({"nose_horiz_offset": 0.0, "eye_roll_deg": 0.0, "nose_vert_ratio": 0.59})
+    f_yaw = pf.detection_frontality({"nose_horiz_offset": 0.30, "eye_roll_deg": 0.0, "nose_vert_ratio": 0.59})
+    f_roll = pf.detection_frontality({"nose_horiz_offset": 0.0, "eye_roll_deg": 18.0, "nose_vert_ratio": 0.59})
+    f_pitch = pf.detection_frontality({"nose_horiz_offset": 0.0, "eye_roll_deg": 0.0, "nose_vert_ratio": 0.75})
+    assert f_ideal > f_yaw > 0.0
+    assert f_ideal > f_roll > 0.0
+    assert f_ideal > f_pitch > 0.0
+
+    # top5_quality picks the 5 highest-quality items over low-quality noise
+    v_good = _unit_vec(31)
+    v_bad = _unit_vec(32)
+    items = []
+    for _ in range(5):
+        items.append({
+            "embedding": v_good,
+            "score": 0.96,
+            "metrics": {"nose_horiz_offset": 0.02, "eye_roll_deg": 1.0, "nose_vert_ratio": 0.59},
+            "bbox_width": 240.0,
+        })
+    for _ in range(5):
+        items.append({
+            "embedding": v_bad,
+            "score": 0.75,
+            "metrics": {"nose_horiz_offset": 0.50, "eye_roll_deg": 28.0, "nose_vert_ratio": 0.80},
+            "bbox_width": 90.0,
+        })
+
+    emb_default = pf.build_track_embedding(items)
+    emb_mean = pf.build_track_embedding(items, "mean_all")
+    assert np.array_equal(emb_default, emb_mean)
+
+    emb_top5 = pf.build_track_embedding(items, "top5_quality")
+    assert pf.cosine_similarity(emb_top5, v_good) > 0.9999
+    emb_top25 = pf.build_track_embedding(items, "top25pct_quality")
+    assert pf.cosine_similarity(emb_top25, v_good) > 0.9999
+    emb_top50 = pf.build_track_embedding(items, "top50pct_quality")
+    assert pf.cosine_similarity(emb_top50, v_good) > 0.9999
+
+    # trimmed_mean drops an injected outlier
+    v_core = _unit_vec(41)
+    v_out = _unit_vec(42)
+    trim_items = [
+        {"embedding": v_core, "score": 0.92, "metrics": None, "bbox_width": 160.0}
+        for _ in range(7)
+    ] + [{"embedding": v_out, "score": 0.92, "metrics": None, "bbox_width": 160.0}]
+    emb_trim = pf.build_track_embedding(trim_items, "trimmed_mean")
+    assert pf.cosine_similarity(emb_trim, v_core) > 0.9999
+
+    # N < K falls back safely
+    small_items = items[:2]
+    for method in pf.PROD_EMBEDDING_METHODS:
+        out = pf.build_track_embedding(small_items, method)
+        assert out.shape == v_good.shape
+
+    # two_centroids returns 2 deterministic vectors matching the two modes
+    c_items = (
+        [{"embedding": v_good, "score": 0.95, "metrics": None, "bbox_width": 200.0} for _ in range(4)]
+        + [{"embedding": v_bad, "score": 0.95, "metrics": None, "bbox_width": 200.0} for _ in range(4)]
+    )
+    c_a = pf.build_track_embedding(c_items, "two_centroids")
+    c_b = pf.build_track_embedding(c_items, "two_centroids")
+    assert isinstance(c_a, list) and len(c_a) == 2
+    assert all(np.array_equal(x, y) for x, y in zip(c_a, c_b))
+    assert pf.embedding_pair_similarity(c_a, v_bad) > 0.9999
+
+
+
 

@@ -31,12 +31,39 @@ PRESENTER_MATCH_THRESHOLD_ENV = "PRESENTER_MATCH_THRESHOLD"
 PRESENTER_RECENT_WINDOW_ENV = "PRESENTER_RECENT_WINDOW"
 PRESENTER_REPEAT_MIN_ENV = "PRESENTER_REPEAT_MIN"
 PRESENTER_FEEDS_PREDICTION_ENV = "PRESENTER_FEEDS_PREDICTION"
+PRESENTER_EMBEDDING_METHOD_ENV = "PRESENTER_EMBEDDING_METHOD"
 
 DEFAULT_MIN_SECONDS = 3.0
 DEFAULT_MIN_SHARE = 0.15
 DEFAULT_MATCH_THRESHOLD = 0.363
 DEFAULT_RECENT_WINDOW = 5
 DEFAULT_REPEAT_MIN = 1
+DEFAULT_EMBEDDING_METHOD = "mean_all"
+
+# Track embedding aggregation constants.
+# Frontality terms are each clipped to [0, 1] using existing landmark metrics:
+#   yaw:   1 - nose_horiz_offset / LANDMARK_NOSE_HORIZ_MAX_OFFSET (0.62)
+#   roll:  1 - eye_roll_deg / LANDMARK_MAX_EYE_ROLL_DEG (35.0)
+#   pitch: 1 - |nose_vert_ratio - 0.59| / 0.30 (0.59 = presenter median nose_vert)
+# Size term saturates at 240 px face width (clip(bbox_width / 240, 0, 1)).
+QUALITY_PITCH_TARGET_NOSE_VERT = 0.59
+QUALITY_PITCH_SCALE = 0.30
+QUALITY_SIZE_REF_WIDTH_PX = 240.0
+QUALITY_FALLBACK_FRONTALITY = 0.5
+TOP_QUALITY_MIN_K = 3
+TOP5_QUALITY_K = 5
+TOP25PCT_QUALITY_FRAC = 0.25
+TOP50PCT_QUALITY_FRAC = 0.50
+TRIMMED_MEAN_DROP_FRAC = 0.25
+TWO_CENTROIDS_MAX_ITERS = 15
+PROD_EMBEDDING_METHODS = (
+    "mean_all",
+    "top5_quality",
+    "top25pct_quality",
+    "top50pct_quality",
+    "trimmed_mean",
+)
+EVAL_EMBEDDING_METHODS = (*PROD_EMBEDDING_METHODS, "two_centroids")
 
 SAME_VIDEO_COSINE_THRESHOLD = 0.363
 AMBIGUOUS_MARGIN = 0.03
@@ -223,6 +250,136 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
     if va.size == 0 or va.size != vb.size:
         return 0.0
     return float(np.dot(va, vb))
+
+
+def _clip01(value: float) -> float:
+    if not math.isfinite(value):
+        return 0.0
+    return max(0.0, min(1.0, float(value)))
+
+
+def detection_frontality(metrics: dict[str, float] | None) -> float:
+    if not metrics:
+        return QUALITY_FALLBACK_FRONTALITY
+    yaw = _clip01(1.0 - float(metrics.get("nose_horiz_offset", 0.0)) / LANDMARK_NOSE_HORIZ_MAX_OFFSET)
+    roll = _clip01(1.0 - float(metrics.get("eye_roll_deg", 0.0)) / LANDMARK_MAX_EYE_ROLL_DEG)
+    pitch = _clip01(
+        1.0 - abs(float(metrics.get("nose_vert_ratio", QUALITY_PITCH_TARGET_NOSE_VERT)) - QUALITY_PITCH_TARGET_NOSE_VERT) / QUALITY_PITCH_SCALE
+    )
+    return yaw * roll * pitch
+
+
+def detection_quality(item: dict[str, Any]) -> float:
+    score = _clip01(float(item.get("score", 0.0)))
+    frontality = detection_frontality(item.get("metrics"))
+    size = _clip01(float(item.get("bbox_width", 0.0)) / QUALITY_SIZE_REF_WIDTH_PX)
+    return score * frontality * size
+
+
+def _two_centroids_spherical(vecs: list[np.ndarray]) -> list[np.ndarray]:
+    n = len(vecs)
+    if n == 0:
+        return []
+    if n == 1:
+        return [l2_normalise(vecs[0])]
+
+    best_pair = (0, 1)
+    min_sim = float("inf")
+    for i in range(n):
+        for j in range(i + 1, n):
+            sim = cosine_similarity(vecs[i], vecs[j])
+            if sim < min_sim:
+                min_sim = sim
+                best_pair = (i, j)
+
+    c0 = l2_normalise(vecs[best_pair[0]])
+    c1 = l2_normalise(vecs[best_pair[1]])
+    labels = [0] * n
+    for _ in range(TWO_CENTROIDS_MAX_ITERS):
+        new_labels = [
+            0 if cosine_similarity(v, c0) >= cosine_similarity(v, c1) else 1
+            for v in vecs
+        ]
+        if new_labels == labels:
+            break
+        labels = new_labels
+        g0 = [vecs[i] for i, lb in enumerate(labels) if lb == 0]
+        g1 = [vecs[i] for i, lb in enumerate(labels) if lb == 1]
+        if not g0 or not g1:
+            return [l2_normalise(np.mean(vecs, axis=0))]
+        c0 = l2_normalise(np.mean(g0, axis=0))
+        c1 = l2_normalise(np.mean(g1, axis=0))
+
+    g0_idx = [i for i, lb in enumerate(labels) if lb == 0]
+    g1_idx = [i for i, lb in enumerate(labels) if lb == 1]
+    if not g0_idx or not g1_idx:
+        return [l2_normalise(np.mean(vecs, axis=0))]
+    clusters = [(len(g0_idx), g0_idx[0], c0), (len(g1_idx), g1_idx[0], c1)]
+    clusters.sort(key=lambda tup: (-tup[0], tup[1]))
+    return [clusters[0][2], clusters[1][2]]
+
+
+def build_track_embedding(
+    items: list[dict[str, Any]],
+    method: str = DEFAULT_EMBEDDING_METHOD,
+) -> np.ndarray | list[np.ndarray]:
+    if not items:
+        return np.zeros((0,), dtype=np.float32)
+    vecs = [item["embedding"] for item in items]
+    norm_method = (method or DEFAULT_EMBEDDING_METHOD).strip().lower()
+
+    if norm_method == "mean_all":
+        return l2_normalise(np.mean(vecs, axis=0))
+
+    n = len(items)
+    if norm_method in ("top5_quality", "top25pct_quality", "top50pct_quality"):
+        if norm_method == "top5_quality":
+            raw_k = TOP5_QUALITY_K
+        elif norm_method == "top25pct_quality":
+            raw_k = math.ceil(TOP25PCT_QUALITY_FRAC * n)
+        else:
+            raw_k = math.ceil(TOP50PCT_QUALITY_FRAC * n)
+        k = min(n, max(TOP_QUALITY_MIN_K, raw_k))
+        ranked = sorted(
+            range(n),
+            key=lambda idx: (-detection_quality(items[idx]), idx),
+        )
+        selected = [vecs[idx] for idx in ranked[:k]]
+        return l2_normalise(np.mean(selected, axis=0))
+
+    if norm_method == "trimmed_mean":
+        prelim = l2_normalise(np.mean(vecs, axis=0))
+        drop_n = int(n * TRIMMED_MEAN_DROP_FRAC)
+        keep_n = max(min(n, TOP_QUALITY_MIN_K), n - drop_n)
+        ranked = sorted(
+            range(n),
+            key=lambda idx: (-cosine_similarity(vecs[idx], prelim), idx),
+        )
+        selected = [vecs[idx] for idx in ranked[:keep_n]]
+        return l2_normalise(np.mean(selected, axis=0))
+
+    if norm_method == "two_centroids":
+        return _two_centroids_spherical(vecs)
+
+    raise ValueError(f"Unknown track embedding method: {method}")
+
+
+def embedding_pair_similarity(
+    a: np.ndarray | list[np.ndarray],
+    b: np.ndarray | list[np.ndarray],
+) -> float:
+    list_a = a if isinstance(a, list) else [a]
+    list_b = b if isinstance(b, list) else [b]
+    if not list_a or not list_b:
+        return 0.0
+    return max(cosine_similarity(va, vb) for va in list_a for vb in list_b)
+
+
+def presenter_embedding_method() -> str:
+    raw = (os.getenv(PRESENTER_EMBEDDING_METHOD_ENV) or "").strip().lower()
+    if raw in PROD_EMBEDDING_METHODS:
+        return raw
+    return DEFAULT_EMBEDDING_METHOD
 
 
 def landmark_geometry_metrics(detection: FaceDetection) -> dict[str, float] | None:
@@ -527,11 +684,20 @@ def detect_and_group_clip(
         seconds_on_screen = round(unique_samples * step_sec, 2)
         share_of_video = round(min(1.0, seconds_on_screen / duration), 4) if duration > 0 else 0.0
         is_presenter = (seconds_on_screen >= min_seconds) and (share_of_video >= min_share)
-        mean_vec = l2_normalise(np.mean([item.embedding for item in group], axis=0))
-        best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
-        thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
         detection_metrics = [landmark_geometry_metrics(item.detection) for item in group]
         metrics = [m for m in detection_metrics if m is not None]
+        track_items = [
+            {
+                "embedding": item.embedding,
+                "score": float(item.detection.score),
+                "metrics": m,
+                "bbox_width": float(item.detection.bbox[2]),
+            }
+            for item, m in zip(group, detection_metrics)
+        ]
+        mean_vec = build_track_embedding(track_items, method=presenter_embedding_method())
+        best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
+        thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
         people.append({
             "detections": len(group),
             "frames_seen": unique_samples,
