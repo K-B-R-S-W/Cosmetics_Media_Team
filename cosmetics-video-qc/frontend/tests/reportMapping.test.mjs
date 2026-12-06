@@ -6,6 +6,8 @@ import {
   classificationIncomplete,
   degradedStageCount,
   intelligenceWarningMessages,
+  mapPresenters,
+  presenterWarningMessages,
   verdictDisplayForReport,
 } from "../src/lib/reportMapping.js";
 
@@ -147,4 +149,69 @@ test("ocr degraded still yields Incomplete review even when checks are measured"
 
   assert.equal(degradedStageCount(report), 1);
   assert.equal(verdictDisplayForReport(report).label, "Incomplete review");
+});
+
+test("mapPresenters normalises repeat and first-time presenters and strips invalid thumbnails", () => {
+  const mapped = mapPresenters({
+    status: "measured",
+    sampled_frames: 40,
+    faces_detected: 36,
+    seconds: 2.4,
+    presenters: [
+      {
+        person_id: "p-1",
+        thumbnail: "data:image/jpeg;base64,/9j/4AAQ",
+        seconds_on_screen: 20,
+        share_of_video: 0.5,
+        is_presenter: true,
+        matched: true,
+        recent_count: 2,
+        recent_window: 3,
+        in_a_row: 1,
+        message: "Same presenter detected. For the next video, change the presenter.",
+        detail: "Seen in 2 of your last 3 videos (v3.mp4, 2026-12-05; v1.mp4, 2026-12-03), 1 in a row.",
+        first_seen: false,
+      },
+      {
+        person_id: "p-2",
+        thumbnail: "javascript:alert(1)",
+        seconds_on_screen: 10,
+        share_of_video: 0.25,
+        is_presenter: true,
+        matched: false,
+        message: null,
+        detail: null,
+        first_seen: true,
+      },
+    ],
+  });
+
+  assert.equal(mapped.presenters.length, 2);
+  assert.equal(mapped.repeats.length, 1);
+  assert.equal(mapped.repeats[0].personId, "p-1");
+  assert.equal(mapped.presenters[1].thumbnail, null);
+  assert.equal(mapped.presenters[1].firstSeen, true);
+});
+
+test("presenter_failure warning does not flip verdict to Incomplete review", () => {
+  const report = {
+    status: "degraded",
+    verdict: "READY",
+    mustFixCount: 0,
+    checks: { silence: "measured" },
+    warnings: [
+      {
+        agent: "presenter",
+        stage: "presenter",
+        warning_type: "presenter_failure",
+        message: "Presenter tracking could not run: models missing",
+      },
+    ],
+  };
+
+  assert.equal(degradedStageCount(report), 0);
+  assert.equal(verdictDisplayForReport(report).label, "Passed");
+  assert.deepEqual(presenterWarningMessages(report), [
+    "Presenter tracking could not run: models missing",
+  ]);
 });
