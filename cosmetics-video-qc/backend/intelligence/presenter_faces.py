@@ -204,6 +204,36 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(va, vb))
 
 
+def landmark_geometry_metrics(detection: FaceDetection) -> dict[str, float] | None:
+    if not detection.landmarks or len(detection.landmarks) < 5:
+        return None
+    _x, _y, fw, fh = detection.bbox
+    if fw <= 0 or fh <= 0:
+        return None
+    re_x, re_y = detection.landmarks[0]
+    le_x, le_y = detection.landmarks[1]
+    nose_x, nose_y = detection.landmarks[2]
+    rm_x, rm_y = detection.landmarks[3]
+    lm_x, lm_y = detection.landmarks[4]
+    eye_dx = abs(le_x - re_x)
+    eye_dy = abs(le_y - re_y)
+    eye_dist = math.hypot(le_x - re_x, le_y - re_y)
+    eye_mid_x = 0.5 * (re_x + le_x)
+    eye_mid_y = 0.5 * (re_y + le_y)
+    mouth_mid_y = 0.5 * (rm_y + lm_y)
+    mouth_dist = math.hypot(lm_x - rm_x, lm_y - rm_y)
+    eye_to_mouth_dy = mouth_mid_y - eye_mid_y
+    nose_vert_ratio = (nose_y - eye_mid_y) / eye_to_mouth_dy if eye_to_mouth_dy > 1e-6 else -1.0
+    return {
+        "eye_width_ratio": eye_dist / fw,
+        "eye_roll_deg": math.degrees(math.atan2(eye_dy, max(eye_dx, 1e-6))),
+        "nose_vert_ratio": nose_vert_ratio,
+        "nose_horiz_offset": abs(nose_x - eye_mid_x) / max(eye_dx, 1.0),
+        "mouth_width_ratio": mouth_dist / fw,
+        "eye_to_mouth_ratio": eye_to_mouth_dy / fh,
+    }
+
+
 def landmarks_are_plausible(detection: FaceDetection) -> bool:
     _x, _y, fw, fh = detection.bbox
     if fw < MIN_FACE_WIDTH_PX or fh <= 0:
@@ -422,6 +452,8 @@ def detect_and_group_clip(
         mean_vec = l2_normalise(np.mean([item.embedding for item in group], axis=0))
         best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
         thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
+        scores = [float(item.detection.score) for item in group]
+        metrics = [m for item in group if (m := landmark_geometry_metrics(item.detection)) is not None]
         people.append({
             "detections": len(group),
             "frames_seen": unique_samples,
@@ -430,6 +462,8 @@ def detect_and_group_clip(
             "is_presenter": is_presenter,
             "embedding": mean_vec,
             "thumbnail": thumb,
+            "scores": scores,
+            "landmark_metrics": metrics,
         })
 
     return {

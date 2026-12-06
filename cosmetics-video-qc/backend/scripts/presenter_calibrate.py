@@ -53,6 +53,8 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
     dt = round(time.perf_counter() - t0, 2)
     people_out = []
     for idx, p in enumerate(res["people"]):
+        scores = p.get("scores") or []
+        metrics = p.get("landmark_metrics") or []
         people_out.append({
             "person_index": idx,
             "detections": p["detections"],
@@ -61,6 +63,8 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
             "is_presenter": p["is_presenter"],
             "embedding": p["embedding"].tolist(),
             "thumbnail": p["thumbnail"],
+            "scores": scores,
+            "landmark_metrics": metrics,
         })
     return {
         "file": clip.name,
@@ -163,10 +167,44 @@ def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_thresho
         )
 
 
+def _print_tracks_table(results: list[dict[str, Any]]) -> None:
+    def _med(vals: list[float]) -> float:
+        return float(np.median(vals)) if vals else float("nan")
+
+    print("\n=== Per-track detection scores and landmark geometry ===")
+    print(
+        f"{'TRACK':<12} {'ROLE':<9} {'DET':>3} {'SEC':>5} {'SHR':>4}  "
+        f"{'SC_MIN':>6} {'SC_MED':>6} {'SC_MAX':>6}  "
+        f"{'EYE/W':>5} {'ROLL°':>6} {'NOSE_V':>6} {'NOSE_H':>6} {'MTH/W':>5} {'E2M/H':>5}"
+    )
+    for res in results:
+        stem = Path(res["file"]).stem
+        for p in res["people"]:
+            scores = p.get("scores") or []
+            metrics = p.get("landmark_metrics") or []
+            role = "presenter" if p["is_presenter"] else "cameo"
+            s_min = min(scores) if scores else float("nan")
+            s_med = _med(scores)
+            s_max = max(scores) if scores else float("nan")
+            eye_w = _med([m["eye_width_ratio"] for m in metrics])
+            roll = _med([m["eye_roll_deg"] for m in metrics])
+            nose_v = _med([m["nose_vert_ratio"] for m in metrics])
+            nose_h = _med([m["nose_horiz_offset"] for m in metrics])
+            mth_w = _med([m["mouth_width_ratio"] for m in metrics])
+            e2m_h = _med([m["eye_to_mouth_ratio"] for m in metrics])
+            print(
+                f"{stem + '#' + str(p['person_index']):<12} {role:<9} {p['detections']:>3d} "
+                f"{p['seconds_on_screen']:>5.1f} {int(round(p['share_of_video'] * 100)):>3d}%  "
+                f"{s_min:>6.3f} {s_med:>6.3f} {s_max:>6.3f}  "
+                f"{eye_w:>5.2f} {roll:>6.1f} {nose_v:>6.2f} {nose_h:>6.2f} {mth_w:>5.2f} {e2m_h:>5.2f}"
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Calibrate presenter face matching on calibration clips.")
     parser.add_argument("paths", nargs="+", help="Calibration directory (containing videos/) and/or extra video paths.")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1), help="Parallel clip workers.")
+    parser.add_argument("--tracks", action="store_true", help="Print per-track score and landmark geometry table.")
     args = parser.parse_args(argv)
 
     base_dir, clips = _collect_clips(args.paths)
@@ -214,6 +252,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"\nClips with non-presenter faces (cameos/packaging/cutouts): {clips_with_cameos}/{len(results)}")
     print(f"Contact sheets written to: {sheets_dir}")
+
+    if args.tracks:
+        _print_tracks_table(results)
 
     if presenter_entries:
         print("\n=== Cross-clip presenter cosine similarity matrix ===")
