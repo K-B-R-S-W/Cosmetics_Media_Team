@@ -363,22 +363,83 @@ def test_songfinder_non_dict_json_returns_none_and_logs_warning(
     assert "secret-rapidapi-key-123" not in caplog.text
 
 
+def test_songfinder_network_error_returns_none_and_logs_one_error(
+    sample_wav: str, caplog: pytest.LogCaptureFixture
+):
+    provider = SongFinderProvider(api_key="secret-rapidapi-key-123")
+
+    with caplog.at_level(logging.INFO, logger="music.songfinder"):
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("dns lookup failed")):
+            result = provider.identify_sample(sample_wav)
+
+    assert result is None
+    error_records = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(error_records) == 1
+    assert "s:" in error_records[0].getMessage()
+    assert "secret-rapidapi-key-123" not in caplog.text
+
+
 @pytest.mark.parametrize(
     "exc",
-    [urllib.error.URLError("dns lookup failed"), socket.timeout("timed out")],
+    [
+        socket.timeout("timed out"),
+        TimeoutError("timed out"),
+        urllib.error.URLError(socket.timeout("timed out")),
+    ],
 )
-def test_songfinder_network_error_or_timeout_returns_none_and_logs_one_error(
+def test_songfinder_timeout_returns_none_and_logs_one_warning_only(
     sample_wav: str, caplog: pytest.LogCaptureFixture, exc: Exception
 ):
     provider = SongFinderProvider(api_key="secret-rapidapi-key-123")
+    expected_bytes = Path(sample_wav).stat().st_size
 
     with caplog.at_level(logging.INFO, logger="music.songfinder"):
         with patch("urllib.request.urlopen", side_effect=exc):
             result = provider.identify_sample(sample_wav)
 
     assert result is None
-    error_records = [r for r in caplog.records if r.levelno == logging.ERROR]
-    assert len(error_records) == 1
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    warning_records = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warning_records) == 1
+    msg = warning_records[0].getMessage()
+    assert "SongFinder timed out after" in msg
+    assert "limit 12s" in msg
+    assert f"sample {expected_bytes} bytes" in msg
+    assert any(f"{expected_bytes}-byte" in r.getMessage() for r in caplog.records if r.levelno == logging.INFO)
+    assert "secret-rapidapi-key-123" not in caplog.text
+
+
+def test_songfinder_real_match_reply_parses_and_logs_size_and_elapsed(
+    sample_wav: str, caplog: pytest.LogCaptureFixture
+):
+    provider = SongFinderProvider(api_key="secret-rapidapi-key-123")
+    expected_bytes = Path(sample_wav).stat().st_size
+    reply = {
+        "success": True,
+        "track": {
+            "title": "Graceful",
+            "artist": "Wesley Godown",
+            "album": "Graceful - Single",
+            "releaseDate": "2025",
+            "genre": "Hip-Hop/Rap",
+            "label": "9053528 Records DK",
+            "coverArt": "https://example.com/cover.jpg",
+            "isrc": "QT3F22580754",
+        },
+    }
+
+    with caplog.at_level(logging.INFO, logger="music.songfinder"):
+        with patch("urllib.request.urlopen", return_value=_FakeHTTPResponse(reply)):
+            match = provider.identify_sample(sample_wav)
+
+    assert match is not None
+    assert match.title == "Graceful"
+    assert match.artist == "Wesley Godown"
+    assert match.confidence_score == 0.85
+    assert match.raw_response == reply
+    info_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert any(f"{expected_bytes}-byte" in m for m in info_messages)
+    assert any("in " in m and m.endswith("s.") for m in info_messages)
     assert "secret-rapidapi-key-123" not in caplog.text
 
 

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
+import time
 import urllib.error
 import urllib.request
 from typing import Any
@@ -19,6 +21,17 @@ SONGFINDER_HOST = "songfinder-file-recognition.p.rapidapi.com"
 SONGFINDER_PATH = "/api/rapidapi/recognize/file"
 SONGFINDER_URL = f"https://{SONGFINDER_HOST}{SONGFINDER_PATH}?startTime=0"
 SONGFINDER_USER_AGENT = "cosmetics-video-qc/1.0"
+SONGFINDER_TIMEOUT_SEC = 12
+
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(
+        exc.reason, (socket.timeout, TimeoutError)
+    ):
+        return True
+    return "timed out" in str(exc).lower()
 
 
 def _extract_non_empty_str(value: Any) -> str | None:
@@ -97,9 +110,14 @@ class SongFinderProvider:
             logger.info("SongFinder API key not configured. Skipping fallback provider.")
             return None
 
+        sample_size = 0
+        started = time.monotonic()
         try:
             with open(wav_sample_path, "rb") as f:
                 audio_bytes = f.read()
+
+            sample_size = len(audio_bytes)
+            logger.info("Sending %d-byte sample to SongFinder.", sample_size)
 
             boundary = "----SongFinderBoundary"
             body = bytearray()
@@ -121,8 +139,10 @@ class SongFinderProvider:
                 method="POST",
             )
 
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            started = time.monotonic()
+            with urllib.request.urlopen(req, timeout=SONGFINDER_TIMEOUT_SEC) as resp:
                 raw_text = resp.read().decode("utf-8", errors="replace")
+            elapsed = time.monotonic() - started
 
             data = json.loads(raw_text)
             if not isinstance(data, dict):
@@ -130,11 +150,12 @@ class SongFinderProvider:
                 return None
 
             if data.get("noMatch") is True or data.get("success") is False:
-                logger.info("SongFinder returned no match.")
+                logger.info("SongFinder returned no match in %.2fs.", elapsed)
                 return None
 
             title, artist = _extract_track_fields(data)
             if title:
+                logger.info("SongFinder matched track in %.2fs.", elapsed)
                 return SongMatch(
                     title=title,
                     artist=artist,
@@ -145,29 +166,42 @@ class SongFinderProvider:
             logger.warning("SongFinder returned an unrecognized reply: %s", raw_text[:500])
             return None
         except urllib.error.HTTPError as e:
+            elapsed = time.monotonic() - started
             try:
                 error_body = (e.read(300) or b"")[:300].decode("utf-8", errors="replace")
             except Exception:
                 error_body = ""
             if e.code in (401, 403):
                 logger.error(
-                    "SongFinder auth or subscription problem (HTTP %s): %s",
+                    "SongFinder auth or subscription problem (HTTP %s, %.2fs): %s",
                     e.code,
+                    elapsed,
                     error_body,
                 )
             elif e.code == 429:
                 logger.warning(
-                    "SongFinder rate limit or monthly quota (HTTP %s): %s",
+                    "SongFinder rate limit or monthly quota (HTTP %s, %.2fs): %s",
                     e.code,
+                    elapsed,
                     error_body,
                 )
             else:
                 logger.error(
-                    "SongFinder HTTP error (HTTP %s): %s",
+                    "SongFinder HTTP error (HTTP %s, %.2fs): %s",
                     e.code,
+                    elapsed,
                     error_body,
                 )
             return None
         except Exception as e:
-            logger.error("SongFinder fallback error: %s", e)
+            elapsed = time.monotonic() - started
+            if _is_timeout_error(e):
+                logger.warning(
+                    "SongFinder timed out after %.1fs (limit %ds, sample %d bytes)",
+                    elapsed,
+                    SONGFINDER_TIMEOUT_SEC,
+                    sample_size,
+                )
+                return None
+            logger.error("SongFinder fallback error after %.2fs: %s", elapsed, e)
             return None
