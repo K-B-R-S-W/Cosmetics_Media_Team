@@ -691,5 +691,77 @@ def test_build_track_embedding_default_top_k_frontality_trimmed_and_determinism(
     assert pf.embedding_pair_similarity(c_a, v_bad) > 0.9999
 
 
+def test_calibrate_evaluate_method_pairs_zero_error_gap_and_edge_cases():
+    import importlib.util
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "presenter_calibrate.py"
+    spec = importlib.util.spec_from_file_location("presenter_calibrate", script_path)
+    assert spec is not None and spec.loader is not None
+    cal = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cal)
+
+    va = _unit_vec(51)
+    vb = _unit_vec(52)
+    va2 = _vec_with_cosine(va, 0.80, seed=53)
+    vb2 = _vec_with_cosine(vb, 0.85, seed=54)
+
+    def _entry(stem: str, pidx: int, vec: np.ndarray) -> dict[str, Any]:
+        return {
+            "id": f"{stem}#{pidx}",
+            "file": f"{stem}.mp4",
+            "person_index": pidx,
+            "vec": vec,
+            "items": [{"embedding": vec, "score": 0.95, "metrics": None, "bbox_width": 200.0}],
+        }
+
+    entries = [
+        _entry("clip01", 0, va),
+        _entry("clip01", 1, vb),  # same-clip different identity -> extra negative
+        _entry("clip02", 0, va2),
+        _entry("clip03", 0, vb2),
+    ]
+    labels = {
+        ("clip01.mp4", 0): "A",
+        ("clip01.mp4", 1): "B",
+        ("clip02.mp4", 0): "A",
+        ("clip03.mp4", 0): "B",
+    }
+
+    res = cal.evaluate_method_pairs(entries, labels, method="mean_all")
+    # 2 cross-clip positives (clip01#0-clip02#0, clip01#1-clip03#0)
+    # 4 negatives: clip01#0-clip01#1 (same-clip!), clip01#0-clip03#0, clip01#1-clip02#0, clip02#0-clip03#0
+    assert res["same_pairs"] == 2
+    assert res["diff_pairs"] == 4
+    assert res["gap"] is not None and res["gap"] > 0.3
+    assert res["zero_error_range"] is not None
+    lo, hi, mid = res["zero_error_range"]
+    assert abs(lo - res["highest_diff"]) < 1e-6
+    assert abs(hi - res["lowest_same"]) < 1e-6
+    assert abs(mid - 0.5 * (lo + hi)) < 1e-6
+
+    # Same-clip same-identity must NOT be counted as a positive pair
+    same_clip_entries = [_entry("clip99", 0, va), _entry("clip99", 1, va2)]
+    same_clip_labels = {("clip99.mp4", 0): "A", ("clip99.mp4", 1): "A"}
+    res_same_clip = cal.evaluate_method_pairs(same_clip_entries, same_clip_labels, method="mean_all")
+    assert res_same_clip["same_pairs"] == 0
+    assert res_same_clip["diff_pairs"] == 0
+
+    # No-labels case
+    res_empty = cal.evaluate_method_pairs(entries, {}, method="mean_all")
+    assert res_empty["labelled_count"] == 0
+    assert res_empty["gap"] is None
+    assert res_empty["zero_error_range"] is None
+
+    # Single-identity case (only positive pairs, no negative pairs)
+    single_id_labels = {("clip01.mp4", 0): "A", ("clip02.mp4", 0): "A"}
+    res_single = cal.evaluate_method_pairs(entries, single_id_labels, method="mean_all")
+    assert res_single["same_pairs"] == 1
+    assert res_single["diff_pairs"] == 0
+    assert res_single["gap"] is None
+    assert res_single["zero_error_range"] is None
+
+
+
 
 

@@ -19,12 +19,17 @@ if str(BACKEND_DIR) not in sys.path:
 
 from intelligence.presenter_faces import (  # noqa: E402
     DEFAULT_MATCH_THRESHOLD,
+    EVAL_EMBEDDING_METHODS,
     PRESENTER_MATCH_THRESHOLD_ENV,
+    SAME_VIDEO_COSINE_THRESHOLD,
+    build_track_embedding,
     cosine_similarity,
     detect_and_group_clip,
+    embedding_pair_similarity,
 )
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
+COMPARE_THRESHOLDS = (0.363, 0.5, 0.6, 0.7, 0.75)
 
 
 def _collect_clips(paths: list[str]) -> tuple[Path, list[Path]]:
@@ -53,8 +58,6 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
     dt = round(time.perf_counter() - t0, 2)
     people_out = []
     for idx, p in enumerate(res["people"]):
-        scores = p.get("scores") or []
-        metrics = p.get("landmark_metrics") or []
         people_out.append({
             "person_index": idx,
             "detections": p["detections"],
@@ -63,8 +66,13 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
             "is_presenter": p["is_presenter"],
             "embedding": p["embedding"].tolist(),
             "thumbnail": p["thumbnail"],
-            "scores": scores,
-            "landmark_metrics": metrics,
+            "scores": p.get("scores") or [],
+            "landmark_metrics": p.get("landmark_metrics") or [],
+            "detection_embeddings": [v.tolist() for v in (p.get("detection_embeddings") or [])],
+            "detection_scores": list(p.get("detection_scores") or []),
+            "detection_timestamps": list(p.get("detection_timestamps") or []),
+            "detection_metrics": list(p.get("detection_metrics") or []),
+            "detection_bbox_widths": list(p.get("detection_bbox_widths") or []),
         })
     return {
         "file": clip.name,
@@ -75,6 +83,22 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
         "seconds": dt,
         "people": people_out,
     }
+
+
+def _track_items(person: dict[str, Any]) -> list[dict[str, Any]]:
+    embs = person.get("detection_embeddings") or []
+    scores = person.get("detection_scores") or []
+    metrics = person.get("detection_metrics") or []
+    widths = person.get("detection_bbox_widths") or []
+    items: list[dict[str, Any]] = []
+    for idx, emb in enumerate(embs):
+        items.append({
+            "embedding": np.asarray(emb, dtype=np.float32),
+            "score": float(scores[idx]) if idx < len(scores) else 0.0,
+            "metrics": metrics[idx] if idx < len(metrics) else None,
+            "bbox_width": float(widths[idx]) if idx < len(widths) else 0.0,
+        })
+    return items
 
 
 def _write_contact_sheet(out_path: Path, clip_name: str, people: list[dict[str, Any]]) -> None:
@@ -105,7 +129,7 @@ def _write_contact_sheet(out_path: Path, clip_name: str, people: list[dict[str, 
     cv2.imwrite(str(out_path), canvas)
 
 
-def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_threshold: float) -> None:
+def _load_labels_csv(csv_path: Path) -> dict[tuple[str, int], str]:
     labels: dict[tuple[str, int], str] = {}
     with csv_path.open("r", encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh)
@@ -118,11 +142,33 @@ def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_thresho
                 continue
             if fn and ident:
                 labels[(fn, pidx)] = ident
+    return labels
 
+
+def evaluate_method_pairs(
+    entries: list[dict[str, Any]],
+    labels: dict[tuple[str, int], str],
+    *,
+    method: str = "mean_all",
+    thresholds: tuple[float, ...] = COMPARE_THRESHOLDS,
+) -> dict[str, Any]:
     labelled = [e for e in entries if (e["file"], e["person_index"]) in labels]
     if len(labelled) < 2:
-        print(f"\nLabels file {csv_path} has fewer than 2 matched entries; skipping threshold evaluation.")
-        return
+        return {
+            "method": method,
+            "labelled_count": len(labelled),
+            "qualifying_identities": 0,
+            "same_pairs": 0,
+            "diff_pairs": 0,
+            "lowest_same": None,
+            "highest_diff": None,
+            "gap": None,
+            "zero_error_range": None,
+            "min_error": None,
+            "at_thresholds": {th: (0, 0) for th in thresholds},
+            "worst_diff": [],
+            "worst_same": [],
+        }
 
     by_id: dict[str, set[str]] = {}
     for e in labelled:
@@ -130,40 +176,232 @@ def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_thresho
         by_id.setdefault(ident, set()).add(e["file"])
     qualifying_ids = [ident for ident, files in by_id.items() if len(files) >= 3]
 
-    pairs: list[tuple[bool, float]] = []
+    reps: list[np.ndarray | list[np.ndarray]] = []
+    for e in labelled:
+        items = e.get("items")
+        if items:
+            reps.append(build_track_embedding(items, method=method))
+        else:
+            reps.append(np.asarray(e["vec"], dtype=np.float32))
+
+    same_list: list[tuple[str, str, float]] = []
+    diff_list: list[tuple[str, str, float]] = []
     for i in range(len(labelled)):
         for j in range(i + 1, len(labelled)):
             a, b = labelled[i], labelled[j]
-            if a["file"] == b["file"]:
+            id_a = labels[(a["file"], a["person_index"])]
+            id_b = labels[(b["file"], b["person_index"])]
+            same = id_a == id_b
+            # Cross-clip positives only; negatives include same-clip different identities.
+            if a["file"] == b["file"] and same:
                 continue
-            same = labels[(a["file"], a["person_index"])] == labels[(b["file"], b["person_index"])]
-            sim = cosine_similarity(a["vec"], b["vec"])
-            pairs.append((same, sim))
+            sim = embedding_pair_similarity(reps[i], reps[j])
+            if same:
+                same_list.append((a["id"], b["id"], sim))
+            else:
+                diff_list.append((a["id"], b["id"], sim))
 
     def _counts(th: float) -> tuple[int, int]:
-        fp = sum(1 for same, sim in pairs if (not same) and sim >= th)
-        fn = sum(1 for same, sim in pairs if same and sim < th)
+        fp = sum(1 for _a, _b, s in diff_list if s >= th)
+        fn = sum(1 for _a, _b, s in same_list if s < th)
         return fp, fn
 
-    cur_fp, cur_fn = _counts(current_threshold)
-    best_th = current_threshold
-    best_err = (cur_fp + cur_fn, cur_fp, -current_threshold)
-    for step in range(20, 81):
-        th = round(step * 0.01, 2)
-        fp, fn = _counts(th)
-        key = (fp + fn, fp, -th)
-        if key < best_err:
-            best_err = key
-            best_th = th
-    best_fp, best_fn = _counts(best_th)
+    lowest_same = min((s for _a, _b, s in same_list), default=None)
+    highest_diff = max((s for _a, _b, s in diff_list), default=None)
+    gap = (lowest_same - highest_diff) if (lowest_same is not None and highest_diff is not None) else None
 
-    print(f"\n=== Threshold evaluation ({csv_path.name}, {len(pairs)} cross-clip pairs) ===")
+    zero_error_range: tuple[float, float, float] | None = None
+    min_error: tuple[float, int, int] | None = None
+    if gap is not None and gap > 0.0:
+        zero_error_range = (highest_diff, lowest_same, 0.5 * (highest_diff + lowest_same))
+    elif same_list or diff_list:
+        candidates = sorted({round(step * 0.005, 3) for step in range(40, 171)})
+        best_th = DEFAULT_MATCH_THRESHOLD
+        cur_fp, cur_fn = _counts(best_th)
+        best_key = (cur_fp + cur_fn, cur_fp, -best_th)
+        for th in candidates:
+            fp, fn = _counts(th)
+            key = (fp + fn, fp, -th)
+            if key < best_key:
+                best_key = key
+                best_th = th
+        b_fp, b_fn = _counts(best_th)
+        min_error = (best_th, b_fp, b_fn)
+
+    at_thresholds = {th: _counts(th) for th in thresholds}
+    worst_diff = sorted(diff_list, key=lambda t: (-t[2], t[0], t[1]))[:5]
+    worst_same = sorted(same_list, key=lambda t: (t[2], t[0], t[1]))[:5]
+
+    return {
+        "method": method,
+        "labelled_count": len(labelled),
+        "qualifying_identities": len(qualifying_ids),
+        "same_pairs": len(same_list),
+        "diff_pairs": len(diff_list),
+        "lowest_same": lowest_same,
+        "highest_diff": highest_diff,
+        "gap": gap,
+        "zero_error_range": zero_error_range,
+        "min_error": min_error,
+        "at_thresholds": at_thresholds,
+        "worst_diff": worst_diff,
+        "worst_same": worst_same,
+    }
+
+
+def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_threshold: float) -> None:
+    labels = _load_labels_csv(csv_path)
+    summary = evaluate_method_pairs(entries, labels, method="mean_all", thresholds=(current_threshold,))
+    if summary["labelled_count"] < 2:
+        print(f"\nLabels file {csv_path} has fewer than 2 matched entries; skipping threshold evaluation.")
+        return
+
+    cur_fp, cur_fn = summary["at_thresholds"][current_threshold]
+    total_pairs = summary["same_pairs"] + summary["diff_pairs"]
+    print(f"\n=== Threshold evaluation ({csv_path.name}, {total_pairs} pairs: {summary['same_pairs']} same, {summary['diff_pairs']} diff) ===")
     print(f"Current threshold ({current_threshold:.3f}): false_matches={cur_fp}, misses={cur_fn}")
-    print(f"Best threshold    ({best_th:.3f}): false_matches={best_fp}, misses={best_fn}")
-    if len(qualifying_ids) < 2:
+    if summary["zero_error_range"] is not None:
+        lo, hi, mid = summary["zero_error_range"]
+        print(f"Zero-error range  ([{lo:.3f}, {hi:.3f}], midpoint={mid:.3f}): false_matches=0, misses=0")
+    elif summary["min_error"] is not None:
+        b_th, b_fp, b_fn = summary["min_error"]
+        print(f"Zero-error range  : none (min-error threshold {b_th:.3f}: false_matches={b_fp}, misses={b_fn})")
+    if summary["qualifying_identities"] < 2:
         print(
-            f"LOW CONFIDENCE: only {len(qualifying_ids)} identity/identities have >= 3 clips each "
+            f"LOW CONFIDENCE: only {summary['qualifying_identities']} identity/identities have >= 3 clips each "
             f"(need >= 2 identities with >= 3 clips). Do not change production threshold yet."
+        )
+
+
+def _print_compare_methods(entries: list[dict[str, Any]], labels: dict[tuple[str, int], str]) -> None:
+    print("\n=== Track embedding method comparison ===")
+    print(
+        f"{'METHOD':<18} {'LOW_SAME':>8} {'HI_DIFF':>8} {'GAP':>8}  "
+        f"{'0.363':>7} {'0.50':>7} {'0.60':>7} {'0.70':>7} {'0.75':>7}  {'ZERO-ERROR RANGE / MIN-ERR'}"
+    )
+    summaries: list[dict[str, Any]] = []
+    for method in EVAL_EMBEDDING_METHODS:
+        s = evaluate_method_pairs(entries, labels, method=method, thresholds=COMPARE_THRESHOLDS)
+        summaries.append(s)
+        ls = f"{s['lowest_same']:.3f}" if s["lowest_same"] is not None else "n/a"
+        hd = f"{s['highest_diff']:.3f}" if s["highest_diff"] is not None else "n/a"
+        gp = f"{s['gap']:+.3f}" if s["gap"] is not None else "n/a"
+        th_cols = " ".join(f"{s['at_thresholds'][th][0]}/{s['at_thresholds'][th][1]:<2}" for th in COMPARE_THRESHOLDS)
+        if s["zero_error_range"] is not None:
+            lo, hi, mid = s["zero_error_range"]
+            rng_str = f"[{lo:.3f}, {hi:.3f}] mid={mid:.3f}"
+        elif s["min_error"] is not None:
+            b_th, b_fp, b_fn = s["min_error"]
+            rng_str = f"none (min-err@{b_th:.3f}: {b_fp}/{b_fn})"
+        else:
+            rng_str = "none"
+        print(f"{method:<18} {ls:>8} {hd:>8} {gp:>8}  {th_cols}  {rng_str}")
+
+    for s in summaries:
+        print(f"\n  [{s['method']}] worst 5 different-person pairs:")
+        for a, b, sim in s["worst_diff"]:
+            print(f"    {a} vs {b}: {sim:.3f}")
+        print(f"  [{s['method']}] worst 5 same-person pairs:")
+        for a, b, sim in s["worst_same"]:
+            print(f"    {a} vs {b}: {sim:.3f}")
+
+
+def pair_diagnostics(track_a: dict[str, Any], track_b: dict[str, Any]) -> dict[str, Any]:
+    vecs_a = [np.asarray(v, dtype=np.float32) for v in (track_a.get("detection_embeddings") or [])]
+    vecs_b = [np.asarray(v, dtype=np.float32) for v in (track_b.get("detection_embeddings") or [])]
+    cross = [cosine_similarity(va, vb) for va in vecs_a for vb in vecs_b]
+    mean_a = np.asarray(track_a["embedding"], dtype=np.float32)
+    mean_b = np.asarray(track_b["embedding"], dtype=np.float32)
+    self_a = [cosine_similarity(v, mean_a) for v in vecs_a]
+    self_b = [cosine_similarity(v, mean_b) for v in vecs_b]
+
+    def _stats(vals: list[float]) -> dict[str, float]:
+        if not vals:
+            return {"min": float("nan"), "p10": float("nan"), "median": float("nan"), "p90": float("nan"), "max": float("nan")}
+        arr = np.asarray(vals, dtype=np.float32)
+        return {
+            "min": float(np.min(arr)),
+            "p10": float(np.percentile(arr, 10)),
+            "median": float(np.median(arr)),
+            "p90": float(np.percentile(arr, 90)),
+            "max": float(np.max(arr)),
+        }
+
+    return {
+        "mean_cosine": cosine_similarity(mean_a, mean_b),
+        "cross": _stats(cross),
+        "self_a": {"min": min(self_a) if self_a else float("nan"), "median": float(np.median(self_a)) if self_a else float("nan"), "n": len(self_a)},
+        "self_b": {"min": min(self_b) if self_b else float("nan"), "median": float(np.median(self_b)) if self_b else float("nan"), "n": len(self_b)},
+    }
+
+
+def _lookup_track(results: list[dict[str, Any]], spec: str) -> dict[str, Any] | None:
+    norm = spec.strip()
+    for res in results:
+        stem = Path(res["file"]).stem
+        for p in res["people"]:
+            idx = p["person_index"]
+            if norm in (f"{stem}#{idx}", f"{res['file']}#{idx}"):
+                return p
+    return None
+
+
+def _print_pair_diagnostics(results: list[dict[str, Any]], pairs: list[list[str]]) -> None:
+    print("\n=== Per-detection pair diagnostics ===")
+    for a_spec, b_spec in pairs:
+        ta = _lookup_track(results, a_spec)
+        tb = _lookup_track(results, b_spec)
+        if ta is None or tb is None:
+            print(f"  {a_spec} vs {b_spec}: track not found")
+            continue
+        diag = pair_diagnostics(ta, tb)
+        c = diag["cross"]
+        sa, sb = diag["self_a"], diag["self_b"]
+        print(
+            f"  {a_spec} vs {b_spec}: mean_cos={diag['mean_cosine']:.3f} | "
+            f"cross[min={c['min']:.3f}, p10={c['p10']:.3f}, med={c['median']:.3f}, p90={c['p90']:.3f}, max={c['max']:.3f}] | "
+            f"{a_spec}->mean(n={sa['n']} min={sa['min']:.3f}, med={sa['median']:.3f}) | "
+            f"{b_spec}->mean(n={sb['n']} min={sb['min']:.3f}, med={sb['median']:.3f})"
+        )
+
+
+def within_clip_max_cross_cosine(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for res in results:
+        presenters = [p for p in res["people"] if p.get("is_presenter")]
+        if len(presenters) < 2:
+            continue
+        stem = Path(res["file"]).stem
+        for i in range(len(presenters)):
+            for j in range(i + 1, len(presenters)):
+                pa, pb = presenters[i], presenters[j]
+                va_list = [np.asarray(v, dtype=np.float32) for v in (pa.get("detection_embeddings") or [])]
+                vb_list = [np.asarray(v, dtype=np.float32) for v in (pb.get("detection_embeddings") or [])]
+                max_sim = max(
+                    (cosine_similarity(va, vb) for va in va_list for vb in vb_list),
+                    default=0.0,
+                )
+                rows.append({
+                    "clip": res["file"],
+                    "track_a": f"{stem}#{pa['person_index']}",
+                    "track_b": f"{stem}#{pb['person_index']}",
+                    "max_cross_cosine": max_sim,
+                    "threshold": SAME_VIDEO_COSINE_THRESHOLD,
+                    "margin": SAME_VIDEO_COSINE_THRESHOLD - max_sim,
+                })
+    return rows
+
+
+def _print_within_clip(results: list[dict[str, Any]]) -> None:
+    rows = within_clip_max_cross_cosine(results)
+    print(f"\n=== Within-clip cross-track max per-detection cosine (SAME_VIDEO_COSINE_THRESHOLD={SAME_VIDEO_COSINE_THRESHOLD:.3f}) ===")
+    if not rows:
+        print("  No clips with 2+ presenter tracks.")
+        return
+    for row in rows:
+        print(
+            f"  {row['clip']:<14} {row['track_a']} vs {row['track_b']}: "
+            f"max_det_cos={row['max_cross_cosine']:.3f}  threshold={row['threshold']:.3f}  margin={row['margin']:+.3f}"
         )
 
 
@@ -205,6 +443,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="+", help="Calibration directory (containing videos/) and/or extra video paths.")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1), help="Parallel clip workers.")
     parser.add_argument("--tracks", action="store_true", help="Print per-track score and landmark geometry table.")
+    parser.add_argument("--compare-methods", action="store_true", help="Compare track embedding methods over labelled pairs.")
+    parser.add_argument("--pair", action="append", nargs=2, metavar=("TRACK_A", "TRACK_B"), help="Per-detection pair diagnostics.")
+    parser.add_argument("--within-clip", action="store_true", help="Print max cross-track per-detection cosine for multi-presenter clips.")
     args = parser.parse_args(argv)
 
     base_dir, clips = _collect_clips(args.paths)
@@ -248,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
                     "file": res["file"],
                     "person_index": p["person_index"],
                     "vec": np.asarray(p["embedding"], dtype=np.float32),
+                    "items": _track_items(p),
                 })
 
     print(f"\nClips with non-presenter faces (cameos/packaging/cutouts): {clips_with_cameos}/{len(results)}")
@@ -256,7 +498,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.tracks:
         _print_tracks_table(results)
 
-    if presenter_entries:
+    if args.within_clip:
+        _print_within_clip(results)
+
+    if args.pair:
+        _print_pair_diagnostics(results, args.pair)
+
+    if presenter_entries and not args.compare_methods:
         print("\n=== Cross-clip presenter cosine similarity matrix ===")
         header = f"{'':<12}" + "".join(f"{e['id']:>9}" for e in presenter_entries)
         print(header)
@@ -270,7 +518,10 @@ def main(argv: list[str] | None = None) -> int:
     csv_path = base_dir / "presenters.csv"
     current_th = float(os.getenv(PRESENTER_MATCH_THRESHOLD_ENV) or DEFAULT_MATCH_THRESHOLD)
     if csv_path.is_file():
+        labels = _load_labels_csv(csv_path)
         _evaluate_csv(csv_path, presenter_entries, current_th)
+        if args.compare_methods:
+            _print_compare_methods(presenter_entries, labels)
     else:
         print(f"\nNo {csv_path.name} found. Create {csv_path} with columns file,person_index,identity to evaluate thresholds.")
 
