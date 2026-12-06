@@ -1,0 +1,433 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pytest
+
+from intelligence import presenter_faces as pf
+
+
+def _unit_vec(seed: int, dim: int = 128) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    vec = rng.standard_normal(dim).astype(np.float32)
+    return pf.l2_normalise(vec)
+
+
+def _vec_with_cosine(base: np.ndarray, target_cos: float, seed: int = 999) -> np.ndarray:
+    base = pf.l2_normalise(base)
+    orth = _unit_vec(seed, dim=base.size)
+    orth = orth - float(np.dot(orth, base)) * base
+    orth = pf.l2_normalise(orth)
+    sin_part = float(np.sqrt(max(0.0, 1.0 - target_cos * target_cos)))
+    return pf.l2_normalise(target_cos * base + sin_part * orth)
+
+
+def _plausible_face(tag_id: int, *, width: float = 140.0, score: float = 0.92) -> pf.FaceDetection:
+    x, y = 100.0 + tag_id * 10.0, 100.0
+    h = width * 1.2
+    re = (x + width * 0.30, y + h * 0.35)
+    le = (x + width * 0.70, y + h * 0.35)
+    nose = (x + width * 0.50, y + h * 0.55)
+    rm = (x + width * 0.35, y + h * 0.75)
+    lm = (x + width * 0.65, y + h * 0.75)
+    return pf.FaceDetection(
+        bbox=(x, y, width, h),
+        score=score,
+        landmarks=(re, le, nose, rm, lm),
+        raw_row=np.array([tag_id], dtype=np.float32),
+    )
+
+
+class _FakeDetector:
+    def __init__(self, per_frame: dict[int, list[pf.FaceDetection]]):
+        self._per_frame = per_frame
+
+    def detect(self, frame_bgr: np.ndarray) -> list[pf.FaceDetection]:
+        frame_id = int(frame_bgr[0, 0, 0])
+        return list(self._per_frame.get(frame_id, []))
+
+
+class _FakeEmbedder:
+    def __init__(self, tag_to_vec: dict[int, np.ndarray]):
+        self._tag_to_vec = tag_to_vec
+
+    def embed(self, frame_bgr: np.ndarray, detection: pf.FaceDetection) -> np.ndarray:
+        tag = int(detection.raw_row[0]) if detection.raw_row is not None else 0
+        return self._tag_to_vec[tag].copy()
+
+
+def _make_frames(count: int) -> list[tuple[int, float, np.ndarray]]:
+    frames: list[tuple[int, float, np.ndarray]] = []
+    for i in range(count):
+        img = np.zeros((320, 320, 3), dtype=np.uint8)
+        img[0, 0, 0] = i % 255
+        img[100:260, 100:240, :] = (80, 120, 160)
+        frames.append((i, float(i), img))
+    return frames
+
+
+@dataclass
+class _FakeResult:
+    data: list[dict[str, Any]]
+
+
+class _FakeQuery:
+    def __init__(self, store: dict[str, list[dict[str, Any]]], table: str):
+        self._store = store
+        self._table = table
+        self._op = "select"
+        self._filters: list[tuple[str, str, Any]] = []
+        self._order_col: str | None = None
+        self._order_desc = False
+        self._payload: dict[str, Any] | None = None
+        self._on_conflict: str | None = None
+
+    def select(self, _cols: str) -> _FakeQuery:
+        self._op = "select"
+        return self
+
+    def insert(self, payload: dict[str, Any]) -> _FakeQuery:
+        self._op = "insert"
+        self._payload = dict(payload)
+        return self
+
+    def upsert(self, payload: dict[str, Any], *, on_conflict: str | None = None) -> _FakeQuery:
+        self._op = "upsert"
+        self._payload = dict(payload)
+        self._on_conflict = on_conflict
+        return self
+
+    def update(self, payload: dict[str, Any]) -> _FakeQuery:
+        self._op = "update"
+        self._payload = dict(payload)
+        return self
+
+    def delete(self) -> _FakeQuery:
+        self._op = "delete"
+        return self
+
+    def eq(self, col: str, val: Any) -> _FakeQuery:
+        self._filters.append(("eq", col, val))
+        return self
+
+    def is_(self, col: str, val: Any) -> _FakeQuery:
+        self._filters.append(("is", col, val))
+        return self
+
+    def in_(self, col: str, vals: list[Any]) -> _FakeQuery:
+        self._filters.append(("in", col, list(vals)))
+        return self
+
+    def order(self, col: str, *, desc: bool = False) -> _FakeQuery:
+        self._order_col = col
+        self._order_desc = desc
+        return self
+
+    def _matches(self, row: dict[str, Any]) -> bool:
+        for op, col, val in self._filters:
+            if op == "eq" and str(row.get(col)) != str(val):
+                return False
+            if op == "is" and val == "null" and row.get(col) is not None:
+                return False
+            if op == "in" and str(row.get(col)) not in {str(v) for v in val}:
+                return False
+        return True
+
+    def execute(self) -> _FakeResult:
+        rows = self._store.setdefault(self._table, [])
+        if self._op == "select":
+            matched = [dict(r) for r in rows if self._matches(r)]
+            if self._order_col:
+                indexed = list(enumerate(matched))
+                indexed.sort(
+                    key=lambda pair: (str(pair[1].get(self._order_col) or ""), pair[0]),
+                    reverse=self._order_desc,
+                )
+                matched = [pair[1] for pair in indexed]
+            return _FakeResult(matched)
+        if self._op == "insert":
+            rows.append(dict(self._payload or {}))
+            return _FakeResult([dict(self._payload or {})])
+        if self._op == "upsert":
+            payload = dict(self._payload or {})
+            keys = [k.strip() for k in (self._on_conflict or "").split(",") if k.strip()]
+            replaced = False
+            if keys:
+                for idx, r in enumerate(rows):
+                    if all(str(r.get(k)) == str(payload.get(k)) for k in keys):
+                        rows[idx] = payload
+                        replaced = True
+                        break
+            if not replaced:
+                rows.append(payload)
+            return _FakeResult([payload])
+        if self._op == "update":
+            updated = []
+            for r in rows:
+                if self._matches(r):
+                    r.update(self._payload or {})
+                    updated.append(dict(r))
+            return _FakeResult(updated)
+        if self._op == "delete":
+            kept = [r for r in rows if not self._matches(r)]
+            removed = [r for r in rows if self._matches(r)]
+            self._store[self._table] = kept
+            return _FakeResult(removed)
+        return _FakeResult([])
+
+
+class _FakeDB:
+    def __init__(self, videos: dict[str, str] | None = None):
+        self.store: dict[str, list[dict[str, Any]]] = {
+            "presenter_people": [],
+            "presenter_appearances": [],
+            "videos": [{"id": vid, "filename": fn} for vid, fn in (videos or {}).items()],
+        }
+
+    def table(self, name: str) -> _FakeQuery:
+        return _FakeQuery(self.store, name)
+
+
+def _run_clip(
+    db: _FakeDB,
+    video_id: str,
+    tag_to_vec: dict[int, np.ndarray],
+    per_frame: dict[int, list[pf.FaceDetection]],
+    *,
+    num_frames: int = 10,
+) -> dict[str, Any]:
+    return pf.analyze_presenters(
+        f"{video_id}.mp4",
+        video_id=video_id,
+        job_id=f"job-{video_id}",
+        db=db,
+        detector=_FakeDetector(per_frame),
+        embedder=_FakeEmbedder(tag_to_vec),
+        frames_override=_make_frames(num_frames),
+        duration_override=float(num_frames),
+        step_sec_override=1.0,
+    )
+
+
+def test_five_video_natali_anjali_scenario():
+    natali = _unit_vec(1)
+    anjali = _unit_vec(2)
+    db = _FakeDB({
+        "v1": "v1_natali.mp4",
+        "v2": "v2_anjali.mp4",
+        "v3": "v3_natali.mp4",
+        "v4": "v4_natali.mp4",
+        "v5": "v5_natali.mp4",
+    })
+
+    def frames_for(tag: int) -> dict[int, list[pf.FaceDetection]]:
+        return {i: [_plausible_face(tag)] for i in range(6)}
+
+    r1 = _run_clip(db, "v1", {1: natali}, frames_for(1))
+    p1 = r1["presenters"][0]
+    assert p1["first_seen"] is True
+    assert p1["message"] is None
+    assert p1["recent_count"] == 0
+    assert p1["recent_window"] == 0
+    assert p1["in_a_row"] == 0
+
+    r2 = _run_clip(db, "v2", {2: anjali}, frames_for(2))
+    p2 = r2["presenters"][0]
+    assert p2["first_seen"] is True
+    assert p2["message"] is None
+    assert p2["person_id"] != p1["person_id"]
+
+    r3 = _run_clip(db, "v3", {1: _vec_with_cosine(natali, 0.72, 10)}, frames_for(1))
+    p3 = r3["presenters"][0]
+    assert p3["matched"] is True
+    assert p3["person_id"] == p1["person_id"]
+    assert p3["message"] == pf.REPEAT_MESSAGE
+    assert p3["recent_count"] == 1
+    assert p3["recent_window"] == 2
+    assert p3["in_a_row"] == 0
+    assert "in a row" not in (p3["detail"] or "")
+    assert "Seen in 1 of your last 2 videos" in (p3["detail"] or "")
+
+    r4 = _run_clip(db, "v4", {1: _vec_with_cosine(natali, 0.75, 11)}, frames_for(1))
+    p4 = r4["presenters"][0]
+    assert p4["message"] == pf.REPEAT_MESSAGE
+    assert p4["recent_count"] == 2
+    assert p4["recent_window"] == 3
+    assert p4["in_a_row"] == 1
+    assert "1 in a row" in (p4["detail"] or "")
+
+    r5 = _run_clip(db, "v5", {1: _vec_with_cosine(natali, 0.78, 12)}, frames_for(1))
+    p5 = r5["presenters"][0]
+    assert p5["message"] == pf.REPEAT_MESSAGE
+    assert p5["recent_count"] == 3
+    assert p5["recent_window"] == 4
+    assert p5["in_a_row"] == 2
+    assert "2 in a row" in (p5["detail"] or "")
+
+
+def test_hands_only_video_has_no_presenters():
+    db = _FakeDB({"v_hands": "hands.mp4"})
+    res = _run_clip(db, "v_hands", {}, {})
+    assert res["status"] == "measured"
+    assert res["presenters"] == []
+    assert res["warning"] is None
+    assert db.store["presenter_people"] == []
+
+
+def test_cameo_below_seconds_or_share_produces_no_message():
+    natali = _unit_vec(1)
+    db = _FakeDB({"v1": "v1.mp4", "v2": "v2.mp4", "v3": "v3.mp4"})
+    _run_clip(db, "v1", {1: natali}, {i: [_plausible_face(1)] for i in range(6)}, num_frames=10)
+
+    # 2 seconds (< 3s) -> cameo
+    r_short = _run_clip(db, "v2", {1: natali}, {0: [_plausible_face(1)], 1: [_plausible_face(1)]}, num_frames=10)
+    assert len(r_short["presenters"]) == 1
+    assert r_short["presenters"][0]["is_presenter"] is False
+    assert r_short["presenters"][0]["message"] is None
+
+    # 3 seconds out of 30s (10% < 15%) -> cameo
+    r_low_share = _run_clip(db, "v3", {1: natali}, {0: [_plausible_face(1)], 1: [_plausible_face(1)], 2: [_plausible_face(1)]}, num_frames=30)
+    assert len(r_low_share["presenters"]) == 1
+    assert r_low_share["presenters"][0]["is_presenter"] is False
+    assert r_low_share["presenters"][0]["message"] is None
+
+
+def test_two_presenters_in_one_video_handled_separately():
+    natali = _unit_vec(1)
+    anjali = _unit_vec(2)
+    db = _FakeDB({"v1": "v1.mp4", "v2": "v2.mp4"})
+    _run_clip(db, "v1", {1: natali}, {i: [_plausible_face(1)] for i in range(6)})
+
+    per_frame = {i: [_plausible_face(1), _plausible_face(2)] for i in range(5)}
+    r2 = _run_clip(db, "v2", {1: natali, 2: anjali}, per_frame)
+    presenters = [p for p in r2["presenters"] if p["is_presenter"]]
+    assert len(presenters) == 2
+    matched_list = [p for p in presenters if p["matched"]]
+    new_list = [p for p in presenters if p["first_seen"]]
+    assert len(matched_list) == 1
+    assert matched_list[0]["message"] == pf.REPEAT_MESSAGE
+    assert len(new_list) == 1
+    assert new_list[0]["message"] is None
+
+
+def test_threshold_near_match_and_min_detections():
+    base = _unit_vec(42)
+    db = _FakeDB({"v1": "v1.mp4", "v_above": "a.mp4", "v_near": "n.mp4", "v_below": "b.mp4", "v_two_det": "t.mp4"})
+    _run_clip(db, "v1", {1: base}, {i: [_plausible_face(1)] for i in range(5)})
+
+    # Above threshold (0.45 >= 0.363) -> match
+    r_above = _run_clip(db, "v_above", {1: _vec_with_cosine(base, 0.45, 101)}, {i: [_plausible_face(1)] for i in range(5)})
+    assert r_above["presenters"][0]["matched"] is True
+
+    # Near-match (0.35 is within 0.03 below 0.363) -> treated as NEW person, near_match recorded
+    r_near = _run_clip(db, "v_near", {1: _vec_with_cosine(base, 0.35, 102)}, {i: [_plausible_face(1)] for i in range(5)})
+    p_near = r_near["presenters"][0]
+    assert p_near["matched"] is False
+    assert p_near["first_seen"] is True
+    assert p_near["message"] is None
+    assert p_near["near_match"] is not None
+    assert 0.333 <= p_near["near_match"]["similarity"] < 0.363
+
+    # Well below threshold (0.10) -> new person, no near_match
+    r_below = _run_clip(db, "v_below", {1: _vec_with_cosine(base, 0.10, 103)}, {i: [_plausible_face(1)] for i in range(5)})
+    assert r_below["presenters"][0]["matched"] is False
+    assert r_below["presenters"][0]["near_match"] is None
+
+    # Fewer than 3 detections (2 frames at 2s step = 4s >= 3s and 40% >= 15%, but only 2 detections) -> never matches
+    r_two = pf.analyze_presenters(
+        "t.mp4",
+        video_id="v_two_det",
+        job_id="job-two",
+        db=db,
+        detector=_FakeDetector({0: [_plausible_face(1)], 1: [_plausible_face(1)]}),
+        embedder=_FakeEmbedder({1: base}),
+        frames_override=_make_frames(5),
+        duration_override=10.0,
+        step_sec_override=2.0,
+    )
+    assert r_two["presenters"][0]["is_presenter"] is True
+    assert r_two["presenters"][0]["matched"] is False
+
+
+def test_rerun_same_video_is_idempotent_and_never_repeats_itself():
+    natali = _unit_vec(7)
+    db = _FakeDB({"v1": "v1.mp4"})
+    r1 = _run_clip(db, "v1", {1: natali}, {i: [_plausible_face(1)] for i in range(5)})
+    r2 = _run_clip(db, "v1", {1: natali}, {i: [_plausible_face(1)] for i in range(5)})
+    assert r1["presenters"][0]["message"] is None
+    assert r2["presenters"][0]["message"] is None
+    assert r2["presenters"][0]["recent_count"] == 0
+    assert len(db.store["presenter_appearances"]) == 1
+    assert len(db.store["presenter_people"]) == 1
+
+
+def test_window_of_five_drops_older_videos():
+    natali = _unit_vec(1)
+    others = [_unit_vec(10 + i) for i in range(5)]
+    db = _FakeDB({f"v{i}": f"v{i}.mp4" for i in range(7)})
+
+    _run_clip(db, "v0", {1: natali}, {i: [_plausible_face(1)] for i in range(5)})
+    for idx, vec in enumerate(others, start=1):
+        _run_clip(db, f"v{idx}", {1: vec}, {i: [_plausible_face(1)] for i in range(5)})
+
+    # Now 5 other videos sit between v0 and v6 -> v0 is outside the window of 5
+    r6 = _run_clip(db, "v6", {1: natali}, {i: [_plausible_face(1)] for i in range(5)})
+    p6 = r6["presenters"][0]
+    assert p6["matched"] is True
+    assert p6["recent_window"] == 5
+    assert p6["recent_count"] == 0
+    assert p6["message"] is None
+
+
+def test_landmark_plausibility_rejects_profiles_and_small_faces():
+    good = _plausible_face(1, width=120.0, score=0.9)
+    assert pf.landmarks_are_plausible(good) is True
+
+    too_small = _plausible_face(1, width=60.0, score=0.9)
+    assert pf.landmarks_are_plausible(too_small) is False
+
+    low_score = _plausible_face(1, width=120.0, score=0.5)
+    assert pf.landmarks_are_plausible(low_score) is False
+
+    # Strong profile: nose well outside the eyes
+    profile = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 160.0),
+        score=0.95,
+        landmarks=((150.0, 150.0), (185.0, 150.0), (230.0, 175.0), (160.0, 210.0), (190.0, 210.0)),
+    )
+    assert pf.landmarks_are_plausible(profile) is False
+
+
+def test_failure_paths_return_non_invalidating_warning(tmp_path):
+    # Missing models in empty directory
+    res_missing = pf.analyze_presenters(
+        tmp_path / "missing.mp4",
+        video_id="v_fail_models",
+        job_id="job-1",
+        model_dir=tmp_path,
+    )
+    assert res_missing["status"] == "failed"
+    assert res_missing["warning"]["warning_type"] == pf.FAILURE_WARNING
+    assert res_missing["warning"]["stage"] == "presenter"
+
+    # DB error (e.g. missing tables before migration)
+    class _BrokenDB:
+        def table(self, _name: str):
+            raise RuntimeError("relation presenter_appearances does not exist")
+
+    res_db = pf.analyze_presenters(
+        "clip.mp4",
+        video_id="v_fail_db",
+        job_id="job-2",
+        db=_BrokenDB(),
+        detector=_FakeDetector({i: [_plausible_face(1)] for i in range(5)}),
+        embedder=_FakeEmbedder({1: _unit_vec(1)}),
+        frames_override=_make_frames(5),
+        duration_override=5.0,
+        step_sec_override=1.0,
+    )
+    assert res_db["status"] == "failed"
+    assert res_db["warning"]["warning_type"] == pf.FAILURE_WARNING
+    assert "presenter_appearances" in res_db["warning"]["message"]
