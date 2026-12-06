@@ -99,7 +99,7 @@ def test_genuinely_clipped_overlay_still_raises_text_cutoff():
 
     assert len(issues) == 1
     assert issues[0].check_id == "text_cutoff"
-    assert issues[0].severity == "MUST_FIX"
+    assert issues[0].severity == "RECOMMENDED"
 
 
 @pytest.mark.parametrize(

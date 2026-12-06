@@ -2050,9 +2050,17 @@ def check_text_cutoff(context: "_Context") -> list[QCIssue]:
     entry = context.entry("text_cutoff")
     edge = _number(_thresholds(entry), "edge_fraction", EDGE_FRACTION_DEFAULT)
     _require_ocr(context)
-    issues: list[QCIssue] = []
+    contacts = _allowed_contacts(context)
+    watermark_names = [
+        normalise_for_match(name) for name in contacts.get("watermark_names") or []
+        if normalise_for_match(name)
+    ]
+    by_text: dict[str, list[dict[str, Any]]] = {}
     for track in context.text_overlays_without_own_watermark():
         if not track["persistent"]:
+            continue
+        reading = track["dominant_normalised"]
+        if any(_name_in_reading(name, reading) for name in watermark_names):
             continue
         observation = next(
             o for o in track["observations"] if o["raw_text"] == track["dominant"]
@@ -2063,22 +2071,49 @@ def check_text_cutoff(context: "_Context") -> list[QCIssue]:
             continue
         if _in_transition(context, track["first_ts"]) or _in_transition(context, track["end_ts"]):
             continue
-        issues.append(_candidate(
-            "text_cutoff", entry,
-            f'The text "{track["dominant"]}" is cut off by the frame edge from '
-            f'{_seconds(track["first_ts"])} to {_seconds(track["end_ts"])}.',
-            {
-                "raw_text": track["dominant"],
-                "seconds": track["span_sec"],
-                "edge_fraction": edge,
-                "distance_from_edge": round(_distance_from_edge(track["dominant_box"]), 4),
-                "box_2d": list(track["dominant_box"]),
-                "corner": track["corner"],
-            },
-            category="text",
-            timestamp_start=round(track["first_ts"], 3),
-            timestamp_end=round(track["end_ts"], 3),
-        ))
+        by_text.setdefault(reading, []).append(track)
+
+    issues: list[QCIssue] = []
+    for _reading, tracks in by_text.items():
+        ordered = sorted(tracks, key=lambda t: (float(t["first_ts"]), float(t["end_ts"])))
+        clusters: list[list[dict[str, Any]]] = [[ordered[0]]]
+        cluster_end = float(ordered[0]["end_ts"])
+        for track in ordered[1:]:
+            if float(track["first_ts"]) <= cluster_end + 1.0:
+                clusters[-1].append(track)
+                cluster_end = max(cluster_end, float(track["end_ts"]))
+            else:
+                clusters.append([track])
+                cluster_end = float(track["end_ts"])
+
+        for cluster in clusters:
+            first_ts = min(float(t["first_ts"]) for t in cluster)
+            end_ts = max(float(t["end_ts"]) for t in cluster)
+            worst_track = min(cluster, key=lambda t: _distance_from_edge(t["dominant_box"]))
+            worst_dist = round(_distance_from_edge(worst_track["dominant_box"]), 4)
+            corners = sorted({str(t["corner"]) for t in cluster if t.get("corner")})
+            merged_ranges = _merge_time_ranges(
+                [(t["first_ts"], t["end_ts"]) for t in cluster],
+                max_gap=1.0,
+            )
+            total_seconds = round(sum(max(0.0, e - s) for s, e in merged_ranges), 3)
+            issues.append(_candidate(
+                "text_cutoff", entry,
+                f'The text "{worst_track["dominant"]}" is cut off by the frame edge from '
+                f'{_seconds(first_ts)} to {_seconds(end_ts)}.',
+                {
+                    "raw_text": worst_track["dominant"],
+                    "seconds": total_seconds,
+                    "edge_fraction": edge,
+                    "distance_from_edge": worst_dist,
+                    "box_2d": list(worst_track["dominant_box"]),
+                    "corner": worst_track["corner"],
+                    "corners": corners,
+                },
+                category="text",
+                timestamp_start=round(first_ts, 3),
+                timestamp_end=round(end_ts, 3),
+            ))
     return issues
 
 

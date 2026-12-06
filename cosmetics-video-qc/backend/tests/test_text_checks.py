@@ -343,6 +343,40 @@ def test_a_single_cutoff_sighting_never_fires(config):
     assert run(qc_checks.check_text_cutoff, one, config) == []
 
 
+def test_text_cutoff_is_check_merges_split_tracks_and_skips_watermarks(config):
+    # Cropped lower-third persisting 0-2 s -> 1 CHECK (RECOMMENDED)
+    lower_third = facts([
+        text("FREE DELIVERY", 0.0, 1.0, box=(0.88, 0.0, 0.96, 0.60), clipped=True, frame=0),
+        text("FREE DELIVERY", 1.0, 1.0, box=(0.88, 0.0, 0.96, 0.60), clipped=True, frame=1),
+    ])
+    issues = run(qc_checks.check_text_cutoff, lower_third, config)
+    assert len(issues) == 1
+    assert issues[0].severity == "RECOMMENDED"
+
+    # Same text split into 2 tracks (different boxes, gap <= 1.0 s) -> 1 merged issue
+    split_tracks = facts([
+        text("FREE DELIVERY", 0.0, 1.0, box=(0.88, 0.005, 0.96, 0.55), clipped=True, frame=0),
+        text("FREE DELIVERY", 1.0, 1.0, box=(0.88, 0.005, 0.96, 0.55), clipped=True, frame=1),
+        text("FREE DELIVERY", 2.5, 1.0, box=(0.10, 0.95, 0.18, 1.0), clipped=True, frame=2),
+        text("FREE DELIVERY", 3.5, 1.0, box=(0.10, 0.95, 0.18, 1.0), clipped=True, frame=3),
+    ])
+    merged = run(qc_checks.check_text_cutoff, split_tracks, config)
+    assert len(merged) == 1
+    assert merged[0].severity == "RECOMMENDED"
+    v = merged[0].evidence["values"]
+    assert v["distance_from_edge"] == 0.0
+    assert len(v["corners"]) == 2
+    assert merged[0].timestamp_start == 0.0
+    assert merged[0].timestamp_end == 4.5
+
+    # Clipped "TikTok" track is skipped (handled by watermark check)
+    clipped_wm = facts([
+        text("TikTok", 2.0, 1.0, box=(0.02, 0.0, 0.08, 0.18), clipped=True, frame=0),
+        text("TikTok", 3.0, 1.0, box=(0.02, 0.0, 0.08, 0.18), clipped=True, frame=1),
+    ])
+    assert run(qc_checks.check_text_cutoff, clipped_wm, config) == []
+
+
 # --------------------------------------------------------------------------- #
 # non-Latin text is ignored by every check
 # --------------------------------------------------------------------------- #

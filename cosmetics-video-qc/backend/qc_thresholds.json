@@ -201,7 +201,7 @@
     },
     "text_cutoff": {
       "enabled": true,
-      "severity": "must_fix",
+      "severity": "recommended",
       "title": "Text cut off at the frame edge",
       "comment": "P5 TEXT Part 2. Needs OCR facts; without them the check is unavailable. A transition window (existing video events) is exclusion only, never evidence.",
       "thresholds": {
