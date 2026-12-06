@@ -81,6 +81,9 @@ MIN_FACE_WIDTH_PX = 80.0
 TRACK_MIN_MEDIAN_SCORE = 0.85
 TRACK_MIN_VALID_RATIO = 0.80
 TRACK_REJECT_IOU_THRESHOLD = 0.30
+# Per-frame box de-duplication before embedding: overlapping boxes on one face
+# (IoU >= 0.50) keep only the highest-scoring detection.
+SAME_FRAME_DEDUPE_IOU = 0.50
 # YuNet 5-point landmarks: right eye, left eye, nose tip, right mouth, left mouth.
 # Bounds chosen from all 13 presenter tracks with explicit margins to both sides:
 #   eye_width_ratio:   presenters [0.29, 0.54]  (clip18#1 non-face=0.25) -> [0.26, 0.65]
@@ -471,6 +474,22 @@ def _bbox_iou(a: tuple[float, float, float, float], b: tuple[float, float, float
     return inter / union if union > 0.0 else 0.0
 
 
+def dedupe_frame_detections(
+    detections: list[FaceDetection],
+    *,
+    iou_threshold: float = SAME_FRAME_DEDUPE_IOU,
+) -> list[FaceDetection]:
+    if len(detections) <= 1:
+        return list(detections)
+    ordered = sorted(enumerate(detections), key=lambda pair: (-float(pair[1].score), pair[0]))
+    kept: list[FaceDetection] = []
+    for _idx, det in ordered:
+        if any(_bbox_iou(det.bbox, prev.bbox) >= iou_threshold for prev in kept):
+            continue
+        kept.append(det)
+    return kept
+
+
 def make_face_thumbnail(frame_bgr: np.ndarray, bbox: tuple[float, float, float, float]) -> str | None:
     if frame_bgr is None or frame_bgr.size == 0:
         return None
@@ -576,6 +595,7 @@ def cluster_within_video(
     if n == 0:
         return []
     parent = list(range(n))
+    comp_frames: dict[int, set[int]] = {i: {faces[i].sample_index} for i in range(n)}
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -583,20 +603,33 @@ def cluster_within_video(
             i = parent[i]
         return i
 
-    def union(i: int, j: int) -> None:
-        ri, rj = find(i), find(j)
-        if ri != rj:
-            parent[rj] = ri
-
+    pairs: list[tuple[float, int, int]] = []
     for i in range(n):
         for j in range(i + 1, n):
-            if cosine_similarity(faces[i].embedding, faces[j].embedding) >= threshold:
-                union(i, j)
+            if faces[i].sample_index == faces[j].sample_index:
+                continue
+            sim = cosine_similarity(faces[i].embedding, faces[j].embedding)
+            if sim >= threshold:
+                pairs.append((sim, i, j))
+    pairs.sort(key=lambda item: (-item[0], item[1], item[2]))
+
+    for _sim, i, j in pairs:
+        ri, rj = find(i), find(j)
+        if ri == rj:
+            continue
+        # Cannot-link: detections from the same frame can never belong to one person.
+        if not comp_frames[ri].isdisjoint(comp_frames[rj]):
+            continue
+        parent[rj] = ri
+        comp_frames[ri] |= comp_frames.pop(rj)
 
     groups: dict[int, list[_EmbeddedFace]] = {}
     for i in range(n):
         groups.setdefault(find(i), []).append(faces[i])
-    ordered = sorted(groups.values(), key=lambda g: len({f.sample_index for f in g}), reverse=True)
+    ordered = sorted(
+        groups.values(),
+        key=lambda g: (-len({f.sample_index for f in g}), min(f.sample_index for f in g)),
+    )
     return ordered
 
 
@@ -648,7 +681,8 @@ def detect_and_group_clip(
     embedded: list[_EmbeddedFace] = []
     rejected_candidates: list[tuple[int, FaceDetection]] = []
     for sample_idx, ts, frame_bgr in sampled:
-        for det in detector.detect(frame_bgr):
+        frame_dets = dedupe_frame_detections(detector.detect(frame_bgr))
+        for det in frame_dets:
             _x, _y, fw, fh = det.bbox
             if fw < MIN_FACE_WIDTH_PX or fh <= 0 or det.score < DET_SCORE_MIN:
                 continue

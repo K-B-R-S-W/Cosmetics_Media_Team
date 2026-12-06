@@ -23,16 +23,23 @@ def _vec_with_cosine(base: np.ndarray, target_cos: float, seed: int = 999) -> np
     return pf.l2_normalise(target_cos * base + sin_part * orth)
 
 
-def _plausible_face(tag_id: int, *, width: float = 140.0, score: float = 0.92) -> pf.FaceDetection:
-    x, y = 100.0 + tag_id * 10.0, 100.0
+def _plausible_face(
+    tag_id: int,
+    *,
+    width: float = 140.0,
+    score: float = 0.92,
+    x: float | None = None,
+) -> pf.FaceDetection:
+    x_pos = float(x) if x is not None else (100.0 + tag_id * 10.0)
+    y = 100.0
     h = width * 1.2
-    re = (x + width * 0.30, y + h * 0.35)
-    le = (x + width * 0.70, y + h * 0.35)
-    nose = (x + width * 0.50, y + h * 0.55)
-    rm = (x + width * 0.35, y + h * 0.75)
-    lm = (x + width * 0.65, y + h * 0.75)
+    re = (x_pos + width * 0.30, y + h * 0.35)
+    le = (x_pos + width * 0.70, y + h * 0.35)
+    nose = (x_pos + width * 0.50, y + h * 0.55)
+    rm = (x_pos + width * 0.35, y + h * 0.75)
+    lm = (x_pos + width * 0.65, y + h * 0.75)
     return pf.FaceDetection(
-        bbox=(x, y, width, h),
+        bbox=(x_pos, y, width, h),
         score=score,
         landmarks=(re, le, nose, rm, lm),
         raw_row=np.array([tag_id], dtype=np.float32),
@@ -299,7 +306,7 @@ def test_two_presenters_in_one_video_handled_separately():
     db = _FakeDB({"v1": "v1.mp4", "v2": "v2.mp4"})
     _run_clip(db, "v1", {1: natali}, {i: [_plausible_face(1)] for i in range(6)})
 
-    per_frame = {i: [_plausible_face(1), _plausible_face(2)] for i in range(5)}
+    per_frame = {i: [_plausible_face(1, x=10.0), _plausible_face(2, x=170.0)] for i in range(5)}
     r2 = _run_clip(db, "v2", {1: natali, 2: anjali}, per_frame)
     presenters = [p for p in r2["presenters"] if p["is_presenter"]]
     assert len(presenters) == 2
