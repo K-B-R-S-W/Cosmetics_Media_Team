@@ -43,14 +43,35 @@ AMBIGUOUS_MARGIN = 0.03
 MIN_DETECTIONS_FOR_MATCH = 3
 MAX_EXEMPLARS_PER_PERSON = 10
 
-DET_SCORE_MIN = 0.70
+# Calibrated on 18 real clips (13 presenter tracks vs 15 non-face/cameo tracks).
+# DET_SCORE_MIN=0.72 keeps 22/23 (95.7%) on lowest-min presenter clip15#0 and 100%
+# on all other 12 presenters; raising further would drop real presenter frames.
+DET_SCORE_MIN = 0.72
 MIN_FACE_WIDTH_PX = 80.0
+# Track-level gates: lowest presenter median score is 0.888 (clip11#0), highest
+# non-face/cameo median is 0.824 (clip17#1; clip08#1=0.781, clip18#0=0.738).
+# Margin: +0.038 below lowest presenter, +0.026 above highest non-face track.
+TRACK_MIN_MEDIAN_SCORE = 0.85
+TRACK_MIN_VALID_RATIO = 0.80
+TRACK_REJECT_IOU_THRESHOLD = 0.30
 # YuNet 5-point landmarks: right eye, left eye, nose tip, right mouth, left mouth.
-# Strong side profiles collapse horizontal eye distance relative to box width or
-# push the nose tip outside the horizontal span between the two eyes.
-LANDMARK_EYE_DIST_MIN_RATIO = 0.18
-LANDMARK_EYE_DIST_MAX_RATIO = 0.75
-LANDMARK_NOSE_MARGIN_RATIO = 0.12
+# Bounds chosen from all 13 presenter tracks with explicit margins to both sides:
+#   eye_width_ratio:   presenters [0.29, 0.54]  (clip18#1 non-face=0.25) -> [0.26, 0.65]
+#   eye_roll_deg:      presenters max 28.7 deg  -> <= 35.0 deg
+#   nose_vert_ratio:   presenters [0.47, 0.77]  (0=eyes, 1=mouth)        -> [0.25, 0.85]
+#   nose_horiz_offset: presenters max 0.57      -> <= 0.62
+#   mouth_width_ratio: presenters [0.23, 0.50]  (non-faces 0.19, 0.21)   -> [0.22, 0.65]
+#   eye_to_mouth_ratio:presenters [0.30, 0.41]  (non-faces 0.54, 0.60)   -> [0.20, 0.50]
+LANDMARK_EYE_DIST_MIN_RATIO = 0.26
+LANDMARK_EYE_DIST_MAX_RATIO = 0.65
+LANDMARK_MAX_EYE_ROLL_DEG = 35.0
+LANDMARK_NOSE_VERT_MIN_RATIO = 0.25
+LANDMARK_NOSE_VERT_MAX_RATIO = 0.85
+LANDMARK_NOSE_HORIZ_MAX_OFFSET = 0.62
+LANDMARK_MOUTH_WIDTH_MIN_RATIO = 0.22
+LANDMARK_MOUTH_WIDTH_MAX_RATIO = 0.65
+LANDMARK_EYE_TO_MOUTH_MIN_RATIO = 0.20
+LANDMARK_EYE_TO_MOUTH_MAX_RATIO = 0.50
 
 SAMPLE_FPS_NORMAL = 1.0
 SAMPLE_FPS_LONG = 0.5
@@ -240,22 +261,38 @@ def landmarks_are_plausible(detection: FaceDetection) -> bool:
         return False
     if detection.score < DET_SCORE_MIN:
         return False
-    if not detection.landmarks or len(detection.landmarks) < 3:
+    if not detection.landmarks:
         return True
-    re_x, re_y = detection.landmarks[0]
-    le_x, le_y = detection.landmarks[1]
-    nose_x, _nose_y = detection.landmarks[2]
-    eye_dx = abs(le_x - re_x)
-    eye_dist = math.hypot(le_x - re_x, le_y - re_y)
-    ratio = eye_dist / max(fw, 1.0)
-    if ratio < LANDMARK_EYE_DIST_MIN_RATIO or ratio > LANDMARK_EYE_DIST_MAX_RATIO:
+    metrics = landmark_geometry_metrics(detection)
+    if metrics is None:
         return False
-    left_eye_x = min(re_x, le_x)
-    right_eye_x = max(re_x, le_x)
-    margin = LANDMARK_NOSE_MARGIN_RATIO * max(eye_dx, 1.0)
-    if nose_x < left_eye_x - margin or nose_x > right_eye_x + margin:
+    if not (LANDMARK_EYE_DIST_MIN_RATIO <= metrics["eye_width_ratio"] <= LANDMARK_EYE_DIST_MAX_RATIO):
+        return False
+    if metrics["eye_roll_deg"] > LANDMARK_MAX_EYE_ROLL_DEG:
+        return False
+    if not (LANDMARK_NOSE_VERT_MIN_RATIO <= metrics["nose_vert_ratio"] <= LANDMARK_NOSE_VERT_MAX_RATIO):
+        return False
+    if metrics["nose_horiz_offset"] > LANDMARK_NOSE_HORIZ_MAX_OFFSET:
+        return False
+    if not (LANDMARK_MOUTH_WIDTH_MIN_RATIO <= metrics["mouth_width_ratio"] <= LANDMARK_MOUTH_WIDTH_MAX_RATIO):
+        return False
+    if not (LANDMARK_EYE_TO_MOUTH_MIN_RATIO <= metrics["eye_to_mouth_ratio"] <= LANDMARK_EYE_TO_MOUTH_MAX_RATIO):
         return False
     return True
+
+
+def _bbox_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    x0 = max(ax, bx)
+    y0 = max(ay, by)
+    x1 = min(ax + aw, bx + bw)
+    y1 = min(ay + ah, by + bh)
+    inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    if inter <= 0.0:
+        return 0.0
+    union = aw * ah + bw * bh - inter
+    return inter / union if union > 0.0 else 0.0
 
 
 def make_face_thumbnail(frame_bgr: np.ndarray, bbox: tuple[float, float, float, float]) -> str | None:
@@ -433,9 +470,14 @@ def detect_and_group_clip(
     min_share = _env_float(PRESENTER_MIN_SHARE_ENV, DEFAULT_MIN_SHARE)
 
     embedded: list[_EmbeddedFace] = []
+    rejected_candidates: list[tuple[int, FaceDetection]] = []
     for sample_idx, ts, frame_bgr in sampled:
         for det in detector.detect(frame_bgr):
+            _x, _y, fw, fh = det.bbox
+            if fw < MIN_FACE_WIDTH_PX or fh <= 0 or det.score < DET_SCORE_MIN:
+                continue
             if not landmarks_are_plausible(det):
+                rejected_candidates.append((sample_idx, det))
                 continue
             vec = l2_normalise(embedder.embed(frame_bgr, det))
             if float(np.linalg.norm(vec)) <= 1e-6:
@@ -445,14 +487,27 @@ def detect_and_group_clip(
     groups = cluster_within_video(embedded)
     people: list[dict[str, Any]] = []
     for group in groups:
-        unique_samples = len({item.sample_index for item in group})
+        scores = [float(item.detection.score) for item in group]
+        median_score = float(np.median(scores)) if scores else 0.0
+        if median_score < TRACK_MIN_MEDIAN_SCORE:
+            continue
+        valid_frames = {item.sample_index for item in group}
+        rejected_near_track = sum(
+            1
+            for r_idx, r_det in rejected_candidates
+            if r_idx not in valid_frames
+            and any(_bbox_iou(r_det.bbox, item.detection.bbox) >= TRACK_REJECT_IOU_THRESHOLD for item in group)
+        )
+        valid_ratio = len(group) / float(len(group) + rejected_near_track)
+        if valid_ratio < TRACK_MIN_VALID_RATIO:
+            continue
+        unique_samples = len(valid_frames)
         seconds_on_screen = round(unique_samples * step_sec, 2)
         share_of_video = round(min(1.0, seconds_on_screen / duration), 4) if duration > 0 else 0.0
         is_presenter = (seconds_on_screen >= min_seconds) and (share_of_video >= min_share)
         mean_vec = l2_normalise(np.mean([item.embedding for item in group], axis=0))
         best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
         thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
-        scores = [float(item.detection.score) for item in group]
         metrics = [m for item in group if (m := landmark_geometry_metrics(item.detection)) is not None]
         people.append({
             "detections": len(group),
@@ -464,6 +519,7 @@ def detect_and_group_clip(
             "thumbnail": thumb,
             "scores": scores,
             "landmark_metrics": metrics,
+            "valid_ratio": round(valid_ratio, 4),
         })
 
     return {
