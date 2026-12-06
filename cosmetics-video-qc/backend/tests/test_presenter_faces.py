@@ -769,6 +769,62 @@ def test_calibrate_evaluate_method_pairs_zero_error_gap_and_edge_cases():
     assert res_single["zero_error_range"] is None
 
 
+def test_same_frame_faces_above_threshold_never_merge_and_bridge_cannot_chain():
+    base_a = _unit_vec(71)
+    # Person B has cosine 0.45 (> 0.363) to Person A, yet both appear in frames 0..3
+    base_b = _vec_with_cosine(base_a, 0.45, seed=72)
+    # Bridge detection in frame 4 has high cosine to both A (~0.85) and B (~0.85)
+    bridge = pf.l2_normalise(base_a + base_b)
+    assert pf.cosine_similarity(base_a, base_b) >= pf.SAME_VIDEO_COSINE_THRESHOLD
+    assert pf.cosine_similarity(bridge, base_a) >= pf.SAME_VIDEO_COSINE_THRESHOLD
+    assert pf.cosine_similarity(bridge, base_b) >= pf.SAME_VIDEO_COSINE_THRESHOLD
+
+    per_frame = {
+        0: [_plausible_face(1, x=10.0), _plausible_face(2, x=170.0)],
+        1: [_plausible_face(1, x=10.0), _plausible_face(2, x=170.0)],
+        2: [_plausible_face(1, x=10.0), _plausible_face(2, x=170.0)],
+        3: [_plausible_face(1, x=10.0), _plausible_face(2, x=170.0)],
+        4: [_plausible_face(3, x=10.0)],
+    }
+    vecs = {1: base_a, 2: base_b, 3: bridge}
+    res1 = pf.detect_and_group_clip(
+        "two_faces_bridge.mp4",
+        detector=_FakeDetector(per_frame),
+        embedder=_FakeEmbedder(vecs),
+        frames_override=_make_frames(5),
+        duration_override=5.0,
+        step_sec_override=1.0,
+    )
+    res2 = pf.detect_and_group_clip(
+        "two_faces_bridge.mp4",
+        detector=_FakeDetector(per_frame),
+        embedder=_FakeEmbedder(vecs),
+        frames_override=_make_frames(5),
+        duration_override=5.0,
+        step_sec_override=1.0,
+    )
+    assert len(res1["people"]) == 2
+    assert all(p["frames_with_multiple_detections"] == 0 for p in res1["people"])
+    assert sorted(p["detections"] for p in res1["people"]) == [4, 5]
+    # Deterministic output
+    assert [p["detections"] for p in res1["people"]] == [p["detections"] for p in res2["people"]]
+    assert all(np.array_equal(a["embedding"], b["embedding"]) for a, b in zip(res1["people"], res2["people"]))
+
+
+def test_dedupe_frame_detections_keeps_highest_score_on_high_iou():
+    low = _plausible_face(1, width=140.0, score=0.88, x=100.0)
+    high = _plausible_face(2, width=140.0, score=0.96, x=106.0)
+    separate = _plausible_face(3, width=140.0, score=0.91, x=260.0)
+    assert pf._bbox_iou(low.bbox, high.bbox) >= pf.SAME_FRAME_DEDUPE_IOU
+    assert pf._bbox_iou(high.bbox, separate.bbox) < pf.SAME_FRAME_DEDUPE_IOU
+
+    kept = pf.dedupe_frame_detections([low, high, separate])
+    assert len(kept) == 2
+    assert kept[0].score == 0.96
+    assert kept[1].score == 0.91
+
+
+
 
 
 
