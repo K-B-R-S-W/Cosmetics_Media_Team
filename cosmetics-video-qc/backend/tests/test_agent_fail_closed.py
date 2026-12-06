@@ -113,6 +113,73 @@ def test_narrative_without_a_confidence_does_not_invent_one():
     assert result["warnings"] == []
 
 
+def test_narrative_unwraps_list_of_dict_without_warning(monkeypatch):
+    calls = []
+
+    def _fake_call(*args, **kwargs):
+        calls.append(kwargs)
+        return [{"hook_pattern": "curiosity_gap", "cta_type": "link_in_bio", "confidence": 0.85}]
+
+    monkeypatch.setattr("agents.narrative_features.call_gemini", _fake_call)
+    result = extract_narrative_features([], "probe transcript")
+    assert len(calls) == 1
+    assert result["hook_pattern"] == "curiosity_gap"
+    assert result["cta_type"] == "link_in_bio"
+    assert result["confidence"] == 0.85
+    assert result["warnings"] == []
+
+
+def test_narrative_retries_once_on_bad_list_and_succeeds(monkeypatch):
+    responses = iter([
+        ["not-a-dict"],
+        {"hook_pattern": "direct_offer", "cta_type": "promo_code", "confidence": 0.72},
+    ])
+    calls = []
+
+    def _fake_call(*args, **kwargs):
+        calls.append(kwargs)
+        return next(responses)
+
+    monkeypatch.setattr("agents.narrative_features.call_gemini", _fake_call)
+    result = extract_narrative_features([], "probe transcript")
+    assert len(calls) == 2
+    assert result["hook_pattern"] == "direct_offer"
+    assert result["cta_type"] == "promo_code"
+    assert result["confidence"] == 0.72
+    assert result["warnings"] == []
+
+
+def test_narrative_two_bad_responses_warn_with_null_confidence(monkeypatch):
+    responses = iter([[], {"unrelated": True}])
+    calls = []
+
+    def _fake_call(*args, **kwargs):
+        calls.append(kwargs)
+        return next(responses)
+
+    monkeypatch.setattr("agents.narrative_features.call_gemini", _fake_call)
+    result = extract_narrative_features([], "probe transcript")
+    assert len(calls) == 2
+    assert result["confidence"] is None
+    assert result["warnings"] == ["narrative_response_invalid_shape"]
+
+
+def test_narrative_exception_on_first_call_keeps_fallback(monkeypatch):
+    calls = []
+
+    def _fake_call(*args, **kwargs):
+        calls.append(kwargs)
+        raise RuntimeError("transient network error")
+
+    monkeypatch.setattr("agents.narrative_features.call_gemini", _fake_call)
+    result = extract_narrative_features([], "probe transcript")
+    assert len(calls) == 1
+    assert result["hook_pattern"] == "other"
+    assert result["hook_summary"] == "Intro hook"
+    assert result["confidence"] == 0.0
+    assert result["warnings"] == []
+
+
 def test_the_judge_returns_only_the_verdict_and_the_counts():
     """P5 ISSUES fix: no findings key at all — the judge cannot return an issue."""
     report = evaluate_qc_report([{"severity": "MUST_FIX"}, {"severity": "RECOMMENDED"}])

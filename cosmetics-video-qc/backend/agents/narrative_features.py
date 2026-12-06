@@ -64,6 +64,19 @@ def _confidence(value) -> float | None:
     return max(0.0, min(1.0, number))
 
 
+def _unwrap_narrative_result(result):
+    if isinstance(result, list):
+        first_dict = next((item for item in result if isinstance(item, dict)), None)
+        if first_dict is not None:
+            logger.info("Narrative extraction returned a list; unwrapped first dict element")
+            return first_dict
+    return result
+
+
+def _is_usable_narrative_result(result) -> bool:
+    return isinstance(result, dict) and any(key in result for key in EXPECTED_KEYS)
+
+
 def extract_narrative_features(keyframes: list[dict], transcript: str, video=None) -> dict:
     """
     keyframes: [{"timestamp_sec": float, "path": str}, ...]
@@ -80,12 +93,15 @@ def extract_narrative_features(keyframes: list[dict], transcript: str, video=Non
     }
     """
     prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
+    images = None if video is not None else _load_images(keyframes)
+
+    def _invoke():
+        if video is not None:
+            return call_gemini(prompt, video=video, stage="narrative")
+        return call_gemini(prompt, images=images, stage="narrative")
 
     try:
-        if video is not None:
-            result = call_gemini(prompt, video=video, stage="narrative")
-        else:
-            result = call_gemini(prompt, images=_load_images(keyframes), stage="narrative")
+        result = _invoke()
     except Exception:
         return {
             "hook_pattern": "other",
@@ -96,7 +112,18 @@ def extract_narrative_features(keyframes: list[dict], transcript: str, video=Non
             "warnings": [],
         }
 
-    if not isinstance(result, dict) or not any(key in result for key in EXPECTED_KEYS):
+    result = _unwrap_narrative_result(result)
+    if not _is_usable_narrative_result(result):
+        logger.info(
+            "Narrative extraction returned an unusable shape (%s); retrying once",
+            type(result).__name__,
+        )
+        try:
+            result = _unwrap_narrative_result(_invoke())
+        except Exception:
+            result = None
+
+    if not _is_usable_narrative_result(result):
         # Fail closed: warn and return empty features, never a made-up confidence.
         logger.warning(
             "Narrative extraction returned an unusable response shape (%s)", type(result).__name__
