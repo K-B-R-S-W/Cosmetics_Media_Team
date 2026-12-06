@@ -20,6 +20,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     TF_CPP_MIN_LOG_LEVEL=2 \
     TFHUB_CACHE_DIR=/opt/tfhub_modules \
+    PRESENTER_MODEL_DIR=/opt/face_models \
     WORKER_DATA_DIR=/data \
     FRAMES_DIR=/data/frames
 
@@ -40,8 +41,8 @@ RUN apt-get update \
 
 RUN groupadd --gid 10001 worker \
     && useradd --uid 10001 --gid worker --create-home --shell /usr/sbin/nologin worker \
-    && mkdir -p /app /data/downloads /data/frames /opt/tfhub_modules \
-    && chown -R worker:worker /app /data /opt/tfhub_modules
+    && mkdir -p /app /data/downloads /data/frames /opt/tfhub_modules /opt/face_models \
+    && chown -R worker:worker /app /data /opt/tfhub_modules /opt/face_models
 
 WORKDIR /app
 
@@ -61,5 +62,6 @@ PY
 COPY --chown=worker:worker . /app
 
 USER worker
+RUN python scripts/fetch_face_models.py
 
 CMD ["python", "-m", "worker.runner"]

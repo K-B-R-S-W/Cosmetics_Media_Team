@@ -61,3 +61,7 @@ calibration/videos/*
 !calibration/videos/labels.csv
 backend/calibration/videos/*
 !backend/calibration/videos/labels.csv
+calibration/presenters/
+backend/calibration/presenters/
+# Local face recognition ONNX models (fetched via scripts/fetch_face_models.py)
+backend/models/face/
