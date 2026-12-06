@@ -323,18 +323,18 @@ def test_threshold_near_match_and_min_detections():
     db = _FakeDB({"v1": "v1.mp4", "v_above": "a.mp4", "v_near": "n.mp4", "v_below": "b.mp4", "v_two_det": "t.mp4"})
     _run_clip(db, "v1", {1: base}, {i: [_plausible_face(1)] for i in range(5)})
 
-    # Above threshold (0.45 >= 0.363) -> match
-    r_above = _run_clip(db, "v_above", {1: _vec_with_cosine(base, 0.45, 101)}, {i: [_plausible_face(1)] for i in range(5)})
+    # Above threshold (0.60 >= 0.53) -> match
+    r_above = _run_clip(db, "v_above", {1: _vec_with_cosine(base, 0.60, 101)}, {i: [_plausible_face(1)] for i in range(5)})
     assert r_above["presenters"][0]["matched"] is True
 
-    # Near-match (0.35 is within 0.03 below 0.363) -> treated as NEW person, near_match recorded
-    r_near = _run_clip(db, "v_near", {1: _vec_with_cosine(base, 0.35, 102)}, {i: [_plausible_face(1)] for i in range(5)})
+    # Near-match (0.515 is within 0.03 below 0.53) -> treated as NEW person, near_match recorded
+    r_near = _run_clip(db, "v_near", {1: _vec_with_cosine(base, 0.515, 102)}, {i: [_plausible_face(1)] for i in range(5)})
     p_near = r_near["presenters"][0]
     assert p_near["matched"] is False
     assert p_near["first_seen"] is True
     assert p_near["message"] is None
     assert p_near["near_match"] is not None
-    assert 0.333 <= p_near["near_match"]["similarity"] < 0.363
+    assert 0.50 <= p_near["near_match"]["similarity"] < 0.53
 
     # Well below threshold (0.10) -> new person, no near_match
     r_below = _run_clip(db, "v_below", {1: _vec_with_cosine(base, 0.10, 103)}, {i: [_plausible_face(1)] for i in range(5)})
@@ -620,16 +620,25 @@ def test_detect_and_group_clip_exposes_aligned_per_detection_data_and_bit_identi
     assert len(p["detection_bbox_widths"]) == 5
     assert p["detection_timestamps"] == [0.0, 1.0, 2.0, 3.0, 4.0]
     assert p["detection_bbox_widths"] == [120.0, 130.0, 140.0, 150.0, 160.0]
-    expected = pf.l2_normalise(np.mean(p["detection_embeddings"], axis=0))
+    items = [
+        {"embedding": v, "score": s, "metrics": m, "bbox_width": w}
+        for v, s, m, w in zip(
+            p["detection_embeddings"],
+            p["detection_scores"],
+            p["detection_metrics"],
+            p["detection_bbox_widths"],
+        )
+    ]
+    expected = pf.build_track_embedding(items, "trimmed_mean")
     assert np.array_equal(p["embedding"], expected)
 
 
 def test_build_track_embedding_default_top_k_frontality_trimmed_and_determinism(monkeypatch):
     monkeypatch.delenv("PRESENTER_EMBEDDING_METHOD", raising=False)
-    assert pf.presenter_embedding_method() == "mean_all"
+    assert pf.presenter_embedding_method() == "trimmed_mean"
     # Evaluation-only method is never activated in production env
     monkeypatch.setenv("PRESENTER_EMBEDDING_METHOD", "two_centroids")
-    assert pf.presenter_embedding_method() == "mean_all"
+    assert pf.presenter_embedding_method() == "trimmed_mean"
 
     # Frontality monotonicity in yaw, roll, pitch
     f_ideal = pf.detection_frontality({"nose_horiz_offset": 0.0, "eye_roll_deg": 0.0, "nose_vert_ratio": 0.59})
@@ -660,8 +669,8 @@ def test_build_track_embedding_default_top_k_frontality_trimmed_and_determinism(
         })
 
     emb_default = pf.build_track_embedding(items)
-    emb_mean = pf.build_track_embedding(items, "mean_all")
-    assert np.array_equal(emb_default, emb_mean)
+    emb_trimmed = pf.build_track_embedding(items, "trimmed_mean")
+    assert np.array_equal(emb_default, emb_trimmed)
 
     emb_top5 = pf.build_track_embedding(items, "top5_quality")
     assert pf.cosine_similarity(emb_top5, v_good) > 0.9999
@@ -822,6 +831,27 @@ def test_dedupe_frame_detections_keeps_highest_score_on_high_iou():
     assert len(kept) == 2
     assert kept[0].score == 0.96
     assert kept[1].score == 0.91
+
+
+def test_defaults_are_trimmed_mean_and_053_and_env_overrides_win(monkeypatch):
+    monkeypatch.delenv("PRESENTER_EMBEDDING_METHOD", raising=False)
+    monkeypatch.delenv("PRESENTER_MATCH_THRESHOLD", raising=False)
+    assert pf.DEFAULT_EMBEDDING_METHOD == "trimmed_mean"
+    assert pf.DEFAULT_MATCH_THRESHOLD == 0.53
+    assert pf.presenter_embedding_method() == "trimmed_mean"
+
+    # Env override for embedding method wins
+    monkeypatch.setenv("PRESENTER_EMBEDDING_METHOD", "mean_all")
+    assert pf.presenter_embedding_method() == "mean_all"
+
+    # Env override for match threshold wins (0.45 matches when threshold overridden to 0.40, not at 0.53)
+    base = _unit_vec(91)
+    db = _FakeDB({"v1": "v1.mp4", "v2": "v2.mp4"})
+    _run_clip(db, "v1", {1: base}, {i: [_plausible_face(1)] for i in range(5)})
+
+    monkeypatch.setenv("PRESENTER_MATCH_THRESHOLD", "0.40")
+    r_override = _run_clip(db, "v2", {1: _vec_with_cosine(base, 0.45, 92)}, {i: [_plausible_face(1)] for i in range(5)})
+    assert r_override["presenters"][0]["matched"] is True
 
 
 

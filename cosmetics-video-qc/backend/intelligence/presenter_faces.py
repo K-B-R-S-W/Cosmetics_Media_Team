@@ -35,10 +35,16 @@ PRESENTER_EMBEDDING_METHOD_ENV = "PRESENTER_EMBEDDING_METHOD"
 
 DEFAULT_MIN_SECONDS = 3.0
 DEFAULT_MIN_SHARE = 0.15
-DEFAULT_MATCH_THRESHOLD = 0.363
+# Calibrated on 25 clips / 23 presenter tracks / 231 labelled pairs with trimmed_mean:
+# lowest same-person pair = 0.578 (clip11 vs clip24), highest different-person pair = 0.472,
+# zero-error range [0.472, 0.578] (gap +0.105, midpoint 0.525).
+# Margin at 0.53: +0.058 above highest different-person pair, -0.048 below lowest same-person pair.
+DEFAULT_MATCH_THRESHOLD = 0.53
 DEFAULT_RECENT_WINDOW = 5
 DEFAULT_REPEAT_MIN = 1
-DEFAULT_EMBEDDING_METHOD = "mean_all"
+# Calibrated on 25 clips / 23 presenter tracks / 231 labelled pairs:
+# trimmed_mean widens the zero-error gap to +0.105 ([0.472, 0.578]) vs mean_all +0.070 ([0.493, 0.563]).
+DEFAULT_EMBEDDING_METHOD = "trimmed_mean"
 
 # Track embedding aggregation constants.
 # Frontality terms are each clipped to [0, 1] using existing landmark metrics:
