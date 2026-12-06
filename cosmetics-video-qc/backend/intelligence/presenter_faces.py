@@ -32,6 +32,7 @@ PRESENTER_RECENT_WINDOW_ENV = "PRESENTER_RECENT_WINDOW"
 PRESENTER_REPEAT_MIN_ENV = "PRESENTER_REPEAT_MIN"
 PRESENTER_FEEDS_PREDICTION_ENV = "PRESENTER_FEEDS_PREDICTION"
 PRESENTER_EMBEDDING_METHOD_ENV = "PRESENTER_EMBEDDING_METHOD"
+PRESENTER_JOIN_TIMEOUT_ENV = "PRESENTER_JOIN_TIMEOUT_SEC"
 
 DEFAULT_MIN_SECONDS = 3.0
 DEFAULT_MIN_SHARE = 0.15
@@ -45,6 +46,10 @@ DEFAULT_REPEAT_MIN = 1
 # Calibrated on 25 clips / 23 presenter tracks / 231 labelled pairs:
 # trimmed_mean widens the zero-error gap to +0.105 ([0.472, 0.578]) vs mean_all +0.070 ([0.493, 0.563]).
 DEFAULT_EMBEDDING_METHOD = "trimmed_mean"
+# How long the orchestrator keeps waiting for the presenter thread AFTER every
+# other stage has finished; a healthy thread has long since finished, so this
+# never delays a normal job, it only bounds a stuck thread.
+DEFAULT_JOIN_TIMEOUT_SEC = 60
 
 # Track embedding aggregation constants.
 # Frontality terms are each clipped to [0, 1] using existing landmark metrics:
@@ -160,6 +165,10 @@ def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
 
 def presenter_enabled() -> bool:
     return _env_bool(PRESENTER_ENABLED_ENV, True)
+
+
+def presenter_join_timeout_sec() -> int:
+    return _env_int(PRESENTER_JOIN_TIMEOUT_ENV, DEFAULT_JOIN_TIMEOUT_SEC, minimum=1)
 
 
 def presenter_feeds_prediction() -> bool:

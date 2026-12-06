@@ -43,7 +43,11 @@ from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
 from config.qc_switch import ai_findings_state
 from intelligence.presenter import PresenterRegistry
-from intelligence.presenter_faces import analyze_presenters, presenter_enabled
+from intelligence.presenter_faces import (
+    analyze_presenters,
+    presenter_enabled,
+    presenter_join_timeout_sec,
+)
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from worker.subprocess_flags import no_window_creationflags
 from music.detector import extract_full_audio
@@ -791,6 +795,9 @@ class _PresenterStageTask:
         self.result: dict[str, Any] | None = None
         self.error: str | None = None
         self.seconds = 0.0
+        # Set by join() when the thread is still running after the timeout; a
+        # late result is ignored so the report never changes after the job moved on.
+        self.timed_out = False
         self._thread = threading.Thread(target=self._run, name="presenter-faces", daemon=True)
 
     def start(self) -> "_PresenterStageTask":
@@ -812,9 +819,16 @@ class _PresenterStageTask:
         finally:
             self.seconds = time.perf_counter() - started
 
-    def join(self) -> "_PresenterStageTask":
+    def join(self, timeout: float | None = None) -> "_PresenterStageTask":
+        """Wait for the thread. With a timeout, give up if it is still running.
+
+        The thread is a daemon, so an abandoned one cannot keep the worker alive.
+        A thread that finishes within the timeout returns immediately.
+        """
         if self._thread.is_alive():
-            self._thread.join()
+            self._thread.join(timeout)
+            if self._thread.is_alive():
+                self.timed_out = True
         return self
 
 
@@ -1100,7 +1114,17 @@ class AnalysisOrchestrator:
 
         presenter_task = ctx.presenter_task
         if presenter_task is not None:
-            presenter_task.join()
+            join_timeout = presenter_join_timeout_sec()
+            presenter_task.join(join_timeout)
+            if getattr(presenter_task, "timed_out", False):
+                # Stuck thread: drop whatever it may still produce and let the job finish.
+                presenter_task.error = f"timed out after {join_timeout}s"
+                presenter_task.result = None
+                logger.warning(
+                    "Job %s: presenter tracking still running after %ss; continuing without it",
+                    ctx.job_id,
+                    join_timeout,
+                )
             presenter_result = getattr(presenter_task, "result", None) or {}
             if not presenter_result and getattr(presenter_task, "error", None):
                 presenter_result = {

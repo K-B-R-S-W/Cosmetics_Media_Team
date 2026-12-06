@@ -896,6 +896,66 @@ def test_det_cross_summary_mst_connectivity_and_safe_window():
     assert s["threshold_in_window"] is True
 
 
+def test_presenter_join_timeout_default_env_override_and_invalid(monkeypatch):
+    monkeypatch.delenv("PRESENTER_JOIN_TIMEOUT_SEC", raising=False)
+    assert pf.presenter_join_timeout_sec() == 60
+
+    monkeypatch.setenv("PRESENTER_JOIN_TIMEOUT_SEC", "15")
+    assert pf.presenter_join_timeout_sec() == 15
+
+    monkeypatch.setenv("PRESENTER_JOIN_TIMEOUT_SEC", "abc")
+    assert pf.presenter_join_timeout_sec() == 60
+
+    monkeypatch.setenv("PRESENTER_JOIN_TIMEOUT_SEC", "0")
+    assert pf.presenter_join_timeout_sec() == 1
+
+
+def test_presenter_task_join_with_timeout_does_not_delay_a_finished_thread(monkeypatch):
+    import time
+    from worker import orchestrator as orch
+
+    monkeypatch.setattr(
+        orch,
+        "analyze_presenters",
+        lambda *_a, **_kw: {"status": "ok", "presenters": []},
+    )
+    task = orch._PresenterStageTask("clip.mp4", video_id="v1", job_id="j1").start()
+    time.sleep(0.2)
+    t0 = time.perf_counter()
+    task.join(60)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 1.0
+    assert task.timed_out is False
+    assert task.result == {"status": "ok", "presenters": []}
+
+
+def test_presenter_task_join_gives_up_on_a_stuck_thread_and_ignores_it(monkeypatch):
+    import threading
+    import time
+    from worker import orchestrator as orch
+
+    release = threading.Event()
+
+    def _stuck(*_a, **_kw):
+        release.wait(10.0)
+        return {"status": "ok", "presenters": [{"person_id": "late"}]}
+
+    monkeypatch.setattr(orch, "analyze_presenters", _stuck)
+    task = orch._PresenterStageTask("clip.mp4", video_id="v1", job_id="j1").start()
+    try:
+        t0 = time.perf_counter()
+        task.join(0.3)
+        elapsed = time.perf_counter() - t0
+        assert 0.25 <= elapsed <= 2.0
+        assert task.timed_out is True
+        assert task.result is None
+        assert task._thread.daemon is True
+    finally:
+        release.set()
+        task._thread.join(2.0)
+
+
+
 
 
 
