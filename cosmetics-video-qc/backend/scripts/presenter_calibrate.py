@@ -22,6 +22,7 @@ from intelligence.presenter_faces import (  # noqa: E402
     EVAL_EMBEDDING_METHODS,
     PRESENTER_MATCH_THRESHOLD_ENV,
     SAME_VIDEO_COSINE_THRESHOLD,
+    _bbox_iou,
     build_track_embedding,
     cosine_similarity,
     detect_and_group_clip,
@@ -61,6 +62,7 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
         people_out.append({
             "person_index": idx,
             "detections": p["detections"],
+            "frames_with_multiple_detections": p.get("frames_with_multiple_detections", 0),
             "seconds_on_screen": p["seconds_on_screen"],
             "share_of_video": p["share_of_video"],
             "is_presenter": p["is_presenter"],
@@ -73,6 +75,7 @@ def _analyze_one(clip_str: str) -> dict[str, Any]:
             "detection_timestamps": list(p.get("detection_timestamps") or []),
             "detection_metrics": list(p.get("detection_metrics") or []),
             "detection_bbox_widths": list(p.get("detection_bbox_widths") or []),
+            "detection_bboxes": [list(b) for b in (p.get("detection_bboxes") or [])],
         })
     return {
         "file": clip.name,
@@ -305,6 +308,51 @@ def _print_compare_methods(entries: list[dict[str, Any]], labels: dict[tuple[str
         for a, b, sim in s["worst_same"]:
             print(f"    {a} vs {b}: {sim:.3f}")
 
+    unlabelled = [e for e in entries if (e["file"], e["person_index"]) not in labels]
+    if unlabelled:
+        print("\n=== Unlabelled presenter tracks (excluded from --compare-methods) ===")
+        for e in unlabelled:
+            print(f"  {e['file']},{e['person_index']},<identity>  ({e['id']})")
+
+
+def _print_multi_det(results: list[dict[str, Any]]) -> None:
+    print("\n=== Multi-detection frames per track (--multi-det) ===")
+    any_multi = False
+    for res in results:
+        stem = Path(res["file"]).stem
+        for p in res["people"]:
+            ts_list = p.get("detection_timestamps") or []
+            embs = p.get("detection_embeddings") or []
+            bboxes = p.get("detection_bboxes") or []
+            by_ts: dict[float, list[int]] = {}
+            for idx, ts in enumerate(ts_list):
+                by_ts.setdefault(float(ts), []).append(idx)
+            multi_ts = sorted(ts for ts, idxs in by_ts.items() if len(idxs) >= 2)
+            track_id = f"{stem}#{p['person_index']}"
+            if not multi_ts:
+                continue
+            any_multi = True
+            first10 = multi_ts[:10]
+            print(
+                f"  {track_id:<12} multi_frames={len(multi_ts):2d}  "
+                f"first_ts={[round(t, 2) for t in first10]}"
+            )
+            for ts in first10:
+                idxs = by_ts[ts]
+                i0, i1 = idxs[0], idxs[1]
+                b0 = tuple(float(v) for v in bboxes[i0]) if i0 < len(bboxes) else (0.0, 0.0, 0.0, 0.0)
+                b1 = tuple(float(v) for v in bboxes[i1]) if i1 < len(bboxes) else (0.0, 0.0, 0.0, 0.0)
+                iou = _bbox_iou(b0, b1)
+                cos = cosine_similarity(np.asarray(embs[i0], dtype=np.float32), np.asarray(embs[i1], dtype=np.float32))
+                c0 = (round(b0[0] + b0[2] * 0.5, 1), round(b0[1] + b0[3] * 0.5, 1))
+                c1 = (round(b1[0] + b1[2] * 0.5, 1), round(b1[1] + b1[3] * 0.5, 1))
+                print(
+                    f"    t={ts:5.2f}s (n={len(idxs)}): iou={iou:.3f}  cos={cos:.3f}  "
+                    f"centres={c0} vs {c1}"
+                )
+    if not any_multi:
+        print("  None (0 tracks have 2+ detections in any frame).")
+
 
 def pair_diagnostics(track_a: dict[str, Any], track_b: dict[str, Any]) -> dict[str, Any]:
     vecs_a = [np.asarray(v, dtype=np.float32) for v in (track_a.get("detection_embeddings") or [])]
@@ -443,6 +491,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="+", help="Calibration directory (containing videos/) and/or extra video paths.")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1), help="Parallel clip workers.")
     parser.add_argument("--tracks", action="store_true", help="Print per-track score and landmark geometry table.")
+    parser.add_argument("--multi-det", action="store_true", help="Print frames where a track holds 2+ detections.")
     parser.add_argument("--compare-methods", action="store_true", help="Compare track embedding methods over labelled pairs.")
     parser.add_argument("--pair", action="append", nargs=2, metavar=("TRACK_A", "TRACK_B"), help="Per-detection pair diagnostics.")
     parser.add_argument("--within-clip", action="store_true", help="Print max cross-track per-detection cosine for multi-presenter clips.")
@@ -497,6 +546,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.tracks:
         _print_tracks_table(results)
+
+    if args.multi_det:
+        _print_multi_det(results)
 
     if args.within_clip:
         _print_within_clip(results)

@@ -698,9 +698,14 @@ def detect_and_group_clip(
         mean_vec = build_track_embedding(track_items, method=presenter_embedding_method())
         best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
         thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
+        frame_counts: dict[int, int] = {}
+        for item in group:
+            frame_counts[item.sample_index] = frame_counts.get(item.sample_index, 0) + 1
+        frames_with_multiple = sum(1 for c in frame_counts.values() if c >= 2)
         people.append({
             "detections": len(group),
             "frames_seen": unique_samples,
+            "frames_with_multiple_detections": frames_with_multiple,
             "seconds_on_screen": seconds_on_screen,
             "share_of_video": share_of_video,
             "is_presenter": is_presenter,
@@ -714,6 +719,7 @@ def detect_and_group_clip(
             "detection_timestamps": [float(item.timestamp_sec) for item in group],
             "detection_metrics": detection_metrics,
             "detection_bbox_widths": [float(item.detection.bbox[2]) for item in group],
+            "detection_bboxes": [tuple(float(v) for v in item.detection.bbox) for item in group],
         })
 
     return {
