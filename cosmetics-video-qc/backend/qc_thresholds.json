@@ -90,10 +90,10 @@
     },
     "freeze_frames": {
       "enabled": true,
-      "severity": "must_fix",
+      "severity": "recommended",
       "title": "Frozen picture",
       "thresholds": {
-        "min_seconds": 2.0,
+        "min_seconds": 4.0,
         "noise_db": -60
       }
     },

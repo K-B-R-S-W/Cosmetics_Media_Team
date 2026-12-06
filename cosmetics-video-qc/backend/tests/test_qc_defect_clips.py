@@ -29,7 +29,7 @@ from tests.media_tools_guard import media_suite_skip_reason, require_binary  # n
 
 SECONDS = 16
 BLACK_AT = (6.0, 7.5)
-FREEZE_AT = (9.0, 11.5)
+FREEZE_AT = (6.0, 11.0)
 SILENCE_AT = (5.0, 8.0)
 CLIP_AT = (2.0, 5.0)
 TITLE_AT = (4.0, 7.0)

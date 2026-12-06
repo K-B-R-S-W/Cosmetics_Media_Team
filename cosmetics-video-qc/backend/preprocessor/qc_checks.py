@@ -908,10 +908,10 @@ def check_black_frames(context: _Context) -> list[QCIssue]:
 
 
 def check_freeze_frames(context: _Context) -> list[QCIssue]:
-    """A frozen picture of 2.0 s or more, ignoring the first and last 3.0 s."""
+    """A frozen picture of 4.0 s or more, ignoring the first and last 3.0 s."""
     entry = context.entry("freeze_frames")
     values = _thresholds(entry)
-    min_seconds = _number(values, "min_seconds", 2.0)
+    min_seconds = _number(values, "min_seconds", 4.0)
     noise = _number(values, "noise_db", -60)
     duration = context.duration
     stderr = _filter_stderr(context.video_path, [

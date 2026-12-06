@@ -44,7 +44,7 @@ def test_every_listed_check_has_the_documented_defaults():
                                        "sample_abs": 0.999, "plateau_span": 0.002}),
         "silence": ("recommended", {"min_seconds": 2.0, "noise_db": -35}),
         "black_frames": ("must_fix", {"min_seconds": 1.0, "detect_seconds": 0.5, "pic_th": 0.98}),
-        "freeze_frames": ("must_fix", {"min_seconds": 2.0, "noise_db": -60}),
+        "freeze_frames": ("recommended", {"min_seconds": 4.0, "noise_db": -60}),
         "aspect_ratio": ("must_fix", {"expected_aspect_ratios": ["9:16"], "tolerance": 0.02}),
         "resolution": ("recommended", {"min_width": 720}),
         "stream_length_mismatch": ("recommended", {"max_diff_sec": 0.5}),
