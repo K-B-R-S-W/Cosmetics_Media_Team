@@ -854,6 +854,49 @@ def test_defaults_are_trimmed_mean_and_053_and_env_overrides_win(monkeypatch):
     assert r_override["presenters"][0]["matched"] is True
 
 
+def test_det_cross_summary_mst_connectivity_and_safe_window():
+    import importlib.util
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "presenter_calibrate.py"
+    spec = importlib.util.spec_from_file_location("presenter_calibrate_det", script_path)
+    assert spec is not None and spec.loader is not None
+    cal = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cal)
+
+    va = _unit_vec(81)
+    va2 = _vec_with_cosine(va, 0.80, seed=82)
+    va3 = _vec_with_cosine(va2, 0.70, seed=83)
+    # Chain A -> A2 (0.80) -> A3 (0.70): MST bottleneck is 0.70
+    conn = cal._track_connectivity_threshold([va, va2, va3])
+    assert abs(conn - 0.70) < 1e-3
+
+    vb = _unit_vec(84)
+    entries = [
+        {
+            "id": "c1#0",
+            "file": "c1.mp4",
+            "person_index": 0,
+            "vec": va,
+            "items": [{"embedding": v} for v in (va, va2, va3)],
+        },
+        {
+            "id": "c2#0",
+            "file": "c2.mp4",
+            "person_index": 0,
+            "vec": vb,
+            "items": [{"embedding": vb}],
+        },
+    ]
+    labels = {("c1.mp4", 0): "A", ("c2.mp4", 0): "B"}
+    s = cal.det_cross_summary(entries, labels)
+    assert len(s["top_diff_pairs"]) == 1
+    assert abs(s["track_conn_min"] - 0.70) < 1e-3
+    assert s["overall_max_diff"] < 0.363 < s["track_conn_min"]
+    assert s["threshold_in_window"] is True
+
+
+
 
 
 

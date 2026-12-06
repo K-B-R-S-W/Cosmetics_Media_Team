@@ -27,6 +27,7 @@ from intelligence.presenter_faces import (  # noqa: E402
     cosine_similarity,
     detect_and_group_clip,
     embedding_pair_similarity,
+    presenter_embedding_method,
 )
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
@@ -254,14 +255,15 @@ def evaluate_method_pairs(
 
 def _evaluate_csv(csv_path: Path, entries: list[dict[str, Any]], current_threshold: float) -> None:
     labels = _load_labels_csv(csv_path)
-    summary = evaluate_method_pairs(entries, labels, method="mean_all", thresholds=(current_threshold,))
+    method = presenter_embedding_method()
+    summary = evaluate_method_pairs(entries, labels, method=method, thresholds=(current_threshold,))
     if summary["labelled_count"] < 2:
         print(f"\nLabels file {csv_path} has fewer than 2 matched entries; skipping threshold evaluation.")
         return
 
     cur_fp, cur_fn = summary["at_thresholds"][current_threshold]
     total_pairs = summary["same_pairs"] + summary["diff_pairs"]
-    print(f"\n=== Threshold evaluation ({csv_path.name}, {total_pairs} pairs: {summary['same_pairs']} same, {summary['diff_pairs']} diff) ===")
+    print(f"\n=== Threshold evaluation ({csv_path.name}, method={method}, {total_pairs} pairs: {summary['same_pairs']} same, {summary['diff_pairs']} diff) ===")
     print(f"Current threshold ({current_threshold:.3f}): false_matches={cur_fp}, misses={cur_fn}")
     if summary["zero_error_range"] is not None:
         lo, hi, mid = summary["zero_error_range"]
@@ -453,6 +455,107 @@ def _print_within_clip(results: list[dict[str, Any]]) -> None:
         )
 
 
+def _track_connectivity_threshold(vecs: list[np.ndarray]) -> float:
+    n = len(vecs)
+    if n <= 1:
+        return 1.0
+    edges: list[tuple[float, int, int]] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            edges.append((cosine_similarity(vecs[i], vecs[j]), i, j))
+    edges.sort(key=lambda item: (-item[0], item[1], item[2]))
+    parent = list(range(n))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    merged = 0
+    bottleneck = 1.0
+    for sim, i, j in edges:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+            merged += 1
+            bottleneck = sim
+            if merged == n - 1:
+                break
+    return bottleneck
+
+
+def det_cross_summary(
+    entries: list[dict[str, Any]],
+    labels: dict[tuple[str, int], str],
+) -> dict[str, Any]:
+    labelled = [e for e in entries if (e["file"], e["person_index"]) in labels]
+    diff_pairs: list[tuple[str, str, float]] = []
+    for i in range(len(labelled)):
+        for j in range(i + 1, len(labelled)):
+            a, b = labelled[i], labelled[j]
+            if labels[(a["file"], a["person_index"])] == labels[(b["file"], b["person_index"])]:
+                continue
+            va_list = [it["embedding"] for it in (a.get("items") or [])] or [a["vec"]]
+            vb_list = [it["embedding"] for it in (b.get("items") or [])] or [b["vec"]]
+            max_sim = max(cosine_similarity(va, vb) for va in va_list for vb in vb_list)
+            diff_pairs.append((a["id"], b["id"], max_sim))
+    diff_pairs.sort(key=lambda t: (-t[2], t[0], t[1]))
+    overall_max_diff = diff_pairs[0][2] if diff_pairs else None
+
+    track_conn: list[tuple[str, float, int]] = []
+    for e in labelled:
+        vecs = [it["embedding"] for it in (e.get("items") or [])] or [e["vec"]]
+        track_conn.append((e["id"], _track_connectivity_threshold(vecs), len(vecs)))
+    track_conn.sort(key=lambda t: (t[1], t[0]))
+    conn_vals = [t[1] for t in track_conn]
+    lowest_conn = conn_vals[0] if conn_vals else None
+    median_conn = float(np.median(conn_vals)) if conn_vals else None
+    max_conn = conn_vals[-1] if conn_vals else None
+
+    in_window = (
+        overall_max_diff is not None
+        and lowest_conn is not None
+        and overall_max_diff < SAME_VIDEO_COSINE_THRESHOLD < lowest_conn
+    )
+    return {
+        "top_diff_pairs": diff_pairs[:10],
+        "overall_max_diff": overall_max_diff,
+        "track_conn_min": lowest_conn,
+        "track_conn_median": median_conn,
+        "track_conn_max": max_conn,
+        "lowest_tracks": track_conn[:5],
+        "safe_window": (overall_max_diff, lowest_conn),
+        "threshold_in_window": in_window,
+    }
+
+
+def _print_det_cross_summary(entries: list[dict[str, Any]], labels: dict[tuple[str, int], str]) -> None:
+    s = det_cross_summary(entries, labels)
+    print("\n=== Within-video grouping safety (--det-cross-summary) ===")
+    print("  Top 10 different-identity track pairs (max per-detection cross cosine):")
+    for a, b, sim in s["top_diff_pairs"]:
+        print(f"    {a} vs {b}: {sim:.3f}")
+    omd = f"{s['overall_max_diff']:.3f}" if s["overall_max_diff"] is not None else "n/a"
+    print(f"  Overall max different-identity per-detection cosine: {omd}")
+    if s["track_conn_min"] is not None:
+        print(
+            f"  Track connectivity threshold (MST bottleneck): "
+            f"min={s['track_conn_min']:.3f}, median={s['track_conn_median']:.3f}, max={s['track_conn_max']:.3f}"
+        )
+        print("  5 lowest-connectivity tracks:")
+        for tid, conn, n_det in s["lowest_tracks"]:
+            print(f"    {tid} (det={n_det}): {conn:.3f}")
+    lo, hi = s["safe_window"]
+    lo_s = f"{lo:.3f}" if lo is not None else "n/a"
+    hi_s = f"{hi:.3f}" if hi is not None else "n/a"
+    inside = "YES" if s["threshold_in_window"] else "NO"
+    print(
+        f"  SAFE WINDOW for SAME_VIDEO_COSINE_THRESHOLD = ({lo_s}, {hi_s})  "
+        f"[0.363 inside: {inside}]"
+    )
+
+
 def _print_tracks_table(results: list[dict[str, Any]]) -> None:
     def _med(vals: list[float]) -> float:
         return float(np.median(vals)) if vals else float("nan")
@@ -495,6 +598,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compare-methods", action="store_true", help="Compare track embedding methods over labelled pairs.")
     parser.add_argument("--pair", action="append", nargs=2, metavar=("TRACK_A", "TRACK_B"), help="Per-detection pair diagnostics.")
     parser.add_argument("--within-clip", action="store_true", help="Print max cross-track per-detection cosine for multi-presenter clips.")
+    parser.add_argument("--det-cross-summary", action="store_true", help="Measure within-video grouping safe window over labelled tracks.")
     args = parser.parse_args(argv)
 
     base_dir, clips = _collect_clips(args.paths)
@@ -574,6 +678,8 @@ def main(argv: list[str] | None = None) -> int:
         _evaluate_csv(csv_path, presenter_entries, current_th)
         if args.compare_methods:
             _print_compare_methods(presenter_entries, labels)
+        if args.det_cross_summary:
+            _print_det_cross_summary(presenter_entries, labels)
     else:
         print(f"\nNo {csv_path.name} found. Create {csv_path} with columns file,person_index,identity to evaluate thresholds.")
 
