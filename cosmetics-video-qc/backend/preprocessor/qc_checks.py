@@ -2470,6 +2470,24 @@ def _name_in_reading(name: str, reading: str) -> bool:
     return name in reading
 
 
+def _merge_time_ranges(
+    ranges: list[tuple[float, float]],
+    *,
+    max_gap: float = 1.0,
+) -> list[tuple[float, float]]:
+    if not ranges:
+        return []
+    ordered = sorted((float(s), float(e)) for s, e in ranges)
+    merged: list[list[float]] = [[ordered[0][0], ordered[0][1]]]
+    for start, end in ordered[1:]:
+        if start <= merged[-1][1] + max_gap:
+            if end > merged[-1][1]:
+                merged[-1][1] = end
+        else:
+            merged.append([start, end])
+    return [(round(s, 3), round(e, 3)) for s, e in merged]
+
+
 def check_watermark(context: "_Context") -> list[QCIssue]:
     """An editing-app watermark (configured name) on screen for a persistent track."""
     entry = context.entry("watermark")
@@ -2481,8 +2499,7 @@ def check_watermark(context: "_Context") -> list[QCIssue]:
     if not names:
         raise CheckUnavailable("no watermark names are configured")
     _require_ocr(context)
-    issues: list[QCIssue] = []
-    seen: set[tuple[Any, ...]] = set()
+    grouped: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     sources = (
         ("watermark", context.overlays("watermarks")),
         ("text", context.overlays("texts")),
@@ -2495,29 +2512,52 @@ def check_watermark(context: "_Context") -> list[QCIssue]:
             matched = next((name for name in names if _name_in_reading(name, reading)), None)
             if matched is None:
                 continue
-            key = (round(track["first_ts"], 3), matched, track["corner"])
-            if key in seen:
-                continue
-            seen.add(key)
-            issues.append(_candidate(
-                "watermark", entry,
-                f'The editing-app watermark "{track["dominant"]}" is on screen in the '
-                f'{track["corner"].replace("-", " ")} corner from '
-                f'{_seconds(track["first_ts"])} to {_seconds(track["end_ts"])}.',
-                {
-                    "raw_text": track["dominant"],
-                    "watermark_name": matched,
-                    "corner": track["corner"],
-                    "source": source,
-                    "seconds": track["span_sec"],
-                    "start_sec": round(track["first_ts"], 3),
-                    "end_sec": round(track["end_ts"], 3),
-                    "box_2d": list(track["dominant_box"]),
-                },
-                category="text",
-                timestamp_start=round(track["first_ts"], 3),
-                timestamp_end=round(track["end_ts"], 3),
-            ))
+            grouped.setdefault(matched, []).append((source, track))
+
+    issues: list[QCIssue] = []
+    for matched, items in grouped.items():
+        merged_ranges = _merge_time_ranges(
+            [(track["first_ts"], track["end_ts"]) for _src, track in items],
+            max_gap=1.0,
+        )
+        first_start = merged_ranges[0][0]
+        last_end = merged_ranges[-1][1]
+        total_seconds = round(sum(max(0.0, e - s) for s, e in merged_ranges), 3)
+        corners = sorted({str(track["corner"]) for _src, track in items if track.get("corner")})
+        used_sources = sorted({src for src, _track in items})
+
+        reading_counts: dict[str, int] = {}
+        for _src, track in items:
+            raw = str(track["dominant"])
+            reading_counts[raw] = reading_counts.get(raw, 0) + max(1, len(track.get("observations") or []))
+        most_common_raw = max(
+            reading_counts.items(),
+            key=lambda kv: (kv[1], len(kv[0]), kv[0]),
+        )[0]
+        longest_track = max(
+            (track for _src, track in items),
+            key=lambda t: (float(t.get("span_sec") or 0.0), float(t["end_ts"]) - float(t["first_ts"])),
+        )
+        corners_label = ", ".join(corners)
+        issues.append(_candidate(
+            "watermark", entry,
+            f'The editing-app watermark "{most_common_raw}" is on screen from '
+            f'{_seconds(first_start)} to {_seconds(last_end)} (corners: {corners_label}).',
+            {
+                "watermark_name": matched,
+                "corners": corners,
+                "ranges": [{"start_sec": s, "end_sec": e} for s, e in merged_ranges],
+                "seconds": total_seconds,
+                "start_sec": round(first_start, 3),
+                "end_sec": round(last_end, 3),
+                "raw_text": most_common_raw,
+                "box_2d": list(longest_track["dominant_box"]),
+                "sources": used_sources,
+            },
+            category="text",
+            timestamp_start=round(first_start, 3),
+            timestamp_end=round(last_end, 3),
+        ))
     return issues
 
 

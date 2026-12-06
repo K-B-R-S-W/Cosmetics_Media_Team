@@ -252,10 +252,11 @@ def test_a_watermark_in_a_corner_fires_with_its_corner(config):
     issues = run(qc_checks.check_watermark, facts([], marks), config)
 
     assert len(issues) == 1
+    assert issues[0].severity == "MUST_FIX"
     values = issues[0].evidence["values"]
     assert values["watermark_name"] == "capcut"
-    assert values["corner"] == "bottom-right"
-    assert "bottom right corner" in issues[0].description
+    assert values["corners"] == ["bottom-right"]
+    assert "(corners: bottom-right)" in issues[0].description
 
 
 def test_a_centred_watermark_reports_the_corner_it_is_in(config):
@@ -264,7 +265,43 @@ def test_a_centred_watermark_reports_the_corner_it_is_in(config):
 
     issues = run(qc_checks.check_watermark, facts([], marks), config)
 
-    assert issues[0].evidence["values"]["corner"] == "middle-centre"
+    assert issues[0].evidence["values"]["corners"] == ["middle-centre"]
+
+
+def test_bouncing_watermark_across_three_corners_emits_one_issue(config):
+    marks = [
+        mark("TikTok", (0.02, 0.02, 0.08, 0.22), 1.0, 0, span=1.0),
+        mark("TikTok", (0.02, 0.02, 0.08, 0.22), 2.0, 1, span=1.0),
+        mark("TikTok", (0.90, 0.75, 0.97, 0.98), 3.5, 2, span=1.0),
+        mark("TikTok", (0.90, 0.75, 0.97, 0.98), 4.5, 3, span=1.0),
+    ]
+    texts = [
+        text("TikTok", 10.0, 1.0, box=(0.02, 0.75, 0.08, 0.98), frame=4),
+        text("TikTok", 11.0, 1.0, box=(0.02, 0.75, 0.08, 0.98), frame=5),
+    ]
+    issues = run(qc_checks.check_watermark, facts(texts, marks), config)
+    assert len(issues) == 1
+    assert issues[0].severity == "MUST_FIX"
+    v = issues[0].evidence["values"]
+    assert v["watermark_name"] == "tiktok"
+    assert v["corners"] == ["bottom-right", "top-left", "top-right"]
+    assert v["sources"] == ["text", "watermark"]
+    assert v["start_sec"] == 1.0
+    assert v["end_sec"] == 12.0
+    assert len(v["ranges"]) == 2
+    assert "(corners: bottom-right, top-left, top-right)" in issues[0].description
+
+
+def test_two_different_watermarks_emit_two_issues(config):
+    marks = [
+        mark("TikTok", (0.02, 0.02, 0.08, 0.22), 1.0, 0, span=1.0),
+        mark("TikTok", (0.02, 0.02, 0.08, 0.22), 2.0, 1, span=1.0),
+        mark("CapCut", (0.90, 0.75, 0.97, 0.98), 4.0, 2, span=1.0),
+        mark("CapCut", (0.90, 0.75, 0.97, 0.98), 5.0, 3, span=1.0),
+    ]
+    issues = run(qc_checks.check_watermark, facts([], marks), config)
+    assert len(issues) == 2
+    assert {i.evidence["values"]["watermark_name"] for i in issues} == {"tiktok", "capcut"}
 
 
 def test_a_single_watermark_sighting_never_fires(config):
