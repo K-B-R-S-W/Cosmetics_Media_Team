@@ -592,3 +592,29 @@ def test_long_thirty_percent_hand_like_track_never_becomes_presenter():
     assert db.store["presenter_people"] == []
 
 
+def test_detect_and_group_clip_exposes_aligned_per_detection_data_and_bit_identical_embedding():
+    base = _unit_vec(19)
+    vecs = {i: _vec_with_cosine(base, 0.85, seed=200 + i) for i in range(5)}
+    per_frame = {i: [_plausible_face(i, width=120.0 + i * 10.0, score=0.90 + i * 0.01)] for i in range(5)}
+    res = pf.detect_and_group_clip(
+        "aligned.mp4",
+        detector=_FakeDetector(per_frame),
+        embedder=_FakeEmbedder(vecs),
+        frames_override=_make_frames(5),
+        duration_override=5.0,
+        step_sec_override=1.0,
+    )
+    assert len(res["people"]) == 1
+    p = res["people"][0]
+    assert len(p["detection_embeddings"]) == 5
+    assert len(p["detection_scores"]) == 5
+    assert len(p["detection_timestamps"]) == 5
+    assert len(p["detection_metrics"]) == 5
+    assert len(p["detection_bbox_widths"]) == 5
+    assert p["detection_timestamps"] == [0.0, 1.0, 2.0, 3.0, 4.0]
+    assert p["detection_bbox_widths"] == [120.0, 130.0, 140.0, 150.0, 160.0]
+    expected = pf.l2_normalise(np.mean(p["detection_embeddings"], axis=0))
+    assert np.array_equal(p["embedding"], expected)
+
+
+

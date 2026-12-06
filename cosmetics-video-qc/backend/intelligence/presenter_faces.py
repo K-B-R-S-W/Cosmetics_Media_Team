@@ -530,7 +530,8 @@ def detect_and_group_clip(
         mean_vec = l2_normalise(np.mean([item.embedding for item in group], axis=0))
         best_face = max(group, key=lambda item: (item.detection.score, item.detection.bbox[2]))
         thumb = make_face_thumbnail(best_face.frame_bgr, best_face.detection.bbox) if best_face.frame_bgr is not None else None
-        metrics = [m for item in group if (m := landmark_geometry_metrics(item.detection)) is not None]
+        detection_metrics = [landmark_geometry_metrics(item.detection) for item in group]
+        metrics = [m for m in detection_metrics if m is not None]
         people.append({
             "detections": len(group),
             "frames_seen": unique_samples,
@@ -542,6 +543,11 @@ def detect_and_group_clip(
             "scores": scores,
             "landmark_metrics": metrics,
             "valid_ratio": round(valid_ratio, 4),
+            "detection_embeddings": [item.embedding for item in group],
+            "detection_scores": list(scores),
+            "detection_timestamps": [float(item.timestamp_sec) for item in group],
+            "detection_metrics": detection_metrics,
+            "detection_bbox_widths": [float(item.detection.bbox[2]) for item in group],
         })
 
     return {
