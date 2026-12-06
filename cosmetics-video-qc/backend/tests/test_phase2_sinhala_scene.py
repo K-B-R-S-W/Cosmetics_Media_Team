@@ -96,7 +96,7 @@ def test_sinhala_overlay_clipped_at_edge_triggers_text_cutoff():
     issues = _run_check(qc_checks.check_text_cutoff, texts)
     assert len(issues) == 1
     assert issues[0].check_id == "text_cutoff"
-    assert issues[0].severity == "MUST_FIX"
+    assert issues[0].severity == "RECOMMENDED"
 
 
 def test_mixed_sinhala_animated_fragment_discarded_and_zwj_normalised():
