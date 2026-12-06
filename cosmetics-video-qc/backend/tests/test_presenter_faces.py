@@ -510,3 +510,85 @@ def test_orchestrator_wires_presenter_stage_and_failure_is_non_invalidating(monk
     assert task.result["status"] == "failed"
     assert task.result["warning"]["warning_type"] == "presenter_failure"
 
+
+def test_landmark_validity_gate_accepts_faces_and_rejects_hand_like_geometry():
+    good = _plausible_face(1, width=140.0, score=0.92)
+    assert pf.landmarks_are_plausible(good) is True
+
+    # Collinear 5 points (all on y=150 -> eye_to_mouth_dy == 0)
+    collinear = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 168.0),
+        score=0.93,
+        landmarks=((130.0, 150.0), (190.0, 150.0), (160.0, 150.0), (140.0, 150.0), (180.0, 150.0)),
+    )
+    assert pf.landmarks_are_plausible(collinear) is False
+
+    # Steep eye roll (> 35 deg, hand/wrist tilted)
+    tilted = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 168.0),
+        score=0.93,
+        landmarks=((135.0, 130.0), (185.0, 185.0), (160.0, 195.0), (145.0, 225.0), (180.0, 225.0)),
+    )
+    assert pf.landmarks_are_plausible(tilted) is False
+
+    # Nose above the eye line (nose_vert_ratio < 0.25)
+    nose_above = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 168.0),
+        score=0.93,
+        landmarks=((140.0, 160.0), (200.0, 160.0), (170.0, 150.0), (148.0, 220.0), (192.0, 220.0)),
+    )
+    assert pf.landmarks_are_plausible(nose_above) is False
+
+    # Implausibly narrow mouth (ratio 0.10 < 0.22)
+    tiny_mouth = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 168.0),
+        score=0.93,
+        landmarks=((140.0, 158.0), (200.0, 158.0), (170.0, 192.0), (163.0, 220.0), (177.0, 220.0)),
+    )
+    assert pf.landmarks_are_plausible(tiny_mouth) is False
+
+
+def test_four_second_non_face_track_produces_no_person():
+    hand_vec = _unit_vec(77)
+    db = _FakeDB({"v_hand4s": "hand4s.mp4"})
+    # 4s track with collinear hand-like landmarks -> dropped before embedding
+    collinear = pf.FaceDetection(
+        bbox=(100.0, 100.0, 140.0, 168.0),
+        score=0.91,
+        landmarks=((130.0, 150.0), (190.0, 150.0), (160.0, 150.0), (140.0, 150.0), (180.0, 150.0)),
+        raw_row=np.array([1], dtype=np.float32),
+    )
+    res_geom = _run_clip(db, "v_hand4s", {1: hand_vec}, {i: [collinear] for i in range(4)}, num_frames=10)
+    assert res_geom["presenters"] == []
+    assert db.store["presenter_people"] == []
+
+    # 4s track with borderline YuNet score 0.78 (< TRACK_MIN_MEDIAN_SCORE 0.85) -> no person
+    low_score = _plausible_face(1, width=140.0, score=0.78)
+    res_score = _run_clip(db, "v_hand4s", {1: hand_vec}, {i: [low_score] for i in range(4)}, num_frames=10)
+    assert res_score["presenters"] == []
+    assert db.store["presenter_people"] == []
+
+
+def test_long_thirty_percent_hand_like_track_never_becomes_presenter():
+    hand_vec = _unit_vec(88)
+    db = _FakeDB({"v_long_hand": "long_hand.mp4"})
+    # 6s out of 20s (30% >= 15%, 6s >= 3s), but 4/6 fail landmark validity (valid_ratio = 33% < 80%)
+    good_det = _plausible_face(1, width=140.0, score=0.90)
+    bad_det = pf.FaceDetection(
+        bbox=good_det.bbox,
+        score=0.90,
+        landmarks=((130.0, 150.0), (190.0, 150.0), (160.0, 150.0), (140.0, 150.0), (180.0, 150.0)),
+        raw_row=np.array([1], dtype=np.float32),
+    )
+    per_frame = {0: [good_det], 1: [good_det], 2: [bad_det], 3: [bad_det], 4: [bad_det], 5: [bad_det]}
+    res = _run_clip(db, "v_long_hand", {1: hand_vec}, per_frame, num_frames=20)
+    assert res["presenters"] == []
+    assert db.store["presenter_people"] == []
+
+    # 6s out of 20s (30%) with low median score (0.76 < 0.85) -> never a presenter, no message
+    low_det = _plausible_face(1, width=140.0, score=0.76)
+    res_low = _run_clip(db, "v_long_hand", {1: hand_vec}, {i: [low_det] for i in range(6)}, num_frames=20)
+    assert res_low["presenters"] == []
+    assert db.store["presenter_people"] == []
+
+
