@@ -281,6 +281,25 @@ def landmarks_are_plausible(detection: FaceDetection) -> bool:
     return True
 
 
+def _is_side_profile_only(detection: FaceDetection) -> bool:
+    metrics = landmark_geometry_metrics(detection)
+    if metrics is None:
+        return False
+    vertical_ok = (
+        LANDMARK_NOSE_VERT_MIN_RATIO <= metrics["nose_vert_ratio"] <= LANDMARK_NOSE_VERT_MAX_RATIO
+        and LANDMARK_EYE_TO_MOUTH_MIN_RATIO <= metrics["eye_to_mouth_ratio"] <= LANDMARK_EYE_TO_MOUTH_MAX_RATIO
+    )
+    if not vertical_ok:
+        return False
+    if metrics["eye_width_ratio"] > LANDMARK_EYE_DIST_MAX_RATIO or metrics["mouth_width_ratio"] > LANDMARK_MOUTH_WIDTH_MAX_RATIO:
+        return False
+    return (
+        metrics["eye_width_ratio"] < LANDMARK_EYE_DIST_MIN_RATIO
+        or metrics["nose_horiz_offset"] > LANDMARK_NOSE_HORIZ_MAX_OFFSET
+        or metrics["mouth_width_ratio"] < LANDMARK_MOUTH_WIDTH_MIN_RATIO
+    )
+
+
 def _bbox_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     ax, ay, aw, ah = a
     bx, by, bw, bh = b
@@ -477,7 +496,10 @@ def detect_and_group_clip(
             if fw < MIN_FACE_WIDTH_PX or fh <= 0 or det.score < DET_SCORE_MIN:
                 continue
             if not landmarks_are_plausible(det):
-                rejected_candidates.append((sample_idx, det))
+                # Side profiles of a real presenter are dropped before embedding
+                # but do not penalize the frontal track's non-face valid_ratio.
+                if not _is_side_profile_only(det):
+                    rejected_candidates.append((sample_idx, det))
                 continue
             vec = l2_normalise(embedder.embed(frame_bgr, det))
             if float(np.linalg.norm(vec)) <= 1e-6:
