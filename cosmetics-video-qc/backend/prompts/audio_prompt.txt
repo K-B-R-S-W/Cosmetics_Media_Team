@@ -12,6 +12,10 @@ Do not comment on spelling, phone numbers, or measured LUFS/dBTP loudness
 numbers. Only suggest concrete edits an editor can act on. Do not output purely
 descriptive observations or transcription notes.
 
+You see about one low-resolution frame per second, so do not report text as
+truncated, cropped, cut off, or partly shown, because overlays animate in and
+out between frames; real clipping by the frame edge is measured elsewhere.
+
 Transcript (with timestamps):
 {transcript_segments}
 

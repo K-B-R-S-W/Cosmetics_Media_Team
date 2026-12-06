@@ -94,6 +94,68 @@ def test_deterministic_duplicates_are_dropped(title, evidence):
     assert dropped == {"deterministic_duplicate": 1}
 
 
+@pytest.mark.parametrize(
+    "title,evidence",
+    [
+        (
+            "Fix the truncated text in the product name overlay",
+            "At 3.0s the overlay appears incomplete.",
+        ),
+        (
+            "Correct the cropped 1st place graphic",
+            "At 5.0s the badge looks cut on the right.",
+        ),
+        (
+            "Adjust the product name overlay timing",
+            "At 4.0s the text overlay reads 'Vitamin C12 Se', cutting off the rest of the word.",
+        ),
+    ],
+)
+def test_text_truncation_claims_are_dropped(title, evidence):
+    findings = [
+        {
+            "title": title,
+            "evidence": evidence,
+            "timestamp_start_sec": 3.0,
+        }
+    ]
+    kept, dropped = build_ai_suggestions_with_drops(findings, agent="visual")
+
+    assert kept == []
+    assert dropped == {"text_truncation_claim": 1}
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Shorten the product name overlay",
+        "Move the face mask image to reveal the product",
+        "Tighten the pause after the introductory hook",
+        "Crop the shot tighter on the product",
+    ],
+)
+def test_non_truncation_edit_suggestions_are_kept(title):
+    findings = [
+        {
+            "title": title,
+            "evidence": "Observed at 3.0s; tightening this improves visual clarity.",
+            "timestamp_start_sec": 3.0,
+        }
+    ]
+    kept, dropped = build_ai_suggestions_with_drops(findings, agent="visual")
+
+    assert dropped == {}
+    assert len(kept) == 1
+    assert kept[0]["title"] == title
+
+
+@pytest.mark.parametrize("prompt_name", ["visual_prompt.txt", "brand_prompt.txt", "audio_prompt.txt"])
+def test_finder_prompts_forbid_reporting_animated_text_as_truncated(prompt_name):
+    text = " ".join((PROMPTS_DIR / prompt_name).read_text(encoding="utf-8").lower().split())
+    assert "truncated" in text
+    assert "animate in and out" in text
+
+
 def test_cap_is_five_per_video_across_all_reviewers():
     visual = [
         {

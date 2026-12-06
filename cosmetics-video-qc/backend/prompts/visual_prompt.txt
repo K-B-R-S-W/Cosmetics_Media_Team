@@ -17,6 +17,10 @@ Do not comment on spelling, phone numbers, audio loudness numbers, or measured
 camera moves. Only suggest concrete edits an editor can act on. Do not output
 purely descriptive observations.
 
+You see about one low-resolution frame per second, so do not report text as
+truncated, cropped, cut off, or partly shown, because overlays animate in and
+out between frames; real clipping by the frame edge is measured elsewhere.
+
 Give timestamps in SECONDS from the start of the video (for example 11.5).
 If you cannot tell when something happens, use null — never guess.
 

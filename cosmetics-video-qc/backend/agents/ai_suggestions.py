@@ -87,6 +87,13 @@ NEVER_RAISE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"|-?\d+(?:\.\d+)?\s*(?:lufs|dbtp)\b|\bintegrated\s+loudness\b|\btrue\s+peak\b",
         re.IGNORECASE,
     )),
+    ("text_truncation_claim", re.compile(
+        r"\b(?:truncat(?:ed|es|ing|ion)|cut(?:ting)?\s+off|cropped|clipped)\b"
+        r"[^.]{0,60}\b(?:text|words?|overlays?|captions?|titles?|graphics?|labels?)\b"
+        r"|\b(?:text|words?|overlays?|captions?|titles?|graphics?|labels?)\b"
+        r"[^.]{0,80}\b(?:truncat(?:ed|es|ing|ion)|cut(?:ting)?\s+off|cropped|clipped)\b",
+        re.IGNORECASE,
+    )),
 )
 
 _ACTION_VERBS: frozenset[str] = frozenset({
