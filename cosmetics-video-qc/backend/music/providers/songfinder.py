@@ -6,12 +6,63 @@ from __future__ import annotations
 
 import json
 import logging
+import urllib.error
 import urllib.request
+from typing import Any
 
 from config.provider_settings import resolve_provider_value
 from music.models import SongMatch
 
 logger = logging.getLogger("music.songfinder")
+
+SONGFINDER_HOST = "songfinder-file-recognition.p.rapidapi.com"
+SONGFINDER_PATH = "/api/rapidapi/recognize/file"
+SONGFINDER_URL = f"https://{SONGFINDER_HOST}{SONGFINDER_PATH}?startTime=0"
+
+
+def _extract_non_empty_str(value: Any) -> str | None:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if cleaned:
+            return cleaned
+    return None
+
+
+def _extract_artist(container: dict[str, Any]) -> str | None:
+    for key in ("artist", "subtitle", "artists", "author"):
+        value = container.get(key)
+        if isinstance(value, list):
+            parts: list[str] = []
+            for item in value:
+                if isinstance(item, str) and item.strip():
+                    parts.append(item.strip())
+                elif isinstance(item, dict):
+                    name = _extract_non_empty_str(item.get("name"))
+                    if name:
+                        parts.append(name)
+            if parts:
+                return ", ".join(parts)
+        else:
+            cleaned = _extract_non_empty_str(value)
+            if cleaned:
+                return cleaned
+    return None
+
+
+def _extract_track_fields(data: dict[str, Any]) -> tuple[str | None, str | None]:
+    candidates = [
+        container
+        for container in (data.get("track"), data.get("result"), data.get("data"), data)
+        if isinstance(container, dict)
+    ]
+    for container in candidates:
+        title = _extract_non_empty_str(container.get("title")) or _extract_non_empty_str(
+            container.get("name")
+        )
+        if title:
+            artist = _extract_artist(container) or _extract_artist(data)
+            return title, artist
+    return None, None
 
 
 class SongFinderProvider:
@@ -29,32 +80,77 @@ class SongFinderProvider:
             return None
 
         try:
-            url = "https://songfinder.p.rapidapi.com/identify"
             with open(wav_sample_path, "rb") as f:
                 audio_bytes = f.read()
 
             boundary = "----SongFinderBoundary"
             body = bytearray()
-            body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.wav\"\r\nContent-Type: audio/wav\r\n\r\n".encode())
+            body.extend(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="sample.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
+            )
             body.extend(audio_bytes)
             body.extend(f"\r\n--{boundary}--\r\n".encode())
 
-            req = urllib.request.Request(url, data=bytes(body), headers={
-                "X-RapidAPI-Key": self.api_key,
-                "X-RapidAPI-Host": "songfinder.p.rapidapi.com",
-                "Content-Type": f"multipart/form-data; boundary={boundary}"
-            })
+            req = urllib.request.Request(
+                SONGFINDER_URL,
+                data=bytes(body),
+                headers={
+                    "x-rapidapi-key": self.api_key,
+                    "x-rapidapi-host": SONGFINDER_HOST,
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+                method="POST",
+            )
 
             with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+                raw_text = resp.read().decode("utf-8", errors="replace")
 
-            track = data.get("track")
-            if track:
+            data = json.loads(raw_text)
+            if not isinstance(data, dict):
+                logger.warning("SongFinder returned unexpected payload: %s", raw_text[:500])
+                return None
+
+            if data.get("noMatch") is True or data.get("success") is False:
+                logger.info("SongFinder returned no match.")
+                return None
+
+            title, artist = _extract_track_fields(data)
+            if title:
                 return SongMatch(
-                    title=track.get("title"),
-                    artist=track.get("subtitle") or track.get("artist"),
+                    title=title,
+                    artist=artist,
                     confidence_score=0.85,
-                    raw_response=track
+                    raw_response=data,
+                )
+
+            if data.get("success") is True and not data.get("noMatch"):
+                logger.warning(
+                    "SongFinder returned success without recognizable title: %s",
+                    raw_text[:500],
+                )
+            return None
+        except urllib.error.HTTPError as e:
+            try:
+                error_body = (e.read(300) or b"")[:300].decode("utf-8", errors="replace")
+            except Exception:
+                error_body = ""
+            if e.code in (401, 403):
+                logger.error(
+                    "SongFinder auth or subscription problem (HTTP %s): %s",
+                    e.code,
+                    error_body,
+                )
+            elif e.code == 429:
+                logger.warning(
+                    "SongFinder rate limit or monthly quota (HTTP %s): %s",
+                    e.code,
+                    error_body,
+                )
+            else:
+                logger.error(
+                    "SongFinder HTTP error (HTTP %s): %s",
+                    e.code,
+                    error_body,
                 )
             return None
         except Exception as e:
