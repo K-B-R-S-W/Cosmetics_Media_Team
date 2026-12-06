@@ -637,9 +637,11 @@ def _sharpness_metric(samples: dict[int, list[float]] | None, info: dict[str, An
 
     poor_cut, fair_cut = _sharpness_coverage_cuts()
     if coverage >= poor_cut:
-        rating, phrase = "Poor", "soft for most of the video"
+        rating = "Poor"
+        phrase = f"soft for {coverage:.0%} of the video in stretches of {SOFT_RUN_MIN_SECONDS} s or longer"
     elif coverage >= fair_cut:
-        rating, phrase = "Fair", "some soft stretches"
+        rating = "Fair"
+        phrase = f"soft for {coverage:.0%} of the video in stretches of {SOFT_RUN_MIN_SECONDS} s or longer"
     else:
         rating, phrase = "Excellent", "no sustained soft stretch"
 

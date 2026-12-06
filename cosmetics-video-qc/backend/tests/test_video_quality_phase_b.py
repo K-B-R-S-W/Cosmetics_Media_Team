@@ -77,6 +77,24 @@ def test_sharpness_poor_and_fair_boundaries(soft_secs, total_secs, expected_rati
     assert row["rating"] == expected_rating
 
 
+def test_sharpness_detail_wording_reports_coverage_percentage():
+    poor_samples = {sec: [10.0 if sec < 21 else 200.0] for sec in range(50)}
+    poor_row = vq._sharpness_metric(poor_samples, {"width": 1080, "duration": 50.0})
+    assert poor_row["rating"] == "Poor"
+    assert "soft for 42% of the video in stretches of 3 s or longer" in poor_row["detail"]
+    assert "soft for most of the video" not in poor_row["detail"]
+
+    fair_samples = {sec: [10.0 if sec < 5 else 200.0] for sec in range(20)}
+    fair_row = vq._sharpness_metric(fair_samples, {"width": 1080, "duration": 20.0})
+    assert fair_row["rating"] == "Fair"
+    assert "soft for 25% of the video in stretches of 3 s or longer" in fair_row["detail"]
+
+    excellent_samples = {sec: [200.0] for sec in range(20)}
+    excellent_row = vq._sharpness_metric(excellent_samples, {"width": 1080, "duration": 20.0})
+    assert excellent_row["rating"] == "Excellent"
+    assert "no sustained soft stretch" in excellent_row["detail"]
+
+
 def test_sustained_soft_uses_new_cutoff_and_mentions_upscaled_source_width():
     config = qc_checks.load_thresholds()
     artifacts = {
