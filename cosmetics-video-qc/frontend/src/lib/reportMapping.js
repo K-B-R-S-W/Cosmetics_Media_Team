@@ -359,6 +359,56 @@ export function unavailableCheckCount(report) {
   return String(report?.status || "").toLowerCase() === "degraded" ? 1 : 0;
 }
 
+export function mapPresenters(value) {
+  if (!value || typeof value !== "object") return null;
+  const rawList = Array.isArray(value.presenters) ? value.presenters : [];
+  const presenters = rawList
+    .filter((item) => item && typeof item === "object")
+    .map((item) => ({
+      personId: item.person_id ?? item.personId ?? null,
+      thumbnail: typeof item.thumbnail === "string" && item.thumbnail.startsWith("data:image/") ? item.thumbnail : null,
+      secondsOnScreen: Number(item.seconds_on_screen ?? item.secondsOnScreen ?? 0) || 0,
+      shareOfVideo: Number(item.share_of_video ?? item.shareOfVideo ?? 0) || 0,
+      isPresenter: Boolean(item.is_presenter ?? item.isPresenter),
+      matched: Boolean(item.matched),
+      similarity: item.similarity === null || item.similarity === undefined ? null : Number(item.similarity),
+      nearMatch: item.near_match ?? item.nearMatch ?? null,
+      recentCount: Number(item.recent_count ?? item.recentCount ?? 0) || 0,
+      recentWindow: Number(item.recent_window ?? item.recentWindow ?? 0) || 0,
+      inARow: Number(item.in_a_row ?? item.inARow ?? 0) || 0,
+      earlierVideos: Array.isArray(item.earlier_videos ?? item.earlierVideos)
+        ? (item.earlier_videos ?? item.earlierVideos)
+        : [],
+      message: typeof item.message === "string" && item.message.trim() ? item.message.trim() : null,
+      detail: typeof item.detail === "string" && item.detail.trim() ? item.detail.trim() : null,
+      firstSeen: Boolean(item.first_seen ?? item.firstSeen),
+    }));
+  const repeats = presenters.filter((p) => p.isPresenter && p.message);
+  return {
+    status: String(value.status || "measured"),
+    presenters,
+    repeats,
+    sampledFrames: Number(value.sampled_frames ?? value.sampledFrames ?? 0) || 0,
+    facesDetected: Number(value.faces_detected ?? value.facesDetected ?? 0) || 0,
+    seconds: Number(value.seconds ?? 0) || 0,
+  };
+}
+
+export function presenterWarningMessages(report) {
+  const warnings = Array.isArray(report?.warnings) ? report.warnings : [];
+  const messages = [];
+  for (const row of warnings) {
+    if (!row || typeof row !== "object") continue;
+    const isPresenter =
+      String(row.warning_type || "").toLowerCase() === "presenter_failure"
+      || normalizeStage(row.stage || row.agent) === "presenter";
+    if (!isPresenter) continue;
+    const text = String(row.message || "").trim();
+    if (text && !messages.includes(text)) messages.push(text);
+  }
+  return messages;
+}
+
 export function intelligenceWarningMessages(report) {
   const warnings = Array.isArray(report?.warnings) ? report.warnings : [];
   const messages = [];

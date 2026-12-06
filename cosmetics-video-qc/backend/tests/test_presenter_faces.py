@@ -431,3 +431,83 @@ def test_failure_paths_return_non_invalidating_warning(tmp_path):
     assert res_db["status"] == "failed"
     assert res_db["warning"]["warning_type"] == pf.FAILURE_WARNING
     assert "presenter_appearances" in res_db["warning"]["message"]
+
+
+def test_prediction_stays_neutral_when_presenter_feeds_prediction_is_false(monkeypatch):
+    from intelligence.presenter import PresenterRegistry, no_presenter_signature
+    from intelligence.similarity import NoveltyScoreResult
+    from prediction.scorer import PerformancePredictor
+
+    monkeypatch.setenv("PRESENTER_FEEDS_PREDICTION", "false")
+    assert pf.presenter_feeds_prediction() is False
+
+    sig = PresenterRegistry.match_or_register_presenter(keyframes=[{"path": "f.jpg"}], idempotency_key=None)
+    neutral = no_presenter_signature()
+    assert sig == neutral
+
+    novelty = NoveltyScoreResult(novelty_score=88.0, repetition_risk="LOW")
+    pool = [12000, 15000, 18000, 21000, 25000, 30000]
+    f_actual = PerformancePredictor.predict_performance(
+        platform="tiktok",
+        own_post_views=list(pool),
+        competitor_post_views=[],
+        novelty_result=novelty,
+        presenter_signature=sig,
+        timing_score=1.0,
+        calibration_factor=1.0,
+        qc_passed=True,
+        product_category="skincare",
+    )
+    f_neutral = PerformancePredictor.predict_performance(
+        platform="tiktok",
+        own_post_views=list(pool),
+        competitor_post_views=[],
+        novelty_result=novelty,
+        presenter_signature=neutral,
+        timing_score=1.0,
+        calibration_factor=1.0,
+        qc_passed=True,
+        product_category="skincare",
+    )
+    assert f_actual == f_neutral
+
+
+def test_orchestrator_wires_presenter_stage_and_failure_is_non_invalidating(monkeypatch, tmp_path):
+    from export.export_pdf import DEGRADED_STAGES
+    from worker import orchestrator as orch
+
+    assert "presenter" not in DEGRADED_STAGES
+
+    video_file = tmp_path / "clip.mp4"
+    video_file.write_bytes(b"fake")
+
+    events: list[str] = []
+
+    def fake_analyze_presenters(video_path, *, video_id, job_id, db=None, **_kwargs):
+        events.append("presenter_ran")
+        return {
+            "status": "failed",
+            "presenters": [],
+            "sampled_frames": 0,
+            "faces_detected": 0,
+            "seconds": 0.01,
+            "warning": {
+                "agent": "presenter",
+                "stage": "presenter",
+                "warning_type": "presenter_failure",
+                "message": "Presenter tracking could not run: models missing",
+                "timestamp": "2026-12-06T00:00:00+00:00",
+            },
+        }
+
+    monkeypatch.setattr(orch, "analyze_presenters", fake_analyze_presenters)
+    monkeypatch.setattr(orch, "presenter_enabled", lambda: True)
+
+    task = orch._PresenterStageTask(str(video_file), video_id="v1", job_id="j1")
+    task.start()
+    task.join()
+    assert events == ["presenter_ran"]
+    assert task.result is not None
+    assert task.result["status"] == "failed"
+    assert task.result["warning"]["warning_type"] == "presenter_failure"
+

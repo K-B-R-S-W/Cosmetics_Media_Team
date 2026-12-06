@@ -43,6 +43,7 @@ from agents.rules_lookup import load_rules
 from agents.video_events import extract_video_events
 from config.qc_switch import ai_findings_state
 from intelligence.presenter import PresenterRegistry
+from intelligence.presenter_faces import analyze_presenters, presenter_enabled
 from intelligence.similarity import NoveltyScoreResult, SimilarityEngine
 from worker.subprocess_flags import no_window_creationflags
 from music.detector import extract_full_audio
@@ -120,6 +121,7 @@ class JobContext:
     quality_task: Any | None = None
     # On-screen text (OCR) sensor running in a background thread (P5 TEXT Part 2).
     ocr_task: Any | None = None
+    presenter_task: Any | None = None
     # V1: the AI-finders state pinned at job start. None means "resolve once from
     # the settings row -> QC_AI_FINDINGS -> off"; the harness pins "off" here.
     qc_ai_findings: str | None = None
@@ -780,6 +782,42 @@ class _OcrStageTask(OcrFactsTask):
         super()._run()
 
 
+class _PresenterStageTask:
+    def __init__(self, video_path: str, *, video_id: str, job_id: str, db: Any = None):
+        self.video_path = video_path
+        self.video_id = video_id
+        self.job_id = job_id
+        self.db = db
+        self.result: dict[str, Any] | None = None
+        self.error: str | None = None
+        self.seconds = 0.0
+        self._thread = threading.Thread(target=self._run, name="presenter-faces", daemon=True)
+
+    def start(self) -> "_PresenterStageTask":
+        self._thread.start()
+        return self
+
+    def _run(self) -> None:
+        started = time.perf_counter()
+        try:
+            self.result = analyze_presenters(
+                self.video_path,
+                video_id=self.video_id,
+                job_id=self.job_id,
+                db=self.db,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"{type(exc).__name__}: {exc}"
+            logger.warning("Presenter tracking thread failed: %s", self.error)
+        finally:
+            self.seconds = time.perf_counter() - started
+
+    def join(self) -> "_PresenterStageTask":
+        if self._thread.is_alive():
+            self._thread.join()
+        return self
+
+
 class AnalysisOrchestrator:
     def __init__(self, cost_router: CostRouter | None = None):
         self.cost_router = cost_router or CostRouter()
@@ -982,6 +1020,17 @@ class AnalysisOrchestrator:
             return {"status": "failed", "stage": "preprocessing", "error": prep_res.error_message}
         job_artifacts["preprocessor"] = prep_res.output
 
+        ctx.presenter_task = (
+            _PresenterStageTask(
+                ctx.video_path,
+                video_id=ctx.video_id,
+                job_id=ctx.job_id,
+                db=ctx.db_client,
+            ).start()
+            if Path(ctx.video_path).exists() and presenter_enabled()
+            else None
+        )
+
         ctx.report_progress("speech_music", 30)
         audio_res = run("speech_music", self._run_speech_and_music, ctx, job_artifacts)
         if not audio_res.success:
@@ -1048,6 +1097,43 @@ class AnalysisOrchestrator:
         # A8: the stage is deterministic, so it has seconds but no model and no prompt.
         audit.start("quality")
         audit.finish("quality", quality_seconds, quality_result is not None)
+
+        presenter_task = ctx.presenter_task
+        if presenter_task is not None:
+            presenter_task.join()
+            presenter_result = getattr(presenter_task, "result", None) or {}
+            if not presenter_result and getattr(presenter_task, "error", None):
+                presenter_result = {
+                    "status": "failed",
+                    "presenters": [],
+                    "sampled_frames": 0,
+                    "faces_detected": 0,
+                    "seconds": round(float(getattr(presenter_task, "seconds", 0.0) or 0.0), 3),
+                    "warning": {
+                        "agent": "presenter",
+                        "stage": "presenter",
+                        "warning_type": "presenter_failure",
+                        "message": f"Presenter tracking could not run: {presenter_task.error}",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    },
+                }
+            if isinstance(presenter_result.get("warning"), dict):
+                job_artifacts.setdefault("warnings", []).append(presenter_result["warning"])
+            job_artifacts["presenters"] = presenter_result
+            presenters_list = presenter_result.get("presenters") or []
+            matched_count = sum(
+                1 for p in presenters_list if isinstance(p, dict) and p.get("matched")
+            )
+            logger.info(
+                "Job %s: presenter tracking status=%s frames=%d faces=%d people=%d matched=%d seconds=%.2f",
+                ctx.job_id,
+                presenter_result.get("status"),
+                int(presenter_result.get("sampled_frames") or 0),
+                int(presenter_result.get("faces_detected") or 0),
+                len(presenters_list),
+                matched_count,
+                float(presenter_result.get("seconds") or getattr(presenter_task, "seconds", 0.0) or 0.0),
+            )
 
         # P5 TEXT Part 2 STEP 1: join the OCR sensor and hand its facts to the
         # checks. It never creates an issue and a failure only warns
