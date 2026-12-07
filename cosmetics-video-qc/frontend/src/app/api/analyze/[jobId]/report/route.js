@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
+import { findAutomatedPredictionRunByJobId } from "@/lib/predictionRunLookup";
 import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
@@ -108,13 +109,7 @@ export async function GET(request, { params }) {
       (mustFixCount > 0 ? "LOCKED_MUST_FIX" : "UNLOCKED");
 
     // Query prediction_runs and content_features to reconstruct complete base context
-    const { data: predRunRow } = await supabase
-      .from("prediction_runs")
-      .select("*")
-      .eq("job_id", jobId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data: predRunRow } = await findAutomatedPredictionRunByJobId(supabase, jobId);
 
     const { data: contentFeaturesRow } = await supabase
       .from("content_features")

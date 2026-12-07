@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { authorizeAdminRequest, consumeAdminAuthAttempt } from "@/lib/adminAuth";
+import { resolvePredictionRun } from "@/lib/predictionRunLookup";
 
 export const dynamic = "force-dynamic";
 
@@ -30,14 +31,10 @@ export async function POST(request) {
       );
     }
 
-    let query = supabase.from("prediction_runs").select("*");
-    if (predictionRunId) {
-      query = query.eq("id", predictionRunId);
-    } else {
-      query = query.eq("job_id", jobId).order("created_at", { ascending: false }).limit(1);
-    }
-
-    const { data: run, error: fetchErr } = await query.maybeSingle();
+    const { data: run, error: fetchErr } = await resolvePredictionRun(supabase, {
+      predictionRunId,
+      jobId,
+    });
 
     if (fetchErr || !run) {
       if (fetchErr) return internalError(fetchErr, { route: "prediction/unlink-post" });

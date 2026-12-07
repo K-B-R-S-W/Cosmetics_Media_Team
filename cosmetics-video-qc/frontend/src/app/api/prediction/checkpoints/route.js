@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { errorPct as computeErrorPct, withinPredictedRange as isWithinPredictedRange } from "@/lib/errorPct";
+import { resolvePredictionRun } from "@/lib/predictionRunLookup";
 
 export const dynamic = "force-dynamic";
 
@@ -23,25 +24,15 @@ export async function GET(request) {
     let targetRunId = predictionRunId;
     let run = null;
 
-    if (!targetRunId && jobId) {
-      const { data: r } = await supabase
-        .from("prediction_runs")
-        .select("*")
-        .eq("job_id", jobId)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (r) {
-        targetRunId = r.id;
-        run = r;
-      }
-    } else if (targetRunId) {
-      const { data: r } = await supabase
-        .from("prediction_runs")
-        .select("*")
-        .eq("id", targetRunId)
-        .maybeSingle();
+    if (predictionRunId || jobId) {
+      const { data: r } = await resolvePredictionRun(supabase, {
+        predictionRunId,
+        jobId,
+      });
       run = r;
+      if (!targetRunId && r) {
+        targetRunId = r.id;
+      }
     }
 
     if (!targetRunId) {
