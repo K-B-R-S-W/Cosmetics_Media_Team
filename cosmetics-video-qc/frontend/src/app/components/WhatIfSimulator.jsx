@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
   Sliders,
@@ -18,6 +18,8 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  BUILTIN_PRESENTER_OPTIONS,
+  deriveDefaultPresenter,
   isSmallSample,
   NO_FORMAT_DATA_LABEL,
   NOT_ENOUGH_DATA_LABEL,
@@ -59,15 +61,19 @@ export default function WhatIfSimulator({
       { id: "fragrance", label: "Fragrance" },
       { id: "bodycare", label: "Bodycare" },
     ],
-    talentOptions: [],
+    talentOptions: BUILTIN_PRESENTER_OPTIONS,
     timingWindows: [],
   });
 
   // Current Lever States
+  const initialPresenter = deriveDefaultPresenter(baseContext, BUILTIN_PRESENTER_OPTIONS);
   const [platform, setPlatform] = useState(baseContext?.platform || "instagram");
   const [contentType, setContentType] = useState(baseContext?.contentType || "product");
   const [productCategory, setProductCategory] = useState(baseContext?.productCategory || "skincare");
-  const [selectedTalentId, setSelectedTalentId] = useState(baseContext?.presenterClusterId || "talent_alpha");
+  const [selectedTalentId, setSelectedTalentId] = useState(initialPresenter.id);
+  const [unmatchedPresenterNote, setUnmatchedPresenterNote] = useState(null);
+  const [optionsLoaded, setOptionsLoaded] = useState(false);
+  const userSelectedTalentRef = useRef(false);
   const [noveltyRisk, setNoveltyRisk] = useState(baseContext?.noveltyRisk || "LOW");
 
   // Simulation output
@@ -75,26 +81,48 @@ export default function WhatIfSimulator({
 
   // Fetch options
   useEffect(() => {
+    let active = true;
     async function loadOptions() {
       try {
         const res = await fetch(`/api/what-if?platform=${platform}&contentType=${contentType}`);
         const data = await res.json();
+        if (!active) return;
         if (data.success) {
+          const loadedTalentOptions = Array.isArray(data.talentOptions) && data.talentOptions.length > 0
+            ? data.talentOptions
+            : BUILTIN_PRESENTER_OPTIONS;
           setOptions((prev) => ({
             ...prev,
-            talentOptions: data.talentOptions || [],
+            talentOptions: loadedTalentOptions,
             timingWindows: data.timingWindows || [],
           }));
+          if (!userSelectedTalentRef.current) {
+            const derived = deriveDefaultPresenter(baseContext, loadedTalentOptions);
+            setSelectedTalentId(derived.id);
+            if (derived.unmatched) {
+              setUnmatchedPresenterNote(
+                derived.unmatchedLabel
+                  ? `Presenter "${derived.unmatchedLabel}" was not found; defaulted to New / Unvetted Presenter.`
+                  : "Presenter could not be matched; defaulted to New / Unvetted Presenter.",
+              );
+            } else {
+              setUnmatchedPresenterNote(null);
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to load what-if options:", err);
+      } finally {
+        if (active) setOptionsLoaded(true);
       }
     }
     loadOptions();
-  }, [platform, contentType]);
+    return () => { active = false; };
+  }, [platform, contentType, baseContext]);
 
   // Run simulation whenever levers change
   useEffect(() => {
+    if (!optionsLoaded) return undefined;
     async function evaluateSimulation() {
       setLoading(true);
       try {
@@ -128,7 +156,7 @@ export default function WhatIfSimulator({
 
     const timer = setTimeout(evaluateSimulation, 250);
     return () => clearTimeout(timer);
-  }, [activeMode, jobId, videoId, platform, contentType, productCategory, selectedTalentId, noveltyRisk]);
+  }, [optionsLoaded, activeMode, jobId, videoId, platform, contentType, productCategory, selectedTalentId, noveltyRisk]);
 
   const handleSaveScenario = async (scenario) => {
     setSaving(true);
@@ -166,6 +194,7 @@ export default function WhatIfSimulator({
   };
 
   const baseline = simulationData?.baseline;
+  const presenterApplied = simulationData?.presenter_applied || null;
   const scenarios = simulationData?.scenarios || [];
   const assumptions = simulationData?.assumptions || [];
   const baselineOk = baseline?.dataStatus === "ok";
@@ -292,14 +321,35 @@ export default function WhatIfSimulator({
             <User size={13} /> PRESENTER TALENT
           </label>
           <select
+            data-testid="presenter-talent-select"
             value={selectedTalentId}
-            onChange={(e) => setSelectedTalentId(e.target.value)}
+            onChange={(e) => {
+              userSelectedTalentRef.current = true;
+              setUnmatchedPresenterNote(null);
+              setSelectedTalentId(e.target.value);
+            }}
             style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "13px", fontWeight: "600", outline: "none" }}
           >
             {options.talentOptions.map((t) => (
               <option key={t.id} value={t.id}>{t.label}</option>
             ))}
           </select>
+          {presenterApplied && (
+            <p
+              data-testid="presenter-applied"
+              style={{ marginTop: "6px", fontSize: "11px", color: "var(--text-secondary)" }}
+            >
+              Applied: {presenterApplied.label} (×{Number(presenterApplied.multiplier).toFixed(2)})
+            </p>
+          )}
+          {unmatchedPresenterNote && (
+            <p
+              data-testid="presenter-unmatched-note"
+              style={{ marginTop: "4px", fontSize: "11px", color: "#fcd34d", lineHeight: 1.4 }}
+            >
+              {unmatchedPresenterNote}
+            </p>
+          )}
         </div>
 
         {/* Creative Hook & Novelty */}

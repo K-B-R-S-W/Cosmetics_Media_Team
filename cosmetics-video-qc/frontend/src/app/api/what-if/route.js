@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
+  BUILTIN_PRESENTER_OPTIONS,
   MIN_TIMING_SAMPLE,
   WHAT_IF_MIN_SAMPLE,
   buildAssumptions,
   fetchCalibrationFactor,
   fetchComparablePools,
+  formatPresenterApplied,
   getTopTimingWindows,
   isSmallSample,
   mapTalentToSignature,
@@ -24,6 +26,39 @@ const PLATFORM_LABELS = {
   facebook: "Facebook Reels",
 };
 
+function extractPresenterId(input) {
+  if (typeof input === "string") return input.trim();
+  if (input && typeof input === "object" && typeof input.id === "string") {
+    return input.id.trim();
+  }
+  return "";
+}
+
+async function resolvePresenterOnServer(supabase, input) {
+  const id = extractPresenterId(input);
+  if (!id) {
+    return { ok: false, error: "invalid_presenter_id" };
+  }
+  if (id === "NEW_TALENT") {
+    const signature = mapTalentToSignature({ id: "NEW_TALENT" });
+    return { ok: true, id: "NEW_TALENT", signature, applied: formatPresenterApplied(signature, "NEW_TALENT") };
+  }
+  if (id === "VOICEOVER") {
+    const signature = mapTalentToSignature({ id: "VOICEOVER" });
+    return { ok: true, id: "VOICEOVER", signature, applied: formatPresenterApplied(signature, "VOICEOVER") };
+  }
+  const { data: row, error } = await supabase
+    .from("presenter_clusters")
+    .select("id, cluster_label, sample_count, avg_views")
+    .eq("id", id)
+    .maybeSingle();
+  if (error || !row) {
+    return { ok: false, error: "invalid_presenter_id" };
+  }
+  const signature = mapTalentToSignature(row);
+  return { ok: true, id: row.id, signature, applied: formatPresenterApplied(signature, row.id) };
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -37,10 +72,7 @@ export async function GET(request) {
       .order("sample_count", { ascending: false })
       .limit(20);
 
-    const talentOptions = [
-      { id: "NEW_TALENT", label: "New / Unvetted Presenter", cluster_label: "New Presenter", is_new_presenter: true, confidence_spread_multiplier: 1.45, avg_views: 0, sample_count: 0, source: "assumption" },
-      { id: "VOICEOVER", label: "Voiceover / Product Only", cluster_label: "VOICEOVER", is_new_presenter: false, confidence_spread_multiplier: 1.0, avg_views: 0, sample_count: 0, source: "assumption" },
-    ];
+    const talentOptions = BUILTIN_PRESENTER_OPTIONS.map((opt) => ({ ...opt }));
     for (const c of clusters || []) {
       talentOptions.push({
         id: c.id,
@@ -163,10 +195,16 @@ export async function POST(request) {
     } = body;
 
     const supabase = getServerSupabase();
+    const resolvedPresenter = await resolvePresenterOnServer(supabase, presenterSignature);
+    if (!resolvedPresenter.ok) {
+      return NextResponse.json({ error: resolvedPresenter.error }, { status: 400 });
+    }
+    const activePresenter = resolvedPresenter.signature;
+    const presenterApplied = resolvedPresenter.applied;
+
     const normPlat = normalizePlatform(platform);
     const basePools = await fetchComparablePools(supabase, normPlat, contentType, productCategory);
     const baseSelected = basePools.enough;
-    const activePresenter = mapTalentToSignature(presenterSignature);
     const assumptions = buildAssumptions();
 
     const baseCalFactor = calibrationFactor !== null && calibrationFactor !== undefined
@@ -186,6 +224,7 @@ export async function POST(request) {
         success: true,
         mode,
         baseline,
+        presenter_applied: presenterApplied,
         scenarios: [],
         assumptions,
         savedRunId: null,
@@ -210,7 +249,11 @@ export async function POST(request) {
     if (customScenarios && Array.isArray(customScenarios) && customScenarios.length > 0) {
       for (const cs of customScenarios) {
         if (cs.type === "presenter") {
-          assumptions.push(simulator.simulatePresenterSwap(mapTalentToSignature(cs.talent)));
+          const resolvedSwap = await resolvePresenterOnServer(supabase, cs.talent);
+          if (!resolvedSwap.ok) {
+            return NextResponse.json({ error: resolvedSwap.error }, { status: 400 });
+          }
+          assumptions.push(simulator.simulatePresenterSwap(resolvedSwap.signature));
         } else if (cs.type === "hook") {
           assumptions.push(simulator.simulateHookVariant(cs.noveltyRisk || "LOW"));
         } else if (cs.type === "timing") {
@@ -278,6 +321,8 @@ export async function POST(request) {
               delta_p50_pct: scenarioToSave.delta_p50_pct ?? null,
               delta_p50_views: scenarioToSave.delta_p50_views ?? null,
               delta_multiple: scenarioToSave.delta_multiple ?? null,
+              presenter_id: presenterApplied.id,
+              presenter_label: presenterApplied.label,
             },
             p25_views: Number(p25),
             p50_views: Number(p50),
@@ -315,6 +360,7 @@ export async function POST(request) {
       success: true,
       mode,
       baseline,
+      presenter_applied: presenterApplied,
       scenarios,
       assumptions,
       savedRunId,

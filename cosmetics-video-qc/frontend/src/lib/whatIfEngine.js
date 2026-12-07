@@ -115,6 +115,79 @@ export function percentile(data, p) {
   return Math.floor(sData[lo] + (sData[hi] - sData[lo]) * (idx - lo));
 }
 
+export const DEFAULT_PRESENTER_ID = "NEW_TALENT";
+
+export const BUILTIN_PRESENTER_OPTIONS = [
+  {
+    id: "NEW_TALENT",
+    label: "New / Unvetted Presenter",
+    cluster_label: "New Presenter",
+    is_new_presenter: true,
+    confidence_spread_multiplier: 1.45,
+    avg_views: 0,
+    sample_count: 0,
+    source: "assumption",
+  },
+  {
+    id: "VOICEOVER",
+    label: "Voiceover / Product Only",
+    cluster_label: "VOICEOVER",
+    is_new_presenter: false,
+    confidence_spread_multiplier: 1.0,
+    avg_views: 0,
+    sample_count: 0,
+    source: "assumption",
+  },
+];
+
+export function deriveDefaultPresenter(baseContext, talentOptions = []) {
+  if (!baseContext) {
+    return { id: DEFAULT_PRESENTER_ID, unmatched: false, unmatchedLabel: null };
+  }
+  if (baseContext.isNewPresenter) {
+    return { id: DEFAULT_PRESENTER_ID, unmatched: false, unmatchedLabel: null };
+  }
+  const spread = Number(baseContext.presenterSpreadMultiplier);
+  if (Number.isFinite(spread) && spread === 1.0) {
+    return { id: "VOICEOVER", unmatched: false, unmatchedLabel: null };
+  }
+  const raw = typeof baseContext.presenterClusterId === "string"
+    ? baseContext.presenterClusterId.trim()
+    : "";
+  if (!raw) {
+    return { id: DEFAULT_PRESENTER_ID, unmatched: true, unmatchedLabel: null };
+  }
+  if (raw === "NEW_TALENT" || raw === "VOICEOVER") {
+    return { id: raw, unmatched: false, unmatchedLabel: null };
+  }
+  const options = Array.isArray(talentOptions) ? talentOptions : [];
+  const byId = options.find((opt) => opt && opt.id === raw);
+  if (byId) {
+    return { id: byId.id, unmatched: false, unmatchedLabel: null };
+  }
+  const byExactLabel = options.find((opt) => opt && opt.cluster_label === raw);
+  if (byExactLabel) {
+    return { id: byExactLabel.id, unmatched: false, unmatchedLabel: null };
+  }
+  const lower = raw.toLowerCase();
+  const byCaseInsensitiveLabel = options.find(
+    (opt) => typeof opt?.cluster_label === "string" && opt.cluster_label.trim().toLowerCase() === lower,
+  );
+  if (byCaseInsensitiveLabel) {
+    return { id: byCaseInsensitiveLabel.id, unmatched: false, unmatchedLabel: null };
+  }
+  return { id: DEFAULT_PRESENTER_ID, unmatched: true, unmatchedLabel: raw };
+}
+
+export function formatPresenterApplied(signature, resolvedId = null) {
+  const id = resolvedId || (signature?.isNewPresenter ? "NEW_TALENT" : signature?.clusterId || "NEW_TALENT");
+  return {
+    id,
+    label: signature?.label || "New / Unvetted Presenter",
+    multiplier: Number(signature?.confidenceSpreadMultiplier ?? 1.45),
+  };
+}
+
 export function mapTalentToSignature(clusterRow) {
   if (!clusterRow || clusterRow.id === "NEW_TALENT" || clusterRow.is_new_presenter) {
     return {
@@ -223,7 +296,7 @@ export function predictPerformance({
   competitorPostViews = [],
   noveltyRisk = "LOW",
   noveltyScore = 85.0,
-  presenterSignature = { clusterId: "talent_001", isNewPresenter: false, confidenceSpreadMultiplier: 0.8 },
+  presenterSignature = { clusterId: null, isNewPresenter: true, confidenceSpreadMultiplier: 1.45 },
   timingScore = 1.0,
   calibrationFactor = 1.0,
   qcPassed = true,
@@ -888,7 +961,7 @@ export function computePreproductionSimulation({ baselineParams = {}, lever = "p
     }));
   }
   const talentSig = mapTalentToSignature({
-    id: baselineParams.talent_mode === "voiceover" ? "VOICEOVER" : (baselineParams.talent_mode === "new_talent" ? "NEW_TALENT" : "talent_001"),
+    id: baselineParams.talent_mode === "voiceover" ? "VOICEOVER" : (baselineParams.talent_mode === "established" ? "established" : "NEW_TALENT"),
   });
   const baseForecast = predictPerformance({
     platform: baselineParams.platform || "instagram",
