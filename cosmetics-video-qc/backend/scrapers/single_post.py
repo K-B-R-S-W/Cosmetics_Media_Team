@@ -124,3 +124,256 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
         logger.error("Failed to refetch single post metrics for %s on %s: %s", clean_url, platform, e)
 
     return metrics
+
+
+_PLATFORM_ALLOWED_HOSTS: dict[str, tuple[str, ...]] = {
+    "tiktok": ("tiktok.com",),
+    "instagram": ("instagram.com", "instagr.am"),
+}
+
+
+def _extract_tiktok_video_id(url: str) -> str | None:
+    match = re.search(r"tiktok\.com/(?:@[^/]+/)?(?:video|photo)/(\d+)", url)
+    return match.group(1) if match else None
+
+
+def _host_matches_platform(url: str, platform: str) -> bool:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False
+    allowed = _PLATFORM_ALLOWED_HOSTS.get(platform, ())
+    return any(host == domain or host.endswith(f".{domain}") for domain in allowed)
+
+
+def _is_provider_error_item(item: object) -> bool:
+    if not isinstance(item, dict):
+        return True
+    for key in ("error", "errorCode", "errorDescription", "errorMessage"):
+        val = item.get(key)
+        if val not in (None, "", False):
+            return True
+    return False
+
+
+def _item_matches_requested_post(platform: str, requested_url: str, raw_item: dict, norm_item: dict) -> bool:
+    if platform == "instagram":
+        req_code = _extract_instagram_shortcode(requested_url)
+        if not req_code:
+            return True
+        item_code = (
+            raw_item.get("shortCode")
+            or raw_item.get("shortcode")
+            or _extract_instagram_shortcode(str(raw_item.get("url") or norm_item.get("post_url") or ""))
+        )
+        if not item_code:
+            return True
+        return str(item_code).strip() == req_code
+
+    if platform == "tiktok":
+        req_id = _extract_tiktok_video_id(requested_url)
+        if not req_id:
+            return True
+        raw_id = raw_item.get("id")
+        if raw_id is not None and str(raw_id).strip():
+            return str(raw_id).strip() == req_id
+        url_id = _extract_tiktok_video_id(
+            str(raw_item.get("webVideoUrl") or raw_item.get("shareUrl") or norm_item.get("post_url") or "")
+        )
+        if not url_id:
+            return True
+        return url_id == req_id
+
+    return True
+
+
+def _optional_int(value: object) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_checkpoint_post_metrics(
+    platform: str | None,
+    post_url: str | None,
+    *,
+    now_fn=None,
+) -> dict:
+    from datetime import datetime, timezone
+    from prediction.checkpoint_policy import (
+        canonical_checkpoint_platform,
+        format_utc_iso,
+        is_supported_platform,
+    )
+
+    clock = now_fn or (lambda: datetime.now(timezone.utc))
+    request_started_at = format_utc_iso(clock())
+
+    def _result(
+        *,
+        ok: bool,
+        metrics: dict | None = None,
+        error_code: str | None = None,
+        retryable: bool = False,
+        run_meta: dict | None = None,
+        observed_at: str | None = None,
+    ) -> dict:
+        meta = run_meta or {}
+        cost_val = meta.get("cost_usd")
+        return {
+            "ok": ok,
+            "metrics": metrics,
+            "error_code": error_code,
+            "retryable": retryable,
+            "apify_run_id": meta.get("run_id"),
+            "cost_usd": float(cost_val) if cost_val is not None else None,
+            "request_started_at": request_started_at,
+            "observed_at": observed_at,
+        }
+
+    canonical_platform = canonical_checkpoint_platform(platform)
+    if not canonical_platform or not is_supported_platform(canonical_platform):
+        return _result(ok=False, error_code="unsupported_platform", retryable=False)
+
+    clean_url = str(post_url or "").strip()
+    if not clean_url or not _host_matches_platform(clean_url, canonical_platform):
+        return _result(ok=False, error_code="invalid_url", retryable=False)
+
+    run_meta: dict = {}
+
+    if canonical_platform == "tiktok":
+        from competitors.apify_client import APIFY_ACTORS, _call_actor_with_failover, _normalize_tiktok
+
+        actor_id = APIFY_ACTORS.get("tiktok", "clockworks/tiktok-scraper")
+        run_input = {
+            "postURLs": [clean_url],
+            "resultsPerPage": 1,
+            "shouldDownloadVideos": False,
+            "shouldDownloadCovers": False,
+            "shouldDownloadSubtitles": False,
+            "shouldDownloadSlideshowImages": False,
+            "commentsPerPost": 0,
+        }
+        try:
+            items = _call_actor_with_failover("tiktok", actor_id, run_input, run_meta=run_meta)
+        except Exception as exc:
+            logger.warning("TikTok checkpoint scrape failed for %s: %s", clean_url, exc)
+            return _result(
+                ok=False,
+                error_code="scraper_error",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
+            )
+
+        observed_at = run_meta.get("finished_at") or format_utc_iso(clock())
+        if not items:
+            return _result(ok=False, error_code="empty_dataset", retryable=True, run_meta=run_meta, observed_at=observed_at)
+        raw_item = items[0]
+        if _is_provider_error_item(raw_item):
+            return _result(ok=False, error_code="provider_error", retryable=True, run_meta=run_meta, observed_at=observed_at)
+        norm_item = _normalize_tiktok(raw_item, "own_post")
+        if not _item_matches_requested_post("tiktok", clean_url, raw_item, norm_item):
+            return _result(ok=False, error_code="post_mismatch", retryable=True, run_meta=run_meta, observed_at=observed_at)
+        views = _optional_int(norm_item.get("views"))
+        if views is None:
+            return _result(ok=False, error_code="metric_unavailable", retryable=True, run_meta=run_meta, observed_at=observed_at)
+        return _result(
+            ok=True,
+            metrics={
+                "actual_views": views,
+                "actual_likes": _optional_int(norm_item.get("likes")),
+                "actual_comments": _optional_int(norm_item.get("comments")),
+                "actual_shares": _optional_int(norm_item.get("shares")),
+                "actual_saves": _optional_int(norm_item.get("saves")),
+            },
+            retryable=False,
+            run_meta=run_meta,
+            observed_at=observed_at,
+        )
+
+    if canonical_platform == "instagram":
+        from competitors.apify_client import APIFY_ACTORS, _call_actor_with_failover, _normalize_instagram
+
+        actor_id = APIFY_ACTORS.get("instagram", "nH2AHrwxeTRJoN5hX")
+        run_input = {
+            "directUrls": [clean_url],
+            "resultsType": "posts",
+            "resultsLimit": 1,
+            "addParentData": False,
+            "dataDetailLevel": "detailedData",
+        }
+        apify_error_code = "empty_dataset"
+        try:
+            items = _call_actor_with_failover("instagram", actor_id, run_input, run_meta=run_meta)
+            observed_at = run_meta.get("finished_at") or format_utc_iso(clock())
+            if items:
+                raw_item = items[0]
+                if _is_provider_error_item(raw_item):
+                    apify_error_code = "provider_error"
+                else:
+                    norm_item = _normalize_instagram(raw_item, "own_post")
+                    if not _item_matches_requested_post("instagram", clean_url, raw_item, norm_item):
+                        apify_error_code = "post_mismatch"
+                    else:
+                        views = _optional_int(norm_item.get("views"))
+                        if views is not None:
+                            return _result(
+                                ok=True,
+                                metrics={
+                                    "actual_views": views,
+                                    "actual_likes": _optional_int(norm_item.get("likes")),
+                                    "actual_comments": _optional_int(norm_item.get("comments")),
+                                    "actual_shares": _optional_int(norm_item.get("shares")),
+                                    "actual_saves": _optional_int(norm_item.get("saves")),
+                                },
+                                retryable=False,
+                                run_meta=run_meta,
+                                observed_at=observed_at,
+                            )
+                        apify_error_code = "metric_unavailable"
+        except Exception as exc:
+            logger.warning("Instagram Apify checkpoint scrape failed for %s: %s", clean_url, exc)
+            apify_error_code = "scraper_error"
+
+        shortcode = _extract_instagram_shortcode(clean_url)
+        if shortcode:
+            try:
+                from scrapers.instagram.downloader import fetch_single_post_by_shortcode
+
+                instaloader_item = fetch_single_post_by_shortcode(shortcode)
+                fallback_observed = format_utc_iso(clock())
+                if isinstance(instaloader_item, dict):
+                    views = _optional_int(instaloader_item.get("views"))
+                    if views is not None:
+                        return _result(
+                            ok=True,
+                            metrics={
+                                "actual_views": views,
+                                "actual_likes": _optional_int(instaloader_item.get("likes")),
+                                "actual_comments": _optional_int(instaloader_item.get("comments")),
+                                "actual_shares": _optional_int(instaloader_item.get("shares")),
+                                "actual_saves": _optional_int(instaloader_item.get("saves")),
+                            },
+                            retryable=False,
+                            run_meta=run_meta,
+                            observed_at=fallback_observed,
+                        )
+                    apify_error_code = "metric_unavailable"
+            except Exception as fb_exc:
+                logger.warning("Instagram instaloader fallback failed for %s: %s", shortcode, fb_exc)
+
+        return _result(
+            ok=False,
+            error_code=apify_error_code,
+            retryable=True,
+            run_meta=run_meta,
+            observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
+        )
+
+    return _result(ok=False, error_code="unsupported_platform", retryable=False)

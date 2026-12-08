@@ -360,6 +360,34 @@ def _call_actor_with_failover(
                         pass
                 run_meta["cost_usd"] = cost
                 run_meta["elapsed_sec"] = round(_time.monotonic() - started, 1)
+                raw_started = getattr(run, "started_at", None) or (
+                    run.get("startedAt") if isinstance(run, dict) else None
+                )
+                raw_finished = getattr(run, "finished_at", None) or (
+                    run.get("finishedAt") if isinstance(run, dict) else None
+                )
+                if raw_started is None and run_id:
+                    try:
+                        raw_started = getattr(detail, "started_at", None) or (
+                            detail.get("startedAt") if isinstance(detail, dict) else None
+                        )
+                    except UnboundLocalError:
+                        pass
+                if raw_finished is None and run_id:
+                    try:
+                        raw_finished = getattr(detail, "finished_at", None) or (
+                            detail.get("finishedAt") if isinstance(detail, dict) else None
+                        )
+                    except UnboundLocalError:
+                        pass
+                for meta_key, raw_ts in (("started_at", raw_started), ("finished_at", raw_finished)):
+                    if isinstance(raw_ts, datetime):
+                        ts_utc = raw_ts.astimezone(timezone.utc) if raw_ts.tzinfo else raw_ts.replace(tzinfo=timezone.utc)
+                        run_meta[meta_key] = ts_utc.isoformat().replace("+00:00", "Z")
+                    elif isinstance(raw_ts, str) and raw_ts.strip():
+                        run_meta[meta_key] = raw_ts.strip()
+                    else:
+                        run_meta[meta_key] = None
             if dataset_id:
                 items = _run_with_deadline(
                     lambda: list(client.dataset(dataset_id).iterate_items()),
