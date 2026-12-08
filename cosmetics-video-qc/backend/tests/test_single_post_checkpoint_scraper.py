@@ -196,8 +196,89 @@ def test_empty_dataset_provider_error_and_post_mismatch_fail_retryably():
     assert mismatch["retryable"] is True
 
 
-def test_instagram_instaloader_fallback_and_shortcode_verification():
-    wrong_ig = [{"shortCode": "OTHER99", "videoViewCount": 1000, "likesCount": 50}]
+def test_instagram_refresh_actor_real_row_shape_uses_ig_play_count_and_run_meta():
+    captured = {}
+
+    def _fake_call(workload, actor_id, run_input, run_meta=None):
+        captured["workload"] = workload
+        captured["actor_id"] = actor_id
+        captured["run_input"] = run_input
+        run_meta.update({
+            "run_id": "ig-run-1",
+            "cost_usd": 0.0015,
+            "started_at": "2026-12-02T00:59:00Z",
+            "finished_at": "2026-12-02T00:59:20Z",
+        })
+        return [
+            {
+                "code": "ABC123",
+                "metrics": {
+                    "ig_play_count": 2882,
+                    "play_count": 3801,
+                    "like_count": 140,
+                    "comment_count": 12,
+                    "share_count": 9,
+                    "save_count": 33,
+                },
+                "metrics_availability": {"share_count": "available"},
+            }
+        ]
+
+    url = "https://www.instagram.com/reel/ABC123/"
+    with patch("competitors.apify_client._call_actor_with_failover", side_effect=_fake_call):
+        res = fetch_checkpoint_post_metrics("instagram", url, now_fn=_fixed_clock)
+
+    assert captured["workload"] == "instagram"
+    assert captured["actor_id"] == "patient_discovery/instagram-reel-analytics-by-url"
+    assert captured["run_input"] == {"postUrls": [url]}
+    assert res["ok"] is True
+    assert res["error_code"] is None
+    assert res["error_message"] is None
+    assert res["apify_run_id"] == "ig-run-1"
+    assert res["cost_usd"] == 0.0015
+    assert res["observed_at"] == "2026-12-02T00:59:20Z"
+    assert res["metrics"] == {
+        "actual_views": 2882,
+        "actual_likes": 140,
+        "actual_comments": 12,
+        "actual_shares": 9,
+        "actual_saves": 33,
+    }
+
+
+def test_instagram_zero_views_and_missing_ig_play_count():
+    zero_row = [
+        {
+            "code": "ZERO1",
+            "metrics": {"ig_play_count": 0, "like_count": 0, "comment_count": 0, "save_count": 0},
+            "metrics_availability": {"share_count": "unavailable"},
+        }
+    ]
+    with patch("competitors.apify_client._call_actor_with_failover", return_value=zero_row):
+        res_zero = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ZERO1/", now_fn=_fixed_clock)
+    assert res_zero["ok"] is True
+    assert res_zero["metrics"]["actual_views"] == 0
+    assert res_zero["metrics"]["actual_shares"] is None
+
+    missing_views_row = [
+        {
+            "code": "MISS1",
+            "metrics": {"play_count": 999, "like_count": 10},
+        }
+    ]
+    with (
+        patch("competitors.apify_client._call_actor_with_failover", return_value=missing_views_row),
+        patch("scrapers.instagram.downloader.fetch_single_post_by_shortcode", return_value=None),
+    ):
+        res_miss = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/MISS1/", now_fn=_fixed_clock)
+    assert res_miss["ok"] is False
+    assert res_miss["error_code"] == "metric_unavailable"
+    assert "ig_play_count" in (res_miss["error_message"] or "")
+    assert res_miss["retryable"] is True
+
+
+def test_instagram_wrong_shortcode_and_actor_error_messages_preserved_without_tokens():
+    wrong_ig = [{"code": "OTHER99", "metrics": {"ig_play_count": 1000, "like_count": 50}}]
     with (
         patch("competitors.apify_client._call_actor_with_failover", return_value=wrong_ig),
         patch("scrapers.instagram.downloader.fetch_single_post_by_shortcode", return_value=None),
@@ -205,8 +286,37 @@ def test_instagram_instaloader_fallback_and_shortcode_verification():
         mismatch = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
     assert mismatch["ok"] is False
     assert mismatch["error_code"] == "post_mismatch"
+    assert "ABC123" in (mismatch["error_message"] or "")
+    assert "OTHER99" in (mismatch["error_message"] or "")
     assert mismatch["retryable"] is True
 
+    with (
+        patch(
+            "competitors.apify_client._call_actor_with_failover",
+            side_effect=RuntimeError("Field input.username is required (token apify_api_SECRET123456)"),
+        ),
+        patch("scrapers.instagram.downloader.fetch_single_post_by_shortcode", return_value=None),
+    ):
+        ig_err = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
+    assert ig_err["ok"] is False
+    assert ig_err["error_code"] == "scraper_error"
+    assert "Field input.username is required" in (ig_err["error_message"] or "")
+    assert "apify_api_SECRET123456" not in (ig_err["error_message"] or "")
+
+    with patch(
+        "competitors.apify_client._call_actor_with_failover",
+        side_effect=RuntimeError("Actor timed out with Bearer supersecret.jwt.token"),
+    ):
+        tt_err = fetch_checkpoint_post_metrics(
+            "tiktok", "https://www.tiktok.com/@brand/video/71234567890", now_fn=_fixed_clock
+        )
+    assert tt_err["ok"] is False
+    assert tt_err["error_code"] == "scraper_error"
+    assert "Actor timed out" in (tt_err["error_message"] or "")
+    assert "supersecret.jwt.token" not in (tt_err["error_message"] or "")
+
+
+def test_instagram_instaloader_fallback_works_when_apify_fails():
     with (
         patch("competitors.apify_client._call_actor_with_failover", side_effect=RuntimeError("apify down")),
         patch(
@@ -216,6 +326,7 @@ def test_instagram_instaloader_fallback_and_shortcode_verification():
     ):
         fb_ok = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
     assert fb_ok["ok"] is True
+    assert fb_ok["error_message"] is None
     assert fb_ok["metrics"] == {
         "actual_views": 2500,
         "actual_likes": 120,

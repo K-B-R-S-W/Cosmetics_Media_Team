@@ -198,6 +198,36 @@ def _optional_int(value: object) -> int | None:
         return None
 
 
+_SECRET_PATTERNS = (
+    re.compile(r"apify_api_[A-Za-z0-9_-]+", re.IGNORECASE),
+    re.compile(r"([?&](?:token|api_?key|access_token)=)[^&\s]+", re.IGNORECASE),
+    re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+", re.IGNORECASE),
+)
+
+
+def _sanitize_error_message(raw: object, max_len: int = 240) -> str | None:
+    if raw is None:
+        return None
+    text = " ".join(str(raw).split()).strip()
+    if not text:
+        return None
+    for pat in _SECRET_PATTERNS:
+        text = pat.sub(lambda m: f"{m.group(1)}[REDACTED]" if m.lastindex else "[REDACTED]", text)
+    if len(text) > max_len:
+        text = text[: max_len - 3].rstrip() + "..."
+    return text
+
+
+def _provider_error_detail(item: object) -> str | None:
+    if not isinstance(item, dict):
+        return None
+    for key in ("errorDescription", "error", "errorMessage", "message"):
+        val = item.get(key)
+        if val:
+            return _sanitize_error_message(val)
+    return None
+
+
 def fetch_checkpoint_post_metrics(
     platform: str | None,
     post_url: str | None,
@@ -219,6 +249,7 @@ def fetch_checkpoint_post_metrics(
         ok: bool,
         metrics: dict | None = None,
         error_code: str | None = None,
+        error_message: str | None = None,
         retryable: bool = False,
         run_meta: dict | None = None,
         observed_at: str | None = None,
@@ -229,6 +260,7 @@ def fetch_checkpoint_post_metrics(
             "ok": ok,
             "metrics": metrics,
             "error_code": error_code,
+            "error_message": None if ok else _sanitize_error_message(error_message),
             "retryable": retryable,
             "apify_run_id": meta.get("run_id"),
             "cost_usd": float(cost_val) if cost_val is not None else None,
@@ -238,11 +270,21 @@ def fetch_checkpoint_post_metrics(
 
     canonical_platform = canonical_checkpoint_platform(platform)
     if not canonical_platform or not is_supported_platform(canonical_platform):
-        return _result(ok=False, error_code="unsupported_platform", retryable=False)
+        return _result(
+            ok=False,
+            error_code="unsupported_platform",
+            error_message=f"Unsupported checkpoint platform: {platform}",
+            retryable=False,
+        )
 
     clean_url = str(post_url or "").strip()
     if not clean_url or not _host_matches_platform(clean_url, canonical_platform):
-        return _result(ok=False, error_code="invalid_url", retryable=False)
+        return _result(
+            ok=False,
+            error_code="invalid_url",
+            error_message=f"Invalid {canonical_platform} post URL",
+            retryable=False,
+        )
 
     run_meta: dict = {}
 
@@ -266,6 +308,7 @@ def fetch_checkpoint_post_metrics(
             return _result(
                 ok=False,
                 error_code="scraper_error",
+                error_message=f"{type(exc).__name__}: {exc}",
                 retryable=True,
                 run_meta=run_meta,
                 observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
@@ -273,16 +316,44 @@ def fetch_checkpoint_post_metrics(
 
         observed_at = run_meta.get("finished_at") or format_utc_iso(clock())
         if not items:
-            return _result(ok=False, error_code="empty_dataset", retryable=True, run_meta=run_meta, observed_at=observed_at)
+            return _result(
+                ok=False,
+                error_code="empty_dataset",
+                error_message="TikTok actor returned an empty dataset",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
         raw_item = items[0]
         if _is_provider_error_item(raw_item):
-            return _result(ok=False, error_code="provider_error", retryable=True, run_meta=run_meta, observed_at=observed_at)
+            return _result(
+                ok=False,
+                error_code="provider_error",
+                error_message=_provider_error_detail(raw_item) or "TikTok provider returned an error item",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
         norm_item = _normalize_tiktok(raw_item, "own_post")
         if not _item_matches_requested_post("tiktok", clean_url, raw_item, norm_item):
-            return _result(ok=False, error_code="post_mismatch", retryable=True, run_meta=run_meta, observed_at=observed_at)
+            return _result(
+                ok=False,
+                error_code="post_mismatch",
+                error_message="TikTok actor returned a different video id than requested",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
         views = _optional_int(norm_item.get("views"))
         if views is None:
-            return _result(ok=False, error_code="metric_unavailable", retryable=True, run_meta=run_meta, observed_at=observed_at)
+            return _result(
+                ok=False,
+                error_code="metric_unavailable",
+                error_message="TikTok playCount missing from actor row",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
         return _result(
             ok=True,
             metrics={
@@ -298,82 +369,109 @@ def fetch_checkpoint_post_metrics(
         )
 
     if canonical_platform == "instagram":
-        from competitors.apify_client import APIFY_ACTORS, _call_actor_with_failover, _normalize_instagram
+        from competitors import refresh_actors, refresh_mapping
+        from competitors.apify_client import _call_actor_with_failover, refresh_actor_for
 
-        actor_id = APIFY_ACTORS.get("instagram", "nH2AHrwxeTRJoN5hX")
-        run_input = {
-            "directUrls": [clean_url],
-            "resultsType": "posts",
-            "resultsLimit": 1,
-            "addParentData": False,
-            "dataDetailLevel": "detailedData",
-        }
+        expected_code = refresh_mapping.post_key("instagram", clean_url)
+        if not expected_code:
+            return _result(
+                ok=False,
+                error_code="invalid_url",
+                error_message="Instagram post URL is missing a post/reel shortcode",
+                retryable=False,
+            )
+
+        actor_id = refresh_actor_for("instagram")
+        run_input = refresh_actors.run_input("instagram", [clean_url], timeout_sec=120)
         apify_error_code = "empty_dataset"
+        apify_error_message = "Instagram refresh actor returned an empty dataset"
         try:
             items = _call_actor_with_failover("instagram", actor_id, run_input, run_meta=run_meta)
             observed_at = run_meta.get("finished_at") or format_utc_iso(clock())
             if items:
-                raw_item = items[0]
-                if _is_provider_error_item(raw_item):
+                if len(items) == 1 and _is_provider_error_item(items[0]):
                     apify_error_code = "provider_error"
+                    apify_error_message = _provider_error_detail(items[0]) or "Instagram provider returned an error item"
                 else:
-                    norm_item = _normalize_instagram(raw_item, "own_post")
-                    if not _item_matches_requested_post("instagram", clean_url, raw_item, norm_item):
+                    matched_row = None
+                    returned_codes: list[str] = []
+                    for row in items:
+                        if not isinstance(row, dict):
+                            continue
+                        code = refresh_mapping.row_key("instagram", row)
+                        if code:
+                            returned_codes.append(code)
+                        if code == expected_code:
+                            matched_row = row
+                            break
+
+                    if matched_row is None:
                         apify_error_code = "post_mismatch"
+                        got = ",".join(returned_codes[:3]) if returned_codes else "none"
+                        apify_error_message = f"Instagram shortcode mismatch: expected {expected_code}, got {got}"
+                    elif _is_provider_error_item(matched_row):
+                        apify_error_code = "provider_error"
+                        apify_error_message = _provider_error_detail(matched_row) or "Instagram provider returned an error item"
                     else:
-                        views = _optional_int(norm_item.get("views"))
+                        mapped = refresh_mapping.map_instagram(matched_row)
+                        views = mapped.get("views")
                         if views is not None:
                             return _result(
                                 ok=True,
                                 metrics={
                                     "actual_views": views,
-                                    "actual_likes": _optional_int(norm_item.get("likes")),
-                                    "actual_comments": _optional_int(norm_item.get("comments")),
-                                    "actual_shares": _optional_int(norm_item.get("shares")),
-                                    "actual_saves": _optional_int(norm_item.get("saves")),
+                                    "actual_likes": mapped.get("likes"),
+                                    "actual_comments": mapped.get("comments"),
+                                    "actual_shares": mapped.get("shares"),
+                                    "actual_saves": mapped.get("saves"),
                                 },
                                 retryable=False,
                                 run_meta=run_meta,
                                 observed_at=observed_at,
                             )
                         apify_error_code = "metric_unavailable"
+                        apify_error_message = f"Instagram ig_play_count missing for shortcode {expected_code}"
         except Exception as exc:
             logger.warning("Instagram Apify checkpoint scrape failed for %s: %s", clean_url, exc)
             apify_error_code = "scraper_error"
+            apify_error_message = f"{type(exc).__name__}: {exc}"
 
-        shortcode = _extract_instagram_shortcode(clean_url)
-        if shortcode:
-            try:
-                from scrapers.instagram.downloader import fetch_single_post_by_shortcode
+        try:
+            from scrapers.instagram.downloader import fetch_single_post_by_shortcode
 
-                instaloader_item = fetch_single_post_by_shortcode(shortcode)
-                fallback_observed = format_utc_iso(clock())
-                if isinstance(instaloader_item, dict):
-                    views = _optional_int(instaloader_item.get("views"))
-                    if views is not None:
-                        return _result(
-                            ok=True,
-                            metrics={
-                                "actual_views": views,
-                                "actual_likes": _optional_int(instaloader_item.get("likes")),
-                                "actual_comments": _optional_int(instaloader_item.get("comments")),
-                                "actual_shares": _optional_int(instaloader_item.get("shares")),
-                                "actual_saves": _optional_int(instaloader_item.get("saves")),
-                            },
-                            retryable=False,
-                            run_meta=run_meta,
-                            observed_at=fallback_observed,
-                        )
-                    apify_error_code = "metric_unavailable"
-            except Exception as fb_exc:
-                logger.warning("Instagram instaloader fallback failed for %s: %s", shortcode, fb_exc)
+            instaloader_item = fetch_single_post_by_shortcode(expected_code)
+            fallback_observed = format_utc_iso(clock())
+            if isinstance(instaloader_item, dict):
+                views = _optional_int(instaloader_item.get("views"))
+                if views is not None:
+                    return _result(
+                        ok=True,
+                        metrics={
+                            "actual_views": views,
+                            "actual_likes": _optional_int(instaloader_item.get("likes")),
+                            "actual_comments": _optional_int(instaloader_item.get("comments")),
+                            "actual_shares": _optional_int(instaloader_item.get("shares")),
+                            "actual_saves": _optional_int(instaloader_item.get("saves")),
+                        },
+                        retryable=False,
+                        run_meta=run_meta,
+                        observed_at=fallback_observed,
+                    )
+        except Exception as fb_exc:
+            logger.warning("Instagram instaloader fallback failed for %s: %s", expected_code, fb_exc)
 
         return _result(
             ok=False,
             error_code=apify_error_code,
+            error_message=apify_error_message,
             retryable=True,
             run_meta=run_meta,
             observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
         )
 
-    return _result(ok=False, error_code="unsupported_platform", retryable=False)
+    return _result(
+        ok=False,
+        error_code="unsupported_platform",
+        error_message=f"Unsupported checkpoint platform: {platform}",
+        retryable=False,
+    )
