@@ -66,6 +66,59 @@ def test_apify_failover_populates_started_and_finished_iso_in_run_meta():
     assert isinstance(meta["finished_at"], str)
 
 
+def test_apify_failover_resets_detail_between_slot_attempts():
+    class _RateLimitErr(RuntimeError):
+        status_code = 429
+
+    class _Slot1Dataset:
+        def iterate_items(self):
+            raise _RateLimitErr("rate limit on dataset")
+
+    class _Slot2Dataset:
+        def iterate_items(self):
+            return [{"id": "123", "stats": {"playCount": 10}}]
+
+    class _Slot1Client:
+        def actor(self, _actor_id):
+            return type("A", (), {"call": lambda self, **_kw: {"id": "run-1", "defaultDatasetId": "ds-1"}})()
+
+        def run(self, _run_id):
+            return type(
+                "R",
+                (),
+                {
+                    "get": lambda self: {
+                        "id": "run-1",
+                        "startedAt": "2026-12-02T00:00:00Z",
+                        "finishedAt": "2026-12-02T00:01:00Z",
+                    }
+                },
+            )()
+
+        def dataset(self, _ds_id):
+            return _Slot1Dataset()
+
+    class _Slot2Client:
+        def actor(self, _actor_id):
+            return type("A", (), {"call": lambda self, **_kw: {"id": None, "defaultDatasetId": "ds-2"}})()
+
+        def dataset(self, _ds_id):
+            return _Slot2Dataset()
+
+    clients = {"tok-1": _Slot1Client(), "tok-2": _Slot2Client()}
+    meta: dict = {}
+    with (
+        patch("competitors.apify_client._get_tokens", return_value=("tok-1", "tok-2")),
+        patch("competitors.apify_client._get_client_for_token", side_effect=lambda t: clients[t]),
+    ):
+        items = _call_actor_with_failover("tiktok", "actor-x", {"postURLs": ["u"]}, run_meta=meta)
+
+    assert len(items) == 1
+    assert meta["slot"] == "Slot 2"
+    assert meta["started_at"] is None
+    assert meta["finished_at"] is None
+
+
 def test_invalid_url_host_and_unsupported_platforms_never_call_actor():
     with patch("competitors.apify_client._call_actor_with_failover") as mock_call:
         bad_host = fetch_checkpoint_post_metrics("tiktok", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)

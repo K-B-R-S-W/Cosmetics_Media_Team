@@ -341,6 +341,7 @@ def _call_actor_with_failover(
                 # A pay-per-event actor can return 0.0 at call time (compute only) while
                 # the final run detail carries the event charges, so always prefer the
                 # larger detail value instead of only filling a missing one.
+                detail = None
                 if run_id:
                     try:
                         detail = client.run(run_id).get()
@@ -366,20 +367,14 @@ def _call_actor_with_failover(
                 raw_finished = getattr(run, "finished_at", None) or (
                     run.get("finishedAt") if isinstance(run, dict) else None
                 )
-                if raw_started is None and run_id:
-                    try:
-                        raw_started = getattr(detail, "started_at", None) or (
-                            detail.get("startedAt") if isinstance(detail, dict) else None
-                        )
-                    except UnboundLocalError:
-                        pass
-                if raw_finished is None and run_id:
-                    try:
-                        raw_finished = getattr(detail, "finished_at", None) or (
-                            detail.get("finishedAt") if isinstance(detail, dict) else None
-                        )
-                    except UnboundLocalError:
-                        pass
+                if raw_started is None and detail is not None:
+                    raw_started = getattr(detail, "started_at", None) or (
+                        detail.get("startedAt") if isinstance(detail, dict) else None
+                    )
+                if raw_finished is None and detail is not None:
+                    raw_finished = getattr(detail, "finished_at", None) or (
+                        detail.get("finishedAt") if isinstance(detail, dict) else None
+                    )
                 for meta_key, raw_ts in (("started_at", raw_started), ("finished_at", raw_finished)):
                     if isinstance(raw_ts, datetime):
                         ts_utc = raw_ts.astimezone(timezone.utc) if raw_ts.tzinfo else raw_ts.replace(tzinfo=timezone.utc)
