@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -438,5 +441,157 @@ def test_five_lease_cases_two_worker_fencing_and_unlink_generation_isolation():
             _link_run(cur, real_run, "https://instagram.com/reel/REAL1/", "instagram", published_at=datetime.now(timezone.utc) + timedelta(days=5))
             cur.execute("SELECT * FROM public.claim_due_prediction_checkpoint('worker-A', 600, %s)", (datetime.now(timezone.utc) + timedelta(days=10),))
             assert cur.fetchone() is None
+    finally:
+        conn.close()
+
+
+def test_complete_and_fail_do_not_deadlock_with_concurrent_unlink():
+    dsn = _require_disposable_local_dsn()
+    for mode in ("complete", "fail"):
+        setup = psycopg2.connect(dsn)
+        setup.autocommit = True
+        try:
+            with setup.cursor() as cur:
+                _reset_base_schema(cur)
+                _apply_058_to_060(cur)
+                run_id = _insert_run(cur, platform="instagram", is_test=True)
+                _link_run(cur, run_id, f"https://instagram.com/reel/CONC-{mode}/", "instagram")
+                t24 = ANCHOR + timedelta(hours=24)
+                cur.execute(
+                    "SELECT id, lease_token FROM public.claim_due_prediction_checkpoint('w1', 1800, %s)",
+                    (t24,),
+                )
+                job_id, token = cur.fetchone()
+        finally:
+            setup.close()
+
+        conn1 = psycopg2.connect(dsn)
+        conn1.autocommit = False
+        conn2 = psycopg2.connect(dsn)
+        conn2.autocommit = False
+        result2: list[tuple] = []
+        try:
+            cur1 = conn1.cursor()
+            cur1.execute("SELECT id FROM public.prediction_runs WHERE id = %s FOR UPDATE", (run_id,))
+
+            def _worker():
+                try:
+                    cur2 = conn2.cursor()
+                    if mode == "complete":
+                        cur2.execute(
+                            "SELECT ok, reason FROM public.complete_prediction_checkpoint_job(%s, %s, 1, %s, 1500, 10, 2, 1, 5, NULL, NULL, NULL, %s)",
+                            (job_id, token, t24, t24 + timedelta(seconds=5)),
+                        )
+                    else:
+                        cur2.execute(
+                            "SELECT ok, reason FROM public.fail_prediction_checkpoint_job(%s, %s, 1, 'err', 'msg', true, NULL, NULL, %s)",
+                            (job_id, token, t24 + timedelta(seconds=5)),
+                        )
+                    result2.append(("ok", cur2.fetchone()))
+                    conn2.commit()
+                except Exception as exc:
+                    result2.append(("err", type(exc).__name__, str(exc)))
+                    conn2.rollback()
+
+            worker_thread = threading.Thread(target=_worker)
+            worker_thread.start()
+            time.sleep(0.25)
+
+            cur1.execute("SELECT * FROM public.unlink_prediction_post(%s, false)", (run_id,))
+            conn1.commit()
+            worker_thread.join(timeout=10)
+            assert not worker_thread.is_alive()
+            assert len(result2) == 1
+            assert result2[0][0] == "ok", f"deadlock or error in {mode}: {result2[0]}"
+            assert result2[0][1] == (False, "not_running")
+        finally:
+            conn1.close()
+            conn2.close()
+
+
+def test_complete_rpc_matches_error_pct_cases_engagement_with_saves_and_rejects_null_published_at():
+    dsn = _require_disposable_local_dsn()
+    cases_path = Path(__file__).resolve().parents[2] / "shared" / "error_pct_cases.json"
+    cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+
+    conn = psycopg2.connect(dsn)
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            _reset_base_schema(cur)
+            _apply_058_to_060(cur)
+
+            null_pub_run = _insert_run(cur, platform="instagram", is_test=True)
+            with pytest.raises(psycopg2.Error, match="published_at is required"):
+                cur.execute(
+                    "SELECT * FROM public.link_prediction_post(%s, %s, NULL, NULL, '[]'::jsonb)",
+                    (null_pub_run, "https://instagram.com/reel/NULLPUB/"),
+                )
+
+            t24 = ANCHOR + timedelta(hours=24)
+            for idx, case in enumerate(cases):
+                run_id = str(uuid.uuid4())
+                cur.execute(
+                    """
+                    INSERT INTO public.prediction_runs (id, platform, run_type, is_test, p25_views, p50_views, p75_views, confidence_score)
+                    VALUES (%s, 'instagram', 'automated_post_qc', true, %s, %s, %s, 0.850)
+                    """,
+                    (run_id, case["p25"], case["p50"], case["p75"]),
+                )
+                _link_run(cur, run_id, f"https://instagram.com/reel/ERR{idx}/", "instagram")
+                cur.execute(
+                    "SELECT id, lease_token FROM public.claim_due_prediction_checkpoint('w1', 1800, %s)",
+                    (t24,),
+                )
+                job_id, token = cur.fetchone()
+                cur.execute(
+                    """
+                    SELECT ok, actual_id
+                    FROM public.complete_prediction_checkpoint_job(
+                        %s, %s, 1, %s, %s, 100, 20, 5, 25, NULL, NULL, NULL, %s
+                    )
+                    """,
+                    (job_id, token, t24, case["actual"], t24 + timedelta(seconds=5)),
+                )
+                ok, actual_id = cur.fetchone()
+                assert ok is True
+                cur.execute(
+                    "SELECT error_pct, within_predicted_range, actual_engagement_rate FROM public.prediction_actuals WHERE id = %s",
+                    (actual_id,),
+                )
+                got_error, got_within, got_eng = cur.fetchone()
+                assert float(got_error) == case["error"], f"case={case} got={got_error}"
+                assert got_within is case["within"], f"case={case} got={got_within}"
+                expected_eng = min(99.9999, round((100 + 20 + 5 + 25) / float(case["actual"]), 4)) if case["actual"] > 0 else 0.0
+                assert float(got_eng) == expected_eng
+
+            cur.execute("ALTER TABLE public.prediction_runs ALTER COLUMN p50_views DROP NOT NULL")
+            mid_run = str(uuid.uuid4())
+            cur.execute(
+                """
+                INSERT INTO public.prediction_runs (id, platform, run_type, is_test, p25_views, p50_views, p75_views, confidence_score)
+                VALUES (%s, 'instagram', 'automated_post_qc', true, 800, NULL, 1200, 0.850)
+                """,
+                (mid_run,),
+            )
+            _link_run(cur, mid_run, "https://instagram.com/reel/MIDP50/", "instagram")
+            cur.execute(
+                "SELECT id, lease_token FROM public.claim_due_prediction_checkpoint('w1', 1800, %s)",
+                (t24,),
+            )
+            job_id, token = cur.fetchone()
+            cur.execute(
+                """
+                SELECT ok, actual_id
+                FROM public.complete_prediction_checkpoint_job(
+                    %s, %s, 1, %s, 1200, 0, 0, 0, 0, NULL, NULL, NULL, %s
+                )
+                """,
+                (job_id, token, t24, t24 + timedelta(seconds=5)),
+            )
+            ok, actual_id = cur.fetchone()
+            assert ok is True
+            cur.execute("SELECT error_pct FROM public.prediction_actuals WHERE id = %s", (actual_id,))
+            assert float(cur.fetchone()[0]) == 20.0
     finally:
         conn.close()

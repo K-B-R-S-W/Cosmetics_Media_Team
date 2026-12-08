@@ -5,7 +5,10 @@ ALTER TABLE public.prediction_runs
     ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS test_batch_id UUID;
 
-UPDATE public.prediction_runs SET link_generation = 1 WHERE link_generation = 0 AND nullif(btrim(published_post_url), '') IS NOT NULL;
+UPDATE public.prediction_runs
+SET link_generation = 1
+WHERE link_generation = 0
+  AND nullif(btrim(published_post_url), '') IS NOT NULL;
 
 ALTER TABLE public.prediction_actuals
     ADD COLUMN IF NOT EXISTS link_generation INTEGER NOT NULL DEFAULT 0,
@@ -135,7 +138,17 @@ BEGIN
     END IF;
 
     IF v_old_linked AND (NOT v_new_linked) THEN
-        UPDATE public.prediction_checkpoint_jobs SET status='cancelled', lease_token=NULL, worker_id=NULL, locked_until=NULL, next_attempt_at=NULL, last_error_code='unlinked', updated_at=NOW() WHERE prediction_run_id = OLD.id AND link_generation = OLD.link_generation AND status IN ('pending', 'retry', 'running');
+        UPDATE public.prediction_checkpoint_jobs
+        SET status = 'cancelled',
+            lease_token = NULL,
+            worker_id = NULL,
+            locked_until = NULL,
+            next_attempt_at = NULL,
+            last_error_code = 'unlinked',
+            updated_at = NOW()
+        WHERE prediction_run_id = OLD.id
+          AND link_generation = OLD.link_generation
+          AND status IN ('pending', 'retry', 'running');
     END IF;
 
     RETURN NEW;
@@ -181,12 +194,16 @@ DECLARE
     v_now TIMESTAMPTZ := NOW();
     v_url TEXT := nullif(btrim(p_published_post_url), '');
     v_plat_id TEXT := nullif(btrim(p_published_platform_post_id), '');
-    v_pub_at TIMESTAMPTZ;
     v_item JSONB;
     v_jobs_inserted INTEGER := 0;
+    v_rc INTEGER := 0;
 BEGIN
     IF v_url IS NULL THEN
         RAISE EXCEPTION 'published_post_url is required';
+    END IF;
+
+    IF p_published_at IS NULL THEN
+        RAISE EXCEPTION 'published_at is required';
     END IF;
 
     SELECT run.*
@@ -210,9 +227,14 @@ BEGIN
         RETURN;
     END IF;
 
-    v_pub_at := COALESCE(p_published_at, v_now);
-
-    UPDATE public.prediction_runs SET published_post_url=v_url, published_platform_post_id=v_plat_id, published_at=v_pub_at, post_linked_at=v_now, is_link_locked=true WHERE id = p_prediction_run_id RETURNING * INTO v_updated;
+    UPDATE public.prediction_runs
+    SET published_post_url = v_url,
+        published_platform_post_id = v_plat_id,
+        published_at = p_published_at,
+        post_linked_at = v_now,
+        is_link_locked = true
+    WHERE id = p_prediction_run_id
+    RETURNING * INTO v_updated;
 
     IF p_jobs IS NOT NULL AND jsonb_typeof(p_jobs) = 'array' THEN
         FOR v_item IN SELECT value FROM jsonb_array_elements(p_jobs)
@@ -241,7 +263,8 @@ BEGIN
                 COALESCE(v_item->>'status', 'pending')
             )
             ON CONFLICT ON CONSTRAINT uq_prediction_checkpoint_jobs_run_gen_cp DO NOTHING;
-            v_jobs_inserted := v_jobs_inserted + 1;
+            GET DIAGNOSTICS v_rc = ROW_COUNT;
+            v_jobs_inserted := v_jobs_inserted + v_rc;
         END LOOP;
     END IF;
 
@@ -287,9 +310,25 @@ BEGIN
         RETURN;
     END IF;
 
-    UPDATE public.prediction_runs SET published_post_url=NULL, published_platform_post_id=NULL, published_at=NULL, post_linked_at=NULL, is_link_locked=false WHERE id = p_prediction_run_id;
+    UPDATE public.prediction_runs
+    SET published_post_url = NULL,
+        published_platform_post_id = NULL,
+        published_at = NULL,
+        post_linked_at = NULL,
+        is_link_locked = false
+    WHERE id = p_prediction_run_id;
 
-    UPDATE public.prediction_checkpoint_jobs SET status='cancelled', lease_token=NULL, worker_id=NULL, locked_until=NULL, next_attempt_at=NULL, last_error_code='unlinked', updated_at=NOW() WHERE prediction_checkpoint_jobs.prediction_run_id = p_prediction_run_id AND prediction_checkpoint_jobs.link_generation = previous.link_generation AND prediction_checkpoint_jobs.status IN ('pending', 'retry', 'running');
+    UPDATE public.prediction_checkpoint_jobs
+    SET status = 'cancelled',
+        lease_token = NULL,
+        worker_id = NULL,
+        locked_until = NULL,
+        next_attempt_at = NULL,
+        last_error_code = 'unlinked',
+        updated_at = NOW()
+    WHERE prediction_checkpoint_jobs.prediction_run_id = p_prediction_run_id
+      AND prediction_checkpoint_jobs.link_generation = previous.link_generation
+      AND prediction_checkpoint_jobs.status IN ('pending', 'retry', 'running');
 
     IF p_delete_actuals THEN
         DELETE FROM public.prediction_actuals
@@ -463,12 +502,16 @@ BEGIN
     v_new_catch_up := (v_prev_status = 'pending' AND v_prev_attempts = 0 AND v_eff_now > v_grace_ends);
     v_locked_until := v_eff_now + make_interval(secs => GREATEST(1, COALESCE(p_lease_seconds, 1800)));
 
-    UPDATE public.prediction_checkpoint_jobs j
-    SET status='running', attempts=j.attempts+1, catch_up=(j.catch_up OR v_new_catch_up), lease_token=v_lease_token
-    WHERE j.id = v_job_id;
     RETURN QUERY
     UPDATE public.prediction_checkpoint_jobs j
-    SET worker_id=p_worker_id, locked_until=v_locked_until, request_started_at=v_eff_now, updated_at=v_eff_now
+    SET status = 'running',
+        attempts = j.attempts + 1,
+        catch_up = (j.catch_up OR v_new_catch_up),
+        lease_token = v_lease_token,
+        worker_id = p_worker_id,
+        locked_until = v_locked_until,
+        request_started_at = v_eff_now,
+        updated_at = v_eff_now
     WHERE j.id = v_job_id
     RETURNING
         j.id,
@@ -519,6 +562,7 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+    v_run_id_fk UUID;
     v_job public.prediction_checkpoint_jobs%ROWTYPE;
     v_run public.prediction_runs%ROWTYPE;
     v_eff_now TIMESTAMPTZ;
@@ -530,6 +574,7 @@ DECLARE
     v_saves BIGINT := COALESCE(p_actual_saves, 0);
     v_eng_rate NUMERIC(6, 4);
     v_within BOOLEAN;
+    v_p50_base NUMERIC;
     v_error_pct NUMERIC(6, 2);
     v_age_hours NUMERIC(10, 3);
     v_run_id TEXT;
@@ -537,7 +582,29 @@ DECLARE
     v_entry JSONB;
     v_log JSONB;
 BEGIN
-    SELECT j.* INTO v_job
+    SELECT j.prediction_run_id
+    INTO v_run_id_fk
+    FROM public.prediction_checkpoint_jobs j
+    WHERE j.id = p_job_id;
+
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT false, 'job_not_found', NULL::UUID, NULL::TEXT, NULL::TEXT;
+        RETURN;
+    END IF;
+
+    SELECT r.*
+    INTO v_run
+    FROM public.prediction_runs r
+    WHERE r.id = v_run_id_fk
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT false, 'job_not_found', NULL::UUID, NULL::TEXT, NULL::TEXT;
+        RETURN;
+    END IF;
+
+    SELECT j.*
+    INTO v_job
     FROM public.prediction_checkpoint_jobs j
     WHERE j.id = p_job_id
     FOR UPDATE;
@@ -546,11 +613,6 @@ BEGIN
         RETURN QUERY SELECT false, 'job_not_found', NULL::UUID, NULL::TEXT, NULL::TEXT;
         RETURN;
     END IF;
-
-    SELECT r.* INTO v_run
-    FROM public.prediction_runs r
-    WHERE r.id = v_job.prediction_run_id
-    FOR UPDATE;
 
     v_eff_now := CASE WHEN v_run.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END;
 
@@ -593,7 +655,12 @@ BEGIN
     v_cost := COALESCE(p_apify_cost_usd, v_job.apify_cost_usd);
 
     IF p_observed_at < v_job.due_at THEN
-        v_entry := jsonb_build_object('attempt', v_job.attempts, 'at', v_eff_now, 'outcome', 'failed', 'error_code', 'observed_before_due');
+        v_entry := jsonb_build_object(
+            'attempt', v_job.attempts,
+            'at', v_eff_now,
+            'outcome', 'failed',
+            'error_code', 'observed_before_due'
+        );
         SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb) INTO v_log
         FROM (
             SELECT elem, ord
@@ -602,15 +669,29 @@ BEGIN
             LIMIT 10
         ) sub;
 
-        UPDATE public.prediction_checkpoint_jobs SET status='failed', observed_at=p_observed_at, last_error_code='observed_before_due', apify_run_id=v_run_id, apify_cost_usd=v_cost WHERE id = v_job.id;
-        UPDATE public.prediction_checkpoint_jobs SET lease_token=NULL, locked_until=NULL, attempt_log=v_log, updated_at=v_eff_now WHERE id = v_job.id;
+        UPDATE public.prediction_checkpoint_jobs
+        SET status = 'failed',
+            observed_at = p_observed_at,
+            last_error_code = 'observed_before_due',
+            apify_run_id = v_run_id,
+            apify_cost_usd = v_cost,
+            lease_token = NULL,
+            locked_until = NULL,
+            attempt_log = v_log,
+            updated_at = v_eff_now
+        WHERE id = v_job.id;
 
         RETURN QUERY SELECT false, 'observed_before_due', NULL::UUID, NULL::TEXT, 'failed';
         RETURN;
     END IF;
 
     IF p_observed_at >= v_job.late_ends_at THEN
-        v_entry := jsonb_build_object('attempt', v_job.attempts, 'at', v_eff_now, 'outcome', 'failed', 'error_code', 'observed_after_window');
+        v_entry := jsonb_build_object(
+            'attempt', v_job.attempts,
+            'at', v_eff_now,
+            'outcome', 'failed',
+            'error_code', 'observed_after_window'
+        );
         SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb) INTO v_log
         FROM (
             SELECT elem, ord
@@ -619,8 +700,17 @@ BEGIN
             LIMIT 10
         ) sub;
 
-        UPDATE public.prediction_checkpoint_jobs SET status='failed', observed_at=p_observed_at, last_error_code='observed_after_window', apify_run_id=v_run_id, apify_cost_usd=v_cost WHERE id = v_job.id;
-        UPDATE public.prediction_checkpoint_jobs SET lease_token=NULL, locked_until=NULL, attempt_log=v_log, updated_at=v_eff_now WHERE id = v_job.id;
+        UPDATE public.prediction_checkpoint_jobs
+        SET status = 'failed',
+            observed_at = p_observed_at,
+            last_error_code = 'observed_after_window',
+            apify_run_id = v_run_id,
+            apify_cost_usd = v_cost,
+            lease_token = NULL,
+            locked_until = NULL,
+            attempt_log = v_log,
+            updated_at = v_eff_now
+        WHERE id = v_job.id;
 
         RETURN QUERY SELECT false, 'observed_after_window', NULL::UUID, NULL::TEXT, 'failed';
         RETURN;
@@ -633,13 +723,22 @@ BEGIN
     END IF;
 
     v_eng_rate := CASE
-        WHEN p_actual_views > 0 THEN LEAST(99.9999, ROUND(((v_likes + v_comments + v_shares)::numeric / p_actual_views::numeric), 4))
+        WHEN p_actual_views > 0 THEN LEAST(99.9999, ROUND(((v_likes + v_comments + v_shares + v_saves)::numeric / p_actual_views::numeric), 4))
         ELSE 0.0
     END;
-    v_within := (p_actual_views >= v_run.p25_views AND p_actual_views <= v_run.p75_views);
-    v_error_pct := CASE
-        WHEN v_run.p50_views > 0 THEN LEAST(9999.99, ROUND((ABS(p_actual_views - v_run.p50_views)::numeric / v_run.p50_views::numeric) * 100.0, 2))
+    v_within := CASE
+        WHEN v_run.p25_views IS NOT NULL AND v_run.p75_views IS NOT NULL THEN
+            (p_actual_views >= v_run.p25_views AND p_actual_views <= v_run.p75_views)
         ELSE NULL
+    END;
+    v_p50_base := CASE
+        WHEN v_run.p50_views IS NOT NULL THEN v_run.p50_views::numeric
+        WHEN v_run.p25_views IS NOT NULL AND v_run.p75_views IS NOT NULL THEN (v_run.p25_views + v_run.p75_views)::numeric / 2.0
+        ELSE 0.0
+    END;
+    v_error_pct := CASE
+        WHEN v_p50_base > 0 THEN LEAST(9999.9, ROUND((ABS(p_actual_views::numeric - v_p50_base) / v_p50_base) * 100.0, 1))
+        ELSE 0.0
     END;
     v_age_hours := ROUND((EXTRACT(EPOCH FROM (p_observed_at - v_job.published_at)) / 3600.0)::numeric, 3);
 
@@ -684,7 +783,12 @@ BEGIN
     )
     RETURNING id INTO v_actual_id;
 
-    v_entry := jsonb_build_object('attempt', v_job.attempts, 'at', v_eff_now, 'outcome', 'succeeded', 'actual_status', v_actual_status);
+    v_entry := jsonb_build_object(
+        'attempt', v_job.attempts,
+        'at', v_eff_now,
+        'outcome', 'succeeded',
+        'actual_status', v_actual_status
+    );
     SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb) INTO v_log
     FROM (
         SELECT elem, ord
@@ -693,8 +797,19 @@ BEGIN
         LIMIT 10
     ) sub;
 
-    UPDATE public.prediction_checkpoint_jobs SET status='succeeded', observed_at=p_observed_at, last_error_code=NULL, last_error_message=NULL, apify_run_id=v_run_id, apify_cost_usd=v_cost WHERE id = v_job.id;
-    UPDATE public.prediction_checkpoint_jobs SET lease_token=NULL, locked_until=NULL, next_attempt_at=NULL, attempt_log=v_log, updated_at=v_eff_now WHERE id = v_job.id;
+    UPDATE public.prediction_checkpoint_jobs
+    SET status = 'succeeded',
+        observed_at = p_observed_at,
+        last_error_code = NULL,
+        last_error_message = NULL,
+        apify_run_id = v_run_id,
+        apify_cost_usd = v_cost,
+        lease_token = NULL,
+        locked_until = NULL,
+        next_attempt_at = NULL,
+        attempt_log = v_log,
+        updated_at = v_eff_now
+    WHERE id = v_job.id;
 
     RETURN QUERY SELECT true, 'completed', v_actual_id, v_actual_status, 'succeeded';
 END;
@@ -722,6 +837,7 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+    v_run_id_fk UUID;
     v_job public.prediction_checkpoint_jobs%ROWTYPE;
     v_run public.prediction_runs%ROWTYPE;
     v_eff_now TIMESTAMPTZ;
@@ -736,7 +852,29 @@ DECLARE
     v_entry JSONB;
     v_log JSONB;
 BEGIN
-    SELECT j.* INTO v_job
+    SELECT j.prediction_run_id
+    INTO v_run_id_fk
+    FROM public.prediction_checkpoint_jobs j
+    WHERE j.id = p_job_id;
+
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT false, 'job_not_found', NULL::TEXT, NULL::TIMESTAMPTZ;
+        RETURN;
+    END IF;
+
+    SELECT r.*
+    INTO v_run
+    FROM public.prediction_runs r
+    WHERE r.id = v_run_id_fk
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT false, 'job_not_found', NULL::TEXT, NULL::TIMESTAMPTZ;
+        RETURN;
+    END IF;
+
+    SELECT j.*
+    INTO v_job
     FROM public.prediction_checkpoint_jobs j
     WHERE j.id = p_job_id
     FOR UPDATE;
@@ -745,11 +883,6 @@ BEGIN
         RETURN QUERY SELECT false, 'job_not_found', NULL::TEXT, NULL::TIMESTAMPTZ;
         RETURN;
     END IF;
-
-    SELECT r.* INTO v_run
-    FROM public.prediction_runs r
-    WHERE r.id = v_job.prediction_run_id
-    FOR UPDATE;
 
     v_eff_now := CASE WHEN v_run.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END;
 
@@ -794,7 +927,13 @@ BEGIN
     v_run_id := COALESCE(p_apify_run_id, v_job.apify_run_id);
     v_cost := COALESCE(p_apify_cost_usd, v_job.apify_cost_usd);
 
-    v_entry := jsonb_build_object('attempt', v_job.attempts, 'at', v_eff_now, 'outcome', v_next_status, 'error_code', p_error_code, 'retryable', p_retryable);
+    v_entry := jsonb_build_object(
+        'attempt', v_job.attempts,
+        'at', v_eff_now,
+        'outcome', v_next_status,
+        'error_code', p_error_code,
+        'retryable', p_retryable
+    );
     SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb) INTO v_log
     FROM (
         SELECT elem, ord
@@ -803,8 +942,18 @@ BEGIN
         LIMIT 10
     ) sub;
 
-    UPDATE public.prediction_checkpoint_jobs SET status=v_next_status, next_attempt_at=v_next_attempt, last_error_code=p_error_code, last_error_message=v_err_msg, apify_run_id=v_run_id, apify_cost_usd=v_cost WHERE id = v_job.id;
-    UPDATE public.prediction_checkpoint_jobs SET lease_token=NULL, locked_until=NULL, attempt_log=v_log, updated_at=v_eff_now WHERE id = v_job.id;
+    UPDATE public.prediction_checkpoint_jobs
+    SET status = v_next_status,
+        next_attempt_at = v_next_attempt,
+        last_error_code = p_error_code,
+        last_error_message = v_err_msg,
+        apify_run_id = v_run_id,
+        apify_cost_usd = v_cost,
+        lease_token = NULL,
+        locked_until = NULL,
+        attempt_log = v_log,
+        updated_at = v_eff_now
+    WHERE id = v_job.id;
 
     RETURN QUERY SELECT true, v_next_status, v_next_status, v_next_attempt;
 END;
@@ -827,13 +976,50 @@ DECLARE
     v_retry_expired INTEGER := 0;
     v_lease_failed INTEGER := 0;
 BEGIN
-    UPDATE public.prediction_checkpoint_jobs j SET status='missed', last_error_code='missed_window', lease_token=NULL, locked_until=NULL, next_attempt_at=NULL, updated_at=NOW() FROM public.prediction_runs r WHERE r.id = j.prediction_run_id AND j.status = 'pending' AND j.attempts = 0 AND (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) >= j.late_ends_at;
+    UPDATE public.prediction_checkpoint_jobs j
+    SET status = 'missed',
+        last_error_code = 'missed_window',
+        lease_token = NULL,
+        locked_until = NULL,
+        next_attempt_at = NULL,
+        updated_at = CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END
+    FROM public.prediction_runs r
+    WHERE r.id = j.prediction_run_id
+      AND j.status = 'pending'
+      AND j.attempts = 0
+      AND (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) >= j.late_ends_at;
     GET DIAGNOSTICS v_missed = ROW_COUNT;
 
-    UPDATE public.prediction_checkpoint_jobs j SET status='failed', last_error_code='retry_window_expired', lease_token=NULL, locked_until=NULL, next_attempt_at=NULL, updated_at=NOW() FROM prediction_runs r WHERE r.id = j.prediction_run_id AND j.status = 'retry' AND (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) > j.grace_ends_at;
+    UPDATE public.prediction_checkpoint_jobs j
+    SET status = 'failed',
+        last_error_code = 'retry_window_expired',
+        lease_token = NULL,
+        locked_until = NULL,
+        next_attempt_at = NULL,
+        updated_at = CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END
+    FROM public.prediction_runs r
+    WHERE r.id = j.prediction_run_id
+      AND j.status = 'retry'
+      AND (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) > j.grace_ends_at;
     GET DIAGNOSTICS v_retry_expired = ROW_COUNT;
 
-    UPDATE public.prediction_checkpoint_jobs j SET status='failed', last_error_code='lease_expired', lease_token=NULL, locked_until=NULL, next_attempt_at=NULL, updated_at=NOW() FROM public.prediction_runs r WHERE r.id = j.prediction_run_id AND j.status = 'running' AND j.locked_until IS NOT NULL AND j.locked_until <= (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) AND (j.catch_up OR j.attempts >= 5 OR (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) > j.grace_ends_at);
+    UPDATE public.prediction_checkpoint_jobs j
+    SET status = 'failed',
+        last_error_code = 'lease_expired',
+        lease_token = NULL,
+        locked_until = NULL,
+        next_attempt_at = NULL,
+        updated_at = CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END
+    FROM public.prediction_runs r
+    WHERE r.id = j.prediction_run_id
+      AND j.status = 'running'
+      AND j.locked_until IS NOT NULL
+      AND j.locked_until <= (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END)
+      AND (
+          j.catch_up
+          OR j.attempts >= 5
+          OR (CASE WHEN r.is_test THEN COALESCE(p_now, NOW()) ELSE NOW() END) > j.grace_ends_at
+      );
     GET DIAGNOSTICS v_lease_failed = ROW_COUNT;
 
     RETURN QUERY SELECT v_missed, v_retry_expired, v_lease_failed;
