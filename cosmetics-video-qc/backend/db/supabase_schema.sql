@@ -504,6 +504,9 @@ CREATE TABLE IF NOT EXISTS prediction_runs (
     published_at TIMESTAMPTZ,
     post_linked_at TIMESTAMPTZ,
     is_link_locked BOOLEAN DEFAULT false,
+    link_generation INTEGER NOT NULL DEFAULT 0,
+    is_test BOOLEAN NOT NULL DEFAULT false,
+    test_batch_id UUID,
     status TEXT NOT NULL DEFAULT 'completed',
     p25_views BIGINT NOT NULL,
     p50_views BIGINT NOT NULL,
@@ -524,6 +527,9 @@ CREATE INDEX IF NOT EXISTS idx_prediction_runs_run_type
     ON prediction_runs(run_type, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_prediction_runs_job_id 
     ON prediction_runs(job_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_runs_automated_job_id
+    ON prediction_runs(job_id)
+    WHERE run_type = 'automated_post_qc' AND job_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS prediction_features (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -546,7 +552,14 @@ CREATE TABLE IF NOT EXISTS prediction_comparables (
 CREATE TABLE IF NOT EXISTS prediction_actuals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     prediction_run_id UUID NOT NULL REFERENCES prediction_runs(id) ON DELETE CASCADE,
+    link_generation INTEGER NOT NULL DEFAULT 0,
     checkpoint TEXT NOT NULL CHECK (checkpoint IN ('24h', '72h', '7d', '30d')),
+    status TEXT NOT NULL DEFAULT 'legacy_unverified',
+    job_id UUID,
+    due_at TIMESTAMPTZ,
+    request_started_at TIMESTAMPTZ,
+    observed_at TIMESTAMPTZ,
+    observed_age_hours NUMERIC(10, 3),
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     actual_views BIGINT NOT NULL DEFAULT 0,
     actual_likes BIGINT NOT NULL DEFAULT 0,
@@ -555,11 +568,60 @@ CREATE TABLE IF NOT EXISTS prediction_actuals (
     actual_saves BIGINT NOT NULL DEFAULT 0,
     actual_engagement_rate NUMERIC(6, 4) DEFAULT 0.0,
     within_predicted_range BOOLEAN,
-    error_pct NUMERIC(6, 2),
-    CONSTRAINT uq_prediction_actuals_run_checkpoint UNIQUE(prediction_run_id, checkpoint)
+    error_pct NUMERIC(6, 2)
 );
 
 CREATE INDEX IF NOT EXISTS idx_prediction_actuals_checkpoint ON prediction_actuals(prediction_run_id, checkpoint);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_actuals_run_gen_checkpoint
+    ON prediction_actuals(prediction_run_id, link_generation, checkpoint);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_actuals_job_id
+    ON prediction_actuals(job_id)
+    WHERE job_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS prediction_checkpoint_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    prediction_run_id UUID NOT NULL REFERENCES prediction_runs(id) ON DELETE CASCADE,
+    link_generation INTEGER NOT NULL CHECK (link_generation > 0),
+    checkpoint TEXT NOT NULL CHECK (checkpoint IN ('24h', '72h', '7d', '30d')),
+    published_post_url TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    published_at TIMESTAMPTZ NOT NULL,
+    due_at TIMESTAMPTZ NOT NULL,
+    grace_ends_at TIMESTAMPTZ NOT NULL,
+    late_ends_at TIMESTAMPTZ NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (
+        status IN ('pending', 'retry', 'running', 'succeeded', 'failed', 'missed', 'cancelled', 'unsupported')
+    ),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0 AND attempts <= 5),
+    next_attempt_at TIMESTAMPTZ,
+    catch_up BOOLEAN NOT NULL DEFAULT false,
+    lease_token UUID,
+    worker_id TEXT,
+    locked_until TIMESTAMPTZ,
+    request_started_at TIMESTAMPTZ,
+    observed_at TIMESTAMPTZ,
+    last_error_code TEXT,
+    last_error_message TEXT,
+    apify_run_id TEXT,
+    apify_cost_usd NUMERIC(10, 6),
+    attempt_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_prediction_checkpoint_jobs_run_gen_cp UNIQUE (prediction_run_id, link_generation, checkpoint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_prediction_checkpoint_jobs_claimable
+    ON prediction_checkpoint_jobs (status, due_at, next_attempt_at)
+    WHERE status IN ('pending', 'retry');
+CREATE INDEX IF NOT EXISTS idx_prediction_checkpoint_jobs_running_lease
+    ON prediction_checkpoint_jobs (locked_until)
+    WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS idx_prediction_checkpoint_jobs_run_gen
+    ON prediction_checkpoint_jobs (prediction_run_id, link_generation);
+
+ALTER TABLE prediction_checkpoint_jobs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE prediction_checkpoint_jobs FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE prediction_checkpoint_jobs TO service_role;
 
 CREATE OR REPLACE FUNCTION unlink_prediction_post(
     p_prediction_run_id UUID,
