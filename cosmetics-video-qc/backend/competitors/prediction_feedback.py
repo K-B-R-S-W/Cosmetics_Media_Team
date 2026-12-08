@@ -20,6 +20,11 @@ from typing import Any, Callable
 logger = logging.getLogger("competitors.prediction_feedback")
 
 DEFAULT_BUDGET_SEC = 20.0
+_TRUTHY = frozenset({"1", "true", "yes", "on"})
+
+
+def _checkpoint_worker_enabled() -> bool:
+    return (os.getenv("PREDICTION_CHECKPOINT_WORKER_ENABLED") or "").strip().lower() in _TRUTHY
 
 
 def _budget_sec() -> float:
@@ -54,6 +59,10 @@ def run_prediction_feedback(
         "seconds": 0.0,
         "error": None,
     }
+
+    if _checkpoint_worker_enabled():
+        logger.debug("Skipping legacy on-demand prediction feedback because PREDICTION_CHECKPOINT_WORKER_ENABLED is on")
+        return result
 
     try:
         if evaluate is None:

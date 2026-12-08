@@ -67,7 +67,7 @@ def test_evaluate_and_log_checkpoints_deduplication():
     def table_router(table_name):
         tbl = MagicMock()
         if table_name == "prediction_runs":
-            tbl.select.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
+            tbl.select.return_value.eq.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
         elif table_name == "prediction_actuals":
             tbl.select.return_value.eq.return_value.execute.return_value = mock_actuals
         return tbl
@@ -96,7 +96,7 @@ def test_evaluate_and_log_checkpoints_unlogged_evaluation():
     def table_router(table_name):
         tbl = MagicMock()
         if table_name == "prediction_runs":
-            tbl.select.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
+            tbl.select.return_value.eq.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
         elif table_name == "prediction_actuals":
             tbl.select.return_value.eq.return_value.execute.return_value = mock_actuals
             tbl.insert.return_value.execute.return_value = MagicMock()

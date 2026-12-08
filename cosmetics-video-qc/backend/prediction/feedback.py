@@ -102,12 +102,13 @@ def evaluate_and_log_checkpoints(db: Any = None) -> list[dict[str, Any]]:
     try:
         runs_res = (
             db.table("prediction_runs")
-            .select("id, platform, published_post_url, post_linked_at, published_at, p25_views, p50_views, p75_views, content_type, product_category")
+            .select("id, platform, published_post_url, post_linked_at, published_at, p25_views, p50_views, p75_views, content_type, product_category, is_test")
             .eq("run_type", "automated_post_qc")
+            .eq("is_test", False)
             .not_.is_("published_post_url", "null")
             .execute()
         )
-        active_runs = runs_res.data or []
+        active_runs = [r for r in (runs_res.data or []) if not r.get("is_test")]
     except Exception as e:
         logger.error("Failed to query active prediction runs: %s", e)
         return []
