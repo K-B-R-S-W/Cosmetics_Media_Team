@@ -97,6 +97,7 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
         # Competitor Intel Ad check cooperative stop: widens status CHECK to add
         # 'cancelled' and adds cancel_requested. WRITTEN, NOT APPLIED.
         "migration_056_check_run_cancel.sql",
+        "migration_058_prediction_checkpoint_jobs.sql",
     }
     assert reviewed_names() == expected
     assert len(REVIEWED) == len(expected)

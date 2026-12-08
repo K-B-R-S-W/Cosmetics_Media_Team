@@ -142,6 +142,16 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
             "the owner applies it."
         ),
     ),
+    ReviewedMigration(
+        name="migration_058_prediction_checkpoint_jobs.sql",
+        checksum="e387a42f4626afd8370cf3b313440597712cdfeb68b1fbdbbfbe19182f89bc0d",
+        reason="UPDATE without WHERE",
+        why_safe=(
+            "every UPDATE in migration_058 (the idempotent link_generation backfill and the PL/pgSQL "
+            "RPC/trigger statements) has an explicit WHERE clause; the keyword scanner trips only because "
+            "multi-column SET lists exceed its 160-character lookahead window. Additive and idempotent."
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take
