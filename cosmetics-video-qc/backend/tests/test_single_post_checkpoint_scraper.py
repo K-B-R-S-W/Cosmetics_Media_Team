@@ -316,22 +316,24 @@ def test_instagram_wrong_shortcode_and_actor_error_messages_preserved_without_to
     assert "supersecret.jwt.token" not in (tt_err["error_message"] or "")
 
 
-def test_instagram_instaloader_fallback_works_when_apify_fails():
+def test_instagram_never_calls_instaloader_on_apify_failure_or_missing_views():
     with (
         patch("competitors.apify_client._call_actor_with_failover", side_effect=RuntimeError("apify down")),
-        patch(
-            "scrapers.instagram.downloader.fetch_single_post_by_shortcode",
-            return_value={"views": 2500, "likes": 120, "comments": 9, "shares": None, "saves": None},
-        ),
+        patch("scrapers.instagram.downloader.fetch_single_post_by_shortcode") as mock_instaloader,
     ):
-        fb_ok = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
-    assert fb_ok["ok"] is True
-    assert fb_ok["error_message"] is None
-    assert fb_ok["metrics"] == {
-        "actual_views": 2500,
-        "actual_likes": 120,
-        "actual_comments": 9,
-        "actual_shares": None,
-        "actual_saves": None,
-    }
-    assert fb_ok["observed_at"] == "2026-12-02T01:00:00Z"
+        err_res = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
+    assert err_res["ok"] is False
+    assert err_res["error_code"] == "scraper_error"
+    assert "apify down" in (err_res["error_message"] or "")
+    mock_instaloader.assert_not_called()
+
+    missing_row = [{"code": "ABC123", "metrics": {"play_count": 999, "like_count": 10}}]
+    with (
+        patch("competitors.apify_client._call_actor_with_failover", return_value=missing_row),
+        patch("scrapers.instagram.downloader.fetch_single_post_by_shortcode") as mock_instaloader,
+    ):
+        miss_res = fetch_checkpoint_post_metrics("instagram", "https://www.instagram.com/reel/ABC123/", now_fn=_fixed_clock)
+    assert miss_res["ok"] is False
+    assert miss_res["error_code"] == "metric_unavailable"
+    assert "ig_play_count" in (miss_res["error_message"] or "")
+    mock_instaloader.assert_not_called()

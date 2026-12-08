@@ -436,30 +436,6 @@ def fetch_checkpoint_post_metrics(
             apify_error_code = "scraper_error"
             apify_error_message = f"{type(exc).__name__}: {exc}"
 
-        try:
-            from scrapers.instagram.downloader import fetch_single_post_by_shortcode
-
-            instaloader_item = fetch_single_post_by_shortcode(expected_code)
-            fallback_observed = format_utc_iso(clock())
-            if isinstance(instaloader_item, dict):
-                views = _optional_int(instaloader_item.get("views"))
-                if views is not None:
-                    return _result(
-                        ok=True,
-                        metrics={
-                            "actual_views": views,
-                            "actual_likes": _optional_int(instaloader_item.get("likes")),
-                            "actual_comments": _optional_int(instaloader_item.get("comments")),
-                            "actual_shares": _optional_int(instaloader_item.get("shares")),
-                            "actual_saves": _optional_int(instaloader_item.get("saves")),
-                        },
-                        retryable=False,
-                        run_meta=run_meta,
-                        observed_at=fallback_observed,
-                    )
-        except Exception as fb_exc:
-            logger.warning("Instagram instaloader fallback failed for %s: %s", expected_code, fb_exc)
-
         return _result(
             ok=False,
             error_code=apify_error_code,
