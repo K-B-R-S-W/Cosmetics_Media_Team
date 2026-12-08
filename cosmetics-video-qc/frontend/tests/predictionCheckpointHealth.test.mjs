@@ -50,7 +50,7 @@ test("when checkpoint scheduler is not installed, health response omits checkpoi
   assert.equal(Object.prototype.hasOwnProperty.call(res.body, "checkpointScheduler"), false);
 });
 
-test("checkpoint scheduler distinguishes no_recent_tick, tick_not_delivered, worker_wake_failed, and ok", () => {
+test("checkpoint scheduler distinguishes grace window, no_recent_tick, tick_not_delivered, worker_wake_failed, and ok", () => {
   const noRecent = evaluateCheckpointSchedulerHealth(
     {
       installed: true,
@@ -61,16 +61,38 @@ test("checkpoint scheduler distinguishes no_recent_tick, tick_not_delivered, wor
   assert.equal(noRecent.status, "degraded");
   assert.equal(noRecent.reason, "no_recent_tick");
 
-  const notDelivered = evaluateCheckpointSchedulerHealth(
+  const withinGrace = evaluateCheckpointSchedulerHealth(
     {
       installed: true,
       lastCronRunAt: new Date(NOW - 60_000).toISOString(),
-      lastTickAt: new Date(NOW - 120_000).toISOString(),
+      lastTickAt: new Date(NOW - 15 * 60_000).toISOString(),
     },
     NOW
   );
-  assert.equal(notDelivered.status, "degraded");
-  assert.equal(notDelivered.reason, "tick_not_delivered");
+  assert.equal(withinGrace.status, "ok");
+  assert.equal(withinGrace.reason, "ok");
+
+  const notDeliveredOlderTick = evaluateCheckpointSchedulerHealth(
+    {
+      installed: true,
+      lastCronRunAt: new Date(NOW - 3 * 60_000).toISOString(),
+      lastTickAt: new Date(NOW - 15 * 60_000).toISOString(),
+    },
+    NOW
+  );
+  assert.equal(notDeliveredOlderTick.status, "degraded");
+  assert.equal(notDeliveredOlderTick.reason, "tick_not_delivered");
+
+  const notDeliveredMissingTick = evaluateCheckpointSchedulerHealth(
+    {
+      installed: true,
+      lastCronRunAt: new Date(NOW - 3 * 60_000).toISOString(),
+      lastTickAt: null,
+    },
+    NOW
+  );
+  assert.equal(notDeliveredMissingTick.status, "degraded");
+  assert.equal(notDeliveredMissingTick.reason, "tick_not_delivered");
 
   const wakeFailed = evaluateCheckpointSchedulerHealth(
     {

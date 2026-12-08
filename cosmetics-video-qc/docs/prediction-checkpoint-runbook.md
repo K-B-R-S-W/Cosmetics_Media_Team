@@ -108,7 +108,8 @@ Confirm the flag and cap are applied (without printing secret values):
    SELECT key, value, updated_at FROM public.settings WHERE key = '__system_prediction_checkpoint_cron';
    ```
    Confirm `last_tick_at >= last_cron_run_at` and `/api/health/detail` reports
-   `checkpointScheduler.status = "ok"`.
+   `checkpointScheduler.status = "ok"` (a 2-minute delivery grace applies between
+   `last_cron_run_at` and `last_tick_at`).
 
 ### Step 6 — Stub Matrix QA (Offline / Disposable DB Only — Not Run on Production)
 **Skipped on production.** The production worker never passes `use_stub_for_test=True`,
@@ -139,7 +140,7 @@ Verify each failure mode degrades cleanly:
 - **Wrong cron secret:** `/api/cron/prediction-checkpoints` returns `401`.
 - **Endpoint down:** `prediction_checkpoint_cron_ticks` records dispatch while
   `last_tick_at` lags behind `last_cron_run_at`, and `/api/health/detail` reports
-  `checkpointScheduler.reason = "tick_not_delivered"`.
+  `checkpointScheduler.reason = "tick_not_delivered"` once the 2-minute delivery grace elapses.
 
 ### Step 9 — Switch to Production `*/15` Cadence & 24–48h Soak
 1. Run the 15-minute schedule switch in Section 4 of `prediction_checkpoint_cron.sql`:

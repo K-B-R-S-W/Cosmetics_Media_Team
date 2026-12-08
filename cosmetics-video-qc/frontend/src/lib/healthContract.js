@@ -17,6 +17,7 @@ export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 3600;
 export const DEFAULT_PRODUCT_INTEL_HARD_TIMEOUT_SEC = 4200;
 export const DEFAULT_PREDICTION_CHECKPOINT_HARD_TIMEOUT_SEC = 3000;
 export const CHECKPOINT_TICK_STALE_MS = 35 * 60 * 1000;
+export const CHECKPOINT_TICK_DELIVERY_GRACE_MS = 120_000;
 // A bogus heartbeat value must never keep the badge busy indefinitely.
 export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
@@ -295,7 +296,11 @@ export function evaluateCheckpointSchedulerHealth(checkpointScheduler, now = Dat
 
   let status = "ok";
   let reason = "ok";
-  if (hasRecentCron && (!Number.isFinite(tickMs) || tickMs < cronMs)) {
+  if (
+    hasRecentCron
+    && now - cronMs > CHECKPOINT_TICK_DELIVERY_GRACE_MS
+    && (!Number.isFinite(tickMs) || tickMs < cronMs)
+  ) {
     status = "degraded";
     reason = "tick_not_delivered";
   } else if (!hasRecentTick) {
