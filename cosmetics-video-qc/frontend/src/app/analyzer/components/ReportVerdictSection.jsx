@@ -1,0 +1,256 @@
+"use client";
+
+import { AlertCircle, AlertTriangle, Check, Download, Sparkles, XCircle } from "lucide-react";
+import { shouldShowAiFindersOffNote } from "@/lib/reportMapping";
+
+export default function ReportVerdictSection({
+  reportData,
+  verdictView,
+  verdictColors,
+  reportIsDegraded,
+  degradedCount,
+  unavailableNames,
+  unavailableReasons,
+  intelligenceNotes,
+  presenterNotes,
+  repeatingPresenters,
+  pdfBusy,
+  pdfNotice,
+  onExportPdf,
+}) {
+  return (
+    <>
+      <div className="glass-panel" data-testid="verdict-card" style={{ padding: "24px", marginTop: "24px", marginBottom: "24px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0, flex: "1 1 320px" }}>
+            <div style={{
+              width: "48px", height: "48px", borderRadius: "12px",
+              background: verdictColors.background,
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              {verdictView.tone === "pass" ? <Check size={28} color={verdictColors.color} />
+                : verdictView.tone === "warn" ? <AlertTriangle size={28} color={verdictColors.color} />
+                : verdictView.tone === "fail" ? <XCircle size={28} color={verdictColors.color} />
+                : <AlertCircle size={28} color={verdictColors.color} />}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", minWidth: 0 }}>
+                <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
+                  Overall Verdict: {verdictView.label}
+                </h2>
+                <span data-testid="verdict-tone-badge" style={{
+                  fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
+                  background: verdictColors.background,
+                  color: verdictColors.color,
+                  border: `1px solid ${verdictColors.border}`,
+                }}>
+                  {verdictView.label}
+                </span>
+                {reportData.classification && (
+                  <span data-testid="classification-badge" style={{
+                    fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
+                    background: "rgba(6, 182, 212, 0.15)",
+                    color: "var(--brand)",
+                    border: "1px solid rgba(6, 182, 212, 0.3)",
+                  }}>
+                    {reportData.classification.contentType?.toUpperCase()}
+                    {reportData.classification.confidence != null && ` (${reportData.classification.confidence}%)`}
+                  </span>
+                )}
+              </div>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                {reportIsDegraded ? "Results below are partial." : reportData.summary}
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "20px", alignItems: "flex-start", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-fix-block">
+              <span data-testid="verdict-fix-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
+              <p data-testid="verdict-fix-count" style={{ fontSize: "20px", lineHeight: "26px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
+                {reportData.mustFixCount}
+              </p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-check-block">
+              <span data-testid="verdict-check-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
+              <p data-testid="verdict-check-count" style={{
+                fontSize: "20px",
+                lineHeight: "26px",
+                fontWeight: "800",
+                color: reportIsDegraded && reportData.mustFixCount === 0 ? "var(--recommended)" : "var(--accent-pink)",
+              }}>
+                {reportData.recommendedCount}
+              </p>
+            </div>
+            <div data-testid="verdict-loudness" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+              <span data-testid="verdict-loudness-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
+              <p data-testid="verdict-loudness-value" style={{ fontSize: "14px", lineHeight: "26px", fontWeight: "700", color: "#fff" }}>
+                {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
+                  ? `${reportData.audioLoudness} LUFS`
+                  : "Not measured"}
+              </p>
+              {reportData.audioTruePeak !== null && reportData.audioTruePeak !== undefined && (
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
+                  {reportData.audioTruePeak} dBTP true peak
+                </p>
+              )}
+            </div>
+            <div data-testid="verdict-export" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
+              <span aria-hidden="true" data-testid="verdict-export-label" style={{ fontSize: "11px", lineHeight: "14px", fontWeight: "700", visibility: "hidden" }}>PDF</span>
+              <button
+                data-testid="verdict-export-button"
+                onClick={onExportPdf}
+                disabled={pdfBusy}
+                style={{
+                  display: "flex", alignItems: "center", gap: "8px",
+                  padding: "9px 14px", borderRadius: "9px",
+                  background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                  color: "#fff", fontSize: "12px", fontWeight: "700",
+                  cursor: pdfBusy ? "wait" : "pointer",
+                }}
+              >
+                <Download size={14} />
+                {pdfBusy ? "Preparing…" : "Export PDF"}
+              </button>
+              {pdfNotice && (
+                <span style={{ fontSize: "11px", color: "var(--recommended)" }}>{pdfNotice}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {reportIsDegraded && (
+        <div
+          data-testid="incomplete-review-note"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            padding: "12px 18px",
+            marginBottom: "16px",
+            borderRadius: "10px",
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            color: "#fcd34d",
+            fontSize: "13px",
+          }}
+        >
+          <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+          <div>
+            {degradedCount === 1 ? "1 check did not run" : `${degradedCount} checks did not run`}
+            {unavailableNames.length > 0 && (
+              <span data-testid="unavailable-check-names"> ({unavailableNames.join(", ")})</span>
+            )}
+            . Results below are partial.
+            {unavailableReasons.length > 0 && (
+              <ul data-testid="unavailable-check-reasons" style={{ margin: "6px 0 0 0", paddingLeft: "16px" }}>
+                {unavailableReasons.filter((row) => row.reason).map((row) => (
+                  <li key={row.id} style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                    <strong style={{ color: "#fcd34d" }}>{row.label}</strong>: {row.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {reportData.classification?.needsManualReview && (
+        <div
+          data-testid="low-classification-note"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            padding: "12px 18px",
+            marginBottom: "16px",
+            borderRadius: "10px",
+            background: "rgba(245, 158, 11, 0.08)",
+            border: "1px solid rgba(245, 158, 11, 0.3)",
+            color: "var(--recommended)",
+            fontSize: "13px",
+          }}
+        >
+          <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <span>Low classification confidence — content type may need manual verification.</span>
+        </div>
+      )}
+
+      {shouldShowAiFindersOffNote(reportData) && (
+        <div data-testid="ai-finders-report-note" style={{
+          display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "16px",
+          borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+          color: "var(--text-secondary)", fontSize: "12px",
+        }}>
+          <Sparkles size={16} color="var(--text-muted)" />
+          <span>AI review finders are off: only measured checks create issues.</span>
+        </div>
+      )}
+
+      {reportData.aiSuggestions?.note && (
+        <div data-testid="ai-review-note" style={{
+          display: "flex", alignItems: "center", gap: "10px", padding: "12px 18px", marginBottom: "16px",
+          borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+          color: "var(--text-secondary)", fontSize: "12px",
+        }}>
+          <Sparkles size={16} color="var(--text-muted)" />
+          <span>{reportData.aiSuggestions.note}</span>
+        </div>
+      )}
+
+      {intelligenceNotes.map((msg, idx) => (
+        <div key={idx} data-testid="intelligence-warning-note" style={{
+          display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px", marginBottom: "16px",
+          borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+          color: "var(--text-secondary)", fontSize: "12px",
+        }}>
+          <AlertCircle size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+          <span>{msg}</span>
+        </div>
+      ))}
+
+      {presenterNotes.map((msg, idx) => (
+        <div key={idx} data-testid="presenter-warning-note" style={{
+          display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px", marginBottom: "16px",
+          borderRadius: "10px", background: "rgba(148, 163, 184, 0.1)", border: "1px solid rgba(148, 163, 184, 0.3)",
+          color: "var(--text-secondary)", fontSize: "12px",
+        }}>
+          <AlertCircle size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+          <span>{msg}</span>
+        </div>
+      ))}
+
+      {repeatingPresenters.length > 0 && (
+        <div data-testid="presenters-card" className="glass-panel" style={{ padding: "18px 20px", marginBottom: "16px" }}>
+          <h3 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "12px" }}>Presenters</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            {repeatingPresenters.map((p, idx) => (
+              <div key={p.personId || idx} data-testid="presenter-repeat-item" style={{
+                display: "flex", alignItems: "center", gap: "14px",
+                padding: "12px 14px", borderRadius: "8px",
+                background: "rgba(251, 191, 36, 0.08)", border: "1px solid rgba(251, 191, 36, 0.25)",
+              }}>
+                {p.thumbnail && (
+                  <img
+                    src={p.thumbnail}
+                    alt="Presenter"
+                    width={56}
+                    height={56}
+                    style={{ width: "56px", height: "56px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }}
+                  />
+                )}
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
+                  <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff", margin: 0 }}>{p.message}</p>
+                  {p.detail && (
+                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: 0 }}>{p.detail}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
