@@ -113,6 +113,26 @@ function installMockPostgrest() {
       });
     }
 
+    if (path.endsWith("/rpc/link_prediction_post")) {
+      const body = JSON.parse(init.body || "{}");
+      linkPatchIds.push(body.p_prediction_run_id);
+      return new Response(
+        JSON.stringify([{
+          outcome: "linked",
+          prediction_run_id: body.p_prediction_run_id,
+          job_id: JOB_ID,
+          link_generation: 1,
+          published_post_url: body.p_published_post_url,
+          published_platform_post_id: body.p_published_platform_post_id ?? null,
+          published_at: body.p_published_at,
+          post_linked_at: "2026-12-01T12:00:00.000Z",
+          is_link_locked: true,
+          jobs_created: Array.isArray(body.p_jobs) ? body.p_jobs.length : 0,
+        }]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+
     if (path.endsWith("/rpc/unlink_prediction_post")) {
       const body = JSON.parse(init.body || "{}");
       unlinkRpcCalls.push(body);

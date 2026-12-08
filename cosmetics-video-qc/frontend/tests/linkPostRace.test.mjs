@@ -13,6 +13,7 @@ const { POST } = await import("../src/app/api/prediction/link-post/route.js");
 const RUN = {
   id: "run-1",
   job_id: "job-1",
+  platform: "instagram",
   run_type: "automated_post_qc",
   published_post_url: null,
   is_link_locked: false,
@@ -21,13 +22,13 @@ const RUN = {
 };
 
 let locked;
-let patchCalls;
+let rpcCalls;
 let rowState;
 
 function installPostgrest() {
   locked = false;
-  patchCalls = [];
-  rowState = { published_post_url: null, is_link_locked: false };
+  rpcCalls = [];
+  rowState = { published_post_url: null, is_link_locked: false, platform: "instagram" };
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(typeof input === "string" ? input : input.url));
     const method = (init.method || "GET").toUpperCase();
@@ -37,24 +38,46 @@ function installPostgrest() {
         headers: { "content-type": "application/json" },
       });
     }
-    if (method === "PATCH") {
-      patchCalls.push(url);
-      const orFilters = url.searchParams.getAll("or");
-      const guardsUrl = orFilters.some((value) =>
-        value.includes("published_post_url.is.null") && value.includes("published_post_url.eq."));
-      const guardsLock = orFilters.some((value) =>
-        value.includes("is_link_locked.is.false") && value.includes("is_link_locked.is.null"));
-      if (!locked && guardsLock && guardsUrl) {
+    if (method === "POST" && url.pathname.endsWith("/rpc/link_prediction_post")) {
+      const payload = JSON.parse(init.body || "{}");
+      rpcCalls.push(payload);
+      if (!locked) {
         locked = true;
-        return new Response(JSON.stringify([{ id: RUN.id }]), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify([
+            {
+              outcome: "linked",
+              prediction_run_id: payload.p_prediction_run_id,
+              job_id: RUN.job_id,
+              link_generation: 1,
+              published_post_url: payload.p_published_post_url,
+              published_platform_post_id: payload.p_published_platform_post_id,
+              published_at: payload.p_published_at,
+              post_linked_at: new Date().toISOString(),
+              is_link_locked: true,
+              jobs_created: Array.isArray(payload.p_jobs) ? payload.p_jobs.length : 0,
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
       }
-      return new Response(JSON.stringify([]), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify([
+          {
+            outcome: "conflict",
+            prediction_run_id: payload.p_prediction_run_id,
+            job_id: RUN.job_id,
+            link_generation: 1,
+            published_post_url: "https://instagram.com/p/abc",
+            published_platform_post_id: null,
+            published_at: payload.p_published_at,
+            post_linked_at: new Date().toISOString(),
+            is_link_locked: true,
+            jobs_created: 0,
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
     }
     return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -79,20 +102,36 @@ test("link-post rejects non-http URLs and oversized URLs", async () => {
   }
 });
 
-test("an empty, whitespace-only or null stored URL is still linkable", async () => {
+test("an empty, whitespace-only or null stored URL is still linkable via RPC", async () => {
   for (const stored of ["", "   ", null]) {
     installPostgrest();
-    rowState = { published_post_url: stored, is_link_locked: false };
+    rowState = { published_post_url: stored, is_link_locked: false, platform: "instagram" };
     const response = await linkRequest({
       predictionRunId: "run-1",
       publishedPostUrl: "https://instagram.com/p/new",
     });
     assert.equal(response.status, 200, `stored=${JSON.stringify(stored)}`);
+    assert.equal(rpcCalls.length, 1);
+    assert.ok(rpcCalls[0].p_published_at);
+    assert.equal(rpcCalls[0].p_jobs.length, 4);
+    assert.ok(rpcCalls[0].p_jobs.every((j) => j.status === "pending"));
   }
 });
 
+test("unsupported platform seeds unsupported checkpoint job specs", async () => {
+  rowState = { published_post_url: null, is_link_locked: false, platform: "youtube" };
+  const response = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://youtube.com/shorts/abc",
+  });
+  assert.equal(response.status, 200);
+  assert.equal(rpcCalls.length, 1);
+  assert.equal(rpcCalls[0].p_jobs.length, 4);
+  assert.ok(rpcCalls[0].p_jobs.every((j) => j.status === "unsupported"));
+});
+
 test("a null is_link_locked is treated as unlocked", async () => {
-  rowState = { published_post_url: null, is_link_locked: null };
+  rowState = { published_post_url: null, is_link_locked: null, platform: "instagram" };
   const response = await linkRequest({
     predictionRunId: "run-1",
     publishedPostUrl: "https://instagram.com/p/new",
@@ -101,31 +140,29 @@ test("a null is_link_locked is treated as unlocked", async () => {
 });
 
 test("locked or already-populated rows still return 409", async () => {
-  rowState = { published_post_url: null, is_link_locked: true };
+  rowState = { published_post_url: null, is_link_locked: true, platform: "instagram" };
   assert.equal((await linkRequest({
     predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/new",
   })).status, 409);
 
   installPostgrest();
-  rowState = { published_post_url: "https://instagram.com/p/old", is_link_locked: false };
+  rowState = { published_post_url: "https://instagram.com/p/old", is_link_locked: false, platform: "instagram" };
   assert.equal((await linkRequest({
     predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/new",
   })).status, 409);
 });
 
-test("two simultaneous links produce exactly one success and one conflict", async () => {
+test("two simultaneous links produce exactly one success and one conflict via link_prediction_post RPC", async () => {
   const [first, second] = await Promise.all([
     linkRequest({ predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/abc" }),
     linkRequest({ predictionRunId: "run-1", publishedPostUrl: "https://instagram.com/p/xyz" }),
   ]);
   const statuses = [first.status, second.status].sort((a, b) => a - b);
   assert.deepEqual(statuses, [200, 409]);
-  assert.equal(patchCalls.length, 2, "both requests attempted the guarded update");
-  for (const url of patchCalls) {
-    const orFilters = url.searchParams.getAll("or").join("&");
-    assert.match(orFilters, /published_post_url\.is\.null/);
-    assert.match(orFilters, /published_post_url\.eq\./);
-    assert.match(orFilters, /is_link_locked\.is\.false/);
-    assert.match(orFilters, /is_link_locked\.is\.null/);
+  assert.equal(rpcCalls.length, 2, "both requests called link_prediction_post RPC");
+  for (const call of rpcCalls) {
+    assert.equal(call.p_prediction_run_id, "run-1");
+    assert.ok(call.p_published_at);
+    assert.equal(call.p_jobs.length, 4);
   }
 });

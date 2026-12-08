@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { resolvePredictionRun } from "@/lib/predictionRunLookup";
+import { buildCheckpointJobSpecs } from "@/lib/checkpointPolicy";
 
 export const dynamic = "force-dynamic";
 
@@ -92,31 +93,42 @@ export async function POST(request) {
       } catch (_) {}
     }
 
-    const { data: updated, error: updateErr } = await supabase
-      .from("prediction_runs")
-      .update({
-        published_post_url: rawUrl,
-        published_platform_post_id: publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null,
-        published_at: publishIso,
-        post_linked_at: now,
-        is_link_locked: true,
-      })
-      .eq("id", run.id)
-      // A row is unlinked when the URL is NULL or an empty/whitespace string,
-      // and unlocked when is_link_locked is false or NULL. Two `.or()` calls are
-      // ANDed by PostgREST.
-      .or("published_post_url.is.null,published_post_url.eq.")
-      .or("is_link_locked.is.false,is_link_locked.is.null")
-      .select("id");
+    const cleanPlatformPostId = publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null;
+    const jobSpecs = buildCheckpointJobSpecs(publishIso, run.platform);
 
-    if (updateErr) {
-      return internalError(updateErr, { route: "prediction/link-post" });
+    const { data: rpcRows, error: rpcErr } = await supabase.rpc(
+      "link_prediction_post",
+      {
+        p_prediction_run_id: run.id,
+        p_published_post_url: rawUrl,
+        p_published_platform_post_id: cleanPlatformPostId,
+        p_published_at: publishIso,
+        p_jobs: jobSpecs,
+      }
+    );
+
+    if (rpcErr) {
+      return internalError(rpcErr, { route: "prediction/link-post" });
     }
-    if (!updated?.length) {
+
+    const row = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+    if (!row || row.outcome === "not_found") {
+      return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });
+    }
+    if (row.outcome === "invalid_run_type") {
+      return NextResponse.json(
+        { error: "Only automated_post_qc prediction runs can be linked to published posts (What-If scenarios cannot be linked)." },
+        { status: 400 }
+      );
+    }
+    if (row.outcome === "conflict") {
       return NextResponse.json(
         {
           error: "Video is already linked to a published post. Admin override required to unlink.",
           isLocked: true,
+          currentUrl: row.published_post_url ?? run.published_post_url ?? null,
+          linkedAt: row.post_linked_at ?? run.post_linked_at ?? null,
+          publishedAt: row.published_at ?? run.published_at ?? null,
         },
         { status: 409 }
       );
@@ -124,13 +136,15 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      predictionRunId: run.id,
-      jobId: run.job_id,
-      publishedPostUrl: rawUrl,
-      publishedPlatformPostId: publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null,
-      publishedAt: publishIso,
-      postLinkedAt: now,
-      isLinkLocked: true,
+      predictionRunId: row.prediction_run_id || run.id,
+      jobId: row.job_id ?? run.job_id,
+      publishedPostUrl: row.published_post_url || rawUrl,
+      publishedPlatformPostId: row.published_platform_post_id ?? cleanPlatformPostId,
+      publishedAt: row.published_at || publishIso,
+      postLinkedAt: row.post_linked_at || now,
+      isLinkLocked: Boolean(row.is_link_locked ?? true),
+      linkGeneration: Number(row.link_generation || 1),
+      jobsCreated: Number(row.jobs_created ?? jobSpecs.length),
     });
   } catch (err) {
     return internalError(err, { route: "prediction/link-post" });
