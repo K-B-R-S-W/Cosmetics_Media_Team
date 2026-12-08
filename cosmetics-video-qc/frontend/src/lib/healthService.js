@@ -138,7 +138,7 @@ export async function loadHealth() {
     const checkpointScheduler = checkpointCronRow && checkpointCronRow.value && typeof checkpointCronRow.value === "object"
       ? {
           installed: true,
-          lastTickAt: checkpointCronRow.value.last_tick_at || checkpointCronRow.updated_at || null,
+          lastTickAt: checkpointCronRow.value.last_tick_at || null,
           lastCronRunAt: checkpointCronRow.value.last_cron_run_at || null,
           lastWakeAttempted: Boolean(checkpointCronRow.value.last_wake_attempted),
           lastWakeOk: checkpointCronRow.value.last_wake_ok ?? null,
