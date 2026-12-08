@@ -12,12 +12,26 @@ export const revalidate = 0;
 export const CHECKPOINT_CRON_SETTINGS_KEY = "__system_prediction_checkpoint_cron";
 
 function isJobClaimableAt(job, nowMs) {
-  if (!job || (job.status !== "pending" && job.status !== "retry")) return false;
-  const dueMs = Date.parse(job.due_at || "");
+  if (!job) return false;
+  const attempts = Number(job.attempts || 0);
   const graceMs = Date.parse(job.grace_ends_at || "");
+
+  if (job.status === "running") {
+    const lockedMs = job.locked_until ? Date.parse(job.locked_until) : NaN;
+    return (
+      Number.isFinite(lockedMs)
+      && lockedMs <= nowMs
+      && !job.catch_up
+      && attempts < MAX_ATTEMPTS
+      && Number.isFinite(graceMs)
+      && nowMs <= graceMs
+    );
+  }
+
+  if (job.status !== "pending" && job.status !== "retry") return false;
+  const dueMs = Date.parse(job.due_at || "");
   const lateMs = Date.parse(job.late_ends_at || "");
   const nextMs = job.next_attempt_at ? Date.parse(job.next_attempt_at) : NaN;
-  const attempts = Number(job.attempts || 0);
 
   if (!Number.isFinite(dueMs) || nowMs < dueMs) return false;
   if (Number.isFinite(nextMs) && nowMs < nextMs) return false;
@@ -87,8 +101,8 @@ async function handleCronTick(request) {
 
     const { data: dueJobs, error: dueErr } = await supabase
       .from("prediction_checkpoint_jobs")
-      .select("id, status, attempts, due_at, grace_ends_at, late_ends_at, next_attempt_at")
-      .in("status", ["pending", "retry"])
+      .select("id, status, attempts, catch_up, locked_until, due_at, grace_ends_at, late_ends_at, next_attempt_at")
+      .in("status", ["pending", "retry", "running"])
       .lte("due_at", nowIso)
       .limit(50);
 

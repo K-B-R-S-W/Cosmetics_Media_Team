@@ -178,3 +178,96 @@ test("cron route attempts wake when claimable job exists and heartbeat is stale"
   assert.equal(body.heartbeatFresh, false);
   assert.equal(body.wakeAttempted, true);
 });
+
+test("cron route treats an expired-lease running job as claimable and wakes worker", async () => {
+  const now = Date.now();
+  dueJobs = [
+    {
+      id: "job-expired-lease",
+      status: "running",
+      attempts: 1,
+      catch_up: false,
+      locked_until: new Date(now - 60_000).toISOString(),
+      due_at: new Date(now - 3600_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+  ];
+  heartbeatRow = {
+    key: "__system_worker_heartbeat",
+    updated_at: new Date(now - 600_000).toISOString(),
+    value: { timestamp: Math.floor((now - 600_000) / 1000) },
+  };
+
+  const res = await GET(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.claimableCount, 1);
+  assert.equal(body.wakeAttempted, true);
+});
+
+test("cron route ignores running job with live lease or ineligible expired lease", async () => {
+  const now = Date.now();
+  dueJobs = [
+    {
+      id: "job-live-lease",
+      status: "running",
+      attempts: 1,
+      catch_up: false,
+      locked_until: new Date(now + 600_000).toISOString(),
+      due_at: new Date(now - 3600_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+    {
+      id: "job-expired-catchup",
+      status: "running",
+      attempts: 1,
+      catch_up: true,
+      locked_until: new Date(now - 60_000).toISOString(),
+      due_at: new Date(now - 3600_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+    {
+      id: "job-expired-max-attempts",
+      status: "running",
+      attempts: 5,
+      catch_up: false,
+      locked_until: new Date(now - 60_000).toISOString(),
+      due_at: new Date(now - 3600_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+    {
+      id: "job-expired-past-grace",
+      status: "running",
+      attempts: 1,
+      catch_up: false,
+      locked_until: new Date(now - 60_000).toISOString(),
+      due_at: new Date(now - 7200_000).toISOString(),
+      grace_ends_at: new Date(now - 1000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+  ];
+  heartbeatRow = {
+    key: "__system_worker_heartbeat",
+    updated_at: new Date(now - 600_000).toISOString(),
+    value: { timestamp: Math.floor((now - 600_000) / 1000) },
+  };
+
+  const res = await GET(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.claimableCount, 0);
+  assert.equal(body.wakeAttempted, false);
+});

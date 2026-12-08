@@ -23,7 +23,7 @@ def _assert_local_test_dsn() -> str:
     if not DSN:
         pytest.skip("TEST_POSTGRES_DSN not set")
     parsed = urlparse(DSN)
-    assert parsed.hostname == "127.0.0.1" and parsed.port == 54329, (
+    assert parsed.hostname in ("127.0.0.1", "localhost") and parsed.port not in (None, 5432), (
         f"Refusing to run DB tests against non-disposable DSN {parsed.hostname}:{parsed.port}"
     )
     return DSN

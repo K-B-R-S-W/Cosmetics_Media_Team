@@ -370,3 +370,77 @@ def test_has_claimable_checkpoint_jobs_evaluates_windows():
         }
     )
     assert has_claimable_checkpoint_jobs(db_future_retry, now=now) is False
+
+
+def test_has_claimable_checkpoint_jobs_reclaims_expired_lease_but_not_live_lease():
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    db_expired = _FakeDB(
+        table_rows={
+            "prediction_checkpoint_jobs": [
+                {
+                    "id": "j-expired",
+                    "status": "running",
+                    "attempts": 1,
+                    "catch_up": False,
+                    "locked_until": (now - timedelta(minutes=1)).isoformat(),
+                    "due_at": (now - timedelta(hours=1)).isoformat(),
+                    "grace_ends_at": (now + timedelta(hours=2)).isoformat(),
+                    "late_ends_at": (now + timedelta(hours=12)).isoformat(),
+                    "next_attempt_at": None,
+                }
+            ]
+        }
+    )
+    assert has_claimable_checkpoint_jobs(db_expired, now=now) is True
+
+    db_ineligible = _FakeDB(
+        table_rows={
+            "prediction_checkpoint_jobs": [
+                {
+                    "id": "j-live",
+                    "status": "running",
+                    "attempts": 1,
+                    "catch_up": False,
+                    "locked_until": (now + timedelta(minutes=10)).isoformat(),
+                    "due_at": (now - timedelta(hours=1)).isoformat(),
+                    "grace_ends_at": (now + timedelta(hours=2)).isoformat(),
+                    "late_ends_at": (now + timedelta(hours=12)).isoformat(),
+                    "next_attempt_at": None,
+                },
+                {
+                    "id": "j-catchup",
+                    "status": "running",
+                    "attempts": 1,
+                    "catch_up": True,
+                    "locked_until": (now - timedelta(minutes=1)).isoformat(),
+                    "due_at": (now - timedelta(hours=1)).isoformat(),
+                    "grace_ends_at": (now + timedelta(hours=2)).isoformat(),
+                    "late_ends_at": (now + timedelta(hours=12)).isoformat(),
+                    "next_attempt_at": None,
+                },
+                {
+                    "id": "j-max-attempts",
+                    "status": "running",
+                    "attempts": 5,
+                    "catch_up": False,
+                    "locked_until": (now - timedelta(minutes=1)).isoformat(),
+                    "due_at": (now - timedelta(hours=1)).isoformat(),
+                    "grace_ends_at": (now + timedelta(hours=2)).isoformat(),
+                    "late_ends_at": (now + timedelta(hours=12)).isoformat(),
+                    "next_attempt_at": None,
+                },
+                {
+                    "id": "j-past-grace",
+                    "status": "running",
+                    "attempts": 1,
+                    "catch_up": False,
+                    "locked_until": (now - timedelta(minutes=1)).isoformat(),
+                    "due_at": (now - timedelta(hours=2)).isoformat(),
+                    "grace_ends_at": (now - timedelta(seconds=1)).isoformat(),
+                    "late_ends_at": (now + timedelta(hours=12)).isoformat(),
+                    "next_attempt_at": None,
+                },
+            ]
+        }
+    )
+    assert has_claimable_checkpoint_jobs(db_ineligible, now=now) is False

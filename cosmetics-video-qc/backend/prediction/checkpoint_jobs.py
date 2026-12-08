@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from competitors.apify_client import APIFY_RUN_DEADLINE_SEC
-from prediction.checkpoint_policy import format_utc_iso, parse_utc
+from prediction.checkpoint_policy import MAX_ATTEMPTS, format_utc_iso, parse_utc
 from prediction.checkpoint_state import can_claim_job
 from scrapers.stub_checkpoint_scraper import select_checkpoint_scraper
 
@@ -96,8 +96,8 @@ def has_claimable_checkpoint_jobs(
     try:
         res = (
             db.table("prediction_checkpoint_jobs")
-            .select("id, status, attempts, due_at, grace_ends_at, late_ends_at, next_attempt_at")
-            .in_("status", ["pending", "retry"])
+            .select("id, status, attempts, catch_up, locked_until, due_at, grace_ends_at, late_ends_at, next_attempt_at")
+            .in_("status", ["pending", "retry", "running"])
             .lte("due_at", now_iso)
             .limit(50)
             .execute()
@@ -108,9 +108,22 @@ def has_claimable_checkpoint_jobs(
         return False
 
     for row in rows:
+        status = str(row.get("status") or "")
+        attempts = int(row.get("attempts") or 0)
+        if status == "running":
+            locked_until = row.get("locked_until")
+            if (
+                locked_until is not None
+                and parse_utc(locked_until) <= now_dt
+                and not bool(row.get("catch_up"))
+                and attempts < MAX_ATTEMPTS
+                and now_dt <= parse_utc(row["grace_ends_at"])
+            ):
+                return True
+            continue
         decision = can_claim_job(
-            status=str(row.get("status") or ""),
-            attempts=int(row.get("attempts") or 0),
+            status=status,
+            attempts=attempts,
             due_at=row["due_at"],
             grace_ends_at=row["grace_ends_at"],
             late_ends_at=row["late_ends_at"],
