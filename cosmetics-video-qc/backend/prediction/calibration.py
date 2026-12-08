@@ -178,7 +178,7 @@ class PredictionCalibrator:
             # 1. Fetch actuals with prediction run metadata
             actuals_res = (
                 db.table("prediction_actuals")
-                .select("prediction_run_id, actual_views, within_predicted_range, error_pct")
+                .select("prediction_run_id, actual_views, within_predicted_range, error_pct, link_generation, status")
                 .execute()
             )
             actuals_data = actuals_res.data or []
@@ -187,7 +187,7 @@ class PredictionCalibrator:
 
             runs_res = (
                 db.table("prediction_runs")
-                .select("id, video_id, platform, p25_views, p75_views, content_type, product_category")
+                .select("id, video_id, platform, p25_views, p75_views, content_type, product_category, link_generation, is_test")
                 .execute()
             )
             runs_dict = {str(r["id"]): r for r in (runs_res.data or [])}
@@ -220,7 +220,11 @@ class PredictionCalibrator:
         for act in actuals_data:
             run_id = str(act.get("prediction_run_id") or "")
             run = runs_dict.get(run_id)
-            if not run:
+            if not run or run.get("is_test"):
+                continue
+            if act.get("status") != "on_time":
+                continue
+            if int(act.get("link_generation") or 0) != int(run.get("link_generation") or 0):
                 continue
 
             platform = normalize_platform(run.get("platform"))
@@ -305,14 +309,14 @@ class PredictionCalibrator:
         try:
             actuals_res = (
                 db.table("prediction_actuals")
-                .select("prediction_run_id, actual_views, within_predicted_range, error_pct")
+                .select("prediction_run_id, actual_views, within_predicted_range, error_pct, link_generation, status")
                 .execute()
             )
             actuals_data = actuals_res.data or []
 
             runs_res = (
                 db.table("prediction_runs")
-                .select("id, video_id, platform, p25_views, p75_views, is_new_presenter, content_type, product_category, timing_score, novelty_penalty_applied")
+                .select("id, video_id, platform, p25_views, p75_views, is_new_presenter, content_type, product_category, timing_score, novelty_penalty_applied, link_generation, is_test")
                 .execute()
             )
             runs_dict = {str(r["id"]): r for r in (runs_res.data or [])}
@@ -376,7 +380,11 @@ class PredictionCalibrator:
         for act in actuals_data:
             run_id = str(act.get("prediction_run_id") or "")
             run = runs_dict.get(run_id)
-            if not run:
+            if not run or run.get("is_test"):
+                continue
+            if act.get("status") != "on_time":
+                continue
+            if int(act.get("link_generation") or 0) != int(run.get("link_generation") or 0):
                 continue
 
             v_id = str(run.get("video_id") or "")

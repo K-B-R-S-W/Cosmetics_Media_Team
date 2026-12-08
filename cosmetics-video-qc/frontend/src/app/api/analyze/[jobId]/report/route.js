@@ -148,6 +148,7 @@ export async function GET(request, { params }) {
         .from("prediction_actuals")
         .select("*")
         .eq("prediction_run_id", predRunRow.id)
+        .eq("link_generation", Number(predRunRow.link_generation ?? 0))
         .order("recorded_at", { ascending: true });
       actualCheckpoints = actuals || [];
     }

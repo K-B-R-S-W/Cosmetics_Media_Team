@@ -249,12 +249,16 @@ def test_diagnostic_breakdown_5_way():
             "actual_views": 25000,
             "within_predicted_range": True,
             "error_pct": 10.0,
+            "status": "on_time",
+            "link_generation": 1,
         },
         {
             "prediction_run_id": "run-2",
             "actual_views": 12000,
             "within_predicted_range": False,
             "error_pct": 25.0,
+            "status": "on_time",
+            "link_generation": 1,
         },
     ])
     mock_runs = MagicMock(data=[
@@ -269,6 +273,8 @@ def test_diagnostic_breakdown_5_way():
             "product_category": "skincare",
             "timing_score": 1.10,
             "novelty_penalty_applied": False,
+            "link_generation": 1,
+            "is_test": False,
         },
         {
             "id": "run-2",
@@ -281,6 +287,8 @@ def test_diagnostic_breakdown_5_way():
             "product_category": "makeup",
             "timing_score": 0.90,
             "novelty_penalty_applied": True,
+            "link_generation": 1,
+            "is_test": False,
         },
     ])
     mock_features = MagicMock(data=[

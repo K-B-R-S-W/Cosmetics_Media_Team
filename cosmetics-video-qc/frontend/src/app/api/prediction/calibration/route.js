@@ -26,6 +26,8 @@ export async function GET(request) {
         checkpoint,
         actual_views,
         recorded_at,
+        link_generation,
+        status,
         prediction_runs (
           id,
           video_id,
@@ -36,7 +38,9 @@ export async function GET(request) {
           calibration_factor,
           timing_score,
           is_new_presenter,
-          novelty_penalty_applied
+          novelty_penalty_applied,
+          link_generation,
+          is_test
         )
       `)
       .order("recorded_at", { ascending: false })
@@ -84,7 +88,9 @@ export async function GET(request) {
     if (actualRows && actualRows.length > 0) {
       for (const row of actualRows) {
         const run = row.prediction_runs;
-        if (!run) continue;
+        if (!run || run.is_test) continue;
+        if (row.status !== "on_time") continue;
+        if (Number(row.link_generation ?? 0) !== Number(run.link_generation ?? 0)) continue;
 
         const actualViews = Number(row.actual_views || 0);
         const predictedP50 = Number(run.p50_views || 0);

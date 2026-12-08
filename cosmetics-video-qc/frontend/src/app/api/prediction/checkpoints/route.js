@@ -42,15 +42,35 @@ export async function GET(request) {
       );
     }
 
-    const { data: actuals, error: actErr } = await supabase
+    const currentGeneration = Number(run?.link_generation ?? 0);
+
+    let actualsQuery = supabase
       .from("prediction_actuals")
       .select("*")
-      .eq("prediction_run_id", targetRunId)
-      .order("recorded_at", { ascending: true });
+      .eq("prediction_run_id", targetRunId);
+    if (run) {
+      actualsQuery = actualsQuery.eq("link_generation", currentGeneration);
+    }
+    const { data: actuals, error: actErr } = await actualsQuery.order("recorded_at", { ascending: true });
 
     if (actErr) {
       return internalError(actErr, { route: "prediction/checkpoints" });
     }
+
+    let checkpointJobs = [];
+    if (run) {
+      try {
+        const { data: jobsData } = await supabase
+          .from("prediction_checkpoint_jobs")
+          .select("checkpoint, status, attempts, due_at, next_attempt_at, last_error_code, link_generation")
+          .eq("prediction_run_id", targetRunId)
+          .eq("link_generation", currentGeneration);
+        checkpointJobs = jobsData || [];
+      } catch (_) {
+        checkpointJobs = [];
+      }
+    }
+    const jobsByCheckpoint = new Map(checkpointJobs.map((j) => [j.checkpoint, j]));
 
     const predictedP50 = Number(run?.p50_views ?? 0);
     const predictedP25 = Number(run?.p25_views ?? 0);
@@ -78,15 +98,18 @@ export async function GET(request) {
         diffViews: diff,
         errorPct,
         withinRange,
+        status: cp.status || "legacy_unverified",
+        linkGeneration: Number(cp.link_generation ?? 0),
       };
     });
 
     const standardCheckpoints = ["24h", "72h", "7d", "30d"];
     const statusGrid = standardCheckpoints.map((cpName) => {
       const logged = enrichedCheckpoints.find((c) => c.checkpoint === cpName);
-      let dueAt = null;
+      const job = jobsByCheckpoint.get(cpName) || null;
+      let dueAt = job?.due_at || null;
       const pubAnchor = run?.published_at || run?.post_linked_at;
-      if (pubAnchor) {
+      if (!dueAt && pubAnchor) {
         const linkTime = new Date(pubAnchor).getTime();
         const hrs = CHECKPOINT_HOURS[cpName] || 24;
         dueAt = new Date(linkTime + hrs * 3600 * 1000).toISOString();
@@ -96,6 +119,11 @@ export async function GET(request) {
         checkpoint: cpName,
         isLogged: Boolean(logged),
         dueAt,
+        jobStatus: job?.status || null,
+        actualStatus: logged?.status || null,
+        attempts: job ? Number(job.attempts || 0) : 0,
+        errorCode: job?.last_error_code || null,
+        nextAttemptAt: job?.next_attempt_at || null,
         data: logged || null,
       };
     });
@@ -126,8 +154,9 @@ export async function POST(request) {
 
     let query = supabase
       .from("prediction_runs")
-      .select("id, platform, published_post_url, published_at, post_linked_at, p25_views, p50_views, p75_views, run_type, is_link_locked")
+      .select("id, platform, published_post_url, published_at, post_linked_at, p25_views, p50_views, p75_views, run_type, is_link_locked, link_generation, is_test")
       .eq("run_type", "automated_post_qc")
+      .eq("is_test", false)
       .not("published_post_url", "is", null);
 
     if (predictionRunId) {
@@ -145,6 +174,7 @@ export async function POST(request) {
     const now = Date.now();
 
     for (const r of runs || []) {
+      if (r.is_test) continue;
       const pubTime = r.published_at || r.post_linked_at;
       if (!pubTime || !r.published_post_url) continue;
 
@@ -153,7 +183,8 @@ export async function POST(request) {
       const { data: existingActuals } = await supabase
         .from("prediction_actuals")
         .select("checkpoint")
-        .eq("prediction_run_id", r.id);
+        .eq("prediction_run_id", r.id)
+        .eq("link_generation", Number(r.link_generation ?? 0));
 
       const existingCps = new Set((existingActuals || []).map((x) => x.checkpoint));
       const dueCheckpoints = Object.entries(CHECKPOINT_HOURS)

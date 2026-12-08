@@ -126,15 +126,19 @@ export async function GET() {
     try {
       const { data: actData } = await supabase
         .from("prediction_actuals")
-        .select("actual_views, prediction_runs(p50_views)")
+        .select("actual_views, link_generation, status, prediction_runs(p50_views, link_generation, is_test)")
         .limit(200);
 
       if (actData && actData.length > 0) {
         let sumApe = 0;
         let count = 0;
         for (const item of actData) {
+          const pr = item.prediction_runs;
+          if (!pr || pr.is_test) continue;
+          if (item.status !== "on_time") continue;
+          if (Number(item.link_generation ?? 0) !== Number(pr.link_generation ?? 0)) continue;
           const actual = Number(item.actual_views || 0);
-          const predicted = Number(item.prediction_runs?.p50_views || 0);
+          const predicted = Number(pr.p50_views || 0);
           if (actual > 0 && predicted > 0) {
             sumApe += (Math.abs(actual - predicted) / actual) * 100.0;
             count += 1;

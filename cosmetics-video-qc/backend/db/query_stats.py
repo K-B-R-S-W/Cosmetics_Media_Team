@@ -48,14 +48,25 @@ def get_dashboard_metrics():
 
         calibration_mape = "--"
         try:
-            act_res = db.table("prediction_actuals").select("actual_views, prediction_runs(p50_views)").limit(200).execute()
+            act_res = (
+                db.table("prediction_actuals")
+                .select("actual_views, link_generation, status, prediction_runs(p50_views, link_generation, is_test)")
+                .limit(200)
+                .execute()
+            )
             act_data = act_res.data or []
             if act_data:
                 sum_ape = 0.0
                 count = 0
                 for item in act_data:
-                    act_val = float(item.get("actual_views") or 0)
                     pr = item.get("prediction_runs") or {}
+                    if not pr or pr.get("is_test"):
+                        continue
+                    if item.get("status") != "on_time":
+                        continue
+                    if int(item.get("link_generation") or 0) != int(pr.get("link_generation") or 0):
+                        continue
+                    act_val = float(item.get("actual_views") or 0)
                     pred_val = float(pr.get("p50_views") or 0)
                     if act_val > 0 and pred_val > 0:
                         sum_ape += (abs(act_val - pred_val) / act_val) * 100.0
