@@ -9,9 +9,10 @@ collection pipeline (`migrations 058–060` + Phase 4 application cutover + Phas
    `/api/cron/prediction-checkpoints` wakes the worker whenever jobs are claimable,
    even if the flag is off. **Always enable the flag on the Fly worker BEFORE
    scheduling `pg_cron`**, otherwise the worker wakes on every tick and does nothing.
-2. **Never link a real post while the flag is off:** Legacy collection writes actuals
-   with `link_generation = 0` and `status = 'legacy_unverified'`, which the new
-   generation-scoped readers intentionally hide.
+2. **Checkpoint jobs are the sole actuals collection path:** The legacy on-demand
+   feedback pass (`competitors/prediction_feedback.py`, `evaluate_and_log_checkpoints`,
+   and `refetch_single_post_metrics`) has been retired. While
+   `PREDICTION_CHECKPOINT_WORKER_ENABLED` is off, no checkpoint actuals are collected.
 3. **`p_now` is honoured only for `is_test = true` runs.** Non-test runs always use
    database `NOW()`.
 4. **Daily Apify spend cap:** Always set `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD=1`
@@ -88,8 +89,8 @@ Confirm the flag and cap are applied (without printing secret values):
    fly logs --app cosmetics-media-worker --no-tail
    ```
    The worker boots, runs one poll pass, and exits cleanly back to `stopped` after
-   `WORKER_IDLE_EXIT_SEC=60`. On the next check or Step 7 wake, confirm no legacy
-   on-demand feedback runs and checkpoint jobs are claimed by the worker.
+   `WORKER_IDLE_EXIT_SEC=60`. On the next Step 7 wake, confirm checkpoint jobs are
+   claimed and processed by the worker.
 
 ### Step 5 — Install Ops SQL, Schedule 1-Minute QA Cadence, Verify Auth & Ticks
 1. Run Sections 1 and 2 of `backend/db/ops/prediction_checkpoint_cron.sql` in the

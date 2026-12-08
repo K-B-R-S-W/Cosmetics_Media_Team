@@ -652,19 +652,6 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
             "per_competitor_results": results,
             "cost_usd": cost,
         }).eq("id", run_id).execute()
-        # W6: run prediction feedback only AFTER the run is marked complete, so a
-        # slow or failing feedback pass can never affect the check's outcome.
-        try:
-            from competitors.prediction_feedback import run_prediction_feedback
-            feedback = run_prediction_feedback(db)
-            if feedback.get("ran"):
-                logger.info(
-                    "On-demand prediction feedback: checkpoints=%s calibration=%s seconds=%s error=%s",
-                    feedback.get("checkpoints"), feedback.get("calibration"),
-                    feedback.get("seconds"), feedback.get("error"),
-                )
-        except Exception as exc:  # never fail a completed check
-            logger.warning("Prediction feedback hook failed: %s: %s", type(exc).__name__, exc)
         return {
             "run_id": run_id,
             "report_id": report_id,
