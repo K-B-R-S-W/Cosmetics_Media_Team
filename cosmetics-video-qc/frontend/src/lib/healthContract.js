@@ -15,6 +15,8 @@ export const DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC = 3600;
 // deadline is written to active_work.hard_timeout_sec; this default only covers
 // an old row that lacks it (the enqueue default is 4200 s).
 export const DEFAULT_PRODUCT_INTEL_HARD_TIMEOUT_SEC = 4200;
+export const DEFAULT_PREDICTION_CHECKPOINT_HARD_TIMEOUT_SEC = 3000;
+export const CHECKPOINT_TICK_STALE_MS = 35 * 60 * 1000;
 // A bogus heartbeat value must never keep the badge busy indefinitely.
 export const MAX_ACTIVE_WORK_TIMEOUT_SEC = 4 * 60 * 60;
 export const ACTIVE_WORK_GRACE_MS = 120_000;
@@ -92,7 +94,8 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
     && (rawWork.kind === "job"
       || rawWork.kind === "scraper"
       || rawWork.kind === "competitor_check"
-      || rawWork.kind === "product_intel")
+      || rawWork.kind === "product_intel"
+      || rawWork.kind === "prediction_checkpoint")
     && Number.isFinite(startedAt);
   // The main loop runs jobs and scrapes inline, so last_poll_at stops moving
   // while work is active. A fresh heartbeat plus work inside its own hard
@@ -106,7 +109,9 @@ function baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now }) {
       ? DEFAULT_COMPETITOR_CHECK_HARD_TIMEOUT_SEC
       : rawWork?.kind === "product_intel"
         ? DEFAULT_PRODUCT_INTEL_HARD_TIMEOUT_SEC
-        : DEFAULT_JOB_HARD_TIMEOUT_SEC;
+        : rawWork?.kind === "prediction_checkpoint"
+          ? DEFAULT_PREDICTION_CHECKPOINT_HARD_TIMEOUT_SEC
+          : DEFAULT_JOB_HARD_TIMEOUT_SEC;
   const timeoutSec = Number.isFinite(explicitTimeout) && explicitTimeout > 0
     ? explicitTimeout
     : Number.isFinite(legacyTimeout) && legacyTimeout > 0
@@ -279,6 +284,38 @@ function attachOnDemand(result, onDemandWorker, queue, now, heartbeatValue, wake
   };
 }
 
+export function evaluateCheckpointSchedulerHealth(checkpointScheduler, now = Date.now()) {
+  if (!checkpointScheduler || checkpointScheduler.installed !== true) {
+    return null;
+  }
+  const tickMs = Date.parse(checkpointScheduler.lastTickAt || "");
+  const cronMs = Date.parse(checkpointScheduler.lastCronRunAt || "");
+  const hasRecentCron = Number.isFinite(cronMs) && now >= cronMs && now - cronMs <= CHECKPOINT_TICK_STALE_MS;
+  const hasRecentTick = Number.isFinite(tickMs) && now >= tickMs && now - tickMs <= CHECKPOINT_TICK_STALE_MS;
+
+  let status = "ok";
+  let reason = "ok";
+  if (hasRecentCron && (!Number.isFinite(tickMs) || tickMs < cronMs)) {
+    status = "degraded";
+    reason = "tick_not_delivered";
+  } else if (!hasRecentTick) {
+    status = "degraded";
+    reason = "no_recent_tick";
+  } else if (checkpointScheduler.lastWakeAttempted && checkpointScheduler.lastWakeOk === false) {
+    status = "degraded";
+    reason = "worker_wake_failed";
+  }
+
+  return {
+    status,
+    reason,
+    lastTickAt: checkpointScheduler.lastTickAt || null,
+    lastWakeAttempted: Boolean(checkpointScheduler.lastWakeAttempted),
+    lastWakeOk: checkpointScheduler.lastWakeOk ?? null,
+    lastWakeReason: checkpointScheduler.lastWakeReason || null,
+  };
+}
+
 export function buildHealthResponse({
   databaseOk,
   heartbeatRow,
@@ -288,9 +325,11 @@ export function buildHealthResponse({
   queue = null,
   wakeLimitReached = false,
   wakeWarning = null,
+  checkpointScheduler = null,
 }) {
   const base = baseHealthResponse({ databaseOk, heartbeatRow, pauseValue, now });
-  return attachOnDemand(
+  const schedulerDiag = evaluateCheckpointSchedulerHealth(checkpointScheduler, now);
+  const result = attachOnDemand(
     { ...base, body: { ...base.body, wakeWarning } },
     onDemandWorker,
     queue,
@@ -298,4 +337,12 @@ export function buildHealthResponse({
     heartbeatRow?.value,
     wakeLimitReached,
   );
+  if (!schedulerDiag) return result;
+  return {
+    ...result,
+    body: {
+      ...result.body,
+      checkpointScheduler: schedulerDiag,
+    },
+  };
 }

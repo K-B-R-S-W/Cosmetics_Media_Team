@@ -81,7 +81,11 @@ export async function loadHealth() {
         supabase
           .from("settings")
           .select("key, value, updated_at")
-          .in("key", ["__system_worker_heartbeat", "__system_deploy_paused"]),
+          .in("key", [
+            "__system_worker_heartbeat",
+            "__system_deploy_paused",
+            "__system_prediction_checkpoint_cron",
+          ]),
         supabase
           .from("analysis_jobs")
           .select("id, status, created_at, started_at")
@@ -130,6 +134,18 @@ export async function loadHealth() {
       queuedJobIds: jobs.filter((row) => row.status === "queued").map((row) => row.id),
       queuedRunIds: runs.filter((row) => row.status === "queued").map((row) => row.id),
     });
+    const checkpointCronRow = rows.find((row) => row.key === "__system_prediction_checkpoint_cron");
+    const checkpointScheduler = checkpointCronRow && checkpointCronRow.value && typeof checkpointCronRow.value === "object"
+      ? {
+          installed: true,
+          lastTickAt: checkpointCronRow.value.last_tick_at || checkpointCronRow.updated_at || null,
+          lastCronRunAt: checkpointCronRow.value.last_cron_run_at || null,
+          lastWakeAttempted: Boolean(checkpointCronRow.value.last_wake_attempted),
+          lastWakeOk: checkpointCronRow.value.last_wake_ok ?? null,
+          lastWakeReason: checkpointCronRow.value.last_wake_reason || null,
+        }
+      : null;
+
     return buildHealthResponse({
       databaseOk: true,
       heartbeatRow: rows.find((row) => row.key === "__system_worker_heartbeat"),
@@ -138,6 +154,7 @@ export async function loadHealth() {
       queue,
       wakeLimitReached: wakeLimitHit,
       wakeWarning,
+      checkpointScheduler,
     });
   } catch {
     return buildHealthResponse({ databaseOk: false, onDemandWorker, wakeWarning });
