@@ -146,6 +146,10 @@ export default function PostLinkingPanel({
       setError("Please enter a valid publish date and time.");
       return;
     }
+    if (parsedPublishDate.getTime() > Date.now() + 5 * 60 * 1000) {
+      setError("Publish date and time cannot be more than 5 minutes in the future.");
+      return;
+    }
 
     setLoading(true);
     setError(null);
