@@ -137,10 +137,30 @@ async function handleCronTick(request) {
     }
 
     try {
-      await supabase.from("settings").upsert(
+      let existingValue = {};
+      try {
+        const { data: existingRow, error: readErr } = await supabase
+          .from("settings")
+          .select("value")
+          .eq("key", CHECKPOINT_CRON_SETTINGS_KEY)
+          .maybeSingle();
+        if (
+          !readErr
+          && existingRow?.value
+          && typeof existingRow.value === "object"
+          && !Array.isArray(existingRow.value)
+        ) {
+          existingValue = existingRow.value;
+        }
+      } catch {
+        existingValue = {};
+      }
+
+      const { error: writeErr } = await supabase.from("settings").upsert(
         {
           key: CHECKPOINT_CRON_SETTINGS_KEY,
           value: {
+            ...existingValue,
             last_tick_at: nowIso,
             last_claimable_count: claimableCount,
             seeded_runs: seededRuns,
@@ -152,7 +172,12 @@ async function handleCronTick(request) {
         },
         { onConflict: "key" }
       );
-    } catch (_) {}
+      if (writeErr) {
+        console.error("prediction-checkpoints settings write failed", writeErr.message);
+      }
+    } catch (err) {
+      console.error("prediction-checkpoints settings write failed", err.message);
+    }
 
     return NextResponse.json({
       success: true,
