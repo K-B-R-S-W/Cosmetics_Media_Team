@@ -54,6 +54,27 @@ export async function POST(request) {
       );
     }
 
+    if (typeof publishedAt !== "string" || !publishedAt.trim()) {
+      return NextResponse.json(
+        { error: "publishedAt is required and must be a valid date string" },
+        { status: 400 }
+      );
+    }
+    const parsedPublishDate = new Date(publishedAt);
+    if (Number.isNaN(parsedPublishDate.getTime())) {
+      return NextResponse.json(
+        { error: "publishedAt must be a valid date" },
+        { status: 400 }
+      );
+    }
+    if (parsedPublishDate.getTime() > Date.now() + 5 * 60 * 1000) {
+      return NextResponse.json(
+        { error: "publishedAt cannot be more than 5 minutes in the future" },
+        { status: 400 }
+      );
+    }
+    const publishIso = parsedPublishDate.toISOString();
+
     const supabase = getServerSupabase();
 
     const { data: run, error: fetchErr } = await resolvePredictionRun(supabase, {
@@ -97,16 +118,6 @@ export async function POST(request) {
     }
 
     const now = new Date().toISOString();
-    let publishIso = now;
-    if (publishedAt) {
-      try {
-        const parsed = new Date(publishedAt);
-        if (!isNaN(parsed.getTime())) {
-          publishIso = parsed.toISOString();
-        }
-      } catch (_) {}
-    }
-
     const cleanPlatformPostId = publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null;
     const jobSpecs = buildCheckpointJobSpecs(publishIso, run.platform);
 

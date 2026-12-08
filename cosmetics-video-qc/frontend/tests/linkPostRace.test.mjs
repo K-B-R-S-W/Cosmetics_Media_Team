@@ -83,11 +83,16 @@ function installPostgrest() {
   };
 }
 
+const VALID_PAST_PUBLISHED_AT = "2026-12-01T10:00:00.000Z";
+
 function linkRequest(body) {
+  const payload = Object.prototype.hasOwnProperty.call(body, "publishedAt")
+    ? body
+    : { publishedAt: VALID_PAST_PUBLISHED_AT, ...body };
   return POST(new Request("http://localhost/api/prediction/link-post", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   }));
 }
 
