@@ -240,7 +240,7 @@ BEGIN
                 (v_item->>'late_ends_at')::timestamptz,
                 COALESCE(v_item->>'status', 'pending')
             )
-            ON CONFLICT (prediction_run_id, link_generation, checkpoint) DO NOTHING;
+            ON CONFLICT ON CONSTRAINT uq_prediction_checkpoint_jobs_run_gen_cp DO NOTHING;
             v_jobs_inserted := v_jobs_inserted + 1;
         END LOOP;
     END IF;
@@ -364,7 +364,7 @@ BEGIN
             (v_item->>'late_ends_at')::timestamptz,
             COALESCE(v_item->>'status', 'pending')
         )
-        ON CONFLICT (prediction_run_id, link_generation, checkpoint) DO NOTHING;
+        ON CONFLICT ON CONSTRAINT uq_prediction_checkpoint_jobs_run_gen_cp DO NOTHING;
         GET DIAGNOSTICS v_rc = ROW_COUNT;
         v_inserted := v_inserted + v_rc;
     END LOOP;
