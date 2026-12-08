@@ -94,6 +94,7 @@ test("R9 the invite/confirm and forgot-password pages are the only new public ro
     // Trends adds one exact-path cron entry; its route enforces CRON_SECRET.
     [
       "/api/cron/competitor-scan",
+      "/api/cron/prediction-checkpoints",
       "/api/cron/trends-cleanup",
       "/api/csp-report",
       "/api/health",

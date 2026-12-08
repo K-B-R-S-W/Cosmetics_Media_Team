@@ -14,6 +14,7 @@ export const PUBLIC_PATHS = [
   // Trends video expiry. Exact path, like the entry above; the route enforces the
   // same CRON_SECRET bearer check before it touches storage.
   "/api/cron/trends-cleanup",
+  "/api/cron/prediction-checkpoints",
   // RUN 15 / F2-07: browsers POST CSP violation reports without cookies. The route
   // logs one line, stores nothing, and returns 204, so an anonymous caller gains only
   // a log line. Exact path, like the other entries - never a prefix.

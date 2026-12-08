@@ -1,0 +1,180 @@
+import test, { beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+
+register("./support/jsxLoader.mjs", import.meta.url);
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://supabase.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
+process.env.PREDICTION_CHECKPOINT_CRON_SECRET = "test-checkpoint-secret";
+delete process.env.FLY_API_TOKEN;
+delete process.env.FLY_APP_NAME;
+delete process.env.FLY_WORKER_MACHINE_ID;
+
+const { GET, POST } = await import("../src/app/api/cron/prediction-checkpoints/route.js");
+const { isPublicPath } = await import("../src/lib/supabaseAuthMiddleware.js");
+
+let dueJobs;
+let heartbeatRow;
+let linkedRuns;
+let existingJobs;
+let rpcCalls;
+
+function installMockSupabase() {
+  dueJobs = [];
+  heartbeatRow = null;
+  linkedRuns = [];
+  existingJobs = [];
+  rpcCalls = [];
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(typeof input === "string" ? input : input.url));
+    const path = url.pathname;
+    const method = (init.method || "GET").toUpperCase();
+
+    if (path.endsWith("/rpc/sweep_prediction_checkpoint_jobs")) {
+      rpcCalls.push({ name: "sweep_prediction_checkpoint_jobs", body: JSON.parse(init.body || "{}") });
+      return new Response(JSON.stringify([{ missed_count: 0, expired_retry_count: 0, reclaimed_count: 0, failed_lease_count: 0 }]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/rpc/seed_prediction_checkpoint_jobs")) {
+      rpcCalls.push({ name: "seed_prediction_checkpoint_jobs", body: JSON.parse(init.body || "{}") });
+      return new Response(JSON.stringify([{ jobs_created: 4 }]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/prediction_runs")) {
+      return new Response(JSON.stringify(linkedRuns), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/prediction_checkpoint_jobs")) {
+      if (url.searchParams.get("prediction_run_id")) {
+        return new Response(JSON.stringify(existingJobs), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify(dueJobs), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/settings")) {
+      if (method === "POST") {
+        return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify(heartbeatRow), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+  };
+}
+
+beforeEach(() => {
+  installMockSupabase();
+});
+
+test("middleware allowlists exact /api/cron/prediction-checkpoints path and not prefixes", () => {
+  assert.equal(isPublicPath("/api/cron/prediction-checkpoints"), true);
+  assert.equal(isPublicPath("/api/cron/prediction-checkpoints/extra"), false);
+  assert.equal(isPublicPath("/api/cron/unknown"), false);
+});
+
+test("cron route rejects missing or wrong secret with 401", async () => {
+  const noAuth = await GET(new Request("http://localhost/api/cron/prediction-checkpoints"));
+  assert.equal(noAuth.status, 401);
+
+  const badAuth = await POST(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    method: "POST",
+    headers: { authorization: "Bearer wrong-secret" },
+  }));
+  assert.equal(badAuth.status, 401);
+});
+
+test("cron route sweeps, seeds missing jobs, and does not wake when idle", async () => {
+  linkedRuns = [
+    {
+      id: "run-unseeded",
+      platform: "instagram",
+      published_at: "2026-12-01T10:00:00.000Z",
+      link_generation: 1,
+    },
+  ];
+  const res = await POST(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    method: "POST",
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.seededRuns, 1);
+  assert.equal(body.claimableCount, 0);
+  assert.equal(body.wakeAttempted, false);
+  assert.ok(rpcCalls.some((c) => c.name === "sweep_prediction_checkpoint_jobs"));
+  assert.ok(rpcCalls.some((c) => c.name === "seed_prediction_checkpoint_jobs"));
+});
+
+test("cron route does not wake when claimable job exists but worker heartbeat is fresh", async () => {
+  const now = Date.now();
+  dueJobs = [
+    {
+      id: "job-due-1",
+      status: "pending",
+      attempts: 0,
+      due_at: new Date(now - 60_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+  ];
+  heartbeatRow = {
+    key: "__system_worker_heartbeat",
+    updated_at: new Date(now - 10_000).toISOString(),
+    value: { timestamp: Math.floor((now - 10_000) / 1000), system_status: "SYSTEM ONLINE", status: "200 OK" },
+  };
+
+  const res = await GET(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.claimableCount, 1);
+  assert.equal(body.heartbeatFresh, true);
+  assert.equal(body.wakeAttempted, false);
+});
+
+test("cron route attempts wake when claimable job exists and heartbeat is stale", async () => {
+  const now = Date.now();
+  dueJobs = [
+    {
+      id: "job-due-2",
+      status: "pending",
+      attempts: 0,
+      due_at: new Date(now - 60_000).toISOString(),
+      grace_ends_at: new Date(now + 3600_000).toISOString(),
+      late_ends_at: new Date(now + 12 * 3600_000).toISOString(),
+      next_attempt_at: null,
+    },
+  ];
+  heartbeatRow = {
+    key: "__system_worker_heartbeat",
+    updated_at: new Date(now - 600_000).toISOString(),
+    value: { timestamp: Math.floor((now - 600_000) / 1000) },
+  };
+
+  const res = await GET(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.claimableCount, 1);
+  assert.equal(body.heartbeatFresh, false);
+  assert.equal(body.wakeAttempted, true);
+});
