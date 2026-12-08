@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { resolvePredictionRun } from "@/lib/predictionRunLookup";
-import { buildCheckpointJobSpecs } from "@/lib/checkpointPolicy";
+import {
+  buildCheckpointJobSpecs,
+  canonicalCheckpointPlatform,
+  isUrlHostMatchingPlatform,
+} from "@/lib/checkpointPolicy";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +54,27 @@ export async function POST(request) {
       );
     }
 
+    if (typeof publishedAt !== "string" || !publishedAt.trim()) {
+      return NextResponse.json(
+        { error: "publishedAt is required and must be a valid date string" },
+        { status: 400 }
+      );
+    }
+    const parsedPublishDate = new Date(publishedAt);
+    if (Number.isNaN(parsedPublishDate.getTime())) {
+      return NextResponse.json(
+        { error: "publishedAt must be a valid date" },
+        { status: 400 }
+      );
+    }
+    if (parsedPublishDate.getTime() > Date.now() + 5 * 60 * 1000) {
+      return NextResponse.json(
+        { error: "publishedAt cannot be more than 5 minutes in the future" },
+        { status: 400 }
+      );
+    }
+    const publishIso = parsedPublishDate.toISOString();
+
     const supabase = getServerSupabase();
 
     const { data: run, error: fetchErr } = await resolvePredictionRun(supabase, {
@@ -69,6 +94,16 @@ export async function POST(request) {
       );
     }
 
+    const expectedPlatform = canonicalCheckpointPlatform(run.platform);
+    if (expectedPlatform && !isUrlHostMatchingPlatform(parsedUrl, expectedPlatform)) {
+      return NextResponse.json(
+        {
+          error: `URL host (${parsedUrl.hostname}) does not match this prediction's platform (${expectedPlatform}). Please paste a ${expectedPlatform} post URL.`,
+        },
+        { status: 400 }
+      );
+    }
+
     if ((run.published_post_url && run.published_post_url.trim()) || run.is_link_locked) {
       return NextResponse.json(
         {
@@ -83,16 +118,6 @@ export async function POST(request) {
     }
 
     const now = new Date().toISOString();
-    let publishIso = now;
-    if (publishedAt) {
-      try {
-        const parsed = new Date(publishedAt);
-        if (!isNaN(parsed.getTime())) {
-          publishIso = parsed.toISOString();
-        }
-      } catch (_) {}
-    }
-
     const cleanPlatformPostId = publishedPlatformPostId ? String(publishedPlatformPostId).trim() : null;
     const jobSpecs = buildCheckpointJobSpecs(publishIso, run.platform);
 

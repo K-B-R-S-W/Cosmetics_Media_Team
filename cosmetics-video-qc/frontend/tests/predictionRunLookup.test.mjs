@@ -275,6 +275,7 @@ test("link-post by jobId selects automated_post_qc row even when a newer what-if
     body: JSON.stringify({
       jobId: JOB_ID,
       publishedPostUrl: "https://instagram.com/p/newpost",
+      publishedAt: "2026-12-01T10:00:00.000Z",
     }),
   }));
   assert.equal(res.status, 200);
@@ -290,6 +291,7 @@ test("link-post by predictionRunId still rejects a what-if run with 400", async 
     body: JSON.stringify({
       predictionRunId: NEWER_WHAT_IF_RUN.id,
       publishedPostUrl: "https://instagram.com/p/newpost",
+      publishedAt: "2026-12-01T10:00:00.000Z",
     }),
   }));
   assert.equal(res.status, 400);

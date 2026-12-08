@@ -83,11 +83,16 @@ function installPostgrest() {
   };
 }
 
+const VALID_PAST_PUBLISHED_AT = "2026-12-01T10:00:00.000Z";
+
 function linkRequest(body) {
+  const payload = Object.prototype.hasOwnProperty.call(body, "publishedAt")
+    ? body
+    : { publishedAt: VALID_PAST_PUBLISHED_AT, ...body };
   return POST(new Request("http://localhost/api/prediction/link-post", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   }));
 }
 
@@ -100,6 +105,96 @@ test("link-post rejects non-http URLs and oversized URLs", async () => {
     const response = await linkRequest({ predictionRunId: "run-1", publishedPostUrl });
     assert.equal(response.status, 400, publishedPostUrl.slice(0, 40));
   }
+});
+
+test("link-post rejects URLs whose host does not match the prediction run platform before calling RPC", async () => {
+  rowState = { published_post_url: null, is_link_locked: false, platform: "tiktok" };
+  const igOnTikTok = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://www.instagram.com/reel/ABC123/",
+  });
+  assert.equal(igOnTikTok.status, 400);
+  const body1 = await igOnTikTok.json();
+  assert.match(body1.error, /tiktok/i);
+  assert.equal(rpcCalls.length, 0);
+
+  installPostgrest();
+  rowState = { published_post_url: null, is_link_locked: false, platform: "instagram" };
+  const ttOnIg = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://www.tiktok.com/@brand/video/71234567890",
+  });
+  assert.equal(ttOnIg.status, 400);
+  const body2 = await ttOnIg.json();
+  assert.match(body2.error, /instagram/i);
+  assert.equal(rpcCalls.length, 0);
+
+  installPostgrest();
+  rowState = { published_post_url: null, is_link_locked: false, platform: "instagram" };
+  const instagrAm = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://instagr.am/p/ABC123/",
+  });
+  assert.equal(instagrAm.status, 200);
+  assert.equal(rpcCalls.length, 1);
+});
+
+test("link-post rejects lookalike hosts, allows subdomains, and fails open on unknown platform", async () => {
+  for (const lookalikeUrl of [
+    "https://tiktok.com.evil.com/x",
+    "https://nottiktok.com/x",
+    "https://evil.com/?u=tiktok.com",
+  ]) {
+    installPostgrest();
+    rowState = { published_post_url: null, is_link_locked: false, platform: "tiktok" };
+    const res = await linkRequest({
+      predictionRunId: "run-1",
+      publishedPostUrl: lookalikeUrl,
+    });
+    assert.equal(res.status, 400, lookalikeUrl);
+    assert.equal(rpcCalls.length, 0, lookalikeUrl);
+  }
+
+  installPostgrest();
+  rowState = { published_post_url: null, is_link_locked: false, platform: "tiktok" };
+  const subdomainRes = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://vm.tiktok.com/abc/",
+  });
+  assert.equal(subdomainRes.status, 200);
+  assert.equal(rpcCalls.length, 1);
+
+  installPostgrest();
+  rowState = { published_post_url: null, is_link_locked: false, platform: "linkedin" };
+  const unknownPlatformRes = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://www.linkedin.com/posts/cosmetics-lk-123",
+  });
+  assert.equal(unknownPlatformRes.status, 200);
+  assert.equal(rpcCalls.length, 1);
+});
+
+test("link-post rejects missing, invalid, and future publishedAt before Supabase calls", async () => {
+  const futureIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  for (const badPublishedAt of [undefined, null, "", "not-a-date", 12345, futureIso]) {
+    installPostgrest();
+    const res = await linkRequest({
+      predictionRunId: "run-1",
+      publishedPostUrl: "https://www.instagram.com/reel/ABC123/",
+      publishedAt: badPublishedAt,
+    });
+    assert.equal(res.status, 400, `publishedAt=${JSON.stringify(badPublishedAt)}`);
+    assert.equal(rpcCalls.length, 0, `publishedAt=${JSON.stringify(badPublishedAt)}`);
+  }
+
+  installPostgrest();
+  const okRes = await linkRequest({
+    predictionRunId: "run-1",
+    publishedPostUrl: "https://www.instagram.com/reel/ABC123/",
+    publishedAt: "2026-12-01T08:00:00.000Z",
+  });
+  assert.equal(okRes.status, 200);
+  assert.equal(rpcCalls.length, 1);
 });
 
 test("an empty, whitespace-only or null stored URL is still linkable via RPC", async () => {
