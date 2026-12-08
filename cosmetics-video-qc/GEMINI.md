@@ -58,19 +58,18 @@ Every UI change must be tested like this:
 
 ### Playwright UI mode (real-time view)
 
-`npx playwright test --ui` opens an interactive desktop window. An agent cannot
-see or operate it, so the agent must **not** claim it ran UI mode. Instead:
+Whenever UI mode is wanted, the agent starts it itself as a detached background
+process so the window opens on the owner's desktop (Windows: `Start-Process`;
+keep the exact command in the report), using `playwright.claude.config.mjs`. The
+owner must never need to open it manually. Because the agent cannot see or
+operate the desktop window, the agent then also runs the same specs headless
+with trace, screenshot and video recording on (`playwright.claude.config.mjs`)
+for evidence, opens the results, and reports what it saw.
 
-- The agent runs the specs (headless, or `--headed` if it is on the owner's own
-  desktop session) with trace, screenshot and video on, opens the results, and
-  reports what it saw.
-- The agent then gives the owner the exact commands to watch it live:
-  - `npx playwright test <spec files> --ui --config playwright.claude.config.mjs`
-  - to serve UI mode to a browser tab on a machine without a display:
-    `npx playwright test <spec files> --ui --ui-host=0.0.0.0 --ui-port=8080`
-  - to replay a recording: `npx playwright show-trace <path to trace.zip>` and
-    `npx playwright show-report`
-- The report must state which mode was really used and the trace paths.
+- The report must state which mode really ran, that the agent cannot see the
+  window, the exact `Start-Process` command used, and the trace paths.
+- To replay a recording: `npx playwright show-trace <path to trace.zip>` and
+  `npx playwright show-report`.
 
 ## A3. Frontend gate (MUST pass before every checkpoint report)
 
