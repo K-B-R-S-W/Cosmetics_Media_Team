@@ -17,6 +17,9 @@ const { isPublicPath } = await import("../src/lib/supabaseAuthMiddleware.js");
 
 let dueJobs;
 let heartbeatRow;
+let cronSettingsRow;
+let cronSettingsReadError;
+let settingsUpserts;
 let linkedRuns;
 let existingJobs;
 let rpcCalls;
@@ -24,6 +27,9 @@ let rpcCalls;
 function installMockSupabase() {
   dueJobs = [];
   heartbeatRow = null;
+  cronSettingsRow = null;
+  cronSettingsReadError = false;
+  settingsUpserts = [];
   linkedRuns = [];
   existingJobs = [];
   rpcCalls = [];
@@ -67,7 +73,21 @@ function installMockSupabase() {
     }
     if (path.endsWith("/settings")) {
       if (method === "POST") {
+        settingsUpserts.push(JSON.parse(init.body || "{}"));
         return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const keyFilter = url.searchParams.get("key") || "";
+      if (keyFilter.includes("__system_prediction_checkpoint_cron")) {
+        if (cronSettingsReadError) {
+          return new Response(JSON.stringify({ message: "simulated read failure" }), {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(cronSettingsRow), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
       return new Response(JSON.stringify(heartbeatRow), {
         status: 200,
@@ -270,4 +290,44 @@ test("cron route ignores running job with live lease or ineligible expired lease
   const body = await res.json();
   assert.equal(body.claimableCount, 0);
   assert.equal(body.wakeAttempted, false);
+});
+
+test("cron route preserves existing last_cron_run_at and unknown keys, never invents last_cron_run_at, and survives pre-read error", async () => {
+  cronSettingsRow = {
+    value: {
+      last_cron_run_at: "2026-12-08T12:00:00.000Z",
+      custom_meta: "preserve-me",
+    },
+  };
+  const res1 = await POST(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    method: "POST",
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res1.status, 200);
+  assert.equal(settingsUpserts.length, 1);
+  assert.equal(settingsUpserts[0].value.last_cron_run_at, "2026-12-08T12:00:00.000Z");
+  assert.equal(settingsUpserts[0].value.custom_meta, "preserve-me");
+  assert.ok(settingsUpserts[0].value.last_tick_at);
+
+  installMockSupabase();
+  cronSettingsRow = null;
+  const res2 = await POST(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    method: "POST",
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res2.status, 200);
+  assert.equal(settingsUpserts.length, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(settingsUpserts[0].value, "last_cron_run_at"), false);
+  assert.ok(settingsUpserts[0].value.last_tick_at);
+
+  installMockSupabase();
+  cronSettingsReadError = true;
+  const res3 = await POST(new Request("http://localhost/api/cron/prediction-checkpoints", {
+    method: "POST",
+    headers: { authorization: "Bearer test-checkpoint-secret" },
+  }));
+  assert.equal(res3.status, 200);
+  assert.equal(settingsUpserts.length, 1);
+  assert.ok(settingsUpserts[0].value.last_tick_at);
+  assert.equal(settingsUpserts[0].value.last_claimable_count, 0);
 });
