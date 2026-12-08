@@ -326,6 +326,7 @@ JOB_KIND_LABELS = {
     "scraper": "scrape",
     "competitor_check": "competitor_check",
     "product_intel": "product_intel",
+    "prediction_checkpoint": "prediction_checkpoint",
 }
 
 
@@ -1060,11 +1061,51 @@ class WorkerService:
             return True
         return False
 
+    def _prediction_checkpoints_have_work(self, db: Any) -> bool:
+        from prediction.checkpoint_jobs import (
+            has_claimable_checkpoint_jobs,
+            is_checkpoint_worker_enabled,
+        )
+
+        if not is_checkpoint_worker_enabled():
+            return False
+        return has_claimable_checkpoint_jobs(db)
+
+    def _process_prediction_checkpoint_job(
+        self,
+        db: Any,
+        *,
+        deploy_paused: bool = False,
+    ) -> bool:
+        from prediction.checkpoint_jobs import (
+            is_checkpoint_worker_enabled,
+            process_one_checkpoint_job,
+        )
+
+        if deploy_paused or not self.running or not is_checkpoint_worker_enabled():
+            return False
+
+        self.active_work = {
+            "kind": "prediction_checkpoint",
+            "id": None,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            res = process_one_checkpoint_job(db, self.claim_manager.worker_id)
+            return bool(res.get("did_work"))
+        except Exception as exc:  # noqa: BLE001 - never crash the daemon loop
+            logger.error("Prediction checkpoint job pass failed: %s", exc)
+            return False
+        finally:
+            self.active_work = None
+
     def _queues_have_work(self, db: Any) -> bool:
         """Any queue at all, Product Intel included, so idle exit waits for it."""
         if self._other_queues_have_work(db):
             return True
-        return self._product_intel_has_work(db)
+        if self._product_intel_has_work(db):
+            return True
+        return self._prediction_checkpoints_have_work(db)
 
     def _keep_alive_for_gate(self, idle_policy: IdleExitPolicy, reason: str, db: Any = None) -> None:
         if db is not None:
@@ -1681,6 +1722,7 @@ class WorkerService:
                         break
 
                     budget = self.cost_router.budget_status()
+                    claim = None
                     if budget.blocked:
                         if not _budget_blocked_logged:
                             logger.error("%s", budget.message)
@@ -1688,10 +1730,27 @@ class WorkerService:
                         self._keep_alive_for_gate(
                             idle_policy, "the daily budget gate is blocking", db=db
                         )
+                        did_checkpoint = False
+                        if (
+                            self.running
+                            and not deploy_paused
+                            and not did_scraper
+                            and not did_check
+                            and not did_product_intel
+                        ):
+                            did_checkpoint = self._process_prediction_checkpoint_job(
+                                db, deploy_paused=deploy_paused
+                            )
+                            if did_checkpoint and idle_policy.enabled:
+                                idle_policy.reset()
                         self._db_ok()
                         if once:
                             break
-                        time.sleep(self.poll_backoff.on_idle())
+                        if did_checkpoint:
+                            self.poll_backoff.on_work()
+                            time.sleep(self.poll_interval_sec)
+                        else:
+                            time.sleep(self.poll_backoff.on_idle())
                         continue
                     _budget_blocked_logged = False
 
@@ -1707,6 +1766,21 @@ class WorkerService:
                             if idle_policy.enabled:
                                 idle_policy.reset()
 
+                    did_checkpoint = False
+                    if (
+                        self.running
+                        and not deploy_paused
+                        and not did_scraper
+                        and not did_check
+                        and not did_product_intel
+                        and not claim
+                    ):
+                        did_checkpoint = self._process_prediction_checkpoint_job(
+                            db, deploy_paused=deploy_paused
+                        )
+                        if did_checkpoint and idle_policy.enabled:
+                            idle_policy.reset()
+
                     # Did this pass do ANY work? If not, the next wait is a
                     # backoff step rather than the flat poll interval: an idle
                     # pass is ~9 queries, so at 3 s a worker with nothing to do
@@ -1714,7 +1788,7 @@ class WorkerService:
                     # base interval immediately, so a queue that fills is still
                     # picked up within one step.
                     did_work = bool(
-                        did_scraper or did_check or did_product_intel or claim
+                        did_scraper or did_check or did_product_intel or claim or did_checkpoint
                     )
 
                     if idle_policy.enabled:
