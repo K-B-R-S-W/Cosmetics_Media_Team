@@ -88,7 +88,7 @@ def test_apify_budget_safeguard_blocks_claim_when_cap_exceeded(monkeypatch):
 
     res = process_one_checkpoint_job(db, "worker-1")
     assert res["did_work"] is False
-    assert res["outcome"] == "apify_budget_blocked"
+    assert res["reason"] == "apify_budget_blocked"
     rpc_names = [name for name, _ in db.rpc_calls]
     assert "sweep_prediction_checkpoint_jobs" in rpc_names
     assert "claim_due_prediction_checkpoint" not in rpc_names
@@ -117,10 +117,11 @@ def test_process_one_checkpoint_job_completes_and_recomputes_calibration_for_non
             ],
             "complete_prediction_checkpoint_job": [
                 {
-                    "outcome": "completed",
-                    "job_status": "succeeded",
-                    "actual_status": "on_time",
+                    "ok": True,
+                    "reason": "completed",
                     "actual_id": "act-1",
+                    "actual_status": "on_time",
+                    "job_status": "succeeded",
                 }
             ],
         },
@@ -150,8 +151,11 @@ def test_process_one_checkpoint_job_completes_and_recomputes_calibration_for_non
     )
 
     assert res["did_work"] is True
-    assert res["outcome"] == "completed"
+    assert res["ok"] is True
+    assert res["reason"] == "completed"
+    assert res["actual_id"] == "act-1"
     assert res["actual_status"] == "on_time"
+    assert res["job_status"] == "succeeded"
     assert res["calibration_recomputed"] is True
     assert recomputed["count"] == 1
 
@@ -159,6 +163,63 @@ def test_process_one_checkpoint_job_completes_and_recomputes_calibration_for_non
     assert complete_call["p_actual_views"] == 12000
     assert complete_call["p_actual_comments"] is None
     assert "error_pct" not in complete_call
+
+
+def test_process_one_checkpoint_job_treats_complete_ok_false_as_not_completed():
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    recomputed = {"count": 0}
+
+    db = _FakeDB(
+        table_rows={"prediction_checkpoint_jobs": []},
+        rpc_responses={
+            "sweep_prediction_checkpoint_jobs": [{}],
+            "claim_due_prediction_checkpoint": [
+                {
+                    "id": "job-refused",
+                    "prediction_run_id": "run-1",
+                    "link_generation": 1,
+                    "checkpoint": "24h",
+                    "platform": "instagram",
+                    "published_post_url": "https://www.instagram.com/reel/ABC/",
+                    "lease_token": "tok-1",
+                    "attempts": 1,
+                    "is_test": False,
+                }
+            ],
+            "complete_prediction_checkpoint_job": [
+                {
+                    "ok": False,
+                    "reason": "lease_token_mismatch",
+                    "actual_id": None,
+                    "actual_status": None,
+                    "job_status": "running",
+                }
+            ],
+        },
+    )
+
+    res = process_one_checkpoint_job(
+        db,
+        "worker-1",
+        now_fn=lambda: now,
+        scraper_fn=lambda _p, _u: {
+            "ok": True,
+            "metrics": {"actual_views": 12000, "actual_likes": 100, "actual_comments": 5, "actual_shares": 2, "actual_saves": 10},
+            "error_code": None,
+            "retryable": False,
+            "apify_run_id": "apify-1",
+            "cost_usd": 0.01,
+            "request_started_at": now.isoformat().replace("+00:00", "Z"),
+            "observed_at": now.isoformat().replace("+00:00", "Z"),
+        },
+        recompute_calibration_fn=lambda _db: recomputed.__setitem__("count", recomputed["count"] + 1),
+    )
+
+    assert res["did_work"] is True
+    assert res["ok"] is False
+    assert res["reason"] == "lease_token_mismatch"
+    assert res["calibration_recomputed"] is False
+    assert recomputed["count"] == 0
 
 
 def test_process_one_checkpoint_job_skips_calibration_for_is_test_and_late():
@@ -185,10 +246,11 @@ def test_process_one_checkpoint_job_skips_calibration_for_is_test_and_late():
                 ],
                 "complete_prediction_checkpoint_job": [
                     {
-                        "outcome": "completed",
-                        "job_status": "succeeded",
-                        "actual_status": actual_status,
+                        "ok": True,
+                        "reason": "completed",
                         "actual_id": "act-1",
+                        "actual_status": actual_status,
+                        "job_status": "succeeded",
                     }
                 ],
             },
@@ -211,6 +273,7 @@ def test_process_one_checkpoint_job_skips_calibration_for_is_test_and_late():
             recompute_calibration_fn=lambda _db: recomputed.__setitem__("count", recomputed["count"] + 1),
         )
         assert res["did_work"] is True
+        assert res["ok"] is True
         assert res["calibration_recomputed"] is False
 
     assert recomputed["count"] == 0
@@ -218,6 +281,7 @@ def test_process_one_checkpoint_job_skips_calibration_for_is_test_and_late():
 
 def test_process_one_checkpoint_job_calls_fail_rpc_on_scraper_failure():
     now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    next_try = (now + timedelta(minutes=15)).isoformat().replace("+00:00", "Z")
     db = _FakeDB(
         table_rows={"prediction_checkpoint_jobs": []},
         rpc_responses={
@@ -236,7 +300,12 @@ def test_process_one_checkpoint_job_calls_fail_rpc_on_scraper_failure():
                 }
             ],
             "fail_prediction_checkpoint_job": [
-                {"outcome": "retry_scheduled", "job_status": "retry"}
+                {
+                    "ok": True,
+                    "reason": "retry",
+                    "job_status": "retry",
+                    "next_attempt_at": next_try,
+                }
             ],
         },
     )
@@ -257,8 +326,10 @@ def test_process_one_checkpoint_job_calls_fail_rpc_on_scraper_failure():
         },
     )
     assert res["did_work"] is True
-    assert res["outcome"] == "retry_scheduled"
+    assert res["ok"] is True
+    assert res["reason"] == "retry"
     assert res["job_status"] == "retry"
+    assert res["next_attempt_at"] == next_try
     fail_call = [params for name, params in db.rpc_calls if name == "fail_prediction_checkpoint_job"][0]
     assert fail_call["p_error_code"] == "provider_error"
     assert fail_call["p_retryable"] is True

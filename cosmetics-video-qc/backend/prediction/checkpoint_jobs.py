@@ -148,7 +148,7 @@ def process_one_checkpoint_job(
         )
         return {
             "did_work": False,
-            "outcome": "apify_budget_blocked",
+            "reason": "apify_budget_blocked",
             "budget": budget,
         }
 
@@ -162,7 +162,7 @@ def process_one_checkpoint_job(
     ).execute()
     job = _first_rpc_row(claim_res)
     if not job:
-        return {"did_work": False, "outcome": "idle"}
+        return {"did_work": False, "reason": "idle"}
 
     job_id = str(job["id"])
     run_id = str(job["prediction_run_id"])
@@ -226,11 +226,20 @@ def process_one_checkpoint_job(
             },
         ).execute()
         comp = _first_rpc_row(complete_res) or {}
-        outcome = comp.get("outcome") or "unknown"
+        ok = comp.get("ok") is True
+        reason = comp.get("reason") or ("completed" if ok else "unknown")
         actual_status = comp.get("actual_status")
         calibration_recomputed = False
 
-        if outcome == "completed" and actual_status == "on_time" and not is_test:
+        if not ok:
+            logger.warning(
+                "complete_prediction_checkpoint_job refused for job %s (%s): reason=%s job_status=%s",
+                job_id,
+                checkpoint,
+                reason,
+                comp.get("job_status"),
+            )
+        elif actual_status == "on_time" and not is_test:
             try:
                 if recompute_calibration_fn is not None:
                     recompute_calibration_fn(db)
@@ -244,10 +253,12 @@ def process_one_checkpoint_job(
 
         return {
             "did_work": True,
+            "ok": ok,
+            "reason": reason,
             "job_id": job_id,
             "prediction_run_id": run_id,
             "checkpoint": checkpoint,
-            "outcome": outcome,
+            "actual_id": comp.get("actual_id"),
             "job_status": comp.get("job_status"),
             "actual_status": actual_status,
             "calibration_recomputed": calibration_recomputed,
@@ -273,13 +284,25 @@ def process_one_checkpoint_job(
         },
     ).execute()
     fail_row = _first_rpc_row(fail_res) or {}
+    ok = fail_row.get("ok") is True
+    reason = fail_row.get("reason") or ("failed" if ok else "unknown")
+    if not ok:
+        logger.warning(
+            "fail_prediction_checkpoint_job refused for job %s (%s): reason=%s job_status=%s",
+            job_id,
+            checkpoint,
+            reason,
+            fail_row.get("job_status"),
+        )
     return {
         "did_work": True,
+        "ok": ok,
+        "reason": reason,
         "job_id": job_id,
         "prediction_run_id": run_id,
         "checkpoint": checkpoint,
-        "outcome": fail_row.get("outcome") or "failed",
         "job_status": fail_row.get("job_status"),
+        "next_attempt_at": fail_row.get("next_attempt_at"),
         "actual_status": None,
         "calibration_recomputed": False,
         "is_test": is_test,
