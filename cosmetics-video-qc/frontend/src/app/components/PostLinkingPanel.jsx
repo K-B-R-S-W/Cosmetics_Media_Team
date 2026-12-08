@@ -19,6 +19,33 @@ import {
   Share2,
 } from "lucide-react";
 
+function getCheckpointBadge(cp, isLinked) {
+  const actualStatus = cp?.actualStatus || cp?.data?.status || null;
+  const jobStatus = cp?.jobStatus || null;
+  if (actualStatus === "on_time") {
+    return { label: "on time", bg: "rgba(16, 185, 129, 0.14)", color: "var(--pass)", border: "rgba(16, 185, 129, 0.3)" };
+  }
+  if (actualStatus === "late") {
+    return { label: "late", bg: "rgba(245, 158, 11, 0.14)", color: "var(--recommended)", border: "rgba(245, 158, 11, 0.3)" };
+  }
+  if (jobStatus === "retry") {
+    return { label: "retry", bg: "rgba(245, 158, 11, 0.14)", color: "var(--recommended)", border: "rgba(245, 158, 11, 0.3)" };
+  }
+  if (jobStatus === "missed") {
+    return { label: "missed", bg: "rgba(148, 163, 184, 0.14)", color: "var(--text-muted)", border: "rgba(148, 163, 184, 0.3)" };
+  }
+  if (jobStatus === "failed") {
+    return { label: "failed", bg: "rgba(239, 68, 68, 0.14)", color: "var(--must-fix)", border: "rgba(239, 68, 68, 0.3)" };
+  }
+  if (jobStatus === "unsupported") {
+    return { label: "unsupported", bg: "rgba(148, 163, 184, 0.14)", color: "var(--text-muted)", border: "rgba(148, 163, 184, 0.3)" };
+  }
+  if (jobStatus === "pending" || jobStatus === "running" || (isLinked && !cp?.isLogged)) {
+    return { label: "pending", bg: "rgba(6, 182, 212, 0.12)", color: "var(--accent-cyan)", border: "rgba(6, 182, 212, 0.25)" };
+  }
+  return null;
+}
+
 function getDefaultPublishDateTime() {
   const now = new Date();
   const offset = now.getTimezoneOffset();
@@ -523,6 +550,7 @@ export default function PostLinkingPanel({
             const diff = hasData ? Number(cp.data.diffViews || 0) : null;
             const errorPct = hasData ? Number(cp.data.errorPct || 0) : null;
             const withinRange = hasData ? Boolean(cp.data.withinRange) : null;
+            const statusBadge = getCheckpointBadge(cp, isLinked);
 
             return (
               <div
@@ -536,20 +564,39 @@ export default function PostLinkingPanel({
                   transition: "all var(--duration-fast) var(--ease-out)",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-                  <span
-                    style={{
-                      fontSize: "11px",
-                      fontWeight: "700",
-                      color: "#fff",
-                      padding: "2px 8px",
-                      borderRadius: "6px",
-                      background: "rgba(255, 255, 255, 0.08)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    {cp.checkpoint}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "10px", flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <span
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: "700",
+                        color: "#fff",
+                        padding: "2px 8px",
+                        borderRadius: "6px",
+                        background: "rgba(255, 255, 255, 0.08)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      {cp.checkpoint}
+                    </span>
+                    {statusBadge && (
+                      <span
+                        data-testid={`checkpoint-status-${cp.checkpoint}`}
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: "600",
+                          padding: "2px 7px",
+                          borderRadius: "9999px",
+                          background: statusBadge.bg,
+                          color: statusBadge.color,
+                          border: `1px solid ${statusBadge.border}`,
+                          textTransform: "lowercase",
+                        }}
+                      >
+                        {statusBadge.label}
+                      </span>
+                    )}
+                  </div>
                   {hasData ? (
                     <span
                       style={{
