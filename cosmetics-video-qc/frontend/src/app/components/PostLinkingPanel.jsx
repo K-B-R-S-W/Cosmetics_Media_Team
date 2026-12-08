@@ -46,16 +46,19 @@ function getCheckpointBadge(cp, isLinked) {
   return null;
 }
 
-function getDefaultPublishDateTime() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const local = new Date(now.getTime() - offset * 60 * 1000);
-  return local.toISOString().slice(0, 16);
+function formatPlatformLabel(platform) {
+  const key = String(platform || "").trim().toLowerCase();
+  if (key === "instagram" || key === "ig" || key === "instagram_reels" || key === "instagram_reel") return "Instagram";
+  if (key === "tiktok" || key === "tt") return "TikTok";
+  if (key === "facebook" || key === "fb" || key === "facebook_reels" || key === "facebook_reel") return "Facebook";
+  if (key === "youtube" || key === "yt" || key === "youtube_shorts" || key === "youtube_short") return "YouTube";
+  return platform ? String(platform) : null;
 }
 
 export default function PostLinkingPanel({
   predictionRunId = null,
   jobId = null,
+  platform = null,
   initialUrl = null,
   initialPlatformPostId = null,
   initialLinkedAt = null,
@@ -66,7 +69,7 @@ export default function PostLinkingPanel({
 }) {
   const [postUrl, setPostUrl] = useState(initialUrl || "");
   const [platformPostId, setPlatformPostId] = useState(initialPlatformPostId || "");
-  const [publishedAt, setPublishedAt] = useState(getDefaultPublishDateTime());
+  const [publishedAt, setPublishedAt] = useState("");
   const [linkedUrl, setLinkedUrl] = useState(initialUrl || null);
   const [linkedAt, setLinkedAt] = useState(initialLinkedAt || null);
   const [loading, setLoading] = useState(false);
@@ -84,38 +87,63 @@ export default function PostLinkingPanel({
   const [checkpointsLoading, setCheckpointsLoading] = useState(false);
 
   const isLinked = Boolean(linkedUrl);
+  const platformLabel = formatPlatformLabel(platform);
 
-  const fetchCheckpoints = async () => {
+  const fetchCheckpoints = async (isActive = null) => {
+    const checkActive = typeof isActive === "function" ? isActive : () => true;
     if (!predictionRunId && !jobId) return;
     setCheckpointsLoading(true);
     try {
       const param = predictionRunId ? `predictionRunId=${predictionRunId}` : `jobId=${jobId}`;
       const res = await fetch(`/api/prediction/checkpoints?${param}`);
       const data = await res.json();
-      if (data.success && data.statusGrid) {
+      if (checkActive() && data.success && data.statusGrid) {
         setCheckpoints(data.statusGrid);
       }
     } catch (err) {
       console.error("Failed to fetch checkpoints:", err);
     } finally {
-      setCheckpointsLoading(false);
+      if (checkActive()) {
+        setCheckpointsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (initialUrl) {
-      setLinkedUrl(initialUrl);
-      setLinkedAt(initialLinkedAt);
-    }
+    let active = true;
+    setPostUrl(initialUrl || "");
+    setPlatformPostId(initialPlatformPostId || "");
+    setPublishedAt("");
+    setLinkedUrl(initialUrl || null);
+    setLinkedAt(initialLinkedAt || null);
+    setError(null);
+    setSuccessMsg(null);
+    setShowUnlinkModal(false);
+    setAdminKey("");
+    setUnlinkError(null);
+    setCheckpoints([]);
+
     if (predictionRunId || jobId) {
-      fetchCheckpoints();
+      fetchCheckpoints(() => active);
     }
-  }, [predictionRunId, jobId, initialUrl, initialLinkedAt]);
+    return () => {
+      active = false;
+    };
+  }, [predictionRunId, jobId, initialUrl, initialPlatformPostId, initialLinkedAt]);
 
   const handleLinkPost = async (e) => {
     e.preventDefault();
     if (!postUrl.trim()) {
       setError("Please enter a valid post URL.");
+      return;
+    }
+    if (!publishedAt) {
+      setError("Please enter the post publish date and time.");
+      return;
+    }
+    const parsedPublishDate = new Date(publishedAt);
+    if (Number.isNaN(parsedPublishDate.getTime())) {
+      setError("Please enter a valid publish date and time.");
       return;
     }
 
@@ -132,7 +160,7 @@ export default function PostLinkingPanel({
           jobId,
           publishedPostUrl: postUrl.trim(),
           publishedPlatformPostId: platformPostId.trim() || null,
-          publishedAt: publishedAt ? new Date(publishedAt).toISOString() : new Date().toISOString(),
+          publishedAt: parsedPublishDate.toISOString(),
         }),
       });
 
@@ -231,8 +259,26 @@ export default function PostLinkingPanel({
             <Link2 size={20} />
           </div>
           <div>
-            <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff", display: "flex", alignItems: "center", gap: "8px" }}>
+            <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               Video & Post Performance Linking
+              {platformLabel && (
+                <span
+                  data-testid="linking-platform-badge"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    fontSize: "11px",
+                    fontWeight: "600",
+                    padding: "2px 8px",
+                    borderRadius: "9999px",
+                    background: "rgba(6, 182, 212, 0.14)",
+                    color: "var(--accent-cyan)",
+                    border: "1px solid rgba(6, 182, 212, 0.3)",
+                  }}
+                >
+                  {platformLabel}
+                </span>
+              )}
               {isLinked ? (
                 <span
                   style={{
@@ -371,12 +417,13 @@ export default function PostLinkingPanel({
 
             <div>
               <label style={{ display: "block", fontSize: "12px", fontWeight: "600", color: "var(--text-secondary)", marginBottom: "6px" }}>
-                Publish Date & Time <span style={{ color: "var(--text-muted)", fontWeight: "400" }}>(Now)</span>
+                Publish Date & Time <span style={{ color: "var(--must-fix)" }}>*</span>
               </label>
               <input
                 type="datetime-local"
                 value={publishedAt}
                 onChange={(e) => setPublishedAt(e.target.value)}
+                required
                 style={{
                   width: "100%",
                   padding: "10px 14px",

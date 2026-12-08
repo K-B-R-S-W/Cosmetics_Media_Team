@@ -9,6 +9,13 @@ export const CATCH_UP_MAX_ATTEMPTS = Number(policy.catch_up_max_attempts);
 export const SUPPORTED_PLATFORMS = new Set(policy.supported_platforms);
 export const UNSUPPORTED_PLATFORMS = new Set(policy.unsupported_platforms);
 
+export const PLATFORM_ALLOWED_HOSTS = {
+  tiktok: ["tiktok.com"],
+  instagram: ["instagram.com", "instagr.am"],
+  facebook: ["facebook.com", "fb.watch", "fb.com"],
+  youtube: ["youtube.com", "youtu.be"],
+};
+
 const PLATFORM_ALIASES = {
   tiktok: "tiktok",
   tt: "tiktok",
@@ -36,6 +43,16 @@ export function canonicalCheckpointPlatform(platform) {
 export function isSupportedPlatform(platform) {
   const canonical = canonicalCheckpointPlatform(platform);
   return Boolean(canonical && SUPPORTED_PLATFORMS.has(canonical));
+}
+
+export function isUrlHostMatchingPlatform(parsedUrl, platform) {
+  const canonical = canonicalCheckpointPlatform(platform);
+  if (!canonical) return false;
+  const allowed = PLATFORM_ALLOWED_HOSTS[canonical];
+  if (!allowed || !allowed.length) return false;
+  const host = String(parsedUrl?.hostname || "").trim().toLowerCase();
+  if (!host) return false;
+  return allowed.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
 export function retryDelaySeconds(attempts) {

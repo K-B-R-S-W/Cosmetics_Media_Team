@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { resolvePredictionRun } from "@/lib/predictionRunLookup";
-import { buildCheckpointJobSpecs } from "@/lib/checkpointPolicy";
+import {
+  buildCheckpointJobSpecs,
+  canonicalCheckpointPlatform,
+  isUrlHostMatchingPlatform,
+} from "@/lib/checkpointPolicy";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +69,16 @@ export async function POST(request) {
     if (run.run_type !== "automated_post_qc") {
       return NextResponse.json(
         { error: "Only automated_post_qc prediction runs can be linked to published posts (What-If scenarios cannot be linked)." },
+        { status: 400 }
+      );
+    }
+
+    const expectedPlatform = canonicalCheckpointPlatform(run.platform) || String(run.platform || "").trim().toLowerCase();
+    if (expectedPlatform && !isUrlHostMatchingPlatform(parsedUrl, expectedPlatform)) {
+      return NextResponse.json(
+        {
+          error: `URL host (${parsedUrl.hostname}) does not match this prediction's platform (${expectedPlatform}). Please paste a ${expectedPlatform} post URL.`,
+        },
         { status: 400 }
       );
     }

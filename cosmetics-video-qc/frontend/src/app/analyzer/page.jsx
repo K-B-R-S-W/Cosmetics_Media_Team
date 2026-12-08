@@ -2342,8 +2342,10 @@ export default function AnalyzerPage() {
           {!isLocked && reportData.prediction && (
             <div style={{ marginTop: "24px" }}>
               <PostLinkingPanel
+                key={reportData.prediction.id || reportData.jobId}
                 predictionRunId={reportData.prediction.id}
                 jobId={reportData.jobId}
+                platform={reportData.prediction.platform}
                 initialUrl={reportData.prediction.publishedPostUrl}
                 initialPlatformPostId={reportData.prediction.publishedPlatformPostId}
                 initialLinkedAt={reportData.prediction.postLinkedAt}
