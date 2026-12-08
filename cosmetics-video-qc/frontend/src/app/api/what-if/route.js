@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
+import { isUuid } from "@/lib/ids";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   BUILTIN_PRESENTER_OPTIONS,
@@ -37,7 +38,7 @@ function extractPresenterId(input) {
 async function resolvePresenterOnServer(supabase, input) {
   const id = extractPresenterId(input);
   if (!id) {
-    return { ok: false, error: "invalid_presenter_id" };
+    return { ok: false, status: 400, error: "invalid_presenter_id" };
   }
   if (id === "NEW_TALENT") {
     const signature = mapTalentToSignature({ id: "NEW_TALENT" });
@@ -47,13 +48,22 @@ async function resolvePresenterOnServer(supabase, input) {
     const signature = mapTalentToSignature({ id: "VOICEOVER" });
     return { ok: true, id: "VOICEOVER", signature, applied: formatPresenterApplied(signature, "VOICEOVER") };
   }
+  if (!isUuid(id)) {
+    return { ok: false, status: 400, error: "invalid_presenter_id" };
+  }
   const { data: row, error } = await supabase
     .from("presenter_clusters")
     .select("id, cluster_label, sample_count, avg_views")
     .eq("id", id)
     .maybeSingle();
-  if (error || !row) {
-    return { ok: false, error: "invalid_presenter_id" };
+  if (error) {
+    if (error.code === "22P02") {
+      return { ok: false, status: 400, error: "invalid_presenter_id" };
+    }
+    return { ok: false, status: 500, dbError: error };
+  }
+  if (!row) {
+    return { ok: false, status: 400, error: "invalid_presenter_id" };
   }
   const signature = mapTalentToSignature(row);
   return { ok: true, id: row.id, signature, applied: formatPresenterApplied(signature, row.id) };
@@ -197,6 +207,9 @@ export async function POST(request) {
     const supabase = getServerSupabase();
     const resolvedPresenter = await resolvePresenterOnServer(supabase, presenterSignature);
     if (!resolvedPresenter.ok) {
+      if (resolvedPresenter.status === 500) {
+        return internalError(resolvedPresenter.dbError, { route: "what-if" });
+      }
       return NextResponse.json({ error: resolvedPresenter.error }, { status: 400 });
     }
     const activePresenter = resolvedPresenter.signature;
@@ -251,6 +264,9 @@ export async function POST(request) {
         if (cs.type === "presenter") {
           const resolvedSwap = await resolvePresenterOnServer(supabase, cs.talent);
           if (!resolvedSwap.ok) {
+            if (resolvedSwap.status === 500) {
+              return internalError(resolvedSwap.dbError, { route: "what-if" });
+            }
             return NextResponse.json({ error: resolvedSwap.error }, { status: 400 });
           }
           assumptions.push(simulator.simulatePresenterSwap(resolvedSwap.signature));

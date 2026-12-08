@@ -33,10 +33,12 @@ const CLUSTER_BEYOND_TOP_20 = {
 
 let insertedRuns;
 let clusterQueries;
+let clusterErrorResponse;
 
 function installMockPostgrest() {
   insertedRuns = [];
   clusterQueries = [];
+  clusterErrorResponse = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(typeof input === "string" ? input : input.url));
     const method = (init.method || "GET").toUpperCase();
@@ -46,6 +48,12 @@ function installMockPostgrest() {
       const idFilter = url.searchParams.get("id") || "";
       const id = idFilter.startsWith("eq.") ? idFilter.slice(3) : null;
       clusterQueries.push(id);
+      if (clusterErrorResponse) {
+        return new Response(JSON.stringify(clusterErrorResponse.body), {
+          status: clusterErrorResponse.status,
+          headers: { "content-type": "application/json" },
+        });
+      }
       const found = id === CLUSTER_BEYOND_TOP_20.id ? CLUSTER_BEYOND_TOP_20 : null;
       return new Response(JSON.stringify(found), {
         status: 200,
@@ -155,18 +163,62 @@ test("POST /api/what-if rejects null or missing presenter id with 400 invalid_pr
   }
 });
 
-test("POST /api/what-if rejects unknown presenter id with 400 invalid_presenter_id", async () => {
-  const res = await postWhatIf({
+test("POST /api/what-if rejects malformed and unknown presenter ids with 400 invalid_presenter_id", async () => {
+  const malformedRes = await postWhatIf({
     mode: "pre_production",
     platform: "instagram",
     contentType: "product",
     productCategory: "skincare",
     presenterSignature: { id: "talent_alpha" },
   });
-  assert.equal(res.status, 400);
+  assert.equal(malformedRes.status, 400);
+  assert.equal((await malformedRes.json()).error, "invalid_presenter_id");
+  assert.deepEqual(clusterQueries, []);
+
+  const unknownUuid = "66666666-6666-4666-8666-666666666666";
+  const unknownRes = await postWhatIf({
+    mode: "pre_production",
+    platform: "instagram",
+    contentType: "product",
+    productCategory: "skincare",
+    presenterSignature: { id: unknownUuid },
+  });
+  assert.equal(unknownRes.status, 400);
+  assert.equal((await unknownRes.json()).error, "invalid_presenter_id");
+  assert.deepEqual(clusterQueries, [unknownUuid]);
+
+  clusterErrorResponse = {
+    status: 400,
+    body: { code: "22P02", message: "invalid input syntax for type uuid" },
+  };
+  const pgMalformedRes = await postWhatIf({
+    mode: "pre_production",
+    platform: "instagram",
+    contentType: "product",
+    productCategory: "skincare",
+    presenterSignature: { id: unknownUuid },
+  });
+  assert.equal(pgMalformedRes.status, 400);
+  assert.equal((await pgMalformedRes.json()).error, "invalid_presenter_id");
+});
+
+test("POST /api/what-if routes unexpected presenter_clusters DB errors through internalError (500)", async () => {
+  const validUuid = "77777777-7777-4777-8777-777777777777";
+  clusterErrorResponse = {
+    status: 503,
+    body: { code: "57014", message: "upstream database unavailable" },
+  };
+  const res = await postWhatIf({
+    mode: "pre_production",
+    platform: "instagram",
+    contentType: "product",
+    productCategory: "skincare",
+    presenterSignature: { id: validUuid },
+  });
+  assert.equal(res.status, 500);
   const body = await res.json();
-  assert.equal(body.error, "invalid_presenter_id");
-  assert.deepEqual(clusterQueries, ["talent_alpha"]);
+  assert.notEqual(body.error, "invalid_presenter_id");
+  assert.ok(body.requestId);
 });
 
 test("POST /api/what-if rejects unknown or null presenter id in customScenarios of type presenter", async () => {
