@@ -2398,11 +2398,12 @@ class AnalysisOrchestrator:
         if timing_note and timing_note not in narrative:
             narrative = f"{narrative} Timing fit: {timing_note}"
 
-        pred_run_id = str(uuid.uuid4())
+        candidate_run_id = str(uuid.uuid4())
+        pred_run_id = None
         try:
             if db is not None:
                 db.table("prediction_runs").insert({
-                    "id": pred_run_id,
+                    "id": candidate_run_id,
                     "video_id": str(ctx.video_id),
                     "job_id": str(ctx.job_id) if ctx.job_id else None,
                     "platform": platform,
@@ -2425,6 +2426,7 @@ class AnalysisOrchestrator:
                     "novelty_penalty_applied": bool(forecast.novelty_penalty_pct > 0.0),
                     "presenter_adjustment_applied": bool(presenter_sig.confidence_spread_multiplier != 1.0 or presenter_sig.is_new_presenter),
                 }).execute()
+                pred_run_id = candidate_run_id
 
                 novelty_weight = -0.22 if forecast.novelty_risk == "HIGH" else (-0.10 if forecast.novelty_risk == "MODERATE" else 0.0)
                 timing_weight = round(float(timing_score) - 1.0, 4)
