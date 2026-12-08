@@ -73,7 +73,7 @@ export async function POST(request) {
       );
     }
 
-    const expectedPlatform = canonicalCheckpointPlatform(run.platform) || String(run.platform || "").trim().toLowerCase();
+    const expectedPlatform = canonicalCheckpointPlatform(run.platform);
     if (expectedPlatform && !isUrlHostMatchingPlatform(parsedUrl, expectedPlatform)) {
       return NextResponse.json(
         {
