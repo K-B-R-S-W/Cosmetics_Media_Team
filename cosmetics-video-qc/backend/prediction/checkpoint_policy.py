@@ -5,10 +5,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-_POLICY_PATH = Path(__file__).resolve().parents[2] / "shared" / "prediction_checkpoint_policy.json"
+_SHARED_POLICY_PATH = Path(__file__).resolve().parents[2] / "shared" / "prediction_checkpoint_policy.json"
+_BUNDLED_POLICY_PATH = Path(__file__).resolve().with_name("prediction_checkpoint_policy.json")
+_POLICY_PATH = _SHARED_POLICY_PATH if _SHARED_POLICY_PATH.is_file() else _BUNDLED_POLICY_PATH
 
 
 def _load_policy() -> dict[str, Any]:
+    if not _POLICY_PATH.is_file():
+        raise FileNotFoundError(
+            f"prediction checkpoint policy not found; expected either {_SHARED_POLICY_PATH} or {_BUNDLED_POLICY_PATH}"
+        )
     return json.loads(_POLICY_PATH.read_text(encoding="utf-8"))
 
 

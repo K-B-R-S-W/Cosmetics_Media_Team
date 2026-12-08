@@ -41,6 +41,7 @@ def test_the_common_words_file_survives_the_dockerignore():
 def test_other_worker_runtime_files_are_inside_the_build_context():
     for relative in (
         "prediction/forecast_limits.json",
+        "prediction/prediction_checkpoint_policy.json",
         "rules.json",
         "qc_thresholds.json",
         "brand_catalog.txt",

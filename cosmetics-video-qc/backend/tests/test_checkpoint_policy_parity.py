@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from prediction.checkpoint_policy import (
@@ -123,3 +125,42 @@ def test_python_and_js_checkpoint_policy_parity():
     assert js_out["unsupported"] == sorted(UNSUPPORTED_PLATFORMS)
     assert _strip_ms(js_out["ig_specs"]) == build_checkpoint_job_specs(anchor, "instagram")
     assert _strip_ms(js_out["fb_specs"]) == build_checkpoint_job_specs(anchor, "facebook")
+
+
+def test_bundled_policy_is_byte_identical_to_shared_policy():
+    shared_bytes = (REPO_ROOT / "shared" / "prediction_checkpoint_policy.json").read_bytes()
+    bundled_bytes = (
+        REPO_ROOT / "backend" / "prediction" / "prediction_checkpoint_policy.json"
+    ).read_bytes()
+    assert bundled_bytes == shared_bytes
+
+
+def test_checkpoint_policy_imports_from_backend_only_layout(tmp_path):
+    pkg = tmp_path / "prediction"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    shutil.copy2(
+        REPO_ROOT / "backend" / "prediction" / "checkpoint_policy.py",
+        pkg / "checkpoint_policy.py",
+    )
+    shutil.copy2(
+        REPO_ROOT / "backend" / "prediction" / "prediction_checkpoint_policy.json",
+        pkg / "prediction_checkpoint_policy.json",
+    )
+    code = (
+        "import json, sys;"
+        f"sys.path.insert(0, {str(tmp_path)!r});"
+        "from prediction import checkpoint_policy as cp;"
+        "print(json.dumps({'names': list(cp.CHECKPOINT_NAMES), 'max': cp.MAX_ATTEMPTS, 'path': str(cp._POLICY_PATH)}))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    data = json.loads(proc.stdout)
+    assert data["names"] == ["24h", "72h", "7d", "30d"]
+    assert data["max"] == 5
+    assert Path(data["path"]).resolve() == (pkg / "prediction_checkpoint_policy.json").resolve()

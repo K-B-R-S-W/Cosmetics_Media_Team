@@ -1,0 +1,33 @@
+{
+  "checkpoints": [
+    {
+      "name": "24h",
+      "due_hours": 24,
+      "grace_end_hours": 30,
+      "late_end_hours": 72
+    },
+    {
+      "name": "72h",
+      "due_hours": 72,
+      "grace_end_hours": 84,
+      "late_end_hours": 168
+    },
+    {
+      "name": "7d",
+      "due_hours": 168,
+      "grace_end_hours": 192,
+      "late_end_hours": 720
+    },
+    {
+      "name": "30d",
+      "due_hours": 720,
+      "grace_end_hours": 792,
+      "late_end_hours": 888
+    }
+  ],
+  "max_attempts": 5,
+  "retry_delays_seconds": [900, 3600, 10800, 21600],
+  "catch_up_max_attempts": 1,
+  "supported_platforms": ["tiktok", "instagram"],
+  "unsupported_platforms": ["facebook", "youtube"]
+}
