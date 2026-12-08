@@ -14,8 +14,8 @@ collection pipeline (`migrations 058–060` + Phase 4 application cutover + Phas
    generation-scoped readers intentionally hide.
 3. **`p_now` is honoured only for `is_test = true` runs.** Non-test runs always use
    database `NOW()`.
-4. **Daily Apify spend cap:** Always set `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD`
-   explicitly to the operator-approved cap (do not rely on the `5.0` USD code default).
+4. **Daily Apify spend cap:** Always set `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD=1`
+   (operator-approved cap; do not rely on the `5.0` USD code default).
 5. **No secrets in files or logs:** Create secrets directly in Fly, Vercel, and
    Supabase Vault.
 
@@ -63,15 +63,33 @@ WHERE name LIKE 'prediction_checkpoint_%'
 ORDER BY name;
 ```
 
-### Step 4 — Enable Worker Flag & Set Operator Apify Daily Cap
-Set secrets on the Fly worker (replace `<OPERATOR_CAP_USD>` with the approved cap):
+### Step 4 — Enable Worker Flag & Set Daily Apify Cap (`cosmetics-media-worker`)
+The worker is an **on-demand Fly Machine** (`cosmetics-media-worker`, see
+`docs/fly-worker-image.md`). Stage the secrets first and apply them to the stopped
+Machine with `--skip-start` so it does not boot immediately:
 ```bash
-fly secrets set \
+fly machine status <machine-id> --app cosmetics-media-worker
+fly secrets set --stage --app cosmetics-media-worker \
   PREDICTION_CHECKPOINT_WORKER_ENABLED=true \
-  PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD=<OPERATOR_CAP_USD> \
-  -a <FLY_APP_NAME>
+  PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD=1
+fly machine update <machine-id> --app cosmetics-media-worker --skip-start --yes
+fly machine status <machine-id> --app cosmetics-media-worker
 ```
-Confirm the worker restarts cleanly and heartbeats normally.
+Confirm the flag and cap are applied (without printing secret values):
+1. `fly secrets list --app cosmetics-media-worker` — confirm
+   `PREDICTION_CHECKPOINT_WORKER_ENABLED` and
+   `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD` both show `Deployed` (not `Staged`).
+2. `fly machine status <machine-id> --app cosmetics-media-worker` — confirm
+   `state=stopped`, `restart.policy=no/never`, `auto_destroy=false`.
+3. To confirm the running process reads the flag as `true` before Step 5 (optional
+   one-shot wake, zero Apify spend while no jobs are due):
+   ```bash
+   fly machine start <machine-id> --app cosmetics-media-worker
+   fly logs --app cosmetics-media-worker --no-tail
+   ```
+   The worker boots, runs one poll pass, and exits cleanly back to `stopped` after
+   `WORKER_IDLE_EXIT_SEC=60`. On the next check or Step 7 wake, confirm no legacy
+   on-demand feedback runs and checkpoint jobs are claimed by the worker.
 
 ### Step 5 — Install Ops SQL, Schedule 1-Minute QA Cadence, Verify Auth & Ticks
 1. Run Sections 1 and 2 of `backend/db/ops/prediction_checkpoint_cron.sql` in the
@@ -92,23 +110,24 @@ Confirm the worker restarts cleanly and heartbeats normally.
    Confirm `last_tick_at >= last_cron_run_at` and `/api/health/detail` reports
    `checkpointScheduler.status = "ok"`.
 
-### Step 6 — Isolated Stub QA on Production (`is_test = true`)
-1. Run `backend/db/ops/prediction_checkpoint_qa_seed.sql` and save the returned
-   `test_batch_id` and `prediction_run_id` list.
-2. Verify the worker claims and processes the test jobs (or verify `is_test` isolation:
-   zero impact on `prediction_calibration` and dashboard MAPE).
-3. Run Section 1 (Preview) of `backend/db/ops/prediction_checkpoint_qa_cleanup.sql`
-   with the explicit `test_batch_id` and `run_ids` array.
-4. Run Section 2 (Guarded Cleanup) and confirm `0` rows remain for those IDs.
+### Step 6 — Stub Matrix QA (Offline / Disposable DB Only — Not Run on Production)
+**Skipped on production.** The production worker never passes `use_stub_for_test=True`,
+so `is_test = true` rows on production invoke the real scraper (never the stub). The
+full stub matrix is covered offline against the disposable local Postgres database by
+`backend/tests/test_postgres_checkpoint_stub_matrix.py`.
 
-### Step 7 — Real Public-Post Verification (2 Operator-Provided Public Posts)
-1. Link two operator-provided public posts (Instagram and/or TikTok) on isolated test
-   runs (or designated QA runs) with `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD` set
-   to the operator cap.
-2. Verify real scrape succeeds, `apify_run_id` and `apify_cost_usd` are recorded on
-   `prediction_checkpoint_jobs`, `prediction_actuals` stores real views/counts, and
-   daily spend cap blocks additional claims when reached.
-3. Clean up QA rows using the explicit-ID guarded cleanup script.
+### Step 7 — Real Public-Post Verification (`is_test = true` Only)
+1. Run `backend/db/ops/prediction_checkpoint_qa_real_posts.sql` (operator-provided,
+   `is_test = true` runs only) with `PREDICTION_CHECKPOINT_DAILY_APIFY_BUDGET_USD=1`
+   active on `cosmetics-media-worker`.
+2. Save the returned `test_batch_id` and explicit `prediction_run_id` list.
+3. Verify the real scrape succeeds, `apify_run_id` and `apify_cost_usd` are recorded
+   on `prediction_checkpoint_jobs`, `prediction_actuals` stores real views/counts,
+   `prediction_calibration` and dashboard MAPE remain unchanged (`is_test` isolation),
+   and the `$1` daily spend cap is respected.
+4. Run Section 1 (Preview) and Section 2 (Guarded Cleanup) of
+   `backend/db/ops/prediction_checkpoint_qa_cleanup.sql` using the explicit
+   `test_batch_id` and `run_ids` array, and confirm `0` QA rows remain.
 
 ### Step 8 — Fault Injection Checks
 Verify each failure mode degrades cleanly:
