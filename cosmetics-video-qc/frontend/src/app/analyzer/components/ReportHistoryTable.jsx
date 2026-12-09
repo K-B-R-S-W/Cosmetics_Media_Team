@@ -47,7 +47,11 @@ export default function ReportHistoryTable({
       )}
 
       {historyJobs.length > 0 && (
-        <div data-testid="history-scroll" style={{ overflowX: "auto" }}>
+        <div
+          data-testid="history-scroll"
+          className="history-scroll-box"
+          style={{ overflowX: "auto", overflowY: "auto", maxHeight: "600px" }}
+        >
           <table data-testid="history-table" className="history-table">
             <colgroup>
               <col style={{ width: "140px" }} />
@@ -155,23 +159,23 @@ export default function ReportHistoryTable({
               })}
             </tbody>
           </table>
-        </div>
-      )}
-      {!historyLoading && historyCursor && (
-        <div style={{ display: "flex", justifyContent: "center", marginTop: "12px" }}>
-          <button
-            onClick={onLoadMore}
-            disabled={historyLoadingMore}
-            data-testid="history-load-more"
-            style={{
-              padding: "7px 14px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
-              background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
-              color: "var(--text-secondary)",
-              cursor: historyLoadingMore ? "wait" : "pointer",
-            }}
-          >
-            {historyLoadingMore ? "Loading…" : "Load older"}
-          </button>
+          {!historyLoading && historyCursor && (
+            <div style={{ display: "flex", justifyContent: "center", marginTop: "12px", paddingBottom: "4px" }}>
+              <button
+                onClick={onLoadMore}
+                disabled={historyLoadingMore}
+                data-testid="history-load-more"
+                style={{
+                  padding: "7px 14px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
+                  background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                  cursor: historyLoadingMore ? "wait" : "pointer",
+                }}
+              >
+                {historyLoadingMore ? "Loading…" : "Load older"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
