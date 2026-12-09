@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { AlertCircle, CheckCircle2, Inbox, Sparkles } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
@@ -731,7 +731,7 @@ export default function AnalyzerPage() {
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
   const classificationMissing = classificationIncomplete(reportData);
-  const platformPredictions = normalizeReportPredictions(reportData);
+  const platformPredictions = useMemo(() => normalizeReportPredictions(reportData), [reportData]);
   const activePrediction = platformPredictions[selectedForecastPlatform] || null;
   const forecastState = forecastDisplayState({
     isLocked,
