@@ -22,6 +22,7 @@ import {
 import { FORECAST_PLATFORM_LIST } from "../analyzer/analyzerHelpers";
 
 function getCheckpointBadge(cp, isLinked) {
+  if (!isLinked) return null;
   const actualStatus = cp?.actualStatus || cp?.data?.status || null;
   const jobStatus = cp?.jobStatus || null;
   if (actualStatus === "on_time") {
@@ -265,12 +266,69 @@ function SinglePlatformLinkRow({
           alignItems: "center",
           justifyContent: "space-between",
           borderBottom: "1px solid var(--border-subtle)",
-          paddingBottom: "16px",
-          marginBottom: "20px",
+          paddingBottom: embedded ? "12px" : "16px",
+          marginBottom: embedded ? "16px" : "20px",
           flexWrap: "wrap",
           gap: "12px",
         }}
       >
+        {embedded ? (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {platformLabel && (
+              <span
+                data-testid="linking-platform-badge"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  fontSize: "12px",
+                  fontWeight: "700",
+                  padding: "3px 10px",
+                  borderRadius: "9999px",
+                  background: "rgba(6, 182, 212, 0.14)",
+                  color: "var(--accent-cyan)",
+                  border: "1px solid rgba(6, 182, 212, 0.3)",
+                }}
+              >
+                {platformLabel}
+              </span>
+            )}
+            {isLinked ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  fontSize: "11px",
+                  fontWeight: "600",
+                  padding: "2px 8px",
+                  borderRadius: "9999px",
+                  background: "rgba(16, 185, 129, 0.15)",
+                  color: "var(--pass)",
+                  border: "1px solid rgba(16, 185, 129, 0.3)",
+                }}
+              >
+                <Lock size={12} /> Locked & Tracking
+              </span>
+            ) : (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  fontSize: "11px",
+                  fontWeight: "600",
+                  padding: "2px 8px",
+                  borderRadius: "9999px",
+                  background: "rgba(245, 158, 11, 0.15)",
+                  color: "var(--recommended)",
+                  border: "1px solid rgba(245, 158, 11, 0.3)",
+                }}
+              >
+                <Clock size={12} /> Awaiting Distribution
+              </span>
+            )}
+          </div>
+        ) : (
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <div
             style={{
@@ -350,6 +408,7 @@ function SinglePlatformLinkRow({
             </p>
           </div>
         </div>
+        )}
 
         {isLinked && (
           <button
@@ -952,7 +1011,22 @@ function MultiPlatformPostLinkingPanel({ jobId = null, predictions }) {
       }
       return map;
     });
-  }, [jobId, predictions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
+
+  useEffect(() => {
+    setLinkedMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const { id } of FORECAST_PLATFORM_LIST) {
+        if (predictions?.[id]?.publishedPostUrl && !next[id]) {
+          next[id] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [predictions]);
 
   const isSelected = (id) => Boolean(linkedMap[id] || selectedPlatforms.includes(id));
 
