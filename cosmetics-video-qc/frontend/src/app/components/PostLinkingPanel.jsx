@@ -766,11 +766,11 @@ function SinglePlatformLinkRow({
                     >
                       {withinRange ? "Within Range" : `${errorPct}% Error`}
                     </span>
-                  ) : (
+                  ) : isLinked ? (
                     <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                      {isLinked && cp.dueAt ? `Due ${new Date(cp.dueAt).toLocaleDateString()}` : "Pending"}
+                      {cp.dueAt ? `Due ${new Date(cp.dueAt).toLocaleDateString()}` : "Pending"}
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
