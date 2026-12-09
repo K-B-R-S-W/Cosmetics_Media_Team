@@ -129,7 +129,6 @@ test("C2 no overflow and no touching or overlapping layout at five widths", asyn
   ];
   const verdictParts = [
     "overall-verdict",
-    "verdict-tone-badge",
     "classification-badge",
     "verdict-fix-block",
     "verdict-check-block",

@@ -2,6 +2,7 @@
 
 import { AlertCircle, CheckCircle2, CircleDashed, CircleHelp, History, RefreshCw } from "lucide-react";
 import { verdictTone } from "@/lib/reportMapping";
+import { formatHistoryStatus } from "../analyzerHelpers";
 
 export default function ReportHistoryTable({
   columns,
@@ -118,7 +119,7 @@ export default function ReportHistoryTable({
                             ? "var(--must-fix)"
                             : "var(--text-secondary)",
                         }}>
-                          {job.status}
+                          {formatHistoryStatus(job.status)}
                         </span>
                       </span>
                     </td>

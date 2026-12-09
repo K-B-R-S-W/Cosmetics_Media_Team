@@ -207,7 +207,7 @@ test.describe("analyzer History table presentation", () => {
 
     const statuses = page.getByTestId("history-status-cell");
     await expect(statuses.nth(0)).toContainText("completed");
-    await expect(statuses.nth(2)).toContainText("degraded");
+    await expect(statuses.nth(2)).toContainText("Partial");
     await expect(statuses.nth(4)).toContainText("failed");
     await expect(statuses.nth(3)).toContainText("unknown");
 

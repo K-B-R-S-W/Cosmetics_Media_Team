@@ -119,8 +119,8 @@ test("the detail page renders the AI label from the constant", () => {
     "utf8",
   );
   const start = source.indexOf('data-testid="ai-suggestions"');
-  const end = source.indexOf("Platform Report Tabs");
-  assert.ok(start > 0 && end > start, "AI suggestions section is present");
+  const end = source.indexOf('data-testid="timeline-card"', start);
+  assert.ok(start > 0 && end > start, "AI suggestions section is present below findings");
   const section = source.slice(start, end);
   assert.ok(section.includes(">AI suggestions<"));
   assert.ok(section.includes("{AI_SUGGESTION_LABEL}"));
@@ -128,6 +128,10 @@ test("the detail page renders the AI label from the constant", () => {
   assert.ok(
     source.includes("These are AI-written suggestions, not measured checks."),
     "the explanation sentence is still there",
+  );
+  assert.ok(
+    section.includes("Must fix / To check"),
+    "note refers to Must fix / To check instead of FIX/CHECK",
   );
 });
 

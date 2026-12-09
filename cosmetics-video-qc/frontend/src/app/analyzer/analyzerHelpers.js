@@ -45,3 +45,156 @@ export const ANALYZER_STAGES = [
   "Upload", "Preprocessing", "Transcription", "Vision Analysis",
   "QC Judging", "Competitive Context", "Prediction", "Final Report",
 ];
+
+// Mirrors backend/preprocessor/qc_checks.py loudness_range thresholds.
+export const AUDIO_LOUDNESS_MIN_LUFS = -17.0;
+export const AUDIO_LOUDNESS_MAX_LUFS = -11.0;
+
+const CONTENT_TYPE_LABELS = {
+  product: "Product video",
+  tutorial: "Tutorial",
+  ugc_review: "UGC review",
+  transformation: "Transformation",
+  routine: "Routine",
+};
+
+function titleizeSlug(value) {
+  const clean = String(value || "").trim().replace(/[_-]+/g, " ");
+  if (!clean) return "";
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+export function buildVerdictSummary({ mustFixCount = 0, recommendedCount = 0, reportIsDegraded = false } = {}) {
+  const mustFix = Number.isFinite(Number(mustFixCount)) ? Math.max(0, Number(mustFixCount)) : 0;
+  const recommended = Number.isFinite(Number(recommendedCount)) ? Math.max(0, Number(recommendedCount)) : 0;
+  const fixText = mustFix === 1 ? "1 must-fix issue" : `${mustFix} must-fix issues`;
+  const checkText = recommended === 1 ? "1 item to check" : `${recommended} items to check`;
+
+  if (mustFix > 0) {
+    const base = recommended > 0
+      ? `${fixText} and ${checkText} found before posting.`
+      : `${fixText} found before posting.`;
+    return reportIsDegraded
+      ? `${base} Some checks did not run, so results below are partial.`
+      : base;
+  }
+
+  if (reportIsDegraded) {
+    return recommended > 0
+      ? `No must-fix issues found, with ${checkText}. Some checks did not run, so results below are partial.`
+      : "No issues found in the checks that ran, but some checks did not run. Results below are partial.";
+  }
+
+  if (recommended > 0) {
+    return `No must-fix issues found. ${checkText} before posting.`;
+  }
+  return "All checks passed with no issues found.";
+}
+
+export function formatClassificationLabel(classification, classificationMissing = false) {
+  if (classificationMissing || !classification || !classification.contentType) {
+    return "Video type unknown";
+  }
+  const rawType = String(classification.contentType).trim().toLowerCase();
+  if (!rawType) return "Video type unknown";
+  const typeLabel = CONTENT_TYPE_LABELS[rawType] || titleizeSlug(rawType);
+  const categoryLabel = classification.productCategory ? titleizeSlug(classification.productCategory) : "";
+  return categoryLabel ? `${typeLabel} · ${categoryLabel}` : typeLabel;
+}
+
+export function formatAudioLevel(lufs, truePeak) {
+  const hasLufs = lufs !== null && lufs !== undefined && lufs !== "" && Number.isFinite(Number(lufs));
+  const hasPeak = truePeak !== null && truePeak !== undefined && truePeak !== "" && Number.isFinite(Number(truePeak));
+
+  if (!hasLufs) {
+    return {
+      label: "Not measured",
+      tone: "neutral",
+      detail: hasPeak ? `${truePeak} dBTP true peak` : null,
+    };
+  }
+
+  const value = Number(lufs);
+  let label = "Good volume";
+  let tone = "pass";
+  if (value < AUDIO_LOUDNESS_MIN_LUFS) {
+    label = "Too quiet";
+    tone = "warn";
+  } else if (value > AUDIO_LOUDNESS_MAX_LUFS) {
+    label = "Too loud";
+    tone = "warn";
+  }
+
+  const detail = hasPeak ? `${lufs} LUFS · ${truePeak} dBTP` : `${lufs} LUFS`;
+  return { label, tone, detail };
+}
+
+export function formatCtaStatus(ctaVerdict) {
+  if (!ctaVerdict || typeof ctaVerdict !== "object") return null;
+  const verdict = String(ctaVerdict.verdict || "").toLowerCase();
+  const conflictText = ctaVerdict.conflict ? "Our checks disagreed" : null;
+  if (verdict === "present") {
+    return { label: "Call to action: Found", tone: "pass", conflictText };
+  }
+  if (verdict === "missing") {
+    return { label: "Call to action: Missing", tone: "warn", conflictText };
+  }
+  return { label: "Call to action: Unclear - check manually", tone: "warn", conflictText };
+}
+
+export function formatRepetitionRisk(noveltyRisk) {
+  const risk = noveltyRisk ? String(noveltyRisk).trim().toUpperCase() : "";
+  if (risk === "HIGH") return { label: "HIGH", color: "var(--must-fix)" };
+  if (risk === "MODERATE") return { label: "MODERATE", color: "var(--recommended)" };
+  if (risk === "LOW") return { label: "LOW", color: "var(--pass)" };
+  return { label: "Not checked", color: "var(--text-muted)" };
+}
+
+export function formatHistoryStatus(status) {
+  const raw = String(status || "").trim().toLowerCase();
+  if (raw === "degraded") return "Partial";
+  return status || "unknown";
+}
+
+const POOL_TIER_LABELS = {
+  "product_category+content_type": "Same category & format",
+  content_type: "Same format",
+  platform_only: "All posts on platform",
+  fallback_pool: "Fallback comparison",
+  direct_report: "Saved report",
+  no_data: "Not enough data",
+  insufficient: "Not enough data",
+};
+
+function isUsableTier(tier) {
+  const normalized = String(tier || "").trim().toLowerCase();
+  return Boolean(normalized && normalized !== "no_data" && normalized !== "insufficient");
+}
+
+export function formatUsedPoolTier(baseline) {
+  if (!baseline || typeof baseline !== "object") return "Not enough data";
+  const selectedPool = String(baseline.selectedPool || "").trim().toLowerCase();
+  const ownTier = baseline.ownMatchTier || null;
+  const compTier = baseline.competitorMatchTier || null;
+
+  let activeTier = null;
+  if (selectedPool === "own") {
+    activeTier = ownTier;
+  } else if (selectedPool === "competitor") {
+    activeTier = compTier;
+  } else {
+    const minSample = Number(baseline.minSample ?? 10);
+    const ownSize = Number(baseline.ownPoolSize ?? 0);
+    if (ownSize >= minSample && isUsableTier(ownTier)) {
+      activeTier = ownTier;
+    } else if (isUsableTier(compTier)) {
+      activeTier = compTier;
+    } else {
+      activeTier = ownTier || compTier;
+    }
+  }
+
+  const normalized = String(activeTier || "").trim().toLowerCase();
+  if (!normalized) return "Not enough data";
+  return POOL_TIER_LABELS[normalized] || titleizeSlug(normalized.replace(/\+/g, " & "));
+}

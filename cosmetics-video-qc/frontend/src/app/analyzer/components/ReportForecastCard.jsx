@@ -3,6 +3,7 @@
 import { BarChart3, Eye, Lock, Sparkles, Unlock } from "lucide-react";
 import { FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { proposedSlot } from "@/lib/forecastNarrative";
+import { formatRepetitionRisk } from "../analyzerHelpers";
 
 export default function ReportForecastCard({
   prediction,
@@ -85,9 +86,14 @@ export default function ReportForecastCard({
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-muted)" }}>Repetition Risk:</span>
-                <span style={{ fontWeight: "700", color: "var(--pass)" }}>
-                  {prediction.noveltyRisk || "LOW"}
-                </span>
+                {(() => {
+                  const repetition = formatRepetitionRisk(prediction.noveltyRisk);
+                  return (
+                    <span data-testid="repetition-risk-value" style={{ fontWeight: "700", color: repetition.color }}>
+                      {repetition.label}
+                    </span>
+                  );
+                })()}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ color: "var(--text-muted)" }}>Calibration Factor:</span>

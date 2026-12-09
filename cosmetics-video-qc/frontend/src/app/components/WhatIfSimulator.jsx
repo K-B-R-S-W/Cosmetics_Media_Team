@@ -25,6 +25,7 @@ import {
   NOT_ENOUGH_DATA_LABEL,
   SMALL_SAMPLE_LABEL,
 } from "@/lib/whatIfEngine";
+import { formatUsedPoolTier } from "../analyzer/analyzerHelpers";
 
 export default function WhatIfSimulator({
   mode = "video_linked",
@@ -482,9 +483,9 @@ export default function WhatIfSimulator({
               </p>
             </div>
             <div style={{ textAlign: "right", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>RETRIEVAL TIER</span>
-              <p style={{ fontSize: "12px", fontWeight: "700", color: "var(--brand)", textTransform: "capitalize" }}>
-                {baseline.ownMatchTier?.replace("+", " & ") || "Cascade Tier"}
+              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>COMPARISON GROUP</span>
+              <p data-testid="whatif-pool-tier" style={{ fontSize: "12px", fontWeight: "700", color: "var(--brand)" }}>
+                {formatUsedPoolTier(baseline)}
               </p>
             </div>
           </div>

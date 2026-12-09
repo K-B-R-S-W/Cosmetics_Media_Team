@@ -153,8 +153,10 @@ export async function GET(request, { params }) {
       actualCheckpoints = actuals || [];
     }
 
-    const contentType = classification.content_type || prediction?.content_type || "product";
-    const productCategory = classification.product_category || prediction?.product_category || "skincare";
+    const rawContentType = classification.content_type || null;
+    const rawProductCategory = classification.product_category || null;
+    const contentType = rawContentType || prediction?.content_type || null;
+    const productCategory = rawProductCategory || prediction?.product_category || null;
     const platform = predRunRow?.platform || prediction?.platform || "instagram";
     const calFactor = Number(predRunRow?.calibration_factor ?? prediction?.calibration_factor ?? 1.0);
     const predictionInsufficient = String(prediction?.status || "").toLowerCase() === "insufficient_data";
@@ -172,8 +174,8 @@ export async function GET(request, { params }) {
       strategicCount,
       findings,
       classification: {
-        contentType,
-        productCategory,
+        contentType: rawContentType,
+        productCategory: rawProductCategory,
         confidence:
           classification.confidence !== undefined && classification.confidence !== null
             ? Math.round(
@@ -230,7 +232,7 @@ export async function GET(request, { params }) {
             noveltyScore: (intel.novelty_score ?? prediction.novelty_score) != null
               ? Number(intel.novelty_score ?? prediction.novelty_score)
               : null,
-            noveltyRisk: prediction.novelty_risk || "LOW",
+            noveltyRisk: prediction.novelty_risk || null,
             timingScore: Number(prediction.timing_score || 1.0),
             timingNote: prediction.timing_note || "",
             narrative: prediction.narrative_summary,
