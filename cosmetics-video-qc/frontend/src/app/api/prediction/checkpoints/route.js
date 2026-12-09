@@ -32,7 +32,10 @@ export async function GET(request) {
         platform,
       });
       if (resolveErr?.code === "AMBIGUOUS_PREDICTION_RUN") {
-        return NextResponse.json({ error: resolveErr.message }, { status: 400 });
+        return NextResponse.json(
+          { error: "Multiple platform prediction runs exist for this job; specify predictionRunId or platform." },
+          { status: 400 },
+        );
       }
       run = r;
       if (!targetRunId && r) {

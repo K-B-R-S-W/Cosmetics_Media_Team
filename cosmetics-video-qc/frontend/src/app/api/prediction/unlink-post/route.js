@@ -40,7 +40,10 @@ export async function POST(request) {
 
     if (fetchErr || !run) {
       if (fetchErr?.code === "AMBIGUOUS_PREDICTION_RUN") {
-        return NextResponse.json({ error: fetchErr.message }, { status: 400 });
+        return NextResponse.json(
+          { error: "Multiple platform prediction runs exist for this job; specify predictionRunId or platform." },
+          { status: 400 },
+        );
       }
       if (fetchErr) return internalError(fetchErr, { route: "prediction/unlink-post" });
       return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });

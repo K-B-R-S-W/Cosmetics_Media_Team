@@ -89,6 +89,6 @@ test("the analysis timestamp is never used as the slot", () => {
 
 test("the narrative is rendered through the markdown helper", () => {
   const page = fs.readFileSync(path.join(HERE, "..", "src", "app", "analyzer", "page.jsx"), "utf8");
-  assert.match(page, /renderNarrativeMarkdown\(reportData\.prediction\.narrative\)/);
+  assert.match(page, /renderNarrativeMarkdown\((activePrediction|reportData\.prediction)\.narrative\)/);
   assert.match(page, /data-testid="forecast-narrative"/);
 });

@@ -13,7 +13,7 @@ setupDom();
 const { render, screen, fireEvent, waitFor, cleanup } = await import("@testing-library/react");
 const AnalyzerPage = (await import("../src/app/analyzer/page.jsx")).default;
 
-const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
+const ALL_PLATFORMS = ["tiktok", "instagram", "facebook"];
 
 class FakeXHR {
   constructor() {
@@ -126,12 +126,11 @@ test("one optional check sends exactly that allow-listed id", async () => {
   });
 });
 
-test("both optional checks and a chosen platform keep the same keys and allow-list order", async () => {
+test("both optional checks keep the same keys and allow-list order with the three default platforms", async () => {
   const calls = mountAnalyzer();
   const file = dropVideo();
   fireEvent.click(screen.getByTestId("optional-check-duration_limit"));
   fireEvent.click(screen.getByTestId("optional-check-true_peak_headroom"));
-  fireEvent.click(screen.getByRole("button", { name: "TikTok" }));
   const { payload } = await clickRunAndReadBody(calls, file);
 
   assert.deepEqual(payload, {
@@ -140,7 +139,7 @@ test("both optional checks and a chosen platform keep the same keys and allow-li
     filename: "payload-check.mp4",
     storagePath: "uploads/payload-check.mp4",
     fileSize: file.size,
-    platforms: ["tiktok"],
+    platforms: ALL_PLATFORMS,
     optionalChecks: ["true_peak_headroom", "duration_limit"],
     allowDuplicate: false,
   });

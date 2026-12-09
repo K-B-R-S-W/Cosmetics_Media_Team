@@ -98,7 +98,7 @@ export default function AnalyzerPage() {
     } catch (_) {}
   };
 
-  const pollJobStatus = (jobId, targetPlatforms = []) => {
+  const pollJobStatus = (jobId, _targetPlatforms = []) => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
     }
