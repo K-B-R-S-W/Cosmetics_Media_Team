@@ -187,10 +187,107 @@ export function formatCtaStatus(ctaVerdict) {
 
 export function formatRepetitionRisk(noveltyRisk) {
   const risk = noveltyRisk ? String(noveltyRisk).trim().toUpperCase() : "";
-  if (risk === "HIGH") return { label: "HIGH", color: "var(--must-fix)" };
-  if (risk === "MODERATE") return { label: "MODERATE", color: "var(--recommended)" };
-  if (risk === "LOW") return { label: "LOW", color: "var(--pass)" };
-  return { label: "Not checked", color: "var(--text-muted)" };
+  if (risk === "HIGH") {
+    return {
+      label: "High",
+      color: "var(--must-fix)",
+      detail: "Very similar to a recent post — estimate lowered.",
+    };
+  }
+  if (risk === "MODERATE") {
+    return {
+      label: "Moderate",
+      color: "var(--recommended)",
+      detail: "Some overlap with recent posts — slight reduction applied.",
+    };
+  }
+  if (risk === "LOW") {
+    return {
+      label: "Low",
+      color: "var(--pass)",
+      detail: "Fresh topic — no overlap reduction.",
+    };
+  }
+  return {
+    label: "Not checked",
+    color: "var(--text-muted)",
+    detail: "Could not compare against recent posts.",
+  };
+}
+
+export function formatCalibrationAdjustment(calibrationFactor) {
+  if (calibrationFactor === null || calibrationFactor === undefined || calibrationFactor === "") {
+    return {
+      label: "Not available",
+      detail: "No calibration data recorded for this forecast.",
+    };
+  }
+  const value = Number(calibrationFactor);
+  if (!Number.isFinite(value)) {
+    return {
+      label: "Not available",
+      detail: "No calibration data recorded for this forecast.",
+    };
+  }
+  if (Math.abs(value - 1.0) < 0.001) {
+    return {
+      label: "Not adjusted yet",
+      detail: "Not adjusted yet (no linked posts)",
+    };
+  }
+  const pct = Math.round(Math.abs(value - 1.0) * 100);
+  if (value > 1.0) {
+    return {
+      label: `Adjusted up +${pct}%`,
+      detail: "Raised based on past linked posts performing higher than predicted.",
+    };
+  }
+  return {
+    label: `Adjusted down -${pct}%`,
+    detail: "Lowered based on past linked posts performing lower than predicted.",
+  };
+}
+
+export function formatForecastLockCopy({
+  isLocked = false,
+  classificationMissing = false,
+  unavailable = false,
+  insufficient = false,
+} = {}) {
+  if (isLocked) {
+    return {
+      badge: "Paused",
+      heading: "Forecast paused until must-fix issues are resolved",
+    };
+  }
+  if (classificationMissing) {
+    return {
+      badge: "Unavailable",
+      heading: "Video type needed to forecast",
+    };
+  }
+  if (unavailable) {
+    return {
+      badge: "Unavailable",
+      heading: "Forecast unavailable",
+    };
+  }
+  if (insufficient) {
+    return {
+      badge: "Unavailable",
+      heading: "Not enough data to forecast",
+    };
+  }
+  return { badge: "Ready", heading: null };
+}
+
+export function formatPlatformDisplayName(platform) {
+  const canonical = canonicalAnalyzerPlatform(platform);
+  if (canonical === "tiktok") return "TikTok";
+  if (canonical === "instagram") return "Instagram";
+  if (canonical === "facebook") return "Facebook";
+  if (canonical === "youtube") return "YouTube";
+  return titleizeSlug(platform) || "Unknown";
 }
 
 export function formatHistoryStatus(status) {
