@@ -2232,7 +2232,7 @@ class AnalysisOrchestrator:
             logger.exception("Intelligence stage failed for job %s", ctx.job_id)
             raise
 
-    FORECAST_PLATFORMS: tuple[str, ...] = ("tiktok", "instagram", "facebook")
+    FORECAST_PLATFORMS: tuple[str, ...] = ("tiktok", "instagram", "facebook", "youtube")
 
     def _forecast_single_platform(
         self,
