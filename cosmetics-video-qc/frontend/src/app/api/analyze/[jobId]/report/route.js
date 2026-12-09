@@ -203,7 +203,7 @@ export async function GET(request, { params }) {
                         ? prediction.confidence * 100
                         : prediction.confidence
                     )
-                  : 85,
+                  : null,
             status: prediction.status || "ok",
             reason: prediction.reason || null,
             ownMatchTier: prediction.own_match_tier || null,
@@ -215,15 +215,21 @@ export async function GET(request, { params }) {
             calibrationFactor: calFactor,
             benchmarkOwn: predictionInsufficient
               ? null
-              : Number(predRunRow?.benchmark_own ?? prediction.benchmark_own ?? prediction.p50 ?? 0),
+              : (predRunRow?.benchmark_own ?? prediction.benchmark_own) != null
+                ? Number(predRunRow?.benchmark_own ?? prediction.benchmark_own)
+                : null,
             benchmarkCompetitor: predictionInsufficient
               ? null
-              : Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor ?? prediction.p50 ?? 0),
+              : (predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor) != null
+                ? Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor)
+                : null,
             presenterClusterId: prediction.presenter_cluster_id || contentFeaturesRow?.presenter_cluster_id || intel.presenter_cluster || null,
             presenterSpreadMultiplier: Number(spreadMult),
             isNewPresenter: Boolean(isNewPresenter),
             isLegacyFallback,
-            noveltyScore: Number(intel.novelty_score || prediction.novelty_score || 85.0),
+            noveltyScore: (intel.novelty_score ?? prediction.novelty_score) != null
+              ? Number(intel.novelty_score ?? prediction.novelty_score)
+              : null,
             noveltyRisk: prediction.novelty_risk || "LOW",
             timingScore: Number(prediction.timing_score || 1.0),
             timingNote: prediction.timing_note || "",
@@ -239,8 +245,8 @@ export async function GET(request, { params }) {
           }
         : null,
       intelligence: {
-        noveltyScore: intel.novelty_score || 85.0,
-        presenterCluster: intel.presenter_cluster || "Cluster_01",
+        noveltyScore: intel.novelty_score != null ? Number(intel.novelty_score) : null,
+        presenterCluster: intel.presenter_cluster || null,
       },
       audioLoudness: mapAudioLoudness(audio),
       // P5 ISSUES fix: measured true peak, shown in the details only (not an issue).
