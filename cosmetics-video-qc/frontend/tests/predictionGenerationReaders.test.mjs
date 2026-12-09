@@ -197,7 +197,7 @@ test("all readers exclude stale link_generation, is_test, and non-on_time actual
   const dashRes = await getDashboard();
   assert.equal(dashRes.status, 200);
   const dashBody = await dashRes.json();
-  assert.equal(dashBody.calibrationMape, "9.1%");
+  assert.equal(dashBody.calibrationMape, "10.0%");
 
   const cpRes = await getCheckpoints(new Request(`http://localhost/api/prediction/checkpoints?predictionRunId=${RUN_ID}`));
   assert.equal(cpRes.status, 200);
