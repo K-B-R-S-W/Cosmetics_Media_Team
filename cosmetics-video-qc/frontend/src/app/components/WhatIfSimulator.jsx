@@ -483,7 +483,7 @@ export default function WhatIfSimulator({
             <div style={{ textAlign: "right" }}>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>ESTIMATE STRENGTH</span>
               <p data-testid="whatif-estimate-strength" style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>
-                {baselineStrength ? baselineStrength.label : "--"}
+                {baselineStrength ? baselineStrength.level : "--"}
               </p>
               {baselineStrength?.reason && (
                 <p style={{ fontSize: "10px", color: "var(--text-secondary)", marginTop: "2px" }}>

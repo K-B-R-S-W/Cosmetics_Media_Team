@@ -146,7 +146,11 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { loadLinked(); }, [loadLinked]);
+  useEffect(() => {
+    if (activeTab === "linked" && !linkedLoaded) {
+      loadLinked();
+    }
+  }, [activeTab, linkedLoaded, loadLinked]);
 
   useEffect(() => {
     fetch("/api/competitors/posts/refresh")

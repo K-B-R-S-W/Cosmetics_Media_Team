@@ -26,7 +26,8 @@ test("consumers safely guard null confidence and null MAPE without rendering nul
   assert.doesNotMatch(forecastCard, /Confidence Score:/);
 
   const whatIf = read("src/app/components/WhatIfSimulator.jsx");
-  assert.match(whatIf, /baseline\.confidence != null/);
+  assert.match(whatIf, /evaluateEstimateStrength/);
+  assert.doesNotMatch(whatIf, /baseline\.confidence != null/);
 
   const modal = read("src/app/components/DiagnosticBreakdownModal.jsx");
   assert.match(modal, /data\?\.overallMape != null/);

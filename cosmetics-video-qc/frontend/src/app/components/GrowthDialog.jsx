@@ -74,8 +74,8 @@ export default function GrowthDialog({ postTitle, history, metric = "likes", for
     const handleKey = (event) => {
       if (event.key === "Escape") onClose?.();
     };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
   }, [onClose]);
   const snapshots = history?.snapshots || [];
   const chosen = localMetric;

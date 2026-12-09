@@ -60,8 +60,19 @@ test("a measured window is shown", () => {
     },
   });
   assert.equal(slot.available, true);
-  assert.equal(slot.label, "Thursday 18:00-19:00");
+  assert.equal(slot.label, "Thu 23:30–00:30 (Sri Lanka time)");
   assert.equal(slot.sampleSize, 7);
+});
+
+test("a timing bucket below MIN_TIMING_SAMPLE (5) is rejected", () => {
+  const slot = proposedSlot({
+    timingFit: {
+      bucket: "Thursday 18:00-19:00",
+      sample_size: 4,
+      avg_engagement_rate_in_bucket: 0.05,
+    },
+  });
+  assert.equal(slot.available, false);
 });
 
 test("no measured window means no slot, not the analysis time", () => {
