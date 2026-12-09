@@ -4,6 +4,44 @@ import { CheckCircle2 } from "lucide-react";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, visibleIssues } from "@/lib/reportMapping";
 import { formatCtaStatus, qualityMetricPill } from "../analyzerHelpers";
 
+const RATING_ORDER = { poor: 0, fair: 1, good: 2, excellent: 3 };
+const RATING_STEPS = { poor: 1, fair: 2, good: 3, excellent: 4 };
+const RATING_COLORS = {
+  poor: "var(--must-fix)",
+  fair: "var(--recommended)",
+  good: "var(--accent-cyan)",
+  excellent: "var(--pass)",
+};
+
+function normalizedRating(metric) {
+  const pill = qualityMetricPill(metric);
+  const raw = String(metric?.rating || "").trim().toLowerCase();
+  if (raw in RATING_ORDER) return raw;
+  const text = String(pill.text || "").trim().toLowerCase();
+  if (text in RATING_ORDER) return text;
+  return "not rated";
+}
+
+function buildQualitySummary(metrics = []) {
+  const counts = { poor: 0, fair: 0, good: 0, excellent: 0, "not rated": 0 };
+  for (const m of metrics) {
+    const key = normalizedRating(m);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  const order = ["poor", "fair", "good", "excellent", "not rated"];
+  return order.filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${k}`).join(" · ");
+}
+
+function sortMetricsWorstFirst(metrics = []) {
+  return [...metrics].sort((a, b) => {
+    const ra = normalizedRating(a);
+    const rb = normalizedRating(b);
+    const oa = ra in RATING_ORDER ? RATING_ORDER[ra] : 4;
+    const ob = rb in RATING_ORDER ? RATING_ORDER[rb] : 4;
+    return oa - ob;
+  });
+}
+
 function FindingCard({ f, ctaVerdict }) {
   const ctaStatus = shouldShowCtaVerdict(f, ctaVerdict) ? formatCtaStatus(ctaVerdict) : null;
   return (
@@ -149,39 +187,101 @@ export default function ReportFindingsSection({
           ) : "The deterministic quality metrics were not measured for this report."}
         </p>
         {reportData.quality ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {reportData.quality.metrics.map(metric => {
-              const pill = qualityMetricPill(metric);
-              return (
-                <div key={metric.id} data-testid="quality-metric" style={{
-                  display: "grid",
-                  gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr) 112px",
-                  columnGap: "12px", rowGap: "4px", alignItems: "baseline",
-                  padding: "12px 14px", borderRadius: "10px",
-                  background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
-                }}>
-                  <span data-testid="quality-metric-name" style={{ fontSize: "13px", fontWeight: "700", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
-                    {metric.label}
-                  </span>
-                  <span data-testid="quality-metric-value" style={{ fontSize: "13px", color: "var(--text-secondary)", fontFamily: "var(--font-mono)", minWidth: 0, overflowWrap: "anywhere" }}>
-                    {metric.value === null || metric.value === undefined
-                      ? "not measured"
-                      : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
-                  </span>
-                  <span data-testid="quality-metric-pill-cell" style={{ justifySelf: "end", display: "flex", justifyContent: "flex-end", width: "100%" }}>
-                    <span data-testid="quality-metric-pill" className={`badge ${pill.badge}`} style={{ fontSize: "10px", padding: "2px 8px", whiteSpace: "nowrap" }}>
-                      {pill.text}
-                    </span>
-                  </span>
-                  {metric.detail && (
-                    <span data-testid="quality-metric-detail" style={{ gridColumn: "1 / -1", fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                      {metric.detail}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <>
+            <div
+              data-testid="technical-quality-summary"
+              style={{
+                marginBottom: "14px",
+                padding: "8px 12px",
+                borderRadius: "8px",
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "12px",
+                fontWeight: "600",
+                color: "var(--text-secondary)",
+              }}
+            >
+              {buildQualitySummary(reportData.quality.metrics)}
+            </div>
+            <div className="technical-quality-grid" data-testid="technical-quality-grid">
+              {sortMetricsWorstFirst(reportData.quality.metrics).map(metric => {
+                const pill = qualityMetricPill(metric);
+                const ratingKey = normalizedRating(metric);
+                const filledSteps = RATING_STEPS[ratingKey] || 0;
+                const fillColor = RATING_COLORS[ratingKey] || "var(--text-muted)";
+                return (
+                  <div
+                    key={metric.id}
+                    data-testid="quality-metric"
+                    data-rating={ratingKey}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "space-between",
+                      gap: "10px",
+                      padding: "14px 16px",
+                      borderRadius: "10px",
+                      background: "rgba(0,0,0,0.3)",
+                      border: "1px solid var(--border-subtle)",
+                      minWidth: 0,
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+                        <span data-testid="quality-metric-name" style={{ fontSize: "13px", fontWeight: "700", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
+                          {metric.label}
+                        </span>
+                        <span data-testid="quality-metric-pill-cell" style={{ flexShrink: 0 }}>
+                          <span data-testid="quality-metric-pill" className={`badge ${pill.badge}`} style={{ fontSize: "10px", padding: "2px 8px", whiteSpace: "nowrap" }}>
+                            {pill.text}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div
+                        data-testid="quality-metric-meter"
+                        data-filled={filledSteps}
+                        aria-label={`${metric.label}: ${ratingKey}`}
+                        style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "4px", marginTop: "10px" }}
+                      >
+                        {[1, 2, 3, 4].map((step) => (
+                          <span
+                            key={step}
+                            style={{
+                              height: "5px",
+                              borderRadius: "999px",
+                              background: step <= filledSteps ? fillColor : "rgba(255,255,255,0.08)",
+                            }}
+                          />
+                        ))}
+                      </div>
+
+                      {metric.detail && (
+                        <p data-testid="quality-metric-detail" style={{ marginTop: "10px", fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                          {metric.detail}
+                        </p>
+                      )}
+                    </div>
+
+                    <div
+                      data-testid="quality-metric-value"
+                      style={{
+                        fontSize: "11px",
+                        color: "var(--text-muted)",
+                        fontFamily: "var(--font-mono)",
+                        paddingTop: "8px",
+                        borderTop: "1px solid rgba(255,255,255,0.06)",
+                      }}
+                    >
+                      {metric.value === null || metric.value === undefined
+                        ? "not measured"
+                        : `${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         ) : (
           <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Not measured</div>
         )}

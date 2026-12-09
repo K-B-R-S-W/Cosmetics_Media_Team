@@ -5,7 +5,7 @@
 // * a proposed publishing slot must be shown in Sri Lanka time and must never be
 //   derived from the analysis time.
 
-import { MIN_TIMING_SAMPLE, formatUtcBucketToSriLanka } from "./timingBucket.js";
+import { MIN_TIMING_SAMPLE, formatUtcBucketToSriLanka, replaceUtcBucketsWithSriLanka } from "./timingBucket.js";
 
 /** Sri Lanka is a fixed UTC+05:30 offset with no daylight saving. */
 export const SRI_LANKA_OFFSET_MIN = 330;
@@ -54,9 +54,48 @@ export function proposedSlot(prediction) {
   return {
     available: true,
     label: formatted,
-    note: timing?.note || null,
+    note: timing?.note ? replaceUtcBucketsWithSriLanka(String(timing.note)) : null,
     sampleSize,
   };
+}
+
+const LEGACY_BENCHMARK_RE = /competitor posts average\s+([\d,]+)\s*[-–]\s*([\d,]+)\s*views\s*\(category top:\s*([\d,]+)\s*views\s+across\s+([\d,]+)\s*posts\)/gi;
+
+export function rewriteLegacyBenchmarkText(text) {
+  if (!text || typeof text !== "string") return text;
+  return text.replace(
+    LEGACY_BENCHMARK_RE,
+    (_, low, high, top, count) =>
+      `Typical competitor post: ${low}–${high} views (middle half of ${count} posts); best post: ${top} views`,
+  );
+}
+
+export function normalizeNarrativeText(text) {
+  if (!text || typeof text !== "string") return "";
+  return replaceUtcBucketsWithSriLanka(rewriteLegacyBenchmarkText(text));
+}
+
+export function parsePredictionSummaryRows(value) {
+  const normalized = normalizeNarrativeText(typeof value === "string" ? value.trim() : "");
+  if (!normalized) return { heading: null, rows: [] };
+  let heading = null;
+  const rows = [];
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const bullet = line.match(/^[-*]\s+\*\*([^*]+?):?\*\*:?\s*(.+)$/);
+    if (bullet) {
+      rows.push({
+        label: bullet[1].replace(/:$/, "").trim(),
+        value: bullet[2].trim(),
+      });
+      continue;
+    }
+    if (!heading && !line.startsWith("-") && !line.startsWith("*")) {
+      heading = line.replace(/^#{1,6}\s+/, "").replace(/\*\*/g, "").replace(/:$/, "").trim();
+    }
+  }
+  return { heading, rows };
 }
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -81,7 +120,7 @@ function inline(text) {
  * never inject markup. Raw "###" can no longer appear as literal text.
  */
 export function renderNarrativeMarkdown(value) {
-  const raw = typeof value === "string" ? value.trim() : "";
+  const raw = normalizeNarrativeText(typeof value === "string" ? value.trim() : "");
   if (!raw) return "";
   const blocks = [];
   let list = [];

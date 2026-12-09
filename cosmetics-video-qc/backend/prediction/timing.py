@@ -15,6 +15,21 @@ from prediction.limits import MIN_TIMING_SAMPLE
 from agents.content_types import content_type_predicate
 
 MIN_BUCKET_SAMPLE = MIN_TIMING_SAMPLE
+_WEEKDAYS_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+_WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+
+def _format_bucket_sri_lanka(weekday: str, hour: int) -> str:
+    try:
+        day_idx = _WEEKDAYS_FULL.index(weekday)
+    except ValueError:
+        return f"{weekday} {hour:02d}:00-{(hour + 1) % 24:02d}:00"
+    start_lk = hour * 60 + 330
+    end_lk = start_lk + 60
+    lk_day = _WEEKDAYS_SHORT[(day_idx + (start_lk // 1440)) % 7]
+    s_h, s_m = divmod(start_lk % 1440, 60)
+    e_h, e_m = divmod(end_lk % 1440, 60)
+    return f"{lk_day} {s_h:02d}:{s_m:02d}–{e_h:02d}:{e_m:02d} (Sri Lanka time)"
 
 
 def score_timing_buckets(
@@ -191,7 +206,7 @@ def get_timing_fit(
             "percentile_vs_other_buckets": None,
             "note": (
                 f"Not enough data: needs at least {MIN_BUCKET_SAMPLE} posts in "
-                f"{target_bucket_name}; found {sample_size}."
+                f"{_format_bucket_sri_lanka(target_weekday, target_hour)}; found {sample_size}."
             ),
         }
 

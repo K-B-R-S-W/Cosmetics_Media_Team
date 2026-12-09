@@ -54,6 +54,20 @@ export function formatUtcBucketToSriLanka(bucketStr) {
   return `${WEEKDAYS_SHORT[lkDayIdx]} ${lkStartStr}–${lkEndStr} (Sri Lanka time)`;
 }
 
+const UTC_BUCKET_INLINE_RE = /\b(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})(?!\s*\(Sri Lanka time\))/gi;
+
+/**
+ * Replace any inline UTC day/hour bucket labels in a stored sentence with Sri Lanka time.
+ * Safe against double conversion: skips labels already followed by "(Sri Lanka time)".
+ */
+export function replaceUtcBucketsWithSriLanka(text) {
+  if (!text || typeof text !== "string") return text;
+  return text.replace(UTC_BUCKET_INLINE_RE, (fullMatch) => {
+    const converted = formatUtcBucketToSriLanka(fullMatch);
+    return converted || fullMatch;
+  });
+}
+
 /**
  * Percentile-based timing score (0.90 to 1.10), matching backend/prediction/timing.py.
  * Each entry in `buckets` is { weekday, hour, bucket, rates: number[] }.
