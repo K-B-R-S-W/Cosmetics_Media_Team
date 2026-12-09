@@ -38,8 +38,47 @@ export const ANALYZER_PLATFORMS = [
   { id: "tiktok", label: "TikTok" },
   { id: "instagram", label: "Instagram" },
   { id: "facebook", label: "Facebook" },
-  { id: "youtube", label: "YouTube Shorts" },
 ];
+
+export const FORECAST_PLATFORM_LIST = [
+  { id: "tiktok", label: "TikTok", autoTracking: true },
+  { id: "instagram", label: "Instagram", autoTracking: true },
+  { id: "facebook", label: "Facebook", autoTracking: false },
+];
+
+function canonicalAnalyzerPlatform(platform) {
+  const raw = String(platform || "").trim().toLowerCase();
+  if (raw === "tiktok" || raw === "tt") return "tiktok";
+  if (raw === "instagram" || raw === "ig" || raw === "instagram_reels" || raw === "instagram_reel") return "instagram";
+  if (raw === "facebook" || raw === "fb" || raw === "facebook_reels" || raw === "facebook_reel") return "facebook";
+  return null;
+}
+
+export function normalizeReportPredictions(reportData) {
+  const result = { tiktok: null, instagram: null, facebook: null };
+  if (!reportData || typeof reportData !== "object") return result;
+
+  if (reportData.predictions && typeof reportData.predictions === "object") {
+    for (const { id } of FORECAST_PLATFORM_LIST) {
+      result[id] = reportData.predictions[id] || null;
+    }
+    return result;
+  }
+
+  if (reportData.prediction && typeof reportData.prediction === "object") {
+    const plat = canonicalAnalyzerPlatform(reportData.prediction.platform) || "instagram";
+    result[plat] = reportData.prediction;
+  }
+  return result;
+}
+
+export function defaultForecastPlatform(reportData) {
+  const preds = normalizeReportPredictions(reportData);
+  if (preds.tiktok) return "tiktok";
+  if (preds.instagram) return "instagram";
+  if (preds.facebook) return "facebook";
+  return "tiktok";
+}
 
 export const ANALYZER_STAGES = [
   "Upload", "Preprocessing", "Transcription", "Vision Analysis",
@@ -88,7 +127,7 @@ export function buildVerdictSummary({ mustFixCount = 0, recommendedCount = 0, re
   if (recommended > 0) {
     return `No must-fix issues found. ${checkText} before posting.`;
   }
-  return "All checks passed with no issues found.";
+  return "The checks that ran found no issues.";
 }
 
 export function formatClassificationLabel(classification, classificationMissing = false) {

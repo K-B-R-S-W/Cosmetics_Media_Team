@@ -84,10 +84,6 @@ async function setChecks(page, wanted) {
 
 async function boxes(page) {
   const measured = {};
-  measured.platforms = [];
-  for (const label of ["TikTok", "Instagram", "Facebook", "YouTube Shorts"]) {
-    measured.platforms.push([label, await page.getByRole("button", { name: label, exact: true }).boundingBox()]);
-  }
   measured.checks = [];
   for (const id of CHECK_IDS) {
     measured.checks.push([id, await page.getByTestId(`optional-check-${id}`).boundingBox()]);
@@ -123,10 +119,6 @@ test.describe("analyzer optional checks never move the layout", () => {
           baseline = measured;
           continue;
         }
-        for (const [label, box] of measured.platforms) {
-          const before = baseline.platforms.find(([name]) => name === label)[1];
-          expectSameBox(box, before, `platform chip ${label}`, width, state);
-        }
         for (const [id, box] of measured.checks) {
           const before = baseline.checks.find(([name]) => name === id)[1];
           expectSameBox(box, before, `optional check ${id}`, width, state);
@@ -136,7 +128,6 @@ test.describe("analyzer optional checks never move the layout", () => {
 
       // The hint is present in EVERY state: its width is reserved, not removed.
       await expect(page.getByTestId("optional-checks-hint")).toHaveCount(1);
-      await expect(page.getByTestId("platforms-hint")).toHaveCount(1);
       await setChecks(page, []);
       await expect(page.getByTestId("optional-checks-hint")).toHaveText("(None selected)");
       await setChecks(page, CHECK_IDS);

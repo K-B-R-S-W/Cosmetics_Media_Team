@@ -22,7 +22,7 @@ const read = (rel) => fs.readFileSync(path.join(HERE, "..", rel), "utf8");
 test("buildVerdictSummary builds plain sentences and never claims a pass when degraded", () => {
   assert.equal(
     buildVerdictSummary({ mustFixCount: 0, recommendedCount: 0, reportIsDegraded: false }),
-    "All checks passed with no issues found.",
+    "The checks that ran found no issues.",
   );
   assert.equal(
     buildVerdictSummary({ mustFixCount: 0, recommendedCount: 2, reportIsDegraded: false }),
@@ -197,7 +197,7 @@ test("Stage 3 UI source checks: single verdict, plain findings, CTA, and AI sugg
   assert.match(findings, /\{aiSuggestionsSlot\}/);
 
   const page = read("src/app/analyzer/page.jsx");
-  const tabsIdx = page.indexOf('data-testid="platform-report-tabs"');
+  const findingsIdx = page.indexOf("<ReportFindingsSection");
   const aiIdx = page.indexOf('data-testid="ai-suggestions"');
-  assert.ok(tabsIdx > 0 && aiIdx > tabsIdx, "AI suggestions moved below findings");
+  assert.ok(findingsIdx > 0 && aiIdx > findingsIdx, "AI suggestions moved below findings");
 });

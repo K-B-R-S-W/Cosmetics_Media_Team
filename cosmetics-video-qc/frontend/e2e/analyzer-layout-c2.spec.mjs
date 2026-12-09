@@ -125,7 +125,6 @@ test("C2 no overflow and no touching or overlapping layout at five widths", asyn
     ["partial-results", "incomplete-review-note"],
     ["low-classification", "low-classification-note"],
     ["ai-finders-off", "ai-finders-report-note"],
-    ["platform-tabs", "platform-report-tabs"],
   ];
   const verdictParts = [
     "overall-verdict",

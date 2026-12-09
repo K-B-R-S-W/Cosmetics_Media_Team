@@ -94,7 +94,9 @@ export default function PostLinkingPanel({
     if (!predictionRunId && !jobId) return;
     setCheckpointsLoading(true);
     try {
-      const param = predictionRunId ? `predictionRunId=${predictionRunId}` : `jobId=${jobId}`;
+      const param = predictionRunId
+        ? `predictionRunId=${encodeURIComponent(predictionRunId)}`
+        : `jobId=${encodeURIComponent(jobId)}${platform ? `&platform=${encodeURIComponent(platform)}` : ""}`;
       const res = await fetch(`/api/prediction/checkpoints?${param}`);
       const data = await res.json();
       if (checkActive() && data.success && data.statusGrid) {
@@ -162,6 +164,7 @@ export default function PostLinkingPanel({
         body: JSON.stringify({
           predictionRunId,
           jobId,
+          platform,
           publishedPostUrl: postUrl.trim(),
           publishedPlatformPostId: platformPostId.trim() || null,
           publishedAt: parsedPublishDate.toISOString(),
@@ -205,6 +208,7 @@ export default function PostLinkingPanel({
         body: JSON.stringify({
           predictionRunId,
           jobId,
+          platform,
           deleteActuals: false,
         }),
       });
@@ -233,7 +237,11 @@ export default function PostLinkingPanel({
   };
 
   return (
-    <div className="glass-panel" style={{ padding: "24px" }}>
+    <div
+      className="glass-panel"
+      data-testid={`post-linking-panel-${String(platform || "unknown").toLowerCase()}`}
+      style={{ padding: "24px" }}
+    >
       {/* Header */}
       <div
         style={{
