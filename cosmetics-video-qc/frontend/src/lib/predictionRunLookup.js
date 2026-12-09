@@ -1,5 +1,5 @@
 export const AUTOMATED_QC_RUN_TYPE = "automated_post_qc";
-export const FORECAST_PLATFORMS = ["tiktok", "instagram", "facebook"];
+export const FORECAST_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
 
 export function canonicalRunPlatform(platform) {
   const raw = String(platform || "").trim().toLowerCase();

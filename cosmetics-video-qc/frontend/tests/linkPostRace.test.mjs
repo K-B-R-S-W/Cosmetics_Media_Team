@@ -139,39 +139,62 @@ test("link-post rejects URLs whose host does not match the prediction run platfo
   assert.equal(rpcCalls.length, 1);
 });
 
-test("link-post rejects lookalike hosts, allows subdomains, and fails open on unknown platform", async () => {
-  for (const lookalikeUrl of [
-    "https://tiktok.com.evil.com/x",
-    "https://nottiktok.com/x",
-    "https://evil.com/?u=tiktok.com",
-  ]) {
-    installPostgrest();
-    rowState = { published_post_url: null, is_link_locked: false, platform: "tiktok" };
-    const res = await linkRequest({
-      predictionRunId: "run-1",
-      publishedPostUrl: lookalikeUrl,
-    });
-    assert.equal(res.status, 400, lookalikeUrl);
-    assert.equal(rpcCalls.length, 0, lookalikeUrl);
+test("link-post rejects lookalike hosts, allows valid hosts per platform, and fails closed on unknown platform", async () => {
+  const cases = [
+    {
+      platform: "tiktok",
+      accept: ["https://www.tiktok.com/@brand/video/1", "https://vm.tiktok.com/abc/"],
+      reject: [
+        "https://tiktok.com.evil.com/x",
+        "https://nottiktok.com/x",
+        "https://evil.com/?u=tiktok.com",
+        "https://www.instagram.com/reel/1/",
+      ],
+    },
+    {
+      platform: "instagram",
+      accept: ["https://www.instagram.com/reel/abc/", "https://instagr.am/p/xyz/"],
+      reject: ["https://notinstagram.com/p/1", "https://instagram.com.evil.io/p/1", "https://www.tiktok.com/@b/video/1"],
+    },
+    {
+      platform: "facebook",
+      accept: ["https://www.facebook.com/reel/123", "https://fb.watch/abc/", "https://m.fb.com/watch/?v=1"],
+      reject: ["https://notfacebook.com/reel/1", "https://facebook.com.evil.io/1", "https://youtu.be/abc"],
+    },
+    {
+      platform: "youtube",
+      accept: ["https://www.youtube.com/shorts/abc123", "https://youtu.be/abc123"],
+      reject: ["https://notyoutube.com/shorts/1", "https://youtube.com.evil.io/watch?v=1", "https://www.facebook.com/reel/1"],
+    },
+  ];
+
+  for (const { platform, accept, reject } of cases) {
+    for (const url of accept) {
+      installPostgrest();
+      rowState = { published_post_url: null, is_link_locked: false, platform };
+      const res = await linkRequest({ predictionRunId: "run-1", publishedPostUrl: url });
+      assert.equal(res.status, 200, `${platform} accept ${url}`);
+      assert.equal(rpcCalls.length, 1, `${platform} accept ${url}`);
+    }
+    for (const url of reject) {
+      installPostgrest();
+      rowState = { published_post_url: null, is_link_locked: false, platform };
+      const res = await linkRequest({ predictionRunId: "run-1", publishedPostUrl: url });
+      assert.equal(res.status, 400, `${platform} reject ${url}`);
+      assert.equal(rpcCalls.length, 0, `${platform} reject ${url}`);
+    }
   }
 
-  installPostgrest();
-  rowState = { published_post_url: null, is_link_locked: false, platform: "tiktok" };
-  const subdomainRes = await linkRequest({
-    predictionRunId: "run-1",
-    publishedPostUrl: "https://vm.tiktok.com/abc/",
-  });
-  assert.equal(subdomainRes.status, 200);
-  assert.equal(rpcCalls.length, 1);
-
-  installPostgrest();
-  rowState = { published_post_url: null, is_link_locked: false, platform: "linkedin" };
-  const unknownPlatformRes = await linkRequest({
-    predictionRunId: "run-1",
-    publishedPostUrl: "https://www.linkedin.com/posts/cosmetics-lk-123",
-  });
-  assert.equal(unknownPlatformRes.status, 200);
-  assert.equal(rpcCalls.length, 1);
+  for (const unknownPlat of ["linkedin", null, ""]) {
+    installPostgrest();
+    rowState = { published_post_url: null, is_link_locked: false, platform: unknownPlat };
+    const unknownPlatformRes = await linkRequest({
+      predictionRunId: "run-1",
+      publishedPostUrl: "https://www.linkedin.com/posts/cosmetics-lk-123",
+    });
+    assert.equal(unknownPlatformRes.status, 400, `unknown platform ${String(unknownPlat)}`);
+    assert.equal(rpcCalls.length, 0, `unknown platform ${String(unknownPlat)}`);
+  }
 });
 
 test("link-post rejects missing, invalid, and future publishedAt before Supabase calls", async () => {

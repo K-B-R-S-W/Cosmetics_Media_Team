@@ -103,12 +103,18 @@ export async function POST(request) {
     }
 
     const expectedPlatform = canonicalCheckpointPlatform(run.platform);
-    if (expectedPlatform && !isUrlHostMatchingPlatform(parsedUrl, expectedPlatform)) {
+    if (!expectedPlatform) {
+      return NextResponse.json(
+        { error: `Cannot link post: unrecognised platform (${run.platform || "missing"}).` },
+        { status: 400 },
+      );
+    }
+    if (!isUrlHostMatchingPlatform(parsedUrl, expectedPlatform)) {
       return NextResponse.json(
         {
           error: `URL host (${parsedUrl.hostname}) does not match this prediction's platform (${expectedPlatform}). Please paste a ${expectedPlatform} post URL.`,
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
