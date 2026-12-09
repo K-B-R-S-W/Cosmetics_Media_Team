@@ -764,7 +764,7 @@ export default function WhatIfSimulator({
         style={{ marginTop: "20px", padding: "14px 16px", borderRadius: "10px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}
       >
         <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "800", color: "var(--text-secondary)" }}>
-          Assumptions (not measured) ({assumptions.length})
+          Assumptions (not measured) ({assumptions.length}) — rule-of-thumb multipliers only, not forecasts
         </summary>
         <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px" }}>
           These are exact multipliers only. They are not forecasts, have no measured elasticity, and are not mixed into the outcome cards above.
