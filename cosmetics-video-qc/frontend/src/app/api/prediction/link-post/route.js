@@ -16,6 +16,7 @@ export async function POST(request) {
     const {
       predictionRunId = null,
       jobId = null,
+      platform = null,
       publishedPostUrl = "",
       publishedPlatformPostId = null,
       publishedAt = null,
@@ -80,9 +81,13 @@ export async function POST(request) {
     const { data: run, error: fetchErr } = await resolvePredictionRun(supabase, {
       predictionRunId,
       jobId,
+      platform,
     });
 
     if (fetchErr || !run) {
+      if (fetchErr?.code === "AMBIGUOUS_PREDICTION_RUN") {
+        return NextResponse.json({ error: fetchErr.message }, { status: 400 });
+      }
       if (fetchErr) return internalError(fetchErr, { route: "prediction/link-post" });
       return NextResponse.json({ error: "Prediction run not found" }, { status: 404 });
     }

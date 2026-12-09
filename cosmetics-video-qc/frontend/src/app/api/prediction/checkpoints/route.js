@@ -18,6 +18,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const predictionRunId = searchParams.get("predictionRunId");
     const jobId = searchParams.get("jobId");
+    const platform = searchParams.get("platform");
 
     const supabase = getServerSupabase();
 
@@ -25,10 +26,14 @@ export async function GET(request) {
     let run = null;
 
     if (predictionRunId || jobId) {
-      const { data: r } = await resolvePredictionRun(supabase, {
+      const { data: r, error: resolveErr } = await resolvePredictionRun(supabase, {
         predictionRunId,
         jobId,
+        platform,
       });
+      if (resolveErr?.code === "AMBIGUOUS_PREDICTION_RUN") {
+        return NextResponse.json({ error: resolveErr.message }, { status: 400 });
+      }
       run = r;
       if (!targetRunId && r) {
         targetRunId = r.id;
