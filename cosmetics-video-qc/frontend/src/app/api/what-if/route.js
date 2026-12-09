@@ -27,6 +27,36 @@ const PLATFORM_LABELS = {
   facebook: "Facebook Reels",
 };
 
+const STORED_FORMAT_OPTIONS = [
+  { id: "product", label: "Product showcase" },
+  { id: "educational", label: "Educational" },
+  { id: "testimonial", label: "Testimonial" },
+  { id: "trend", label: "Trend" },
+];
+
+async function fetchQualifyingFormats(supabase, platform, productCategory) {
+  const normPlat = normalizePlatform(platform);
+  const pCat = String(productCategory || "").trim().toLowerCase();
+  const counts = Object.fromEntries(STORED_FORMAT_OPTIONS.map((f) => [f.id, 0]));
+  try {
+    const buildQuery = (table) => {
+      let q = supabase.from(table).select("content_type").eq("platform", normPlat).gt("views", 0).limit(1000);
+      if (pCat) q = q.eq("product_category", pCat);
+      return q;
+    };
+    const [ownRes, compRes] = await Promise.all([buildQuery("own_posts"), buildQuery("competitor_posts")]);
+    for (const row of [...(ownRes?.data || []), ...(compRes?.data || [])]) {
+      const ct = String(row?.content_type || "").trim().toLowerCase();
+      if (ct in counts) counts[ct] += 1;
+    }
+  } catch {
+    return STORED_FORMAT_OPTIONS.slice(0, 1);
+  }
+  return STORED_FORMAT_OPTIONS
+    .filter((f) => counts[f.id] >= WHAT_IF_MIN_SAMPLE)
+    .map((f) => ({ ...f, count: counts[f.id] }));
+}
+
 function extractPresenterId(input) {
   if (typeof input === "string") return input.trim();
   if (input && typeof input === "object" && typeof input.id === "string") {
@@ -74,6 +104,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const platform = normalizePlatform(searchParams.get("platform") || "instagram");
     const contentType = searchParams.get("contentType") || "product";
+    const productCategory = searchParams.get("productCategory") || "skincare";
 
     const supabase = getServerSupabase();
     const { data: clusters } = await supabase
@@ -96,26 +127,33 @@ export async function GET(request) {
       });
     }
 
-    const timingWindows = await getTopTimingWindows(supabase, platform, contentType, 5);
+    const [timingWindows, qualifyingFormats] = await Promise.all([
+      getTopTimingWindows(supabase, platform, contentType, 5),
+      fetchQualifyingFormats(supabase, platform, productCategory),
+    ]);
+    const contentTypes = qualifyingFormats.length > 0
+      ? qualifyingFormats
+      : STORED_FORMAT_OPTIONS.filter((f) => f.id === String(contentType || "product").toLowerCase());
+    const formatNote = qualifyingFormats.length === 1
+      ? `Only ${qualifyingFormats[0].label} has at least ${WHAT_IF_MIN_SAMPLE} real posts for this platform and category.`
+      : qualifyingFormats.length === 0
+        ? `No stored format has at least ${WHAT_IF_MIN_SAMPLE} real posts for this platform and category.`
+        : null;
     return NextResponse.json({
       success: true,
       platform,
       contentType,
+      productCategory,
       talentOptions,
       timingWindows,
       timingNote: timingWindows.length
         ? null
         : `No day/hour bucket has at least ${MIN_TIMING_SAMPLE} real posts for this platform and format.`,
+      formatNote,
       minSample: WHAT_IF_MIN_SAMPLE,
       minTimingSample: MIN_TIMING_SAMPLE,
       platforms: Object.entries(PLATFORM_LABELS).map(([id, label]) => ({ id, label })),
-      contentTypes: [
-        { id: "product", label: "Product Review / Showcase" },
-        { id: "tutorial", label: "Step-by-Step Tutorial" },
-        { id: "ugc_review", label: "UGC Real Testimonial" },
-        { id: "transformation", label: "Before & After Transformation" },
-        { id: "routine", label: "Daily Routine / GRWM" },
-      ],
+      contentTypes: contentTypes.length > 0 ? contentTypes : STORED_FORMAT_OPTIONS.slice(0, 1),
       productCategories: [
         { id: "skincare", label: "Skincare" },
         { id: "haircare", label: "Haircare" },
@@ -298,7 +336,7 @@ export async function POST(request) {
         scenarios.push(simulator.simulatePlatformShift(targetPlatform, targetPools, targetCal));
       }
 
-      for (const format of ["tutorial", "ugc_review", "transformation", "routine"]) {
+      for (const format of STORED_FORMAT_OPTIONS.map((f) => f.id)) {
         if (format === contentType) continue;
         const targetPools = await fetchComparablePools(supabase, normPlat, format, productCategory, { strictContentType: true });
         const targetCal = await fetchCalibrationFactor({ supabase, platform: normPlat, contentType: format, productCategory });

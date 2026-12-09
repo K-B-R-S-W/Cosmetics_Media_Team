@@ -30,11 +30,7 @@ import { formatUtcBucketToSriLanka } from "@/lib/timingBucket";
 import { formatUsedPoolTier } from "../analyzer/analyzerHelpers";
 
 const FORMAT_PLAIN_LABELS = {
-  product: "Product Review / Showcase",
-  tutorial: "Step-by-Step Tutorial",
-  ugc_review: "UGC Real Testimonial",
-  transformation: "Before & After Transformation",
-  routine: "Daily Routine / GRWM",
+  product: "Product showcase",
   educational: "Educational",
   testimonial: "Testimonial",
   trend: "Trend",
@@ -70,12 +66,9 @@ export default function WhatIfSimulator({
       { id: "facebook", label: "Facebook Reels" },
     ],
     contentTypes: [
-      { id: "product", label: "Product Review / Showcase" },
-      { id: "tutorial", label: "Step-by-Step Tutorial" },
-      { id: "ugc_review", label: "UGC Real Testimonial" },
-      { id: "transformation", label: "Before & After Transformation" },
-      { id: "routine", label: "Daily Routine / GRWM" },
+      { id: "product", label: "Product showcase" },
     ],
+    formatNote: null,
     productCategories: [
       { id: "skincare", label: "Skincare" },
       { id: "haircare", label: "Haircare" },
@@ -106,18 +99,26 @@ export default function WhatIfSimulator({
     let active = true;
     async function loadOptions() {
       try {
-        const res = await fetch(`/api/what-if?platform=${platform}&contentType=${contentType}`);
+        const res = await fetch(`/api/what-if?platform=${platform}&contentType=${contentType}&productCategory=${productCategory}`);
         const data = await res.json();
         if (!active) return;
         if (data.success) {
           const loadedTalentOptions = Array.isArray(data.talentOptions) && data.talentOptions.length > 0
             ? data.talentOptions
             : BUILTIN_PRESENTER_OPTIONS;
+          const loadedContentTypes = Array.isArray(data.contentTypes) && data.contentTypes.length > 0
+            ? data.contentTypes
+            : [{ id: "product", label: "Product showcase" }];
           setOptions((prev) => ({
             ...prev,
             talentOptions: loadedTalentOptions,
             timingWindows: data.timingWindows || [],
+            contentTypes: loadedContentTypes,
+            formatNote: data.formatNote || null,
           }));
+          if (!loadedContentTypes.some((ct) => ct.id === contentType)) {
+            setContentType(loadedContentTypes[0].id);
+          }
           if (!userSelectedTalentRef.current) {
             const derived = deriveDefaultPresenter(baseContext, loadedTalentOptions);
             setSelectedTalentId(derived.id);
@@ -140,7 +141,7 @@ export default function WhatIfSimulator({
     }
     loadOptions();
     return () => { active = false; };
-  }, [platform, contentType, baseContext]);
+  }, [platform, contentType, productCategory, baseContext]);
 
   // Run simulation whenever levers change
   useEffect(() => {
@@ -294,6 +295,7 @@ export default function WhatIfSimulator({
             <Video size={13} /> FORMAT / STYLE
           </label>
           <select
+            data-testid="whatif-format-select"
             value={contentType}
             onChange={(e) => setContentType(e.target.value)}
             style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "13px", fontWeight: "600", outline: "none" }}
@@ -302,6 +304,11 @@ export default function WhatIfSimulator({
               <option key={c.id} value={c.id}>{c.label}</option>
             ))}
           </select>
+          {options.formatNote && (
+            <p data-testid="whatif-format-note" style={{ marginTop: "6px", fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.4 }}>
+              {options.formatNote}
+            </p>
+          )}
         </div>
 
         {/* Product Category */}
