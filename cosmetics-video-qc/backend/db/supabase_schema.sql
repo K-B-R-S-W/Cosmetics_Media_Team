@@ -527,8 +527,8 @@ CREATE INDEX IF NOT EXISTS idx_prediction_runs_run_type
     ON prediction_runs(run_type, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_prediction_runs_job_id 
     ON prediction_runs(job_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_runs_automated_job_id
-    ON prediction_runs(job_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_prediction_runs_automated_job_platform
+    ON prediction_runs(job_id, platform)
     WHERE run_type = 'automated_post_qc' AND job_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS prediction_features (

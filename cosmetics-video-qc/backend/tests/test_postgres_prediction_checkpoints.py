@@ -595,3 +595,52 @@ def test_complete_rpc_matches_error_pct_cases_engagement_with_saves_and_rejects_
             assert float(cur.fetchone()[0]) == 20.0
     finally:
         conn.close()
+
+
+def test_migration_061_up_rerun_and_down_refusal():
+    dsn = _require_disposable_local_dsn()
+    conn = psycopg2.connect(dsn)
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            _reset_base_schema(cur)
+            _apply_058_to_060(cur)
+
+            up_sql = (DB_DIR / "migration_061_unique_automated_prediction_run_per_job_platform.sql").read_text(encoding="utf-8")
+            down_sql = (DB_DIR / "migration_061_unique_automated_prediction_run_per_job_platform_down.sql").read_text(encoding="utf-8")
+
+            cur.execute(up_sql)
+            cur.execute(up_sql)
+
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_prediction_runs_automated_job_id'")
+            assert cur.fetchone() is None
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_prediction_runs_automated_job_platform'")
+            assert cur.fetchone() is not None
+
+            shared_job_id = str(uuid.uuid4())
+            tt_id = _insert_run(cur, platform="tiktok", job_id=shared_job_id)
+            ig_id = _insert_run(cur, platform="instagram", job_id=shared_job_id)
+            fb_id = _insert_run(cur, platform="facebook", job_id=shared_job_id)
+            assert len({tt_id, ig_id, fb_id}) == 3
+
+            with pytest.raises(psycopg2.Error):
+                _insert_run(cur, platform="tiktok", job_id=shared_job_id)
+            cur.execute("ROLLBACK")
+
+            with pytest.raises(psycopg2.Error, match="Refusing to roll back migration_061"):
+                cur.execute(down_sql)
+            cur.execute("ROLLBACK")
+
+            cur.execute("DELETE FROM public.prediction_runs WHERE id IN (%s, %s)", (ig_id, fb_id))
+            cur.execute(down_sql)
+
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_prediction_runs_automated_job_platform'")
+            assert cur.fetchone() is None
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_prediction_runs_automated_job_id'")
+            assert cur.fetchone() is not None
+
+            cur.execute(up_sql)
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_prediction_runs_automated_job_platform'")
+            assert cur.fetchone() is not None
+    finally:
+        conn.close()
